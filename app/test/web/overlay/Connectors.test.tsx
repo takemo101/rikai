@@ -181,6 +181,7 @@ function modelOf(w: World, over: Partial<DocModel> = {}): DocModel {
       ['t3', 3],
     ]),
     approx: new Map(),
+    follow: new Map(),
     pending: null,
     diff: null,
     ...over,

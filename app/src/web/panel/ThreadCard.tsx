@@ -7,8 +7,10 @@ import {
   Clock,
   Hourglass,
   MessageCircleQuestion,
+  PencilLine,
   Plus,
   RotateCcw,
+  ScanSearch,
   Sparkles,
   TriangleAlert,
 } from 'lucide-react';
@@ -21,6 +23,8 @@ import type { View } from '../lib/view';
 import type { DocModel } from '../store/doc';
 import { useUi } from '../store/ui';
 import { caretAtEnd } from './caret';
+import { FollowNote } from './FollowNote';
+import { followKind } from './follow';
 import { AttachButton, ImageBar } from './ImageBar';
 import { foldMessages, quoteOf, replyExpanded, threadStatus } from './logic';
 import { MessageView } from './Message';
@@ -69,8 +73,9 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
   const [stText, stCls] = threadStatus(t, view.readOnly ? [] : view.topic.meta.pending);
   const StatusIcon = STATUS_ICON[stCls];
   const loc = model?.locs.get(t.id);
-  // 位置が「見つからない」と分かっているものだけ（まだ、本文を描いていないものは、印を出さない）
-  const orphan = loc?.kind === 'none' && !!t.anchor && t.version <= view.version;
+  // 位置が「見つからない」と分かっているものだけ（まだ、本文を描いていないものは、印を出さない）。見つからない文は、近い文を探した結果（F70）で、要確認・孤児に分かれる。自動で付け替えた（moved）ものは、本文に位置がある
+  const follow = model?.follow.get(t.id);
+  const fkind = followKind(t, view.version, loc ? loc.kind !== 'none' : undefined, follow);
   const future = t.version > view.version;
   const num = model?.nums.get(t.id);
   const approx = model?.approx.get(t.id);
@@ -123,10 +128,22 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
           </span>
         )}
         {t.version === view.version ? null : <span className="chip small">v{t.version}</span>}
-        {orphan ? (
+        {fkind === 'orphan' ? (
           <span className="chip warn small">
             <TriangleAlert aria-hidden="true" focusable="false" />
             修正で文が変わりました
+          </span>
+        ) : null}
+        {fkind === 'review' ? (
+          <span className="chip warn small">
+            <ScanSearch aria-hidden="true" focusable="false" />
+            要確認
+          </span>
+        ) : null}
+        {fkind === 'moved' ? (
+          <span className="chip moved small">
+            <PencilLine aria-hidden="true" focusable="false" />
+            文が少し変わりました
           </span>
         ) : null}
         {approx ? (
@@ -138,6 +155,7 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
         {future ? <span className="chip small">後の版のコメント</span> : null}
         <Quote anchor={t.anchor} text={quoteOf(t)} />
       </div>
+      <FollowNote view={view} thread={t} kind={fkind} follow={follow} dock={dock} />
       {nodes}
       {view.readOnly ? null : <ThreadFoot view={view} thread={t} />}
     </div>

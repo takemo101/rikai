@@ -9,14 +9,16 @@ import { zValidator } from '@hono/zod-validator';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
-import { apiBodies, topicQuery } from '../shared/api';
+import { apiBodies, type EndBody, type ProgressBody, type ProgressClearBody, topicQuery } from '../shared/api';
 import { FRESH_TOPICS_MAX, freshWindow } from '../shared/fresh';
 import { IMG_MAX_BYTES } from '../shared/image';
+import { normProgress } from '../shared/progressMsg';
 import type { PageInfo } from '../shared/types';
 import type { Actions } from './actions';
 import { createAppFrames } from './appframe';
 import { frameDocument, parseMode } from './appframe-bridge';
 import { APP_MAX } from './htmlapp';
+import { createProgressBoard, PROGRESS_TTL_MS } from './progressBoard';
 import { checkSlug, isSupported, type Store, topicTitle } from './store';
 import { HttpError } from './util';
 import { type ChangeFeed, createChangeFeed } from './watch';
@@ -36,12 +38,15 @@ export interface AppOptions {
   maxEvents?: number;
   /** `GET /api/events` の、`: ping`（コメント行。途中の機器に切られない・切れたことに気づく）を送る間隔（ミリ秒。既定 15 秒） */
   pingMs?: number;
+  /** AI の進捗メッセージ（`POST /api/progress`）が消えるまでの時間（ミリ秒。既定 5 分）。試験が、短くする */
+  progressTtlMs?: number;
 }
 
 export const MAX_EVENTS = 20;
 export const PING_MS = 15_000;
 
 const MAX_BODY = 2 * 1024 * 1024;
+const MAX_PROGRESS_BODY = 8 * 1024; // 60 字の 1 行と、JSON の枠（コードポイントで 60 字でも、UTF-8 で 240 バイトほど）
 const MAX_ATTACH_BODY = Math.ceil(IMG_MAX_BYTES / 3) * 4 + 4096; // 画像（base64 で 4/3 倍）と、JSON の枠
 
 const MIME: Record<string, string> = {
@@ -179,6 +184,8 @@ export function createApp(opts: AppOptions) {
   const feed = opts.feed ?? createChangeFeed(store);
   const maxEvents = opts.maxEvents ?? MAX_EVENTS;
   const pingMs = opts.pingMs ?? PING_MS;
+  // AI の進捗メッセージ：メモリだけ（保存しない）。出入りは、一覧の変化として、通知する（画面は、一覧の `aiNote` で出す）
+  const progress = createProgressBoard(() => feed.publish({ topics: true }), opts.progressTtlMs ?? PROGRESS_TTL_MS);
   const publicDir = path.resolve(opts.publicDir);
   const frames = createAppFrames(store);
   const tokenBuf = Buffer.from(token);
@@ -203,6 +210,25 @@ export function createApp(opts: AppOptions) {
     return null;
   }
 
+  // 終了したトピックは、AI の進捗メッセージも、消す
+  const endTopic = (b: EndBody) => {
+    const r = actions.end(b);
+    progress.clear(b.topic);
+    return r;
+  };
+  // 進捗メッセージを置く（トピック名の検査〔`run`〕のあと）：本文の検査は、ここ（境界）で 1 度。書き込みではないので、`mutate` は通らない。読めないトピック・終了したトピックには、置かない
+  const setProgress = (b: ProgressBody) => {
+    const t = normProgress(b.text);
+    if (!t.ok) throw new HttpError(400, t.error);
+    if (store.loadMeta(b.topic).closed) throw new HttpError(409, '終了したトピックです');
+    progress.set(b.topic, t.text);
+    return { topic: b.topic, text: t.text, ttlSec: Math.round((opts.progressTtlMs ?? PROGRESS_TTL_MS) / 1000) };
+  };
+  const clearProgress = (b: ProgressClearBody) => {
+    progress.clear(b.topic);
+    return { topic: b.topic };
+  };
+
   // 読み取りの API と、画面からの操作（POST）。パスは、/api の下（hc の型は、ここから）
   const api = new Hono()
     .get('/ping', (c) => c.json({ ok: true as const, root: store.root }, 200, JSON_HEADERS))
@@ -223,6 +249,7 @@ export function createApp(opts: AppOptions) {
           if (!isSupported(m)) return { slug: m.slug, title: topicTitle(m), unsupported: true as const };
           const sum = store.summaryOrNull(m, window);
           const fresh = sum && withFresh.has(m.slug) ? sum.fresh : undefined;
+          const aiNote = progress.get(m.slug);
           return {
             slug: m.slug,
             title: m.title,
@@ -231,6 +258,7 @@ export function createApp(opts: AppOptions) {
             rev: m.rev,
             progress: sum?.progress ?? null,
             ...(fresh ? { fresh } : {}),
+            ...(aiNote ? { aiNote } : {}),
             unsupported: false as const,
           };
         }),
@@ -311,14 +339,33 @@ export function createApp(opts: AppOptions) {
     .post('/restore', jsonBody(MAX_BODY), zValidator('json', apiBodies.restore, lenient(actions.restore)), (c) =>
       c.json({ ok: true as const, ...run(actions.restore, c.req.valid('json')) }, 200, JSON_HEADERS),
     )
+    .post('/reanchor', jsonBody(MAX_BODY), zValidator('json', apiBodies.reanchor, lenient(actions.reanchor)), (c) =>
+      c.json({ ok: true as const, ...run(actions.reanchor, c.req.valid('json')) }, 200, JSON_HEADERS),
+    )
+    .post(
+      '/unreanchor',
+      jsonBody(MAX_BODY),
+      zValidator('json', apiBodies.unreanchor, lenient(actions.unreanchor)),
+      (c) => c.json({ ok: true as const, ...run(actions.unreanchor, c.req.valid('json')) }, 200, JSON_HEADERS),
+    )
     .post('/resolve', jsonBody(MAX_BODY), zValidator('json', apiBodies.resolve, lenient(actions.resolve)), (c) =>
       c.json({ ok: true as const, ...run(actions.resolve, c.req.valid('json')) }, 200, JSON_HEADERS),
     )
     .post('/submit', jsonBody(MAX_BODY), zValidator('json', apiBodies.submit, lenient(actions.submit)), (c) =>
       c.json({ ok: true as const, ...run(actions.submit, c.req.valid('json')) }, 200, JSON_HEADERS),
     )
-    .post('/end', jsonBody(MAX_BODY), zValidator('json', apiBodies.end, lenient(actions.end)), (c) =>
-      c.json({ ok: true as const, ...run(actions.end, c.req.valid('json')) }, 200, JSON_HEADERS),
+    .post('/end', jsonBody(MAX_BODY), zValidator('json', apiBodies.end, lenient(endTopic)), (c) =>
+      c.json({ ok: true as const, ...run(endTopic, c.req.valid('json')) }, 200, JSON_HEADERS),
+    )
+    // AI の進捗メッセージ（`rikai progress`・`rikai apply` が呼ぶ。画面からは呼ばない）
+    .post('/progress', jsonBody(MAX_PROGRESS_BODY), zValidator('json', apiBodies.progress, lenient(setProgress)), (c) =>
+      c.json({ ok: true as const, ...run(setProgress, c.req.valid('json')) }, 200, JSON_HEADERS),
+    )
+    .post(
+      '/progress/clear',
+      jsonBody(MAX_PROGRESS_BODY),
+      zValidator('json', apiBodies.progressClear, lenient(clearProgress)),
+      (c) => c.json({ ok: true as const, ...run(clearProgress, c.req.valid('json')) }, 200, JSON_HEADERS),
     );
 
   const indexPage = (c: Context): Response => {

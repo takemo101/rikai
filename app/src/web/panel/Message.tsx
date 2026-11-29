@@ -1,4 +1,4 @@
-// スレッドの 1 件の発言。ユーザー：文字として出す（`textContent` と同じ。編集・削除は、未送信だけ）。AI：Markdown（無害化したもの）・資料の更新・ページへのカード・質問。
+// スレッドの 1 件の発言。ユーザー：文字として出す（HTML は解釈しない）。inline の Markdown だけは、決まった要素に描く（F67：`InlineText`）。編集・削除は、未送信だけ。AI：Markdown（無害化したもの）・資料の更新・ページへのカード・質問。
 // 回答（kind が answer）は、質問の下の入力欄（AskView）で見せるので、描かない。
 import { ArrowRight, Check, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
@@ -11,6 +11,7 @@ import type { View } from '../lib/view';
 import { useUi } from '../store/ui';
 import { AskView } from './AskView';
 import { caretAtEnd } from './caret';
+import { InlineText } from './InlineText';
 import { imgUrl, latestRevisionId } from './logic';
 import { nextCardTid } from './UndoStrip';
 
@@ -78,7 +79,11 @@ function UserMessage({ view, thread, m }: Omit<Props, 'seen'>) {
   return (
     <div className="msg user">
       {m.frameMeta ? <FrameMetaChip meta={m.frameMeta} showTag={false} /> : null}
-      {m.text ? <div className="body pre">{m.text}</div> : null}
+      {m.text ? (
+        <div className="body pre">
+          <InlineText text={m.text} />
+        </div>
+      ) : null}
       {m.images?.length ? (
         <div className="imgs">
           {m.images.map((n) => (

@@ -49,6 +49,7 @@ export function docModel(
     locs: map,
     nums: new Map(Object.entries(opts.nums ?? {})),
     approx: new Map(Object.entries(opts.approx ?? {})),
+    follow: new Map(),
     pending: opts.pending ?? null,
     diff: null,
   };

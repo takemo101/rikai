@@ -1,6 +1,7 @@
-// このブラウザの localStorage に覚えるもの：`rikai-seen`（見た AI のメッセージの ID）・`rikai-ui`（左の一覧の開閉・右の幅と、利用者が決めた印・関連の線の表示・コメントの印の表示・外観のモード）・`rikai-send-hint`（送信後の案内を、見せたか）。
+// このブラウザの localStorage に覚えるもの：`rikai-seen`（見た AI のメッセージの ID）・`rikai-ui`（左の一覧の開閉・右の幅と、利用者が決めた印・関連の線の表示・コメントの印の表示・外観のモード・本文の幅／書体／文字サイズ）・`rikai-send-hint`（送信後の案内を、見せたか）。
 // サーバーには送らない（資料・コメントとは別）。壊れていたら既定のまま・保存できなくても使える。
 import { DEFAULT_THEME, parseTheme, type ThemeMode } from './theme';
+import { DEFAULT_VIEW, parseView, type ViewPrefs } from './viewPrefs';
 
 export const SEEN_KEY = 'rikai-seen';
 export const UI_KEY = 'rikai-ui';
@@ -22,6 +23,8 @@ export interface UiPrefs {
   theme: ThemeMode;
   /** ブラウザの通知（F41）を、使うか。既定はオフ。許可（Notification.permission）が granted でなければ、オンでも、オフとして扱う */
   notify: boolean;
+  /** 本文の見え方（幅・書体・文字サイズ：F66）。項目ごとに検査し、知らない値の項目だけ既定に戻る */
+  view: ViewPrefs;
 }
 export const PANEL_MIN = 280;
 export const PANEL_DEFAULT = 380;
@@ -33,6 +36,7 @@ export const DEFAULT_UI: UiPrefs = {
   marks: true,
   theme: DEFAULT_THEME,
   notify: false,
+  view: DEFAULT_VIEW,
 };
 
 export function loadSeen(): Set<string> {
@@ -81,6 +85,7 @@ export function loadUi(): UiPrefs {
       else if (typeof o.regionBoxes === 'boolean') ui.marks = o.regionBoxes;
       if (typeof o.notify === 'boolean') ui.notify = o.notify;
       ui.theme = parseTheme(o.theme);
+      ui.view = parseView(o.view);
       if (typeof o.panelW === 'number' || typeof o.panelW === 'string') {
         const w = Number(o.panelW);
         if (w) {

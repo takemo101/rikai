@@ -58,6 +58,8 @@ test('終了したトピックへの書き込みは、すべて 409 で断る。
     () => p.actions.edit({ topic, thread: tid, msg: mid, text: 'y' }),
     () => p.actions.delete({ topic, thread: tid, msg: mid }),
     () => p.actions.restore({ topic, undo: 'x' }),
+    () => p.actions.reanchor({ topic, thread: tid, version: 1, anchor: { quote: '本文' } }),
+    () => p.actions.unreanchor({ topic, thread: tid }),
     () => p.actions.resolve({ topic, thread: tid, resolved: true }),
     () => p.actions.submit({ topic }),
     () => p.actions.attach({ topic, data: PNG }),
@@ -94,6 +96,8 @@ test('HTTP：終了したトピックへの POST は、409（{ ok: false, error 
     for (const [name, body] of [
       ['comment', { topic: 'demo', page: 'root', version: 1, anchor: null, text: 'x' }],
       ['reply', { topic: 'demo', thread: tid, text: 'x' }],
+      ['reanchor', { topic: 'demo', thread: tid, version: 1, anchor: { quote: '本文' } }],
+      ['unreanchor', { topic: 'demo', thread: tid }],
       ['resolve', { topic: 'demo', thread: tid, resolved: true }],
       ['submit', { topic: 'demo' }],
       ['attach', { topic: 'demo', data: PNG }],

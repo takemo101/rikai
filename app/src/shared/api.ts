@@ -23,9 +23,21 @@ export const editBody = z.object({ topic, thread, msg, text: z.unknown().optiona
 export const deleteBody = z.object({ topic, thread, msg });
 /** 削除の取り消し：`delete` が返した `undo`（サーバーが覚えている、削除の記録の ID） */
 export const restoreBody = z.object({ topic, undo: z.string() });
+/** 手動の付け直し（F70）：`version` は、いま見ている版（最新版でなければ、断る）。`anchor` は、画面が、最新版の本文から作った位置（`normAnchor` が検査する） */
+export const reanchorBody = z.object({
+  topic,
+  thread,
+  version: z.union([z.number(), z.string()]),
+  anchor: z.unknown(),
+});
+/** 付け直しを元に戻す（F70）：記録（`Thread.reanchor`）の `from` に戻す */
+export const unreanchorBody = z.object({ topic, thread });
 export const resolveBody = z.object({ topic, thread, resolved: z.unknown().optional() });
 export const submitBody = z.object({ topic, note: z.unknown().optional() });
 export const endBody = z.object({ topic });
+/** AI の進捗メッセージ（`rikai progress`）。`text` の検査は、`shared/progressMsg.ts` の `normProgress`（サーバーが、境界で行う） */
+export const progressBody = z.object({ topic, text: z.unknown().optional() });
+export const progressClearBody = z.object({ topic });
 
 /** 操作名は、actions のキーと同じ */
 export const apiBodies = {
@@ -36,9 +48,13 @@ export const apiBodies = {
   edit: editBody,
   delete: deleteBody,
   restore: restoreBody,
+  reanchor: reanchorBody,
+  unreanchor: unreanchorBody,
   resolve: resolveBody,
   submit: submitBody,
   end: endBody,
+  progress: progressBody,
+  progressClear: progressClearBody,
 } as const;
 
 /** `GET /api/topic/<slug>` の問い合わせ：画面が前に受け取った rev（同じなら、`{ unchanged: true }` だけが返る） */
@@ -46,7 +62,7 @@ export const topicQuery = z.object({ since: z.string().optional() });
 
 /**
  * `GET /api/events`（SSE）の `changed` の本体：「変わった」という通知だけ（データは送らない）。
- * `topics`：トピックの一覧が変わった（新しい・消えた）。`slug`・`rev`：そのトピックの rev が N になった（一覧の `pending`・`progress` なども変わりうる）。
+ * `topics`：トピックの一覧が変わった（新しい・消えた・AI の進捗メッセージが出た・消えた）。`slug`・`rev`：そのトピックの rev が N になった（一覧の `pending`・`progress` なども変わりうる）。
  * 型だけ（画面は、Zod を、バンドルに入れない：`web/api/events.ts` が、手で確かめる）
  */
 export type ChangedEvent = { topics: true } | { slug: string; rev: number };
@@ -58,6 +74,10 @@ export type AnswerBody = z.infer<typeof answerBody>;
 export type EditBody = z.infer<typeof editBody>;
 export type DeleteBody = z.infer<typeof deleteBody>;
 export type RestoreBody = z.infer<typeof restoreBody>;
+export type ReanchorBody = z.infer<typeof reanchorBody>;
+export type UnreanchorBody = z.infer<typeof unreanchorBody>;
 export type ResolveBody = z.infer<typeof resolveBody>;
 export type SubmitBody = z.infer<typeof submitBody>;
 export type EndBody = z.infer<typeof endBody>;
+export type ProgressBody = z.infer<typeof progressBody>;
+export type ProgressClearBody = z.infer<typeof progressClearBody>;

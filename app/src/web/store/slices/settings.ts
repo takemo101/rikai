@@ -2,6 +2,7 @@
 import type { StateCreator } from 'zustand';
 import { loadUi, saveUi, type UiPrefs } from '../../lib/storage';
 import { applyTheme, type ThemeMode } from '../../lib/theme';
+import { applyViewPrefs, DEFAULT_VIEW, type ViewPrefs } from '../../lib/viewPrefs';
 import type { UiStore } from '../createUi';
 
 export type DialogKind = 'submit' | 'end';
@@ -84,6 +85,10 @@ export interface SettingsActions {
   setNotify: (on: boolean) => void;
   /** 外観のモードを選ぶ（ライト・ダーク・システム）。`<html data-theme>` に反映して、保存する */
   setTheme: (mode: ThemeMode) => void;
+  /** 本文の見え方（幅・書体・文字サイズ：F66）を、項目ごとに選ぶ。`<html>` の `data-view-*` に反映して、保存する（置き直しは、本文の大きさの変化〔ResizeObserver〕と `ui` の変化で走る） */
+  setView: (patch: Partial<ViewPrefs>) => void;
+  /** 本文の見え方を、既定（ふつう・ゴシック・ふつう）に戻す */
+  resetView: () => void;
   /** 右の幅を変える。save: false は、ドラッグの途中（離したとき、persistUi で保存する）。user: false は、「もとの幅」に戻す（利用者が決めた印を消す）。既定は、利用者が決めた幅（印を付ける） */
   setPanelW: (w: number, opts?: { save?: boolean; user?: boolean }) => void;
   persistUi: () => void;
@@ -139,6 +144,13 @@ export const createSettingsSlice: StateCreator<UiStore, [], [], SettingsSlice> =
     set((s) => ({ ui: { ...s.ui, theme: mode } }));
     saveUi(get().ui);
   },
+  setView: (patch) => {
+    const view = { ...get().ui.view, ...patch };
+    applyViewPrefs(view); // 先に属性を付ける：このあとの置き直し（`ui` の変化で走る）が、新しい見た目を測る
+    set((s) => ({ ui: { ...s.ui, view } }));
+    saveUi(get().ui);
+  },
+  resetView: () => get().setView(DEFAULT_VIEW),
   toggleLinks: () => {
     set((s) => ({ ui: { ...s.ui, links: !s.ui.links } }));
     saveUi(get().ui);

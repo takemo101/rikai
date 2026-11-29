@@ -23,6 +23,7 @@ function model(locs: [string, ThreadLoc][]): DocModel {
     locs: new Map(locs),
     nums: new Map(),
     approx: new Map(),
+    follow: new Map(),
     pending: null,
     diff: null,
   };

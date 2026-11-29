@@ -58,19 +58,50 @@ export const commonPrefix = (a: string, b: string): number => {
   return n;
 };
 
-function bestHit(text: string, hits: number[], quote: string, prefix: string, suffix: string): number {
-  let best = hits[0] as number;
-  let bs = -1;
+/** 前後の文脈が、これ未満しか合わない（前後の文脈の長さの合計に対する、合った文字数の割合）と、短い引用は、「同じ所」と見なさない */
+export const CTX_MIN = 0.3;
+/** 引用がこの長さ（空白を除く）以上なら、同じ文が別の所に、偶然あることは、まずない：文脈が合わなくても、1 か所に決まるなら、そこ */
+export const SPECIFIC_QUOTE = 24;
+
+/**
+ * 同じ引用が複数ある（または、1 つだけ見つかった）とき、付けた箇所を決める。決められなければ null（**別の箇所を、付けた箇所として返さない**：誤った付け替えより、孤児のほうがまし）。
+ *  - 前後の文脈の合う文字数が、いちばん多いもの。**同点が複数あるときは、（文脈がまったくなければ、最初の出現）`prefer`（描いたブロックの番号・内容のハッシュが、付けたときと同じ）を満たすものが 1 つだけなら、それ。なければ null**（先頭を選ばない）
+ *  - いちばん合うものでも、文脈が合わない（`CTX_MIN` 未満）とき、短い引用（`SPECIFIC_QUOTE` 未満）は、null：同じ語句が別の所に残っているだけかもしれない
+ */
+function bestHit(
+  text: string,
+  hits: number[],
+  quote: string,
+  prefix: string,
+  suffix: string,
+  prefer?: (start: number) => boolean,
+): number | null {
+  // 文脈は、空白（改行・インデント）を無視して比べる（整形し直されても、同じ文脈）
+  const bare = (v: string): string => v.replace(/\s+/g, '');
+  const p = bare(prefix);
+  const sf = bare(suffix);
+  let best = -1;
+  let top: number[] = [];
   for (const at of hits) {
     const sc =
-      commonSuffix(prefix, text.slice(Math.max(0, at - prefix.length), at)) +
-      commonPrefix(suffix, text.slice(at + quote.length, at + quote.length + suffix.length));
-    if (sc > bs) {
-      bs = sc;
-      best = at;
-    }
+      commonSuffix(p, bare(text.slice(Math.max(0, at - prefix.length * 4 - 8), at))) +
+      commonPrefix(sf, bare(text.slice(at + quote.length, at + quote.length + suffix.length * 4 + 8)));
+    if (sc > best) {
+      best = sc;
+      top = [at];
+    } else if (sc === best) top.push(at);
   }
-  return best;
+  let pick: number | undefined = top.length === 1 ? top[0] : undefined;
+  if (top.length > 1 && prefer) {
+    const preferred = top.filter(prefer);
+    if (preferred.length === 1) pick = preferred[0];
+  }
+  const total = p.length + sf.length;
+  // 前後の文脈が、まったくない（AI が起こしたスレッドの `anchor: {quote}` など）：区別する手がかりが、そもそもない。昔どおり、最初の出現（文脈のある、利用者のコメントでは、先頭を選ばない）
+  if (pick === undefined && total === 0) pick = top[0];
+  if (pick === undefined) return null;
+  if (total > 0 && best / total < CTX_MIN && quote.replace(/\s+/g, '').length < SPECIFIC_QUOTE) return null;
+  return pick;
 }
 
 // 空白の連続を 1 つにまとめ、まとめたあとの各文字が、元の何文字目かを覚える
@@ -94,22 +125,36 @@ export function collapseWithMap(text: string): { flat: string; map: number[] } {
   return { flat, map };
 }
 
-/** text の中で a.quote の位置 { start, end } を返す。なければ null。整形し直しで空白だけが変わった場合は、空白をまとめて探す */
-export function findQuote(text: string, a: QuoteAnchor | null | undefined): QuoteHit | null {
+/**
+ * text の中で a.quote の位置 { start, end } を返す。なければ null。整形し直しで空白だけが変わった場合は、空白をまとめて探す。
+ * 同じ引用が複数ある・文脈が合わないときに、付けた箇所を決められなければ、null（`bestHit`）。`prefer`：同点のとき、本文の位置（始まり）が、付けたときと同じブロックか（呼ぶ側が、`blockId`・`blockHash` で決める）
+ */
+export function findQuote(
+  text: string,
+  a: QuoteAnchor | null | undefined,
+  prefer?: (start: number) => boolean,
+): QuoteHit | null {
   const quote = a?.quote;
   if (!a || !quote) return null;
   const hits = occurrences(text, quote);
   if (hits.length) {
-    const at = hits.length === 1 ? (hits[0] as number) : bestHit(text, hits, quote, a.prefix || '', a.suffix || '');
-    return { start: at, end: at + quote.length };
+    const at = bestHit(text, hits, quote, a.prefix || '', a.suffix || '', prefer);
+    return at === null ? null : { start: at, end: at + quote.length };
   }
   const { flat, map } = collapseWithMap(text);
   const fq = quote.replace(/\s+/g, ' ').trim();
   if (!fq || !map.length) return null;
   const fh = occurrences(flat, fq);
   if (!fh.length) return null;
-  const at = bestHit(flat, fh, fq, (a.prefix || '').replace(/\s+/g, ' '), (a.suffix || '').replace(/\s+/g, ' '));
-  return { start: map[at] as number, end: (map[at + fq.length - 1] as number) + 1 };
+  const at = bestHit(
+    flat,
+    fh,
+    fq,
+    (a.prefix || '').replace(/\s+/g, ' '),
+    (a.suffix || '').replace(/\s+/g, ' '),
+    prefer && ((start) => prefer(map[start] as number)),
+  );
+  return at === null ? null : { start: map[at] as number, end: (map[at + fq.length - 1] as number) + 1 };
 }
 
 const norm = (s: unknown): string =>

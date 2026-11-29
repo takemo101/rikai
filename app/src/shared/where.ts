@@ -236,6 +236,17 @@ function index(text: string, lexer: Lexer, tokens: Token[]): DocIndex {
   return doc;
 }
 
+/**
+ * 本文の文字（コメントの引用を探し直す対象。F70）：ブロックごとの文字（記法を外したもの）を、改行でつなぐ。前付けは除く。
+ * 画面の `textIndex` の文字に近い、サーバー側の近似（図・コード・表の区切りは、完全には同じにならない：出力にだけ使う）
+ */
+export function plainTextOf(doc: DocIndex): string {
+  return doc.dom
+    .filter((b) => b.top)
+    .map((b) => b.plain())
+    .join('\n');
+}
+
 function lineAt(doc: DocIndex, offset: number): number {
   let lo = 0;
   let hi = doc.lineStarts.length - 1;

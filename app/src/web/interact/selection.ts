@@ -9,6 +9,7 @@ import {
   diagramLabel,
   elOf,
   isDiagram,
+  type TextIndex,
   textIndex,
 } from '../doc/render/blocks';
 import { trunc } from '../lib/dom';
@@ -34,13 +35,19 @@ export function anchorFromSelection(article: HTMLElement, sel: Selection | null)
   const mb = a.closest<HTMLElement>(DIAGRAM_SEL) ?? b.closest<HTMLElement>(DIAGRAM_SEL);
   if (mb) return blockAnchor(mb);
   const idx = textIndex(article);
-  let s = boundaryOffset(idx, r.startContainer, r.startOffset);
-  let e = boundaryOffset(idx, r.endContainer, r.endOffset);
+  const s = boundaryOffset(idx, r.startContainer, r.startOffset);
+  const e = boundaryOffset(idx, r.endContainer, r.endOffset);
+  return quoteAnchor(idx, s, e, a.closest<HTMLElement>('[data-bid]'));
+}
+
+/** 本文の文字（`textIndex`）の [s, e) から、文のアンカーを作る。前後の空白は、除く。空なら null。`blk`：始まりのブロック（`data-bid`・`data-bhash` の元） */
+function quoteAnchor(idx: TextIndex, start: number, end: number, blk: HTMLElement | null): Anchor | null {
+  let s = start;
+  let e = end;
   while (s < e && /\s/.test(idx.text.charAt(s))) s++;
   while (e > s && /\s/.test(idx.text.charAt(e - 1))) e--;
   if (e - s > QUOTE_MAX) e = s + QUOTE_MAX;
   if (e <= s) return null;
-  const blk = a.closest<HTMLElement>('[data-bid]');
   return {
     blockId: blk?.dataset.bid ?? '',
     blockHash: blk?.dataset.bhash ?? '',
@@ -52,6 +59,22 @@ export function anchorFromSelection(article: HTMLElement, sel: Selection | null)
     suffix: idx.text.slice(e, e + CONTEXT),
     label: '',
   };
+}
+
+/**
+ * 本文の文字（`textIndex`）の [start, end) を、文のアンカーにする（手動の付け直しで、近い文の候補を選んだとき。F70）。選択から作る `anchorFromSelection` と、同じ形。
+ * 範囲が、本文の文字として空なら null。始まりのブロックは、始まりの文字を含むテキストノードから求める
+ */
+export function anchorFromOffsets(article: HTMLElement, start: number, end: number): Anchor | null {
+  const idx = textIndex(article);
+  let s = start;
+  while (s < end && /\s/.test(idx.text.charAt(s))) s++;
+  let hit: Text | null = null;
+  for (const n of idx.nodes) {
+    if (n.start > s) break;
+    hit = n.node;
+  }
+  return quoteAnchor(idx, s, end, hit?.parentElement?.closest<HTMLElement>('[data-bid]') ?? null);
 }
 
 /** 範囲の名前（カードの見出し・AI に届く label）。画像の alt・図（Mermaid・draw.io）・数式・インラインの svg の文字 */

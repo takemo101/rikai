@@ -25,6 +25,12 @@ export const deletedMessage = (kind: 'comment' | 'followup', replacing = false):
   `${kind === 'followup' ? '返信' : 'コメント'}を削除しました。${UNDO_WINDOW_MS / 1000} 秒のあいだ、削除した場所の「${UNDO_LABEL}」で戻せます${replacing ? `（${UNDO_REPLACED}）` : ''}`;
 /** 「元に戻す」が成功した */
 export const UNDO_DONE = '元に戻しました';
+
+// 手動の付け直し（F70）
+export const REANCHOR_DONE = '付け直しました';
+export const REANCHOR_UNDONE = '付け直しを、元に戻しました';
+export const REANCHOR_LATEST_ONLY = '付け直せるのは、最新版だけです';
+export const REANCHOR_COMPOSER_OPEN = '入力中のコメントを、先に追加するか、閉じてください';
 /** 「元に戻す」のボタンの文言 */
 export const UNDO_LABEL = '元に戻す';
 /** 削除した場所に出す帯の文言（F60）と、続けて削除したときの補足 */

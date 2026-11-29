@@ -29,7 +29,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 
 // src/cli/main.ts
 var import_node_child_process2 = __toESM(require("node:child_process"), 1);
-var import_node_fs9 = __toESM(require("node:fs"), 1);
+var import_node_fs10 = __toESM(require("node:fs"), 1);
 var import_node_http4 = __toESM(require("node:http"), 1);
 var import_node_path9 = __toESM(require("node:path"), 1);
 
@@ -1697,6 +1697,32 @@ var commonPrefix = (a, b) => {
   while (n < a.length && n < b.length && a[n] === b[n]) n++;
   return n;
 };
+var CTX_MIN = 0.3;
+var SPECIFIC_QUOTE = 24;
+function bestHit(text, hits, quote, prefix, suffix, prefer) {
+  const bare = (v2) => v2.replace(/\s+/g, "");
+  const p = bare(prefix);
+  const sf = bare(suffix);
+  let best = -1;
+  let top = [];
+  for (const at2 of hits) {
+    const sc = commonSuffix(p, bare(text.slice(Math.max(0, at2 - prefix.length * 4 - 8), at2))) + commonPrefix(sf, bare(text.slice(at2 + quote.length, at2 + quote.length + suffix.length * 4 + 8)));
+    if (sc > best) {
+      best = sc;
+      top = [at2];
+    } else if (sc === best) top.push(at2);
+  }
+  let pick2 = top.length === 1 ? top[0] : void 0;
+  if (top.length > 1 && prefer) {
+    const preferred = top.filter(prefer);
+    if (preferred.length === 1) pick2 = preferred[0];
+  }
+  const total = p.length + sf.length;
+  if (pick2 === void 0 && total === 0) pick2 = top[0];
+  if (pick2 === void 0) return null;
+  if (total > 0 && best / total < CTX_MIN && quote.replace(/\s+/g, "").length < SPECIFIC_QUOTE) return null;
+  return pick2;
+}
 function collapseWithMap(text) {
   let flat2 = "";
   let pending = -1;
@@ -1715,6 +1741,29 @@ function collapseWithMap(text) {
     map2.push(i);
   }
   return { flat: flat2, map: map2 };
+}
+function findQuote(text, a, prefer) {
+  const quote = a?.quote;
+  if (!a || !quote) return null;
+  const hits = occurrences(text, quote);
+  if (hits.length) {
+    const at3 = bestHit(text, hits, quote, a.prefix || "", a.suffix || "", prefer);
+    return at3 === null ? null : { start: at3, end: at3 + quote.length };
+  }
+  const { flat: flat2, map: map2 } = collapseWithMap(text);
+  const fq = quote.replace(/\s+/g, " ").trim();
+  if (!fq || !map2.length) return null;
+  const fh = occurrences(flat2, fq);
+  if (!fh.length) return null;
+  const at2 = bestHit(
+    flat2,
+    fh,
+    fq,
+    (a.prefix || "").replace(/\s+/g, " "),
+    (a.suffix || "").replace(/\s+/g, " "),
+    prefer && ((start) => prefer(map2[start]))
+  );
+  return at2 === null ? null : { start: map2[at2], end: map2[at2 + fq.length - 1] + 1 };
 }
 var norm = (s) => String(s || "").replace(/\s+/g, " ").trim();
 function similarity(a, b) {
@@ -1887,6 +1936,9 @@ function index(text, lexer, tokens) {
   }
   return doc;
 }
+function plainTextOf(doc) {
+  return doc.dom.filter((b) => b.top).map((b) => b.plain()).join("\n");
+}
 function lineAt(doc, offset) {
   let lo = 0;
   let hi = doc.lineStarts.length - 1;
@@ -2037,6 +2089,31 @@ function normAnchor(a) {
 
 // src/server/ask.ts
 var ASK_TYPES = ["single_choice", "multi_choice", "yes_no", "scale", "free_text"];
+var WHY_MAX = 200;
+var PC_MAX_ITEMS = 5;
+var PC_MAX_LEN = 80;
+function optText(v2, max, name, errs) {
+  if (v2 == null) return void 0;
+  const s = typeof v2 === "string" ? v2.trim() : "";
+  if (!s) errs.push(`${name} \u306F\u3001\u7A7A\u3067\u306A\u3044\u6587\u5B57\u5217`);
+  else if (Array.from(s).length > max) errs.push(`${name} \u306F${max}\u5B57\u307E\u3067`);
+  else return s;
+  return void 0;
+}
+function optList(v2, name, errs) {
+  if (v2 == null) return void 0;
+  if (!Array.isArray(v2)) {
+    errs.push(`${name} \u306F\u3001\u6587\u5B57\u5217\u306E\u914D\u5217`);
+    return void 0;
+  }
+  if (v2.length > PC_MAX_ITEMS) errs.push(`${name} \u306F${PC_MAX_ITEMS}\u500B\u307E\u3067`);
+  const out2 = [];
+  for (const x2 of v2) {
+    const s = optText(x2, PC_MAX_LEN, `${name} \u306E\u5404\u9805\u76EE`, errs);
+    if (s) out2.push(s);
+  }
+  return out2.length ? out2 : void 0;
+}
 function normAsk(ask, where, errs) {
   if (ask == null) return null;
   const a = ask;
@@ -2047,6 +2124,10 @@ function normAsk(ask, where, errs) {
   const type = a.type;
   const out2 = { type, question: String(a.question || "").trim() };
   if (!out2.question) errs.push(`${where}.ask.question \u304C\u7A7A\u3067\u3059`);
+  if (type !== "single_choice" && type !== "multi_choice") {
+    for (const k of ["recommended", "why", "reversible"])
+      if (a[k] != null) errs.push(`${where}.ask.${k} \u306F single_choice / multi_choice \u3060\u3051`);
+  }
   if (type === "single_choice" || type === "multi_choice") {
     const opts = Array.isArray(a.options) ? a.options : [];
     if (opts.length < 2 || opts.length > 8) errs.push(`${where}.ask.options \u306F2\u301C8\u500B`);
@@ -2062,10 +2143,30 @@ function normAsk(ask, where, errs) {
       }
       if (ids.has(id)) errs.push(`${where}.ask.options \u306E id \u304C\u91CD\u8907: ${id}`);
       ids.add(id);
-      options.push({ id, label, ...o?.detail ? { detail: String(o.detail) } : {} });
+      const pros = optList(o?.pros, `${where}.ask.options \u306E pros`, errs);
+      const cons = optList(o?.cons, `${where}.ask.options \u306E cons`, errs);
+      options.push({
+        id,
+        label,
+        ...o?.detail ? { detail: String(o.detail) } : {},
+        ...pros ? { pros } : {},
+        ...cons ? { cons } : {}
+      });
     }
     out2.options = options;
     out2.allowOther = !!a.allowOther;
+    if (a.recommended != null) {
+      if (typeof a.recommended !== "string" || !ids.has(a.recommended.trim()))
+        errs.push(`${where}.ask.recommended \u306F\u3001options \u306E id \u306E\u3069\u308C\u304B`);
+      else out2.recommended = a.recommended.trim();
+    }
+    const why = optText(a.why, WHY_MAX, `${where}.ask.why`, errs);
+    if (why && a.recommended == null) errs.push(`${where}.ask.why \u306F\u3001recommended \u3068\u4E00\u7DD2\u306B\u6307\u5B9A\u3059\u308B`);
+    else if (why) out2.why = why;
+    if (a.reversible != null) {
+      if (typeof a.reversible !== "boolean") errs.push(`${where}.ask.reversible \u306F true \u304B false`);
+      else out2.reversible = a.reversible;
+    }
   } else if (type === "scale") {
     const min = a.min == null ? 1 : a.min;
     const max = a.max == null ? 5 : a.max;
@@ -2114,6 +2215,333 @@ function normAnswer(ask, a) {
       return { text };
     }
   }
+}
+
+// src/shared/reanchor.ts
+var MOVED_MIN = 0.9;
+var REVIEW_MIN = 0.6;
+var CTX_WEIGHT = 0.2;
+var AMBIGUITY_MARGIN = 0.1;
+var MIN_QUOTE = 4;
+var MAX_QUOTE = 600;
+var MIN_MOVED_QUOTE = 10;
+var ORDER_MIN = 0.75;
+var CELL_BUDGET = 8e6;
+var REGIONS = 4;
+var MAX_CANDIDATES = 3;
+var newBudget = () => ({ cells: CELL_BUDGET });
+var DROP = new Set(
+  [..."*_~`#>|\\\u3001\u3002\uFF0C\uFF0E,.\uFF01\uFF1F!?\uFF1B;\uFF1A:\u300C\u300D\u300E\u300F\uFF08\uFF09()[]\u3010\u3011\uFF3B\uFF3D\"'\u201C\u201D\u2018\u2019"].map((c) => c.charCodeAt(0))
+);
+var isDigit = (c) => c >= 48 && c <= 57 || c >= 65296 && c <= 65305;
+var FORMAT = /^[\s\p{Cf}]$/u;
+function prepare(text) {
+  const codes = [];
+  const start = [];
+  const end = [];
+  const keep = (code, s, e) => {
+    codes.push(code);
+    start.push(s);
+    end.push(e);
+  };
+  for (let i = 0; i < text.length; ) {
+    const cp3 = text.codePointAt(i);
+    const len = cp3 > 65535 ? 2 : 1;
+    const at2 = i;
+    i += len;
+    if (cp3 < 128) {
+      if (cp3 <= 32 || cp3 === 127) continue;
+      if (DROP.has(cp3)) {
+        if ((cp3 === 46 || cp3 === 44) && at2 > 0 && isDigit(text.charCodeAt(at2 - 1)) && isDigit(text.charCodeAt(i)))
+          keep(cp3, at2, i);
+        continue;
+      }
+      keep(cp3 >= 65 && cp3 <= 90 ? cp3 + 32 : cp3, at2, i);
+      continue;
+    }
+    if (cp3 >= 12353 && cp3 <= 12438 || cp3 >= 12449 && cp3 <= 12538 || cp3 === 12540 || cp3 >= 19968 && cp3 <= 40959) {
+      keep(cp3, at2, i);
+      continue;
+    }
+    const folded = String.fromCodePoint(cp3).normalize("NFKC").toLowerCase();
+    for (let k = 0; k < folded.length; k++) {
+      const c = folded.charCodeAt(k);
+      if (FORMAT.test(folded[k])) continue;
+      if (DROP.has(c)) {
+        if ((c === 46 || c === 44) && codes.length && isDigit(codes[codes.length - 1]) && isDigit(text.charCodeAt(i)))
+          keep(c, at2, i);
+        continue;
+      }
+      keep(c, at2, i);
+    }
+  }
+  return { text, codes: Uint16Array.from(codes), start: Int32Array.from(start), end: Int32Array.from(end) };
+}
+var NEG = /ない|なかっ|なく|ません|せず|ずに|不|非|未|無|否|禁止|\b(?:not|no|never|cannot|without|neither|nor)\b|n['’]t\b/g;
+function negations(s) {
+  return (s.normalize("NFKC").toLowerCase().match(NEG) ?? []).length;
+}
+var numbers = (s) => (s.normalize("NFKC").match(/\d+(?:[.,]\d+)*/g) ?? []).join(" ");
+function levSim(a, b) {
+  const max = Math.max(a.length, b.length);
+  if (!max) return 1;
+  if (!a.length || !b.length) return 0;
+  let prev = new Int32Array(b.length + 1);
+  let cur = new Int32Array(b.length + 1);
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const sub = prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+      cur[j] = Math.min(sub, prev[j] + 1, cur[j - 1] + 1);
+    }
+    [prev, cur] = [cur, prev];
+  }
+  return 1 - prev[b.length] / max;
+}
+function scan(q2, t, lo, hi) {
+  const w2 = hi - lo;
+  let pd = new Int32Array(w2 + 1);
+  let ps = new Int32Array(w2 + 1);
+  let cd = new Int32Array(w2 + 1);
+  let cs = new Int32Array(w2 + 1);
+  for (let j = 0; j <= w2; j++) ps[j] = j;
+  for (let i = 1; i <= q2.length; i++) {
+    const qc = q2[i - 1];
+    cd[0] = i;
+    cs[0] = 0;
+    for (let j = 1; j <= w2; j++) {
+      let best = pd[j - 1] + (qc === t[lo + j - 1] ? 0 : 1);
+      let st2 = ps[j - 1];
+      const del = pd[j] + 1;
+      if (del < best) {
+        best = del;
+        st2 = ps[j];
+      }
+      const ins = cd[j - 1] + 1;
+      if (ins < best) {
+        best = ins;
+        st2 = cs[j - 1];
+      }
+      cd[j] = best;
+      cs[j] = st2;
+    }
+    [pd, cd] = [cd, pd];
+    [ps, cs] = [cs, ps];
+  }
+  return { d: pd, s: ps };
+}
+var gramKey = (a, b) => a * 31 + b & 65535;
+function seeds(codes, q2) {
+  const m = q2.length;
+  const n = codes.length;
+  if (n < 2) return [];
+  const seen = new Uint8Array(65536);
+  for (let i = 0; i + 1 < m; i++) seen[gramKey(q2[i], q2[i + 1])] = 1;
+  const pre = new Int32Array(n + 1);
+  for (let i = 0; i + 1 < n; i++)
+    pre[i + 1] = pre[i] + seen[gramKey(codes[i], codes[i + 1])];
+  pre[n] = pre[n - 1];
+  const need = Math.max(1, Math.ceil(0.15 * (m - 1)));
+  const picks = [];
+  const last = Math.max(0, n - m);
+  for (let i = 0; i <= last; i++) {
+    const w2 = pre[Math.min(n, i + m - 1)] - pre[i];
+    if (w2 < need) continue;
+    const near = picks.find((p) => Math.abs(p.at - i) < m);
+    if (near) {
+      if (w2 > near.w) {
+        near.at = i;
+        near.w = w2;
+      }
+    } else if (picks.length < REGIONS) picks.push({ at: i, w: w2 });
+    else {
+      const low = picks.reduce((x2, y2) => y2.w < x2.w ? y2 : x2);
+      if (w2 > low.w) {
+        low.at = i;
+        low.w = w2;
+      }
+    }
+  }
+  return picks.map((p) => p.at).sort((x2, y2) => x2 - y2);
+}
+function dice(a, b) {
+  if (a.length < 2 || b.length < 2) return 0;
+  const grams = /* @__PURE__ */ new Map();
+  for (let i = 0; i + 1 < a.length; i++) {
+    const k = a[i] * 65536 + a[i + 1];
+    grams.set(k, (grams.get(k) ?? 0) + 1);
+  }
+  let hit = 0;
+  for (let i = 0; i + 1 < b.length; i++) {
+    const k = b[i] * 65536 + b[i + 1];
+    const n = grams.get(k);
+    if (n) {
+      hit++;
+      grams.set(k, n - 1);
+    }
+  }
+  return 2 * hit / (a.length - 1 + b.length - 1);
+}
+function windows(doc, q2, budget) {
+  const m = q2.length;
+  const n = doc.codes.length;
+  const found = [];
+  const seedCost = doc.codes.length >> 2;
+  if (budget.cells < seedCost) return "budget";
+  budget.cells -= seedCost;
+  const marks = seeds(doc.codes, q2);
+  let spent = false;
+  for (const at2 of marks) {
+    const lo = Math.max(0, at2 - m);
+    const hi = Math.min(n, at2 + 2 * m);
+    const cost = m * (hi - lo);
+    if (cost > budget.cells) {
+      spent = true;
+      break;
+    }
+    budget.cells -= cost;
+    const { d, s } = scan(q2, doc.codes, lo, hi);
+    for (let j = 1; j <= hi - lo; j++) {
+      const len = j - s[j];
+      if (len <= 0) continue;
+      const score = 1 - d[j] / Math.max(m, len);
+      if (score >= REVIEW_MIN) found.push({ s: lo + s[j], e: lo + j, score, order: false });
+    }
+  }
+  if (spent) return "budget";
+  if (!found.length)
+    for (const at2 of marks) {
+      const e = Math.min(n, at2 + m);
+      const sim = dice(q2, doc.codes.subarray(at2, e));
+      if (sim >= ORDER_MIN) found.push({ s: at2, e, score: Math.min(sim, MOVED_MIN - 0.05), order: true });
+    }
+  found.sort((a, b) => b.score - a.score || a.s - b.s);
+  const out2 = [];
+  for (const w2 of found) if (!out2.some((o) => w2.s < o.e && o.s < w2.e)) out2.push(w2);
+  return out2;
+}
+function ctxOf(doc, w2, prefix, suffix) {
+  const sides = [];
+  if (prefix.length) sides.push(levSim(prefix, doc.codes.subarray(Math.max(0, w2.s - prefix.length), w2.s)));
+  if (suffix.length) sides.push(levSim(suffix, doc.codes.subarray(w2.e, w2.e + suffix.length)));
+  return sides.length ? sides.reduce((a, b) => a + b, 0) / sides.length : null;
+}
+var TERMINATOR = /[。．.！？!?\n]/;
+var SNAP_MAX = 12;
+var TAIL_MAX = 24;
+function snap(text, hit, a) {
+  let { start, end } = hit;
+  const quote = (a.quote ?? "").trimEnd();
+  const prefix = a.prefix ?? "";
+  const suffix = a.suffix ?? "";
+  const endsSentence = TERMINATOR.test(quote.slice(-1)) || !suffix.trim() || TERMINATOR.test(suffix.trimStart().charAt(0)) || /^\s*\n/.test(suffix);
+  const startsSentence = !prefix.trim() || TERMINATOR.test(prefix.trimEnd().slice(-1)) || /\n\s*$/.test(prefix);
+  if (endsSentence) {
+    let i = end;
+    while (i < text.length && i - end <= SNAP_MAX && !TERMINATOR.test(text.charAt(i))) i++;
+    if (i - end <= SNAP_MAX && (i >= text.length || TERMINATOR.test(text.charAt(i)))) {
+      end = i;
+      if (i < text.length && text.charAt(i) !== "\n" && TERMINATOR.test(quote.slice(-1))) end = i + 1;
+    }
+  }
+  if (startsSentence) {
+    let i = start;
+    while (i > 0 && start - i <= SNAP_MAX && !TERMINATOR.test(text.charAt(i - 1))) i--;
+    if (start - i <= SNAP_MAX && (i === 0 || TERMINATOR.test(text.charAt(i - 1)))) start = i;
+  }
+  return { start, end };
+}
+var none = (reason) => ({ state: "orphan", score: 0, hit: null, candidates: [], reason });
+function followQuote(doc, a, budget = newBudget()) {
+  const quote = prepare(a.quote ?? "");
+  const q2 = quote.codes;
+  if (q2.length < MIN_QUOTE) return none("short");
+  if (q2.length > MAX_QUOTE) return none("long");
+  const found = windows(doc, q2, budget);
+  if (found === "budget") return none("budget");
+  if (!found.length) return none("none");
+  const prefix = prepare(a.prefix ?? "").codes;
+  const suffix = prepare(a.suffix ?? "").codes;
+  const rest = (from, at2) => {
+    const m = TERMINATOR.exec(from.slice(at2, at2 + TAIL_MAX));
+    return from.slice(at2, m ? at2 + m.index : at2 + TAIL_MAX);
+  };
+  const rawQuote = `${a.quote ?? ""}${rest(a.suffix ?? "", 0)}`;
+  const quoteNeg = negations(rawQuote);
+  const quoteNums = numbers(rawQuote);
+  const ranked = found.map((w2) => {
+    const ctx = ctxOf(doc, w2, prefix, suffix);
+    const hit = snap(doc.text, { start: doc.start[w2.s], end: doc.end[w2.e - 1] }, a);
+    const there = `${doc.text.slice(hit.start, hit.end)}${rest(doc.text, hit.end)}`;
+    return {
+      w: w2,
+      ctx,
+      hit,
+      rank: w2.score + CTX_WEIGHT * (ctx ?? 0),
+      neg: negations(there) !== quoteNeg,
+      num: numbers(there) !== quoteNums
+    };
+  }).sort((x2, y2) => y2.rank - x2.rank || x2.w.s - y2.w.s);
+  const cands = (n) => ranked.slice(0, n).map((r) => ({ ...r.hit, score: r.w.score, ctx: r.ctx }));
+  const review = (reason) => ({
+    state: "review",
+    score: best.w.score,
+    hit: null,
+    candidates: cands(MAX_CANDIDATES),
+    reason
+  });
+  const best = ranked[0];
+  const second = ranked[1];
+  if (best.w.order) return review("order");
+  if (best.neg) return review("negation");
+  if (best.num) return review("number");
+  if (best.w.score < MOVED_MIN) return review("similar");
+  if (best.ctx !== null && best.ctx < CTX_MIN && q2.length < SPECIFIC_QUOTE) return review("context");
+  if (second && best.rank - second.rank < AMBIGUITY_MARGIN) return review("ambiguous");
+  if (q2.length < MIN_MOVED_QUOTE) return review("brief");
+  return { state: "moved", score: best.w.score, hit: best.hit, candidates: cands(1), reason: "similar" };
+}
+function locateQuote(text, doc, a, budget, prefer) {
+  const hit = findQuote(text, a, prefer);
+  if (hit) return { state: "exact", hit };
+  return followQuote(doc(), a, budget);
+}
+
+// src/server/follow.ts
+var EXCERPT2 = 120;
+function plainDocOf(markdown) {
+  const index2 = parseDoc(markdown);
+  return index2 ? plainDocFrom(index2) : null;
+}
+function plainDocFrom(index2) {
+  const text = plainTextOf(index2);
+  let prepared;
+  return {
+    text,
+    index: index2,
+    prepared: () => {
+      prepared ??= prepare(text);
+      return prepared;
+    }
+  };
+}
+var excerpt = (s) => {
+  const flat2 = s.replace(/\s+/g, " ").trim();
+  return flat2.length > EXCERPT2 ? `${flat2.slice(0, EXCERPT2 - 1)}\u2026` : flat2;
+};
+var round2 = (n) => Math.round(n * 100) / 100;
+function toOut(f, text) {
+  const out2 = { state: f.state, reason: f.reason, score: round2(f.score) };
+  if (f.state === "moved" && f.hit) out2.now = excerpt(text.slice(f.hit.start, f.hit.end));
+  if (f.state === "review")
+    out2.candidates = f.candidates.map((c) => ({ text: excerpt(text.slice(c.start, c.end)), score: round2(c.score) }));
+  return out2;
+}
+function followOut(doc, anchor2, budget) {
+  if (!anchor2.quote) return null;
+  const r = locateQuote(doc.text, doc.prepared, anchor2, budget);
+  return r.state === "exact" ? null : toOut(r, doc.text);
 }
 
 // src/server/store.ts
@@ -2363,6 +2791,9 @@ function createStore(root) {
 }
 
 // src/server/agent.ts
+var WAIT_TIMEOUT_SEC = 43200;
+var POLL_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\u3002Claude Code \u306F\u3001\u305D\u306E\u3042\u3068\u3001\u3082\u3046\u4E00\u5EA6 rikai poll \u3092\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u3067\u8D77\u52D5\u3059\u308B";
+var WATCH_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\uFF08\u5165\u529B\u306E round \u306B\u3001\u3053\u306E round \u306E\u756A\u53F7\u3092\u6307\u5B9A\u3059\u308B\uFF09\u3002rikai watch \u306F\u52D5\u3044\u305F\u307E\u307E\u6B21\u3092\u5F85\u3064\u306E\u3067\u3001\u8D77\u52D5\u3057\u76F4\u3055\u306A\u3044";
 var asArr = (v2) => Array.isArray(v2) ? v2 : [];
 function createAgent(store) {
   const { tdir, pageFile, mutate, nextId: nextId2, loadMeta, loadThreads, listTopics, countUnsent: countUnsent2 } = store;
@@ -2387,24 +2818,42 @@ function createAgent(store) {
       }
       return docs.get(key) ?? null;
     };
+    const plains = /* @__PURE__ */ new Map();
+    const budget = newBudget();
     return items.map((it2) => {
       if (!it2.anchor) return { ...it2, anchor: null };
-      const full = threads.find((t) => t.id === it2.thread)?.anchor ?? it2.anchor;
-      const doc = docOf(it2.page, it2.createdOnVersion);
+      const thread2 = threads.find((t) => t.id === it2.thread);
+      const current = !thread2 || thread2.version === it2.createdOnVersion;
+      const full = thread2?.anchor ?? it2.anchor;
+      const doc = current ? docOf(it2.page, it2.createdOnVersion) : null;
       const where = doc ? whereOf(doc, full, it2.createdOnVersion) : null;
-      return { ...it2, anchor: { ...it2.anchor, ...where ? { where } : {} } };
+      let follow = null;
+      if (current && full.quote && it2.latestVersion > it2.createdOnVersion) {
+        const latest = docOf(it2.page, it2.latestVersion);
+        if (latest) {
+          if (!plains.has(latest)) plains.set(latest, plainDocFrom(latest));
+          follow = followOut(plains.get(latest), full, budget);
+        }
+      }
+      const re = thread2?.reanchor;
+      return {
+        ...it2,
+        anchor: {
+          ...it2.anchor,
+          ...where ? { where } : {},
+          ...follow ? { follow } : {},
+          ...re ? { reanchored: { fromVersion: re.fromVersion, quote: re.from.quote } } : {}
+        }
+      };
     });
+  }
+  function feedbackOf(slug, r, nextStep) {
+    return { ...r, items: withWhere(slug, r.items), status: "feedback", nextStep };
   }
   function peek(slug) {
     const meta3 = loadMeta(slug);
     const pend = listRounds(slug).find((r) => r.status === "pending");
-    if (pend)
-      return {
-        ...pend,
-        items: withWhere(slug, pend.items),
-        status: "feedback",
-        nextStep: "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\u3002Claude Code \u306F\u3001\u305D\u306E\u3042\u3068\u3001\u3082\u3046\u4E00\u5EA6 rikai poll \u3092\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u3067\u8D77\u52D5\u3059\u308B"
-      };
+    if (pend) return feedbackOf(slug, pend, POLL_NEXT_STEP);
     if (meta3.closed) return { status: "closed", unsent: countUnsent2(loadThreads(slug)) };
     return {
       status: "none",
@@ -2541,6 +2990,19 @@ function createAgent(store) {
             unanswered.push(it2.thread);
       }
       meta3.pending = (meta3.pending || []).filter((n) => !handledNos.includes(n));
+      const followed = [];
+      const budget = newBudget();
+      for (const r of revisions) {
+        const page = r.page;
+        const pg = meta3.pages[page];
+        const doc = pg ? plainDocOf(r.markdown) : null;
+        if (!pg || !doc) continue;
+        for (const t of th.threads) {
+          if (t.page !== page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
+          const f = followOut(doc, t.anchor, budget);
+          if (f) followed.push({ thread: t.id, page, state: f.state, reason: f.reason, score: f.score });
+        }
+      }
       return {
         ok: true,
         handledRounds: handledNos,
@@ -2548,17 +3010,45 @@ function createAgent(store) {
         revised,
         repliedThreads: replied,
         newThreads: started,
+        ...followed.length ? { follow: followed } : {},
         ...unanswered.length ? { unansweredThreads: unanswered, warning: "\u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308A\u307E\u3059" } : {}
       };
     });
   }
   async function cmdPoll(slug, flags) {
-    const deadline = Date.now() + (Number(flags.timeout) || 43200) * 1e3;
+    const deadline = Date.now() + (Number(flags.timeout) || WAIT_TIMEOUT_SEC) * 1e3;
     for (; ; ) {
       const r = peek(slug);
       if (r.status !== "none") return out(r);
       if (Date.now() > deadline) return out({ status: "timeout" });
       await sleep(500);
+    }
+  }
+  function watch(slug, opts) {
+    loadMeta(slug);
+    return watchEvents(slug, opts);
+  }
+  async function* watchEvents(slug, opts) {
+    const deadline = Date.now() + opts.timeoutSec * 1e3;
+    const emitted = /* @__PURE__ */ new Set();
+    for (; ; ) {
+      const meta3 = loadMeta(slug);
+      const pending = listRounds(slug).filter((r) => r.status === "pending");
+      for (const r of pending) {
+        if (emitted.has(r.round)) continue;
+        emitted.add(r.round);
+        const { status: _status, ...rest } = feedbackOf(slug, r, WATCH_NEXT_STEP);
+        yield { event: "feedback", ...rest };
+      }
+      if (!pending.length && meta3.closed) {
+        yield { event: "closed", unsent: countUnsent2(loadThreads(slug)) };
+        return;
+      }
+      if (Date.now() > deadline) {
+        yield { event: "timeout" };
+        return;
+      }
+      await sleep(opts.intervalMs ?? 500);
     }
   }
   function cmdPull(slug) {
@@ -2587,7 +3077,32 @@ function createAgent(store) {
       })
     );
   }
-  return { listRounds, peek, cmdPoll, cmdPull, cmdApply, cmdStatus };
+  return { listRounds, peek, cmdPoll, cmdPull, cmdApply, cmdStatus, watch };
+}
+
+// src/server/progressBoard.ts
+var PROGRESS_TTL_MS = 5 * 60 * 1e3;
+function createProgressBoard(onChange, ttlMs = PROGRESS_TTL_MS) {
+  const notes = /* @__PURE__ */ new Map();
+  function clear(slug) {
+    const cur = notes.get(slug);
+    if (!cur) return;
+    clearTimeout(cur.timer);
+    notes.delete(slug);
+    onChange();
+  }
+  return {
+    set(slug, text) {
+      const prev = notes.get(slug);
+      if (prev) clearTimeout(prev.timer);
+      const timer = setTimeout(() => clear(slug), ttlMs);
+      timer.unref();
+      notes.set(slug, { text, timer });
+      onChange();
+    },
+    clear,
+    get: (slug) => notes.get(slug)?.text ?? null
+  };
 }
 
 // src/server/serve.ts
@@ -4257,6 +4772,37 @@ function createActions(store, hooks = {}) {
       journal.delete(b.undo);
       sweep(Date.now());
       return r;
+    },
+    // 手動の付け直し（F70）：位置（`anchor`）を、最新版の本文の、別の位置に付け直す。**スレッド・発言は、そのまま**。付け直す前の位置は、`reanchor.from` に残す（「元に戻す」と、元の引用）。
+    // 位置を付けた版（`version`）は、付け直した版（最新版）になる（コメントの位置を求める版・`where`・差分と、そろえる。元の版は `reanchor.fromVersion`）。画面を信用しない：版（最新版だけ）・位置の形（`normAnchor`）を、ロックの下で確かめる
+    reanchor(b) {
+      return mutate(b.topic, (meta3, th) => {
+        assertOpen(meta3);
+        const t = findThread(th, b.thread);
+        if (!t.anchor) throw new HttpError(400, "\u3053\u306E\u30B3\u30E1\u30F3\u30C8\u306B\u306F\u3001\u4ED8\u3051\u76F4\u3059\u4F4D\u7F6E\u304C\u3042\u308A\u307E\u305B\u3093");
+        const pg = meta3.pages[t.page];
+        if (!pg) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
+        if (Number(b.version) !== pg.versions) throw new HttpError(400, "\u6700\u65B0\u7248\u306B\u3060\u3051\u4ED8\u3051\u76F4\u305B\u307E\u3059");
+        const anchor2 = normAnchor(b.anchor);
+        if (!anchor2 || !(anchor2.quote || anchor2.blockHash || anchor2.blockId))
+          throw new HttpError(400, "\u4ED8\u3051\u76F4\u3059\u4F4D\u7F6E\u304C\u4E0D\u6B63\u3067\u3059");
+        t.reanchor = { from: t.anchor, fromVersion: t.version, at: now() };
+        t.anchor = anchor2;
+        t.version = pg.versions;
+        return { thread: t.id };
+      });
+    },
+    // 付け直しを元に戻す（F70）：記録の `from` と、元の版に戻し、記録を消す
+    unreanchor(b) {
+      return mutate(b.topic, (meta3, th) => {
+        assertOpen(meta3);
+        const t = findThread(th, b.thread);
+        if (!t.reanchor) throw new HttpError(409, "\u3053\u306E\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u4ED8\u3051\u76F4\u3057\u3066\u3044\u307E\u305B\u3093");
+        t.anchor = t.reanchor.from;
+        t.version = t.reanchor.fromVersion;
+        delete t.reanchor;
+        return { thread: t.id };
+      });
     },
     resolve(b) {
       return mutate(b.topic, (meta3, th) => {
@@ -26219,9 +26765,18 @@ var answerBody = external_exports.object({ topic, thread, msg, answer: external_
 var editBody = external_exports.object({ topic, thread, msg, text: external_exports.unknown().optional() });
 var deleteBody = external_exports.object({ topic, thread, msg });
 var restoreBody = external_exports.object({ topic, undo: external_exports.string() });
+var reanchorBody = external_exports.object({
+  topic,
+  thread,
+  version: external_exports.union([external_exports.number(), external_exports.string()]),
+  anchor: external_exports.unknown()
+});
+var unreanchorBody = external_exports.object({ topic, thread });
 var resolveBody = external_exports.object({ topic, thread, resolved: external_exports.unknown().optional() });
 var submitBody = external_exports.object({ topic, note: external_exports.unknown().optional() });
 var endBody = external_exports.object({ topic });
+var progressBody = external_exports.object({ topic, text: external_exports.unknown().optional() });
+var progressClearBody = external_exports.object({ topic });
 var apiBodies = {
   attach: attachBody,
   comment: commentBody,
@@ -26230,11 +26785,31 @@ var apiBodies = {
   edit: editBody,
   delete: deleteBody,
   restore: restoreBody,
+  reanchor: reanchorBody,
+  unreanchor: unreanchorBody,
   resolve: resolveBody,
   submit: submitBody,
-  end: endBody
+  end: endBody,
+  progress: progressBody,
+  progressClear: progressClearBody
 };
 var topicQuery = external_exports.object({ since: external_exports.string().optional() });
+
+// src/shared/progressMsg.ts
+var PROGRESS_MAX = 60;
+var FORBIDDEN = /[\p{Cc}\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+function normProgress(raw2) {
+  if (typeof raw2 !== "string") return { ok: false, error: "\u9032\u6357\u30E1\u30C3\u30BB\u30FC\u30B8\u306F\u3001\u6587\u5B57\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044" };
+  const text = raw2.trim();
+  if (!text) return { ok: false, error: "\u9032\u6357\u30E1\u30C3\u30BB\u30FC\u30B8\u304C\u7A7A\u3067\u3059" };
+  if (FORBIDDEN.test(text))
+    return { ok: false, error: "\u9032\u6357\u30E1\u30C3\u30BB\u30FC\u30B8\u306F\u3001\u6539\u884C\u30FB\u5236\u5FA1\u6587\u5B57\u3092\u542B\u307E\u306A\u3044 1 \u884C\u306B\u3057\u3066\u304F\u3060\u3055\u3044" };
+  const n = [...text].length;
+  if (n > PROGRESS_MAX) {
+    return { ok: false, error: `\u9032\u6357\u30E1\u30C3\u30BB\u30FC\u30B8\u306F ${PROGRESS_MAX} \u5B57\u4EE5\u5185\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u3044\u307E ${n} \u5B57\uFF09` };
+  }
+  return { ok: true, text };
+}
 
 // src/server/appframe.ts
 var import_node_fs5 = __toESM(require("node:fs"), 1);
@@ -26655,7 +27230,7 @@ function createChangeFeed(store, opts = {}) {
   function emit(e) {
     for (const onChange of [...subs]) onChange(e);
   }
-  function scan() {
+  function scan2() {
     if (!known) return;
     const before = known;
     const now2 = snapshot();
@@ -26672,7 +27247,7 @@ function createChangeFeed(store, opts = {}) {
     if (pending || !known) return;
     pending = setTimeout(() => {
       pending = null;
-      scan();
+      scan2();
     }, debounceMs);
   }
   function start() {
@@ -26688,7 +27263,7 @@ function createChangeFeed(store, opts = {}) {
       } catch {
       }
     }
-    if (pollMs > 0) poller = setInterval(scan, pollMs);
+    if (pollMs > 0) poller = setInterval(scan2, pollMs);
   }
   function stop() {
     watcher?.close();
@@ -26707,6 +27282,7 @@ function createChangeFeed(store, opts = {}) {
         if (subs.delete(onChange) && subs.size === 0) stop();
       };
     },
+    publish: emit,
     get size() {
       return subs.size;
     }
@@ -26717,6 +27293,7 @@ function createChangeFeed(store, opts = {}) {
 var MAX_EVENTS = 20;
 var PING_MS = 15e3;
 var MAX_BODY = 2 * 1024 * 1024;
+var MAX_PROGRESS_BODY = 8 * 1024;
 var MAX_ATTACH_BODY = Math.ceil(IMG_MAX_BYTES / 3) * 4 + 4096;
 var MIME = {
   ".html": "text/html; charset=utf-8",
@@ -26811,6 +27388,7 @@ function createApp(opts) {
   const feed = opts.feed ?? createChangeFeed(store);
   const maxEvents = opts.maxEvents ?? MAX_EVENTS;
   const pingMs = opts.pingMs ?? PING_MS;
+  const progress = createProgressBoard(() => feed.publish({ topics: true }), opts.progressTtlMs ?? PROGRESS_TTL_MS);
   const publicDir = import_node_path6.default.resolve(opts.publicDir);
   const frames = createAppFrames(store);
   const tokenBuf = Buffer.from(token);
@@ -26830,6 +27408,22 @@ function createApp(opts) {
     if (!tokenOk(given)) return "\u5408\u8A00\u8449\u304C\u9055\u3044\u307E\u3059";
     return null;
   }
+  const endTopic = (b) => {
+    const r = actions.end(b);
+    progress.clear(b.topic);
+    return r;
+  };
+  const setProgress = (b) => {
+    const t = normProgress(b.text);
+    if (!t.ok) throw new HttpError(400, t.error);
+    if (store.loadMeta(b.topic).closed) throw new HttpError(409, "\u7D42\u4E86\u3057\u305F\u30C8\u30D4\u30C3\u30AF\u3067\u3059");
+    progress.set(b.topic, t.text);
+    return { topic: b.topic, text: t.text, ttlSec: Math.round((opts.progressTtlMs ?? PROGRESS_TTL_MS) / 1e3) };
+  };
+  const clearProgress2 = (b) => {
+    progress.clear(b.topic);
+    return { topic: b.topic };
+  };
   const api = new Hono3().get("/ping", (c) => c.json({ ok: true, root: store.root }, 200, JSON_HEADERS)).get("/topics", (c) => {
     const metas = store.listTopics();
     const targets = metas.filter((m) => isSupported(m) && !m.closed);
@@ -26842,6 +27436,7 @@ function createApp(opts) {
         if (!isSupported(m)) return { slug: m.slug, title: topicTitle(m), unsupported: true };
         const sum = store.summaryOrNull(m, window);
         const fresh = sum && withFresh.has(m.slug) ? sum.fresh : void 0;
+        const aiNote = progress.get(m.slug);
         return {
           slug: m.slug,
           title: m.title,
@@ -26850,6 +27445,7 @@ function createApp(opts) {
           rev: m.rev,
           progress: sum?.progress ?? null,
           ...fresh ? { fresh } : {},
+          ...aiNote ? { aiNote } : {},
           unsupported: false
         };
       }),
@@ -26933,6 +27529,16 @@ function createApp(opts) {
     zValidator("json", apiBodies.restore, lenient(actions.restore)),
     (c) => c.json({ ok: true, ...run2(actions.restore, c.req.valid("json")) }, 200, JSON_HEADERS)
   ).post(
+    "/reanchor",
+    jsonBody(MAX_BODY),
+    zValidator("json", apiBodies.reanchor, lenient(actions.reanchor)),
+    (c) => c.json({ ok: true, ...run2(actions.reanchor, c.req.valid("json")) }, 200, JSON_HEADERS)
+  ).post(
+    "/unreanchor",
+    jsonBody(MAX_BODY),
+    zValidator("json", apiBodies.unreanchor, lenient(actions.unreanchor)),
+    (c) => c.json({ ok: true, ...run2(actions.unreanchor, c.req.valid("json")) }, 200, JSON_HEADERS)
+  ).post(
     "/resolve",
     jsonBody(MAX_BODY),
     zValidator("json", apiBodies.resolve, lenient(actions.resolve)),
@@ -26945,8 +27551,18 @@ function createApp(opts) {
   ).post(
     "/end",
     jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.end, lenient(actions.end)),
-    (c) => c.json({ ok: true, ...run2(actions.end, c.req.valid("json")) }, 200, JSON_HEADERS)
+    zValidator("json", apiBodies.end, lenient(endTopic)),
+    (c) => c.json({ ok: true, ...run2(endTopic, c.req.valid("json")) }, 200, JSON_HEADERS)
+  ).post(
+    "/progress",
+    jsonBody(MAX_PROGRESS_BODY),
+    zValidator("json", apiBodies.progress, lenient(setProgress)),
+    (c) => c.json({ ok: true, ...run2(setProgress, c.req.valid("json")) }, 200, JSON_HEADERS)
+  ).post(
+    "/progress/clear",
+    jsonBody(MAX_PROGRESS_BODY),
+    zValidator("json", apiBodies.progressClear, lenient(clearProgress2)),
+    (c) => c.json({ ok: true, ...run2(clearProgress2, c.req.valid("json")) }, 200, JSON_HEADERS)
   );
   const indexPage = (c) => {
     const host = hostOf(c);
@@ -27181,7 +27797,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.1.10";
+var VERSION = "0.1.11";
 
 // src/cli/help.ts
 var ROOT_OPT = {
@@ -27199,7 +27815,11 @@ var VIEW_OPT = {
 var TIMEOUT_OPT = {
   flag: "--timeout <\u79D2>",
   text: "\u5F85\u3064\u6700\u9577\u306E\u79D2\u6570\uFF08\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09",
-  only: "poll"
+  only: "poll\u30FBwatch"
+};
+var WATCH_TIMEOUT_OPT = {
+  flag: "--timeout <\u79D2>",
+  text: "\u8D77\u52D5\u304B\u3089\u3001\u3053\u306E\u79D2\u6570\u304C\u305F\u3064\u3068\u3001timeout \u3092\u51FA\u3057\u3066\u7D42\u308F\u308B\uFF080 \u3088\u308A\u5927\u304D\u3044\u6570\u3002\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09"
 };
 var HELP_OPT = {
   flag: "-h, --help",
@@ -27314,7 +27934,33 @@ var COMMANDS = [
       { note: "\u5C4A\u304F\u307E\u3067\u5F85\u3064\uFF08\u6700\u9577 12 \u6642\u9593\uFF09", cmd: ["rikai poll auth-flow"] },
       { note: "10 \u5206\u3060\u3051\u5F85\u3064", cmd: ["rikai poll auth-flow --timeout 600"] }
     ],
-    see: "pull\u30FBapply"
+    see: "pull\u30FBwatch\u30FBapply"
+  },
+  {
+    name: "watch",
+    group: "agent",
+    synopsis: "watch <topic>",
+    summary: "\u300CAI \u306B\u9001\u308B\u300D\u304C\u62BC\u3055\u308C\u308B\u305F\u3073\u306B\u30011 \u884C\u306E JSON \u3092\u51FA\u3057\u7D9A\u3051\u308B\uFF08poll \u306E\u3001\u9023\u7D9A\u7248\uFF09",
+    usage: "watch <topic> [--timeout <\u79D2>] [--root <dir>]",
+    detail: [
+      "`poll` \u306F\u30011 \u56DE\u306E\u300CAI \u306B\u9001\u308B\u300D\u3067\u7D42\u308F\u308B\u3002`watch` \u306F\u3001\u8D77\u52D5\u3057\u305F\u307E\u307E\u3067\u3001\u300CAI \u306B\u9001\u308B\u300D\u304C\u62BC\u3055\u308C\u308B\u305F\u3073\u306B\u3001\u6A19\u6E96\u51FA\u529B\u306B 1 \u884C\uFF081 \u3064\u306E JSON\uFF09\u3092\u51FA\u3057\u7D9A\u3051\u308B\u3002\u6A19\u6E96\u51FA\u529B\u3092\u3001\u884C\u3054\u3068\u306B\u51FA\u6765\u4E8B\u3068\u3057\u3066\u8AAD\u3081\u308B\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\uFF08Monitor \u306A\u3069\uFF09\u304C\u3001\u518D\u8D77\u52D5\u306A\u3057\u3067\u3001\u4F55\u5EA6\u3082\u8D77\u3053\u3055\u308C\u308B\u3002`poll` \u3092\u7F6E\u304D\u63DB\u3048\u308B\u3082\u306E\u3067\u306F\u306A\u3044\uFF08`poll` \u306F\u3001\u305D\u306E\u307E\u307E\u4F7F\u3048\u308B\uFF09\u3002",
+      "\u3059\u3067\u306B\u5C4A\u3044\u3066\u3044\u3066\u3001\u307E\u3060 `rikai apply` \u3057\u3066\u3044\u306A\u3044 round \u304C\u3042\u308C\u3070\u3001\u8D77\u52D5\u306E\u76F4\u5F8C\u306B\u3001\u53E4\u3044\u9806\u306B\u51FA\u3059\u3002\u540C\u3058 round \u306F\u30011 \u3064\u306E `watch` \u306E\u4E2D\u3067\u30011 \u56DE\u3057\u304B\u51FA\u3055\u306A\u3044\uFF08`apply` \u3059\u308B\u307E\u3067\u3001`poll` \u306B\u306F\u51FA\u7D9A\u3051\u308B\uFF09\u3002\u8FD4\u4FE1\u306F\u3001`poll` \u3068\u540C\u3058\u304F\u3001`rikai apply` \u3067\u53CD\u6620\u3059\u308B\uFF08\u672A\u51E6\u7406\u306E round \u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001JSON \u306E round \u3067\u6307\u5B9A\u3059\u308B\uFF09\u3002",
+      "\u30E6\u30FC\u30B6\u30FC\u304C\u300C\u7D42\u4E86\u300D\u3092\u62BC\u3057\u3066\u3001\u672A\u51E6\u7406\u306E round \u304C\u306A\u304F\u306A\u308B\u3068\u3001`closed` \u3092\u51FA\u3057\u3066\u7D42\u308F\u308B\u3002\u8A3A\u65AD\uFF08\u4EBA\u304C\u8AAD\u3080\u6587\uFF09\u306F\u3001\u6A19\u6E96\u30A8\u30E9\u30FC\u306B\u51FA\u3059\uFF08\u6A19\u6E96\u51FA\u529B\u3068\u6DF7\u305C\u306A\u3044\uFF09\u3002\u6A19\u6E96\u51FA\u529B\u304C\u9589\u3058\u3089\u308C\u305F\u3068\u304D\u30FB\u6A19\u6E96\u51FA\u529B\u304C\u30D1\u30A4\u30D7\u3067\u3001\u305D\u306E\u89AA\u306E\u30D7\u30ED\u30BB\u30B9\u304C\u7D42\u4E86\u3057\u305F\u3068\u304D\u3082\u3001\u7D42\u308F\u308B\u3002",
+      "\u30B5\u30FC\u30D0\u30FC\u30FB\u5408\u8A00\u8449\u306F\u4F7F\u308F\u306A\u3044\uFF08`poll` \u3068\u540C\u3058\u304F\u3001`.rikai/` \u306E\u30D5\u30A1\u30A4\u30EB\u3092\u898B\u308B\uFF09\u3002"
+    ],
+    options: [WATCH_TIMEOUT_OPT, ROOT_OPT],
+    output: [
+      "1 \u884C\u306B 1 \u3064\u306E JSON\uFF08\u6539\u884C\u3092\u542B\u307E\u306A\u3044\uFF09\u3002`event` \u3067\u3001\u6B21\u306E 3 \u3064\u306B\u5206\u304B\u308C\u308B\uFF08`poll` \u306E `status` \u3068\u540C\u3058\u4F4D\u7F6E\u30FB\u540C\u3058\u8A9E\uFF09\uFF1A",
+      '  "feedback" \u2026 \u30B3\u30E1\u30F3\u30C8\u304C\u5C4A\u3044\u305F\u3002`poll` \u306E feedback \u304B\u3089 status \u3092\u9664\u3044\u3066\u3001event \u3092\u8DB3\u3057\u305F\u5F62\uFF08round\u30FBitems\u30FBpages\u30FBoverallNote\u30FBnextStep \u306A\u3069\uFF09',
+      '  "closed"   \u2026 \u30E6\u30FC\u30B6\u30FC\u304C\u300C\u7D42\u4E86\u300D\u3092\u62BC\u3057\u305F\uFF08\u672A\u51E6\u7406\u306E round \u304C\u306A\u3044\uFF09\u3002unsent \u3092\u542B\u3080\u3002\u51FA\u3057\u3066\u3001\u7D42\u308F\u308B',
+      '  "timeout"  \u2026 --timeout \u304C\u305F\u3063\u305F\u3002\u51FA\u3057\u3066\u3001\u7D42\u308F\u308B\u3002\u3082\u3046\u4E00\u5EA6 watch \u3092\u8D77\u52D5\u3059\u308B',
+      '\u7D42\u4E86\u30B3\u30FC\u30C9\uFF1Aclosed\u30FBtimeout\u30FB\u6A19\u6E96\u51FA\u529B\u304C\u9589\u3058\u305F\u3068\u304D \u2192 0\u3002\u30C8\u30D4\u30C3\u30AF\u304C\u306A\u3044\u30FB\u5F15\u6570\u304C\u4E0D\u6B63\u30FB\u8AAD\u307F\u66F8\u304D\u306E\u5931\u6557 \u2192 1\uFF08\u6A19\u6E96\u51FA\u529B\u306B\u30011 \u884C\u306E {"event": "error", "ok": false, "errors": [\u7406\u7531\u2026]}\uFF09\u3002'
+    ],
+    examples: [
+      { note: "\u300CAI \u306B\u9001\u308B\u300D\u306E\u305F\u3073\u306B\u30011 \u884C\u51FA\u308B\uFF08\u6700\u9577 12 \u6642\u9593\uFF09", cmd: ["rikai watch auth-flow"] },
+      { note: "1 \u6642\u9593\u3060\u3051\u5F85\u3064", cmd: ["rikai watch auth-flow --timeout 3600"] }
+    ],
+    see: "poll\u30FBapply"
   },
   {
     name: "pull",
@@ -27369,6 +28015,30 @@ var COMMANDS = [
       }
     ],
     see: "poll\u30FBpull"
+  },
+  {
+    name: "progress",
+    group: "agent",
+    synopsis: 'progress <topic> "<\u6587>"',
+    summary: "\u8CC7\u6599\u3092\u76F4\u3057\u3066\u3044\u308B\u9593\u3001\u753B\u9762\u306E\u4E0A\u306E\u30D0\u30FC\u306B\u3001\u9032\u6357\u3092 1 \u884C\u51FA\u3059",
+    usage: 'progress <topic> "<\u6587>" [--root <dir>]',
+    detail: [
+      "\u9577\u3044\u4FEE\u6B63\uFF08\u8907\u6570\u30DA\u30FC\u30B8\u30FB\u9577\u3044\u8CC7\u6599\uFF09\u306E\u3068\u304D\u3060\u3051\u4F7F\u3046\u3002\u77ED\u3044\u4FEE\u6B63\u3067\u306F\u3001\u4F7F\u308F\u306A\u3044\u3002AI \u304C\u76F4\u3057\u3066\u3044\u308B\u9593\u3001\u4EBA\u306F\u4F55\u3082\u898B\u3048\u306A\u3044\u306E\u3067\u3001\u753B\u9762\u306E\u4E0A\u306E\u30D0\u30FC\u306B\u300CAI\uFF1A<\u6587>\u300D\u3092\u51FA\u3059\u3002",
+      "\u4FDD\u5B58\u3057\u306A\u3044\u4E00\u6642\u306E\u8868\u793A\uFF1A`rikai apply` \u304C\u6E08\u3080\u30FB5 \u5206\u305F\u3064\u30FB\u6B21\u306E `progress` \u3067\u7F6E\u304D\u63DB\u308F\u308B\u30FB\u30C8\u30D4\u30C3\u30AF\u3092\u7D42\u4E86\u3059\u308B\u30FB\u30B5\u30FC\u30D0\u30FC\u3092\u518D\u8D77\u52D5\u3059\u308B\u3001\u306E\u3069\u308C\u304B\u3067\u6D88\u3048\u308B\u3002\u305D\u306E\u30C8\u30D4\u30C3\u30AF\u3092\u898B\u3066\u3044\u308B\u4EBA\u306B\u3060\u3051\u51FA\u308B\u3002",
+      "\u6587\u306F\u30011 \u884C\u30FB60 \u5B57\u4EE5\u5185\uFF08\u5168\u89D2\u3082 1 \u5B57\uFF09\u3002\u6539\u884C\u30FB\u5236\u5FA1\u6587\u5B57\u30FB\u7A7A\u306F\u3001\u65AD\u308B\uFF08\u5207\u308A\u8A70\u3081\u3066\u901A\u3055\u306A\u3044\uFF09\u3002\u79D8\u5BC6\u30FB\u500B\u4EBA\u60C5\u5831\u30FB\u30B3\u30E1\u30F3\u30C8\u306E\u5F15\u7528\u306F\u3001\u66F8\u304B\u306A\u3044\u3002",
+      "\u6587\u306F\u3001\u5F15\u7528\u7B26\u3067\u56F2\u3093\u3060 1 \u3064\u306E\u5F15\u6570\u3067\u6E21\u3059\uFF08\u5F15\u6570\u304C\u306A\u3051\u308C\u3070\u3001\u6A19\u6E96\u5165\u529B\uFF09\u3002\u753B\u9762\u306E\u30B5\u30FC\u30D0\u30FC\u304C\u52D5\u3044\u3066\u3044\u306A\u3044\u3068\u304D\u306F\u3001\u4F55\u3082\u305B\u305A\u3001`shown: false` \u3067\u77E5\u3089\u305B\u308B\uFF08\u8D77\u52D5\u3057\u306A\u3044\uFF09\u3002"
+    ],
+    options: [ROOT_OPT],
+    input: ["\u5F15\u6570\uFF1A\u9032\u6357\u306E 1 \u884C\uFF08\u5F15\u6570\u3092\u7701\u304F\u3068\u3001\u6A19\u6E96\u5165\u529B\u304B\u3089\u8AAD\u3080\uFF09"],
+    output: [
+      '{"ok": true, "topic", "shown": true, "text", "expiresInSec"}   \u753B\u9762\u306B\u51FA\u3057\u305F\uFF08text \u306F\u3001\u691C\u67FB\u3057\u3066\u6574\u3048\u305F\u6587\uFF09',
+      '{"ok": true, "topic", "shown": false, "message"}   \u30B5\u30FC\u30D0\u30FC\u304C\u52D5\u3044\u3066\u3044\u306A\u3044\u306E\u3067\u3001\u51FA\u3057\u3066\u3044\u306A\u3044',
+      FAIL
+    ],
+    examples: [
+      { note: "\u9577\u3044\u4FEE\u6B63\u306E\u9014\u4E2D\u3067\u3001\u3044\u307E\u306E\u4F5C\u696D\u3092\u4F1D\u3048\u308B", cmd: ['rikai progress auth-flow "\u8A8D\u8A3C\u306E\u7BC0\u3092\u66F8\u304D\u76F4\u3057\u3066\u3044\u307E\u3059"'] }
+    ],
+    see: "apply"
   },
   {
     name: "serve",
@@ -27506,6 +28176,82 @@ async function readStdin(input2 = process.stdin) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+// src/cli/watch.ts
+var import_node_fs9 = __toESM(require("node:fs"), 1);
+function timeoutSec(flags) {
+  if (!Object.hasOwn(flags, "timeout")) return WAIT_TIMEOUT_SEC;
+  const v2 = flags.timeout;
+  const n = typeof v2 === "string" && v2.trim() !== "" ? Number(v2) : Number.NaN;
+  if (!Number.isFinite(n) || n <= 0)
+    throw new HttpError(
+      400,
+      `--timeout \u306F\u30010 \u3088\u308A\u5927\u304D\u3044\u79D2\u6570\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B: --timeout 600\uFF09: ${typeof v2 === "string" ? v2 : "\uFF08\u5024\u304C\u3042\u308A\u307E\u305B\u3093\uFF09"}`
+    );
+  return n;
+}
+function eventLine(ev) {
+  return JSON.stringify(ev).replace(
+    /[\u0085\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`
+  );
+}
+function writeLine(line) {
+  const { promise: promise2, resolve } = Promise.withResolvers();
+  process.stdout.write(`${line}
+`, (err) => resolve(err ?? null));
+  return promise2;
+}
+function diag(msg2) {
+  process.stderr.write(`rikai watch: ${msg2}
+`);
+}
+function stdoutIsPipe() {
+  try {
+    const s = import_node_fs9.default.fstatSync(1);
+    return s.isFIFO() || s.isSocket();
+  } catch {
+    return false;
+  }
+}
+function exitWhenParentDies() {
+  if (!stdoutIsPipe()) return;
+  const parent = process.ppid;
+  setInterval(() => {
+    if (process.ppid === parent) return;
+    diag("\u89AA\u306E\u30D7\u30ED\u30BB\u30B9\u304C\u7D42\u4E86\u3057\u305F\u306E\u3067\u3001\u7D42\u4E86\u3057\u307E\u3059");
+    process.exit(0);
+  }, 1e3).unref();
+}
+async function cmdWatch(agent, slug, flags) {
+  process.stdout.on("error", () => {
+  });
+  process.stderr.on("error", () => {
+  });
+  try {
+    const events = agent.watch(slug, { timeoutSec: timeoutSec(flags) });
+    diag(`${slug} \u3092\u5F85\u3063\u3066\u3044\u307E\u3059\uFF08\u300CAI \u306B\u9001\u308B\u300D\u304C\u62BC\u3055\u308C\u308B\u305F\u3073\u306B\u3001\u6A19\u6E96\u51FA\u529B\u3078 1 \u884C\u51FA\u3057\u307E\u3059\uFF09`);
+    exitWhenParentDies();
+    for await (const ev of events) {
+      const err = await writeLine(eventLine(ev));
+      if (err) {
+        if (err.code === "EPIPE" || err.code === "ECONNRESET") {
+          diag("\u6A19\u6E96\u51FA\u529B\u304C\u9589\u3058\u3089\u308C\u305F\u306E\u3067\u3001\u7D42\u4E86\u3057\u307E\u3059");
+        } else {
+          diag(`\u6A19\u6E96\u51FA\u529B\u3078\u66F8\u3051\u307E\u305B\u3093\u3067\u3057\u305F: ${err.message}`);
+          process.exitCode = 1;
+        }
+        return;
+      }
+      if (ev.event !== "feedback") diag(`${ev.event} \u3092\u51FA\u3057\u305F\u306E\u3067\u3001\u7D42\u4E86\u3057\u307E\u3059`);
+    }
+  } catch (e) {
+    const errors = String(e.message).split("\n");
+    diag(errors.join(" "));
+    await writeLine(eventLine({ event: "error", ok: false, errors }));
+    process.exitCode = 1;
+  }
+}
+
 // src/cli/main.ts
 var SELF = process.argv[1];
 function idleExitMs() {
@@ -27559,15 +28305,49 @@ function isAlive(pid) {
     return e.code === "EPERM";
   }
 }
+async function runningServer(store) {
+  const cur = readJSON(store.serverFile(), null);
+  return cur && isAlive(cur.pid) && await pingServer(cur) ? cur : null;
+}
+function postServer(info, route, body) {
+  return new Promise((resolve, reject) => {
+    const data = Buffer.from(JSON.stringify(body));
+    const req = import_node_http4.default.request(
+      {
+        host: "127.0.0.1",
+        port: info.port,
+        path: route,
+        method: "POST",
+        headers: { "x-rikai-token": info.token, "content-type": "application/json", "content-length": data.length },
+        timeout: 3e3
+      },
+      (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          let json3 = null;
+          try {
+            json3 = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          } catch {
+          }
+          resolve({ status: res.statusCode ?? 0, json: json3 });
+        });
+      }
+    );
+    req.on("error", reject);
+    req.on("timeout", () => req.destroy(new Error("\u30B5\u30FC\u30D0\u30FC\u304C\u5FDC\u7B54\u3057\u307E\u305B\u3093")));
+    req.end(data);
+  });
+}
 async function ensureServer(store) {
   store.ensureBase();
-  const cur = readJSON(store.serverFile(), null);
-  if (cur && isAlive(cur.pid) && await pingServer(cur)) return cur;
+  const cur = await runningServer(store);
+  if (cur) return cur;
   try {
-    import_node_fs9.default.unlinkSync(store.serverFile());
+    import_node_fs10.default.unlinkSync(store.serverFile());
   } catch {
   }
-  const log = import_node_fs9.default.openSync(import_node_path9.default.join(store.base, ".server.log"), "a");
+  const log = import_node_fs10.default.openSync(import_node_path9.default.join(store.base, ".server.log"), "a");
   const child = import_node_child_process2.default.spawn(process.execPath, [SELF, "serve", "--root", store.root], {
     detached: true,
     stdio: ["ignore", log, log]
@@ -27601,6 +28381,39 @@ async function cmdOpen(store, slug, flags) {
   if (!flags["no-open"]) openBrowser(url2);
   out({ ok: true, url: url2, root: store.root, dir: store.tdir(slug) });
 }
+async function cmdProgress(store, slug, words) {
+  store.loadMeta(slug);
+  if (words.length > 1) throw new HttpError(400, "\u9032\u6357\u30E1\u30C3\u30BB\u30FC\u30B8\u306F\u3001\u5F15\u7528\u7B26\u3067\u56F2\u3093\u3060 1 \u3064\u306E\u5F15\u6570\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044");
+  const n = normProgress(words[0] ?? await readStdin());
+  if (!n.ok) throw new HttpError(400, n.error);
+  const info = await runningServer(store);
+  if (!info) {
+    out({
+      ok: true,
+      topic: slug,
+      shown: false,
+      message: "\u753B\u9762\u306E\u30B5\u30FC\u30D0\u30FC\u304C\u52D5\u3044\u3066\u3044\u306A\u3044\u306E\u3067\u3001\u8868\u793A\u3057\u3066\u3044\u307E\u305B\u3093\uFF08`rikai open <topic>` \u3067\u958B\u304F\u3068\u3001\u3053\u308C\u4EE5\u5F8C\u306F\u8868\u793A\u3055\u308C\u307E\u3059\uFF09"
+    });
+    return;
+  }
+  const r = await postServer(info, "/api/progress", { topic: slug, text: n.text });
+  const j = r.json ?? {};
+  if (r.status !== 200 || !j.ok) throw new HttpError(r.status || 500, j.error ?? `\u30B5\u30FC\u30D0\u30FC\u304C\u65AD\u308A\u307E\u3057\u305F\uFF08${r.status}\uFF09`);
+  out({ ok: true, topic: slug, shown: true, text: n.text, expiresInSec: j.ttlSec });
+}
+async function clearProgress(store, slug) {
+  try {
+    const info = await runningServer(store);
+    if (!info) return;
+    const r = await postServer(info, "/api/progress/clear", { topic: slug });
+    if (r.status !== 200) throw new Error(`\u72B6\u614B\u30B3\u30FC\u30C9 ${r.status}`);
+  } catch (e) {
+    process.stderr.write(
+      `\u6CE8\u610F: \u9032\u6357\u30E1\u30C3\u30BB\u30FC\u30B8\u3092\u6D88\u305B\u307E\u305B\u3093\u3067\u3057\u305F\uFF08${e.message}\uFF09\u3002${PROGRESS_TTL_MS / 6e4} \u5206\u3067\u6D88\u3048\u307E\u3059
+`
+    );
+  }
+}
 function cmdStop(store) {
   const info = readJSON(store.serverFile(), null);
   if (!info) {
@@ -27612,7 +28425,7 @@ function cmdStop(store) {
   } catch {
   }
   try {
-    import_node_fs9.default.unlinkSync(store.serverFile());
+    import_node_fs10.default.unlinkSync(store.serverFile());
   } catch {
   }
   out({ ok: true, stopped: true });
@@ -27651,6 +28464,8 @@ async function main() {
         return await cmdOpen(store, slug, flags);
       case "poll":
         return await agent.cmdPoll(slug, flags);
+      case "watch":
+        return await cmdWatch(agent, slug, flags);
       case "pull":
         return agent.cmdPull(slug);
       case "apply": {
@@ -27661,8 +28476,12 @@ async function main() {
           if (e instanceof HttpError) throw e;
           throw new HttpError(400, `JSON \u304C\u4E0D\u6B63\u3067\u3059: ${e.message}`);
         }
-        return out(agent.cmdApply(slug, payload));
+        const result = agent.cmdApply(slug, payload);
+        await clearProgress(store, slug);
+        return out(result);
       }
+      case "progress":
+        return await cmdProgress(store, slug, pos.slice(2));
       case "status":
         return agent.cmdStatus(slug);
       case "stop":
