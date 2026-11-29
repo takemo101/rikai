@@ -71,7 +71,7 @@ test.describe('合言葉（N2）', () => {
     await page.context().clearCookies();
     const denied = await page.reload();
     expect(denied?.status()).toBe(403);
-    await expect(page.locator('body')).toContainText('合言葉が必要です');
+    await expect(page.locator('body')).toContainText('rikai open');
   });
 });
 

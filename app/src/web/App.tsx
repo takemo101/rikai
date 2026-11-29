@@ -30,6 +30,7 @@ import { Connectors } from './overlay/Connectors';
 import { DensityStrip } from './overlay/DensityStrip';
 import { Overlays } from './overlay/Overlays';
 import { ThreadsPanel } from './panel/ThreadsPanel';
+import { useUndoStripGuard } from './panel/useUndoStripGuard';
 import { useDoc } from './store/doc';
 import { toast, useUi } from './store/ui';
 
@@ -62,7 +63,7 @@ export function App() {
   useDocumentTitle(view);
   useBrowserNotify();
   useUpdateToast(view, route?.version ?? null);
-  useUndoToastGuard(view);
+  useUndoStripGuard(view);
 
   // ページの読み込みの失敗（版が範囲外・サーバーのエラー）は、トーストで知らせる
   // 同じ内容の失敗が、取り直しのたびに、続けて出ないよう、メッセージが変わったときだけ
@@ -228,21 +229,6 @@ function useReadOnlyEffects(readOnly: boolean): void {
   }, [readOnly]);
 }
 
-/**
- * 「元に戻す」つきのトースト（F60）は、AI に送った（round が進んだ。ほかのタブで送った場合も）・トピックが終了したら、消す（押しても、サーバーが断るボタンを、残さない）。
- * ほかのトピックを見ている間は、判断しない（サーバーが断る）
- */
-function useUndoToastGuard(view: View | null): void {
-  const undo = useUi((s) => s.toast?.undo);
-  const id = useUi((s) => s.toast?.id);
-  const round = view?.slug === undo?.topic ? view?.topic.meta.round : undefined;
-  const closed = view?.slug === undo?.topic ? view?.readOnly : undefined;
-  useEffect(() => {
-    if (undo && id !== undefined && ((round !== undefined && round !== undo.round) || closed))
-      useUi.getState().clearToast(id);
-  }, [undo, id, round, closed]);
-}
-
 /** 最新版を見ているとき、資料が更新されたら、知らせる（ページが同じで、最新版の番号が増えたとき） */
 function useUpdateToast(view: View | null, explicitVersion: number | null): void {
   const last = useRef<{ page: string; latest: number } | null>(null);
@@ -285,6 +271,12 @@ function useLayoutReset({
   useEffect(() => {
     if (!drawer) return;
     const close = () => useUi.getState().closeSideDrawer();
+    // ボタンで開いた直後（焦点が、ボタンにある）：焦点を、一覧の中へ（いまのトピック・なければ、最初の押せるもの）。そのままだと、一覧の項目へ行くのに、上のバーのボタンを、すべて Tab で通ることになる
+    const side = document.getElementById('side');
+    if (document.activeElement?.id === 'btn-side')
+      (side?.querySelector<HTMLElement>('li.cur > a') ?? side?.querySelector<HTMLElement>('a, button'))?.focus({
+        preventScroll: true,
+      });
     const onDown = (e: PointerEvent) => {
       if (!(e.target as Element | null)?.closest('#side, #btn-side')) close();
     };
@@ -292,7 +284,10 @@ function useLayoutReset({
       if ((e.target as Element | null)?.closest('#side a')) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key !== 'Escape') return;
+      // 一覧の中に焦点があったまま、一覧がしまうと、焦点が消える：開いたボタンへ戻す
+      if (side?.contains(document.activeElement)) document.getElementById('btn-side')?.focus();
+      close();
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('click', onClick);

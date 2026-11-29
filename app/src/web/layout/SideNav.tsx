@@ -1,4 +1,5 @@
 // 左の一覧（`#side`）：理解の対象（トピック）と、開いているトピックのページの木・見ているページの見出しの目次（`Outline.tsx`）。
+// トピックの行は、多くなると、目次を画面の外へ押し出す：**トピックの一覧は、7 行半まで**（それより多いときは、一覧の中だけでスクロールする。いまのトピックの行が、見える所にある）。
 // 読めない新しい形式のトピックは、押せない（「新しい形式」の印）。ほかの印：解決/全スレッド（**進み具合は、ここだけ**。上のバーには出さない）・AI の返信待ち・終了。
 import {
   CircleCheck,
@@ -10,6 +11,7 @@ import {
   Send,
   TriangleAlert,
 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { progressOf } from '../../shared/progress';
 import { VERSION } from '../../shared/version';
 import type { TopicSummary } from '../api/queries';
@@ -29,10 +31,16 @@ export interface SideNavProps {
 
 export function SideNav({ topics, currentSlug, view }: SideNavProps) {
   const seen = useUi((s) => s.seen);
+  const list = useRef<HTMLUListElement>(null);
+  // いまのトピックの行を、一覧（7 行半の高さで、中だけでスクロールする）の見える所へ：トピックを切り替えたとき・一覧の読み込みが済んだとき・トピックが増えたとき
+  // biome-ignore lint/correctness/useExhaustiveDependencies: トピックの切り替えと、数の変化が、契機（行の中身は、見ない）
+  useEffect(() => {
+    list.current?.querySelector('li.cur')?.scrollIntoView({ block: 'nearest' });
+  }, [currentSlug, topics.length]);
   return (
-    <aside id="side">
+    <aside id="side" aria-label="左の一覧（トピック・ページ・見出し）">
       <div className="side-h">理解の対象</div>
-      <ul className="topics">
+      <ul className="topics" ref={list}>
         {topics.map((t) => {
           // 開いているトピックは、画面が持っている最新のスレッドから数える（一覧の更新を待たず、上のバーと食い違わない）
           const p = t.unsupported ? null : t.slug === currentSlug && view ? progressOf(view.topic.threads) : t.progress;

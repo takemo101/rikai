@@ -4006,7 +4006,7 @@ var FROM_FRAME = "\u3010\u67A0\u304B\u3089\u3011";
 var PICK_HEAD = `${FROM_FRAME}\u8981\u7D20\u3092\u9078\u3073\u307E\u3057\u305F\uFF08\u67A0\u306E\u81EA\u5DF1\u7533\u544A\u3002\u4E0B\u306E JSON\uFF09\uFF1A`;
 
 // src/shared/undo.ts
-var UNDO_WINDOW_MS = 5e3;
+var UNDO_WINDOW_MS = 8e3;
 var UNDO_GRACE_MS = 1500;
 
 // src/server/image.ts
@@ -26741,6 +26741,11 @@ var JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", ...BASE_
 var textResponse = (status, body, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", ...BASE_HEADERS, ...headers } });
 var jsonResponse = (status, body) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 var notFoundText = () => textResponse(404, "not found");
+var INDEX_DENIED_TEXT = [
+  "rikai \u306E\u753B\u9762\u3092\u958B\u3051\u307E\u305B\u3093\u3002",
+  "\u3053\u306E URL \u306E\u5408\u8A00\u8449\u304C\u3001\u53E4\u3044\u304B\u3001\u3042\u308A\u307E\u305B\u3093\u3002rikai \u306E\u30B5\u30FC\u30D0\u30FC\u3092\u8D77\u52D5\u3057\u76F4\u3059\u3068\u3001\u5408\u8A00\u8449\u306F\u5909\u308F\u308A\u307E\u3059\u3002",
+  "`rikai open <\u30C8\u30D4\u30C3\u30AF\u540D>` \u3092\u5B9F\u884C\u3057\u3066\uFF08Claude Code \u306B\u306F\u300Crikai \u3092\u958B\u304D\u76F4\u3057\u3066\u300D\u3068\u983C\u3081\u307E\u3059\uFF09\u3001\u51FA\u529B\u3055\u308C\u305F\u65B0\u3057\u3044 URL \u3092\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002"
+].join("\n");
 function serveFile(file2, extra = {}) {
   let st2;
   try {
@@ -26953,8 +26958,7 @@ function createApp(opts) {
         "Set-Cookie": `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/`
       });
     }
-    if (!tokenOk(parseCookies(c.req.header("cookie")).get(cookieName)))
-      return textResponse(403, "rikai \u306E URL \u304B\u3089\u958B\u304D\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u5408\u8A00\u8449\u304C\u5FC5\u8981\u3067\u3059\uFF09");
+    if (!tokenOk(parseCookies(c.req.header("cookie")).get(cookieName))) return textResponse(403, INDEX_DENIED_TEXT);
     return serveFile(import_node_path6.default.join(publicDir, "index.html"), { "Content-Security-Policy": indexCsp(host) });
   };
   const staticFile = (c) => {
@@ -27177,7 +27181,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.1.9";
+var VERSION = "0.1.10";
 
 // src/cli/help.ts
 var ROOT_OPT = {
@@ -27239,7 +27243,8 @@ var COMMANDS = [
     detail: [
       "\u30D3\u30E5\u30FC\u30A2\uFF08127.0.0.1 \u3060\u3051\u3067\u5F85\u3061\u53D7\u3051\u308B\u5C0F\u3055\u306A\u30B5\u30FC\u30D0\u30FC\uFF09\u304C\u52D5\u3044\u3066\u3044\u306A\u3051\u308C\u3070\u8D77\u52D5\u3057\u3001\u30D6\u30E9\u30A6\u30B6\u3067\u3001\u30C8\u30D4\u30C3\u30AF\u3092\u958B\u304F\u3002",
       "\u7D42\u4E86\u3057\u305F\u30C8\u30D4\u30C3\u30AF\u306F\u3001\u305D\u306E\u307E\u307E `open` \u3059\u308B\u3068\u3001\u958B\u304D\u76F4\u3059\uFF08\u30B3\u30E1\u30F3\u30C8\u3092\u3001\u307E\u305F\u66F8\u3051\u308B\uFF09\u3002\u958B\u304D\u76F4\u3055\u305A\u306B\u3001\u4E2D\u8EAB\u3060\u3051\u898B\u308B\u306B\u306F\u3001`--view`\uFF08\u7D42\u4E86\u306E\u307E\u307E\u3001\u95B2\u89A7\u5C02\u7528\u3067\u958B\u304F\uFF09\u3002\u958B\u3044\u3066\u3044\u308B\u30C8\u30D4\u30C3\u30AF\u306B\u4ED8\u3051\u3066\u3082\u3001\u3075\u3064\u3046\u306B\u958B\u304F\u3060\u3051\u3002",
-      "\u74B0\u5883\u5909\u6570 NO_OPEN \u3092\u8A2D\u5B9A\u3057\u3066\u3082\u3001\u30D6\u30E9\u30A6\u30B6\u306F\u958B\u304B\u306A\u3044\u3002"
+      "\u74B0\u5883\u5909\u6570 NO_OPEN \u3092\u8A2D\u5B9A\u3057\u3066\u3082\u3001\u30D6\u30E9\u30A6\u30B6\u306F\u958B\u304B\u306A\u3044\u3002",
+      "\u30D3\u30E5\u30FC\u30A2\u3092\u8D77\u52D5\u3057\u76F4\u3059\u3068\u3001\u5408\u8A00\u8449\uFF08URL \u306E `?t=`\uFF09\u304C\u5909\u308F\u308A\u3001\u958B\u3044\u3066\u3044\u305F\u753B\u9762\u306F\u53E4\u304F\u306A\u308B\u3002\u3082\u3046\u4E00\u5EA6 `open` \u3067\u51FA\u305F URL \u3092\u3001\u540C\u3058\u30D6\u30E9\u30A6\u30B6\u3067\u958B\u304F\u3068\u3001\u30DD\u30FC\u30C8\u304C\u540C\u3058\u306A\u3089\u3001\u958B\u3044\u3066\u3044\u305F\u753B\u9762\u3082\u3001\u305D\u306E\u307E\u307E\u4F7F\u3048\u308B\u3002"
     ],
     options: [VIEW_OPT, NO_OPEN_OPT, ROOT_OPT],
     output: [

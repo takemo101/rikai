@@ -88,6 +88,12 @@ const textResponse = (status: number, body: string, headers: Record<string, stri
 const jsonResponse = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 const notFoundText = (): Response => textResponse(404, 'not found');
+// 合言葉のない（古い）URL で、画面を開いたとき（サーバーを起動し直すと、合言葉は変わる）。ただの文字なので、何が起きたか・次にすることを、順に言う（合言葉の値は、出さない）
+const INDEX_DENIED_TEXT = [
+  'rikai の画面を開けません。',
+  'この URL の合言葉が、古いか、ありません。rikai のサーバーを起動し直すと、合言葉は変わります。',
+  '`rikai open <トピック名>` を実行して（Claude Code には「rikai を開き直して」と頼めます）、出力された新しい URL を開いてください。',
+].join('\n');
 
 function serveFile(file: string, extra: Record<string, string> = {}): Response {
   let st: fs.Stats;
@@ -325,8 +331,7 @@ export function createApp(opts: AppOptions) {
         'Set-Cookie': `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/`,
       });
     }
-    if (!tokenOk(parseCookies(c.req.header('cookie')).get(cookieName)))
-      return textResponse(403, 'rikai の URL から開き直してください（合言葉が必要です）');
+    if (!tokenOk(parseCookies(c.req.header('cookie')).get(cookieName))) return textResponse(403, INDEX_DENIED_TEXT);
     return serveFile(path.join(publicDir, 'index.html'), { 'Content-Security-Policy': indexCsp(host) });
   };
 

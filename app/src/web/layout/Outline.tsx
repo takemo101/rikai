@@ -1,14 +1,26 @@
 // 見出しの目次：左の一覧の下に、この資料の見出し（H1〜H3）を出す。読んでいる見出しが強調され（スクロール連動）、押すとその見出しへ移り（キーボードの焦点も）、コメントのある節には、件数が付く。
 // 見出しは、本文（`#article`）の DOM から集める（`outlineHeadings.ts`。サーバーは関係しない）：本文を描き終えるたび（版の切り替え・更新・差分の表示・コメントの増減）に、集め直す。
-// 件数は、節（その見出しから、次の同じ階層以上の見出しまで）の、未解決のコメントの数（左の「ページ」の件数と同じ数え方）。あなたの番のものがあれば、青で目立たせる。
+// 件数は、節（その見出しから、次の同じ階層以上の見出しまで）の、未解決のコメントの数（左の「ページ」の件数と同じ数え方）。あなたの番のものがあれば、青で目立たせる。件数の札は、ボタン：押すと、その節のコメントを選ぶ（もう一度押すと、次のコメント）。
+// 先頭が、トピック・ページの題と同じ H1 なら、目次から省く（左の一覧で、同じ題が 3 行にならない）。H1 の件数は、「ページ」の件数と同じ数の重複。
 // **左の一覧の中だけに収まる**：本文・番号の層・範囲の枠・関連の線には、触れない（列を増やさない）。コメントの印を隠すモード（F56）でも、件数は出す（本文に重なる印ではなく、右のカードや「ページ」の件数と同じ、一覧の数）。
 import { CircleUser } from 'lucide-react';
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { isYourTurn } from '../lib/turn';
 import type { View } from '../lib/view';
+import { chooseThread } from '../overlay/chooseThread';
+import { stepIndex } from '../overlay/strip';
 import { locEl, useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
-import { activeHeading, collectHeadings, type Heading, indentOf, MIN_HEADINGS, sectionCounts } from './outlineHeadings';
+import {
+  activeHeading,
+  collectHeadings,
+  cycleNext,
+  dropTitleHeading,
+  type Heading,
+  indentOf,
+  MIN_HEADINGS,
+  sectionCounts,
+} from './outlineHeadings';
 
 /** 読んでいる位置の線：本文の容器の上の余白の下端から、この距離（px）の下 */
 const LINE_BELOW_PAD = 16;
@@ -24,9 +36,13 @@ interface Lock {
 
 /**
  * 読んでいる見出しの番号（-1：まだ、最初の見出しに着いていない）。本文の容器のスクロール・大きさの変化（画像の読み込みなど）で、測り直す
- * （`requestAnimationFrame` で 1 フレームに 1 回）。`pin`：押した見出しへ移した直後に呼ぶ（その見出しを、読んでいる見出しにする）
+ * （`requestAnimationFrame` で 1 フレームに 1 回）。`pin`：押した見出しへ移した直後に呼ぶ（その見出しを、読んでいる見出しにする）。
+ * `floor`：0 なら、最初の見出しより前でも、最初の見出しを「読んでいる」とする（題の H1 を省いて、目次の先頭が H1 でなくなったとき）
  */
-function useActiveHeading(headings: readonly Heading[]): { active: number; pin: (index: number, top: number) => void } {
+function useActiveHeading(
+  headings: readonly Heading[],
+  floor: -1 | 0,
+): { active: number; pin: (index: number, top: number) => void } {
   const [active, setActive] = useState(-1);
   const lock = useRef<Lock | null>(null);
   const measureNow = useRef<() => void>(() => {});
@@ -51,7 +67,7 @@ function useActiveHeading(headings: readonly Heading[]): { active: number; pin: 
       const held = lock.current;
       if (held && Math.abs(scroller.scrollTop - held.top) < 2) i = held.index;
       else lock.current = null;
-      setActive(i);
+      setActive(Math.max(i, floor));
     };
     measureNow.current = measure;
     const schedule = (): void => {
@@ -68,7 +84,7 @@ function useActiveHeading(headings: readonly Heading[]): { active: number; pin: 
       ro.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [headings]);
+  }, [headings, floor]);
   const pin = (index: number, top: number): void => {
     lock.current = { index, top };
     measureNow.current();
@@ -87,52 +103,122 @@ function goTo(h: Heading): number | null {
   return scroller.scrollTop;
 }
 
+/** 読んでいる見出しが、左の一覧の端（上下 2 行ぶん）に近い・外にあるとき、一覧の真ん中へ寄せる（端に張りつけない：次の見出しが、見える）。一覧が見えていない（隠している）ときは、何もしない */
+function revealCurrent(nav: HTMLElement | null): void {
+  const item = nav?.querySelector<HTMLElement>('[aria-current]');
+  const side = item?.closest<HTMLElement>('#side');
+  if (!item || !side || getComputedStyle(side).visibility !== 'visible') return;
+  const i = item.getBoundingClientRect();
+  const s = side.getBoundingClientRect();
+  if (i.top >= s.top + i.height * 2 && i.bottom <= s.bottom - i.height * 2) return;
+  side.scrollTop += i.top + i.height / 2 - (s.top + s.height / 2);
+}
+
 export function Outline({ view }: { view: View }) {
   const model = useDoc((s) => s.model);
   const seen = useUi((s) => s.seen);
-  // 本文を描き終えるたびに（model が変わる）、DOM から集め直す。古い見出しを残さない
-  const headings = useMemo(() => {
+  const title = view.topic.meta.title;
+  const pageTitle = view.pages[view.page]?.title;
+  // 本文を描き終えるたびに（model が変わる）、DOM から集め直す。古い見出しを残さない。先頭が、題と同じ H1 なら省く（左の一覧が、同じ題を、トピック行・ページ行で、すでに出している）
+  const { headings, titleDropped } = useMemo(() => {
     const article = model ? document.getElementById('article') : null;
-    return article ? collectHeadings(article) : [];
-  }, [model]);
+    const all = article ? collectHeadings(article) : [];
+    const rest = dropTitleHeading(all, [title, pageTitle]);
+    return { headings: rest, titleDropped: rest.length < all.length };
+  }, [model, title, pageTitle]);
   const counts = useMemo(() => {
     if (!model) return [];
     const items = view.topic.threads.flatMap((t) => {
       const el = t.resolved ? null : locEl(model.locs.get(t.id));
-      return el ? [{ el, yours: isYourTurn(t, seen) }] : [];
+      return el ? [{ id: t.id, el, yours: isYourTurn(t, seen) }] : [];
     });
     return sectionCounts(headings, items);
   }, [model, headings, view.topic.threads, seen]);
-  const { active, pin } = useActiveHeading(headings);
+  // 題の H1 を省いたとき：最初の見出しより前（H1 の節の導入）にいる間は、最初の見出しを、読んでいる見出しにする（H1 を出していたときの、先頭の強調に近い）
+  const { active, pin } = useActiveHeading(headings, titleDropped ? 0 : -1);
   const nav = useRef<HTMLElement>(null);
+  const [focused, setFocused] = useState<number | null>(null); // 目次の中で、焦点のある項目（外にあるとき null）
 
-  // 読んでいる見出しが、一覧の外（下・上）に出ないように：左の一覧が、見えているときだけ
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 読んでいる見出しが変わったときだけ
+  // 読んでいる見出しが、一覧の中の見える所に来るように：左の一覧が、見えているときだけ。見出しが変わったとき・重ねて出す一覧（ドロワー）や左の一覧を、開いたとき
+  const drawerOpen = useUi((s) => s.narrowSideOpen);
+  const sideOpen = useUi((s) => s.ui.sideOpen);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 見出し・一覧の開閉が変わったときだけ
   useEffect(() => {
-    const item = nav.current?.querySelector('[aria-current]');
-    const side = item?.closest('#side');
-    if (item && side && getComputedStyle(side).visibility === 'visible') item.scrollIntoView({ block: 'nearest' });
-  }, [active]);
+    const frame = requestAnimationFrame(() => revealCurrent(nav.current));
+    return () => cancelAnimationFrame(frame);
+  }, [active, drawerOpen, sideOpen]);
 
-  if (headings.length < MIN_HEADINGS) return null;
+  if (headings.length < MIN_HEADINGS) return null; // 題の H1 を省いたあとの数で数える（1 行だけの目次は、移る先として役に立たない）
   const indent = indentOf(headings);
+  // Tab の止まりは 1 つ（見出しの数だけ Tab 順を長くしない）：目次の中に焦点があるときは、そこ・ないときは、読んでいる見出し（なければ先頭）。矢印・Home・End で、見出しの間を動く
+  // 件数の札（コメントを選ぶボタン）は、Tab の止まりにしない（`tabIndex=-1`）：行の項目から、← → で、札へ動く
+  const stop = Math.min(focused ?? Math.max(active, 0), headings.length - 1);
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>): void => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const key = e.key;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'ArrowRight', 'ArrowLeft'].includes(key)) return;
+    const here = document.activeElement;
+    const row = here instanceof HTMLElement && nav.current?.contains(here) ? here.closest('li') : null;
+    const inRow = [...(row?.querySelectorAll<HTMLElement>('.toc-item, .toc-nb') ?? [])]; // 行の中：項目・札の順
+    if (key === 'ArrowRight' || key === 'ArrowLeft') {
+      const at = here instanceof HTMLElement ? inRow.indexOf(here) : -1;
+      const to = at < 0 ? null : stepIndex(key, at, inRow.length);
+      if (to === null || to === at) return;
+      e.preventDefault();
+      inRow[to]?.focus();
+      return;
+    }
+    const els = [...(nav.current?.querySelectorAll<HTMLElement>('.toc-item') ?? [])];
+    const i = inRow[0] ? els.indexOf(inRow[0]) : -1; // 札に焦点があるときも、その行の項目から動く
+    const next = i < 0 ? null : stepIndex(key, i, els.length);
+    if (next === null) return;
+    e.preventDefault();
+    els[next]?.focus();
+  };
+  // 件数の札を押す：その節のコメントを選ぶ（密度ストリップの目盛り・番号の丸と同じ `focusThread`）。選んでいるコメントが、その節にあれば次へ（巡る）
+  const pick = (ids: readonly string[], button: HTMLElement): void => {
+    const tid = cycleNext(ids, useUi.getState().active);
+    const thread = view.topic.threads.find((t) => t.id === tid);
+    if (!thread) return;
+    chooseThread(thread);
+    useUi.getState().closeSideDrawer(); // 重ねて出している一覧（ドロワー）は、コメントを選んだら、しまう
+    // 「あなたの番」の札は、選ぶと（見たことになって）なくなることがある：焦点が、消えた札に残って失われないよう、行の項目へ戻す
+    const row = button.closest('li');
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) row?.querySelector<HTMLElement>('.toc-item')?.focus();
+    });
+  };
   return (
-    <nav ref={nav} className="toc" aria-label="この資料の見出し">
+    <nav
+      ref={nav}
+      className="toc"
+      aria-label="この資料の見出し"
+      onKeyDown={onKeyDown}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null); // 目次の外へ出た
+      }}
+    >
       <div className="side-h">見出し</div>
       <ul>
         {headings.map((h, i) => {
           const c = counts[i];
-          const name = c?.total ? `コメント ${c.total} 件${c.yours ? `（あなたの番 ${c.yours}）` : ''}` : '';
+          const total = c?.ids.length ?? 0;
+          const yours = c?.yoursIds.length ?? 0;
+          const totalName = `この節のコメント ${total} 件を選ぶ`;
+          const yoursName = `この節のあなたの番 ${yours} 件を選ぶ`;
+          const cycle = (n: number): string => (n > 1 ? '（押すたびに、次のコメントへ）' : '');
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: 同じ文字の見出しがありうる。順が、見出しの同一性
-            <li key={i}>
+            <li key={i} className={i === active ? 'toc-row cur' : 'toc-row'}>
               <button
                 type="button"
                 className="toc-item"
                 data-lv={indent[i]}
                 style={{ '--lv': indent[i] } as CSSProperties}
                 title={h.text}
+                tabIndex={i === stop ? 0 : -1}
                 aria-current={i === active ? 'location' : undefined}
+                onFocus={() => setFocused(i)}
                 onClick={() => {
                   const top = goTo(h);
                   if (top === null) return;
@@ -141,13 +227,38 @@ export function Outline({ view }: { view: View }) {
                 }}
               >
                 <span className="t">{h.text}</span>
-                {c?.total ? (
-                  <span className={c.yours ? 'toc-n yours' : 'toc-n'} title={name} role="img" aria-label={name}>
-                    {c.yours ? <CircleUser aria-hidden="true" focusable="false" /> : null}
-                    {c.total}
-                  </span>
-                ) : null}
               </button>
+              {total ? (
+                <span className="toc-ns">
+                  <button
+                    type="button"
+                    className="toc-nb"
+                    tabIndex={-1}
+                    title={`${totalName}${cycle(total)}`}
+                    aria-label={totalName}
+                    onFocus={() => setFocused(i)}
+                    onClick={(e) => pick(c?.ids ?? [], e.currentTarget)}
+                  >
+                    <span className="toc-n">{total}</span>
+                  </button>
+                  {yours ? (
+                    <button
+                      type="button"
+                      className="toc-nb"
+                      tabIndex={-1}
+                      title={`${yoursName}${cycle(yours)}`}
+                      aria-label={yoursName}
+                      onFocus={() => setFocused(i)}
+                      onClick={(e) => pick(c?.yoursIds ?? [], e.currentTarget)}
+                    >
+                      <span className="toc-n yours">
+                        <CircleUser aria-hidden="true" focusable="false" />
+                        {yours}
+                      </span>
+                    </button>
+                  ) : null}
+                </span>
+              ) : null}
             </li>
           );
         })}

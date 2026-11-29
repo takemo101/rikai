@@ -1,0 +1,70 @@
+// 横断の使いやすさ（部品どうしの場所の取り合い）：トピックが多くても、左の一覧の目次が、画面の外へ押し出されない。実際の Chrome。資料は、作り物。
+import { expect, test } from './fixtures';
+import { DOC_BASIC } from './samples';
+
+test.describe('左の一覧：トピックが多くても、目次が見える', () => {
+  test('トピックが 15 個あっても、トピックの一覧は 7 行半まで（中だけでスクロール）・目次は、最初の画面に見える。いまのトピックの行は、見える所にある', async ({
+    page,
+    app,
+  }) => {
+    for (let i = 1; i <= 14; i++) {
+      await app.cli(['new', `old-${i}`, '--title', `過去の資料 ${i}`], `# 過去の資料 ${i}\n\n作り物の本文です。\n`);
+    }
+    await page.setViewportSize({ width: 1360, height: 800 });
+    await app.open(page);
+    // 目次（猫の観察日記には、見出しが 3 つある）が、出ている
+    const toc = page.getByRole('navigation', { name: 'この資料の見出し' });
+    await expect(toc).toBeVisible();
+    const m = await page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>('#side .topics');
+      const nav = document.querySelector<HTMLElement>('#side .toc');
+      const cur = list?.querySelector<HTMLElement>('li.cur');
+      if (!list || !nav || !cur) throw new Error('一覧がありません');
+      const l = list.getBoundingClientRect();
+      const c = cur.getBoundingClientRect();
+      return {
+        listH: l.height,
+        scrollable: list.scrollHeight > list.clientHeight + 1,
+        tocTop: nav.getBoundingClientRect().top,
+        curInList: c.top >= l.top - 1 && c.bottom <= l.bottom + 1,
+      };
+    });
+    expect(m.scrollable, 'トピックの一覧が、中でスクロールする').toBe(true);
+    expect(m.listH, 'トピックの一覧は、7 行半まで').toBeLessThanOrEqual(250);
+    expect(m.tocTop, '目次は、画面の下半分へ押し出されない（15 行を全部出すと、650px 付近になる）').toBeLessThan(450);
+    expect(m.curInList, 'いまのトピックの行が、一覧の見える所にある').toBe(true);
+  });
+
+  test('トピックが少ないときは、これまでと同じ（一覧は縮めず・スクロールもしない）', async ({ page, app }) => {
+    await app.addTopic('second', '二つ目の資料', DOC_BASIC);
+    await page.setViewportSize({ width: 1360, height: 800 });
+    await app.open(page);
+    const m = await page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>('#side .topics');
+      if (!list) throw new Error('一覧がありません');
+      return { rows: list.children.length, scrollable: list.scrollHeight > list.clientHeight + 1 };
+    });
+    expect(m.rows).toBeGreaterThanOrEqual(2);
+    expect(m.scrollable).toBe(false);
+  });
+});
+
+test.describe('狭い窓の左の一覧（ドロワー）：キーボード', () => {
+  test('ボタンで開くと、焦点が一覧の中（いまのトピック）に入る。Esc でしまうと、焦点は開いたボタンに戻る', async ({
+    page,
+    app,
+  }) => {
+    // いまのトピック（demo）より、一覧の前にあるトピック：先頭の項目ではなく、いまのトピックに焦点が入ること
+    await app.cli(['new', 'aaa-first', '--title', '先頭のトピック'], '# 先頭のトピック\n\n作り物の本文です。\n');
+    await page.setViewportSize({ width: 760, height: 800 });
+    await app.open(page);
+    const btn = page.locator('#btn-side');
+    await btn.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#side')).toBeVisible();
+    await expect(page.locator('#side li.cur > a'), '焦点が、一覧の中のいまのトピックに入る').toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#side')).toBeHidden();
+    await expect(btn, '焦点が、開いたボタンへ戻る').toBeFocused();
+  });
+});

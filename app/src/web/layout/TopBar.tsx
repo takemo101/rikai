@@ -4,6 +4,7 @@ import { Copy, LogOut, Monitor, Moon, PanelLeft, Send, Sun, TriangleAlert } from
 import { useEffect, useState } from 'react';
 import { VERSION } from '../../shared/version';
 import { trunc } from '../lib/dom';
+import { OFFLINE_HINT, STALE_SERVER_CHIP, STALE_SERVER_HINT } from '../lib/messages';
 import { loadSendHintSeen, saveSendHintSeen } from '../lib/storage';
 import { nextTheme, THEME_LABEL, useResolvedTheme } from '../lib/theme';
 import { submitOffReason } from '../lib/turn';
@@ -47,7 +48,8 @@ export function TopBar({ view, status, save }: TopBarProps) {
   const offReason = topic && unsent && !closed ? null : submitOffReason(turn);
 
   // 案内（Claude Code 以外）：初めて「AI の返信待ち」になったときだけ、見える文字で出す。待ちが終わったら、しまう（以後は、title・説明だけ）
-  const waiting = !status.offline && !status.error && pending && !!view;
+  // 終了したトピックは、待ちの round が残っていても、AI は待っていない（`peek` は closed を返す）：案内も「コピー」も出さない（「初めて」の記録も使わない）
+  const waiting = !status.offline && !status.error && pending && !closed && !!view;
   const [hintOpen, setHintOpen] = useState(false);
   useEffect(() => {
     if (!waiting) {
@@ -91,14 +93,19 @@ export function TopBar({ view, status, save }: TopBarProps) {
       </button>
       <div id="top-status">
         {status.offline ? (
-          <span className="chip warn">
+          <span className="chip warn" title={OFFLINE_HINT}>
             <TriangleAlert aria-hidden="true" focusable="false" />
-            サーバーに接続できません
+            <span className="chip-t">サーバーに接続できません</span>
+          </span>
+        ) : status.stale ? (
+          <span className="chip warn" title={STALE_SERVER_HINT}>
+            <TriangleAlert aria-hidden="true" focusable="false" />
+            <span className="chip-t">{STALE_SERVER_CHIP}</span>
           </span>
         ) : status.error ? (
           <span className="chip warn" title={status.error}>
             <TriangleAlert aria-hidden="true" focusable="false" />
-            サーバーのエラー: {trunc(status.error, 40)}
+            <span className="chip-t">サーバーのエラー: {trunc(status.error, 40)}</span>
           </span>
         ) : view && pillTurn ? (
           <TurnPill view={view} turn={pillTurn} />

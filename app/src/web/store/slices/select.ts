@@ -96,6 +96,8 @@ export const createSelectSlice: StateCreator<UiStore, [], [], SelectSlice> = (se
     focusThread: (thread) => {
       const s = get();
       const patch: Partial<SelectState> = { active: thread.id, focusSeq: s.focusSeq + 1 };
+      // 未解決を、「解決済み」のタブから選んだ（目盛り・番号の丸・「あなたの番」）：カードが一覧に出るように、未解決へ戻す
+      if (!thread.resolved && s.tab === 'done') patch.tab = 'live';
       // 解決済みを、本文から選んだ：一覧の中で、開いて見せる
       if (thread.resolved && !s.solo && (s.tab === 'live' || !s.rowOpen.has(thread.id))) {
         if (s.tab === 'live') patch.tab = 'all';

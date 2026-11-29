@@ -101,6 +101,42 @@ test.describe('P8 最初の 5 分', () => {
     await expect(hint).toHaveCount(0);
   });
 
+  test('終了したトピック：待ちの round が残っていても、「Claude Code 以外は…」の案内・「コピー」・カードの「AI の返信待ち」を出さない（AI は、もう待っていない）', async ({
+    page,
+    app,
+  }) => {
+    await app.switchTopic(page, 'p8e', '終了と待ち', DOC_BASIC);
+    const u = ui(page);
+    const status = page.locator('#top-status');
+    const copy = status.getByRole('button', { name: 'コピー' });
+    await addTextComment(page, '猫は朝によく鳴きます', '送ったあとに終了');
+    await submitAll(page);
+    // 終了の前：待ち中。案内・コピー・カードの札が出る
+    await expect(status).toContainText('AI の返信待ち');
+    await expect(status.locator('.hint')).toBeVisible();
+    await expect(copy).toBeVisible();
+    await expect(u.panel.locator('.chip.aiwait')).toHaveText('AI の返信待ち');
+    await u.end.click();
+    await u.enddlg.getByRole('button', { name: '終了する' }).click();
+    await expect(u.closedbar).toBeVisible();
+    // 終了後：サーバーには待ちの round が残っている（`peek` は closed を返す）が、画面は、待っているとは言わない。再読み込みしても、同じ
+    const meta = JSON.parse((await app.http('/api/topic/p8e', { auth: true })).body).meta;
+    expect(meta.closed).toBe(true);
+    expect(meta.pending.length).toBeGreaterThan(0);
+    for (const again of [false, true]) {
+      if (again) {
+        await page.reload();
+        await u.article.locator('.blk').first().waitFor();
+      }
+      await expect(u.closedbar).toBeVisible();
+      await expect(u.panel.locator('.thread:not(.composer)').first()).toBeVisible();
+      await expect(copy).toHaveCount(0);
+      await expect(status.locator('.hint')).toHaveCount(0);
+      await expect(status).not.toContainText('AI の返信待ち');
+      await expect(u.panel.locator('.chip.aiwait')).toHaveCount(0);
+    }
+  });
+
   test('コメントのない最初の説明：要点の 2 行だけ見え、ほかの付け方は畳んである（開くと、範囲）', async ({
     page,
     app,

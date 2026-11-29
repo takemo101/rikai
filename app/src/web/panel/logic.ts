@@ -203,7 +203,7 @@ export const imgUrl = (slug: string, name: string): string =>
 export const QUICK_LABELS = [
   { label: '例で', text: '具体例で説明してください' },
   { label: '前提', text: 'この前提を教えてください' },
-  { label: 'なぜ', text: 'なぜこの方式ですか' },
+  { label: 'なぜ', text: 'なぜそうなっているのか、理由を教えてください' },
   { label: '代案', text: 'ほかの案はありますか' },
   { label: '用語', text: 'この言葉の意味を教えてください' },
   { label: '深掘りして', text: 'もっと深掘りして説明してください' },
@@ -212,3 +212,15 @@ export const QUICK_LABELS = [
 /** 書きかけの文に、問いを足す：空（空白だけを含む）なら問いだけ・入力済みなら、末尾に改行して足す（上書きしない。末尾が改行なら、空行を増やさない） */
 export const addQuickLabel = (draft: string, text: string): string =>
   draft.trim() === '' ? text : `${draft}${draft.endsWith('\n') ? '' : '\n'}${text}`;
+
+/** 問いが、欄に、1 行として入っているか（チップの「入っている」状態の元。直して、文が変わった行は、入っていないものとして扱う） */
+export const hasQuickLabel = (draft: string, text: string): boolean => draft.split('\n').includes(text);
+
+/** チップを押したときの、欄の文：入っていなければ足す（`addQuickLabel`）・すでに 1 行として入っていれば、その行を取り除く（もう一度押すと戻る。同じ問いが、重ならない） */
+export const toggleQuickLabel = (draft: string, text: string): string =>
+  hasQuickLabel(draft, text)
+    ? draft
+        .split('\n')
+        .filter((line) => line !== text)
+        .join('\n')
+    : addQuickLabel(draft, text);

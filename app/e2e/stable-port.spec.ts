@@ -9,7 +9,7 @@ import path from 'node:path';
 import { type Page, request } from '@playwright/test';
 import { CLI } from './env';
 import { expect, type RikaiApp, test } from './fixtures';
-import { ui } from './ui';
+import { openComposerOnText, ui } from './ui';
 
 /** そのポートに、つながるか（サーバーが、まだポートを持っているか） */
 function canConnect(port: number): Promise<boolean> {
@@ -94,6 +94,41 @@ test.describe('決まったポート', () => {
     expect((await uiPrefs(next)).theme, '外観の保存が、引き継がれた').toBe('dark');
     await expect(ui(next).article).toContainText('猫は朝によく鳴きます');
     await next.close();
+  });
+
+  test('起こし直したあとの古い画面：何が起きたか・次にすることを言い、新しい URL を開くと、書きかけを残したまま使える', async ({
+    page,
+    app,
+  }) => {
+    test.setTimeout(90_000);
+    const u = ui(page);
+    const origin = app.origin;
+    await app.stopServer();
+    await expect.poll(() => canConnect(Number(new URL(origin).port)), { timeout: 15_000 }).toBe(false);
+    const newUrl = await urlOf(app); // 同じポート・新しい合言葉。古い画面には、まだ渡さない
+
+    // 古い画面は、「合言葉」ではなく、起きたこと（起動し直された）と、やること（新しい URL）を言う
+    await expect(u.top).toContainText('サーバーが起動し直されました', { timeout: 15_000 });
+    await expect(u.top).not.toContainText('合言葉');
+
+    // 書こうとしても、断られる：理由と次にすることがトーストに出て、書きかけは、消えない
+    await openComposerOnText(page, '猫は朝によく鳴きます');
+    await u.composer.locator('textarea').fill('古い画面で書いたコメント');
+    await u.composer.getByRole('button', { name: 'コメントを追加' }).click();
+    await expect(u.toast).toContainText('新しい URL');
+    await expect(u.toast).not.toContainText('合言葉');
+    await expect(u.composer.locator('textarea')).toHaveValue('古い画面で書いたコメント');
+
+    // 同じブラウザで、新しい URL を開く（別のタブ）：古い画面が、そのまま使える。書きかけを、そのまま追加できる
+    const next = await page.context().newPage();
+    await next.goto(newUrl);
+    await next.locator('#article .blk').first().waitFor();
+    await next.close();
+    await expect(u.top).not.toContainText('サーバーが起動し直されました', { timeout: 15_000 });
+    await u.composer.getByRole('button', { name: 'コメントを追加' }).click();
+    await expect(u.composer).toHaveCount(0);
+    await expect(u.threads).toHaveCount(1);
+    await expect(u.threads.first()).toContainText('古い画面で書いたコメント');
   });
 
   test('違うプロジェクト（--root）を、同時に起こすと、違うポート。それぞれ、自分の画面が開く', async ({ app }) => {

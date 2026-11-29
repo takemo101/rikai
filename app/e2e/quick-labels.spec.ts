@@ -9,7 +9,7 @@ const BT = '```';
 const LABELS = [
   ['例で', '具体例で説明してください'],
   ['前提', 'この前提を教えてください'],
-  ['なぜ', 'なぜこの方式ですか'],
+  ['なぜ', 'なぜそうなっているのか、理由を教えてください'],
   ['代案', 'ほかの案はありますか'],
   ['用語', 'この言葉の意味を教えてください'],
   ['深掘りして', 'もっと深掘りして説明してください'],
@@ -42,10 +42,9 @@ test.describe('クイックラベル（新しいコメントの入力欄）', ()
     expect(await area.evaluate((e: HTMLTextAreaElement) => [e.selectionStart, e.selectionEnd, e.value.length])).toEqual(
       [12, 12, 12],
     );
-    // 入力済みなら、末尾に改行して足す。何度押しても、足される
+    // 入力済みなら、末尾に改行して足す
     await chip(u.composer, '代案').click();
-    await chip(u.composer, '代案').click();
-    await expect(area).toHaveValue('具体例で説明してください\nほかの案はありますか\nほかの案はありますか');
+    await expect(area).toHaveValue('具体例で説明してください\nほかの案はありますか');
     await expect(u.threads).toHaveCount(0);
     await expect(u.composer).toBeVisible(); // 送っていない
     await page.reload();
@@ -79,6 +78,37 @@ test.describe('クイックラベル（新しいコメントの入力欄）', ()
     expect(await u.threads.first().locator('.msg.user .body').textContent()).toBe(
       '三回の理由\nこの言葉の意味を教えてください（図で）',
     );
+  });
+
+  test('入っている問いのチップは「押した」状態（aria-pressed）。もう一度押すと、その行だけが取り除かれる（同じ問いが重ならない）。直した行・書いた文は、そのまま', async ({
+    page,
+    app,
+  }) => {
+    const u = ui(page);
+    await open(page, app, 'ql1t');
+    const area = u.composer.locator('textarea');
+    await area.fill('ここがわからない');
+    await expect(chips(u.composer).and(page.locator('[aria-pressed="true"]'))).toHaveCount(0);
+    await chip(u.composer, '代案').click();
+    await expect(chip(u.composer, '代案')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(u.composer, '例で')).toHaveAttribute('aria-pressed', 'false');
+    // 状態は、色だけでなく、枠の太さでも分かる（幅は変わらない：並びが動かない）
+    const w = (await box(chip(u.composer, '代案'))).width;
+    await expect(chip(u.composer, '代案')).toHaveCSS('box-shadow', /inset/);
+    await chip(u.composer, '前提').click();
+    await expect(area).toHaveValue('ここがわからない\nほかの案はありますか\nこの前提を教えてください');
+    await chip(u.composer, '代案').click(); // もう一度：その行だけ取り除く
+    await expect(area).toHaveValue('ここがわからない\nこの前提を教えてください');
+    await expect(chip(u.composer, '代案')).toHaveAttribute('aria-pressed', 'false');
+    await expect(chip(u.composer, '前提')).toHaveAttribute('aria-pressed', 'true');
+    await expect(area).toBeFocused();
+    expect((await box(chip(u.composer, '代案'))).width).toBe(w);
+    // 直した行は、入っていない扱い（触らず、足す）
+    await area.press('End');
+    await page.keyboard.type('（図で）');
+    await expect(chip(u.composer, '前提')).toHaveAttribute('aria-pressed', 'false');
+    await chip(u.composer, '前提').click();
+    await expect(area).toHaveValue('ここがわからない\nこの前提を教えてください（図で）\nこの前提を教えてください');
   });
 
   test('キーボード：欄から Tab でチップへ・Enter／Space で押せる。押したあとは、欄にフォーカスが戻る', async ({
@@ -122,11 +152,11 @@ test.describe('クイックラベル（新しいコメントの入力欄）', ()
     await expect(chips(dc)).toHaveCount(6);
     await dc.locator('textarea').fill('図の話');
     await chip(dc, 'なぜ').click();
-    await expect(dc.locator('textarea')).toHaveValue('図の話\nなぜこの方式ですか');
+    await expect(dc.locator('textarea')).toHaveValue('図の話\nなぜそうなっているのか、理由を教えてください');
     await expect(dc.locator('textarea')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('#lightbox')).toBeHidden();
-    await expect(u.composer.locator('textarea')).toHaveValue('図の話\nなぜこの方式ですか'); // パネルに、残る
+    await expect(u.composer.locator('textarea')).toHaveValue('図の話\nなぜそうなっているのか、理由を教えてください'); // パネルに、残る
   });
 
   // 文字のコントラスト（チップの文字と、背景を重ねた色）

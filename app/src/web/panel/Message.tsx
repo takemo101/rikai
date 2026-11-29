@@ -12,6 +12,7 @@ import { useUi } from '../store/ui';
 import { AskView } from './AskView';
 import { caretAtEnd } from './caret';
 import { imgUrl, latestRevisionId } from './logic';
+import { nextCardTid } from './UndoStrip';
 
 interface Props {
   view: View;
@@ -98,18 +99,35 @@ function UserMessage({ view, thread, m }: Omit<Props, 'seen'>) {
             title="削除"
             aria-label="削除"
             onClick={(e) => {
-              const focus = document.activeElement === e.currentTarget; // 削除で、この部品が消える：フォーカスは、「元に戻す」へ移す
+              const btn = e.currentTarget;
+              const focus = document.activeElement === btn; // 削除で、この部品が消える：フォーカスは、削除した場所の「元に戻す」へ移す
+              // 削除した場所に、「元に戻す」の帯（F60）を出す：スレッドごと消えるとき（最後の発言）は、カードの場所に・発言だけなら、その発言の場所に。高さは、消えるものの高さ（上下が動かない）
+              const card = btn.closest<HTMLElement>('.thread[data-tid]');
+              const whole = thread.messages.length === 1;
+              const gone = whole ? card : btn.closest<HTMLElement>('.msg');
+              // 測るのは、押した時点（応答のあとでは、画面の更新で、もう消えているかもしれない）
+              const place = {
+                where: btn.closest('.fv-dock') ? ('dock' as const) : ('panel' as const),
+                before: whole && card ? nextCardTid(card) : null,
+                beforeMsg: thread.messages[thread.messages.findIndex((x) => x.id === m.id) + 1]?.id ?? null,
+                height: gone?.getBoundingClientRect().height ?? 0,
+              };
               void remove(
                 { topic: slug, thread: thread.id, msg: m.id },
                 {
-                  // 5 秒のあいだ「元に戻す」（F60）。この部品は、削除で消えるので、トーストの出し方は、ストアに任せる
-                  onOk: (r) =>
-                    useUi.getState().showUndoToast(deletedMessage(m.kind === 'followup' ? 'followup' : 'comment'), {
+                  onOk: (r) => {
+                    const s = useUi.getState();
+                    s.showUndo(deletedMessage(m.kind === 'followup' ? 'followup' : 'comment', s.undoStrip !== null), {
                       topic: slug,
+                      page: view.page,
                       undo: r.undo,
                       round: r.round,
+                      thread: thread.id,
+                      msg: m.id,
+                      ...place,
                       focus,
-                    }),
+                    });
+                  },
                 },
               );
             }}

@@ -1,22 +1,26 @@
-// 削除の「元に戻す」（F60）：未送信のコメントを消すと、5 秒、「元に戻す」つきのトースト。押すと、同じ位置・同じ番号・同じ本文で戻る。
-// 戻せない：5 秒を過ぎた・AI に送った（送信後は、トーストも消える）。リロード・別のタブでも、データが壊れない（消したのが残る・戻したのが消える・二重になる、が起きない）。実際の Chrome。資料・コメントは、作り物。
+// 削除の「元に戻す」（F60）：未送信のコメントを消すと、8 秒（`UNDO_WINDOW_MS`）、消した場所に「元に戻す」の帯。押すと、同じ位置・同じ番号・同じ本文で戻る。
+// 戻せない：時間を過ぎた・AI に送った（送信後は、帯も消える）。リロード・別のタブでも、データが壊れない（消したのが残る・戻したのが消える・二重になる、が起きない）。実際の Chrome。資料・コメントは、作り物。
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { UNDO_WINDOW_MS } from '../src/shared/undo';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
 import { addTextComment, box, dragBox, fillAndAdd, settled, submitAll, ui } from './ui';
 
 const TEXTS = ['猫は朝によく鳴きます', '猫は一日に三回', '猫は一日に十六時間'] as const;
 const UNDO = '元に戻す';
-// 画面の更新（通知）で、ボタンが消えるまでの待ち：5 秒の自然な時間切れより短く（時間切れで、通ってしまわない）
-const GUARD_MS = 3500;
+// 画面の更新（通知）で、帯が消えるまでの待ち：自然な時間切れ（`UNDO_WINDOW_MS`）より短く（時間切れで、通ってしまわない）
+const GUARD_MS = UNDO_WINDOW_MS / 2;
 
 // サーバーが持つ、いまのスレッド（threads.json の中身。画面の表示ではなく、保存されたデータで比べる）
 async function threadsOf(app: RikaiApp, slug = app.slug): Promise<Json[]> {
   return JSON.parse((await app.http(`/api/topic/${slug}`, { auth: true })).body).threads;
 }
-const undoBtn = (page: Page): Locator => ui(page).toast.getByRole('button', { name: UNDO });
+const STRIP = '[data-undo-strip]';
+// 削除した場所の帯（右のパネルの中。拡大表示のドックの帯は、`dockStrip`）
+const strips = (page: Page): Locator => ui(page).panel.locator(STRIP);
+const undoBtn = (page: Page): Locator => strips(page).getByRole('button', { name: UNDO });
 const cardsText = (page: Page) => ui(page).threads.locator('.msg.user .body');
 
 async function addThree(page: Page) {
@@ -34,7 +38,7 @@ async function deleteCard(page: Page, card: Locator): Promise<{ undo: string; ro
 }
 
 test.describe('元に戻す（削除の取り消し）', () => {
-  test('削除 → トースト → 元に戻す：同じ位置・同じ番号・同じ本文で戻る（保存されたデータが、削除前と同じ）。リロードしても残る', async ({
+  test('削除 → 帯 → 元に戻す：同じ位置・同じ番号・同じ本文で戻る（保存されたデータが、削除前と同じ）。リロードしても残る', async ({
     page,
     app,
   }) => {
@@ -94,25 +98,27 @@ test.describe('元に戻す（削除の取り消し）', () => {
     await other.close();
   });
 
-  test('5 秒（実時間）で、トーストとボタンが消える：消えるまでが 4.5〜7.5 秒。消えたあとは、削除したまま', async ({
+  test('UNDO_WINDOW_MS（実時間）で、帯が消える：消えるまでが、その長さの前後 0.5〜2.5 秒。消えたあとは、削除したまま。トーストは、2.8 秒で消えて、帯は残る', async ({
     page,
     app,
   }) => {
+    test.setTimeout(UNDO_WINDOW_MS + 30_000);
     const u = ui(page);
     await addTextComment(page, TEXTS[0], '消えるコメント');
     await deleteCard(page, u.threads.first());
     await expect(undoBtn(page)).toBeVisible();
     const shown = Date.now();
-    await expect(u.toast).toBeHidden({ timeout: 9000 });
+    await expect(u.toast).toBeHidden({ timeout: 6000 }); // トーストは、先に消える
+    await expect(undoBtn(page)).toBeVisible(); // 帯は、残る
+    await expect(strips(page)).toHaveCount(0, { timeout: UNDO_WINDOW_MS + 3000 });
     const ms = Date.now() - shown;
-    expect(ms).toBeGreaterThanOrEqual(4500); // 短すぎない（5 秒）
-    expect(ms).toBeLessThanOrEqual(7500); // 長すぎない
-    await expect(undoBtn(page)).toHaveCount(0);
+    expect(ms).toBeGreaterThanOrEqual(UNDO_WINDOW_MS - 500); // 短すぎない
+    expect(ms).toBeLessThanOrEqual(UNDO_WINDOW_MS + 2500); // 長すぎない
     await expect(u.threads).toHaveCount(0);
     expect(await threadsOf(app)).toEqual([]);
   });
 
-  test('続けて消すと、トーストは最後の 1 件のもの。それを戻すと、その 1 件だけが戻る（前のものは、戻らない）', async ({
+  test('続けて消すと、帯は最後の 1 件のものだけ（前の帯は消え、そう伝わる）。それを戻すと、その 1 件だけが戻る（前のものは、戻らない）', async ({
     page,
     app,
   }) => {
@@ -121,15 +127,34 @@ test.describe('元に戻す（削除の取り消し）', () => {
     const before = await threadsOf(app);
     await deleteCard(page, u.threads.nth(0));
     await expect(u.threads).toHaveCount(2);
+    await expect(u.toast).not.toContainText('戻せなくなりました'); // 最初の削除：前のものは、ない
+    await expect(strips(page)).toHaveCount(1);
+    await expect(strips(page)).not.toContainText('戻せなくなりました');
     await deleteCard(page, u.threads.nth(0));
     await expect(u.threads).toHaveCount(1);
+    await expect(u.toast).toContainText('1 つ前の削除は、戻せなくなりました'); // 読み上げ
+    await expect(strips(page)).toHaveCount(1); // 帯は、最後の 1 件だけ
+    await expect(strips(page)).toContainText('1 つ前の削除は、戻せなくなりました'); // 戻せるのが最後の 1 件だけだと、その場で見える
     await undoBtn(page).click();
     await expect(u.threads).toHaveCount(2);
     await expect(cardsText(page)).toHaveText(['コメント2', 'コメント3']);
     expect((await threadsOf(app)).map((t) => t.id)).toEqual(before.slice(1).map((t) => t.id));
   });
 
-  test('AI に送ったあとは、戻せない：送るとトーストが替わりボタンがない。古い「元に戻す」の要求は、サーバーが断る（送ったものが、増えない）', async ({
+  test('キーボード：削除（Enter）→ 元に戻す（Enter）のあと、フォーカスは、戻したカードの「削除」へ（ページの先頭に飛ばない）', async ({
+    page,
+  }) => {
+    const u = ui(page);
+    await addThree(page);
+    await u.threads.nth(1).getByRole('button', { name: '削除' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(undoBtn(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(u.threads).toHaveCount(3);
+    await expect(u.threads.nth(1).getByRole('button', { name: '削除' })).toBeFocused();
+  });
+
+  test('AI に送ったあとは、戻せない：送ると帯が消え、ボタンがない。古い「元に戻す」の要求は、サーバーが断る（送ったものが、増えない）', async ({
     page,
     app,
   }) => {
@@ -204,7 +229,7 @@ test.describe('元に戻す（削除の取り消し）', () => {
   });
 
   for (const scheme of ['light', 'dark'] as const) {
-    test(`${scheme}：トーストの文字とボタンの文字が AA（4.5:1）・焦点の輪が見える・狭い窓（760px）でも画面内`, async ({
+    test(`${scheme}：帯の文字とボタンの文字が AA（4.5:1）・焦点の輪・残り時間の線が見える・狭い窓（760px）でも、パネルの中に収まる`, async ({
       page,
     }) => {
       const u = ui(page);
@@ -225,30 +250,219 @@ test.describe('元に戻す（削除の取り消し）', () => {
           const [l1, l2] = [lum(rgb(a)), lum(rgb(b))];
           return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
         };
-        const toast = document.getElementById('toast') as HTMLElement;
-        const b = toast.querySelector('button') as HTMLElement;
-        const ts = getComputedStyle(toast);
+        const panel = document.getElementById('threads') as HTMLElement;
+        const strip = panel.querySelector('[data-undo-strip]') as HTMLElement;
+        const b = strip.querySelector('button') as HTMLElement;
+        const text = strip.querySelector('.us-text') as HTMLElement;
+        const timer = strip.querySelector('.us-timer') as HTMLElement;
+        const face = getComputedStyle(panel).backgroundColor; // 帯は、パネルの面の上（背景は、透明）
         const bs = getComputedStyle(b);
+        const bf = bs.backgroundColor;
+        const sr = strip.getBoundingClientRect();
+        const pr = panel.getBoundingClientRect();
         return {
-          text: ratio(ts.color, ts.backgroundColor),
-          button: ratio(bs.color, ts.backgroundColor),
-          ring: ratio(bs.outlineColor, ts.backgroundColor),
+          text: ratio(getComputedStyle(text).color, face),
+          button: ratio(bs.color, bf),
+          ring: ratio(bs.outlineColor, face),
           ringWidth: Number.parseFloat(bs.outlineWidth),
-          pointer: ts.pointerEvents,
+          timer: ratio(getComputedStyle(timer).backgroundColor, face),
+          inside: sr.left >= pr.left && sr.right <= pr.right,
+          noHScroll: panel.scrollWidth <= panel.clientWidth,
         };
       });
       expect(m.text).toBeGreaterThanOrEqual(4.5);
       expect(m.button).toBeGreaterThanOrEqual(4.5);
       expect(m.ring).toBeGreaterThanOrEqual(3);
       expect(m.ringWidth).toBeGreaterThanOrEqual(2);
-      expect(m.pointer).toBe('auto');
-      const tb = await box(u.toast);
-      expect(tb.x).toBeGreaterThanOrEqual(0);
-      expect(tb.x + tb.width).toBeLessThanOrEqual(760);
+      expect(m.timer).toBeGreaterThanOrEqual(3);
+      expect(m.inside).toBe(true);
+      expect(m.noHScroll).toBe(true);
       await btn.click();
       await expect(u.threads).toHaveCount(1);
     });
   }
+
+  test('帯は、消したカードの場所に出て、高さが同じ：上下のカードも、関連の線も、動かない。戻すと、同じ場所・同じ線に戻る。トーストは、見えない（読み上げだけ）', async ({
+    page,
+  }) => {
+    const u = ui(page);
+    await addThree(page);
+    await page.mouse.move(5, 5);
+    await expect(page.locator('#links path[data-tid]')).toHaveCount(3);
+    const snap = () =>
+      page.evaluate(() => {
+        const panel = document.getElementById('threads') as HTMLElement;
+        const pr = panel.getBoundingClientRect();
+        const cards = [...panel.querySelectorAll<HTMLElement>('.thread[data-tid]')].map((c) => {
+          const r = c.getBoundingClientRect();
+          return { tid: c.dataset.tid as string, top: r.top - pr.top, h: r.height };
+        });
+        const links = Object.fromEntries(
+          [...document.querySelectorAll<SVGPathElement>('#links path[data-tid]')].map((p) => [
+            p.getAttribute('data-tid'),
+            p.getAttribute('d'),
+          ]),
+        );
+        return { cards, links };
+      });
+    const before = await snap();
+    const [c0, c1, c2] = before.cards;
+
+    await deleteCard(page, u.threads.nth(1));
+    await expect(u.threads).toHaveCount(2);
+    const strip = strips(page);
+    await expect(strip).toHaveCount(1);
+    await page.mouse.move(5, 5);
+    await expect(page.locator('#links path[data-tid]')).toHaveCount(2);
+    // 並び：1 つ目のカード → 帯 → 3 つ目のカード
+    const order = await page.evaluate(() =>
+      [
+        ...(document.getElementById('threads') as HTMLElement).querySelectorAll('.thread[data-tid], [data-undo-strip]'),
+      ].map((e) => (e as HTMLElement).dataset.tid ?? 'strip'),
+    );
+    expect(order).toEqual([c0?.tid, 'strip', c2?.tid]);
+    const sb = await box(strip);
+    expect(Math.abs(sb.height - (c1?.h ?? 0))).toBeLessThanOrEqual(0.5); // 消したカードと、同じ高さ
+    const mid = await snap();
+    expect(mid.cards.map((c) => c.tid)).toEqual([c0?.tid, c2?.tid]);
+    for (const [i, c] of [c0, c2].entries())
+      expect(Math.abs((mid.cards[i]?.top ?? 0) - (c?.top ?? 0))).toBeLessThanOrEqual(0.5); // 上下のカードは、動かない
+    expect(mid.links[c0?.tid ?? '']).toBe(before.links[c0?.tid ?? '']); // 関連の線も、同じ
+    expect(mid.links[c2?.tid ?? '']).toBe(before.links[c2?.tid ?? '']);
+    // トーストは、見えない（読み上げの窓口だけ）
+    const t = await box(u.toast);
+    expect(t.width).toBeLessThanOrEqual(1);
+    expect(t.height).toBeLessThanOrEqual(1);
+    // ボタンは、削除したカードの場所（右のパネルの中）：下の中央のトーストの位置ではない
+    const ub = await box(undoBtn(page));
+    const pb = await box(u.panel);
+    expect(ub.x).toBeGreaterThanOrEqual(pb.x);
+    expect(ub.x + ub.width).toBeLessThanOrEqual(pb.x + pb.width);
+
+    await undoBtn(page).click();
+    await expect(u.threads).toHaveCount(3);
+    await expect(strip).toHaveCount(0);
+    await page.mouse.move(5, 5);
+    await expect(page.locator('#links path[data-tid]')).toHaveCount(3);
+    const after = await snap();
+    expect(after.cards.map((c) => [c.tid, Math.round(c.top), Math.round(c.h)])).toEqual(
+      before.cards.map((c) => [c.tid, Math.round(c.top), Math.round(c.h)]),
+    );
+    expect(after.links).toEqual(before.links);
+  });
+
+  test('発言だけを消すと、そのカードの中の、その発言の場所に帯が出る（カードの高さは、動かない）。戻すと、同じ位置に戻る', async ({
+    page,
+    app,
+  }) => {
+    const u = ui(page);
+    await addTextComment(page, TEXTS[0], '最初のコメント');
+    await addTextComment(page, TEXTS[1], '別のコメント');
+    const card = u.threads.first();
+    for (const t of ['返信その 1', '返信その 2']) {
+      await card.getByPlaceholder(/^返信/).fill(t);
+      await card.getByRole('button', { name: '追加' }).click();
+      await expect(card.locator('.msg.user .body').filter({ hasText: t })).toHaveCount(1);
+    }
+    await expect(card.locator('.msg.user .body')).toHaveText(['最初のコメント', '返信その 1', '返信その 2']);
+    const before = await threadsOf(app);
+    await page.mouse.move(5, 5);
+    const h0 = (await box(card)).height;
+    const top1 = (await box(u.threads.nth(1))).y;
+
+    await card.locator('.msg.user').nth(1).getByRole('button', { name: '削除' }).click(); // 「返信その 1」
+    await expect(card.locator('.msg.user .body')).toHaveText(['最初のコメント', '返信その 2']);
+    const inCard = card.locator(STRIP);
+    await expect(inCard).toHaveCount(1);
+    await expect(strips(page)).toHaveCount(1);
+    expect(
+      await inCard.evaluate((e) => [e.previousElementSibling?.textContent, e.nextElementSibling?.textContent]),
+    ).toEqual([expect.stringContaining('最初のコメント'), expect.stringContaining('返信その 2')]);
+    await page.mouse.move(5, 5);
+    expect(Math.abs((await box(card)).height - h0)).toBeLessThanOrEqual(0.5); // カードの高さは、同じ
+    expect(Math.abs((await box(u.threads.nth(1))).y - top1)).toBeLessThanOrEqual(0.5); // 下のカードも、動かない
+    await expect(u.toast).toContainText('返信を削除しました');
+
+    await undoBtn(page).click();
+    await expect(card.locator('.msg.user .body')).toHaveText(['最初のコメント', '返信その 1', '返信その 2']);
+    await expect(strips(page)).toHaveCount(0);
+    expect(await threadsOf(app)).toEqual(before);
+  });
+
+  test('右パネルのタブを切り替えても、帯は残る（解決済みのタブでは先頭・未解決・すべてでは、消した場所）。ほかで、スレッドが増えて、取り直されても、帯は同じ場所に残る', async ({
+    page,
+    app,
+  }) => {
+    const u = ui(page);
+    await addThree(page);
+    await deleteCard(page, u.threads.nth(1));
+    await expect(strips(page)).toHaveCount(1);
+    const orderOf = () =>
+      page.evaluate(() =>
+        [
+          ...(document.getElementById('threads') as HTMLElement).querySelectorAll(
+            '.thread[data-tid], [data-undo-strip]',
+          ),
+        ].map((e) => ((e as HTMLElement).dataset.tid ? 'card' : 'strip')),
+      );
+    expect(await orderOf()).toEqual(['card', 'strip', 'card']);
+    for (const name of [/^解決済み/, /^すべて/, /^未解決/]) {
+      await u.panel.getByRole('tab', { name }).click();
+      await expect(strips(page)).toHaveCount(1);
+      await expect(strips(page)).toBeVisible();
+    }
+    expect(await orderOf()).toEqual(['card', 'strip', 'card']);
+    // 解決済みのタブは、先頭
+    await u.panel.getByRole('tab', { name: /^解決済み/ }).click();
+    expect(await orderOf()).toEqual(['strip']);
+    await u.panel.getByRole('tab', { name: /^未解決/ }).click();
+
+    // 別の発信元（別のタブ・AI）で、スレッドが増えた：SSE で、取り直される。帯は、残り、DOM も同じ
+    const el = await strips(page).elementHandle();
+    expect(el).not.toBeNull();
+    await app.http('/api/comment', {
+      method: 'POST',
+      auth: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        topic: app.slug,
+        page: 'root',
+        version: 1,
+        anchor: {
+          blockId: 'b0',
+          blockHash: '',
+          blockTag: 'H1',
+          blockText: '',
+          quote: '',
+          prefix: '',
+          suffix: '',
+          label: '見出し',
+        },
+        text: '別のコメント',
+      }),
+    });
+    await expect(u.threads).toHaveCount(3);
+    await expect(strips(page)).toHaveCount(1);
+    expect(await strips(page).evaluate((e, h) => e === h, el)).toBe(true);
+  });
+
+  test('キーボード：帯の「元に戻す」は、Tab の順で、削除したカードの場所（1 つ目と 3 つ目の間）にある。フォーカスは、そこへ移る', async ({
+    page,
+  }) => {
+    const u = ui(page);
+    await addThree(page);
+    await u.threads.nth(1).getByRole('button', { name: '削除' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(undoBtn(page)).toBeFocused();
+    // 次の Tab で、3 つ目のカードへ進む（帯は、1 つ目と 3 つ目の間）
+    await page.keyboard.press('Tab');
+    await expect(u.threads.nth(1).locator(':focus')).toHaveCount(1);
+    await page.keyboard.press('Shift+Tab');
+    await expect(undoBtn(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(u.threads).toHaveCount(3);
+    await expect(u.threads.nth(1).getByRole('button', { name: '削除' })).toBeFocused();
+  });
 });
 
 test.describe('範囲コメント・画像つきも、同じに戻る', () => {
@@ -353,5 +567,55 @@ test.describe('範囲コメント・画像つきも、同じに戻る', () => {
       await expect(u.threads).toHaveCount(2);
       expect(await threadsOf(app)).toEqual(before);
     }
+  });
+});
+
+test.describe('拡大表示のドック（F43）', () => {
+  const DOC = '# 画像の資料\n\n前の段落です。\n\n![赤と青](assets/sample.png)\n\n後の段落です。\n';
+  const dock = (page: Page): Locator => page.locator('#lightbox .fv-dock');
+
+  test('ドックで消すと、帯はドックの、消したカードの場所に出る（パネルには出ない）。戻すと、ドックのカードが同じ場所に戻る。ドックを閉じると、帯はパネルに移る', async ({
+    page,
+    app,
+  }) => {
+    const u = ui(page);
+    await app.switchTopic(page, 'pic', '画像の資料', DOC, { 'sample.png': makePng(400, 240) });
+    const img = page.locator('#article img');
+    await expect(img).toHaveJSProperty('complete', true);
+    await img.scrollIntoViewIfNeeded();
+    await img.click();
+    await expect(dock(page)).toBeVisible();
+    // 同じ対象に、コメントを 1 つ（ドックから）
+    await dock(page).getByRole('button', { name: 'この対象全体にコメント' }).click();
+    await dock(page).locator('.thread.composer textarea').fill('ドックのコメント');
+    await dock(page).getByRole('button', { name: 'コメントを追加' }).click();
+    const cards = dock(page).locator('.thread:not(.composer)');
+    await expect(cards).toHaveCount(1);
+    const before = await threadsOf(app, 'pic');
+
+    await cards.first().getByRole('button', { name: '削除' }).click();
+    await expect(cards).toHaveCount(0);
+    const inDock = dock(page).locator(STRIP);
+    await expect(inDock).toHaveCount(1);
+    await expect(dock(page).locator('.fv-empty')).toHaveCount(0); // 帯が、そこにある間は、「まだコメントがありません」を出さない
+    await expect(u.panel.locator(STRIP)).toHaveCount(0); // パネルには、重ねて出さない（後ろは、操作できない）
+    const db = await box(dock(page));
+    const ib = await box(inDock.getByRole('button', { name: UNDO }));
+    expect(ib.x).toBeGreaterThanOrEqual(db.x);
+    expect(ib.x + ib.width).toBeLessThanOrEqual(db.x + db.width);
+    await inDock.getByRole('button', { name: UNDO }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(inDock).toHaveCount(0);
+    expect(await threadsOf(app, 'pic')).toEqual(before);
+
+    // もう一度消して、ドックを閉じる：帯は、パネルに（閉じたドックには、残らない）
+    await cards.first().getByRole('button', { name: '削除' }).click();
+    await expect(inDock).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#lightbox')).toBeHidden();
+    await expect(u.panel.locator(STRIP)).toHaveCount(1);
+    await u.panel.locator(STRIP).getByRole('button', { name: UNDO }).click();
+    await expect(u.threads).toHaveCount(1);
+    expect(await threadsOf(app, 'pic')).toEqual(before);
   });
 });
