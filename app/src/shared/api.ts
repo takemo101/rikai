@@ -21,6 +21,8 @@ export const replyBody = z.object({ topic, thread, text: z.unknown().optional(),
 export const answerBody = z.object({ topic, thread, msg, answer: z.unknown().optional() });
 export const editBody = z.object({ topic, thread, msg, text: z.unknown().optional() });
 export const deleteBody = z.object({ topic, thread, msg });
+/** 削除の取り消し：`delete` が返した `undo`（サーバーが覚えている、削除の記録の ID） */
+export const restoreBody = z.object({ topic, undo: z.string() });
 export const resolveBody = z.object({ topic, thread, resolved: z.unknown().optional() });
 export const submitBody = z.object({ topic, note: z.unknown().optional() });
 export const endBody = z.object({ topic });
@@ -33,6 +35,7 @@ export const apiBodies = {
   answer: answerBody,
   edit: editBody,
   delete: deleteBody,
+  restore: restoreBody,
   resolve: resolveBody,
   submit: submitBody,
   end: endBody,
@@ -54,6 +57,7 @@ export type ReplyBody = z.infer<typeof replyBody>;
 export type AnswerBody = z.infer<typeof answerBody>;
 export type EditBody = z.infer<typeof editBody>;
 export type DeleteBody = z.infer<typeof deleteBody>;
+export type RestoreBody = z.infer<typeof restoreBody>;
 export type ResolveBody = z.infer<typeof resolveBody>;
 export type SubmitBody = z.infer<typeof submitBody>;
 export type EndBody = z.infer<typeof endBody>;

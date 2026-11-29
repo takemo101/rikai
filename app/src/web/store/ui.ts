@@ -12,7 +12,7 @@ export { initialUi, type UiState, type UiStore } from './createUi';
 export type { CompareState } from './slices/compare';
 export type { AskDraft, ComposerState, Drafts, LostDraft } from './slices/composer';
 export type { Tab } from './slices/select';
-export type { DialogKind, ToastState } from './slices/settings';
+export type { DialogKind, ToastState, ToastUndo } from './slices/settings';
 export { ATTACHED_ALT, type FocusRef, type FocusTool, type LightboxTarget, type RegMode } from './slices/zoom';
 
 let viewSource: (() => ViewRef | null) | null = null;

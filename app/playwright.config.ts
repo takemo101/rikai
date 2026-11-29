@@ -1,5 +1,5 @@
 // 実際のブラウザ（システムの Chrome）での e2e。ブラウザのダウンロードはしない（RIKAI_CHROME か、一般的な場所の Chrome を使う）。
-// 1 つのテストにつき 1 つの使い捨てプロジェクト・サーバー（fixtures.ts。一時ディレクトリは `mkdtemp`・ポートはサーバーが空きを選ぶ）：worker 間で、状態を共有しない。
+// 1 つのテストにつき 1 つの使い捨てプロジェクト・サーバー（fixtures.ts。一時ディレクトリは `mkdtemp`・ポートは、ルートのパスから決まる番号〔使われていれば、次の番号・最後は空きポート〕）：worker 間で、状態を共有しない。
 import fs from 'node:fs';
 import { defineConfig } from '@playwright/test';
 import { CHROME } from './e2e/env';

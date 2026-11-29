@@ -226,6 +226,18 @@ button.turn-btn:hover { background: var(--hover); }
 .ver { color: var(--muted); font-size: 11px; font-weight: 400; }
 .badge { margin-left: auto; min-width: 18px; text-align: center; font-size: 11px; font-weight: 600; line-height: 16px; color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: var(--r-s); padding: 0 4px; }
 
+/* 見出しの目次（layout/Outline.tsx）：左の一覧の中だけに収める（本文・番号の層・右のパネルの幅・位置は、変えない）。読んでいる見出しは、色だけでなく、太字と左の線 */
+.toc { padding: 0 8px; }
+#side .toc .side-h { padding-left: 8px; }
+.toc-item { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 4px 8px 4px calc(8px + var(--lv, 0) * 12px); background: none; border: 0; border-radius: var(--r); text-align: left; color: var(--ink-2); line-height: 1.4; }
+.toc-item:hover { background: var(--hover); color: var(--ink); }
+.toc-item[data-lv="0"] { font-weight: 500; }
+.toc-item .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-item[aria-current="location"] { color: var(--accent-ink); font-weight: 600; background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.toc-n { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 18px; padding: 0 4px; font-size: 11px; font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--muted); border: 1px solid var(--line-strong); border-radius: var(--r-s); }
+.toc-n.yours { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-line); } /* あなたの番のコメントがある節：左の一覧の「あなたの番」の印（.chip.yours）と同じ青。人のアイコンも付く */
+.toc-n svg.lucide { width: 11px; height: 11px; }
+
 /* ---- 中央：本文の上のバー ---- */
 #doc { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
 #closedbar { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-size: var(--fs-s); line-height: 1.4; } /* 終了したトピックの帯：#top・#docbar の「1 行」を、押し出さない別の行。狭ければ折り返す */
@@ -425,6 +437,23 @@ body.hide-marks .math-inline:has(.math-src mark.hl:not(.pending)) > .math-out { 
 .bno-pop.up { top: auto; bottom: calc(100% - 2px); padding: 6px 6px 8px; }
 .bbadge:hover > .bno-pop { display: flex; }
 
+/* 密度ストリップ（F65）：本文の右端の細い縦の帯。`#doc` の中の絶対位置（`#docscroll` の外：本文の列・幅・折り返しを変えない。位置は、DensityStrip.tsx が測る）。
+   帯の外側は、イベントを受けない（文字の選択・範囲のドラッグ・スクロールバーを、妨げない）：受けるのは、目盛りだけ。
+   種類は、色・長さ・太さの 3 つで言う（色だけにしない）：あなたの番＝アクセント・長く太い／未解決＝灰色・中くらい／解決済み＝薄く・短く細い。選んでいるスレッドは、輪を付ける */
+#density { position: absolute; z-index: 4; width: 14px; pointer-events: none; }
+#density .ds-track { position: absolute; inset: 0; border-radius: 7px; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
+#density .ds-frame { position: absolute; left: 0; right: 0; min-height: 6px; box-sizing: border-box; border: 1px solid var(--muted); border-radius: 3px; background: var(--accent-a8); } /* 見えている範囲 */
+#density .ds-tick { position: absolute; right: 0; width: 14px; height: 9px; margin: -4.5px 0 0; padding: 0; display: flex; align-items: center; justify-content: flex-end; background: none; border: 0; border-radius: 0; cursor: pointer; pointer-events: auto; } /* 押す領域は 14×9px。見える線は ::before */
+#density .ds-tick::before { content: ""; display: block; border-radius: 1px; }
+#density .ds-mine::before { width: 14px; height: 4px; background: var(--accent); }
+#density .ds-open::before { width: 9px; height: 3px; background: var(--muted); }
+#density .ds-resolved::before { width: 5px; height: 2px; background: var(--done); }
+#density .ds-tick:hover::before { outline: 1px solid var(--ink); outline-offset: 1px; }
+#density .ds-tick[aria-current="true"]::before { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+#density .ds-tick:focus-visible { outline: none; }
+#density .ds-tick:focus-visible::before { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+body.hide-marks #density { display: none !important; }
+
 /* ---- コメントの入口と、範囲の選択 ---- */
 /* 入口：バーの「コメント」。文を選ぶと、選んだ文の上に・ブロックにマウスを置くと、そのブロックの右上に出る */
 #actbar { position: fixed; z-index: 20; display: flex; background: var(--tip-bg); border-radius: var(--r); box-shadow: var(--shadow-pop), 0 0 0 1px var(--tip-edge); overflow: hidden; }
@@ -455,6 +484,12 @@ body.hide-marks .math-inline:has(.math-src mark.hl:not(.pending)) > .math-out { 
 #toast-region { position: fixed; left: 0; bottom: 0; width: 0; height: 0; } /* トーストの読み上げの窓口（画面に、いつもある。大きさなし） */
 #toast { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: var(--tip-bg); color: var(--tip-ink); padding: 8px 14px; border-radius: var(--r); box-shadow: var(--shadow-pop), 0 0 0 1px var(--tip-edge); z-index: 50; max-width: 70vw; white-space: pre-wrap; pointer-events: none; } /* 押せない：下の「範囲を選ぶ」などの操作を、じゃましない。bottom 72px：右下の「範囲を選ぶ」（高さ約 34px＋余白 20px）の上に、重ならない */
 #toast.err { background: var(--err-fill); color: #fff; box-shadow: var(--shadow-pop); }
+/* 「元に戻す」つき（F60）：このトーストだけ、押せる。ボタンは、トーストと同じ面の上の、文字色の枠（ライト・ダークとも、トーストの文字と同じ対比）。焦点の輪も、文字色（アクセントの青は、暗い面で見えにくい） */
+#toast.undo { pointer-events: auto; }
+#toast .toast-act { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 2px 10px; background: transparent; color: var(--tip-ink); border: 1px solid var(--tip-ink); border-radius: var(--r-s); font-size: var(--fs-s); white-space: nowrap; }
+#toast .toast-act:hover:not(:disabled) { background: var(--tip-hover); }
+#toast .toast-act:disabled { opacity: 0.6; }
+#toast .toast-act:focus-visible { outline: 2px solid var(--tip-ink); outline-offset: 2px; }
 
 /* ---- 右のパネル ---- */
 #threads { --tpad: 14px; background: var(--surface); border-left: 1px solid var(--line); overflow: auto; padding: 6px var(--tpad) 60px; scroll-padding-top: 100px; } /* 固定の部分（約 85px）に、スクロールで動かした先（カード・フォーカスしたボタン）が、隠れないように */
@@ -595,6 +630,12 @@ dialog p { margin: 0 0 12px; color: var(--ink-2); }
 @media (max-width: 560px) {
   #top { gap: 4px; padding: 0 4px; } /* アイコンのボタンを縮めない代わりに、余白を詰める（420px・360px で、状態の札が「AI に送る」に重ならない・はみ出さない） */
 }
+
+/* クイックラベル：入力欄の下の、問いの文字のチップ。狭いパネルでは折り返す。`button.ghost` と同じ枠・色・押した色 */
+.qchips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 6px 0 0; padding: 0; border: 0; min-width: 0; }
+.qchip { padding: 2px 10px; min-height: 24px; font-size: var(--fs-s); line-height: 1.4; white-space: nowrap; color: var(--ink-2); background: var(--card); border: 1px solid var(--line-strong); border-radius: 999px; }
+.qchip:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); }
+.qchip:active { background: var(--line); }
 
 /* 「枠から」の札（F42）：html-app の枠の中のコードが作った情報が入ったコメント。アクセントの枠線で、AI・あなたの文章と、見分ける */
 .thread .chip.fromframe { color: var(--accent-ink); border: 1px solid var(--accent-line); background: var(--accent-soft); font-weight: 600; }

@@ -2,6 +2,7 @@
 // 開く（対象を選んだ・選び直した）たびに、欄にフォーカスを移し、カードを真ん中へ。
 import { Plus } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { useMutations } from '../api/mutations';
 import { FrameMetaChip } from '../htmlapp/FrameMetaChip';
 import { effectiveFrameMeta } from '../htmlapp/frameMeta';
@@ -11,7 +12,9 @@ import type { BlockEl } from '../store/doc';
 import { type ComposerState, toast, useUi } from '../store/ui';
 import { caretAtEnd } from './caret';
 import { AttachButton, ImageBar } from './ImageBar';
+import { addQuickLabel } from './logic';
 import { usePanel } from './panelContext';
+import { QuickLabels } from './QuickLabels';
 import { Quote } from './Quote';
 import { useDraftImgs, useImageAttach } from './useImageAttach';
 import { useSendGuard } from './useSendGuard';
@@ -56,6 +59,16 @@ export function Composer({ view, composer, pending, dock = false }: Props) {
         area.current?.focus();
       }
     : undefined;
+
+  // 問いのチップ：欄の文に足し（空なら、そのまま）、カーソルを末尾に置いて、欄へフォーカスを戻す。送らない
+  const pickLabel = (text: string): void => {
+    flushSync(() => useUi.getState().setComposerDraft(addQuickLabel(useUi.getState().drafts.composer, text)));
+    const el = area.current;
+    if (!el) return;
+    el.focus();
+    caretAtEnd(el);
+    el.scrollTop = el.scrollHeight;
+  };
 
   const submit = (): Promise<void> =>
     guard({ draft, imgCount: imgs.length, onEmpty }, async (text) => {
@@ -116,6 +129,7 @@ export function Composer({ view, composer, pending, dock = false }: Props) {
         }}
         {...handlers}
       />
+      <QuickLabels onPick={pickLabel} />
       <ImageBar imgKey="composer" slug={slug} />
       <div className="row">
         <AttachButton imgKey="composer" slug={slug} />

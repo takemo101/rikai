@@ -6,11 +6,22 @@ import type { UiStore } from '../createUi';
 
 export type DialogKind = 'submit' | 'end';
 
+/** 削除の「元に戻す」（F60）のボタンを持つトースト。`undo`：サーバーが覚えている削除の記録の ID・`round`：削除したときの round（AI に送って進んだら、ボタンを出さない） */
+export interface ToastUndo {
+  topic: string;
+  undo: string;
+  round: number;
+  /** 削除ボタンにフォーカスがあった（削除で、その部品が消え、フォーカスが失われる）：「元に戻す」に、フォーカスを移す */
+  focus: boolean;
+}
+
 export interface ToastState {
   /** 表示ごとに増える（Toast が、自分の表示の消し時を、見分ける） */
   id: number;
   msg: string;
   err: boolean;
+  /** あれば、「元に戻す」ボタンを持つ（押せる。5 秒で消える） */
+  undo?: ToastUndo;
 }
 
 export interface SettingsState {
@@ -29,6 +40,8 @@ export interface SettingsState {
 
 export interface SettingsActions {
   showToast: (msg: string, err?: boolean) => void;
+  /** 「元に戻す」ボタンつきのトースト（削除のあと） */
+  showUndoToast: (msg: string, undo: ToastUndo) => void;
   /** id の表示が、まだ出ているときだけ、消す */
   clearToast: (id: number) => void;
   openDialog: (kind: DialogKind) => void;
@@ -65,6 +78,7 @@ export const createSettingsSlice: StateCreator<UiStore, [], [], SettingsSlice> =
   ...initialSettings(),
 
   showToast: (msg, err = false) => set({ toast: { id: ++toastSeq, msg, err } }),
+  showUndoToast: (msg, undo) => set({ toast: { id: ++toastSeq, msg, err: false, undo } }),
   clearToast: (id) => set((s) => (s.toast?.id === id ? { toast: null } : s)),
   openDialog: (dialog) => set({ dialog }),
   closeDialog: () => set({ dialog: null }),

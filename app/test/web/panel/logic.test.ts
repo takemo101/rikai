@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { answerOf, askStale } from '../../../src/shared/fresh';
 import type { Ask, Message } from '../../../src/shared/types';
 import {
+  addQuickLabel,
   askDraftValid,
   composerSlot,
   foldMessages,
@@ -12,6 +13,7 @@ import {
   latestRevisionId,
   pickOption,
   plainText,
+  QUICK_LABELS,
   quoteOf,
   replyExpanded,
   threadStatus,
@@ -299,4 +301,15 @@ test('replyExpanded：選んでいる・書きかけの文・付けた画像・�
   expect(replyExpanded({ ...none, draft: ' ' })).toBe(true); // 空白だけでも、書きかけ（消さない・隠さない）
   expect(replyExpanded({ ...none, imgs: 1 })).toBe(true);
   expect(replyExpanded({ ...none, uploading: true })).toBe(true);
+});
+
+// ---- クイックラベル ----
+test('addQuickLabel：空（空白だけも）なら問いだけ・入力済みなら末尾に改行して足す（上書きしない）・末尾が改行なら空行を増やさない・何度押しても、足される', () => {
+  const [q1, q2] = [QUICK_LABELS[0].text, QUICK_LABELS[2].text];
+  expect(addQuickLabel('', q1)).toBe(q1);
+  expect(addQuickLabel('  \n ', q1)).toBe(q1);
+  expect(addQuickLabel('ここがわからない', q1)).toBe(`ここがわからない\n${q1}`);
+  expect(addQuickLabel('ここがわからない\n', q1)).toBe(`ここがわからない\n${q1}`);
+  expect(addQuickLabel(addQuickLabel('', q1), q2)).toBe(`${q1}\n${q2}`);
+  expect(addQuickLabel(addQuickLabel('', q1), q1)).toBe(`${q1}\n${q1}`);
 });

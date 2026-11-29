@@ -151,6 +151,18 @@ test('ドックの入力欄は、本文のパネルと同じ下書き：拡大�
   expect(dockComposerArea()).toBeNull();
 });
 
+test('ドックの入力欄にも、問いのチップが効く：押すと、ドックの欄（パネルと同じ下書き）に入り、フォーカスはドックの欄に戻る', async () => {
+  await mount();
+  press(q('#article img[alt="図"]') as Element);
+  fireEvent.click(q('#lightbox .fv-dock button.ghost') as HTMLElement);
+  await settle();
+  fireEvent.change(dockComposerArea() as HTMLTextAreaElement, { target: { value: '書きかけ' } });
+  fireEvent.click(q('#lightbox .fv-dock .qchip[title="なぜこの方式ですか"]') as HTMLElement);
+  expect(dockComposerArea()?.value).toBe('書きかけ\nなぜこの方式ですか');
+  expect(ui().drafts.composer).toBe('書きかけ\nなぜこの方式ですか');
+  expect(document.activeElement).toBe(dockComposerArea());
+});
+
 test('Esc の順序：道具（範囲選択）の中止 → 入力欄の下書きは触らない → もう一度で、閉じる', async () => {
   await mount();
   press(mermaidSvg());

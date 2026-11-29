@@ -1,5 +1,6 @@
-// 画面（ブラウザ）からの操作：コメント・返信・回答・編集・削除・解決・Submit・終了。HTTP の POST /api/<名前> と同じ名前。
+// 画面（ブラウザ）からの操作：コメント・返信・回答・編集・削除・削除の取り消し・解決・Submit・終了。HTTP の POST /api/<名前> と同じ名前。
 // ストアと、フック（全トピックが閉じたときの動き）は、createActions の引数で渡す（モジュールの状態を持たない）。
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
@@ -11,6 +12,7 @@ import type {
   EndBody,
   ReplyBody,
   ResolveBody,
+  RestoreBody,
   SubmitBody,
 } from '../shared/api';
 import { parseFrameMeta } from '../shared/htmlapp-bridge';
@@ -26,6 +28,7 @@ import type {
   Thread,
   ThreadsFile,
 } from '../shared/types';
+import { UNDO_GRACE_MS, UNDO_WINDOW_MS } from '../shared/undo';
 import { normAnchor } from './anchor';
 import { normAnswer } from './ask';
 import { decodeImage, IMG_NAME_RE } from './image';
@@ -44,6 +47,22 @@ function assertOpen(meta: Meta): void {
       409,
       'このトピックはレビューを終了しています（閲覧専用）。書き込むには、rikai open で開き直してください',
     );
+}
+
+/**
+ * 削除の記録（F60）：`delete` が覚え、`restore` が、同じ ID・同じ位置に戻す。サーバーのメモリだけに持つ（`createActions` ごと。ファイルには書かない）：
+ * 戻せるのは、数秒だけ・戻す中身は、画面から受けず、削除したときに、サーバーが取っておいたものだけ（画面を信用しない・検査の二重化をしない）。サーバーが再起動したら、戻せない（正しく断る）
+ */
+type UndoWhat =
+  | { kind: 'thread'; thread: Thread; index: number }
+  | { kind: 'message'; threadId: string; msg: Message; index: number };
+interface UndoEntry {
+  topic: string;
+  /** 削除の時刻（ms） */
+  at: number;
+  /** 削除したときの round。AI に送ったあと（round が進んだあと）は、戻さない */
+  round: number;
+  what: UndoWhat;
 }
 
 function findThread(th: ThreadsFile, id: string): Thread {
@@ -106,6 +125,13 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
     const r = parseFrameMeta(v);
     if (!r.ok) throw new HttpError(r.tooBig ? 413 : 400, r.reason);
     return r.meta;
+  }
+
+  // 削除の記録。時間切れのものは、削除・取り消しのたびに掃く（残り続けない）
+  const journal = new Map<string, UndoEntry>();
+  const expired = (e: UndoEntry, t: number): boolean => t - e.at > UNDO_WINDOW_MS + UNDO_GRACE_MS;
+  function sweep(t: number): void {
+    for (const [id, e] of journal) if (expired(e, t)) journal.delete(id);
   }
 
   return {
@@ -222,15 +248,52 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         return {};
       });
     },
-    delete(b: DeleteBody): Record<string, never> {
-      return mutate(b.topic, (meta, th) => {
+    // 未送信の自分の発言を消す。最後の発言なら、スレッドごと。**戻せるように、消したものを、サーバーが覚える**（`restore`）。画像のファイル（assets/）は、消さない（どの操作も、消さない）
+    delete(b: DeleteBody): { undo: string; round: number } {
+      const { what, round } = mutate(b.topic, (meta, th): { what: UndoWhat; round: number } => {
         assertOpen(meta);
         const t = findThread(th, b.thread);
         const m = findUnsentUserMsg(t, b.msg);
-        t.messages.splice(t.messages.indexOf(m), 1);
-        if (!t.messages.length) th.threads.splice(th.threads.indexOf(t), 1);
-        return {};
+        const index = t.messages.indexOf(m);
+        t.messages.splice(index, 1);
+        if (t.messages.length) return { what: { kind: 'message', threadId: t.id, msg: m, index }, round: meta.round };
+        const tIndex = th.threads.indexOf(t);
+        th.threads.splice(tIndex, 1);
+        return { what: { kind: 'thread', thread: { ...t, messages: [m] }, index: tIndex }, round: meta.round };
       });
+      const at = Date.now();
+      sweep(at);
+      const undo = randomUUID();
+      journal.set(undo, { topic: b.topic, at, round, what });
+      return { undo, round };
+    },
+    // 削除を取り消す：同じ ID・同じ位置（スレッドの並び・スレッドの中の並び）に戻す。ロックの下で、すべて確かめてから戻す（mutate：どれかが違えば、何も書かない）。
+    // 戻さないもの：終了したトピック・時間切れ・AI に送ったあと（round が進んだ）・同じ ID が、すでにあるもの（二重に戻さない）・戻す先のスレッド／ページがないもの
+    restore(b: RestoreBody): { thread: string } {
+      const e = journal.get(b.undo);
+      const r = mutate(b.topic, (meta, th) => {
+        assertOpen(meta);
+        if (!e || e.topic !== meta.slug)
+          throw new HttpError(404, '元に戻せる削除がありません（時間が過ぎたか、すでに戻しました）');
+        if (expired(e, Date.now()))
+          throw new HttpError(410, `元に戻せる時間（${UNDO_WINDOW_MS / 1000} 秒）が過ぎました`);
+        if (meta.round !== e.round) throw new HttpError(409, 'AI に送ったあとは、元に戻せません');
+        const w = e.what;
+        if (w.kind === 'thread') {
+          if (!meta.pages[w.thread.page]) throw new HttpError(400, 'ページがありません');
+          if (th.threads.some((t) => t.id === w.thread.id)) throw new HttpError(409, 'このコメントは、すでにあります');
+          th.threads.splice(Math.min(w.index, th.threads.length), 0, w.thread);
+          return { thread: w.thread.id };
+        }
+        const t = th.threads.find((x) => x.id === w.threadId);
+        if (!t) throw new HttpError(404, 'コメントのスレッドがなくなっているので、戻せません');
+        if (t.messages.some((m) => m.id === w.msg.id)) throw new HttpError(409, 'このコメントは、すでにあります');
+        t.messages.splice(Math.min(w.index, t.messages.length), 0, w.msg);
+        return { thread: t.id };
+      });
+      journal.delete(b.undo); // 1 回だけ（書き込みが済んだあと：失敗したら、記録は残す）
+      sweep(Date.now());
+      return r;
     },
     resolve(b: ResolveBody): Record<string, never> {
       return mutate(b.topic, (meta, th) => {

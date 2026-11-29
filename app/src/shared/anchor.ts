@@ -37,7 +37,7 @@ export interface BlockHit {
   approx: Approx | null;
 }
 
-function occurrences(text: string, quote: string): number[] {
+export function occurrences(text: string, quote: string): number[] {
   const found: number[] = [];
   let at = text.indexOf(quote);
   while (at !== -1) {
@@ -47,12 +47,12 @@ function occurrences(text: string, quote: string): number[] {
   return found;
 }
 
-const commonSuffix = (a: string, b: string): number => {
+export const commonSuffix = (a: string, b: string): number => {
   let n = 0;
   while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
   return n;
 };
-const commonPrefix = (a: string, b: string): number => {
+export const commonPrefix = (a: string, b: string): number => {
   let n = 0;
   while (n < a.length && n < b.length && a[n] === b[n]) n++;
   return n;
@@ -74,7 +74,7 @@ function bestHit(text: string, hits: number[], quote: string, prefix: string, su
 }
 
 // 空白の連続を 1 つにまとめ、まとめたあとの各文字が、元の何文字目かを覚える
-function collapseWithMap(text: string): { flat: string; map: number[] } {
+export function collapseWithMap(text: string): { flat: string; map: number[] } {
   let flat = '';
   let pending = -1;
   const map: number[] = [];

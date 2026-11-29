@@ -15,3 +15,11 @@ export const SAVE_FAILED = '保存できませんでした。もう一度、「M
 
 /** 終了したトピックは、閲覧専用（F54）：上の帯の文言・コメントの入口を開こうとしたときのトースト（同じ文） */
 export const READ_ONLY_REASON = 'このトピックはレビューを終了しています（閲覧専用・コメントできません）';
+
+/** 未送信の発言を消した（F60）：「元に戻す」ボタンつき。消したものの呼び方は、発言の種類で決める */
+export const deletedMessage = (kind: 'comment' | 'followup'): string =>
+  kind === 'followup' ? '返信を削除しました' : 'コメントを削除しました';
+/** 「元に戻す」が成功した */
+export const UNDO_DONE = '元に戻しました';
+/** 「元に戻す」のボタンの文言 */
+export const UNDO_LABEL = '元に戻す';

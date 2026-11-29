@@ -57,6 +57,7 @@ test('終了したトピックへの書き込みは、すべて 409 で断る。
     () => p.actions.answer({ topic, thread: tid, msg: qid, answer: { value: true } }),
     () => p.actions.edit({ topic, thread: tid, msg: mid, text: 'y' }),
     () => p.actions.delete({ topic, thread: tid, msg: mid }),
+    () => p.actions.restore({ topic, undo: 'x' }),
     () => p.actions.resolve({ topic, thread: tid, resolved: true }),
     () => p.actions.submit({ topic }),
     () => p.actions.attach({ topic, data: PNG }),

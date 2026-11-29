@@ -1,4 +1,4 @@
-// サーバーの起動と終了：127.0.0.1 の空きポートで待ち受ける（Hono の app.ts を、Node の HTTP サーバーに載せる）。
+// サーバーの起動と終了：127.0.0.1 で待ち受ける（Hono の app.ts を、Node の HTTP サーバーに載せる）。ポートは、プロジェクトごとに決まった番号から（使われていれば、次の番号・最後は空きポート）。
 // 合言葉は、起動のたびに作る。ストア・フックは、引数で渡す（モジュールの状態を持たない）。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -8,6 +8,7 @@ import path from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import { type ActionHooks, createActions } from './actions';
 import { createApp } from './app';
+import { portCandidates } from './port';
 import type { Store } from './store';
 import { readJSON } from './util';
 import { type ChangeFeed, createChangeFeed } from './watch';
@@ -76,14 +77,51 @@ export function createIdleWatch({ ms, allClosed, busy, onIdle }: IdleWatchOption
 }
 
 /**
- * サーバーを起こして、待ち受けを始める（ポートは空きポート）。テストも使う。
+ * `server` を、127.0.0.1 の `ports` の、最初に使えるポートで待ち受けさせて、そのポートを返す。
+ * 使われていれば（`EADDRINUSE`）、次の番号を試す。すべて使われていれば、最後に 0（OS が選ぶ空きポート）で待ち受ける：起動を、ポートの衝突で失敗させない。
+ * `EADDRINUSE` 以外のエラー（権限・アドレスなど）は、握り潰さず、そのまま投げる（次の番号を試さない）。
+ */
+export async function listenFirstFree(server: http.Server, ports: readonly number[]): Promise<number> {
+  for (const port of ports) {
+    try {
+      await listenOn(server, port);
+      return (server.address() as AddressInfo).port;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw e;
+    }
+  }
+  await listenOn(server, 0);
+  return (server.address() as AddressInfo).port;
+}
+
+/** 1 つのポートで、待ち受けを始める（始まったら解決・失敗したら、そのエラーで拒否）。失敗した `server` に、続けて `listen` できる */
+function listenOn(server: http.Server, port: number): Promise<void> {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const onListening = (): void => {
+    server.off('error', onError);
+    resolve();
+  };
+  const onError = (e: Error): void => {
+    server.off('listening', onListening);
+    reject(e);
+  };
+  server.once('listening', onListening);
+  server.once('error', onError);
+  server.listen(port, '127.0.0.1');
+  return promise;
+}
+
+/**
+ * サーバーを起こして、待ち受けを始める。テストも使う。
+ * ポートは、プロジェクトのルートの realpath から決まる候補（`portCandidates`）を、順に試す。使われていれば、次の番号・最後は OS の空きポート（`listenFirstFree`）。
+ * 合言葉は、ポートが同じでも、起動のたびに作る。
  * ポートは、待ち受けが始まってから分かる（Host・Origin の検査と Cookie の名前に使うので、そのあとで、アプリを作る）。
  * 先にポートだけ取って閉じる方法は、閉じてから開くまでの間に、ほかのプロセスに取られうるので、使わない。
  * publicDir：画面の置き場。省略すると、バンドル（rikai.js）の横の public/
  * feed：変更の通知（SSE）の元。省略すると、ここで作る（テストは、`fs.watch` の差し替えなどのために渡す）
  * onRequest：リクエストが来るたびに呼ぶ（`rikai serve` が、終わるまでの待ちを延ばす）
  */
-export function startServer(
+export async function startServer(
   store: Store,
   hooks: ActionHooks = {},
   publicDir: string = path.join(__dirname, 'public'),
@@ -93,28 +131,24 @@ export function startServer(
   store.ensureBase();
   const token = crypto.randomBytes(24).toString('hex');
   const server = http.createServer();
-  const { promise, resolve } = Promise.withResolvers<RunningServer>();
-  server.listen(0, '127.0.0.1', () => {
-    const port = (server.address() as AddressInfo).port;
-    const app = createApp({ store, token, port, publicDir, actions: createActions(store, hooks), feed });
-    // 待ち受けが始まった、同じ回のうちに取りつける（要求は、このあとにしか来ない）
-    const listener = getRequestListener((req, env) => app.fetch(req, env));
-    server.on('request', (incoming, outgoing) => {
-      onRequest?.();
-      // 要求の URL は、`new URL(req.url, 'http://localhost')` のパスと問い合わせで、自分の待ち受け先の URL にする。
-      // node-server は、Host から URL を組み、おかしな Host を 400 で断るが、Host の検査は、app が行う（403）
-      try {
-        const u = new URL(incoming.url ?? '/', 'http://localhost');
-        incoming.url = `http://127.0.0.1:${port}${u.pathname}${u.search}`;
-      } catch {
-        outgoing.writeHead(400).end();
-        return;
-      }
-      void listener(incoming, outgoing);
-    });
-    resolve({ server, port, token });
+  const port = await listenFirstFree(server, portCandidates(fs.realpathSync.native(store.root)));
+  const app = createApp({ store, token, port, publicDir, actions: createActions(store, hooks), feed });
+  // 待ち受けが始まった、同じ回（await の続き：マイクロタスク。I/O の前）のうちに取りつける（要求は、このあとにしか来ない）
+  const listener = getRequestListener((req, env) => app.fetch(req, env));
+  server.on('request', (incoming, outgoing) => {
+    onRequest?.();
+    // 要求の URL は、`new URL(req.url, 'http://localhost')` のパスと問い合わせで、自分の待ち受け先の URL にする。
+    // node-server は、Host から URL を組み、おかしな Host を 400 で断るが、Host の検査は、app が行う（403）
+    try {
+      const u = new URL(incoming.url ?? '/', 'http://localhost');
+      incoming.url = `http://127.0.0.1:${port}${u.pathname}${u.search}`;
+    } catch {
+      outgoing.writeHead(400).end();
+      return;
+    }
+    void listener(incoming, outgoing);
   });
-  return promise;
+  return { server, port, token };
 }
 
 /** .server.json が自分のものなら消して、プロセスを終える */

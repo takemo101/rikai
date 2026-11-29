@@ -1,0 +1,122 @@
+// SKILL.md の eval：ケースから、使い捨ての作り物のプロジェクト（/tmp）を組み立てる。
+// 人のコメント・Submit は、本物の actions を通し、AI が受け取る出力（poll の feedback・status）も、本物の agent が出す形。
+// apply の検査も、本物の cmdApply を使う（検査を作り直さない）。利用者の .rikai・ホーム・実際のリポジトリには、触れない。
+import fs from 'node:fs';
+import path from 'node:path';
+import { createActions } from '../src/server/actions';
+import { type Agent, createAgent, type PeekResult } from '../src/server/agent';
+import { createStore } from '../src/server/store';
+import { HttpError } from '../src/server/util';
+import type { Applied, ScoreSpec } from './score';
+import type { CommentSpec, EvalCase } from './types';
+
+export const TOPIC = 'eval';
+const TMP = '/tmp';
+const CONTEXT = 64;
+
+type Feedback = Extract<PeekResult, { status: 'feedback' }>;
+
+export interface Fixture {
+  /** プロジェクトのルート（AI の作業ディレクトリにしてよい。作り物だけが入っている） */
+  dir: string;
+  /** AI が見る、`rikai poll` の出力（最も古い未処理の round） */
+  feedback: Feedback;
+  /** AI が見る、`rikai status` の出力 */
+  statusJson: string;
+  /** 見せたページの、最新版のファイルと全文 */
+  files: { id: string; file: string; markdown: string }[];
+  spec: ScoreSpec;
+  /** AI の apply の入力を、本物の cmdApply に流す（この fixture では、1 回だけ） */
+  apply(payload: unknown): Applied;
+  dispose(): void;
+}
+
+function captureLog(fn: () => void): string {
+  const orig = console.log;
+  let buf = '';
+  console.log = (...a: unknown[]) => {
+    buf += `${a.join(' ')}\n`;
+  };
+  try {
+    fn();
+  } finally {
+    console.log = orig;
+  }
+  return buf.trim();
+}
+
+/** quote の前後の文脈（画面が付けるものと同じ考え方：資料の本文での、前後 64 字） */
+function anchorOf(root: string, c: CommentSpec, caseId: string): Record<string, unknown> | null {
+  const a = c.anchor;
+  if (!a) return null;
+  const quote = a.quote ?? '';
+  let prefix = '';
+  let suffix = '';
+  if (quote) {
+    const at = root.indexOf(quote);
+    if (at < 0) throw new Error(`${caseId}: quote が資料の本文にない: ${quote}`);
+    prefix = root.slice(Math.max(0, at - CONTEXT), at);
+    suffix = root.slice(at + quote.length, at + quote.length + CONTEXT);
+  }
+  return { quote, prefix, suffix, label: a.label ?? '', ...(a.rect ? { rect: a.rect } : {}) };
+}
+
+export function buildFixture(c: EvalCase): Fixture {
+  const dir = fs.mkdtempSync(path.join(TMP, 'rikai-eval-'));
+  try {
+    const store = createStore(dir);
+    const actions = createActions(store, {});
+    const agent: Agent = createAgent(store);
+    // 題は、資料の見出し（ケースの題・id は、AI に見せない：何を試しているかの手がかりになる）
+    const title = /^# (.+)$/m.exec(c.root)?.[1] ?? '資料';
+    store.newTopic(TOPIC, title, '作り物の資料', c.root);
+    for (const round of c.rounds) {
+      for (const cm of round.comments)
+        actions.comment({
+          topic: TOPIC,
+          page: 'root',
+          version: 1,
+          anchor: anchorOf(c.root, cm, c.id),
+          text: cm.text,
+          ...(cm.frameMeta !== undefined ? { frameMeta: cm.frameMeta } : {}),
+        });
+      actions.submit({ topic: TOPIC, note: round.note });
+    }
+    const feedback = agent.peek(TOPIC);
+    if (feedback.status !== 'feedback') throw new Error(`${c.id}: 未処理の round がない`);
+    const statusJson = captureLog(() => agent.cmdStatus(TOPIC));
+    const files = Object.entries(feedback.pages).map(([id, p]) => ({
+      id,
+      file: p.file,
+      markdown: fs.readFileSync(p.file, 'utf8'),
+    }));
+    const spec: ScoreSpec = {
+      expect: c.expect,
+      shownThreads: feedback.items.map((i) => i.thread),
+      requiredThreads: feedback.items
+        .filter((i) => i.new.length > 0 || i.userMarked === 'reopened')
+        .map((i) => i.thread),
+      quotes: feedback.items.flatMap((i) => (i.anchor?.quote ? [{ page: i.page, quote: i.anchor.quote }] : [])),
+      pages: Object.fromEntries(files.map((f) => [f.id, f.markdown])),
+    };
+    return {
+      dir,
+      feedback,
+      statusJson,
+      files,
+      spec,
+      apply(payload) {
+        try {
+          return { ok: true, result: agent.cmdApply(TOPIC, payload) };
+        } catch (e) {
+          if (e instanceof HttpError) return { ok: false, errors: e.message.split('\n') };
+          throw e;
+        }
+      },
+      dispose: () => fs.rmSync(dir, { recursive: true, force: true }),
+    };
+  } catch (e) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+}

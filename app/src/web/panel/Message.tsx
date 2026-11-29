@@ -6,6 +6,7 @@ import type { Ask, Message, Thread } from '../../shared/types';
 import { useMutations } from '../api/mutations';
 import { fillDiagrams, mdToFragment } from '../doc/render';
 import { FrameMetaChip } from '../htmlapp/FrameMetaChip';
+import { deletedMessage } from '../lib/messages';
 import type { View } from '../lib/view';
 import { useUi } from '../store/ui';
 import { AskView } from './AskView';
@@ -96,7 +97,22 @@ function UserMessage({ view, thread, m }: Omit<Props, 'seen'>) {
             className="iconbtn"
             title="削除"
             aria-label="削除"
-            onClick={() => void remove({ topic: slug, thread: thread.id, msg: m.id })}
+            onClick={(e) => {
+              const focus = document.activeElement === e.currentTarget; // 削除で、この部品が消える：フォーカスは、「元に戻す」へ移す
+              void remove(
+                { topic: slug, thread: thread.id, msg: m.id },
+                {
+                  // 5 秒のあいだ「元に戻す」（F60）。この部品は、削除で消えるので、トーストの出し方は、ストアに任せる
+                  onOk: (r) =>
+                    useUi.getState().showUndoToast(deletedMessage(m.kind === 'followup' ? 'followup' : 'comment'), {
+                      topic: slug,
+                      undo: r.undo,
+                      round: r.round,
+                      focus,
+                    }),
+                },
+              );
+            }}
           >
             <Trash2 aria-hidden="true" focusable="false" />
           </button>
