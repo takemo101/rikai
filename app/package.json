@@ -16,7 +16,9 @@
     "build:server": "tsx scripts/build.ts",
     "build:web": "vite build",
     "build": "pnpm run build:server && pnpm run build:web",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "eval": "tsx eval/run.ts",
+    "eval:dry": "tsx eval/run.ts --dry"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",

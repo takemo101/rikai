@@ -115,6 +115,8 @@ pnpm run test:e2e   # 実際の Chrome（Playwright。先に pnpm run build。�
 | `server/plugin.test.ts` | プラグインの宣言と配置の食い違い：スキルの場所・名前（ディレクトリ名と一致）・SKILL.md の frontmatter の項目（omp が、余計な項目のあるスキルを読み込まない）・`plugin.json` の項目と、`package.json` との名前・版の一致・各カタログの指す場所・pi の `skills`。**SKILL.md が案内する補助ファイル（`references/…md`）が、実在し・空でなく・案内されていない補助ファイルもないこと**（整理フェーズ ⑤b）。各エージェントの検証コマンドは、含めない（手元の CLI に依存するため。上の表） |
 | `server/server.test.ts`・`app.test.ts`・`serve.test.ts`・`cli.test.ts` | 合言葉・`Host`・`Origin`・Cookie・CSP・配信のパス（`app.request()`、または実際に待ち受けて）・`rikai open` の `.server.json` の権限（0600）・`rikai serve` が、すべてのトピックが閉じたら自分で終わること（バンドルした CLI を子プロセスで動かす。`serve` が終了の処理を取りつける経路） |
 | `server/attach.test.ts`・`region.test.ts`・`htmlapp.test.ts`・`image.test.ts` | 添付の画像（保存・検査）・範囲（`region`）・`html-app` の取り出しと `/appframe` の応答 |
+| `server/undo-delete.test.ts`・`server/port.test.ts`・`server/where.test.ts`・`shared/where.test.ts` | F60：`delete` の記録と `restore`（同じ ID・同じ位置・逆順・拒否の 409／404／410・二重に戻らない・`assets/` を消さない）・F64：`portCandidates`（範囲・8 個・決まっていること）と `listenFirstFree`（`EADDRINUSE` で次へ・全部使われていれば 0・他のエラーは投げる）・F63：`parseDoc`・`whereOf`（見出しの階層・`lines`・`approx`・出さない場合・前付け・`$$` の中の `#`） |
+| `web/outline.test.ts`・`web/overlay/strip.test.ts`・`web/panel/quick-labels.test.tsx`・`web/undo-toast.test.tsx`・`web/doc/where-blocks.test.ts`・`eval/`（`app/test/eval/`：score・cases・adapter） | F61：目次の集め方・件数・階層／F65：目盛りの位置・種類・出さない条件／F62：チップ・`addQuickLabel`／F60：トースト（5 秒・ボタン・別タブ・フォーカス）／F63：描いた DOM のブロックと `where` の食い違い（アラートの印の行など）／eval：採点（9 軸）・ケース 8 つ（よい出力が満点・悪い出力が狙った軸で落ちる）・アダプタ |
 | `build.test.ts` | コミットした配布物（`skills/rikai/` のバンドル・worker・ライセンス表と、画面〔`skills/rikai/public/` 全体〕）が、ソースから作り直したものと同じこと（古いと落ちる。`pnpm run build`。画面は、別プロセス・本番の環境で `vite build` して比べる） |
 | `web/`（`app/test/web/`。jsdom） | 画面：本文の描画（`doc/markdown.test.ts`：無害化・リンク・画像・形式・html-app の置き場・返信）・番号の層の位置の計算・パネル・入力のロジック・ask・入口のバーと範囲の計算・API の呼び出し（`queries`・`mutations`）・ルート・localStorage・ストア。**機能フォルダの部品のテストは、同じ名前のフォルダに置く**（`test/web/{compare,focus,htmlapp}/`：整理フェーズ ④c） |
 
@@ -138,9 +140,24 @@ pnpm run test:e2e   # 実際の Chrome（Playwright。先に pnpm run build。�
 
 - 環境変数：**`RIKAI_CHROME`**（Chrome の実行ファイルの、**パス**。**e2e の実行に必要**：e2e は、実際の Chrome を使う。**なければ、一般的な場所**〔macOS の `/Applications/Google Chrome.app`・Linux は `PATH` 上の `google-chrome`・`google-chrome-stable`・`chromium`・`chromium-browser`〕**から探し、どれもなければ、skip**。ブラウザは、ダウンロードしない。**リポジトリに、個人のパス〔自分のホームの下の、特定の Chrome など〕を書かない**：自分の Chrome は、環境変数で渡す）・`RIKAI_CLI`（試す `rikai.js`。既定は、`skills/rikai/rikai.js`。画面は、その隣の `public/` から配られる。**先に `pnpm run build`**）。
 - 環境変数：**`RIKAI_IDLE_MS`**（サーバーが終わるまでの待ち〔ミリ秒〕。既定 10 分。**試験のためだけに、短くする**：`cli.test.ts` が、実プロセスで寿命を試すときに使う）。
-- 1 つのテストにつき、使い捨てのプロジェクトを `os.tmpdir()`（`mkdtemp`）に作り、サーバー（空きポート）を起こす。終わりに stop して消す（利用者の `.rikai/` には触れない）。**4 つの worker で、ファイル単位に並列**に流す（`playwright.config.ts` の `workers: 4`。1 つのファイルの中は順に。テストどうしは、状態を共有しない）。順に流したいときは `--workers=1`。各テストは、127.0.0.1 以外への通信が 0 件であることも確かめる。
+- 1 つのテストにつき、使い捨てのプロジェクトを `os.tmpdir()`（`mkdtemp`）に作り、サーバー（使い捨てのルートから決まるポート〔F64〕。使われていれば次の候補）を起こす。終わりに stop して消す（利用者の `.rikai/` には触れない）。**4 つの worker で、ファイル単位に並列**に流す（`playwright.config.ts` の `workers: 4`。1 つのファイルの中は順に。テストどうしは、状態を共有しない）。順に流したいときは `--workers=1`。各テストは、127.0.0.1 以外への通信が 0 件であることも確かめる。
 - 画面を変えたら流す（`workers: 4` で、約 160 秒〔3 回連続で、161・161・162 秒。担当の報告〕。`--workers=1` では、約 9 分）。自動テスト（jsdom）で試せない、選択・範囲・出方を守る。**足したテストは、実装を壊して、落ちることを、確かめる**。
 - **見本・検証データの作り方の注意**（F55。[ADR-0059](decisions/0059-focus-links.md)）：図・画像の範囲コメントを、API で直接作る（`threads.json` に書く）ときは、**ノードの比率を実際の DOM から取り**（丸い数にしない）、**`blockId`・`blockHash`・`blockTag`・`blockText` も、対象のブロックの `data-bid`・`data-bhash` などから取る**（1 つずれた番号にすると、枠が見出しなど別の箱に描かれる。「画像の選択がおかしい」「図の範囲がズレる」と見えた例は、どちらもこの見本のデータの問題だった）。範囲の基準は、描かれた図の `svg`。
+- **既知の不安定な e2e**（0.1.9 の時点の記録。**単独では通る・並列の負荷のときだけ落ちる**）：`loop.spec:119`（取り直しだけ失敗しても二重に保存されない：作業ツリーの元の複製でも、80 回中 10 回落ちた：変更とは無関係）・`hide-boxes.spec:218`（変更前の CLI でも、24 回中 4 回）・`events.spec:166`（7 タブの 500ms 以内の反映：変更前の複製で、10 回中 1 回）・`focus.spec:559`・`compare.spec:608`・`closed-view.spec:308`・`htmlapp-writeback.spec:184`（以前から）。**直す前に、変更とは無関係かを、変更前の複製で確かめる**。
+
+### eval（SKILL.md の評価。開発側のみ）
+
+`SKILL.md`（と `references/`）が、実際の AI に、正しい入力で `rikai apply` を打たせられているかを、固定のケースで採点する（`app/eval/`。**配布物には入らない**。[ADR-0070](decisions/0070-skill-eval.md)）。
+
+```bash
+pnpm --dir app eval:dry          # AI を呼ばない（0.26 秒）：8 ケースのよい出力が満点・悪い出力 27 個が狙った軸で落ちることを確かめる
+pnpm --dir app eval              # アダプタ経由で、実際の AI を呼ぶ（既定は claude -p）。--runs（既定 3）・--case・--model・--timeout・--out・--cmd（または RIKAI_EVAL_CMD）
+pnpm --dir app eval -- --print-prompt <id>   # AI に渡すプロンプトを出す
+```
+
+- **実行は手動だけ**：費用がかかる（`eval` は `claude -p` を 24 回〔8 ケース × 3 回〕呼ぶ）。CI・自動テストに載せない。**流す前に、利用者の許可を取る**。結果は `app/eval/out/`（git 対象外）。
+- **採点**：`apply` の入力を、**本物の `cmdApply`**（`/tmp/rikai-eval-*` の使い捨てのプロジェクト）に流し、通らなければ総合点 0。9 軸：`valid`・`replied`・`revision`・`ask`・`page`・`round`・`safe`・`quotes`・`htmlApp`。**ケースを足す・採点を変えるときは、`eval:dry` で、よい出力が満点・悪い出力が狙った軸で落ちることを確かめ、採点の基準を別に書き写さず、本物の検査を使う**。
+- **限界**：`safe` は出力の文字を見る近似・画像つきのコメントと `Read` は対象外・`--tools ""` と標準入力のプロンプトが意図どおり働くかは、実際に流して確かめる（未確認）。
 
 ## 変更の進め方
 

@@ -41,6 +41,10 @@ export const openAsksOf = (t: Pick<Thread, 'resolved' | 'messages'>): number =>
 export const unseenRepliesOf = (t: Pick<Thread, 'resolved' | 'messages'>, seen: ReadonlySet<string>): number =>
   t.resolved ? 0 : t.messages.filter((m) => m.author === 'ai' && !seen.has(m.id)).length;
 
+/** スレッドが、あなたの番か（まだ見ていない AI の発言か、答えを求められている質問がある。解決済みは、あなたの番ではない）。`turnOfTopic` の `mine` と同じ判定 */
+export const isYourTurn = (t: Pick<Thread, 'resolved' | 'messages'>, seen: ReadonlySet<string>): boolean =>
+  unseenRepliesOf(t, seen) > 0 || openAsksOf(t) > 0;
+
 export interface TopicTurnInput {
   threads: readonly Thread[];
   /** 未送信の件数（サーバーの数え方：未送信の発言・回答・解決の変更） */

@@ -1,4 +1,4 @@
-// 左の一覧（`#side`）：理解の対象（トピック）と、開いているトピックのページの木。
+// 左の一覧（`#side`）：理解の対象（トピック）と、開いているトピックのページの木・見ているページの見出しの目次（`Outline.tsx`）。
 // 読めない新しい形式のトピックは、押せない（「新しい形式」の印）。ほかの印：解決/全スレッド（**進み具合は、ここだけ**。上のバーには出さない）・AI の返信待ち・終了。
 import {
   CircleCheck,
@@ -17,6 +17,7 @@ import { hrefOf } from '../lib/route';
 import { type Turn, turnLabel, turnOfSummary, turnOfTopic } from '../lib/turn';
 import type { View } from '../lib/view';
 import { useUi } from '../store/ui';
+import { Outline } from './Outline';
 
 export interface SideNavProps {
   topics: readonly TopicSummary[];
@@ -86,6 +87,7 @@ export function SideNav({ topics, currentSlug, view }: SideNavProps) {
         })}
       </ul>
       {view ? <PageTree view={view} /> : null}
+      {view ? <Outline view={view} /> : null}
       {/* 版：一覧の下端に、小さく（上のバーは混ませない）。コピーできる文字。ドロワー・空・終了のあとの一覧でも、ここで見える */}
       <div className="side-ver" title={`rikai v${VERSION}`}>
         {`v${VERSION}`}

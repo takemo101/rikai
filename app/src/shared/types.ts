@@ -168,6 +168,19 @@ export interface RoundAnchor {
   region?: Rect;
 }
 
+/**
+ * コメントの位置の手がかり（出力にだけ付ける。保存しない）：poll・pull の `items[].anchor.where`。サーバーが、コメントを付けた版の `vN.md` から求める（`shared/where.ts`）。
+ * `headings`：見出しの階層（上位から。見出しより前なら空）。`block`：その見出しの下の、何番目の最上位ブロックか（1 始まり。**見出しそのものへのコメントは 0**）。
+ * `lines`：`version` の `vN.md` の行番号（1 始まり。開始・終了）。`approx`：引用が元の文字で見つからない・決められないので、**ブロック全体の行**
+ */
+export interface Where {
+  headings: string[];
+  block: number;
+  lines: [number, number];
+  version: number;
+  approx?: true;
+}
+
 /** Round の中の、メッセージの要約（AI に渡す形。画像は絶対パス） */
 export interface RoundMessage {
   id: string;
@@ -192,6 +205,16 @@ export interface RoundItem {
   userMarked?: 'resolved' | 'reopened';
   history: RoundMessage[];
   new: RoundMessage[];
+}
+
+/** poll・pull が出す `items[].anchor`（保存した `RoundAnchor` に、`where` を足したもの） */
+export interface FeedbackAnchor extends RoundAnchor {
+  where?: Where;
+}
+
+/** poll・pull が出す `items[]`（保存した `RoundItem` の `anchor` に、`where` が付く） */
+export interface FeedbackItem extends Omit<RoundItem, 'anchor'> {
+  anchor: FeedbackAnchor | null;
 }
 
 export interface RoundPage {

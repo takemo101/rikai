@@ -302,6 +302,9 @@ export function createApp(opts: AppOptions) {
     .post('/delete', jsonBody(MAX_BODY), zValidator('json', apiBodies.delete, lenient(actions.delete)), (c) =>
       c.json({ ok: true as const, ...run(actions.delete, c.req.valid('json')) }, 200, JSON_HEADERS),
     )
+    .post('/restore', jsonBody(MAX_BODY), zValidator('json', apiBodies.restore, lenient(actions.restore)), (c) =>
+      c.json({ ok: true as const, ...run(actions.restore, c.req.valid('json')) }, 200, JSON_HEADERS),
+    )
     .post('/resolve', jsonBody(MAX_BODY), zValidator('json', apiBodies.resolve, lenient(actions.resolve)), (c) =>
       c.json({ ok: true as const, ...run(actions.resolve, c.req.valid('json')) }, 200, JSON_HEADERS),
     )

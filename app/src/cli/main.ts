@@ -76,10 +76,23 @@ function pingServer(info: ServerInfo): Promise<boolean> {
   });
 }
 
+/** そのプロセスが動いているか（シグナル 0 は、送らず、確かめるだけ。EPERM は、別のユーザーのプロセスが動いている） */
+function isAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
 async function ensureServer(store: Store): Promise<ServerInfo> {
   store.ensureBase();
   const cur = readJSON<ServerInfo | null>(store.serverFile(), null);
-  if (cur && (await pingServer(cur))) return cur;
+  // 疎通の確認は、合言葉を送る。サーバーが終わったあとに残った .server.json（強制終了など）のポートへは、送らない：ポートは、プロジェクトごとに決まっているので、
+  // ほかのプロセスが、そのポートで待ち受けていても、合言葉（終わったサーバーのもの）を渡さず、そのプロセスの画面を開かない
+  if (cur && isAlive(cur.pid) && (await pingServer(cur))) return cur;
   try {
     fs.unlinkSync(store.serverFile());
   } catch {}

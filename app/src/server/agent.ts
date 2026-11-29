@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
-import type { Ask, Message, Round, Thread } from '../shared/types';
+import type { Anchor, Ask, FeedbackItem, Message, Round, RoundItem, Thread } from '../shared/types';
+import { type DocIndex, parseDoc, whereOf } from '../shared/where';
 import { normAnchor } from './anchor';
 import { normAsk } from './ask';
 import { isSupported, SLUG_RE, type Store, schemaOf, topicTitle } from './store';
@@ -11,7 +12,7 @@ import { HttpError, now, out, readJSON, sleep, writeJSON } from './util';
 
 /** peek の結果。status は、feedback（届いている）・closed（終了）・none（まだ）。round のレコードの status（pending / handled）とは別の語 */
 export type PeekResult =
-  | (Omit<Round, 'status'> & { status: 'feedback'; nextStep: string })
+  | (Omit<Round, 'status' | 'items'> & { status: 'feedback'; items: FeedbackItem[]; nextStep: string })
   | { status: 'closed'; unsent: number }
   | { status: 'none'; message: string; unsent: number };
 
@@ -61,6 +62,33 @@ export function createAgent(store: Store): Agent {
       .filter((r): r is Round => !!r);
   }
 
+  // 出力にだけ付ける位置の手がかり（`where`）。保存した round・threads.json は、変えない。
+  // コメントを付けた版の vN.md を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
+  function withWhere(slug: string, items: RoundItem[]): FeedbackItem[] {
+    const threads = loadThreads(slug).threads;
+    const docs = new Map<string, DocIndex | null>();
+    const docOf = (page: string, version: number): DocIndex | null => {
+      const key = `${page}@${version}`;
+      if (!docs.has(key)) {
+        let md: string | null = null;
+        try {
+          md = fs.readFileSync(pageFile(slug, page, version), 'utf8');
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // 版のファイルがない：where を出さない（ほかの失敗は、握り潰さない）
+        }
+        docs.set(key, md === null ? null : parseDoc(md));
+      }
+      return docs.get(key) ?? null;
+    };
+    return items.map((it): FeedbackItem => {
+      if (!it.anchor) return { ...it, anchor: null };
+      const full: Partial<Anchor> = threads.find((t) => t.id === it.thread)?.anchor ?? it.anchor;
+      const doc = docOf(it.page, it.createdOnVersion);
+      const where = doc ? whereOf(doc, full, it.createdOnVersion) : null;
+      return { ...it, anchor: { ...it.anchor, ...(where ? { where } : {}) } };
+    });
+  }
+
   // Submit されたものがあるか。poll（待つ）と pull（待たない）が共有する。
   // 出力の status（feedback / closed / none）は、round のレコードの status（pending / handled）とは別の語なので、必ずレコードの後に置く
   function peek(slug: string): PeekResult {
@@ -69,6 +97,7 @@ export function createAgent(store: Store): Agent {
     if (pend)
       return {
         ...pend,
+        items: withWhere(slug, pend.items),
         status: 'feedback',
         nextStep:
           'コメントごとに返信し、rikai apply で反映する。Claude Code は、そのあと、もう一度 rikai poll をバックグラウンドで起動する',

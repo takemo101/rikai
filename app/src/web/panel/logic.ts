@@ -196,3 +196,19 @@ export const quoteOf = (t: Pick<Thread, 'anchor'>): string =>
 /** 添付の画像の URL（トピックの assets/） */
 export const imgUrl = (slug: string, name: string): string =>
   `/asset/${encodeURIComponent(slug)}/${encodeURIComponent(name)}`;
+
+// ---- クイックラベル（新しいコメントの入力欄の、1 押しの問い） ----
+
+/** 入力欄に入れる、理解のための問い（`label`：チップの文字・`text`：入る文）。ラベル名は保存しない：文が、そのままコメントの本文になる */
+export const QUICK_LABELS = [
+  { label: '例で', text: '具体例で説明してください' },
+  { label: '前提', text: 'この前提を教えてください' },
+  { label: 'なぜ', text: 'なぜこの方式ですか' },
+  { label: '代案', text: 'ほかの案はありますか' },
+  { label: '用語', text: 'この言葉の意味を教えてください' },
+  { label: '深掘りして', text: 'もっと深掘りして説明してください' },
+] as const;
+
+/** 書きかけの文に、問いを足す：空（空白だけを含む）なら問いだけ・入力済みなら、末尾に改行して足す（上書きしない。末尾が改行なら、空行を増やさない） */
+export const addQuickLabel = (draft: string, text: string): string =>
+  draft.trim() === '' ? text : `${draft}${draft.endsWith('\n') ? '' : '\n'}${text}`;

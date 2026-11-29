@@ -27,6 +27,7 @@ import { useResolvedTheme } from './lib/theme';
 import { docTitle } from './lib/turn';
 import { buildView, type View } from './lib/view';
 import { Connectors } from './overlay/Connectors';
+import { DensityStrip } from './overlay/DensityStrip';
 import { Overlays } from './overlay/Overlays';
 import { ThreadsPanel } from './panel/ThreadsPanel';
 import { useDoc } from './store/doc';
@@ -61,6 +62,7 @@ export function App() {
   useDocumentTitle(view);
   useBrowserNotify();
   useUpdateToast(view, route?.version ?? null);
+  useUndoToastGuard(view);
 
   // ページの読み込みの失敗（版が範囲外・サーバーのエラー）は、トーストで知らせる
   // 同じ内容の失敗が、取り直しのたびに、続けて出ないよう、メッセージが変わったときだけ
@@ -144,6 +146,7 @@ export function App() {
             {body}
             <Overlays view={comparing ? null : view} scrollRef={scrollRef} />
           </div>
+          <DensityStrip view={comparing ? null : view} scrollRef={scrollRef} />
           {/* 見せている本文が、いまのページ・版のものでない間（取得中・取得に失敗）は、コメントの入口を出さない：食い違う本文に、コメントを付けないため */}
           <Interact view={!comparing && held.current?.view.key === view?.key ? view : null} scrollRef={scrollRef} />
         </main>
@@ -223,6 +226,21 @@ function useReadOnlyEffects(readOnly: boolean): void {
     ui.setFocusTool('idle');
     cancelAllPicks();
   }, [readOnly]);
+}
+
+/**
+ * 「元に戻す」つきのトースト（F60）は、AI に送った（round が進んだ。ほかのタブで送った場合も）・トピックが終了したら、消す（押しても、サーバーが断るボタンを、残さない）。
+ * ほかのトピックを見ている間は、判断しない（サーバーが断る）
+ */
+function useUndoToastGuard(view: View | null): void {
+  const undo = useUi((s) => s.toast?.undo);
+  const id = useUi((s) => s.toast?.id);
+  const round = view?.slug === undo?.topic ? view?.topic.meta.round : undefined;
+  const closed = view?.slug === undo?.topic ? view?.readOnly : undefined;
+  useEffect(() => {
+    if (undo && id !== undefined && ((round !== undefined && round !== undo.round) || closed))
+      useUi.getState().clearToast(id);
+  }, [undo, id, round, closed]);
 }
 
 /** 最新版を見ているとき、資料が更新されたら、知らせる（ページが同じで、最新版の番号が増えたとき） */

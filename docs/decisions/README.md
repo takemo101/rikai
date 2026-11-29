@@ -79,3 +79,9 @@
 | [0062](0062-math-katex.md) | 2026-11-26 | 数式は KaTeX（0.18）で、GitHub と同じ 3 種類の書き方に対応する。HTML のまま拡大し、元の TeX を本文の文字として持つ | [F57](../features/doc-format.md#f57-資料に数式を書ける)・[F37](../features/zoom.md#f37-本文の画像と図を拡大表示できる)・[F43](../features/zoom.md#f43-個別表示でコメントする)・[F25](../features/region-element.md#f25-本文の好きな範囲を選んでコメントできる) |
 | [0063](0063-alerts-and-tasklist.md) | 2026-11-26 | アラート（注意書き）とタスクリストは、`input` を許可せず、題を DOM に入れずに描く | [F58](../features/doc-format.md#f58-資料に注意書きとタスクリストを書ける) |
 | [0064](0064-svg-fit.md) | 2026-11-27 | インライン SVG を、本文の横幅に応じて伸縮させる：`viewBox` の補完と、範囲の画像の修正 | [F59](../features/doc-format.md#f59-インライン-svg-は本文の幅に応じて縮む)・[F37](../features/zoom.md#f37-本文の画像と図を拡大表示できる)・[F25](../features/region-element.md#f25-本文の好きな範囲を選んでコメントできる) |
+| [0065](0065-undo-delete.md) | 2026-11-29 | 削除の「元に戻す」は、サーバーの記録と `restore` で行う（画面での遅延削除は採らない） | [F60](../features/comments.md#f60-削除を元に戻せる)・[F54](../features/topics-pages.md#f54-終了したトピックを閲覧専用で見られる) |
+| [0066](0066-outline-toc.md) | 2026-11-29 | 見出しの目次は、本文の DOM から集める。件数は未解決のスレッドを数え、印を隠しても出す | [F61](../features/topics-pages.md#f61-見出しの目次)・[F56](../features/region-element.md#f56-コメントの印を隠せる) |
+| [0067](0067-where-ref.md) | 2026-11-29 | 位置の手がかり（`where`）は、出力にだけ足し、保存しない。`marked` の `Lexer` を画面と同じ設定で使う | [F63](../features/ai-commands.md#f63-コメントの位置の手がかりwhere) |
+| [0068](0068-stable-port.md) | 2026-11-29 | サーバーのポートを、プロジェクトのルートから決める（20000〜32767・8 候補・最後は OS の空き）。合言葉は毎回作る | [F64](../features/ai-commands.md#f64-プロジェクトごとの決まったポート) |
+| [0069](0069-density-strip.md) | 2026-11-29 | 密度ストリップの「出さない条件」は、窓幅でなく、本文の右の空きの測定で決める | [F65](../features/appearance.md#f65-コメントの位置の概観密度ストリップ)・[F56](../features/region-element.md#f56-コメントの印を隠せる) |
+| [0070](0070-skill-eval.md) | 2026-11-29 | SKILL.md の評価（eval）は、開発側だけに置く。実行は手動・本物の `cmdApply` で採点する（F-ID なし） | [F18](../features/ai-commands.md#f18-エージェントのスキルとして使える)・[ADR-0053](0053-skill-split.md) |

@@ -156,13 +156,14 @@ function visibleMarks(page: Page): Promise<string[]> {
       if (shown(e)) out.push('.regionbox/.fv-box');
     for (const g of document.querySelectorAll('#links .cn-g:not(.pending), .fv-links .cn-g:not(.pending)'))
       if ([...g.querySelectorAll('path, circle, line')].some((p) => shown(p))) out.push('.cn-g');
+    for (const e of document.querySelectorAll('#density, #density .ds-tick')) if (shown(e)) out.push('#density');
     return [...new Set(out)];
   });
 }
 
 const toggle = (page: Page) => page.locator('#marks-toggle');
 const dockToggle = (page: Page) => page.locator('#lightbox .fv-marks-toggle');
-const ALL_KINDS = ['mark.hl background', '.blk-thread outline', '.bno', '.regionbox/.fv-box', '.cn-g'];
+const ALL_KINDS = ['mark.hl background', '.blk-thread outline', '.bno', '.regionbox/.fv-box', '.cn-g', '#density'];
 
 /** 隠している間：カードを選ぶ・マウスを置く・ブロックに置く、のあとでも、印が出ない */
 async function stayHidden(page: Page) {
