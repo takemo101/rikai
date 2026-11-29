@@ -151,3 +151,194 @@ test('回答の流れ：保存 → 選び直し → 取り消し → Submit の�
     removeProject(p);
   }
 });
+
+// ---- 任意項目：推奨（recommended・why）・取り消せるか（reversible）・選択肢の pros・cons ----
+const choice = {
+  type: 'single_choice',
+  question: 'どちらにしますか',
+  options: [
+    { id: 'a', label: '案 A' },
+    { id: 'b', label: '案 B' },
+  ],
+};
+
+test('ask（任意項目）：なしの質問は、いままでと同じ形（任意項目のキーを持ち込まない）', () => {
+  const { out, errs } = check(choice);
+  assert.deepEqual(errs, []);
+  assert.deepEqual(out, { ...choice, allowOther: false });
+  assert.deepEqual(Object.keys(out as object).sort(), ['allowOther', 'options', 'question', 'type']);
+});
+
+test('ask（任意項目）：recommended・why・reversible・pros・cons を、検査して、そのまま持つ（文は前後の空白を除く）', () => {
+  for (const type of ['single_choice', 'multi_choice']) {
+    const { out, errs } = check({
+      ...choice,
+      type,
+      recommended: ' b ',
+      why: ' 戻しやすいから ',
+      reversible: false,
+      options: [
+        { id: 'a', label: '案 A', pros: [' 速い '], cons: ['雑になる', ' 重い '] },
+        { id: 'b', label: '案 B', detail: '説明', pros: [], cons: ['手間'] },
+      ],
+    });
+    assert.deepEqual(errs, []);
+    assert.deepEqual(out, {
+      type,
+      question: 'どちらにしますか',
+      options: [
+        { id: 'a', label: '案 A', pros: ['速い'], cons: ['雑になる', '重い'] },
+        { id: 'b', label: '案 B', detail: '説明', cons: ['手間'] }, // 空の配列は、なしと同じ
+      ],
+      allowOther: false,
+      recommended: 'b',
+      why: '戻しやすいから',
+      reversible: false,
+    });
+  }
+  assert.equal((check({ ...choice, reversible: true }).out as { reversible?: boolean }).reversible, true);
+});
+
+test('ask（任意項目）：recommended は options の id のどれか。why は recommended と一緒だけ（断って、errs に積む）', () => {
+  assert.ok(
+    check({ ...choice, recommended: 'zzz' }).errs.some((e) => e.includes('recommended')),
+    'options にない id',
+  );
+  assert.ok(
+    check({ ...choice, recommended: 7 }).errs.some((e) => e.includes('recommended')),
+    '文字列でない',
+  );
+  assert.ok(
+    check({ ...choice, recommended: '' }).errs.some((e) => e.includes('recommended')),
+    '空',
+  );
+  assert.ok(
+    check({ ...choice, why: '理由だけ' }).errs.some((e) => e.includes('why')),
+    'recommended なしの why',
+  );
+  assert.deepEqual(check({ ...choice, recommended: 'a' }).errs, [], 'why なしの recommended は可');
+  assert.equal(
+    (check({ ...choice, recommended: 'zzz', why: 'x' }).out as { recommended?: string }).recommended,
+    undefined,
+    '検査に通らない推奨は、保存する形に入れない',
+  );
+});
+
+test('ask（任意項目）：上限・型違いは断る（why 200 字・pros／cons 各 5 個・各 80 字・reversible は真偽値）', () => {
+  const ok = { ...choice, recommended: 'a' };
+  assert.deepEqual(check({ ...ok, why: 'あ'.repeat(200) }).errs, [], 'why は 200 字まで');
+  assert.ok(
+    check({ ...ok, why: 'あ'.repeat(201) }).errs.some((e) => e.includes('why')),
+    '201 字',
+  );
+  assert.ok(
+    check({ ...ok, why: '   ' }).errs.some((e) => e.includes('why')),
+    '空白だけ',
+  );
+  assert.ok(
+    check({ ...ok, why: 5 }).errs.some((e) => e.includes('why')),
+    '文字列でない',
+  );
+  assert.ok(
+    check({ ...choice, reversible: 'true' }).errs.some((e) => e.includes('reversible')),
+    '真偽値でない',
+  );
+  assert.ok(
+    check({ ...choice, reversible: 1 }).errs.some((e) => e.includes('reversible')),
+    '数',
+  );
+
+  const withPros = (pros: unknown) =>
+    check({
+      ...choice,
+      options: [
+        { id: 'a', label: 'A', pros },
+        { id: 'b', label: 'B' },
+      ],
+    });
+  assert.deepEqual(withPros(['い'.repeat(80), 'b', 'c', 'd', 'e']).errs, [], '5 個・80 字');
+  assert.ok(
+    withPros(['1', '2', '3', '4', '5', '6']).errs.some((e) => e.includes('pros')),
+    '6 個',
+  );
+  assert.ok(
+    withPros(['い'.repeat(81)]).errs.some((e) => e.includes('pros')),
+    '81 字',
+  );
+  assert.ok(
+    withPros('一文字列').errs.some((e) => e.includes('pros')),
+    '配列でない',
+  );
+  assert.ok(
+    withPros([1]).errs.some((e) => e.includes('pros')),
+    '要素が文字列でない',
+  );
+  assert.ok(
+    withPros(['']).errs.some((e) => e.includes('pros')),
+    '空の要素',
+  );
+  assert.ok(
+    check({
+      ...choice,
+      options: [
+        { id: 'a', label: 'A', cons: { x: 1 } },
+        { id: 'b', label: 'B' },
+      ],
+    }).errs.some((e) => e.includes('cons')),
+    'cons も同じ',
+  );
+});
+
+test('ask（任意項目）：選択肢の型でない質問に付けたら、断る（黙って捨てない）', () => {
+  for (const ask of [
+    { type: 'yes_no', question: 'q' },
+    { type: 'scale', question: 'q' },
+    { type: 'free_text', question: 'q' },
+  ]) {
+    for (const extra of [{ recommended: 'a' }, { why: '理由' }, { reversible: true }]) {
+      const { errs } = check({ ...ask, ...extra });
+      assert.ok(
+        errs.some((e) => e.includes('single_choice / multi_choice')),
+        `${ask.type} ${JSON.stringify(extra)}`,
+      );
+    }
+    assert.deepEqual(check(ask).errs, [], '付けなければ、いままでどおり');
+  }
+});
+
+test('apply：任意項目つきの質問は、そのまま保存される。誤りがあれば、何も書かれず、すべての誤りが返る', () => {
+  const p = tempProject();
+  try {
+    makeTopic(p);
+    const id = addComment(p);
+    submitRound(p);
+    const rich = {
+      ...choice,
+      recommended: 'a',
+      why: '理由です',
+      reversible: true,
+      options: [
+        { id: 'a', label: '案 A', pros: ['良い'], cons: ['悪い'] },
+        { id: 'b', label: '案 B' },
+      ],
+    };
+    const before = JSON.stringify(readThreads(p));
+    assert.throws(
+      () =>
+        p.agent.cmdApply('demo', {
+          replies: [{ thread: id, body: '質問です', ask: { ...rich, recommended: 'zzz', reversible: 'no' } }],
+        }),
+      httpError(400, /recommended[\s\S]*reversible/),
+    );
+    assert.equal(JSON.stringify(readThreads(p)), before, '誤りがあれば、何も書かない');
+
+    p.agent.cmdApply('demo', { replies: [{ thread: id, body: '質問です', ask: rich }] });
+    const q = readThreads(p).threads[0]?.messages.find((m) => m.ask) as Message;
+    assert.deepEqual(q.ask, { ...rich, allowOther: false });
+    // 回答の形は、変わらない
+    p.actions.answer({ topic: 'demo', thread: id, msg: q.id, answer: { choice: 'b' } });
+    assert.deepEqual(readThreads(p).threads[0]?.messages.find((m) => m.kind === 'answer')?.answer, { choice: 'b' });
+  } finally {
+    removeProject(p);
+  }
+});

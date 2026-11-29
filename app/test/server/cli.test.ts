@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import { COMMAND_NAMES, infoReply, topHelp } from '../../src/cli/help';
+import { WAIT_TIMEOUT_SEC } from '../../src/server/agent';
 import { addComment, cliResult, makeTopic, removeProject, runCli, singleAsk, submit, tempProject } from './helpers';
 
 interface ServerInfo {
@@ -267,8 +268,14 @@ test('コマンドごとのヘルプ：`<コマンド> --help`・`-h`・`help <�
     assert.match(open, /--no-open/);
     assert.match(open, /使い方: rikai open <topic> \[--view\] \[--no-open\]/);
     assert.match(open, /--view .*終了したトピックを、開き直さずに/);
+    // watch：既定の秒数は、コードの定数と同じ。出力の event の 3 つ
+    const watch = cliResult(root, ['watch', '--help']).stdout;
+    assert.ok(watch.includes(`既定: ${WAIT_TIMEOUT_SEC} ＝ 12 時間`), 'watch の --timeout の既定');
+    for (const s of ['"feedback"', '"closed"', '"timeout"', 'event'])
+      assert.ok(watch.includes(s), `watch の出力: ${s}`);
+    assert.match(watch, /使い方: rikai watch <topic> \[--timeout <秒>\]/);
   });
-});
+}, 40_000); // 全部のコマンドを、1 つずつ、子プロセスで動かす（マシンの負荷で、5 秒を超えうる）
 
 test('未知のコマンドは、「未知のコマンド: xxx」とヘルプを標準エラーに出して、終了コード 1（標準出力は空。--help を付けても、help の対象でも同じ）', () => {
   inEmptyProject((root) => {

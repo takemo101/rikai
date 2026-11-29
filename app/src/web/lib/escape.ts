@@ -1,5 +1,6 @@
 // Esc の順序（1 か所）。本文の範囲選択（interact）と、拡大表示（ライトボックス：`#lightbox`）の、どちらの keydown リスナーが先に受けても、同じ順で、1 回の押下につき 1 度だけ処理する。
 //   1. 本文の範囲を選んでいる → やめる
+//   1.5 付け直す先を、本文で選んでいる（F70） → やめる
 //   2. 範囲の枠（入力中の対象）をドラッグしている → 何もしない（元に戻すのは、枠を持つ overlay：Overlays.tsx）
 //   3. 拡大表示が開いている：道具（ステージの範囲選択・html-app の要素選択）が動いていれば、**その中止だけ**（入力欄の下書きは、触らない）→ もう一度で、閉じる（ドックの中の添付の画像を重ねて開いているときは、その 1 段だけ閉じて、ドックつきの拡大表示へ戻る）
 //   4. 版を並べて比べる画面（F44）が開いている → 閉じる（拡大表示は、比較の画面からは開けない。左の一覧のドロワー・ダイアログが開いているときは、それらが先に閉じる：ここでは、閉じない）
@@ -22,6 +23,10 @@ export function escapeStep(e?: Event): boolean {
   const s = useUi.getState();
   if (s.regMode === 'selecting') {
     s.setRegMode('idle');
+    return true;
+  }
+  if (s.reanchor !== null) {
+    s.cancelReanchor();
     return true;
   }
   if (s.regDrag) return true;

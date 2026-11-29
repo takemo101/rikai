@@ -4,7 +4,38 @@ import { HttpError } from './util';
 
 const ASK_TYPES: readonly AskType[] = ['single_choice', 'multi_choice', 'yes_no', 'scale', 'free_text'];
 
+// 任意項目の上限（文字数は、コードポイントで数える）。長いと、選択肢の近くの小さな説明に収まらない
+const WHY_MAX = 200;
+const PC_MAX_ITEMS = 5;
+const PC_MAX_LEN = 80;
+
 type Loose = Record<string, unknown>;
+
+// 任意の文の項目：なければ undefined。型が違う・空・長すぎるときは、errs に積む（握り潰さない）
+function optText(v: unknown, max: number, name: string, errs: string[]): string | undefined {
+  if (v == null) return undefined;
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s) errs.push(`${name} は、空でない文字列`);
+  else if (Array.from(s).length > max) errs.push(`${name} は${max}字まで`);
+  else return s;
+  return undefined;
+}
+
+// 任意の短い文の配列（pros・cons）：なければ undefined。空の配列は、なしと同じ
+function optList(v: unknown, name: string, errs: string[]): string[] | undefined {
+  if (v == null) return undefined;
+  if (!Array.isArray(v)) {
+    errs.push(`${name} は、文字列の配列`);
+    return undefined;
+  }
+  if (v.length > PC_MAX_ITEMS) errs.push(`${name} は${PC_MAX_ITEMS}個まで`);
+  const out: string[] = [];
+  for (const x of v) {
+    const s = optText(x, PC_MAX_LEN, `${name} の各項目`, errs);
+    if (s) out.push(s);
+  }
+  return out.length ? out : undefined;
+}
 
 // 検査に失敗したときも、できる範囲の形を返す（errs に積む。呼ぶ側が、まとめて 400 にする）。
 // 内部は、組み立て中の形を緩く持ち、最後に Ask として返す
@@ -18,6 +49,10 @@ export function normAsk(ask: unknown, where: string, errs: string[]): Ask | null
   const type = a.type as AskType;
   const out: Loose = { type, question: String(a.question || '').trim() };
   if (!out.question) errs.push(`${where}.ask.question が空です`);
+  // 推奨・理由・取り消せるかは、選択肢の型だけ。ほかの型に付けたら断る（黙って捨てると、AI は、効いたと思い込む）
+  if (type !== 'single_choice' && type !== 'multi_choice')
+    for (const k of ['recommended', 'why', 'reversible'])
+      if (a[k] != null) errs.push(`${where}.ask.${k} は single_choice / multi_choice だけ`);
   if (type === 'single_choice' || type === 'multi_choice') {
     const opts: unknown[] = Array.isArray(a.options) ? a.options : [];
     if (opts.length < 2 || opts.length > 8) errs.push(`${where}.ask.options は2〜8個`);
@@ -33,10 +68,31 @@ export function normAsk(ask: unknown, where: string, errs: string[]): Ask | null
       }
       if (ids.has(id)) errs.push(`${where}.ask.options の id が重複: ${id}`);
       ids.add(id);
-      options.push({ id, label, ...(o?.detail ? { detail: String(o.detail) } : {}) });
+      const pros = optList(o?.pros, `${where}.ask.options の pros`, errs);
+      const cons = optList(o?.cons, `${where}.ask.options の cons`, errs);
+      options.push({
+        id,
+        label,
+        ...(o?.detail ? { detail: String(o.detail) } : {}),
+        ...(pros ? { pros } : {}),
+        ...(cons ? { cons } : {}),
+      });
     }
     out.options = options;
     out.allowOther = !!a.allowOther;
+    // 推奨・理由・取り消せるか（任意）。recommended は、options の id のどれか。why は、recommended があるときだけ
+    if (a.recommended != null) {
+      if (typeof a.recommended !== 'string' || !ids.has(a.recommended.trim()))
+        errs.push(`${where}.ask.recommended は、options の id のどれか`);
+      else out.recommended = a.recommended.trim();
+    }
+    const why = optText(a.why, WHY_MAX, `${where}.ask.why`, errs);
+    if (why && a.recommended == null) errs.push(`${where}.ask.why は、recommended と一緒に指定する`);
+    else if (why) out.why = why;
+    if (a.reversible != null) {
+      if (typeof a.reversible !== 'boolean') errs.push(`${where}.ask.reversible は true か false`);
+      else out.reversible = a.reversible;
+    }
   } else if (type === 'scale') {
     const min = a.min == null ? 1 : a.min;
     const max = a.max == null ? 5 : a.max;

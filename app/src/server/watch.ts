@@ -22,6 +22,8 @@ export interface FeedOptions {
 export interface ChangeFeed {
   /** 購読する。購読を解く関数を返す。最初の購読で、監視が始まり、最後の購読が解けると、止まる */
   subscribe(onChange: (e: ChangedEvent) => void): () => void;
+  /** いまの購読者へ、通知を送る（ファイルの変化によらない通知：AI の進捗メッセージの出入りなど。購読者がいなければ、何もしない） */
+  publish(e: ChangedEvent): void;
   /** いまの購読の数 */
   readonly size: number;
 }
@@ -136,6 +138,7 @@ export function createChangeFeed(store: Store, opts: FeedOptions = {}): ChangeFe
         if (subs.delete(onChange) && subs.size === 0) stop();
       };
     },
+    publish: emit,
     get size() {
       return subs.size;
     },

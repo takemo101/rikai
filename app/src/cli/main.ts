@@ -8,13 +8,16 @@ import http from 'node:http';
 import path from 'node:path';
 import type { ActionHooks } from '../server/actions';
 import { createAgent } from '../server/agent';
+import { PROGRESS_TTL_MS } from '../server/progressBoard';
 import { createIdleWatch, IDLE_EXIT_MS, shutdown, startServer } from '../server/serve';
 import { allTopicsClosed, createStore, type Store } from '../server/store';
 import { HttpError, now, out, readJSON, sleep, writeJSON } from '../server/util';
 import { createChangeFeed } from '../server/watch';
+import { normProgress } from '../shared/progressMsg';
 import { type Flags, parseArgs, projectRoot } from './args';
 import { infoReply } from './help';
 import { readStdin } from './stdin';
+import { cmdWatch } from './watch';
 
 // 起動したサーバーの情報（.rikai/.server.json）
 interface ServerInfo {
@@ -87,12 +90,48 @@ function isAlive(pid: number): boolean {
   }
 }
 
+/** 動いているサーバーの情報（なければ null）。疎通の確認は、合言葉を送る。サーバーが終わったあとに残った .server.json（強制終了など）のポートへは、送らない：ポートは、プロジェクトごとに決まっているので、
+ * ほかのプロセスが、そのポートで待ち受けていても、合言葉（終わったサーバーのもの）を渡さず、そのプロセスの画面を開かない */
+async function runningServer(store: Store): Promise<ServerInfo | null> {
+  const cur = readJSON<ServerInfo | null>(store.serverFile(), null);
+  return cur && isAlive(cur.pid) && (await pingServer(cur)) ? cur : null;
+}
+
+/** サーバーへ JSON を POST する（合言葉つき）。応答の状態コードと、読めた JSON（読めなければ null） */
+function postServer(info: ServerInfo, route: string, body: unknown): Promise<{ status: number; json: unknown }> {
+  return new Promise((resolve, reject) => {
+    const data = Buffer.from(JSON.stringify(body));
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: info.port,
+        path: route,
+        method: 'POST',
+        headers: { 'x-rikai-token': info.token, 'content-type': 'application/json', 'content-length': data.length },
+        timeout: 3000,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => {
+          let json: unknown = null;
+          try {
+            json = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          } catch {}
+          resolve({ status: res.statusCode ?? 0, json });
+        });
+      },
+    );
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('サーバーが応答しません')));
+    req.end(data);
+  });
+}
+
 async function ensureServer(store: Store): Promise<ServerInfo> {
   store.ensureBase();
-  const cur = readJSON<ServerInfo | null>(store.serverFile(), null);
-  // 疎通の確認は、合言葉を送る。サーバーが終わったあとに残った .server.json（強制終了など）のポートへは、送らない：ポートは、プロジェクトごとに決まっているので、
-  // ほかのプロセスが、そのポートで待ち受けていても、合言葉（終わったサーバーのもの）を渡さず、そのプロセスの画面を開かない
-  if (cur && isAlive(cur.pid) && (await pingServer(cur))) return cur;
+  const cur = await runningServer(store);
+  if (cur) return cur;
   try {
     fs.unlinkSync(store.serverFile());
   } catch {}
@@ -136,6 +175,47 @@ async function cmdOpen(store: Store, slug: string, flags: Flags): Promise<void> 
   const url = `http://127.0.0.1:${info.port}/?t=${info.token}#/${slug}/root`;
   if (!flags['no-open']) openBrowser(url);
   out({ ok: true, url, root: store.root, dir: store.tdir(slug) });
+}
+
+/**
+ * AI の進捗メッセージを、画面の上のバーに出す（`rikai progress`）。一時の表示：保存しない（サーバーのメモリだけ。`apply` が済むか、5 分で消える）。
+ * 書式の検査（1 行・60 字以内）は、ここでも行う（サーバーが動いていなくても、断る）。サーバーは、起動しない（画面がなければ、見る人がいない）：動いていなければ、`shown: false` で知らせる。
+ */
+async function cmdProgress(store: Store, slug: string, words: string[]): Promise<void> {
+  store.loadMeta(slug); // 存在しないトピック・読めない形式は、ここで断る
+  // 文は、1 つの引数（引用符で囲む）か、標準入力：分かれた引数を、黙って捨てない
+  if (words.length > 1) throw new HttpError(400, '進捗メッセージは、引用符で囲んだ 1 つの引数で渡してください');
+  const n = normProgress(words[0] ?? (await readStdin()));
+  if (!n.ok) throw new HttpError(400, n.error);
+  const info = await runningServer(store);
+  if (!info) {
+    out({
+      ok: true,
+      topic: slug,
+      shown: false,
+      message:
+        '画面のサーバーが動いていないので、表示していません（`rikai open <topic>` で開くと、これ以後は表示されます）',
+    });
+    return;
+  }
+  const r = await postServer(info, '/api/progress', { topic: slug, text: n.text });
+  const j = (r.json ?? {}) as { ok?: boolean; error?: string; ttlSec?: number };
+  if (r.status !== 200 || !j.ok) throw new HttpError(r.status || 500, j.error ?? `サーバーが断りました（${r.status}）`);
+  out({ ok: true, topic: slug, shown: true, text: n.text, expiresInSec: j.ttlSec });
+}
+
+/** `apply` が済んだら、そのトピックの進捗メッセージを消す。消せなくても、`apply` は成功している：標準エラーに知らせて、続ける（期限で、消える） */
+async function clearProgress(store: Store, slug: string): Promise<void> {
+  try {
+    const info = await runningServer(store);
+    if (!info) return;
+    const r = await postServer(info, '/api/progress/clear', { topic: slug });
+    if (r.status !== 200) throw new Error(`状態コード ${r.status}`);
+  } catch (e) {
+    process.stderr.write(
+      `注意: 進捗メッセージを消せませんでした（${(e as Error).message}）。${PROGRESS_TTL_MS / 60000} 分で消えます\n`,
+    );
+  }
 }
 
 function cmdStop(store: Store): void {
@@ -190,6 +270,8 @@ async function main(): Promise<void> {
         return await cmdOpen(store, slug, flags);
       case 'poll':
         return await agent.cmdPoll(slug, flags);
+      case 'watch':
+        return await cmdWatch(agent, slug, flags);
       case 'pull':
         return agent.cmdPull(slug);
       case 'apply': {
@@ -200,8 +282,12 @@ async function main(): Promise<void> {
           if (e instanceof HttpError) throw e;
           throw new HttpError(400, `JSON が不正です: ${(e as Error).message}`);
         }
-        return out(agent.cmdApply(slug, payload));
+        const result = agent.cmdApply(slug, payload);
+        await clearProgress(store, slug); // 反映は済んだ（失敗したら、ここへは来ない）：進捗メッセージは、もう要らない
+        return out(result);
       }
+      case 'progress':
+        return await cmdProgress(store, slug, pos.slice(2));
       case 'status':
         return agent.cmdStatus(slug);
       case 'stop':

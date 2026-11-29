@@ -2,10 +2,19 @@
 // 文：`findQuote` → `mark.hl[data-tid]`。ブロック：`locateBlock` → `.blk-thread[data-tid]`。近似は `approx`。
 // 番号の印は、本文の中に入れない（コメントの位置づけに使う本文の文字を、変えない。`overlay/`）。
 import { findQuote, locateBlock } from '../../../shared/anchor';
+import { type Budget, locateQuote, newBudget, type Prepared, prepare } from '../../../shared/reanchor';
 import type { Anchor, Thread } from '../../../shared/types';
 import { $$, h } from '../../lib/dom';
-import { type Approx, type BlockEl, type BlockRef, type DocModel, docOrder, type ThreadLoc } from '../../store/doc';
-import { blockEls, blockText, frameOf, textIndex } from './blocks';
+import {
+  type Approx,
+  type BlockEl,
+  type BlockRef,
+  type DocModel,
+  docOrder,
+  type FollowView,
+  type ThreadLoc,
+} from '../../store/doc';
+import { blockEls, blockText, frameOf, type TextIndex, textIndex } from './blocks';
 
 const statusClass = (t: Pick<Thread, 'resolved'>): string => (t.resolved ? 'resolved' : 'live');
 
@@ -28,7 +37,32 @@ function wrapRange(art: ParentNode, start: number, end: number, tid: string, cls
   return first;
 }
 
-export type DocLayout = Pick<DocModel, 'blocks' | 'locs' | 'nums' | 'approx'>;
+/**
+ * 同じ引用が、前後の文脈まで同じ文で、複数あるとき（`findQuote` の同点）の決め手：本文の位置（始まり）が、**付けたときと同じブロック**（番号 `data-bid`・内容のハッシュ `data-bhash` の両方）か。
+ * 付けた版でなければ、使わない（番号がずれる）。決められなければ、別の箇所に付けない（近い文の探し直しで、要確認になる）
+ */
+function sameBlockAs(idx: TextIndex, a: Pick<Anchor, 'blockId' | 'blockHash'>): (start: number) => boolean {
+  return (start) => {
+    let hit: Text | null = null;
+    for (const n of idx.nodes) {
+      if (n.start > start) break;
+      hit = n.node;
+    }
+    const b = hit?.parentElement?.closest<HTMLElement>('[data-bid]');
+    return !!a.blockId && !!b && b.dataset.bid === a.blockId && b.dataset.bhash === a.blockHash;
+  };
+}
+
+export type DocLayout = Pick<DocModel, 'blocks' | 'locs' | 'nums' | 'approx' | 'follow'>;
+
+/** 候補・付け替えた先の文の長さの上限（カードに出す抜粋） */
+const NOW_MAX = 200;
+
+/** 本文の [start, end) の文字を、1 行にまとめて切る */
+const excerptOf = (text: string, start: number, end: number): string => {
+  const flat = text.slice(start, end).replace(/\s+/g, ' ').trim();
+  return flat.length > NOW_MAX ? `${flat.slice(0, NOW_MAX - 1)}…` : flat;
+};
 
 const blockRefs = (blocks: BlockEl[]): BlockRef[] =>
   blocks.map((b) => ({
@@ -47,6 +81,14 @@ const blockRefs = (blocks: BlockEl[]): BlockRef[] =>
 export function applyHighlights(art: HTMLElement, threads: readonly Thread[], version: number): DocLayout {
   const locs = new Map<string, ThreadLoc>();
   const approx = new Map<string, Approx>();
+  const follow = new Map<string, FollowView>();
+  // 引用がそのままでは見つからないものだけ、近い文を探す（F70）。本文の文字は、強調（mark）を付けても変わらないので、最初の 1 回だけ作る
+  const budget: Budget = newBudget();
+  let prepared: Prepared | undefined;
+  const preparedText = (text: string) => (): Prepared => {
+    prepared ??= prepare(text);
+    return prepared;
+  };
   const els = blockEls(art);
   const blocks = blockRefs(els);
   const infos = blocks.map((b) => ({ id: b.id, hash: b.hash, tag: b.el.tagName, text: b.text }));
@@ -59,9 +101,34 @@ export function applyHighlights(art: HTMLElement, threads: readonly Thread[], ve
       continue;
     }
     if (a.quote) {
-      const hit = findQuote(textIndex(art).text, a);
-      if (hit && wrapRange(art, hit.start, hit.end, t.id, statusClass(t))) kinds.set(t.id, { text: true });
-      else kinds.set(t.id, null);
+      const idx = textIndex(art);
+      const text = idx.text;
+      // 付けた版を見ているときだけ、ブロックの番号を決め手にする（版が違えば、番号は、ずれている：たまたま同じ番号の、別のブロックを選ばない）
+      const prefer = t.version === version ? sameBlockAs(idx, a) : undefined;
+      const r = locateQuote(text, preparedText(text), a, budget, prefer);
+      if (r.state === 'exact') {
+        if (wrapRange(art, r.hit.start, r.hit.end, t.id, statusClass(t))) kinds.set(t.id, { text: true });
+        else kinds.set(t.id, null);
+        continue;
+      }
+      // 付け替えた（moved）：高い確信で、1 か所に決まったときだけ。付けられなければ、孤児と同じ（位置なし）
+      const moved = r.state === 'moved' && r.hit && wrapRange(art, r.hit.start, r.hit.end, t.id, statusClass(t));
+      follow.set(t.id, {
+        state: moved ? 'moved' : r.state === 'moved' ? 'orphan' : r.state,
+        reason: r.reason,
+        score: r.score,
+        now: moved && r.hit ? excerptOf(text, r.hit.start, r.hit.end) : null,
+        candidates:
+          r.state === 'review'
+            ? r.candidates.map((c) => ({
+                start: c.start,
+                end: c.end,
+                score: c.score,
+                text: excerptOf(text, c.start, c.end),
+              }))
+            : [],
+      });
+      kinds.set(t.id, moved ? { text: true } : null);
     } else {
       // 内容が変わったブロックも、近い内容・同じ位置のブロックを、推定として探す（推定は、パネルに印を出す）
       const found = locateBlock(infos, a);
@@ -94,7 +161,7 @@ export function applyHighlights(art: HTMLElement, threads: readonly Thread[], ve
     .forEach((t, i) => {
       nums.set(t.id, i + 1);
     });
-  return { blocks, locs, nums, approx };
+  return { blocks, locs, nums, approx, follow };
 }
 
 /** 入力中の対象の強調（アクセントの破線）を、外す */
@@ -114,7 +181,8 @@ export function markPending(art: HTMLElement, anchor: Anchor | null, prevPending
   clearPending(art);
   if (!anchor) return null;
   if (anchor.quote) {
-    const hit = findQuote(textIndex(art).text, anchor);
+    const idx = textIndex(art);
+    const hit = findQuote(idx.text, anchor, sameBlockAs(idx, anchor));
     return hit ? wrapRange(art, hit.start, hit.end, 'pending', 'pending') : null;
   }
   const els = blockEls(art);

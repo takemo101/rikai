@@ -27,6 +27,9 @@ export interface AskOption {
   id: string;
   label: string;
   detail?: string;
+  /** 良い点・懸念点（短い文。各 5 個まで・80 字まで） */
+  pros?: string[];
+  cons?: string[];
 }
 
 /** AI から人への質問（normAsk が保存する形）。型ごとに、持つ項目が違う */
@@ -35,12 +38,20 @@ export interface SingleChoiceAsk {
   question: string;
   options: AskOption[];
   allowOther: boolean;
+  /** 推奨する選択肢の id（options のどれか）・その理由（200 字まで。recommended があるときだけ）・取り消せるか */
+  recommended?: string;
+  why?: string;
+  reversible?: boolean;
 }
 export interface MultiChoiceAsk {
   type: 'multi_choice';
   question: string;
   options: AskOption[];
   allowOther: boolean;
+  /** 推奨する選択肢の id（options のどれか）・その理由（200 字まで。recommended があるときだけ）・取り消せるか */
+  recommended?: string;
+  why?: string;
+  reversible?: boolean;
 }
 export interface YesNoAsk {
   type: 'yes_no';
@@ -119,12 +130,24 @@ export interface Message {
   revision?: number;
 }
 
+/**
+ * 手動の付け直し（F70）の記録：利用者が、別の文に付け直したときだけ付く。`from`＝付け直す前の位置（「元に戻す」で、これを `anchor` に戻す。元の引用でもある）・`fromVersion`＝そのときの `version`・`at`＝付け直した時刻。
+ * 自動の付け替え（moved）・要確認・孤児は、**保存しない**（表示のたびに、`anchor` と新しい版の本文から、求め直す）
+ */
+export interface Reanchored {
+  from: Anchor;
+  fromVersion: number;
+  at: string;
+}
+
 export interface Thread {
   id: string;
   page: string;
-  /** スレッドを作った時点の、ページの版 */
+  /** 位置（`anchor`）を付けた時点の、ページの版。手動で付け直したら、付け直した版（元の版は、`reanchor.fromVersion`） */
   version: number;
   anchor: Anchor | null;
+  /** 手動で付け直したときだけ（F70） */
+  reanchor?: Reanchored;
   resolved: boolean;
   /** 解決の変更を AI に送ったか（false なら、未送信の変更がある） */
   resolveSent: boolean;
@@ -173,6 +196,19 @@ export interface RoundAnchor {
  * `headings`：見出しの階層（上位から。見出しより前なら空）。`block`：その見出しの下の、何番目の最上位ブロックか（1 始まり。**見出しそのものへのコメントは 0**）。
  * `lines`：`version` の `vN.md` の行番号（1 始まり。開始・終了）。`approx`：引用が元の文字で見つからない・決められないので、**ブロック全体の行**
  */
+/**
+ * 版が変わって、コメントの文が、そのままでは見つからないときの、近い文の探し直しの結果（F70。出力にだけ付ける。保存しない）：poll・pull の `items[].anchor.follow`・apply の `follow[]`。
+ * `state`：`moved`（高い確信で付け替えた：画面も、自動で付け替えて見せる）・`review`（近い文はあるが、付け替えない。利用者が確かめる）・`orphan`（見つからない）。そのまま見つかるコメントには、付かない。
+ * `reason`・`score`・`now`（moved の、いまの文）・`candidates`（review の、近い文）。サーバーは、Markdown から求める（画面は、描いた本文から）ので、境目の近いものは、画面と食い違うことがある
+ */
+export interface FollowOut {
+  state: 'moved' | 'review' | 'orphan';
+  reason: string;
+  score: number;
+  now?: string;
+  candidates?: { text: string; score: number }[];
+}
+
 export interface Where {
   headings: string[];
   block: number;
@@ -210,6 +246,9 @@ export interface RoundItem {
 /** poll・pull が出す `items[].anchor`（保存した `RoundAnchor` に、`where` を足したもの） */
 export interface FeedbackAnchor extends RoundAnchor {
   where?: Where;
+  follow?: FollowOut;
+  /** 利用者が、別の文に付け直したコメント（F70）：付け直す前の引用と版 */
+  reanchored?: { fromVersion: number; quote: string };
 }
 
 /** poll・pull が出す `items[]`（保存した `RoundItem` の `anchor` に、`where` が付く） */

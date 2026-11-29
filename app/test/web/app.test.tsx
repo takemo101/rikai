@@ -490,6 +490,7 @@ test('左の一覧の開閉・右の幅は、保存した設定から。#app に
       marks: true,
       theme: 'system',
       notify: false,
+      view: { width: 'normal', font: 'gothic', size: 'normal' },
     },
   });
   server([]);

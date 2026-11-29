@@ -2,13 +2,15 @@
 // ブロックにマウスを置くと、入口のバーを、そのブロックの右上（ブロックの上）に出す。バーへ向かう間に消えない・別のブロックへ飛ばないように、
 // ポインターが「そのブロックの、バーの高さ上〜下端 × 箱の右端まで」の帯にいる間は、同じブロックのまま出し続ける（`inBand`）。
 // 帯の外でも、本文の箱の右の余白にいる間は、同じ高さにある本文のブロックを探す（左の余白は、探さない）。
-import { MessageSquarePlus, ZoomIn } from 'lucide-react';
+import { Crosshair, MessageSquarePlus, ZoomIn } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Anchor } from '../../shared/types';
+import { useMutations } from '../api/mutations';
 import { blockAnchor } from '../doc/render/blocks';
 import { openFocusOf, zoomTargetOfBlock } from '../focus/zoomOpen';
 import { $ } from '../lib/dom';
-import { useUi } from '../store/ui';
+import { REANCHOR_DONE } from '../lib/messages';
+import { toast, useUi } from '../store/ui';
 import { openComposer } from './compose';
 import { barPosition, blockBarSpot, inBand, probeX } from './geometry';
 import { anchorFromSelection } from './selection';
@@ -45,9 +47,13 @@ interface Props {
   latest: boolean;
   /** 終了したトピック（閲覧専用：F54）：「コメント」は、どこにも出さない。画像・図の「拡大表示」だけ、ブロックに置くと出る */
   readOnly?: boolean;
+  /** 付け直し（F70）の送り先：いま見ている、トピックとページの最新版（`View`。なければ null） */
+  target?: { topic: string; version: number } | null;
 }
 
-export function ActionBar({ scroller, latest, readOnly = false }: Props) {
+export function ActionBar({ scroller, latest, readOnly = false, target = null }: Props) {
+  const { reanchor } = useMutations();
+  const reanchorTid = useUi((s) => s.reanchor);
   const [bar, setBar] = useState<Bar | null>(null);
   const barEl = useRef<HTMLDivElement>(null);
   const ctl = useRef<Ctl>({ mode: null, anchor: null, blk: null, zoom: false, hideTimer: 0 });
@@ -214,7 +220,22 @@ export function ActionBar({ scroller, latest, readOnly = false }: Props) {
     const blk = c.mode === 'blk' && c.blk?.isConnected ? c.blk : null;
     const a = c.mode === 'sel' ? c.anchor : blk && blockAnchor(blk);
     hide();
-    if (a) openComposer(a);
+    if (!a) return;
+    // 付け直す先を選んでいる間（F70）：「コメント」ではなく、選んだ文・ブロックを、そのスレッドの新しい位置にする（スレッド・発言は残る）
+    if (reanchorTid && target) {
+      void reanchor(
+        { topic: target.topic, thread: reanchorTid, version: target.version, anchor: a },
+        {
+          onOk: () => {
+            useUi.getState().cancelReanchor();
+            toast(REANCHOR_DONE);
+            getSelection()?.removeAllRanges();
+          },
+        },
+      );
+      return;
+    }
+    openComposer(a);
   };
 
   /** 「拡大」：そのブロックの（最初の）画像・図・html-app の枠を、個別表示で、大きく出す（コメントの有無に関係なく。F43）。コメントの入力欄は、開かない */
@@ -250,7 +271,17 @@ export function ActionBar({ scroller, latest, readOnly = false }: Props) {
           拡大表示
         </button>
       ) : null}
-      {readOnly ? null : (
+      {readOnly ? null : reanchorTid ? (
+        <button
+          id="act-reanchor"
+          type="button"
+          title="このコメントを、選んだ文・ブロックに付け直します（スレッド・発言は、そのままです）"
+          onClick={onComment}
+        >
+          <Crosshair aria-hidden="true" focusable="false" />
+          ここに付ける
+        </button>
+      ) : (
         <button id="act-comment" type="button" title="この文・ブロックに、コメントします" onClick={onComment}>
           <MessageSquarePlus aria-hidden="true" focusable="false" />
           コメント

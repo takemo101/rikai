@@ -269,10 +269,13 @@ test.describe('外観のモード（F36）', () => {
       type: 'single_choice',
       question: '何を食べますか',
       options: [
-        { id: 'a', label: 'カリカリ', detail: '乾いたもの' },
+        { id: 'a', label: 'カリカリ', detail: '乾いたもの', pros: ['保存しやすい'], cons: ['水を飲みにくい'] },
         { id: 'b', label: '魚' },
       ],
       allowOther: true,
+      recommended: 'b',
+      why: '水分もとれるから',
+      reversible: false,
     };
     await app.apply(
       {
@@ -294,6 +297,8 @@ test.describe('外観のモード（F36）', () => {
       { topic: 'th' },
     );
     await expect(ui(page).threads).toHaveCount(2);
+    await ui(page).panel.locator('.opt-pc > summary').click(); // 良い点・懸念点（開いた状態も測る）
+    await expect(ui(page).panel.locator('.opt-pc .pc')).toHaveCount(2);
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.waitForTimeout(300);

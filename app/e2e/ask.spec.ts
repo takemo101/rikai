@@ -295,3 +295,168 @@ test.describe('AI の質問と回答', () => {
     await expect(askCard(page, '質問その二').getByRole('button', { name: 'はい', exact: true })).toBeVisible();
   });
 });
+
+// F10 の任意項目：recommended・why・reversible・各選択肢の pros／cons。人の選択を誘導しない（既定で選ばない）。回答の形は変わらない
+const RICH = {
+  type: 'single_choice',
+  question: 'どの方針で進めますか',
+  options: [
+    { id: 'a', label: '方針 A', detail: '手早い', pros: ['すぐ終わる', '直しやすい'], cons: ['雑になりやすい'] },
+    { id: 'b', label: '方針 B', pros: ['丁寧'] },
+    { id: 'c', label: '方針 C' },
+  ],
+  recommended: 'b',
+  why: '後から直す手間が、いちばん少ないためです。',
+  reversible: false,
+} as const;
+const PLAIN = {
+  type: 'single_choice',
+  question: '昼食はどれですか',
+  options: [
+    { id: 'x', label: '麺' },
+    { id: 'y', label: '飯' },
+  ],
+};
+
+test.describe('質問の任意項目（おすすめ・理由・札・良い点／懸念点）', () => {
+  test('おすすめ（文字＋アイコン）・理由・札・折りたたみ。選択は誘導しない。回答の形は同じで、pull に届く。任意項目なしの質問は、いままでどおり', async ({
+    page,
+    app,
+  }) => {
+    const u = ui(page);
+    await app.apply({
+      threads: [
+        { page: 'root', body: '方針の確認です。', ask: RICH },
+        { page: 'root', body: '昼食の確認です。', ask: PLAIN },
+      ],
+    });
+    const rich = askCard(page, RICH.question);
+    const plain = askCard(page, PLAIN.question);
+    await expect(rich.locator('.opt-rec')).toHaveCount(1);
+    await expect(rich.locator('.opt-rec')).toHaveText('おすすめ');
+    await expect(rich.locator('.opt-rec svg')).toHaveCount(1); // 色だけにしない：アイコンも
+    await expect(rich.locator('.opt', { hasText: '方針 B' }).locator('.opt-rec')).toBeVisible();
+    await expect(rich.locator('.opt-why')).toHaveText(`理由：${RICH.why}`);
+    await expect(rich.locator('.ask-rev')).toHaveText('あとから変えにくい');
+    // 誘導しない：どれも選ばれていない・保存できない
+    await expect(rich.locator('input[type=radio]:checked')).toHaveCount(0);
+    await expect(rich.getByRole('button', { name: '回答を保存' })).toBeDisabled();
+    // 折りたたみ：pros／cons のある選択肢だけ・既定は閉じる
+    const pcs = rich.locator('details.opt-pc');
+    await expect(pcs).toHaveCount(2);
+    await expect(rich.locator('details.opt-pc[open]')).toHaveCount(0);
+    await expect(rich.getByText('すぐ終わる')).toBeHidden();
+    // キーボードで開く（Enter）・押す場所は 24px 以上
+    const sum = rich.getByRole('group').first().locator('summary').first();
+    await sum.focus();
+    expect((await sum.boundingBox())?.height).toBeGreaterThanOrEqual(24);
+    await page.keyboard.press('Enter');
+    await expect(rich.getByText('すぐ終わる')).toBeVisible();
+    await expect(rich.getByText('雑になりやすい')).toBeVisible();
+    await expect(rich.locator('input[type=radio]:checked')).toHaveCount(0); // 開いても、選ばれない
+    await page.keyboard.press('Space');
+    await expect(rich.getByText('すぐ終わる')).toBeHidden();
+    // おすすめでないものを選んで答えられる：回答の形は、いままでどおり
+    await rich.getByLabel('方針 C').check();
+    await rich.getByRole('button', { name: '回答を保存' }).click();
+    await expect(u.submit).toHaveText('AI に送る（1）');
+    // 任意項目なしの質問：何も増えない
+    await expect(plain.locator('.opt-rec, .opt-why, .ask-rev, details')).toHaveCount(0);
+    await expect(plain.getByLabel('麺')).toBeVisible();
+    await submitAll(page);
+    const r = await app.nextRound();
+    const a = r.items
+      .flatMap((it: { new: Array<{ kind: string }> }) => it.new)
+      .find((m: { kind: string }) => m.kind === 'answer');
+    expect(a.answer).toEqual({ choice: 'c' });
+    // pull：history の ask に、任意項目が、そのまま残る（回答は、{choice} だけ）
+    const hist = r.items
+      .flatMap((it: { history: Array<{ ask?: { question: string } }> }) => it.history)
+      .find((m: { ask?: { question: string } }) => m.ask?.question === RICH.question);
+    expect(hist.ask).toMatchObject({ recommended: 'b', why: RICH.why, reversible: false });
+    expect(hist.ask.options[0]).toMatchObject({ pros: ['すぐ終わる', '直しやすい'], cons: ['雑になりやすい'] });
+    expect(JSON.stringify(await app.status())).not.toContain('recommended'); // status は、質問の中身を出さない
+  });
+
+  test('誤り（options にない recommended・上限超え・型違い）は、apply が断り、何も書かない。選択肢の型でない質問に付けても断る', async ({
+    page,
+    app,
+  }) => {
+    for (const ask of [
+      { ...RICH, recommended: 'zzz' },
+      { ...RICH, why: 'あ'.repeat(201) },
+      { ...RICH, reversible: 'いいえ' },
+      {
+        ...RICH,
+        options: [
+          { id: 'a', label: 'A', pros: ['1', '2', '3', '4', '5', '6'] },
+          { id: 'b', label: 'B' },
+        ],
+      },
+      { type: 'yes_no', question: 'いいですか', recommended: 'a' },
+    ]) {
+      const r = await app.apply({ threads: [{ page: 'root', body: '確認です。', ask }] }, { expectFail: true });
+      expect(r.ok).toBe(false);
+      expect(r.errors.length).toBeGreaterThan(0);
+    }
+    await page.waitForTimeout(200);
+    await expect(ui(page).threads).toHaveCount(0);
+  });
+
+  test('狭い窓（760px）・ダークでも、はみ出さず、最大の長さ（why 200 字・pros／cons 5 個×80 字）でも、収まる', async ({
+    page,
+    app,
+  }) => {
+    await page.setViewportSize({ width: 760, height: 900 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const long = 'あ'.repeat(80);
+    await app.apply({
+      threads: [
+        {
+          page: 'root',
+          body: '長い質問です。',
+          ask: {
+            ...RICH,
+            why: 'い'.repeat(200),
+            options: [
+              { id: 'a', label: '方針 A', pros: [long, long, long, long, long], cons: [long, long, long, long, long] },
+              { id: 'b', label: '方針 B' },
+            ],
+          },
+        },
+      ],
+    });
+    const card = askCard(page, RICH.question);
+    await card.locator('details.opt-pc > summary').click();
+    await expect(card.locator('.pc li')).toHaveCount(10);
+    const fits = await ui(page).panel.evaluate((p) => {
+      const r = p.getBoundingClientRect();
+      const bad: string[] = [];
+      for (const e of p.querySelectorAll('.ask *')) {
+        const b = e.getBoundingClientRect();
+        if (b.width && (b.right > r.right + 1 || b.left < r.left - 1)) bad.push(`${e.tagName}.${String(e.className)}`);
+      }
+      return { bad, scroll: p.scrollWidth <= p.clientWidth + 1 };
+    });
+    expect(fits.bad).toEqual([]);
+    expect(fits.scroll).toBe(true);
+  });
+
+  test('終了したトピックの閲覧（F54）でも、おすすめ・理由・札は見え、折りたたみも開ける。選べない', async ({
+    page,
+    app,
+  }) => {
+    const u = ui(page);
+    await app.apply({ threads: [{ page: 'root', body: '方針の確認です。', ask: RICH }] });
+    const card = askCard(page, RICH.question);
+    await expect(card.locator('.opt-rec')).toBeVisible();
+    await u.end.click();
+    await u.enddlg.getByRole('button', { name: '終了する' }).click();
+    await expect(u.closedbar).toBeVisible();
+    await expect(card.locator('.opt-rec')).toBeVisible();
+    await expect(card.locator('.opt-why')).toBeVisible();
+    await expect(card.getByLabel('方針 A')).toBeDisabled();
+    await card.locator('details.opt-pc > summary').first().click();
+    await expect(card.getByText('すぐ終わる')).toBeVisible();
+  });
+});

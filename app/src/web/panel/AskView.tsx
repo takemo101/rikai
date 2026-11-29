@@ -1,7 +1,16 @@
 // AI の質問（ask）と、その回答の入力。5 つの型（単一選択・複数選択・Yes/No・目盛り・自由記述）・下書き・保存・取り消し・送信済みの固定。
 // F30：答えないまま会話が進んだ質問は、小さく見せる（質問の文と「答えずに、会話が進みました」・「答える」）。
 // 回答の下書きは、ストア（`drafts.ask[質問のメッセージ ID]`）。キーがなければ、保存した回答から作る（描くとき、書き込まない）。
-import { CircleCheck, MessageCircleQuestionMark, Save, Undo2 } from 'lucide-react';
+import {
+  ChevronRight,
+  CircleCheck,
+  MessageCircleQuestionMark,
+  RotateCcw,
+  Save,
+  Star,
+  TriangleAlert,
+  Undo2,
+} from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
 import { answerOf, askStale } from '../../shared/fresh';
 import type { Ask, Message, Thread } from '../../shared/types';
@@ -23,6 +32,21 @@ interface Props {
 interface Flight {
   key: string;
   next: { payload: AskDraft | null } | null;
+}
+
+/** 選択肢の良い点・懸念点の 1 組（文字だけ） */
+function PcList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <div className="pc">
+      <div className="pc-t">{title}</div>
+      <ul>
+        {items.map((t, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 並びは変わらず、同じ文が 2 つあり得る
+          <li key={i}>{t}</li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 export function AskView({ slug, thread, q, readOnly = false }: Props) {
@@ -87,20 +111,42 @@ export function AskView({ slug, thread, q, readOnly = false }: Props) {
       <>
         {ask.options.map((o) => {
           const checked = multi ? (d.choices ?? []).includes(o.id) : d.choice === o.id;
+          const rec = ask.recommended === o.id;
           return (
-            <label className={`opt${checked ? ' on' : ''}`} key={o.id}>
-              <input
-                type={multi ? 'checkbox' : 'radio'}
-                name={name}
-                checked={checked}
-                disabled={locked}
-                onChange={(e) => setDraft(q.id, pickOption(draft, multi, o.id, e.target.checked))}
-              />
-              <span>
-                <span className="opt-l">{o.label}</span>
-                {o.detail ? <span className="opt-d">{o.detail}</span> : null}
-              </span>
-            </label>
+            <div key={o.id}>
+              <label className={`opt${checked ? ' on' : ''}`}>
+                <input
+                  type={multi ? 'checkbox' : 'radio'}
+                  name={name}
+                  checked={checked}
+                  disabled={locked}
+                  onChange={(e) => setDraft(q.id, pickOption(draft, multi, o.id, e.target.checked))}
+                />
+                <span>
+                  <span className="opt-l">
+                    {o.label}
+                    {rec ? (
+                      <span className="opt-rec">
+                        <Star aria-hidden="true" focusable="false" />
+                        おすすめ
+                      </span>
+                    ) : null}
+                  </span>
+                  {o.detail ? <span className="opt-d">{o.detail}</span> : null}
+                  {rec && ask.why ? <span className="opt-d opt-why">理由：{ask.why}</span> : null}
+                </span>
+              </label>
+              {o.pros || o.cons ? (
+                <details className="opt-pc">
+                  <summary title={`${o.label}の良い点・懸念点`}>
+                    <ChevronRight aria-hidden="true" focusable="false" />
+                    良い点・懸念点
+                  </summary>
+                  {o.pros ? <PcList title="良い点" items={o.pros} /> : null}
+                  {o.cons ? <PcList title="懸念点" items={o.cons} /> : null}
+                </details>
+              ) : null}
+            </div>
           );
         })}
         {ask.allowOther ? (
@@ -219,6 +265,19 @@ export function AskView({ slug, thread, q, readOnly = false }: Props) {
         <MessageCircleQuestionMark aria-hidden="true" focusable="false" />
         {ask.question}
       </div>
+      {(ask.type === 'single_choice' || ask.type === 'multi_choice') && ask.reversible != null ? (
+        ask.reversible ? (
+          <div className="ask-rev chip">
+            <RotateCcw aria-hidden="true" focusable="false" />
+            あとから変えられます
+          </div>
+        ) : (
+          <div className="ask-rev chip warn">
+            <TriangleAlert aria-hidden="true" focusable="false" />
+            あとから変えにくい
+          </div>
+        )
+      ) : null}
       {input}
       <div className="ask-foot">{foot}</div>
     </div>

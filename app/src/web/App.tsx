@@ -138,7 +138,12 @@ export function App() {
         }
         style={{ '--panel-w': `${w}px` } as CSSProperties}
       >
-        <TopBar view={view} status={status} save={{ markdown: pageQ.data, failed: pageQ.isError }} />
+        <TopBar
+          view={view}
+          status={status}
+          save={{ markdown: pageQ.data, failed: pageQ.isError }}
+          aiNote={(!unsupported && target?.aiNote) || null}
+        />
         <SideNav topics={topics ?? []} currentSlug={target && !unsupported ? target.slug : null} view={view} />
         <main id="doc">
           <ClosedBar view={view} />
@@ -194,6 +199,7 @@ function useNavigationEffects(
     if (p.slug !== slug) ui.leaveTopic();
     if (p.slug !== slug || p.page !== page || p.version !== version) {
       useUi.getState().setActive(null);
+      useUi.getState().cancelReanchor(); // 付け直す先を選んでいる途中で、別の版・ページへ移った（選ぶ先の本文が、変わる）
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
     }
   }, [slug, page, version, scrollRef]);
@@ -223,6 +229,7 @@ function useReadOnlyEffects(readOnly: boolean): void {
     if (!readOnly) return;
     const ui = useUi.getState();
     ui.dropComposerTarget();
+    ui.cancelReanchor();
     ui.setRegMode('idle');
     ui.setFocusTool('idle');
     cancelAllPicks();

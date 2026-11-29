@@ -10,10 +10,12 @@ import type {
   DeleteBody,
   EditBody,
   EndBody,
+  ReanchorBody,
   ReplyBody,
   ResolveBody,
   RestoreBody,
   SubmitBody,
+  UnreanchorBody,
 } from '../shared/api';
 import { parseFrameMeta } from '../shared/htmlapp-bridge';
 import { IMG_MAX_N } from '../shared/image';
@@ -294,6 +296,37 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
       journal.delete(b.undo); // 1 回だけ（書き込みが済んだあと：失敗したら、記録は残す）
       sweep(Date.now());
       return r;
+    },
+    // 手動の付け直し（F70）：位置（`anchor`）を、最新版の本文の、別の位置に付け直す。**スレッド・発言は、そのまま**。付け直す前の位置は、`reanchor.from` に残す（「元に戻す」と、元の引用）。
+    // 位置を付けた版（`version`）は、付け直した版（最新版）になる（コメントの位置を求める版・`where`・差分と、そろえる。元の版は `reanchor.fromVersion`）。画面を信用しない：版（最新版だけ）・位置の形（`normAnchor`）を、ロックの下で確かめる
+    reanchor(b: ReanchorBody): { thread: string } {
+      return mutate(b.topic, (meta, th) => {
+        assertOpen(meta);
+        const t = findThread(th, b.thread);
+        if (!t.anchor) throw new HttpError(400, 'このコメントには、付け直す位置がありません');
+        const pg = meta.pages[t.page];
+        if (!pg) throw new HttpError(400, 'ページがありません');
+        if (Number(b.version) !== pg.versions) throw new HttpError(400, '最新版にだけ付け直せます');
+        const anchor = normAnchor(b.anchor);
+        if (!anchor || !(anchor.quote || anchor.blockHash || anchor.blockId))
+          throw new HttpError(400, '付け直す位置が不正です');
+        t.reanchor = { from: t.anchor, fromVersion: t.version, at: now() };
+        t.anchor = anchor;
+        t.version = pg.versions;
+        return { thread: t.id };
+      });
+    },
+    // 付け直しを元に戻す（F70）：記録の `from` と、元の版に戻し、記録を消す
+    unreanchor(b: UnreanchorBody): { thread: string } {
+      return mutate(b.topic, (meta, th) => {
+        assertOpen(meta);
+        const t = findThread(th, b.thread);
+        if (!t.reanchor) throw new HttpError(409, 'このコメントは、付け直していません');
+        t.anchor = t.reanchor.from;
+        t.version = t.reanchor.fromVersion;
+        delete t.reanchor;
+        return { thread: t.id };
+      });
     },
     resolve(b: ResolveBody): Record<string, never> {
       return mutate(b.topic, (meta, th) => {

@@ -167,6 +167,7 @@ function modelOf(kinds: Record<string, ThreadLoc['kind']>): DocModel {
     locs,
     nums: new Map(),
     approx: new Map(),
+    follow: new Map(),
     pending: null,
     diff: null,
   };

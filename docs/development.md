@@ -143,7 +143,7 @@ pnpm run test:e2e   # 実際の Chrome（Playwright。先に pnpm run build。�
 - 1 つのテストにつき、使い捨てのプロジェクトを `os.tmpdir()`（`mkdtemp`）に作り、サーバー（使い捨てのルートから決まるポート〔F64〕。使われていれば次の候補）を起こす。終わりに stop して消す（利用者の `.rikai/` には触れない）。**4 つの worker で、ファイル単位に並列**に流す（`playwright.config.ts` の `workers: 4`。1 つのファイルの中は順に。テストどうしは、状態を共有しない）。順に流したいときは `--workers=1`。各テストは、127.0.0.1 以外への通信が 0 件であることも確かめる。
 - 画面を変えたら流す（`workers: 4` で、約 160 秒〔3 回連続で、161・161・162 秒。担当の報告〕。`--workers=1` では、約 9 分）。自動テスト（jsdom）で試せない、選択・範囲・出方を守る。**足したテストは、実装を壊して、落ちることを、確かめる**。
 - **見本・検証データの作り方の注意**（F55。[ADR-0059](decisions/0059-focus-links.md)）：図・画像の範囲コメントを、API で直接作る（`threads.json` に書く）ときは、**ノードの比率を実際の DOM から取り**（丸い数にしない）、**`blockId`・`blockHash`・`blockTag`・`blockText` も、対象のブロックの `data-bid`・`data-bhash` などから取る**（1 つずれた番号にすると、枠が見出しなど別の箱に描かれる。「画像の選択がおかしい」「図の範囲がズレる」と見えた例は、どちらもこの見本のデータの問題だった）。範囲の基準は、描かれた図の `svg`。
-- **既知の不安定な e2e**（0.1.10 の時点の記録。**単独では通る・並列の負荷のときだけ落ちる**）：`loop.spec:119`（取り直しだけ失敗しても二重に保存されない：作業ツリーの元の複製でも、80 回中 10 回落ちた：変更とは無関係）・`hide-boxes.spec:218`（変更前の CLI でも、24 回中 4 回）・`events.spec:166`（7 タブの 500ms 以内の反映：変更前の複製で、10 回中 1 回）・`focus.spec:559`・`compare.spec:608`・`compare.spec:663`・`closed-view.spec:308`・`htmlapp-writeback.spec:184`（以前から）・**`svg-fit.spec.ts:222`（窓幅 1360・1100・760：列を超えない。0.1.10 の合成の全体実行で 1 回落ちた：右下の目印の右の余白が 53.9px で、許容 0.8px を超えた。単独の `--repeat-each` では、`--workers 4` で 8/8・`--workers 1` で 6/6 成功。原因は未特定：0.1.10 の変更〔目次・密度ストリップ・一覧の高さ〕との関係は、未確認）**。**直す前に、変更とは無関係かを、変更前の複製で確かめる**。
+- **既知の不安定な e2e**（0.1.11 の時点の記録。**単独では通る・並列の負荷のときだけ落ちる**）：`loop.spec:119`（取り直しだけ失敗しても二重に保存されない：作業ツリーの元の複製でも、80 回中 10 回落ちた：変更とは無関係）・`hide-boxes.spec:218`（変更前の CLI でも、24 回中 4 回）・`events.spec:166`（7 タブの 500ms 以内の反映：変更前の複製で、10 回中 1 回）・`focus.spec:559`・`compare.spec:608`・`compare.spec:663`・`closed-view.spec:308`・`htmlapp-writeback.spec:184`（以前から）・`svg-fit.spec.ts:222`（窓幅 1360・1100・760：列を超えない。0.1.10 の合成の全体実行で 1 回落ちた：右下の目印の右の余白が 53.9px で、許容 0.8px を超えた。単独の `--repeat-each` では、`--workers 4` で 8/8・`--workers 1` で 6/6 成功。原因は未特定）・**`closed-view.spec:108`（選択直後の `#act-comment` が出ない：0.1.11 の ProgressMsg の複製の全体で 1 回。単独で 6/6 通過）・`phase3a.spec:121`（ViewPrefs の複製の全体で 1 回。単独で 3/3 通過）**。**Vitest の `cli.test.ts` の「コマンドごとのヘルプ」・`cli-stdin`（2MB）は、負荷（load average 約 24）で 5 秒を超えることがある**（単独では通る。「コマンドごとのヘルプ」は、40 秒指定に直した）。**直す前に、変更とは無関係かを、変更前の複製で確かめる**。
 
 ### eval（SKILL.md の評価。開発側のみ）
 
@@ -178,6 +178,7 @@ pnpm --dir app eval -- --print-prompt <id>   # AI に渡すプロンプトを出
 1. `app/src/server/ask.ts`：`ASK_TYPES`・`normAsk`（AI の入力の検査）・`normAnswer`（人間の回答の検査）。型は `app/src/shared/types.ts`（`Ask`・`AskAnswer`）。
 2. `app/src/web/panel/AskView.tsx`・`panel/logic.ts`：`askDraftValid`・ask の入力の描画・下書き。
 3. `SKILL.md` の `ask` の表と、SPEC F10（[threads.md](features/threads.md#f10-ai-が質問を付けられ人間が答えられる)）を直す。
+4. **選択肢の型（`single_choice`・`multi_choice`）の任意項目**（`recommended`・`why`・`reversible`・選択肢の `pros`・`cons`。F10 の拡張）：`normAsk` の境界で 1 度だけ検査する。型違い・空・上限超え・**選択肢の型以外に付けたもの**（黙って捨てない）は `ok:false`。既存の質問（任意項目なし）は、保存される形を変えない。画面は `AskView`（`details` は `label` の外）。
 
 ## データの形を変えるとき
 

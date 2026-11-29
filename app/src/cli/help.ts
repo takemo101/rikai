@@ -61,7 +61,11 @@ const VIEW_OPT: Opt = {
 const TIMEOUT_OPT: Opt = {
   flag: '--timeout <秒>',
   text: '待つ最長の秒数（既定: 43200 ＝ 12 時間）',
-  only: 'poll',
+  only: 'poll・watch',
+};
+const WATCH_TIMEOUT_OPT: Opt = {
+  flag: '--timeout <秒>',
+  text: '起動から、この秒数がたつと、timeout を出して終わる（0 より大きい数。既定: 43200 ＝ 12 時間）',
 };
 const HELP_OPT: Opt = {
   flag: '-h, --help',
@@ -179,7 +183,33 @@ const COMMANDS: CommandDoc[] = [
       { note: '届くまで待つ（最長 12 時間）', cmd: ['rikai poll auth-flow'] },
       { note: '10 分だけ待つ', cmd: ['rikai poll auth-flow --timeout 600'] },
     ],
-    see: 'pull・apply',
+    see: 'pull・watch・apply',
+  },
+  {
+    name: 'watch',
+    group: 'agent',
+    synopsis: 'watch <topic>',
+    summary: '「AI に送る」が押されるたびに、1 行の JSON を出し続ける（poll の、連続版）',
+    usage: 'watch <topic> [--timeout <秒>] [--root <dir>]',
+    detail: [
+      '`poll` は、1 回の「AI に送る」で終わる。`watch` は、起動したままで、「AI に送る」が押されるたびに、標準出力に 1 行（1 つの JSON）を出し続ける。標準出力を、行ごとに出来事として読めるエージェント（Monitor など）が、再起動なしで、何度も起こされる。`poll` を置き換えるものではない（`poll` は、そのまま使える）。',
+      'すでに届いていて、まだ `rikai apply` していない round があれば、起動の直後に、古い順に出す。同じ round は、1 つの `watch` の中で、1 回しか出さない（`apply` するまで、`poll` には出続ける）。返信は、`poll` と同じく、`rikai apply` で反映する（未処理の round が複数あるときは、JSON の round で指定する）。',
+      'ユーザーが「終了」を押して、未処理の round がなくなると、`closed` を出して終わる。診断（人が読む文）は、標準エラーに出す（標準出力と混ぜない）。標準出力が閉じられたとき・標準出力がパイプで、その親のプロセスが終了したときも、終わる。',
+      'サーバー・合言葉は使わない（`poll` と同じく、`.rikai/` のファイルを見る）。',
+    ],
+    options: [WATCH_TIMEOUT_OPT, ROOT_OPT],
+    output: [
+      '1 行に 1 つの JSON（改行を含まない）。`event` で、次の 3 つに分かれる（`poll` の `status` と同じ位置・同じ語）：',
+      '  "feedback" … コメントが届いた。`poll` の feedback から status を除いて、event を足した形（round・items・pages・overallNote・nextStep など）',
+      '  "closed"   … ユーザーが「終了」を押した（未処理の round がない）。unsent を含む。出して、終わる',
+      '  "timeout"  … --timeout がたった。出して、終わる。もう一度 watch を起動する',
+      '終了コード：closed・timeout・標準出力が閉じたとき → 0。トピックがない・引数が不正・読み書きの失敗 → 1（標準出力に、1 行の {"event": "error", "ok": false, "errors": [理由…]}）。',
+    ],
+    examples: [
+      { note: '「AI に送る」のたびに、1 行出る（最長 12 時間）', cmd: ['rikai watch auth-flow'] },
+      { note: '1 時間だけ待つ', cmd: ['rikai watch auth-flow --timeout 3600'] },
+    ],
+    see: 'poll・apply',
   },
   {
     name: 'pull',
@@ -234,6 +264,30 @@ const COMMANDS: CommandDoc[] = [
       },
     ],
     see: 'poll・pull',
+  },
+  {
+    name: 'progress',
+    group: 'agent',
+    synopsis: 'progress <topic> "<文>"',
+    summary: '資料を直している間、画面の上のバーに、進捗を 1 行出す',
+    usage: 'progress <topic> "<文>" [--root <dir>]',
+    detail: [
+      '長い修正（複数ページ・長い資料）のときだけ使う。短い修正では、使わない。AI が直している間、人は何も見えないので、画面の上のバーに「AI：<文>」を出す。',
+      '保存しない一時の表示：`rikai apply` が済む・5 分たつ・次の `progress` で置き換わる・トピックを終了する・サーバーを再起動する、のどれかで消える。そのトピックを見ている人にだけ出る。',
+      '文は、1 行・60 字以内（全角も 1 字）。改行・制御文字・空は、断る（切り詰めて通さない）。秘密・個人情報・コメントの引用は、書かない。',
+      '文は、引用符で囲んだ 1 つの引数で渡す（引数がなければ、標準入力）。画面のサーバーが動いていないときは、何もせず、`shown: false` で知らせる（起動しない）。',
+    ],
+    options: [ROOT_OPT],
+    input: ['引数：進捗の 1 行（引数を省くと、標準入力から読む）'],
+    output: [
+      '{"ok": true, "topic", "shown": true, "text", "expiresInSec"}   画面に出した（text は、検査して整えた文）',
+      '{"ok": true, "topic", "shown": false, "message"}   サーバーが動いていないので、出していない',
+      FAIL,
+    ],
+    examples: [
+      { note: '長い修正の途中で、いまの作業を伝える', cmd: ['rikai progress auth-flow "認証の節を書き直しています"'] },
+    ],
+    see: 'apply',
   },
   {
     name: 'serve',

@@ -10,23 +10,27 @@ import { nextTheme, THEME_LABEL, useResolvedTheme } from '../lib/theme';
 import { submitOffReason } from '../lib/turn';
 import type { View } from '../lib/view';
 import { toast, useUi } from '../store/ui';
+import { AiProgress } from './AiProgress';
 import { sideAutoHidden, usePanelGeometry } from './geometry';
 import { NotifyBell } from './NotifyBell';
 import { SaveMarkdown, type SaveSource } from './SaveMarkdown';
 import type { ServerStatus } from './status';
 import { TurnPill, useTurn } from './TurnPill';
+import { ViewMenu } from './ViewMenu';
 
 export interface TopBarProps {
   view: View | null;
   status: ServerStatus;
   /** 「Markdown を保存」が使う、いま見ているページ・版の本文（なければ、ボタンを出さない） */
   save?: SaveSource;
+  /** AI の進捗メッセージ（`rikai progress`。見ているトピックのものだけ。なければ null） */
+  aiNote?: string | null;
 }
 
 /** Claude Code 以外のエージェントへの案内。見える文字で出すのは、初めての待ちだけ（以後は、コピーのボタンの title・説明に） */
 const OTHER_AGENT_HINT = 'Claude Code 以外は「rikai に送りました」と伝えてください';
 
-export function TopBar({ view, status, save }: TopBarProps) {
+export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
   const { sideShown, drawer, autoHidden } = usePanelGeometry();
   const sideVisible = autoHidden ? drawer : sideShown;
   const theme = useUi((s) => s.ui.theme);
@@ -80,6 +84,7 @@ export function TopBar({ view, status, save }: TopBarProps) {
       <div className="spacer" />
       {view && save ? <SaveMarkdown view={view} source={save} /> : null}
       <NotifyBell />
+      <ViewMenu />
       <button
         id="btn-theme"
         type="button"
@@ -92,6 +97,7 @@ export function TopBar({ view, status, save }: TopBarProps) {
         <ThemeIcon aria-hidden="true" focusable="false" />
       </button>
       <div id="top-status">
+        <AiProgress note={aiNote} />
         {status.offline ? (
           <span className="chip warn" title={OFFLINE_HINT}>
             <TriangleAlert aria-hidden="true" focusable="false" />

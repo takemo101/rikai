@@ -3,10 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
-import type { Anchor, Ask, FeedbackItem, Message, Round, RoundItem, Thread } from '../shared/types';
+import type { Anchor, Ask, FeedbackItem, FollowOut, Message, Round, RoundItem, Thread } from '../shared/types';
 import { type DocIndex, parseDoc, whereOf } from '../shared/where';
 import { normAnchor } from './anchor';
 import { normAsk } from './ask';
+import { followOut, newBudget, type PlainDoc, plainDocFrom, plainDocOf } from './follow';
 import { isSupported, SLUG_RE, type Store, schemaOf, topicTitle } from './store';
 import { HttpError, now, out, readJSON, sleep, writeJSON } from './util';
 
@@ -16,6 +17,34 @@ export type PeekResult =
   | { status: 'closed'; unsent: number }
   | { status: 'none'; message: string; unsent: number };
 
+type Feedback = Extract<PeekResult, { status: 'feedback' }>;
+
+/**
+ * watch が、1 行ずつ出す出来事。`event` で分かれる（poll の `status` と同じ位置・同じ語）。
+ * feedback・closed は、poll が出す形から `status` を除いて、`event` を足したもの。timeout は `event` だけ
+ */
+export type WatchEvent =
+  | (Omit<Feedback, 'status'> & { event: 'feedback' })
+  | { event: 'closed'; unsent: number }
+  | { event: 'timeout' };
+
+/** poll・watch の、待つ最長の秒数の既定（12 時間） */
+export const WAIT_TIMEOUT_SEC = 43200;
+
+const POLL_NEXT_STEP =
+  'コメントごとに返信し、rikai apply で反映する。Claude Code は、そのあと、もう一度 rikai poll をバックグラウンドで起動する';
+// watch は、動いたまま、次の「AI に送る」を待つ。起動し直さない。未処理の round が複数あるときは、1 つずつ、round を指定して処理する
+const WATCH_NEXT_STEP =
+  'コメントごとに返信し、rikai apply で反映する（入力の round に、この round の番号を指定する）。rikai watch は動いたまま次を待つので、起動し直さない';
+
+/** watch の引数 */
+export interface WatchOptions {
+  /** 起動から、この秒数がたつと、timeout を出して終わる */
+  timeoutSec: number;
+  /** 確認の間隔（ミリ秒。既定 500。poll と同じ。試験のために短くできる） */
+  intervalMs?: number;
+}
+
 export interface ApplyResult {
   ok: true;
   handledRounds: number[];
@@ -24,6 +53,8 @@ export interface ApplyResult {
   repliedThreads: string[];
   newThreads: string[];
   unansweredThreads?: string[];
+  /** 資料を直したページの、位置が変わったコメント（F70）：そのまま見つからないもの（解決済みは除く）。`state`＝moved（自動で付け替わる）・review（要確認）・orphan（見つからない）。なければ省く */
+  follow?: { thread: string; page: string; state: FollowOut['state']; reason: string; score: number }[];
   warning?: string;
 }
 
@@ -46,6 +77,8 @@ export interface Agent {
   cmdPoll(slug: string, flags: PollFlags): Promise<void>;
   cmdPull(slug: string): void;
   cmdStatus(slug?: string): void;
+  /** 存在しないトピックは、すぐ投げる（返す列を回し始める前に）。列は、closed か timeout で終わる */
+  watch(slug: string, opts: WatchOptions): AsyncGenerator<WatchEvent>;
 }
 
 export function createAgent(store: Store): Agent {
@@ -62,8 +95,10 @@ export function createAgent(store: Store): Agent {
       .filter((r): r is Round => !!r);
   }
 
-  // 出力にだけ付ける位置の手がかり（`where`）。保存した round・threads.json は、変えない。
-  // コメントを付けた版の vN.md を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
+  // 出力にだけ付ける位置の手がかり（`where`）と、近い文の探し直しの結果（`follow`。F70）。保存した round・threads.json は、変えない。
+  // `where`：コメントを付けた版の vN.md を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
+  // `follow`：最新版の資料で、引用がそのままでは見つからないものだけ（見つかるものには、付けない）。コメントを付けた版が最新版なら、探さない（付けた版の本文には、必ずある）。
+  // `reanchored`：利用者が、別の文に付け直したコメント（付け直す前の引用と版）。
   function withWhere(slug: string, items: RoundItem[]): FeedbackItem[] {
     const threads = loadThreads(slug).threads;
     const docs = new Map<string, DocIndex | null>();
@@ -80,13 +115,40 @@ export function createAgent(store: Store): Agent {
       }
       return docs.get(key) ?? null;
     };
+    const plains = new Map<DocIndex, PlainDoc>();
+    const budget = newBudget();
     return items.map((it): FeedbackItem => {
       if (!it.anchor) return { ...it, anchor: null };
-      const full: Partial<Anchor> = threads.find((t) => t.id === it.thread)?.anchor ?? it.anchor;
-      const doc = docOf(it.page, it.createdOnVersion);
+      const thread = threads.find((t) => t.id === it.thread);
+      // 送ったあとに、付け直された（位置を付けた版が、round の記録と違う）：記録の位置は、いまの位置ではない。where・follow は、出さない（嘘の位置を出さない）
+      const current = !thread || thread.version === it.createdOnVersion;
+      const full: Partial<Anchor> = thread?.anchor ?? it.anchor;
+      const doc = current ? docOf(it.page, it.createdOnVersion) : null;
       const where = doc ? whereOf(doc, full, it.createdOnVersion) : null;
-      return { ...it, anchor: { ...it.anchor, ...(where ? { where } : {}) } };
+      let follow: FollowOut | null = null;
+      if (current && full.quote && it.latestVersion > it.createdOnVersion) {
+        const latest = docOf(it.page, it.latestVersion);
+        if (latest) {
+          if (!plains.has(latest)) plains.set(latest, plainDocFrom(latest));
+          follow = followOut(plains.get(latest) as PlainDoc, full as Anchor, budget);
+        }
+      }
+      const re = thread?.reanchor;
+      return {
+        ...it,
+        anchor: {
+          ...it.anchor,
+          ...(where ? { where } : {}),
+          ...(follow ? { follow } : {}),
+          ...(re ? { reanchored: { fromVersion: re.fromVersion, quote: re.from.quote } } : {}),
+        },
+      };
     });
+  }
+
+  // 届いた round を、出す形にする。poll・pull・watch が共有する（nextStep だけ、待ち方で違う）
+  function feedbackOf(slug: string, r: Round, nextStep: string): Feedback {
+    return { ...r, items: withWhere(slug, r.items), status: 'feedback', nextStep };
   }
 
   // Submit されたものがあるか。poll（待つ）と pull（待たない）が共有する。
@@ -94,14 +156,7 @@ export function createAgent(store: Store): Agent {
   function peek(slug: string): PeekResult {
     const meta = loadMeta(slug);
     const pend = listRounds(slug).find((r) => r.status === 'pending');
-    if (pend)
-      return {
-        ...pend,
-        items: withWhere(slug, pend.items),
-        status: 'feedback',
-        nextStep:
-          'コメントごとに返信し、rikai apply で反映する。Claude Code は、そのあと、もう一度 rikai poll をバックグラウンドで起動する',
-      };
+    if (pend) return feedbackOf(slug, pend, POLL_NEXT_STEP);
     if (meta.closed) return { status: 'closed', unsent: countUnsent(loadThreads(slug)) };
     return {
       status: 'none',
@@ -247,6 +302,20 @@ export function createAgent(store: Store): Agent {
             unanswered.push(it.thread);
       }
       meta.pending = (meta.pending || []).filter((n) => !handledNos.includes(n));
+      // 資料を直したページの、位置が変わったコメント（F70）：新しい版の本文で、引用がそのままでは見つからないもの（解決済みは除く）。AI が、次の返信で、位置を確かめられるように
+      const followed: NonNullable<ApplyResult['follow']> = [];
+      const budget = newBudget();
+      for (const r of revisions) {
+        const page = r.page as string;
+        const pg = meta.pages[page];
+        const doc = pg ? plainDocOf(r.markdown as string) : null;
+        if (!pg || !doc) continue;
+        for (const t of th.threads) {
+          if (t.page !== page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
+          const f = followOut(doc, t.anchor, budget);
+          if (f) followed.push({ thread: t.id, page, state: f.state, reason: f.reason, score: f.score });
+        }
+      }
       return {
         ok: true,
         handledRounds: handledNos,
@@ -254,6 +323,7 @@ export function createAgent(store: Store): Agent {
         revised,
         repliedThreads: replied,
         newThreads: started,
+        ...(followed.length ? { follow: followed } : {}),
         ...(unanswered.length ? { unansweredThreads: unanswered, warning: '返信していないスレッドがあります' } : {}),
       };
     });
@@ -262,12 +332,46 @@ export function createAgent(store: Store): Agent {
   // ---------------------------------------------------------------- 出力するコマンド（CLI の poll / pull / status）
 
   async function cmdPoll(slug: string, flags: PollFlags): Promise<void> {
-    const deadline = Date.now() + (Number(flags.timeout) || 43200) * 1000;
+    const deadline = Date.now() + (Number(flags.timeout) || WAIT_TIMEOUT_SEC) * 1000;
     for (;;) {
       const r = peek(slug);
       if (r.status !== 'none') return out(r);
       if (Date.now() > deadline) return out({ status: 'timeout' });
       await sleep(500);
+    }
+  }
+
+  // 連続して待つ版（`rikai watch`）。「AI に送る」が押されるたびに、feedback を 1 件ずつ出し続ける。
+  // round は、apply が済むまで pending のまま残る（poll し直しても、同じものが出る）：この列は、同じ round を、2 回出さない（出したものを覚える）。
+  // 起動の時点で、すでに pending の round があれば、最初に出す（古い順。取りこぼさない：列を作り直せば、apply 前の round は、また出る）。
+  // closed は、poll と同じく、未処理の round がないときだけ（返信が済んでから）出す
+  function watch(slug: string, opts: WatchOptions): AsyncGenerator<WatchEvent> {
+    loadMeta(slug);
+    return watchEvents(slug, opts);
+  }
+
+  async function* watchEvents(slug: string, opts: WatchOptions): AsyncGenerator<WatchEvent> {
+    const deadline = Date.now() + opts.timeoutSec * 1000;
+    const emitted = new Set<number>();
+    for (;;) {
+      // meta を、round より先に読む：閉じているのを見てから round を読めば、終了の前に送られた round を取りこぼさない（終了のあとの Submit は、断られる）
+      const meta = loadMeta(slug);
+      const pending = listRounds(slug).filter((r) => r.status === 'pending');
+      for (const r of pending) {
+        if (emitted.has(r.round)) continue;
+        emitted.add(r.round);
+        const { status: _status, ...rest } = feedbackOf(slug, r, WATCH_NEXT_STEP);
+        yield { event: 'feedback', ...rest };
+      }
+      if (!pending.length && meta.closed) {
+        yield { event: 'closed', unsent: countUnsent(loadThreads(slug)) };
+        return;
+      }
+      if (Date.now() > deadline) {
+        yield { event: 'timeout' };
+        return;
+      }
+      await sleep(opts.intervalMs ?? 500);
     }
   }
 
@@ -300,5 +404,5 @@ export function createAgent(store: Store): Agent {
     );
   }
 
-  return { listRounds, peek, cmdPoll, cmdPull, cmdApply, cmdStatus };
+  return { listRounds, peek, cmdPoll, cmdPull, cmdApply, cmdStatus, watch };
 }

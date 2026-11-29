@@ -37,7 +37,12 @@ export function Interact({ view, scrollRef }: InteractProps) {
 
   return (
     <>
-      <ActionBar scroller={scroller} latest={latest} readOnly={readOnly} />
+      <ActionBar
+        scroller={scroller}
+        latest={latest}
+        readOnly={readOnly}
+        target={view ? { topic: view.slug, version: view.version } : null}
+      />
       <RegionSelect scroller={scroller} enabled={latest} onFinish={finish} />
     </>
   );

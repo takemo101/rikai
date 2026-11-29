@@ -44,6 +44,7 @@ test('初期値：未解決のタブ・差分を表示・左の一覧は開い�
     marks: true,
     theme: 'system',
     notify: false,
+    view: { width: 'normal', font: 'gothic', size: 'normal' },
   });
   expect(s.regMode).toBe('idle');
   expect(s.composer).toBeNull();
@@ -207,6 +208,7 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
     marks: true,
     theme: 'system',
     notify: false,
+    view: { width: 'normal', font: 'gothic', size: 'normal' },
   });
   ui().setPanelW(500, { save: false });
   expect(JSON.parse(localStorage.getItem(UI_KEY) ?? '{}').panelW).toBe(380);
@@ -219,6 +221,7 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
     marks: true,
     theme: 'system',
     notify: false,
+    view: { width: 'normal', font: 'gothic', size: 'normal' },
   });
   ui().setPanelW(410);
   expect(initialUi().ui).toEqual({
@@ -229,6 +232,7 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
     marks: true,
     theme: 'system',
     notify: false,
+    view: { width: 'normal', font: 'gothic', size: 'normal' },
   });
 });
 

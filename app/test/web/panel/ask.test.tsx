@@ -308,3 +308,44 @@ test('取り消しが失敗したら、下書きは、保存した回答に戻�
   expect(screen.getByRole('button', { name: 'はい' })).toHaveClass('on');
   expect(screen.getByRole('button', { name: '保存済み（未送信）' })).toBeDisabled();
 });
+
+test('任意項目（推奨・理由・取り消せるか・良い点／懸念点）：「おすすめ」は推奨の選択肢だけ・選択済みにしない・文字として描く・details は閉じている。なければ、何も出ない', async () => {
+  const rich: Ask = {
+    type: 'single_choice',
+    question: 'どれにしますか',
+    allowOther: false,
+    recommended: 'b',
+    why: '<img src=x onerror=alert(1)>戻しやすいから',
+    reversible: false,
+    options: [
+      { id: 'a', label: '案 A', pros: ['<b>速い</b>'], cons: ['雑になる'] },
+      { id: 'b', label: '案 B' },
+    ],
+  };
+  const ms = [ai('質問です', { id: MID, ask: rich })];
+  useUi.setState({ seen: new Set(ms.map((m) => m.id)) });
+  renderPanel([thread({ id: 't1', anchor: anchor('x'), messages: ms })]);
+
+  const recs = qa('.opt-rec');
+  expect(recs).toHaveLength(1);
+  expect(recs[0]?.textContent).toBe('おすすめ');
+  expect(recs[0]?.closest('label')?.querySelector('input')?.closest('.opt')?.textContent).toContain('案 B');
+  expect((qa('.ask input[type="radio"]') as HTMLInputElement[]).every((r) => !r.checked)).toBe(true); // 誘導しない：既定で選ばない
+  expect(screen.getByRole('button', { name: '回答を保存' })).toBeDisabled();
+  expect(q('.opt-why')?.textContent).toBe('理由：<img src=x onerror=alert(1)>戻しやすいから');
+  expect(qa('.ask img, .ask b')).toHaveLength(0); // 文字として描く
+  expect(q('.ask-rev')?.textContent).toBe('あとから変えにくい');
+
+  const pc = qa('details.opt-pc');
+  expect(pc).toHaveLength(1); // pros・cons のある選択肢だけ
+  expect((pc[0] as HTMLDetailsElement).open).toBe(false);
+  await userEvent.click(screen.getByText('良い点・懸念点'));
+  expect((pc[0] as HTMLDetailsElement).open).toBe(true);
+  expect(qa('.pc', pc[0]).map((e) => e.textContent)).toEqual(['良い点<b>速い</b>', '懸念点雑になる']);
+  expect((qa('.ask input[type="radio"]') as HTMLInputElement[]).every((r) => !r.checked)).toBe(true); // 開いても、選ばれない
+});
+
+test('任意項目なしの質問：「おすすめ」・理由・札・折りたたみは出ない', () => {
+  renderPanel([withAsk('single')]);
+  expect(qa('.opt-rec, .opt-why, .ask-rev, details')).toHaveLength(0);
+});

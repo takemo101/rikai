@@ -4,7 +4,7 @@
 import type { StateCreator } from 'zustand';
 import { FRAME_IMAGE_NOTE } from '../../../shared/htmlapp-note';
 import type { Anchor, FrameMeta } from '../../../shared/types';
-import { READ_ONLY_REASON } from '../../lib/messages';
+import { READ_ONLY_REASON, REANCHOR_COMPOSER_OPEN, REANCHOR_LATEST_ONLY } from '../../lib/messages';
 import type { UiStore } from '../createUi';
 import type { UiDeps } from '../deps';
 
@@ -67,6 +67,8 @@ export interface DraftState {
   uploadingBy: Record<string, number>;
   /** 編集中のメッセージ ID */
   editing: string | null;
+  /** 付け直す先を、本文で選んでいるスレッドの ID（F70）。なければ null。入力欄（`composer`）とは、同時に持たない */
+  reanchor: string | null;
 }
 
 export interface DraftActions {
@@ -74,6 +76,10 @@ export interface DraftActions {
   /** 最新版でなければ、トーストを出して、false。入力欄を開いた（対象を選び直した）ら、true。前の入力欄の切り出し画像は、外す。書きかけの文は、残す */
   /** `frameMeta`：枠から取った情報（html-app の枠。F45。検査済み）。**本文には書かない**（入力欄は、書きかけのまま）。前の入力欄の情報は、持ち越さない（置き換え・外れたときは、トーストで知らせる） */
   startComposer: (anchor: Anchor, frameMeta?: FrameMeta) => boolean;
+  /** 手動の付け直し（F70）：本文で、付け直す先を選ぶ状態に入る。最新版でない・終了したトピック・入力欄を開いているときは、トーストを出して false */
+  startReanchor: (tid: string) => boolean;
+  /** 付け直す先を選ぶ状態をやめる（付け直した・やめた・ページ／版を移った・終了した） */
+  cancelReanchor: () => void;
   /** 範囲の画像に、枠自身が作った画像が入った：錨のラベルに注記・`frameMeta.imageFromFrame`（F42・F45）。その入力欄が、まだ開いているときだけ */
   noteFrameImage: (composerId: number) => void;
   /** 入力欄の、枠から取った情報だけを外す（錨・本文は残る。元に戻せない。トーストで知らせる） */
@@ -130,6 +136,7 @@ export function initialDraft(): DraftState {
     uploading: 0,
     uploadingBy: {},
     editing: null,
+    reanchor: null,
   };
 }
 
@@ -175,6 +182,7 @@ export const createDraftSlice =
         set({
           composer: { id: ++composerSeq, anchor, ...(frameMeta ? { frameMeta } : {}) },
           drafts: { ...drafts, imgs },
+          reanchor: null, // 付け直す先を選ぶ状態と、入力欄は、同時に持たない（入口のバーの「コメント」が、どちらの操作か分からなくなる）
         });
         if (prevMeta && (prevMeta.pick || prevMeta.state !== undefined) && prevMeta !== frameMeta)
           get().showToast(
@@ -183,6 +191,26 @@ export const createDraftSlice =
               : '前の対象の、枠から取った情報は、外しました（対象が変わったため）',
           );
         return true;
+      },
+      startReanchor: (tid) => {
+        const v = getView();
+        if (v?.readOnly) {
+          get().showToast(READ_ONLY_REASON, true);
+          return false;
+        }
+        if (!v?.isLatest) {
+          get().showToast(REANCHOR_LATEST_ONLY, true);
+          return false;
+        }
+        if (get().composer) {
+          get().showToast(REANCHOR_COMPOSER_OPEN, true);
+          return false;
+        }
+        set({ reanchor: tid });
+        return true;
+      },
+      cancelReanchor: () => {
+        if (get().reanchor !== null) set({ reanchor: null });
       },
       noteFrameImage: (composerId) =>
         set((s) => {
