@@ -6,22 +6,36 @@
 // 置き直す契機は、`Overlays` と同じ（DocModel の変化・`ResizeObserver`〔本文・`#docscroll`。Mermaid・KaTeX・draw.io・画像の、後からの高さの変化も、ここで拾う〕・画像の読み込み・窓の大きさ・左の一覧の開閉・右の幅）。
 // スクロールでは、置き直さない：見えている範囲の枠だけ、直接書き換える。
 // 出さないとき：コメントの印を隠している間（`ui.marks`。F56）・目盛りがない・本文が 1 画面に収まる・本文の右の空きが足りない（狭い窓。本文に重ねない）・版を並べて比べている間（`view` が null）。
-import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { OverlaysProps } from '../contracts';
 import { frameOf } from '../doc/render/blocks';
-import { $ } from '../lib/dom';
+import { $, trunc } from '../lib/dom';
 import { clamp } from '../lib/geom';
-import { type DocModel, locEl, type ThreadLoc, useDoc } from '../store/doc';
+import { quoteOf } from '../panel/logic';
+import { type DocModel, type ThreadLoc, useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
+import { chooseThread } from './chooseThread';
 import {
   docRatio,
+  hitExtents,
   orderTicks,
   STRIP_GAP,
   STRIP_INSET_BOTTOM,
   STRIP_INSET_TOP,
+  STRIP_W,
   stepIndex,
   stripShown,
   TICK_LABEL,
+  TICK_SIZE,
   tabStop,
   tickKind,
   viewportOf,
@@ -209,22 +223,27 @@ export function DensityStrip({ view, scrollRef }: OverlaysProps) {
 
   const ticks = useMemo(() => {
     const byId = new Map(threads?.map((t) => [t.id, t]));
-    return (placed?.ticks ?? []).flatMap((t) => {
+    const known = (placed?.ticks ?? []).flatMap((t) => {
       const thread = byId.get(t.tid);
-      return thread ? [{ ...t, kind: tickKind(thread, view?.topic.meta.pending) }] : [];
+      return thread ? [{ ...t, thread }] : [];
+    });
+    const hits = hitExtents(
+      known.map((t) => t.ratio * (placed?.height ?? 0)),
+      placed?.height ?? 0,
+    );
+    return known.map((t, i) => {
+      const kind = tickKind(t.thread, view?.topic.meta.pending);
+      const quote = trunc(quoteOf(t.thread).replace(/\s+/g, ' ').trim(), 40);
+      return { ...t, kind, quote, hit: hits[i] ?? { up: 0, down: 0 } };
     });
   }, [placed, threads, view?.topic.meta.pending]);
 
   if (!marks || !placed || !ticks.length) return null;
 
-  // 目盛りを押す：本文の強調を押すのと同じ（1 枚だけ見る状態を解いて、選ぶ）。対象は、画面の中央へ
+  // 目盛りを押す：本文の強調を押すのと同じ（`chooseThread`）
   const choose = (tid: string): void => {
     const thread = viewRef.current?.topic.threads.find((t) => t.id === tid);
-    if (!thread) return;
-    const ui = useUi.getState();
-    if (ui.solo) ui.closeSolo();
-    ui.focusThread(thread);
-    locEl(useDoc.getState().model?.locs.get(tid))?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (thread) chooseThread(thread);
   };
   // 矢印・Home・End：目盛りの間を動く（目盛りの数だけ Tab を止めない：roving tabindex）
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -250,7 +269,12 @@ export function DensityStrip({ view, scrollRef }: OverlaysProps) {
       role="toolbar"
       aria-orientation="vertical"
       aria-label="コメントの位置（資料全体。矢印キーで移動）"
-      style={{ top: `${placed.top}px`, height: `${placed.height}px`, right: `${placed.right}px` }}
+      style={{
+        top: `${placed.top}px`,
+        height: `${placed.height}px`,
+        right: `${placed.right}px`,
+        width: `${STRIP_W}px`,
+      }}
       onKeyDown={onKeyDown}
     >
       <div className="ds-track" aria-hidden="true">
@@ -265,11 +289,19 @@ export function DensityStrip({ view, scrollRef }: OverlaysProps) {
             className={`ds-tick ds-${t.kind}`}
             data-tid={t.tid}
             data-kind={t.kind}
-            style={{ top: `${t.ratio * 100}%` }}
+            style={
+              {
+                top: `${t.ratio * placed.height - t.hit.up}px`,
+                height: `${t.hit.up + t.hit.down}px`,
+                '--up': `${t.hit.up}px`,
+                '--w': `${TICK_SIZE[t.kind].w}px`,
+                '--h': `${TICK_SIZE[t.kind].h}px`,
+              } as CSSProperties
+            }
             tabIndex={t.tid === stop ? 0 : -1}
             aria-label={label}
             aria-current={t.tid === active ? 'true' : undefined}
-            title={label}
+            title={t.quote ? `${label}：${t.quote}` : label}
             onFocus={() => setLast(t.tid)}
             onClick={() => choose(t.tid)}
           />

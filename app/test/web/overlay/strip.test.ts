@@ -2,10 +2,16 @@
 import { expect, test } from 'vitest';
 import {
   docRatio,
+  HIT_HALF,
+  hitExtents,
   orderTicks,
+  STRIP_GAP,
   STRIP_ROOM,
+  STRIP_TEXT_GAP,
+  STRIP_W,
   stepIndex,
   stripShown,
+  TICK_SIZE,
   tabStop,
   tickKind,
   viewportOf,
@@ -84,4 +90,38 @@ test('矢印・Home・End：端で止まる。ほかのキーは、扱わない'
   expect(stepIndex('End', 0, 3)).toBe(2);
   expect(stepIndex('Enter', 0, 3)).toBeNull();
   expect(stepIndex('Tab', 0, 3)).toBeNull();
+});
+
+test('押せる範囲：離れた目盛りは上下に HIT_HALF まで・近い目盛りは、真ん中で区切る（重ならない）・帯の端の外へは出ない', () => {
+  expect(hitExtents([100], 500)).toEqual([{ up: HIT_HALF, down: HIT_HALF }]);
+  expect(hitExtents([0, 300], 500)).toEqual([
+    { up: 0, down: HIT_HALF },
+    { up: HIT_HALF, down: HIT_HALF },
+  ]);
+  expect(hitExtents([496], 500)).toEqual([{ up: HIT_HALF, down: 4 }]);
+  const ys = [100, 104, 106, 200];
+  const hits = hitExtents(ys, 500);
+  expect(hits.map((h) => h.up + h.down)).toEqual([HIT_HALF + 2, 2 + 1, 1 + HIT_HALF, HIT_HALF + HIT_HALF]);
+  // 隣の範囲と、重ならない：下の端 ≦ 次の上の端
+  for (let i = 1; i < ys.length; i++) {
+    expect((ys[i - 1] as number) + (hits[i - 1]?.down ?? 0)).toBeLessThanOrEqual(
+      (ys[i] as number) - (hits[i]?.up ?? 0),
+    );
+  }
+});
+
+test('帯の寸法（利用者の指摘：細すぎた）：幅 20px・種類は、長さと太さの両方で違う（あなたの番＞未解決＞解決済み）・押せる高さは、離れた目盛りで 24px', () => {
+  expect(STRIP_W).toBe(20);
+  expect(TICK_SIZE.mine).toEqual({ w: STRIP_W, h: 5 }); // あなたの番：帯の全幅
+  expect(TICK_SIZE.open.w).toBeLessThan(TICK_SIZE.mine.w);
+  expect(TICK_SIZE.resolved.w).toBeLessThan(TICK_SIZE.open.w);
+  expect(TICK_SIZE.open.h).toBeLessThan(TICK_SIZE.mine.h);
+  expect(TICK_SIZE.resolved.h).toBeLessThan(TICK_SIZE.open.h);
+  expect(HIT_HALF * 2).toBe(24);
+});
+
+test('出さない条件：帯・外側の余白・本文との最低限の隙間が、右の余白（40px。901〜1360px の窓）に収まる。900px 以下の余白（12px）には、収まらない', () => {
+  expect(STRIP_ROOM).toBe(STRIP_W + STRIP_GAP + STRIP_TEXT_GAP);
+  expect(STRIP_ROOM).toBeLessThanOrEqual(40);
+  expect(STRIP_ROOM).toBeGreaterThan(12);
 });

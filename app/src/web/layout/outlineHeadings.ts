@@ -42,23 +42,29 @@ export function indentOf(headings: readonly Pick<Heading, 'level'>[]): number[] 
 }
 
 export interface SectionCount {
-  /** 節の中のコメント（スレッド）の数 */
-  total: number;
-  /** そのうち、あなたの番のもの */
-  yours: number;
+  /** 節の中のコメント（スレッド）の ID（未解決。本文の順：同じ位置のものは、渡された順） */
+  ids: string[];
+  /** そのうち、あなたの番のもの（同じ順） */
+  yoursIds: string[];
 }
 
+/** 本文の順に並べる比較（同じ要素は 0。含む要素は、含まれる要素の前） */
+const byDocument = (a: { el: Element }, b: { el: Element }): number => {
+  if (a.el === b.el) return 0;
+  return a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+};
+
 /**
- * 見出しごとの、節のコメントの数。節は、その見出しから、次の同じ階層以上の見出しの手前まで（下の階層の見出しの節を、含む）。
+ * 見出しごとの、節のコメント。節は、その見出しから、次の同じ階層以上の見出しの手前まで（下の階層の見出しの節を、含む）。
  * コメントは、対象の要素（`el`）より前の、最後の見出し（見出しの中・見出しそのものを含む）の節に入る。最初の見出しより前のものは、どの節にも入らない。
- * `headings` は、本文の順であること。`items`：未解決のコメント 1 つにつき 1 件（`yours`：あなたの番）
+ * `headings` は、本文の順であること。`items`：未解決のコメント 1 つにつき 1 件（`yours`：あなたの番）。節の中の ID は、本文の順（目次の件数の札を押して、順に巡るため）
  */
 export function sectionCounts(
   headings: readonly { el: Element; level: number }[],
-  items: readonly { el: Element; yours: boolean }[],
+  items: readonly { id: string; el: Element; yours: boolean }[],
 ): SectionCount[] {
-  const counts: SectionCount[] = headings.map(() => ({ total: 0, yours: 0 }));
-  for (const it of items) {
+  const counts: SectionCount[] = headings.map(() => ({ ids: [], yoursIds: [] }));
+  for (const it of [...items].sort(byDocument)) {
     let i = headings.length - 1;
     while (i >= 0) {
       const h = headings[i]?.el;
@@ -76,11 +82,44 @@ export function sectionCounts(
       const lv = headings[i]?.level ?? 0;
       if (!c || lv >= level) continue;
       level = lv;
-      c.total++;
-      if (it.yours) c.yours++;
+      c.ids.push(it.id);
+      if (it.yours) c.yoursIds.push(it.id);
     }
   }
   return counts;
+}
+
+/**
+ * 件数の札を押したときに選ぶスレッド：`active`（いま選んでいるスレッド）が、`ids` の中にあれば、その次（最後なら先頭へ戻る：巡る）・なければ、先頭。`ids` が空なら null。
+ * 「あなたの番」の札は、選ぶ（カードを見る）と、見たことになって、`ids` から外れる：外れたあとは、`active` が `ids` にないので、先頭（＝次のあなたの番）になる
+ */
+export function cycleNext(ids: readonly string[], active: string | null): string | null {
+  if (!ids.length) return null;
+  const i = active ? ids.indexOf(active) : -1;
+  return ids[(i + 1) % ids.length] ?? null;
+}
+
+/** 題の比較用の形：全角半角をそろえ（NFKC）・大文字小文字・空白・記号を無視する */
+const fold = (s: string): string =>
+  s
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, '');
+
+/** 2 つの題が同じか（`fold` で比べる。記号だけで、空になる題は、同じとしない） */
+export function sameTitle(a: string, b: string): boolean {
+  const x = fold(a);
+  return x !== '' && x === fold(b);
+}
+
+/**
+ * 目次の先頭が、`titles`（トピックの題・見ているページの題）のどれかと同じ題の H1 なら、それを省く。左の一覧では、トピック行・ページ行が、すでに同じ題を出している（3 行が同じ題にならない）。
+ * 先頭だけを見る（2 番目以降の H1 は、資料の見出しなので、残す）。省いたあとの節の数え方・字下げは、残った見出しだけで決まる
+ */
+export function dropTitleHeading(headings: readonly Heading[], titles: readonly (string | undefined)[]): Heading[] {
+  const first = headings[0];
+  const same = first?.level === 1 && titles.some((t) => t !== undefined && sameTitle(first.text, t));
+  return same ? headings.slice(1) : [...headings];
 }
 
 /**

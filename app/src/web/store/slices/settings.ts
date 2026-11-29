@@ -6,13 +6,32 @@ import type { UiStore } from '../createUi';
 
 export type DialogKind = 'submit' | 'end';
 
-/** 削除の「元に戻す」（F60）のボタンを持つトースト。`undo`：サーバーが覚えている削除の記録の ID・`round`：削除したときの round（AI に送って進んだら、ボタンを出さない） */
-export interface ToastUndo {
+/**
+ * 削除の「元に戻す」（F60）の帯：削除した発言（スレッドごと消えたときは、スレッド）があった場所に出す、細い帯（`panel/UndoStrip.tsx`）。トーストとは、別の寿命：トーストが消えても、帯は、時間が切れるまで残る。
+ * `undo`：サーバーが覚えている削除の記録の ID・`round`：削除したときの round（AI に送って進んだら、帯を出さない）・`page`：削除したページ（別のページ・トピックへ移ったら、帯は消える）。
+ * `thread`・`msg`：消した発言（帯は、その発言が、いま画面のデータにないときだけ出る：スレッドごと消えたなら、カードの一覧の中・発言だけなら、そのカードの中）。
+ * `before`・`beforeMsg`：帯を置く場所（消したものの、次にあったカード・発言の ID。なければ末尾）。`height`：消したものの高さ（帯の高さの下限：削除で、上下のカードが動かない）。
+ */
+export interface UndoStrip {
+  /** 表示ごとに増える（続けて削除したとき、前の帯と見分ける） */
+  id: number;
   topic: string;
+  page: string;
   undo: string;
   round: number;
-  /** 削除ボタンにフォーカスがあった（削除で、その部品が消え、フォーカスが失われる）：「元に戻す」に、フォーカスを移す */
+  thread: string;
+  msg: string;
+  /** 削除ボタンのあった場所：右のパネル（`panel`）か、拡大表示のドック（`dock`）。ドックが閉じたら、パネルに出す */
+  where: 'panel' | 'dock';
+  before: string | null;
+  beforeMsg: string | null;
+  height: number;
+  /** 削除の応答が届いた時刻（ms）。残り時間の線は、ここから数える（帯が、別の場所に描き直されても、続きから） */
+  at: number;
+  /** 削除ボタンにフォーカスがあった（削除で、その部品が消え、フォーカスが失われる）：帯の「元に戻す」に、フォーカスを移す */
   focus: boolean;
+  /** 前の帯が出ている間に、続けて削除した（前のものは、戻せなくなった） */
+  replaced: boolean;
 }
 
 export interface ToastState {
@@ -20,12 +39,14 @@ export interface ToastState {
   id: number;
   msg: string;
   err: boolean;
-  /** あれば、「元に戻す」ボタンを持つ（押せる。5 秒で消える） */
-  undo?: ToastUndo;
+  /** 見えない（読み上げだけ）：見た目は、ほかの部品が持つ（削除の帯） */
+  quiet?: boolean;
 }
 
 export interface SettingsState {
   toast: ToastState | null;
+  /** 削除の「元に戻す」の帯。戻せるのは、最後の 1 件だけ（続けて削除したら、前の帯は消える） */
+  undoStrip: UndoStrip | null;
   /** 画面の広さ（左の一覧の開閉・右の幅・関連の線。localStorage `rikai-ui`） */
   ui: UiPrefs;
   /** 自動で隠す窓（1100px 以下）で、☰ で、左の一覧を、本文の上に重ねて（ドロワー）出しているか（保存しない。保存した `ui.sideOpen` は、書き換えない：F23(3)） */
@@ -40,10 +61,12 @@ export interface SettingsState {
 
 export interface SettingsActions {
   showToast: (msg: string, err?: boolean) => void;
-  /** 「元に戻す」ボタンつきのトースト（削除のあと） */
-  showUndoToast: (msg: string, undo: ToastUndo) => void;
+  /** 削除のあと：読み上げのトースト（見えない）と、削除した場所の「元に戻す」の帯。前の帯が出ていれば、置き換える（`replaced`） */
+  showUndo: (msg: string, strip: Omit<UndoStrip, 'id' | 'at' | 'replaced'>) => void;
   /** id の表示が、まだ出ているときだけ、消す */
   clearToast: (id: number) => void;
+  /** id の帯が、まだ出ているときだけ、消す */
+  clearUndo: (id: number) => void;
   openDialog: (kind: DialogKind) => void;
   closeDialog: () => void;
   setLive: (live: boolean) => void;
@@ -69,7 +92,15 @@ export interface SettingsActions {
 export type SettingsSlice = SettingsState & SettingsActions;
 
 export function initialSettings(): SettingsState {
-  return { toast: null, ui: loadUi(), narrowSideOpen: false, panelWNarrow: null, dialog: null, live: false };
+  return {
+    toast: null,
+    undoStrip: null,
+    ui: loadUi(),
+    narrowSideOpen: false,
+    panelWNarrow: null,
+    dialog: null,
+    live: false,
+  };
 }
 
 let toastSeq = 0;
@@ -78,8 +109,13 @@ export const createSettingsSlice: StateCreator<UiStore, [], [], SettingsSlice> =
   ...initialSettings(),
 
   showToast: (msg, err = false) => set({ toast: { id: ++toastSeq, msg, err } }),
-  showUndoToast: (msg, undo) => set({ toast: { id: ++toastSeq, msg, err: false, undo } }),
+  showUndo: (msg, strip) =>
+    set((s) => ({
+      toast: { id: ++toastSeq, msg, err: false, quiet: true },
+      undoStrip: { ...strip, id: ++toastSeq, at: Date.now(), replaced: s.undoStrip !== null },
+    })),
   clearToast: (id) => set((s) => (s.toast?.id === id ? { toast: null } : s)),
+  clearUndo: (id) => set((s) => (s.undoStrip?.id === id ? { undoStrip: null } : s)),
   openDialog: (dialog) => set({ dialog }),
   closeDialog: () => set({ dialog: null }),
   setLive: (live) => set({ live }),

@@ -13,6 +13,7 @@ import { LinksToggle } from '../panel/LinksToggle';
 import { MarksToggle } from '../panel/MarksToggle';
 import { type PanelActions, PanelContext } from '../panel/panelContext';
 import { ThreadCard } from '../panel/ThreadCard';
+import { UndoStrip, useStripFor } from '../panel/UndoStrip';
 import { useDoc } from '../store/doc';
 import { type FocusRef, useUi } from '../store/ui';
 import type { FocusCtx } from './useFocusCtx';
@@ -27,6 +28,7 @@ export function FocusDock({ focus, ctx, frame }: { focus: FocusRef; ctx: FocusCt
   const parent = useContext(PanelContext);
   const ref = useRef<HTMLElement>(null);
   const model = useDoc((s) => s.model);
+  const undo = useStripFor('dock');
 
   // 選んだカード（本文のパネル・ステージの枠から選んだ）を、見える所へ
   useEffect(() => {
@@ -59,6 +61,22 @@ export function FocusDock({ focus, ctx, frame }: { focus: FocusRef; ctx: FocusCt
   };
   const isApp = block?.classList.contains('htmlapp') ?? false;
   const seen = useUi.getState().seen; // 描き直すときの値（パネルと同じ）：読んだだけで、すぐ、たたまない
+
+  // スレッドごと消した（F60）：消したカードの場所に、「元に戻す」の帯。次にあったカードの前へ（なければ、末尾）
+  const stripNode =
+    undo &&
+    undo.topic === view.slug &&
+    undo.page === view.page &&
+    !view.topic.threads.some((t) => t.id === undo.thread) ? (
+      <UndoStrip key={`undo-${undo.id}`} strip={undo} />
+    ) : null;
+  const cards = threads.map((t) => (
+    <ThreadCard key={t.id} view={view} thread={t} model={model} seen={seen} editing={editing} dock />
+  ));
+  if (stripNode) {
+    const at = threads.findIndex((t) => t.id === undo?.before);
+    cards.splice(at < 0 ? cards.length : at, 0, stripNode);
+  }
 
   /** 対象全体にコメント（html-app の枠は、枠の状態があれば、下書きの `frameMeta.state` に持つ：F42・F45。本文には書かない） */
   const commentOnTarget = (): void => {
@@ -125,10 +143,10 @@ export function FocusDock({ focus, ctx, frame }: { focus: FocusRef; ctx: FocusCt
               </button>
             </div>
           )}
-          {threads.map((t) => (
-            <ThreadCard key={t.id} view={view} thread={t} model={model} seen={seen} editing={editing} />
-          ))}
-          {!threads.length ? <p className="empty fv-empty">この対象には、まだコメントがありません。</p> : null}
+          {cards}
+          {!threads.length && !stripNode ? (
+            <p className="empty fv-empty">この対象には、まだコメントがありません。</p>
+          ) : null}
         </div>
       </PanelContext.Provider>
     </aside>

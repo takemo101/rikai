@@ -26,6 +26,7 @@ import { foldMessages, quoteOf, replyExpanded, threadStatus } from './logic';
 import { MessageView } from './Message';
 import { usePanel } from './panelContext';
 import { Quote } from './Quote';
+import { UndoStrip, useStripFor } from './UndoStrip';
 import { useDraftImgs, useImageAttach } from './useImageAttach';
 import { useSendGuard } from './useSendGuard';
 
@@ -43,6 +44,8 @@ interface Props {
   seen: ReadonlySet<string>;
   /** 編集中のメッセージ ID（編集中の発言は、たたまない） */
   editing: string | null;
+  /** 拡大表示のドックの中のカード（発言だけを消したときの「元に戻す」の帯は、削除ボタンのあった面のカードに出す） */
+  dock?: boolean;
 }
 
 /** 札のアイコン（`threadStatus` のクラスごと） */
@@ -55,14 +58,15 @@ const STATUS_ICON = {
   aiwait: Hourglass,
 } as const;
 
-export function ThreadCard({ view, thread: t, full = false, model, seen, editing }: Props) {
+export function ThreadCard({ view, thread: t, full = false, model, seen, editing, dock = false }: Props) {
   const { focusThread } = usePanel();
   const active = useUi((s) => s.active === t.id);
   const linked = useUi((s) => s.linkedTid === t.id);
   // カードの縁の印は、見たらすぐ消える（折りたたみは、上の `seen`）
   const fresh = useUi((s) => t.messages.some((m) => m.author === 'ai' && !s.seen.has(m.id)));
 
-  const [stText, stCls] = threadStatus(t, view.topic.meta.pending);
+  // 終了したトピックは、待ちの round が残っていても、AI は返信しない：「AI の返信待ち」の札を出さない
+  const [stText, stCls] = threadStatus(t, view.readOnly ? [] : view.topic.meta.pending);
   const StatusIcon = STATUS_ICON[stCls];
   const loc = model?.locs.get(t.id);
   // 位置が「見つからない」と分かっているものだけ（まだ、本文を描いていないものは、印を出さない）
@@ -80,6 +84,27 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
   const fromFrame =
     t.messages.some((m) => m.author === 'user' && m.frameMeta) ||
     (!!t.anchor && isLegacyFromFrame(t.anchor, first?.author === 'user' ? (first.text ?? '') : ''));
+
+  // 発言だけを消した（スレッドは残る）：消した発言の場所に、「元に戻す」の帯（F60）。次にあった発言の前へ（なければ、末尾）
+  const strip = useStripFor(dock ? 'dock' : 'panel');
+  const nodes: ReactNode[] = segments.map((s) =>
+    s.kind === 'msg' ? (
+      <MessageView key={s.m.id} view={view} thread={t} m={s.m} seen={seen} />
+    ) : (
+      <Older key={s.key} id={s.key} count={s.items.length}>
+        {s.items.map((m) => (
+          <MessageView key={m.id} view={view} thread={t} m={m} seen={seen} />
+        ))}
+      </Older>
+    ),
+  );
+  if (strip && strip.thread === t.id && !t.messages.some((m) => m.id === strip.msg)) {
+    const next = strip.beforeMsg;
+    const at = next
+      ? segments.findIndex((s) => (s.kind === 'msg' ? s.m.id === next : s.items.some((m) => m.id === next)))
+      : -1;
+    nodes.splice(at < 0 ? nodes.length : at, 0, <UndoStrip key={`undo-${strip.id}`} strip={strip} inCard />);
+  }
 
   return (
     <div className={cls} data-tid={t.id} {...(fromFrame ? { 'data-from-frame': '' } : {})}>
@@ -113,17 +138,7 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
         {future ? <span className="chip small">後の版のコメント</span> : null}
         <Quote anchor={t.anchor} text={quoteOf(t)} />
       </div>
-      {segments.map((s) =>
-        s.kind === 'msg' ? (
-          <MessageView key={s.m.id} view={view} thread={t} m={s.m} seen={seen} />
-        ) : (
-          <Older key={s.key} id={s.key} count={s.items.length}>
-            {s.items.map((m) => (
-              <MessageView key={m.id} view={view} thread={t} m={m} seen={seen} />
-            ))}
-          </Older>
-        ),
-      )}
+      {nodes}
       {view.readOnly ? null : <ThreadFoot view={view} thread={t} />}
     </div>
   );

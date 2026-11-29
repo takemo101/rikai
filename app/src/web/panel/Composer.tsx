@@ -12,7 +12,7 @@ import type { BlockEl } from '../store/doc';
 import { type ComposerState, toast, useUi } from '../store/ui';
 import { caretAtEnd } from './caret';
 import { AttachButton, ImageBar } from './ImageBar';
-import { addQuickLabel } from './logic';
+import { toggleQuickLabel } from './logic';
 import { usePanel } from './panelContext';
 import { QuickLabels } from './QuickLabels';
 import { Quote } from './Quote';
@@ -60,9 +60,9 @@ export function Composer({ view, composer, pending, dock = false }: Props) {
       }
     : undefined;
 
-  // 問いのチップ：欄の文に足し（空なら、そのまま）、カーソルを末尾に置いて、欄へフォーカスを戻す。送らない
+  // 問いのチップ：欄の文に足し（空なら、そのまま。すでに入っている問いは、取り除く）、カーソルを末尾に置いて、欄へフォーカスを戻す。送らない
   const pickLabel = (text: string): void => {
-    flushSync(() => useUi.getState().setComposerDraft(addQuickLabel(useUi.getState().drafts.composer, text)));
+    flushSync(() => useUi.getState().setComposerDraft(toggleQuickLabel(useUi.getState().drafts.composer, text)));
     const el = area.current;
     if (!el) return;
     el.focus();
@@ -129,7 +129,7 @@ export function Composer({ view, composer, pending, dock = false }: Props) {
         }}
         {...handlers}
       />
-      <QuickLabels onPick={pickLabel} />
+      <QuickLabels draft={draft} onPick={pickLabel} />
       <ImageBar imgKey="composer" slug={slug} />
       <div className="row">
         <AttachButton imgKey="composer" slug={slug} />

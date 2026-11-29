@@ -157,9 +157,9 @@ test('ドックの入力欄にも、問いのチップが効く：押すと、�
   fireEvent.click(q('#lightbox .fv-dock button.ghost') as HTMLElement);
   await settle();
   fireEvent.change(dockComposerArea() as HTMLTextAreaElement, { target: { value: '書きかけ' } });
-  fireEvent.click(q('#lightbox .fv-dock .qchip[title="なぜこの方式ですか"]') as HTMLElement);
-  expect(dockComposerArea()?.value).toBe('書きかけ\nなぜこの方式ですか');
-  expect(ui().drafts.composer).toBe('書きかけ\nなぜこの方式ですか');
+  fireEvent.click(q('#lightbox .fv-dock .qchip[title="なぜそうなっているのか、理由を教えてください"]') as HTMLElement);
+  expect(dockComposerArea()?.value).toBe('書きかけ\nなぜそうなっているのか、理由を教えてください');
+  expect(ui().drafts.composer).toBe('書きかけ\nなぜそうなっているのか、理由を教えてください');
   expect(document.activeElement).toBe(dockComposerArea());
 });
 

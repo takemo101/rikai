@@ -1,6 +1,7 @@
 // トーストの文言のうち、複数の場所で同じ意味で使うもの（1 か所に置いて、言い方をそろえる）。
 // 文言の規則（トースト全体）：通常の知らせ＝「〜しました」「〜されました」（完了・変化）／エラー＝何が起きたか＋次にすること（「〜してください」）。です・ます体。文末に「。」は付けない（文の途中の「。」はよい）。
 // エラーかどうかは、`toast(msg, true)` の第 2 引数（見た目と読み上げが変わる：`layout/Toast.tsx`）。
+import { UNDO_WINDOW_MS } from '../../shared/undo';
 
 /** 範囲が小さすぎる（本文の範囲選択・画像・図・個別表示のステージのどこでも同じ） */
 export const RANGE_TOO_SMALL = '範囲が小さすぎます。ドラッグで、範囲を選んでください';
@@ -16,10 +17,29 @@ export const SAVE_FAILED = '保存できませんでした。もう一度、「M
 /** 終了したトピックは、閲覧専用（F54）：上の帯の文言・コメントの入口を開こうとしたときのトースト（同じ文） */
 export const READ_ONLY_REASON = 'このトピックはレビューを終了しています（閲覧専用・コメントできません）';
 
-/** 未送信の発言を消した（F60）：「元に戻す」ボタンつき。消したものの呼び方は、発言の種類で決める */
-export const deletedMessage = (kind: 'comment' | 'followup'): string =>
-  kind === 'followup' ? '返信を削除しました' : 'コメントを削除しました';
+/**
+ * 未送信の発言を消した（F60）：トーストは、読み上げの窓口だけ（見た目は、削除した場所の「元に戻す」の帯が持つ）。消したものの呼び方は、発言の種類で決める。
+ * `replacing`：まだ「元に戻す」の帯が出ているうちに、続けて消した（戻せるのは、最後の 1 件だけ：1 つ前のものは、戻せなくなったことを、知らせる）
+ */
+export const deletedMessage = (kind: 'comment' | 'followup', replacing = false): string =>
+  `${kind === 'followup' ? '返信' : 'コメント'}を削除しました。${UNDO_WINDOW_MS / 1000} 秒のあいだ、削除した場所の「${UNDO_LABEL}」で戻せます${replacing ? `（${UNDO_REPLACED}）` : ''}`;
 /** 「元に戻す」が成功した */
 export const UNDO_DONE = '元に戻しました';
 /** 「元に戻す」のボタンの文言 */
 export const UNDO_LABEL = '元に戻す';
+/** 削除した場所に出す帯の文言（F60）と、続けて削除したときの補足 */
+export const UNDO_STRIP_TEXT = '削除しました';
+export const UNDO_REPLACED = '1 つ前の削除は、戻せなくなりました';
+
+/**
+ * サーバーが起動し直されて、この画面の合言葉が古くなった（サーバーが 403 を返す：F64）。古い画面は、新しい URL を同じブラウザで開くと（同じポートなら、Cookie が置き換わって）、書きかけの内容を残したまま、使えるようになる。
+ * `ERROR`：操作が断られたときのトースト・取得の失敗の文言／`CHIP`：上のバーの札（短く）／`HINT`：札の title（やることを、順に）
+ */
+export const STALE_SERVER_ERROR =
+  'サーバーが起動し直されたため、操作できません。rikai open の新しい URL をこのブラウザで開くと、書きかけの内容を残したまま続けられます';
+export const STALE_SERVER_CHIP = 'サーバーが起動し直されました。新しい URL を開いてください';
+export const STALE_SERVER_HINT =
+  'rikai のサーバーが起動し直されたため、この画面の合言葉が古くなりました。`rikai open <トピック名>` を実行して（Claude Code には「rikai を開き直して」と頼んでください）、出力された新しい URL を、このブラウザで開いてください。この画面も、書きかけの内容を残したまま、使えるようになります';
+/** サーバーに接続できない（止まっている）：上のバーの札の title */
+export const OFFLINE_HINT =
+  'rikai のサーバーが止まっているようです。`rikai open <トピック名>` を実行して（Claude Code には「rikai を開き直して」と頼んでください）、出力された URL を、このブラウザで開いてください。この画面も、つながり直します';

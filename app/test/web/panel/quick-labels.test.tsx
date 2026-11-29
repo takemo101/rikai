@@ -19,12 +19,12 @@ afterEach(() => {
 const area = () => document.querySelector('textarea[data-key="composer"]') as HTMLTextAreaElement;
 const chip = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}：`) });
 
-test('押すと、欄に問いが入る：空ならそのまま・入力済みなら末尾に改行して足す・もう一度押せば、もう一つ足す。カーソルは末尾・フォーカスは欄。送らない', async () => {
+test('押すと、欄に問いが入る：空ならそのまま・入力済みなら末尾に改行して足す・もう一度押せば、その行を取り除く（重ならない）。カーソルは末尾・フォーカスは欄。送らない', async () => {
   const view = renderPanel([thread({ id: 't1' })]);
   act(() => {
     useUi.getState().startComposer(anchor('文'));
   });
-  expect(screen.getAllByRole('button', { name: /をコメント欄に入れる$/ })).toHaveLength(6);
+  expect(screen.getAllByRole('button', { name: /^.+：「.+」$/ })).toHaveLength(6);
 
   await userEvent.click(chip('例で'));
   expect(area().value).toBe('具体例で説明してください');
@@ -32,9 +32,11 @@ test('押すと、欄に問いが入る：空ならそのまま・入力済み�
   expect(area().selectionStart).toBe(area().value.length);
 
   await userEvent.click(chip('なぜ'));
-  expect(area().value).toBe('具体例で説明してください\nなぜこの方式ですか');
+  expect(area().value).toBe('具体例で説明してください\nなぜそうなっているのか、理由を教えてください');
+  expect(chip('なぜ')).toHaveAttribute('aria-pressed', 'true');
   await userEvent.click(chip('なぜ'));
-  expect(area().value).toBe('具体例で説明してください\nなぜこの方式ですか\nなぜこの方式ですか');
+  expect(area().value).toBe('具体例で説明してください');
+  expect(chip('なぜ')).toHaveAttribute('aria-pressed', 'false');
   expect(area()).toHaveFocus();
   expect(area().selectionStart).toBe(area().value.length);
   expect(useUi.getState().drafts.composer).toBe(area().value);

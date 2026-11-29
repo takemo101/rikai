@@ -5,8 +5,12 @@ import { mdToFragment } from '../../src/web/doc/render/markdown';
 import {
   activeHeading,
   collectHeadings,
+  cycleNext,
+  dropTitleHeading,
   type Heading,
   indentOf,
+  type SectionCount,
+  sameTitle,
   sectionCounts,
 } from '../../src/web/layout/outlineHeadings';
 
@@ -107,15 +111,16 @@ describe('sectionCounts', () => {
     );
     return { h: collectHeadings(art), at: (id) => art.querySelector<HTMLElement>(`#${id}`) as HTMLElement };
   };
-  const total = (c: { total: number; yours: number }[]) => c.map((x) => x.total);
+  const total = (c: SectionCount[]) => c.map((x) => x.ids.length);
+  const item = (id: string, el: Element, yours = false) => ({ id, el, yours });
 
   test('節は、次の同じ階層以上の見出しまで：下の階層の節の分は、上の階層に含める', () => {
     const { h, at } = doc();
     const c = sectionCounts(h, [
-      { el: at('am'), yours: false },
-      { el: at('pm'), yours: false },
-      { el: at('meal'), yours: false },
-      { el: at('sleep'), yours: false },
+      item('a', at('am')),
+      item('b', at('pm')),
+      item('c', at('meal')),
+      item('d', at('sleep')),
     ]);
     // 題・食事・朝・夜・睡眠
     expect(total(c)).toEqual([4, 3, 1, 1, 1]);
@@ -124,38 +129,89 @@ describe('sectionCounts', () => {
   test('最初の見出しより前のコメントは、どの節にも入らない。見出しそのものへのコメントは、その節に入る', () => {
     const { h, at } = doc();
     const heading = (t: string) => h.find((x) => x.text === t)?.el as HTMLElement;
-    expect(total(sectionCounts(h, [{ el: at('pre'), yours: false }]))).toEqual([0, 0, 0, 0, 0]);
-    expect(total(sectionCounts(h, [{ el: heading('夜'), yours: false }]))).toEqual([1, 1, 0, 1, 0]);
+    expect(total(sectionCounts(h, [item('a', at('pre'))]))).toEqual([0, 0, 0, 0, 0]);
+    expect(total(sectionCounts(h, [item('a', heading('夜'))]))).toEqual([1, 1, 0, 1, 0]);
     // 見出しの中の文字（強調の mark）も、その見出しの節
     const mark = document.createElement('mark');
     heading('睡眠').append(mark);
-    expect(total(sectionCounts(h, [{ el: mark, yours: false }]))).toEqual([1, 0, 0, 0, 1]);
+    expect(total(sectionCounts(h, [item('a', mark)]))).toEqual([1, 0, 0, 0, 1]);
   });
 
   test('「あなたの番」は、含む節ぜんぶで数える（総数の内数）', () => {
     const { h, at } = doc();
-    const c = sectionCounts(h, [
-      { el: at('am'), yours: true },
-      { el: at('sleep'), yours: false },
-    ]);
-    expect(c.map((x) => x.yours)).toEqual([1, 1, 1, 0, 0]);
+    const c = sectionCounts(h, [item('a', at('am'), true), item('b', at('sleep'))]);
+    expect(c.map((x) => x.yoursIds)).toEqual([['a'], ['a'], ['a'], [], []]);
     expect(total(c)).toEqual([2, 1, 1, 0, 1]);
+  });
+
+  test('節の中の ID は、渡された順でなく、本文の順（札を押して、上から順に巡るため）。同じ要素のものは、渡された順', () => {
+    const { h, at } = doc();
+    const c = sectionCounts(h, [
+      item('sleep', at('sleep')),
+      item('pm', at('pm')),
+      item('meal2', at('meal')),
+      item('am', at('am')),
+      item('meal1', at('meal')),
+    ]);
+    // 題・食事・朝・夜・睡眠。食事の節：食事の文 → 朝 → 夜
+    expect(c[0]?.ids).toEqual(['meal2', 'meal1', 'am', 'pm', 'sleep']);
+    expect(c[1]?.ids).toEqual(['meal2', 'meal1', 'am', 'pm']);
+    expect(c[4]?.ids).toEqual(['sleep']);
   });
 
   test('H1 のない資料：H2 が最上位。見出しがなければ、空', () => {
     const art = html('<h2>a</h2><p id="x">x</p><h3>b</h3><p id="y">y</p><h2>c</h2><p id="z">z</p>');
     const hs = collectHeadings(art);
     const el = (id: string) => art.querySelector(`#${id}`) as HTMLElement;
-    expect(
-      total(
-        sectionCounts(hs, [
-          { el: el('x'), yours: false },
-          { el: el('y'), yours: false },
-          { el: el('z'), yours: false },
-        ]),
-      ),
-    ).toEqual([2, 1, 1]);
-    expect(sectionCounts([], [{ el: el('x'), yours: false }])).toEqual([]);
+    expect(total(sectionCounts(hs, [item('x', el('x')), item('y', el('y')), item('z', el('z'))]))).toEqual([2, 1, 1]);
+    expect(sectionCounts([], [item('x', el('x'))])).toEqual([]);
+  });
+});
+
+describe('cycleNext：件数の札を押したとき、選ぶスレッド', () => {
+  test('選んでいるものが、その節になければ先頭・あれば次・最後からは先頭へ戻る（巡る）', () => {
+    const ids = ['a', 'b', 'c'];
+    expect(cycleNext(ids, null)).toBe('a');
+    expect(cycleNext(ids, 'x')).toBe('a'); // 別の節のスレッドを選んでいる
+    expect(cycleNext(ids, 'a')).toBe('b');
+    expect(cycleNext(ids, 'b')).toBe('c');
+    expect(cycleNext(ids, 'c')).toBe('a');
+  });
+
+  test('1 つだけなら、そのまま（選んでいても、同じものを選び直す）。空なら null', () => {
+    expect(cycleNext(['a'], 'a')).toBe('a');
+    expect(cycleNext([], 'a')).toBeNull();
+  });
+});
+
+describe('dropTitleHeading：先頭が、題と同じ H1 なら、目次から省く', () => {
+  const hs = (md: string): Heading[] => collectHeadings(article(md));
+  const texts = (h: Heading[]) => h.map((x) => x.text);
+
+  test('先頭の H1 が、トピックの題か、ページの題と同じなら省く。残りの見出しは、そのまま', () => {
+    const h = hs('# 猫の観察日記\n\n導入\n\n## 食事\n\n## 睡眠\n');
+    expect(texts(dropTitleHeading(h, ['猫の観察日記', undefined]))).toEqual(['食事', '睡眠']);
+    expect(texts(dropTitleHeading(h, ['別の題', '猫の観察日記']))).toEqual(['食事', '睡眠']);
+  });
+
+  test('題と違う H1・先頭でない H1・H2 は省かない（2 番目以降の H1 は、資料の見出し）', () => {
+    expect(texts(dropTitleHeading(hs('# 概要\n\n## 食事\n'), ['猫の観察日記']))).toEqual(['概要', '食事']);
+    expect(texts(dropTitleHeading(hs('## 猫の観察日記\n\n## 食事\n'), ['猫の観察日記']))).toEqual([
+      '猫の観察日記',
+      '食事',
+    ]);
+    expect(texts(dropTitleHeading(hs('# 猫の観察日記\n\n## 食事\n\n# 猫の観察日記\n'), ['猫の観察日記']))).toEqual([
+      '食事',
+      '猫の観察日記',
+    ]);
+  });
+
+  test('同じ題の判定：全角半角・大文字小文字・空白・記号を無視する。記号だけの題は、同じとしない', () => {
+    expect(sameTitle('Ａｕｔｈ　フロー（概要）', 'auth フロー 概要')).toBe(true);
+    expect(sameTitle('認証の流れ：全体像', '認証の流れ 全体像')).toBe(true);
+    expect(sameTitle('認証の流れ', '認証の仕組み')).toBe(false);
+    expect(sameTitle('***', '---')).toBe(false); // 記号だけ：空と空を、同じにしない
+    expect(sameTitle('', '')).toBe(false);
   });
 });
 

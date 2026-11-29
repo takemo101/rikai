@@ -13,11 +13,22 @@ export const TICK_LABEL: Readonly<Record<TickKind, string>> = {
   resolved: '解決済み',
 };
 
-/** 帯の幅・本文の右端（スクロールバーの内側）からの距離（px） */
-export const STRIP_W = 14;
+/** 帯の幅・本文の右端（スクロールバーの内側）からの距離（px）。幅 20px：目盛り・押せる範囲・見えている範囲の枠が、マウスで扱える大きさ。右の余白（40px）の中に収まり、選択中・焦点の輪（外側へ 5px）も、窓とスクロールバーにかからない */
+export const STRIP_W = 20;
 export const STRIP_GAP = 6;
+/** 本文の右端から、帯の外側（焦点の輪を除く）までに、最低限空ける隙間（px） */
+export const STRIP_TEXT_GAP = 8;
 /** 帯を出すのに要る、本文（`#article`）の右の空き（px）。帯と、その外側の隙間が収まらない狭い窓・広げた右パネルでは、本文に重ねず、出さない */
-export const STRIP_ROOM = STRIP_W + STRIP_GAP + 2;
+export const STRIP_ROOM = STRIP_W + STRIP_GAP + STRIP_TEXT_GAP;
+/**
+ * 目盛りの見える線の大きさ（px）。種類は、色だけでなく、長さ（帯の幅に対する割合：あなたの番＝全幅・未解決＝7 割・解決済み＝4 割）と太さ（5・4・3）で言う。
+ * CSS の変数（`--w`・`--h`）として、目盛りに付ける：CSS に、同じ数を書かない
+ */
+export const TICK_SIZE: Readonly<Record<TickKind, { w: number; h: number }>> = {
+  mine: { w: STRIP_W, h: 5 },
+  open: { w: 14, h: 4 },
+  resolved: { w: 8, h: 3 },
+};
 /** 帯の上下の余白（px）。下は、右下に浮かぶ「範囲を選ぶ」ボタン（`#regbtn`）に、目盛りを隠させない分 */
 export const STRIP_INSET_TOP = 8;
 export const STRIP_INSET_BOTTOM = 60;
@@ -97,4 +108,21 @@ export function stepIndex(key: string, i: number, count: number): number | null 
     default:
       return null;
   }
+}
+
+/** 目盛り 1 つの押せる範囲の、上下の半分の長さの上限（px）。見える線（3〜5px）の高さより、ずっと大きく取る（離れた目盛りの押せる高さは 24px） */
+export const HIT_HALF = 12;
+
+/**
+ * 目盛りごとの、押せる範囲（目盛りの位置から、上・下へ何 px か）。隣の目盛りとの真ん中で区切る（どの目盛りも、後ろに隠れず、マウスで押せる）。
+ * 上限は `HIT_HALF`・帯の端の外へは出ない。`ys`：帯の中の位置（px）で、小さい順
+ */
+export function hitExtents(ys: readonly number[], height: number): { up: number; down: number }[] {
+  return ys.map((y, i) => {
+    const prev = ys[i - 1];
+    const next = ys[i + 1];
+    const up = prev === undefined ? y : (y - prev) / 2;
+    const down = next === undefined ? height - y : (next - y) / 2;
+    return { up: clamp(up, 0, HIT_HALF), down: clamp(down, 0, HIT_HALF) };
+  });
 }

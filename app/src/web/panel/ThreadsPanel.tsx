@@ -33,6 +33,7 @@ import { composerSlot, lastSpeech, quoteOf } from './logic';
 import { MarksToggle } from './MarksToggle';
 import { type PanelActions, PanelContext, usePanel } from './panelContext';
 import { ThreadCard } from './ThreadCard';
+import { UndoStrip, useStripFor } from './UndoStrip';
 import { preventFileDropOutside } from './useImageAttach';
 
 /** コメントがまだないときの案内：要点は 2 行（文を選ぶ・ブロックにマウスを置く）。ほかの付け方（範囲）は、畳む */
@@ -125,7 +126,7 @@ export function ThreadsPanel({ view }: ThreadsPanelProps) {
   return (
     <PanelContext.Provider value={actions}>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: サムネイルの画像の押下を、パネル全体で受ける（画像は、押す前提のマウス操作） */}
-      <aside id="threads" ref={panelRef} onClick={zoomOnCardClick} onMouseDown={noteMouseDown}>
+      <aside id="threads" ref={panelRef} aria-label="コメント" onClick={zoomOnCardClick} onMouseDown={noteMouseDown}>
         {view ? <Threads view={view} panelRef={panelRef} /> : null}
       </aside>
       <ZoomModal />
@@ -200,6 +201,19 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   top.push(<LostDraft key="lost" />);
   const body: ReactNode[] = [];
 
+  // スレッドごと消した（F60）：消したカードの場所に、「元に戻す」の帯。次にあったカードの前へ（そのカードが、いまの切り替えにないときは、一覧の末尾・解決済みだけの切り替えでは、先頭）
+  const undo = useStripFor('panel');
+  const stripNode =
+    undo && undo.topic === view.slug && undo.page === view.page && !list.some((t) => t.id === undo.thread) ? (
+      <UndoStrip key={`undo-${undo.id}`} strip={undo} />
+    ) : null;
+  let stripPlaced = false;
+  const stripBefore = (tid: string): void => {
+    if (!stripNode || stripPlaced || undo?.before !== tid) return;
+    body.push(stripNode);
+    stripPlaced = true;
+  };
+
   if (solo) {
     // 本文の番号を押した：そのカードだけを、古いやり取りもたたまずに見せる
     const n = num(solo);
@@ -263,9 +277,14 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
     if (showLive) {
       live.forEach((t, i) => {
         if (i === slot && composerNode) body.push(composerNode);
+        stripBefore(t.id);
         body.push(<ThreadCard key={t.id} view={view} thread={t} model={model} seen={seen} editing={editing} />);
       });
       if (composerNode && slot >= live.length) body.push(composerNode);
+      if (stripNode && !stripPlaced) {
+        body.push(stripNode);
+        stripPlaced = true;
+      }
       if (!live.length && list.length && tab === 'live')
         body.push(
           <div className="empty" key="empty-live">
@@ -274,7 +293,8 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
         );
     } else if (composerNode) body.push(composerNode);
     if (showDone) {
-      for (const t of done)
+      for (const t of done) {
+        stripBefore(t.id);
         body.push(
           rowOpen.has(t.id) ? (
             <OpenRow key={t.id} view={view} thread={t} model={model} seen={seen} editing={editing} />
@@ -282,6 +302,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
             <DoneRow key={t.id} thread={t} num={num(t)} />
           ),
         );
+      }
       if (!done.length && tab === 'done')
         body.push(
           <div className="empty" key="empty-done">
@@ -291,6 +312,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
     }
   }
 
+  if (stripNode && !stripPlaced && !solo) body.unshift(stripNode); // 未解決を出さない切り替え（解決済み）・コメントが 1 件もなくなった：先頭に
   return (
     <>
       <div className="panel-top">{top}</div>

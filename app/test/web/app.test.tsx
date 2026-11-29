@@ -325,7 +325,7 @@ test('サーバーのエラー：status つきの失敗は「サーバーのエ�
   });
   renderWithClient(<App />);
   const chip = await within(byId('top-status')).findByText('サーバーのエラー: 内部エラー');
-  expect(chip).toHaveAttribute('title', '内部エラー');
+  expect(chip.closest('.chip')).toHaveAttribute('title', '内部エラー');
   expect(within(byId('top-status')).queryByText('サーバーに接続できません')).toBeNull();
 });
 

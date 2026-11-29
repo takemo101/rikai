@@ -120,12 +120,13 @@ const expectedRatio = (page: Page, tid: string, regionY?: number): Promise<numbe
     [tid, regionY] as const,
   );
 
-/** 目盛りの中心の、帯の高さに対する割合 */
+/** 目盛りの見える線の、帯の高さに対する割合（押せる範囲は、隣との境で区切るので、箱の中心ではなく、`--up` の所） */
 const tickRatio = (page: Page, tid: string): Promise<number> =>
   page.evaluate((tid) => {
     const s = (document.querySelector('#density') as HTMLElement).getBoundingClientRect();
-    const t = (document.querySelector(`#density .ds-tick[data-tid="${tid}"]`) as HTMLElement).getBoundingClientRect();
-    return (t.top + t.height / 2 - s.top) / s.height;
+    const el = document.querySelector(`#density .ds-tick[data-tid="${tid}"]`) as HTMLElement;
+    const t = el.getBoundingClientRect();
+    return (t.top + Number.parseFloat(el.style.getPropertyValue('--up')) - s.top) / s.height;
   }, tid);
 
 /** すべての目盛りが、対象の高さと対応する（描き直し・遅延の落ち着きを待つ） */
@@ -377,6 +378,47 @@ test.describe('密度ストリップ：操作', () => {
     await expect(page.locator('#threads .thread.active')).toHaveAttribute('data-tid', ids.mine);
   });
 
+  test('未解決の目盛りを、「解決済み」のタブから押すと、「未解決」へ戻って、そのカードが見える（押したのに、何も起きないように見えない）', async ({
+    page,
+    app,
+  }) => {
+    await open(page, app);
+    const ids = await seed(page, app);
+    await page.locator('#threads .tab', { hasText: '解決済み' }).click();
+    await expect(page.locator('#threads .tab.on')).toContainText('解決済み');
+    await expect(ui(page).threads).toHaveCount(0); // 解決済みは 1 行（.donerow）。未解決のカードは、一覧にない
+    await tick(page, ids.open).click();
+    await expect(page.locator('#threads .tab.on')).toContainText('未解決');
+    await expect(page.locator(`#threads .thread.active[data-tid="${ids.open}"]`)).toBeVisible();
+  });
+
+  test('近い目盛り（同じ節の、隣どうしの段落）も、どれも、本物のマウスで押せる（後ろの目盛りに隠れた目盛りがない）', async ({
+    page,
+    app,
+  }) => {
+    const dense = `# 密度の確認\n\n${Array.from({ length: 160 }, (_, i) => `段落${i + 1}です。猫は朝によく鳴きます。夜は静かに過ごします。`).join('\n\n')}\n`;
+    await open(page, app, 1360, 900, dense);
+    for (const n of [80, 81, 82, 83])
+      await post(page, app, `段落${n}です`, `近いコメント ${n}`, { quote: `段落${n}です` });
+    await expect(ticks(page)).toHaveCount(4);
+    // 目盛りの見える線の位置（押せる範囲の上端＋--up）を、実際のマウスで押す
+    const pos = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('#density .ds-tick')].map((t) => {
+        const r = t.getBoundingClientRect();
+        return {
+          tid: t.dataset.tid as string,
+          x: r.left + r.width / 2,
+          y: r.top + Number.parseFloat(t.style.getPropertyValue('--up')),
+        };
+      }),
+    );
+    expect(Math.max(...pos.map((p) => p.y)) - Math.min(...pos.map((p) => p.y))).toBeLessThan(30); // 近い：9px 高の箱では、重なる
+    for (const p of pos) {
+      await page.mouse.click(p.x, p.y);
+      await expect(page.locator('#threads .thread.active')).toHaveAttribute('data-tid', p.tid);
+    }
+  });
+
   test('キーボード：Tab の止まりは 1 つ（目盛りの数だけ、増やさない）。矢印・Home・End で目盛りの間を動き、Enter で選ぶ。Tab で帯を出る', async ({
     page,
     app,
@@ -413,6 +455,80 @@ test.describe('密度ストリップ：操作', () => {
     expect(await page.evaluate(() => !!document.activeElement?.closest('#density'))).toBe(false);
     await page.keyboard.press('Shift+Tab');
     expect(await focused()).toBe(ids.resolved);
+  });
+
+  test('選択中の輪と、キーボードの焦点の輪は、見分けられる：選択中は、目盛りが太く、ぴったり貼りついた塗りの輪／焦点は、隙間を空けた別の色の輪（色だけにしない）。ライト・ダークで、帯から 3:1 以上', async ({
+    page,
+    app,
+  }) => {
+    await open(page, app);
+    const ids = await seed(page, app);
+    await scrollTo(page, 0);
+    const ring = (tid: string) =>
+      page.evaluate((tid) => {
+        const t = document.querySelector(`#density .ds-tick[data-tid="${tid}"]`) as HTMLElement;
+        const cs = getComputedStyle(t, '::before');
+        const shadow = cs.boxShadow;
+        return {
+          selected: t.getAttribute('aria-current') === 'true',
+          focus: t.matches(':focus-visible'),
+          h: Number.parseFloat(cs.height),
+          shadow:
+            shadow === 'none'
+              ? null
+              : {
+                  color: shadow.match(/rgba?\([^)]*\)/)?.[0] ?? '',
+                  spread: Number.parseFloat(shadow.split(') ')[1]?.split(' ')[3] ?? '0'),
+                },
+          outline:
+            cs.outlineStyle === 'none'
+              ? null
+              : {
+                  color: cs.outlineColor,
+                  width: Number.parseFloat(cs.outlineWidth),
+                  offset: Number.parseFloat(cs.outlineOffset),
+                },
+          track: getComputedStyle(document.querySelector('#density .ds-track') as HTMLElement).backgroundColor,
+        };
+      }, tid);
+    const plain = await ring(ids.mine);
+    expect(plain.selected || plain.focus).toBe(false);
+    // 選ぶ（マウス）：焦点の輪は、出ない。選択中の輪だけ
+    await tick(page, ids.mine).click();
+    await expect(tick(page, ids.mine)).toHaveAttribute('aria-current', 'true');
+    await page.mouse.move(5, 5);
+    const sel = await ring(ids.mine);
+    expect(sel.focus).toBe(false);
+    expect(sel.shadow?.spread, '選択中：塗りの輪').toBeGreaterThanOrEqual(2);
+    expect(sel.outline, '選択中：焦点の輪は、出ない').toBeNull();
+    expect(sel.h - plain.h, '選択中：目盛りが、太い').toBe(2);
+    // キーボードで、ほかの目盛りへ焦点を動かす：焦点の輪だけ（塗りの輪は、選んだ目盛りに残る）
+    await page.keyboard.press('ArrowDown');
+    const other = await ring(ids.region);
+    expect(other.focus).toBe(true);
+    expect(other.selected).toBe(false);
+    expect(other.shadow, '焦点だけ：塗りの輪は、ない').toBeNull();
+    expect(other.outline?.width).toBeGreaterThanOrEqual(2);
+    expect(other.outline?.offset, '焦点：隙間を空けた輪').toBeGreaterThanOrEqual(3);
+    expect((await ring(ids.mine)).shadow, '選択中の輪は、焦点が離れても残る').not.toBeNull();
+    // 選択中の目盛りに焦点が戻る：両方。焦点の輪は、塗りの輪の外側（隙間つき）で、色も違う
+    await page.keyboard.press('ArrowUp');
+    const both = await ring(ids.mine);
+    expect(both.focus && both.selected).toBe(true);
+    expect(both.shadow).not.toBeNull();
+    expect(both.outline).not.toBeNull();
+    expect(both.outline?.offset ?? 0, '焦点の輪は、塗りの輪の外側').toBeGreaterThan(both.shadow?.spread ?? 0);
+    expect(both.outline?.color).not.toBe(both.shadow?.color);
+    // ライト・ダーク：どちらの輪も、帯の背景から 3:1 以上
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect
+        .poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor))
+        .toBe(scheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(9, 9, 11)');
+      const r = await ring(ids.mine);
+      expect(contrast(r.shadow?.color ?? '', r.track), `${scheme} 選択中の輪`).toBeGreaterThanOrEqual(3);
+      expect(contrast(r.outline?.color ?? '', r.track), `${scheme} 焦点の輪`).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 
@@ -484,13 +600,13 @@ test.describe('密度ストリップ：出す・出さない', () => {
 });
 
 test.describe('密度ストリップ：窓の大きさ・本文を動かさない', () => {
-  test('1360・1100：本文の右の余白に収まり（本文・スクロールバー・「範囲を選ぶ」に重ならない）、はみ出さない。900・760 以下は、本文に重なるので出さない', async ({
+  test('1360・1100・960：本文の右の余白に収まり（本文・スクロールバー・「範囲を選ぶ」に重ならない）、はみ出さない。900・760 以下は、本文に重なるので出さない', async ({
     page,
     app,
   }) => {
     await open(page, app);
     const ids = await seed(page, app);
-    for (const w of [1360, 1100]) {
+    for (const w of [1360, 1100, 960]) {
       await page.setViewportSize({ width: w, height: 900 });
       await expect(tick(page, ids.mine)).toBeVisible();
       for (const classic of [false, true]) {
@@ -548,6 +664,65 @@ test.describe('密度ストリップ：窓の大きさ・本文を動かさな�
     }
     await page.setViewportSize({ width: 1360, height: 900 });
     await expect(strip(page)).toBeVisible(); // 戻すと、出る
+  });
+
+  test('帯の寸法：幅 20px・目盛りの線 20×5・14×4・8×3（あなたの番・未解決・解決済み）・押せる範囲は帯の幅いっぱい・離れた目盛りの押せる高さ 24px・本文との隙間 8〜24px・右端から 6px（1600・1360・1100・960・901）。帯の左右の端の、どこを押しても選べる', async ({
+    page,
+    app,
+  }) => {
+    await open(page, app);
+    const ids = await seed(page, app);
+    for (const w of [1600, 1360, 1100, 960, 901]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect(tick(page, ids.mine)).toBeVisible();
+      await frames(page);
+      const g = await page.evaluate(() => {
+        const sc = document.querySelector('#docscroll') as HTMLElement;
+        const s = (document.querySelector('#density') as HTMLElement).getBoundingClientRect();
+        return {
+          strip: { left: s.left, right: s.right, width: s.width },
+          article: (document.querySelector('#article') as HTMLElement).getBoundingClientRect().right,
+          contentRight: sc.getBoundingClientRect().left + sc.clientLeft + sc.clientWidth,
+          ticks: [...document.querySelectorAll<HTMLElement>('#density .ds-tick')].map((t) => {
+            const r = t.getBoundingClientRect();
+            return { left: r.left, width: r.width, height: r.height };
+          }),
+        };
+      });
+      const label = `${w}px`;
+      expect(g.strip.width, label).toBe(20);
+      expect(g.contentRight - g.strip.right, `${label}：本文の領域の右端から`).toBeCloseTo(6, 0);
+      if (w <= 1360) {
+        const gap = g.strip.left - g.article;
+        expect(gap, `${label}：本文との隙間`).toBeGreaterThanOrEqual(8);
+        expect(gap, `${label}：本文との隙間`).toBeLessThanOrEqual(24);
+      }
+      expect(g.ticks, label).toHaveLength(4);
+      for (const t of g.ticks) {
+        expect(t.left, `${label}：押せる範囲の左端`).toBeCloseTo(g.strip.left, 0);
+        expect(t.width, `${label}：押せる範囲の幅（帯の幅いっぱい）`).toBeCloseTo(20, 0);
+        expect(t.height, `${label}：離れた目盛りの押せる高さ`).toBeCloseTo(24, 0);
+      }
+      const l = await looks(page);
+      expect([l.mine?.w, l.mine?.h], `${label}：あなたの番`).toEqual([20, 5]);
+      expect([l.open?.w, l.open?.h], `${label}：未解決`).toEqual([14, 4]);
+      expect([l.resolved?.w, l.resolved?.h], `${label}：解決済み`).toEqual([8, 3]);
+    }
+    // 帯の左右の端（本物のマウス）：押せる範囲は、帯の幅いっぱい
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await expect(tick(page, ids.mine)).toBeVisible();
+    await frames(page);
+    const at = await page.evaluate((tid) => {
+      const t = document.querySelector(`#density .ds-tick[data-tid="${tid}"]`) as HTMLElement;
+      const r = t.getBoundingClientRect();
+      return { left: r.left, right: r.right, y: r.top + Number.parseFloat(t.style.getPropertyValue('--up')) };
+    }, ids.mine);
+    for (const x of [at.left + 1, at.right - 1]) {
+      await page.mouse.click(x, at.y);
+      await expect(page.locator('#threads .thread.active')).toHaveAttribute('data-tid', ids.mine);
+      await tick(page, ids.open).click();
+      await expect(page.locator('#threads .thread.active')).toHaveAttribute('data-tid', ids.open);
+    }
   });
 
   test('帯の有無で、本文の幅・行の折り返し・範囲コメントの枠・番号の丸・関連の線の、位置と描画が変わらない（あり・なしで実測して比べる）', async ({

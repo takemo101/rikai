@@ -87,7 +87,8 @@ test.describe('バージョンの表示', () => {
     const ver = u.side.locator('.side-ver');
     await expect(ver).toBeVisible();
     const v = await box(ver);
-    const lastTopic = await box(u.side.locator('.topics li').last());
+    // トピックの一覧は、7 行半までで、中だけでスクロールする（最後の行は、一覧の中に隠れる）：一覧の箱の下端と比べる
+    const lastTopic = await box(u.side.locator('.topics'));
     const lastTree = await box(u.side.locator('.tree a').last());
     expect(v.y).toBeGreaterThanOrEqual(lastTopic.y + lastTopic.height);
     expect(v.y).toBeGreaterThanOrEqual(lastTree.y + lastTree.height);

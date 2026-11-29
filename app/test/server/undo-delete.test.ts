@@ -147,7 +147,7 @@ test('メッセージだけの削除：同じ ID の発言が、すでにスレ�
   assert.equal(raw(), before);
 });
 
-test('時間切れは、断る（画面の 5 秒＋通信の猶予まで）。サーバーも検査する', () => {
+test('時間切れは、断る（画面の帯の時間 UNDO_WINDOW_MS＋通信の猶予まで）。サーバーも検査する。理由の秒数も、同じ定数から', () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   const t0 = Date.now();
   const a = addComment(p, { text: '消す' });
@@ -157,7 +157,10 @@ test('時間切れは、断る（画面の 5 秒＋通信の猶予まで）。�
   const before = raw();
 
   vi.setSystemTime(t0 + UNDO_WINDOW_MS + UNDO_GRACE_MS + 1);
-  assert.throws(() => p.actions.restore({ topic: 'demo', undo: ra.undo }), httpError(410, /時間（5 秒）が過ぎ/));
+  assert.throws(
+    () => p.actions.restore({ topic: 'demo', undo: ra.undo }),
+    httpError(410, new RegExp(`時間（${UNDO_WINDOW_MS / 1000} 秒）が過ぎ`)),
+  );
   assert.equal(raw(), before);
   assert.throws(() => p.actions.restore({ topic: 'demo', undo: rb.undo }), httpError(410));
 

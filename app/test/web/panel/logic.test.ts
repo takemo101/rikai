@@ -8,6 +8,7 @@ import {
   askDraftValid,
   composerSlot,
   foldMessages,
+  hasQuickLabel,
   imgUrl,
   lastSpeech,
   latestRevisionId,
@@ -17,6 +18,7 @@ import {
   quoteOf,
   replyExpanded,
   threadStatus,
+  toggleQuickLabel,
   typeOther,
 } from '../../../src/web/panel/logic';
 import { say } from './fixtures';
@@ -312,4 +314,15 @@ test('addQuickLabel：空（空白だけも）なら問いだけ・入力済み�
   expect(addQuickLabel('ここがわからない\n', q1)).toBe(`ここがわからない\n${q1}`);
   expect(addQuickLabel(addQuickLabel('', q1), q2)).toBe(`${q1}\n${q2}`);
   expect(addQuickLabel(addQuickLabel('', q1), q1)).toBe(`${q1}\n${q1}`);
+});
+
+test('toggleQuickLabel：入っていなければ足す・1 行として入っていれば、その行だけを取り除く（同じ問いが重ならない。もう一度押すと元に戻る）。直して変わった行は、入っていない扱い', () => {
+  const [q1, q2] = [QUICK_LABELS[0].text, QUICK_LABELS[2].text];
+  expect(hasQuickLabel(`${q1}\n${q2}`, q2)).toBe(true);
+  expect(hasQuickLabel(`${q1}（図で）`, q1)).toBe(false);
+  expect(toggleQuickLabel('', q1)).toBe(q1);
+  expect(toggleQuickLabel(toggleQuickLabel('', q1), q1)).toBe(''); // 2 回押すと、空に戻る
+  expect(toggleQuickLabel(`ここが\n${q1}\n${q2}`, q1)).toBe(`ここが\n${q2}`); // 途中の行だけ
+  expect(toggleQuickLabel(`ここが\n${q1}`, q1)).toBe('ここが'); // 書いた文は、残る
+  expect(toggleQuickLabel(`${q1}（図で）`, q1)).toBe(`${q1}（図で）\n${q1}`); // 直した行は、触らず、足す
 });

@@ -36,6 +36,9 @@ const ITEMS = ['猫の観察日記', '食事', '朝のごはん', '夜のごは�
 
 const toc = (page: Page) => page.getByRole('navigation', { name: 'この資料の見出し' });
 const item = (page: Page, name: string) => toc(page).locator('.toc-item', { hasText: name });
+/** 見出しの行（見出しのボタンと、件数の札のボタンが並ぶ）。背景・左の線は、行に付く */
+const row = (page: Page, name: string) =>
+  toc(page).locator('li', { has: page.locator('.toc-item', { hasText: name }) });
 const currentItem = (page: Page) => toc(page).locator('[aria-current="location"]');
 /** 読んでいる見出しの名前（件数の札の文字を含まない） */
 const current = (page: Page) => currentItem(page).locator('.t');
@@ -131,6 +134,51 @@ test.describe('見出しの目次', () => {
     await expect(current(page)).toHaveText('睡眠');
   });
 
+  test('読んでいる見出しが、一覧の外にあるとき：☰ の一覧（ドロワー）を開くと、一覧の見える所へ寄る（先頭の項目の下に、隠れたままにならない）', async ({
+    page,
+    app,
+  }) => {
+    await open(page, app, DOC, 1100, 420); // 低い窓：一覧（トピック・ページ・見出し）が、縦にあふれる
+    const d = await box(ui(page).docscroll);
+    await page.mouse.move(d.x + d.width / 2, d.y + d.height / 2);
+    await page.mouse.wheel(0, 20000);
+    await expect(page.locator('#docscroll')).toBeVisible();
+    await page.locator('#btn-side').click();
+    await expect(toc(page)).toBeVisible();
+    await expect(current(page)).toHaveText('まとめ');
+    const inside = async (): Promise<boolean> => {
+      const side = await box(ui(page).side);
+      const c = await box(currentItem(page));
+      return c.y >= side.y && c.y + c.height <= side.y + side.height;
+    };
+    await expect.poll(inside).toBe(true);
+  });
+
+  test('キーボード：Tab の止まりは 1 つ（見出しの数だけ Tab を押させない）。止まるのは、読んでいる見出し。矢印・Home・End で見出しの間を動き、Tab で目次を出る', async ({
+    page,
+    app,
+  }) => {
+    await open(page, app);
+    const stops = toc(page).locator('.toc-item[tabindex="0"]');
+    await expect(stops).toHaveCount(1);
+    await expect(stops.locator('.t')).toHaveText('猫の観察日記'); // 先頭を読んでいる
+    await wheelTo(page, '睡眠');
+    await expect(current(page)).toHaveText('睡眠');
+    await expect(stops.locator('.t')).toHaveText('睡眠'); // 止まりは、読んでいる見出しに付いてくる
+    await expect(toc(page).locator('.toc-item[tabindex="-1"]')).toHaveCount(ITEMS.length - 1);
+    await stops.focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(toc(page).locator('.toc-item:focus .t')).toHaveText('夜のごはん');
+    await page.keyboard.press('Home');
+    await expect(toc(page).locator('.toc-item:focus .t')).toHaveText('猫の観察日記');
+    await page.keyboard.press('End');
+    await expect(toc(page).locator('.toc-item:focus .t')).toHaveText(ITEMS[ITEMS.length - 1] as string);
+    await page.keyboard.press('ArrowDown'); // 端で止まる
+    await expect(toc(page).locator('.toc-item:focus .t')).toHaveText(ITEMS[ITEMS.length - 1] as string);
+    await page.keyboard.press('Tab'); // 目次を出る（次の見出しへ、動かない）
+    await expect(toc(page).locator('.toc-item:focus')).toHaveCount(0);
+  });
+
   test('スクロールで、読んでいる見出しが変わる（本物のホイール）。強調は、色だけでなく、太字と左の線・aria-current', async ({
     page,
     app,
@@ -145,7 +193,10 @@ test.describe('見出しの目次', () => {
     const style = (loc: Locator) =>
       loc.evaluate((e) => {
         const cs = getComputedStyle(e);
-        return { weight: Number.parseInt(cs.fontWeight, 10), shadow: cs.boxShadow };
+        return {
+          weight: Number.parseInt(cs.fontWeight, 10),
+          shadow: getComputedStyle(e.closest('li') as Element).boxShadow,
+        };
       });
     const cur = await style(currentItem(page));
     const other = await style(item(page, '食事'));
@@ -162,7 +213,7 @@ test.describe('見出しの目次', () => {
     app,
   }) => {
     await open(page, app);
-    const count = (name: string) => item(page, name).locator('.toc-n');
+    const count = (name: string) => row(page, name).locator('.toc-n');
     await expect(toc(page).locator('.toc-n')).toHaveCount(0); // コメントがなければ、件数は出ない
     await addTextComment(page, '朝の段落 2', '朝へのコメント');
     await expect(count('朝のごはん')).toHaveText('1');
@@ -191,7 +242,7 @@ test.describe('見出しの目次', () => {
     await expect(count('朝のごはん')).toHaveCount(0);
     await expect(count('食事')).toHaveText('1');
     await expect(count('猫の観察日記')).toHaveText('3');
-    await expect(count('食事')).toHaveAccessibleName('コメント 1 件');
+    await expect(row(page, '食事').getByRole('button', { name: 'この節のコメント 1 件を選ぶ' })).toHaveCount(1);
   });
 
   test('あなたの番：AI の返信が来た節の件数は、青く目立つ（人のアイコン）。カードを見る（既読）と、ふつうの件数に戻る。印を隠すモードでも、目次・件数は出る', async ({
@@ -207,13 +258,15 @@ test.describe('見出しの目次', () => {
       ?.thread as string;
     expect(tid).toBeTruthy();
     await app.apply({ round: r.round, replies: [{ thread: tid, body: '答えです。' }] });
-    const mine = item(page, '食事').locator('.toc-n.yours');
+    const mine = row(page, '食事').locator('.toc-n.yours');
     await expect(mine).toHaveText('1');
     await expect(mine.locator('svg')).toHaveCount(1);
-    await expect(mine).toHaveAccessibleName('コメント 1 件（あなたの番 1）');
-    await expect(item(page, '睡眠').locator('.toc-n')).toHaveText('1');
-    await expect(item(page, '睡眠').locator('.toc-n.yours')).toHaveCount(0);
-    await expect(item(page, '猫の観察日記').locator('.toc-n.yours')).toHaveText('2'); // 上の階層は、含む
+    await expect(row(page, '食事').getByRole('button', { name: 'この節のあなたの番 1 件を選ぶ' })).toHaveCount(1);
+    await expect(row(page, '睡眠').locator('.toc-n')).toHaveText('1');
+    await expect(row(page, '睡眠').locator('.toc-n.yours')).toHaveCount(0);
+    // 上の階層は、含む：灰色の札＝未解決の数（2）・青い札＝そのうち、あなたの番の数（1）。数字 1 つで「あなたの番が 2」と読み違えない
+    await expect(row(page, '猫の観察日記').locator('.toc-n:not(.yours)')).toHaveText('2');
+    await expect(row(page, '猫の観察日記').locator('.toc-n.yours')).toHaveText('1');
     // 印を隠す（F56）：本文の印は消えるが、目次と件数は、そのまま（右のカード・左の「ページ」の件数と同じ一覧の数）
     await page.locator('#marks-toggle').click();
     await expect(page.locator('body.hide-marks')).toHaveCount(1);
@@ -222,8 +275,8 @@ test.describe('見出しの目次', () => {
     await page.locator('#marks-toggle').click();
     // カードを開いて、AI の返信を見る（既読）と、あなたの番ではなくなる
     await ui(page).threads.filter({ hasText: '食事の質問' }).locator('.th-head').click();
-    await expect(item(page, '食事').locator('.toc-n')).toHaveText('1');
-    await expect(item(page, '食事').locator('.toc-n.yours')).toHaveCount(0);
+    await expect(row(page, '食事').locator('.toc-n')).toHaveText('1');
+    await expect(row(page, '食事').locator('.toc-n.yours')).toHaveCount(0);
   });
 
   test('版が変わると、集め直す：更新（v2）で、見出しが増え・減り・変わる。過去の版（v1）へ切り替えると、その版の見出し', async ({
@@ -308,9 +361,135 @@ test.describe('見出しの目次', () => {
     await ui(page).enddlg.getByRole('button', { name: '終了する' }).click();
     await expect(ui(page).closedbar).toBeVisible();
     await expect(toc(page).locator('.toc-item .t')).toHaveText(ITEMS);
-    await expect(item(page, '睡眠').locator('.toc-n')).toHaveText('1');
+    await expect(row(page, '睡眠').locator('.toc-n')).toHaveText('1');
     await item(page, '睡眠').click();
     await expect(page.locator('#article h2:focus')).toHaveText('睡眠');
+  });
+
+  test('件数の札は、ボタン：押すと、その節のコメントを選ぶ（もう一度押すと、次へ巡る）。見出しの行を押す動き（見出しへ移る）とは、別。Tab の止まりは増えない', async ({
+    page,
+    app,
+  }) => {
+    await open(page, app);
+    // 食事の節に 3 つ（本文の順：食事 → 朝 → 夜）・睡眠に 1 つ
+    await addTextComment(page, '食事の段落 2', '食事A');
+    await addTextComment(page, '朝の段落 2', '朝B');
+    await addTextComment(page, '夜の段落 2', '夜C');
+    await addTextComment(page, '睡眠の段落 2', '睡眠D');
+    const active = page.locator('#threads .thread.active');
+    await ui(page).threads.filter({ hasText: '睡眠D' }).locator('.th-head').click(); // 食事の節のコメントは、どれも選んでいない
+    await expect(active).toContainText('睡眠D');
+    const badge = row(page, '食事').getByRole('button', { name: 'この節のコメント 3 件を選ぶ' });
+    // 押せるボタン：24px 以上・Tab の止まりにしない・押せると分かる（cursor・title）
+    const b = await box(badge);
+    expect(b.width).toBeGreaterThanOrEqual(24);
+    expect(b.height).toBeGreaterThanOrEqual(24);
+    await expect(badge).toHaveAttribute('tabindex', '-1');
+    expect(await badge.evaluate((e) => getComputedStyle(e).cursor)).toBe('pointer');
+    await expect(badge).toHaveAttribute('title', /押すたびに、次のコメントへ/);
+    const selectedInView = () =>
+      page.evaluate(() => {
+        const sc = (document.getElementById('docscroll') as HTMLElement).getBoundingClientRect();
+        const m = (document.querySelector('#article mark.hl.active') as HTMLElement).getBoundingClientRect();
+        return m.top >= sc.top && m.bottom <= sc.bottom;
+      });
+    // 本文の順に、先頭から（食事A → 朝B → 夜C）。最後の次は、先頭へ戻る。選んだ対象は、見える所へ
+    for (const text of ['食事A', '朝B', '夜C', '食事A']) {
+      await badge.click();
+      await expect(active).toContainText(text);
+      await expect(page.locator('#article mark.hl.active')).toHaveCount(1);
+      await expect.poll(selectedInView).toBe(true);
+    }
+    // 見出しの行を押す動きとは別：札では、見出しへ移らない。行（見出し）を押すと、見出しへ移り、コメントの選びは変えない
+    await expect(page.locator('#article h2:focus')).toHaveCount(0);
+    await item(page, '食事').click();
+    await expect(page.locator('#article h2:focus')).toHaveText('食事');
+    await expect(active).toContainText('食事A');
+    // Tab の止まりは、1 つのまま（札は、止まりにしない）。Tab で、目次を出る
+    await expect(toc(page).locator('button:not([tabindex="-1"])')).toHaveCount(1);
+    await item(page, '食事').focus();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.toc'))).toBe(false);
+  });
+
+  test('「あなたの番」の札：押すと、最初のあなたの番のスレッドを選ぶ（見ると、次のあなたの番へ）。キーボードは、見出しから → で札へ動き、Enter で押せる。札が消えても、焦点は失われない', async ({
+    page,
+    app,
+  }) => {
+    await open(page, app);
+    await addTextComment(page, '朝の段落 2', '朝B');
+    await addTextComment(page, '夜の段落 2', '夜C');
+    await submitAll(page);
+    const r = await app.nextRound();
+    const tidOf = (quote: string) =>
+      r.items.find((i: { anchor: { quote: string } }) => i.anchor.quote.includes(quote))?.thread as string;
+    await app.apply({
+      round: r.round,
+      replies: [
+        { thread: tidOf('夜の段落 2'), body: '夜の答えです。' },
+        { thread: tidOf('朝の段落 2'), body: '朝の答えです。' },
+      ],
+    });
+    const meal = row(page, '食事');
+    const total = meal.getByRole('button', { name: 'この節のコメント 2 件を選ぶ' });
+    const yours2 = meal.getByRole('button', { name: 'この節のあなたの番 2 件を選ぶ' });
+    await expect(yours2).toBeVisible();
+    const active = page.locator('#threads .thread.active');
+    // キーボード：見出し → 総数の札 → あなたの番の札（← で、戻る）
+    await item(page, '食事').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(total).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(yours2).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(total).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    // Enter：本文の順で、最初のあなたの番（返信の順でなく、朝 → 夜）
+    await page.keyboard.press('Enter');
+    await expect(active).toContainText('朝B');
+    // 見た（既読）ので、あなたの番は 1 件に。同じ札（焦点は、そのまま）。もう一度で、次のあなたの番
+    const yours1 = meal.getByRole('button', { name: 'この節のあなたの番 1 件を選ぶ' });
+    await expect(yours1).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(active).toContainText('夜C');
+    // あなたの番が、なくなった：札が消えて、焦点は、その行の見出しへ戻る（body に落ちない）
+    await expect(meal.getByRole('button', { name: /あなたの番/ })).toHaveCount(0);
+    await expect(item(page, '食事')).toBeFocused();
+    await expect(total).toBeVisible(); // 総数の札は、残る
+  });
+
+  test('先頭が、トピックの題と同じ H1 なら、目次から省く（全角半角・空白・記号は無視）。省いても、読んでいる見出しは空にならず、件数はページの件数に出る', async ({
+    page,
+    app,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await app.switchTopic(page, SLUG, '目次の確認 (v2)', DOC.replace('# 猫の観察日記', '# 目次の確認（ｖ２）'));
+    // 左の一覧は、トピックの行・ページの行が題を出している。目次には、同じ題の行がない（3 行が同じ題にならない）
+    await expect(page.locator('#side .topics li.cur .t')).toHaveText('目次の確認 (v2)');
+    await expect(page.locator('#side .tree a.cur .t')).toHaveText('目次の確認 (v2)');
+    await expect(toc(page).locator('.toc-item .t')).toHaveText(ITEMS.slice(1));
+    // 字下げは、残った見出しで決める（H2 が最上位）。先頭にいても、読んでいる見出しは空にならない（最初の見出し）
+    expect(await item(page, '食事').evaluate((e) => Number.parseFloat(getComputedStyle(e).paddingLeft))).toBe(
+      await item(page, '睡眠').evaluate((e) => Number.parseFloat(getComputedStyle(e).paddingLeft)),
+    );
+    await expect(current(page)).toHaveText('食事');
+    await wheelTo(page, '睡眠');
+    await expect(current(page)).toHaveText('睡眠');
+    await page.mouse.wheel(0, -20000);
+    await expect(current(page)).toHaveText('食事'); // 先頭へ戻っても、空にならない
+    // 件数：最初の見出しより前（H1 の導入）のコメントは、どの節にも入らず、ページの件数に出る。節のコメントは、その節に
+    await addTextComment(page, '導入の段落 2', '導入へ');
+    await expect(page.locator('#side .tree .badge')).toHaveText('1');
+    await expect(toc(page).locator('.toc-n')).toHaveCount(0);
+    await addTextComment(page, '食事の段落 2', '食事へ');
+    await expect(page.locator('#side .tree .badge')).toHaveText('2');
+    await expect(row(page, '食事').locator('.toc-n')).toHaveText('1');
+    // 省いたあとの数で、2 個未満なら出さない（1 行だけの目次は、出さない）。題が違えば、H1 も残るので出る
+    const one = '# 題\n\n本文\n\n## 唯一の節\n\n本文\n';
+    await app.switchTopic(page, 'one', '題', one);
+    await expect(toc(page)).toHaveCount(0);
+    await app.switchTopic(page, 'two', '別の題', one);
+    await expect(toc(page).locator('.toc-item .t')).toHaveText(['題', '唯一の節']);
   });
 });
 
@@ -364,7 +543,7 @@ test.describe('幅・外観', () => {
       const tid = r.items.find((i: { anchor: { quote: string } }) => i.anchor.quote.includes('食事の段落 2'))
         ?.thread as string;
       await app.apply({ round: r.round, replies: [{ thread: tid, body: '答えです。' }] });
-      await expect(item(page, '食事').locator('.toc-n.yours')).toBeVisible();
+      await expect(row(page, '食事').locator('.toc-n.yours')).toBeVisible();
       await wheelTo(page, '睡眠');
       await expect(current(page)).toHaveText('睡眠');
       const rows = await toc(page).evaluate((nav) => {
