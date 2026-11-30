@@ -2,7 +2,7 @@
 // 置き場は、`markdown.ts` が作る（`data-drawio`＝URI エンコードした XML）。描画の本体（`drawioRender.ts`）は、**動的 import**：図のない資料では、読まない。
 // 描いた SVG は、外観とソースをキーに覚える（再描画のたびに、組み直さない。`cloneNode(true)` で置く：HTML の文字列を使わない・`innerHTML` を使わない）。失敗の表示も覚える。
 import { $$, h } from '../../lib/dom';
-import { resolvedTheme } from '../../lib/theme';
+import { type ResolvedTheme, resolvedTheme } from '../../lib/theme';
 import { safeDecode } from './blocks';
 
 type Done = { ok: true; svg: SVGSVGElement; notes: string[] } | { ok: false; message: string };
@@ -30,12 +30,13 @@ function show(el: HTMLElement, src: string, done: Done): void {
   );
 }
 
-export async function fillDrawio(container: ParentNode): Promise<void> {
+/** `forced`：外観を指定して描く（HTML の書き出し：画面の外観と別に、ライトとダークの両方を描く）。指定したときは、画面の外観の変化を見ない */
+export async function fillDrawio(container: ParentNode, forced?: ResolvedTheme): Promise<void> {
   const jobs: Promise<void>[] = [];
   for (const el of $$('.drawio-block', container)) {
     const raw = el.dataset.drawio || '';
     const src = safeDecode(raw);
-    const theme = resolvedTheme();
+    const theme = forced ?? resolvedTheme();
     const k = key(theme, src);
     const hit = cache.get(k);
     if (hit) {
@@ -58,7 +59,7 @@ export async function fillDrawio(container: ParentNode): Promise<void> {
         if (cache.size >= CACHE_MAX) cache.clear();
         cache.set(k, done);
         // 描いている間に、ブロックが差し替わった・外観が変わったなら、置かない（変わったときの描き直しが、いまの状態で描く）
-        if (!el.isConnected || (el.dataset.drawio || '') !== raw || resolvedTheme() !== theme) return;
+        if (!el.isConnected || (el.dataset.drawio || '') !== raw || (!forced && resolvedTheme() !== theme)) return;
         show(el, src, done);
       })(),
     );

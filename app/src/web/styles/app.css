@@ -697,6 +697,9 @@ dialog p { margin: 0 0 12px; color: var(--ink-2); }
   #top { gap: 2px; padding: 0 4px; } /* アイコンのボタン（☰・保存・ベル・表示・外観：26px）を縮めない代わりに、余白を詰める（420px・360px で、状態の札が「AI に送る」に重ならない・はみ出さない） */
   #btn-submit, #btn-end, .turn-btn { padding-left: 7px; padding-right: 7px; } /* 上のバーに「表示」のボタンが増えた分：「AI に送る」・「終了」・状態の札の左右の余白を詰める（420px で、状態の札が「AI に送る」に重ならない） */
 }
+@media (max-width: 420px) {
+  #btn-submit, #btn-end, .turn-btn { padding-left: 4px; padding-right: 4px; } /* 上のバーに「HTML を保存」のボタン（26px）が増えた分：360px・状態の札が多いとき、アイコンを縮めずに、はみ出さない（実測：窓 360 で、scrollWidth 365 → 収まる） */
+}
 
 @media (max-width: 700px) {
   #top-ai { display: none; } /* 700px 以下：出さない（題・状態の札・「AI に送る」の場所を、取らない：実測で、題が 50px 以下に潰れる。読み上げの領域は、残る） */

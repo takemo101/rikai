@@ -1,4 +1,4 @@
-// 上のバー（`#top`）：左の一覧の開閉・題・「Markdown を保存」・状態の札（接続・あなたの番・AI の返信待ち…）・「AI に送る」（未送信の数つき）・終了。
+// 上のバー（`#top`）：左の一覧の開閉・題・「Markdown を保存」・「HTML を保存」・状態の札（接続・あなたの番・AI の返信待ち…）・「AI に送る」（未送信の数つき）・終了。
 // 進み具合（解決 N/M・回答 K/L）は、ここには出さない（左のトピック行だけ）。未送信の数も、札ではなく、「AI に送る」のボタンが持つ。
 import { Copy, LogOut, Monitor, Moon, PanelLeft, Send, Sun, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -13,6 +13,7 @@ import { toast, useUi } from '../store/ui';
 import { AiProgress } from './AiProgress';
 import { sideAutoHidden, usePanelGeometry } from './geometry';
 import { NotifyBell } from './NotifyBell';
+import { SaveHtml } from './SaveHtml';
 import { SaveMarkdown, type SaveSource } from './SaveMarkdown';
 import type { ServerStatus } from './status';
 import { TurnPill, useTurn } from './TurnPill';
@@ -21,7 +22,7 @@ import { ViewMenu } from './ViewMenu';
 export interface TopBarProps {
   view: View | null;
   status: ServerStatus;
-  /** 「Markdown を保存」が使う、いま見ているページ・版の本文（なければ、ボタンを出さない） */
+  /** 「Markdown を保存」「HTML を保存」が使う、いま見ているページ・版の本文（なければ、ボタンを出さない） */
   save?: SaveSource;
   /** AI の進捗メッセージ（`rikai progress`。見ているトピックのものだけ。なければ null） */
   aiNote?: string | null;
@@ -83,6 +84,7 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
       <div id="top-title">{topic ? topic.meta.title : ''}</div>
       <div className="spacer" />
       {view && save ? <SaveMarkdown view={view} source={save} /> : null}
+      {view && save ? <SaveHtml view={view} source={save} /> : null}
       <NotifyBell />
       <ViewMenu />
       <button

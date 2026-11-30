@@ -75,7 +75,8 @@ export const svgCacheKey = (theme: ResolvedTheme, code: string): string => `${th
 const svgCache = new Map<string, string>();
 let mermaidSeq = 0;
 
-export async function fillMermaid(container: ParentNode): Promise<void> {
+/** `forced`：外観を指定して描く（HTML の書き出し：画面の外観と別に、ライトとダークの両方を描く）。指定したときは、画面の外観の変化を見ない */
+export async function fillMermaid(container: ParentNode, forced?: ResolvedTheme): Promise<void> {
   const jobs: Promise<void>[] = [];
   for (const el of $$('.mermaid-block', container)) {
     let code: string;
@@ -84,7 +85,7 @@ export async function fillMermaid(container: ParentNode): Promise<void> {
     } catch {
       code = el.dataset.mermaid || '';
     }
-    const theme = resolvedTheme();
+    const theme = forced ?? resolvedTheme();
     const key = svgCacheKey(theme, code);
     const cached = svgCache.get(key);
     if (cached !== undefined) {
@@ -97,7 +98,7 @@ export async function fillMermaid(container: ParentNode): Promise<void> {
         try {
           const svg = await renderQueued(theme, id, code);
           // 描いている間に、外観が変わっていたら、この図は、捨てる（キャッシュに入れない・置かない）。変わったときの描き直しが、いまの外観で描く
-          if (resolvedTheme() !== theme) return;
+          if (!forced && resolvedTheme() !== theme) return;
           svgCache.set(key, svg);
           el.innerHTML = svg;
         } catch {

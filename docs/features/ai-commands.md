@@ -50,6 +50,8 @@
 
 **補助ファイルの内容の変更（0.1.11。F66〜F70・F10 の拡張）**：`skills/rikai/references/viewer.md` に、画面の説明を 4 節足した（**コメントの書き方〔inline の Markdown〕**〔F67〕・**AI の進捗メッセージ**〔F68〕・**本文の幅・書体・文字サイズ**〔F66〕・**資料を直したあとの、コメントの位置〔要確認・付け直し〕**〔F70〕）。`references/poll-output.md` に、`rikai watch` の出力の行〔実際に Chrome で「AI に送る」を押して得たもの〕（F69）・`ask` の任意項目つきの出力（動く見本で、実際に `apply` → 画面で回答 → `pull` したもの）・`anchor.follow`・`anchor.reanchored`・`apply` の `follow[]`（F70）の例を足した。`SKILL.md` に、`rikai progress`（長い修正のときだけ・秘密や引用を書かない：F68）・`rikai watch`（「標準出力を行ごとに読めるエージェントの場合」：`poll` の代わりに使える・**未確認**：F69）・`ask` の表と注記（選択肢の任意項目：クイズには付けない：F10）・`anchor.follow` の説明（F70）・運用の選択（質問・確認は返信だけで答え、新しい版は本当に直すときだけ作る・長い資料は核心を先頭に置く）を足した。補助ファイルの数は、5 つのまま。`SKILL.md` は、2026-11-29 の時点で 213 行・870 語。
 
+**補助ファイルの内容の変更（0.1.12。F71）**：`skills/rikai/references/viewer.md` に、「HTML を保存」の節を足した（**コメントは含まれない**・**`html-app` の枠の中の `rikai.*` の橋は、書き出した HTML では使えない**）。`SKILL.md` は、変えていない。補助ファイルの数は、5 つのまま。
+
 ### F19 待ち方をエージェントに合わせる
 
 **待ち方を、エージェントに合わせる**：**Claude Code と opencode** は、`rikai poll` を、バックグラウンドで起動して、ターンを終える（コマンドの終了で、自動で再開する）。**Claude Code** は、Bash の `run_in_background: true` で起動する。**opencode**（0.1.3）は、そのまま実行する（`run_in_background` はない：opencode の bash ツールが、長いコマンドを、自動でバックグラウンドへ移し〔`Command moved to the background`〕、終わると、エージェントが自動で再開する。実際に確かめた：opencode v2.4.1・`opencode run` と TUI）。**それ以外のエージェント**は、`poll` を使わず、ユーザーが「送りました」と伝えたら `rikai pull` で読む（画面に、その文をコピーするボタンがある）。**未確認**：opencode の他のバージョン・別のモデル（モデルが、`pull` の手順を選ぶことがある）・Windows。SKILL.md は、見出しを「Claude Code・opencode の場合」にして、`run_in_background` の有無を分けて書く（[ADR-0057](../decisions/0057-opencode-support.md)）。
