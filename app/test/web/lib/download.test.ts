@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
-import { markdownFileName, saveText } from '../../../src/web/lib/download';
+import { htmlFileName, markdownFileName, saveText } from '../../../src/web/lib/download';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -8,6 +8,19 @@ test('ファイル名：<トピック>-<ページ>-v<版>.md。root ページは
   expect(markdownFileName('cat-diary', 'root', 3)).toBe('cat-diary-v3.md');
   expect(markdownFileName('cat-diary', 'feeding-2', 1)).toBe('cat-diary-feeding-2-v1.md');
   expect(markdownFileName('a', 'b', 12)).toBe('a-b-v12.md');
+});
+
+test('HTML のファイル名：<トピック>-<ページ>-v<版>.html（Markdown と同じ規則。拡張子だけ違う）', () => {
+  expect(htmlFileName('cat-diary', 'root', 3)).toBe('cat-diary-v3.html');
+  expect(htmlFileName('cat-diary', 'feeding-2', 1)).toBe('cat-diary-feeding-2-v1.html');
+  expect(htmlFileName('../../etc/passwd', '..\\..', 9)).toBe('etc-passwd-page-v9.html');
+  expect(htmlFileName('猫', '犬', 1)).toBe('topic-page-v1.html');
+  for (const [s, p] of [
+    ['a', 'b'],
+    ['x y', 'root'],
+    ['.h', 'c/d'],
+  ] as const)
+    expect(htmlFileName(s, p, 2).replace(/\.html$/, '.md')).toBe(markdownFileName(s, p, 2));
 });
 
 test('ファイル名の消毒：パス区切り・ドット・空白・制御文字・非 ASCII は、1 つの `-` になる（保存先を変えない・隠しファイルにしない）', () => {
