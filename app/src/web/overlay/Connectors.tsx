@@ -7,6 +7,7 @@
 // 線の組み立て（`composeFrame`）・描画（`LinksSvg`）・カード側の端点は、拡大表示（`focus/FocusLinks.tsx`）と共用（`linkFrame.ts`）。ここは、本文側の端点の測り方と、本文・パネルの購読。
 import { useEffect, useRef } from 'react';
 import type { ConnectorsProps } from '../contracts';
+import { coverTop } from '../lib/docCover';
 import { type Box, bottom, fromEdges, right } from '../lib/geom';
 import { type DocModel, locShape, type ThreadLoc, useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
@@ -68,9 +69,17 @@ function measure(
   sel: { active: string | null; linked: string | null },
   cards: HTMLElement[],
 ): Frame {
-  const docBox = scroller.getBoundingClientRect();
+  const scrollerBox = scroller.getBoundingClientRect();
   const panelRect = panel.getBoundingClientRect();
-  const clip = clipBox(docBox, panelRect);
+  const clip = clipBox(scrollerBox, panelRect);
+  // 本文の見える範囲：上端を覆う固定のバー（HTML のページ：`lib/docCover.ts`）の下から。バーに隠れた対象には、線を引かない（右のパネルの `.panel-top` と同じ）
+  const cover = coverTop(scroller);
+  const docBox = fromEdges({
+    left: scrollerBox.left,
+    top: scrollerBox.top + cover,
+    right: right(scrollerBox),
+    bottom: bottom(scrollerBox),
+  });
   if (!model) return { clip, leadX: null, links: [] };
 
   // 固定の見出し（`.panel-top`）の下に隠れたカードは、見えない：パネルの見える範囲は、その下から

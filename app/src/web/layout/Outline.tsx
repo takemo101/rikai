@@ -7,6 +7,7 @@
 import { CircleUser } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { type PageOutlineHeading, usePageOutline } from '../htmlpage/pageOutline';
+import { alignDelta, COVER_GAP, coverTop } from '../lib/docCover';
 import { isYourTurn } from '../lib/turn';
 import type { View } from '../lib/view';
 import { chooseThread } from '../overlay/chooseThread';
@@ -28,11 +29,16 @@ import {
 } from './outlineHeadings';
 import { SectionHead } from './SectionHead';
 
-/** 読んでいる位置の線：本文の容器の上の余白の下端から、この距離（px）の下 */
+/** 読んでいる位置の線：見出しをそろえる位置（`topInsetOf`）から、この距離（px）の下 */
 const LINE_BELOW_PAD = 16;
 
 const scrollerOf = (): HTMLElement | null => document.getElementById('docscroll');
 const padTopOf = (scroller: HTMLElement): number => Number.parseFloat(getComputedStyle(scroller).paddingTop) || 0;
+/** 見出しの上端をそろえる、容器の上端からの距離：上の余白の下端。HTML のページは、上端に固定のバーがある（`lib/docCover.ts`）：その下（あきを空けて）。余白のほうが深ければ、余白の下端 */
+const topInsetOf = (scroller: HTMLElement): number => {
+  const cover = coverTop(scroller);
+  return Math.max(padTopOf(scroller), cover ? cover + COVER_GAP : 0);
+};
 
 /** 押した見出しへ移した直後の、スクロール位置（その位置にいる間は、押した見出しを、読んでいる見出しにする：文末の短い節は、線まで上がれない） */
 interface Lock {
@@ -64,7 +70,7 @@ function useActiveHeading(
     const measure = (): void => {
       raf = 0;
       const box = scroller.getBoundingClientRect();
-      const line = box.top + padTopOf(scroller) + LINE_BELOW_PAD;
+      const line = box.top + topInsetOf(scroller) + LINE_BELOW_PAD;
       const atBottom =
         scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
       let i = activeHeading(
@@ -111,7 +117,7 @@ function goTo(h: Heading): number | null {
   const top = h.top();
   const el = (h as Partial<DomHeading>).el; // 枠の中の見出しは、要素を持たない（焦点は、移さない）
   if (!scroller || !Number.isFinite(top) || (el && !el.isConnected)) return null;
-  scroller.scrollTop += top - (scroller.getBoundingClientRect().top + padTopOf(scroller));
+  scroller.scrollTop += alignDelta(top, scroller.getBoundingClientRect().top, topInsetOf(scroller));
   if (el) {
     el.tabIndex = -1;
     el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });

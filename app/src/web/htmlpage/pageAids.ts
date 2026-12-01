@@ -6,6 +6,7 @@
 // 本文（Markdown）の `followPreview.ts` と同じ約束：候補へ動かして、4 秒だけ、薄く塗る・コメントの印を隠している間（F56）は、塗らず、動かすだけ・本文（枠の DOM）は変えない（CSS の Custom Highlight API）。
 import type { HlMark, LocateTarget, PageDoc } from '../../shared/htmlpage-bridge';
 import type { Anchor, Rect } from '../../shared/types';
+import { centerDelta, coverTop } from '../lib/docCover';
 import type { PageFrameRef } from '../store/doc';
 import { useUi } from '../store/ui';
 import { blockIndexAt } from './pageModel';
@@ -86,13 +87,16 @@ export function createPageAids({ frame, key, schedule }: PageAidsDeps): PageAids
   };
   host = self;
 
-  /** 候補の範囲へ動かす：本文の容器の、真ん中へ（枠の座標 → 画面の座標。本文の `followPreview.ts` の `scrollIntoView({ block: 'center' })` と同じ） */
+  /** 候補の範囲へ動かす：本文の容器の、見える範囲（上端の固定のバーの下〜下端）の真ん中へ（枠の座標 → 画面の座標。本文の `followPreview.ts` の `scrollIntoView({ block: 'center' })` と同じ） */
   const scrollToCand = (r: Rect): void => {
     const scroller = frame.iframe.closest<HTMLElement>('#docscroll');
     if (!scroller) return;
     const b = frame.toScreen(r);
     const box = scroller.getBoundingClientRect();
-    scroller.scrollBy({ top: b.top + b.height / 2 - (box.top + box.height / 2), behavior: 'smooth' });
+    scroller.scrollBy({
+      top: centerDelta(b, { top: box.top, height: scroller.clientHeight }, coverTop(scroller)),
+      behavior: 'smooth',
+    });
   };
 
   return {

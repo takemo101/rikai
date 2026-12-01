@@ -36,10 +36,17 @@
 /* 完全な HTML のページ（`#article.htmlpage`）：本文の幅いっぱい（上限 1280px：左の 40px は、番号の丸の置き場のまま）。読む幅・文字の大きさの設定（F66：`--aw`・`--fz`）は、ページの中身のものなので、効かない */
 #article.htmlpage { max-width: calc(1280px + 40px); } /* border-box（`* { box-sizing }`）：左の余白 40px を含む */
 .htmlpage .pageerr { margin: 8px 0 0; }
-/* 完全な HTML のページの上のバー（`htmlpage/PageBar.tsx`）：html-app の枠の見出し（`.cap`）と同じ作り・同じ見た目（幅・外観・要素を選ぶ）。枠の上辺に続く帯（枠の上の角は、四角）。バーが狭いとき（〜640・〜460px）の詰め方も、`.cap` と同じ */
-.htmlpage .pagebar { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: var(--fs-s); color: var(--muted); padding: 3px 8px; background: var(--surface); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r) var(--r) 0 0; user-select: none; }
+/* 完全な HTML のページの上のバー（`htmlpage/PageBar.tsx`）：html-app の枠の見出し（`.cap`）と同じ作り・同じ見た目（幅・外観・要素を選ぶ）。枠の上辺に続く帯（枠の上の角は、四角）。バーが狭いとき（〜640・〜460px）の詰め方も、`.cap` と同じ。
+   **固定**：スクロールしても、本文の容器（`#docscroll`）の上端に張りつく（長いページの下の方でも、要素を選べる）。`sticky` の止まる位置は、容器の上の余白の下（`--doc-pad-t`）なので、その分を引く（`compare.css` の `.cmphead` と同じ）。
+   **高さは `--pagebar-h` の 1 か所**（折り返さない：狭いときは、横にスクロールする。選択モードの案内文は、同じ行の中で、収まる分だけ。高さが変わると、本文〔枠〕の位置がずれる）。本文を動かす処理は、実際の高さを読んで、バーの下に合わせる（`lib/docCover.ts`）。
+   層：枠の上の印（`.pgmarks`：1）・番号の丸（`#badges`：2）・範囲を選ぶ重ね（`#regsel`：3）より上（4）：印・重ねは、バーの下に潜る。入口のバー（`#actbar`：20）・密度ストリップは、バーの外。地は不透明（`--surface`）：下を通る枠の中身が、バーの文字に重ならない */
+:root { --pagebar-h: 31px; } /* 枠線 1px ＋ 余白 3px × 2 ＋ ボタン 24px（押す場所の最小） */
+.htmlpage .pagebar { container-type: inline-size; position: sticky; top: calc(var(--doc-pad-t) * -1); z-index: 4; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 8px; height: var(--pagebar-h); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; font-size: var(--fs-s); color: var(--muted); padding: 3px 8px; background: var(--surface); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r) var(--r) 0 0; box-shadow: inset 0 -1px 0 var(--line-strong); user-select: none; } /* 下辺の線（inset の影）：枠との境の線を、バーの中に描く（バーが枠の上に重なっても、下を通る中身との境が分かる。高さは変えない） */
+.htmlpage .pagebar > * { flex: none; }
+.htmlpage .pagebar .grp { flex-wrap: nowrap; }
 .htmlpage .pagebar button.tbtn { min-height: 24px; min-width: 24px; } /* 押す場所は、24×24px 以上 */
-.htmlpage .pagebar .apppick { color: var(--accent-ink); font-size: var(--fs-s); margin-left: 6px; }
+.htmlpage .pagebar button.tbtn:focus-visible { outline-offset: -2px; } /* バーは、はみ出しを切る（overflow）：焦点の輪は、内側に */
+.htmlpage .pagebar .apppick { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent-ink); font-size: var(--fs-s); margin-left: 6px; } /* 案内文は、残りの幅に収まる分だけ（狭ければ「…」で切る：バーを、伸ばさない） */
 .htmlpage .pagebar + .appview .appframe { border-top-left-radius: 0; border-top-right-radius: 0; }
 @container (max-width: 640px) {
   .htmlpage .pagebar { gap: 2px 4px; }

@@ -4,6 +4,7 @@
 // 新しい種類（枠の中の位置など）は、`ThreadLoc` に足し、ここの `switch` に `case` を足す（`default` を置かない：足し忘れは、型の誤りになる）。枠の位置は、枠の座標で持ち、ここで画面の座標へ直す。
 import type { Rect } from '../../shared/types';
 import { frameOf } from '../doc/render/blocks';
+import { centerDelta, coverTop } from '../lib/docCover';
 import { type Box, clamp, type Pt } from '../lib/geom';
 import { type BlockEl, locBlockEl, locEl, locRatio, type ThreadLoc } from '../store/doc';
 import { clampRegionRect } from './layout';
@@ -212,10 +213,10 @@ export function locRegion(loc: ThreadLoc | undefined): RegionGeom | null {
   return el ? regionGeom(el, ratio) : null;
 }
 
-/** 本文をスクロールして、その位置を、画面の中央に見せる（滑らかに）。位置がない・見つからなければ、何もしない */
+/** 本文をスクロールして、その位置を、画面の中央に見せる（滑らかに）。位置がない・見つからなければ、何もしない。HTML のページでは、上端を覆う固定のバー（`lib/docCover.ts`）を除いた、見える範囲の中央 */
 export function scrollToLoc(loc: ThreadLoc | undefined): void {
   if (loc?.kind === 'frame') {
-    // 枠の中の位置：枠は、本文（`#docscroll`）の中の 1 つの箱。矩形（範囲は、基準の箱 × 比率）の中央が、本文の見える範囲の中央に来るように、本文をスクロールする
+    // 枠の中の位置：枠は、本文（`#docscroll`）の中の 1 つの箱。矩形（範囲は、基準の箱 × 比率）の中央が、本文の見える範囲（バーの下〜下端）の中央に来るように、本文をスクロールする
     const g = locRegion(loc);
     const base = g?.base;
     const r =
@@ -223,7 +224,10 @@ export function scrollToLoc(loc: ThreadLoc | undefined): void {
     const scroller = loc.frame.iframe.closest<HTMLElement>('#docscroll');
     if (!r || !scroller) return;
     const s = scroller.getBoundingClientRect();
-    scroller.scrollBy({ top: r.top + r.height / 2 - (s.top + scroller.clientHeight / 2), behavior: 'smooth' });
+    scroller.scrollBy({
+      top: centerDelta(r, { top: s.top, height: scroller.clientHeight }, coverTop(scroller)),
+      behavior: 'smooth',
+    });
     return;
   }
   locEl(loc)?.scrollIntoView({ block: 'center', behavior: 'smooth' });

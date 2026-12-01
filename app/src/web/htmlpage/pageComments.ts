@@ -338,7 +338,10 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       label: '',
     };
     const box = frame.toScreen(sel.rect);
-    usePageSel.getState().show({ anchor, right: box.right + 24, top: box.top - 38 });
+    // 入口のバーは、選んだ文の上（38px）。そこが、上端の固定のバー（`.pagebar`）の下に潜るとき（選んだ文が、バーのすぐ下）は、文の下に出す：バーに重ならない・隠れない
+    const pagebar = art.querySelector(':scope > .pagebar')?.getBoundingClientRect().bottom ?? 0;
+    const above = box.top - 38;
+    usePageSel.getState().show({ anchor, right: box.right + 24, top: above >= pagebar ? above : box.bottom + 8 });
   };
 
   const onHit = (data: object): void => {
