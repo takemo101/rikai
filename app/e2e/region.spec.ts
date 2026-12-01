@@ -549,10 +549,11 @@ test.describe('範囲の画像：html-app の枠', () => {
       const d = g.getImageData(x, 0, 1, c.height).data;
       const first = (i: number) => `${d[i * 4]},${d[i * 4 + 1]},${d[i * 4 + 2]}`;
       const paper = first(0);
+      const below = first(c.height - 1); // 下は、本文の地。上は、枠の見出しの帯（--surface）から始まることがある（枠の一部：帯は、地と区別する）
       let a = -1;
       let b = -1;
       for (let y = 0; y < c.height; y++)
-        if (first(y) !== paper) {
+        if (first(y) !== paper && first(y) !== below) {
           if (a < 0) a = y;
           b = y;
         }

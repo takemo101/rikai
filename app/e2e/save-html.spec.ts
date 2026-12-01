@@ -91,6 +91,50 @@ test.describe('書き出した HTML を、file:// で開く：中身・安全・
     await o.close();
   });
 
+  test('html-app：枠の上下は、本文から 2em 離れ、見出しの帯と線で、前後の文章と区別できる（ライト・ダーク）', async ({
+    page,
+    app,
+    browser,
+  }) => {
+    await seed(page, app, false);
+    const saved = await download(page);
+    for (const scheme of ['light', 'dark'] as const) {
+      const o = await openFile(browser, saved.file, { scheme });
+      const boxes = await o.page.evaluate(() =>
+        [...document.querySelectorAll('#article .htmlapp')].map((h) => {
+          const r = h.getBoundingClientRect();
+          const prev = h.previousElementSibling?.getBoundingClientRect();
+          const cap = h.querySelector('.appcap');
+          const token = (name: string) => {
+            const probe = document.createElement('i');
+            probe.style.color = `var(${name})`;
+            document.body.append(probe);
+            const c = getComputedStyle(probe).color;
+            probe.remove();
+            return c;
+          };
+          const strong = token('--line-strong');
+          return {
+            up: prev ? r.top - prev.bottom : 99,
+            cap: cap?.textContent ?? '',
+            capBg: cap ? getComputedStyle(cap).backgroundColor : '',
+            surface: token('--surface'),
+            ring: getComputedStyle(h.querySelector('iframe') as Element).boxShadow,
+            strong,
+          };
+        }),
+      );
+      expect(boxes.length).toBe(3);
+      for (const b of boxes) {
+        expect(b.up, `${scheme}：前の要素との距離（2em = 28px 以上）`).toBeGreaterThanOrEqual(28);
+        expect(b.cap).toMatch(/^実行できる枠 \d$/);
+        expect(b.capBg, `${scheme}：帯の地は --surface`).toBe(b.surface);
+        expect(b.ring, `${scheme}：枠線は --line-strong`).toContain(b.strong);
+      }
+      await o.close();
+    }
+  });
+
   test('html-app：枠は隔離のまま動く（枠の中の UI を操作できる）。枠の中のスクリプトは、fetch・XHR・画像・親の DOM・top.location・window.open で、外へ出られない。rikai の橋は、定義されたまま（呼んでも、エラーにならない）', async ({
     page,
     app,

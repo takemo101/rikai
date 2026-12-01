@@ -153,7 +153,9 @@ test('実行できる枠（html-app）：隔離したまま入る（sandbox は 
     expect(f.getAttribute('allow')).toBe('');
     expect(f.getAttribute('referrerpolicy')).toBe('no-referrer');
   }
-  expect(doc.querySelector('.htmlapp .cap, .htmlapp .appsrc, .htmlapp button')).toBeNull(); // 画面の道具・ソースは、持ち込まない
+  expect(doc.querySelector('.htmlapp .cap, .htmlapp .appsrc, .htmlapp button, .htmlapp .apptools')).toBeNull(); // 画面の道具・ソースは、持ち込まない
+  for (const cap of doc.querySelectorAll('.htmlapp .appcap')) expect(cap.children.length).toBe(0); // 見出しの帯は、名前の文字だけ（枠の名前。子も属性もない）
+  expect(doc.querySelector('.htmlapp .appcap')?.textContent).toBe('実行できる枠 1');
   expect(failed.frames).toEqual([]);
 });
 

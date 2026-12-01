@@ -7,6 +7,8 @@
 //     定数と一致しないスクリプト（改変・追加・2 つ以上・属性つき）・イベント属性・外へ読みに行く参照（`data:` 以外の `src`・`href`・`url()` など）・隔離の緩んだ枠が、1 つでもあれば、書き出さない。シリアライズ → 再解釈で、DOM が変わる場合（mXSS）も、ここで捕まえる。
 //   - 題・ページ名は、`textContent` で入れる（`innerHTML` に、検査していない文字を入れない）。`data-*`（図・数式・枠のソース）・`id` 以外の内部の印は、持ち出さない。
 //   - 外部の画像は、本文の描画の時点で、表示しない扱い（`.img-blocked`：CSP と同じ）。そのまま、文字として残る。
+
+import { appName } from '../../htmlapp/appName';
 import { appSpecOf } from '../../htmlapp/apps';
 import { frameBlock, HOST_CSP } from './exportFrames';
 import { BACKDROP_ID, HOST_SCRIPT, MAIN_ID, THEME_BUTTON_ID, TOC_BUTTON_ID, TOC_ID } from './exportScript';
@@ -85,7 +87,11 @@ export async function finishBody(root: HTMLElement, deps: ExportDeps): Promise<F
       try {
         if (!spec) throw new Error('枠の番号を読めません');
         const { srcdoc, height } = await deps.frame(spec.n, spec.fixed);
-        box.replaceChildren(frameBlock(spec.n, srcdoc, height, spec.follows, spec.fixed === null));
+        // 枠の見出しの帯（画面の `.cap` と同じ見た目〔`.appcap`：画面の道具の `.cap` と区別する〕：枠の上辺に続く。名前だけ：道具は、書き出しにない）。文字は `textContent`（静的・スクリプトも属性もない）
+        const cap = box.ownerDocument.createElement('div');
+        cap.className = 'appcap';
+        cap.textContent = appName(spec.n);
+        box.replaceChildren(cap, frameBlock(spec.n, srcdoc, height, spec.follows, spec.fixed === null));
       } catch {
         failed.frames.push(spec ? `実行できる枠 ${spec.n + 1}` : '実行できる枠');
         box.replaceChildren(placeholder('（実行できる枠を書き出せませんでした）'));
