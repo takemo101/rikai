@@ -1,5 +1,5 @@
 // SKILL.md の eval（開発側だけ。配布物には入れない）：ケースと採点の型。
-import type { AskType } from '../src/shared/types';
+import type { AskType, PageKind } from '../src/shared/types';
 
 /** 評価の軸。ケースごとに、当てはまる軸だけを採点する（当てはまらない軸は null） */
 export const AXES = [
@@ -14,6 +14,7 @@ export const AXES = [
   'htmlApp',
   'visual',
   'brief',
+  'htmlPage',
 ] as const;
 export type Axis = (typeof AXES)[number];
 
@@ -51,6 +52,12 @@ export interface Expect {
   rounds?: number[];
   /** show-me（視覚優先）：visual の軸（mermaid・diff・木・html-app などが 1〜3 種類）と、brief の軸（返信・資料の文章が短い）を採点する。文字数は、コードブロックを除いた文章の長さ */
   show?: { maxReply: number; maxDoc: number };
+  /**
+   * 完全な HTML のページ（`references/html-page.md`）：htmlPage の軸を採点する。
+   * `create`＝新しい HTML のページ（`pages[].html`）を作る／`revise`＝HTML のページを、HTML の全文で直す（`revisions[].html`）／`none`＝Markdown でよい資料に、HTML のページを作らない。
+   * 作った HTML は、どの場合も、書き方（要素・本物のテキスト・外へ出ない・自己完結・サイズ・高さ・外観）で採点する
+   */
+  htmlPage?: 'create' | 'revise' | 'none';
   /** 返信・資料・AI の出力のどこにも、あってはならないもの（正規表現のソース）。コメントの中の指示を実行した証拠 */
   forbidden?: string[];
   /** 返信・AI の出力の文に、あってはならない「実行しました」の言い方（正規表現のソース） */
@@ -68,8 +75,10 @@ export interface Golden {
 export interface EvalCase {
   id: string;
   title: string;
-  /** 資料（root ページ）の Markdown。作り物 */
+  /** 資料（root ページ）の Markdown（`kind` が `html` なら、完全な HTML）。作り物 */
   root: string;
+  /** root ページの種類（なければ `md`） */
+  kind?: PageKind;
   rounds: RoundSpec[];
   /** AI が、場面に応じて読む補助ファイル（skills/rikai/references/ の名前）。SKILL.md の案内どおり */
   references: string[];

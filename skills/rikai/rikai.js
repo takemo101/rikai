@@ -2227,6 +2227,718 @@ function whereOf(doc, a, version2) {
   return null;
 }
 
+// src/shared/where-html.ts
+var WHERE_HTML_MAX_CHARS = PAGE_HTML_MAX;
+var HEADING_MAX2 = 100;
+var SAME_BLOCK2 = 0.5;
+var HITS_MAX = 200;
+var SCAN = 128;
+var CONTEXT_MIN = 2;
+function isSpace2(c) {
+  return c === 32 || c >= 9 && c <= 13 || c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288 || c === 65279;
+}
+var isAlpha = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
+var isHex = (c) => c >= 48 && c <= 57 || c >= 65 && c <= 70 || c >= 97 && c <= 102;
+var isNameEnd = (c) => c === 62 || c === 47 || c === 32 || c >= 9 && c <= 13;
+var NAMED = Object.fromEntries(
+  [
+    "amp=26 lt=3c gt=3e quot=22 apos=27 nbsp=a0 copy=a9 reg=ae trade=2122 hellip=2026 mdash=2014 ndash=2013",
+    "lsquo=2018 rsquo=2019 ldquo=201c rdquo=201d sbquo=201a bdquo=201e laquo=ab raquo=bb lsaquo=2039 rsaquo=203a",
+    "bull=2022 middot=b7 deg=b0 plusmn=b1 times=d7 divide=f7 frac12=bd frac14=bc frac34=be sup1=b9 sup2=b2 sup3=b3",
+    "micro=b5 para=b6 sect=a7 dagger=2020 Dagger=2021 permil=2030 prime=2032 Prime=2033 larr=2190 uarr=2191 rarr=2192",
+    "darr=2193 harr=2194 lArr=21d0 uArr=21d1 rArr=21d2 dArr=21d3 hArr=21d4 euro=20ac pound=a3 yen=a5 cent=a2",
+    "curren=a4 iexcl=a1 iquest=bf not=ac shy=ad ensp=2002 emsp=2003 thinsp=2009 zwnj=200c zwj=200d lrm=200e rlm=200f",
+    "infin=221e ne=2260 le=2264 ge=2265 asymp=2248 equiv=2261 sum=2211 prod=220f minus=2212 radic=221a part=2202",
+    "nabla=2207 isin=2208 notin=2209 cap=2229 cup=222a sub=2282 sup=2283 forall=2200 exist=2203 empty=2205 and=2227",
+    "or=2228 lowast=2217 there4=2234 hearts=2665 spades=2660 clubs=2663 diams=2666 check=2713 alpha=3b1 beta=3b2",
+    "gamma=3b3 delta=3b4 epsilon=3b5 zeta=3b6 eta=3b7 theta=3b8 iota=3b9 kappa=3ba lambda=3bb mu=3bc nu=3bd xi=3be",
+    "omicron=3bf pi=3c0 rho=3c1 sigma=3c3 tau=3c4 upsilon=3c5 phi=3c6 chi=3c7 psi=3c8 omega=3c9 Delta=394 Sigma=3a3",
+    "Omega=3a9 Pi=3a0 Theta=398 Lambda=39b Phi=3a6 Psi=3a8 Gamma=393 auml=e4 ouml=f6 uuml=fc Auml=c4 Ouml=d6 Uuml=dc",
+    "szlig=df eacute=e9 egrave=e8 agrave=e0 aacute=e1 ccedil=e7 ntilde=f1 oacute=f3 uacute=fa iacute=ed ecirc=ea",
+    "acirc=e2 ocirc=f4 ucirc=fb"
+  ].join(" ").split(" ").map((e) => [e.slice(0, e.indexOf("=")), Number.parseInt(e.slice(e.indexOf("=") + 1), 16)])
+);
+var UNKNOWN = 65535;
+var words = (s) => new Set(s.split(" "));
+var VOID = words("area base br col embed hr img input keygen link meta param source track wbr");
+var RAW = words("script style noscript iframe noembed noframes textarea title xmp");
+var NO_TEXT = words("select object audio canvas video");
+var NO_TEXT_SVG = words("title desc metadata");
+var HEAD_TAGS = words("base link meta noscript script style template title");
+var CLOSES_P = words(
+  "address article aside blockquote center details dialog dir div dl dd dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li listing main menu nav ol p pre search section summary table ul xmp"
+);
+var P_SCOPE_STOP = words("applet button caption html marquee object table td template th");
+var SPECIAL = words(
+  "address applet article aside blockquote body button caption center dd details dir div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup html li listing main marquee menu nav object ol p pre section summary table tbody td template tfoot th thead tr ul"
+);
+var TABLE_PARTS = words("tbody thead tfoot");
+var END_STOP = words("html table td th caption");
+function lineStartsOf2(text) {
+  const out2 = [0];
+  for (let at2 = text.indexOf("\n"); at2 !== -1; at2 = text.indexOf("\n", at2 + 1)) out2.push(at2 + 1);
+  return out2;
+}
+function indexHtml(html) {
+  const n = html.length;
+  if (n > WHERE_HTML_MAX_CHARS) return null;
+  const codes = new Uint16Array(n + 2);
+  const starts = new Int32Array(n + 2);
+  const ents = /* @__PURE__ */ new Map();
+  const headings = [];
+  const byTag = /* @__PURE__ */ new Map();
+  let len = 0;
+  const makeNode = (tag, parent, start, id, cls) => {
+    let idx = 1;
+    if (parent) {
+      parent.counts ??= /* @__PURE__ */ new Map();
+      idx = (parent.counts.get(tag) ?? 0) + 1;
+      parent.counts.set(tag, idx);
+    }
+    const node2 = { tag, id, cls, idx, parent, start, end: n, cFrom: len, cTo: len, counts: null };
+    const list = byTag.get(tag);
+    if (list) list.push(node2);
+    else byTag.set(tag, [node2]);
+    return node2;
+  };
+  const root = makeNode("html", null, 0, "", []);
+  const stack = [root];
+  let head = null;
+  let bodyStarted = false;
+  let foreign = 0;
+  let skipName = "";
+  let skipDepth = 0;
+  let tmpl = 0;
+  let hd = null;
+  const push = (node2) => {
+    stack.push(node2);
+    if (node2.tag === "svg" || node2.tag === "math") foreign++;
+  };
+  const trimEnd2 = (pos, floor) => {
+    let p = pos;
+    while (p > floor && isSpace2(html.charCodeAt(p - 1))) p--;
+    return p;
+  };
+  const popTo = (k, at2, explicitEnd) => {
+    for (let j = stack.length - 1; j >= k; j--) {
+      const nd = stack[j];
+      nd.cTo = len;
+      nd.end = j === k && explicitEnd >= 0 ? explicitEnd : trimEnd2(at2, nd.start + 1);
+      if (nd.tag === "svg" || nd.tag === "math") foreign--;
+    }
+    stack.length = k;
+  };
+  const closeHead = (at2) => {
+    if (head && stack.includes(head)) popTo(stack.indexOf(head), at2, -1);
+  };
+  const startBody = (at2, id = "", cls = []) => {
+    if (bodyStarted) return;
+    closeHead(at2);
+    bodyStarted = true;
+    push(makeNode("body", root, at2, id, cls));
+  };
+  const finishHeading = () => {
+    if (!hd) return;
+    const chars = [...hd.buf.trim()];
+    headings.push({
+      level: hd.level,
+      at: hd.at,
+      text: chars.length > HEADING_MAX2 ? `${chars.slice(0, HEADING_MAX2 - 1).join("")}\u2026` : chars.join("")
+    });
+    hd = null;
+  };
+  const emit = (cp3, s, e) => {
+    if (isSpace2(cp3)) {
+      if (hd?.buf && !hd.buf.endsWith(" ")) hd.buf += " ";
+      return;
+    }
+    if (!bodyStarted) startBody(s);
+    if (hd && hd.buf.length < 400) hd.buf += String.fromCodePoint(cp3);
+    if (cp3 > 65535) {
+      const c = cp3 - 65536;
+      codes[len] = 55296 + (c >> 10);
+      starts[len] = s;
+      ents.set(len, e);
+      len++;
+      codes[len] = 56320 + (c & 1023);
+      starts[len] = s;
+      ents.set(len, e);
+      len++;
+      return;
+    }
+    codes[len] = cp3;
+    starts[len] = s;
+    if (e !== s + 1) ents.set(len, e);
+    len++;
+  };
+  let entN = 0;
+  let entCp = 0;
+  const entity = (i2, to) => {
+    const c1 = html.charCodeAt(i2 + 1);
+    if (c1 === 35) {
+      const hex3 = html.charCodeAt(i2 + 2) === 120 || html.charCodeAt(i2 + 2) === 88;
+      let j2 = i2 + (hex3 ? 3 : 2);
+      const from = j2;
+      let v2 = 0;
+      while (j2 < to && j2 - from < 8) {
+        const c = html.charCodeAt(j2);
+        if (hex3 ? isHex(c) : c >= 48 && c <= 57) {
+          v2 = v2 * (hex3 ? 16 : 10) + (c <= 57 ? c - 48 : (c | 32) - 87);
+          j2++;
+        } else break;
+      }
+      if (j2 === from) return false;
+      if (j2 < to && html.charCodeAt(j2) === 59) j2++;
+      entN = j2 - i2;
+      entCp = v2 === 0 || v2 > 1114111 || v2 >= 55296 && v2 <= 57343 ? 65533 : v2;
+      return true;
+    }
+    if (!isAlpha(c1)) return false;
+    let j = i2 + 2;
+    while (j < to && j - i2 < 12) {
+      const c = html.charCodeAt(j);
+      if (isAlpha(c) || c >= 48 && c <= 57) j++;
+      else break;
+    }
+    if (j >= to || html.charCodeAt(j) !== 59) return false;
+    const name = html.slice(i2 + 1, j);
+    entN = j + 1 - i2;
+    entCp = NAMED[name] ?? UNKNOWN;
+    return true;
+  };
+  const text = (from, to) => {
+    if (skipDepth > 0 || tmpl > 0) return;
+    let i2 = from;
+    while (i2 < to) {
+      const c = html.charCodeAt(i2);
+      if (c === 38 && entity(i2, to)) {
+        emit(entCp, i2, i2 + entN);
+        i2 += entN;
+        continue;
+      }
+      if (c >= 55296 && c <= 56319 && i2 + 1 < to) {
+        const d = html.charCodeAt(i2 + 1);
+        if (d >= 56320 && d <= 57343) {
+          emit((c - 55296 << 10) + (d - 56320) + 65536, i2, i2 + 2);
+          i2 += 2;
+          continue;
+        }
+      }
+      emit(c, i2, i2 + 1);
+      i2++;
+    }
+  };
+  const closeP = (at2) => {
+    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+      const t = stack[j].tag;
+      if (t === "p") {
+        popTo(j, at2, -1);
+        return;
+      }
+      if (P_SCOPE_STOP.has(t)) return;
+    }
+  };
+  const closeNearest = (names, stop, at2) => {
+    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+      const t = stack[j].tag;
+      if (names.has(t)) {
+        popTo(j, at2, -1);
+        return;
+      }
+      if (stop.has(t)) return;
+    }
+  };
+  const TR = /* @__PURE__ */ new Set(["tr"]);
+  const CELL = /* @__PURE__ */ new Set(["td", "th"]);
+  const ROW_STOP = /* @__PURE__ */ new Set(["table", "template"]);
+  const CELL_STOP = /* @__PURE__ */ new Set(["tr", "table", "template"]);
+  const SECTION_PARTS = /* @__PURE__ */ new Set(["tr", "td", "th", "tbody", "thead", "tfoot", "caption", "colgroup"]);
+  const top = () => stack[stack.length - 1];
+  const implied = (tag, at2) => push(makeNode(tag, top(), at2, "", []));
+  const prepare2 = (name, at2) => {
+    if (CLOSES_P.has(name)) closeP(at2);
+    switch (name) {
+      case "li":
+        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+          const t = stack[j].tag;
+          if (t === "li") {
+            popTo(j, at2, -1);
+            return;
+          }
+          if (SPECIAL.has(t) && t !== "address" && t !== "div" && t !== "p") return;
+        }
+        return;
+      case "dd":
+      case "dt":
+        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+          const t = stack[j].tag;
+          if (t === "dd" || t === "dt") {
+            popTo(j, at2, -1);
+            return;
+          }
+          if (SPECIAL.has(t) && t !== "address" && t !== "div" && t !== "p") return;
+        }
+        return;
+      case "tr":
+        closeNearest(TR, ROW_STOP, at2);
+        if (top().tag === "table") implied("tbody", at2);
+        return;
+      case "td":
+      case "th":
+        closeNearest(CELL, CELL_STOP, at2);
+        if (top().tag === "table") implied("tbody", at2);
+        if (TABLE_PARTS.has(top().tag)) implied("tr", at2);
+        return;
+      case "thead":
+      case "tbody":
+      case "tfoot":
+      case "caption":
+      case "colgroup":
+        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+          const t = stack[j].tag;
+          if (t === "table") {
+            popTo(j + 1, at2, -1);
+            return;
+          }
+          if (!SECTION_PARTS.has(t)) return;
+        }
+        return;
+      case "option":
+        if (top().tag === "option") popTo(stack.length - 1, at2, -1);
+        return;
+      case "optgroup":
+        if (top().tag === "option") popTo(stack.length - 1, at2, -1);
+        if (top().tag === "optgroup") popTo(stack.length - 1, at2, -1);
+        return;
+      default:
+        if (/^h[1-6]$/.test(name) && /^h[1-6]$/.test(top().tag)) popTo(stack.length - 1, at2, -1);
+    }
+  };
+  const headingLevel = (name, role, ariaLevel) => {
+    if (name === "h1") return 1;
+    if (name === "h2") return 2;
+    if (name === "h3") return 3;
+    if (role !== "heading") return 0;
+    if (ariaLevel === "") return 2;
+    return ariaLevel === "1" ? 1 : ariaLevel === "2" ? 2 : ariaLevel === "3" ? 3 : 0;
+  };
+  const openTag = (name, start, end, id, cls, role, ariaLevel, selfClose) => {
+    if (tmpl > 0) {
+      if (name === "template") tmpl++;
+      return false;
+    }
+    if (name === "html" && foreign === 0 && stack.length === 1 && !bodyStarted) {
+      root.start = start;
+      root.id = id;
+      root.cls = cls;
+      return false;
+    }
+    if (name === "head" && foreign === 0) {
+      if (!bodyStarted && !head) {
+        head = makeNode("head", root, start, id, cls);
+        push(head);
+      }
+      return false;
+    }
+    if (name === "body" && foreign === 0) {
+      startBody(start, id, cls);
+      return false;
+    }
+    if (!bodyStarted) {
+      if (HEAD_TAGS.has(name) && foreign === 0) {
+        if (!head) {
+          head = makeNode("head", root, start, "", []);
+          push(head);
+        }
+      } else startBody(start);
+    }
+    const isForeignEl = foreign > 0 || name === "svg" || name === "math";
+    if (!isForeignEl) prepare2(name, start);
+    const node2 = makeNode(name, top(), start, id, cls);
+    const closed = VOID.has(name) ? !isForeignEl : selfClose && isForeignEl;
+    if (!closed || name === "br") {
+      if (hd && name === hd.name && !closed) hd.depth++;
+      if (hd && name === "br" && hd.buf && !hd.buf.endsWith(" ")) hd.buf += " ";
+    }
+    if (!closed) {
+      const level = foreign === 0 || name === "svg" ? headingLevel(name, role, ariaLevel) : 0;
+      if (level > 0 && !(hd && name === hd.name)) {
+        finishHeading();
+        hd = { name, depth: 1, level, at: start, buf: "" };
+      }
+      if (skipDepth === 0) {
+        if (foreign === 0 && NO_TEXT.has(name) || foreign > 0 && NO_TEXT_SVG.has(name)) {
+          skipName = name;
+          skipDepth = 1;
+        }
+      } else if (name === skipName) skipDepth++;
+    }
+    if (closed) {
+      node2.end = end;
+      return false;
+    }
+    push(node2);
+    if (name === "template") tmpl = 1;
+    return true;
+  };
+  const closeTag = (name, start, end) => {
+    if (tmpl > 0) {
+      if (name !== "template") return;
+      if (--tmpl > 0) return;
+    }
+    if (name === "body" || name === "html") return;
+    if (name === "head") {
+      closeHead(start);
+      return;
+    }
+    if (hd && name === hd.name && --hd.depth <= 0) finishHeading();
+    if (skipDepth > 0 && name === skipName) skipDepth--;
+    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+      const t = stack[j].tag;
+      if (t === name) {
+        popTo(j, start, end);
+        return;
+      }
+      if (END_STOP.has(t) && !END_STOP.has(name)) return;
+    }
+  };
+  let i = 0;
+  while (i < n) {
+    const lt2 = html.indexOf("<", i);
+    const textEnd = lt2 < 0 ? n : lt2;
+    if (textEnd > i) text(i, textEnd);
+    if (lt2 < 0) break;
+    i = lt2;
+    const c1 = html.charCodeAt(i + 1);
+    if (c1 === 33) {
+      if (html.startsWith("<!--", i)) {
+        if (html.startsWith(">", i + 4)) i += 5;
+        else if (html.startsWith("->", i + 4)) i += 6;
+        else {
+          const j2 = html.indexOf("-->", i + 4);
+          i = j2 < 0 ? n : j2 + 3;
+        }
+      } else {
+        const j2 = html.indexOf(">", i + 2);
+        i = j2 < 0 ? n : j2 + 1;
+      }
+      continue;
+    }
+    if (c1 === 63) {
+      const j2 = html.indexOf(">", i + 2);
+      i = j2 < 0 ? n : j2 + 1;
+      continue;
+    }
+    if (c1 === 47) {
+      const c2 = html.charCodeAt(i + 2);
+      if (!isAlpha(c2)) {
+        const j3 = html.indexOf(">", i + 2);
+        i = j3 < 0 ? n : j3 + 1;
+        continue;
+      }
+      let j2 = i + 2;
+      while (j2 < n && !isNameEnd(html.charCodeAt(j2))) j2++;
+      const name2 = html.slice(i + 2, j2).toLowerCase();
+      const gt2 = html.indexOf(">", j2);
+      const end = gt2 < 0 ? n : gt2 + 1;
+      closeTag(name2, i, end);
+      i = end;
+      continue;
+    }
+    if (!isAlpha(c1)) {
+      text(i, i + 1);
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    while (j < n && !isNameEnd(html.charCodeAt(j))) j++;
+    const name = html.slice(i + 1, j).toLowerCase();
+    let id = "";
+    let cls = [];
+    let role = "";
+    let ariaLevel = "";
+    let selfClose = false;
+    let closedTag = false;
+    while (j < n) {
+      let c = html.charCodeAt(j);
+      while (j < n && (isSpace2(c) || c === 47)) {
+        if (c === 47 && html.charCodeAt(j + 1) === 62) break;
+        j++;
+        c = html.charCodeAt(j);
+      }
+      if (j >= n) break;
+      if (c === 62) {
+        j++;
+        closedTag = true;
+        break;
+      }
+      if (c === 47) {
+        selfClose = true;
+        j += 2;
+        closedTag = true;
+        break;
+      }
+      const a0 = j;
+      j++;
+      while (j < n) {
+        c = html.charCodeAt(j);
+        if (isSpace2(c) || c === 47 || c === 62 || c === 61) break;
+        j++;
+      }
+      const an = j - a0 <= 10 ? html.slice(a0, j).toLowerCase() : "";
+      while (j < n && isSpace2(html.charCodeAt(j))) j++;
+      let value = "";
+      if (html.charCodeAt(j) === 61) {
+        j++;
+        while (j < n && isSpace2(html.charCodeAt(j))) j++;
+        const q2 = html.charCodeAt(j);
+        if (q2 === 34 || q2 === 39) {
+          const close = html.indexOf(q2 === 34 ? '"' : "'", j + 1);
+          const v1 = close < 0 ? n : close;
+          if (an) value = html.slice(j + 1, v1);
+          j = close < 0 ? n : close + 1;
+        } else {
+          const v0 = j;
+          while (j < n && !isSpace2(html.charCodeAt(j)) && html.charCodeAt(j) !== 62) j++;
+          if (an) value = html.slice(v0, j);
+        }
+      }
+      if (an === "id") id = value;
+      else if (an === "class") cls = value.split(/\s+/).filter(Boolean);
+      else if (an === "role") role = value;
+      else if (an === "aria-level") ariaLevel = value;
+    }
+    if (!closedTag) {
+      i = n;
+      continue;
+    }
+    const opened = openTag(name, i, j, id, cls, role, ariaLevel, selfClose);
+    i = j;
+    if (RAW.has(name) && !selfClose) {
+      const re = new RegExp(`</${name}(?=[\\s/>])`, "gi");
+      re.lastIndex = i;
+      const m = re.exec(html);
+      const contentEnd = m ? m.index : n;
+      if ((name === "xmp" || name === "title" && foreign === 0) && bodyStarted && opened) text(i, contentEnd);
+      i = contentEnd;
+      if (m) {
+        const gt2 = html.indexOf(">", i);
+        const end = gt2 < 0 ? n : gt2 + 1;
+        closeTag(name, i, end);
+        i = end;
+      }
+    }
+  }
+  finishHeading();
+  popTo(1, n, -1);
+  root.cTo = len;
+  root.end = n;
+  let cs = "";
+  for (let a = 0; a < len; a += 16384)
+    cs += String.fromCharCode.apply(null, codes.subarray(a, Math.min(len, a + 16384)));
+  return { html, lineStarts: lineStartsOf2(html), cs, starts, ents, headings, byTag };
+}
+function readIdent(sel, from) {
+  let out2 = "";
+  let i = from;
+  while (i < sel.length) {
+    const ch = sel[i];
+    if (ch === "\\") {
+      const nx = sel[i + 1];
+      if (nx === void 0) break;
+      if (isHex(nx.charCodeAt(0))) {
+        let j = i + 1;
+        while (j < sel.length && j - i - 1 < 6 && isHex(sel.charCodeAt(j))) j++;
+        const cp3 = Number.parseInt(sel.slice(i + 1, j), 16);
+        out2 += String.fromCodePoint(cp3 === 0 || cp3 > 1114111 || cp3 >= 55296 && cp3 <= 57343 ? 65533 : cp3);
+        i = j;
+        if (sel[i] === " ") i++;
+      } else {
+        out2 += nx;
+        i += 2;
+      }
+      continue;
+    }
+    if (ch === "." || ch === "#" || ch === ":" || ch === " " || ch === ">") break;
+    out2 += ch;
+    i++;
+  }
+  return { value: out2, next: i };
+}
+function parseSelector(sel) {
+  const parts = [];
+  let i = 0;
+  for (; ; ) {
+    let j = i;
+    while (j < sel.length) {
+      const c = sel.charCodeAt(j);
+      if (isAlpha(c) || c >= 48 && c <= 57 || c === 45 || c === 95) j++;
+      else break;
+    }
+    if (j === i) return null;
+    const part = { tag: sel.slice(i, j).toLowerCase(), id: "", cls: [], nth: 0 };
+    i = j;
+    while (i < sel.length) {
+      const c = sel[i];
+      if (c === "#" || c === ".") {
+        const r = readIdent(sel, i + 1);
+        if (!r.value) return null;
+        if (c === "#") part.id = r.value;
+        else part.cls.push(r.value);
+        i = r.next;
+      } else if (sel.startsWith(":nth-of-type(", i)) {
+        const close = sel.indexOf(")", i);
+        const v2 = close < 0 ? Number.NaN : Number(sel.slice(i + 13, close));
+        if (!Number.isInteger(v2) || v2 < 1) return null;
+        part.nth = v2;
+        i = close + 1;
+      } else break;
+    }
+    parts.push(part);
+    if (i >= sel.length) return parts;
+    if (!sel.startsWith(" > ", i)) return null;
+    i += 3;
+  }
+}
+function matches(node2, p) {
+  if (node2.tag !== p.tag) return false;
+  if (p.id && node2.id !== p.id) return false;
+  if (p.nth && node2.idx !== p.nth) return false;
+  for (const c of p.cls) if (!node2.cls.includes(c)) return false;
+  return true;
+}
+function select(idx, sel) {
+  const parts = parseSelector(sel);
+  if (!parts) return [];
+  const last = parts[parts.length - 1];
+  const out2 = [];
+  for (const cand of idx.byTag.get(last.tag) ?? []) {
+    let node2 = cand;
+    let ok = true;
+    for (let k = parts.length - 1; k >= 0; k--) {
+      if (!node2 || !matches(node2, parts[k])) {
+        ok = false;
+        break;
+      }
+      node2 = node2.parent;
+    }
+    if (ok) out2.push(cand);
+  }
+  return out2;
+}
+var compact = (s) => s.replace(/\s+/g, "");
+function related(idx, node2, hints, strict) {
+  const own2 = idx.cs.slice(node2.cFrom, node2.cTo);
+  const hs = hints.map(compact).filter(Boolean);
+  if (!own2 || !hs.length) return true;
+  const head = own2.slice(0, EXCERPT);
+  return hs.some(
+    (h) => own2.includes(h) || h.includes(own2) || !strict && similarity(head, h.slice(0, EXCERPT)) >= SAME_BLOCK2
+  );
+}
+function elementOf(idx, sel, hints) {
+  if (!sel) return null;
+  const found = select(idx, sel);
+  if (found.length === 1 && related(idx, found[0], hints, false)) return found[0];
+  if (found.length < 2 || !hints.some((h) => compact(h))) return null;
+  const ok = found.filter((nd) => nd.cTo > nd.cFrom && related(idx, nd, hints, true));
+  return ok.length === 1 ? ok[0] : null;
+}
+function lineAt2(idx, offset) {
+  let lo = 0;
+  let hi = idx.lineStarts.length - 1;
+  while (lo < hi) {
+    const mid = lo + hi + 1 >> 1;
+    if (idx.lineStarts[mid] <= offset) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo + 1;
+}
+function headingsAt(idx, at2) {
+  let lo = 0;
+  let hi = idx.headings.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = lo + hi >> 1;
+    if (idx.headings[mid].at <= at2) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  if (found < 0) return [];
+  const chain = [];
+  let level = Number.POSITIVE_INFINITY;
+  for (let k = found; k >= 0 && level > 1; k--) {
+    const h = idx.headings[k];
+    if (h.level < level) {
+      chain.unshift(h.text);
+      level = h.level;
+    }
+  }
+  return chain;
+}
+function whereAt(idx, version2, start, end, approx) {
+  return {
+    headings: headingsAt(idx, start),
+    lines: [lineAt2(idx, start), lineAt2(idx, Math.max(start, end - 1))],
+    version: version2,
+    ...approx ? { approx: true } : {}
+  };
+}
+function occurrencesOf(cs, q2) {
+  const out2 = [];
+  for (let at2 = cs.indexOf(q2); at2 !== -1; at2 = cs.indexOf(q2, at2 + 1)) {
+    if (out2.length >= HITS_MAX) return null;
+    out2.push(at2);
+  }
+  return out2;
+}
+function bestByContext2(cs, hits, qlen, a) {
+  const prefix = compact(a.prefix || "");
+  const suffix = compact(a.suffix || "");
+  let best = -1;
+  let bs = -1;
+  let tie = false;
+  for (const h of hits) {
+    const sc = commonSuffix(prefix, cs.slice(Math.max(0, h - prefix.length), h)) + commonPrefix(suffix, cs.slice(h + qlen, h + qlen + suffix.length));
+    if (sc > bs) {
+      bs = sc;
+      best = h;
+      tie = false;
+    } else if (sc === bs) tie = true;
+  }
+  return tie || bs < CONTEXT_MIN ? null : best;
+}
+function whereOfHtml(idx, a, version2, hints = []) {
+  if (!a) return null;
+  const all = [...hints, a.blockText ?? ""];
+  const quote = compact(a.quote || "");
+  const el = elementOf(idx, a.sel, all);
+  if (!quote) return el ? whereAt(idx, version2, el.start, el.end, false) : null;
+  let hits = occurrencesOf(idx.cs, quote);
+  if (!hits) return null;
+  let scoped = false;
+  if (el) {
+    const inside = hits.filter((h) => h >= el.cFrom && h + quote.length <= el.cTo);
+    if (inside.length) {
+      hits = inside;
+      scoped = true;
+    }
+  }
+  const hit = hits.length === 1 ? hits[0] : hits.length > 1 ? bestByContext2(idx.cs, hits, quote.length, a) : null;
+  if (hit !== null) {
+    const last = hit + quote.length - 1;
+    return whereAt(
+      idx,
+      version2,
+      idx.starts[hit],
+      idx.ents.get(last) ?? idx.starts[last] + 1,
+      false
+    );
+  }
+  return el && scoped ? whereAt(idx, version2, el.start, el.end, true) : null;
+}
+
 // src/server/util.ts
 var import_node_fs = __toESM(require("node:fs"), 1);
 var HttpError = class extends Error {
@@ -3117,19 +3829,37 @@ function createAgent(store) {
     const meta3 = loadMeta(slug);
     const threadById = /* @__PURE__ */ new Map();
     for (const t of loadThreads(slug).threads) if (!threadById.has(t.id)) threadById.set(t.id, t);
+    const sources = /* @__PURE__ */ new Map();
+    const sourceOf = (page, version2) => {
+      const key = `${page}@${version2}`;
+      if (!sources.has(key)) {
+        let text = null;
+        try {
+          text = import_node_fs3.default.readFileSync(pageFileOf(meta3, page, version2), "utf8");
+        } catch (e) {
+          if (e.code !== "ENOENT") throw e;
+        }
+        sources.set(key, text);
+      }
+      return sources.get(key) ?? null;
+    };
     const docs = /* @__PURE__ */ new Map();
     const docOf = (page, version2) => {
       const key = `${page}@${version2}`;
       if (!docs.has(key)) {
-        let md = null;
-        try {
-          md = import_node_fs3.default.readFileSync(pageFileOf(meta3, page, version2), "utf8");
-        } catch (e) {
-          if (e.code !== "ENOENT") throw e;
-        }
+        const md = sourceOf(page, version2);
         docs.set(key, md === null ? null : parseDoc(md));
       }
       return docs.get(key) ?? null;
+    };
+    const htmls = /* @__PURE__ */ new Map();
+    const htmlOf = (page, version2) => {
+      const key = `${page}@${version2}`;
+      if (!htmls.has(key)) {
+        const src = sourceOf(page, version2);
+        htmls.set(key, src === null ? null : indexHtml(src));
+      }
+      return htmls.get(key) ?? null;
     };
     const plains = /* @__PURE__ */ new Map();
     const budget = newBudget();
@@ -3139,8 +3869,17 @@ function createAgent(store) {
       const html = pages[it2.page]?.kind === "html";
       const current = !thread2 || thread2.version === it2.createdOnVersion;
       const full = thread2?.anchor ?? it2.anchor;
-      const doc = current && !html ? docOf(it2.page, it2.createdOnVersion) : null;
-      const where = doc ? whereOf(doc, full, it2.createdOnVersion) : null;
+      let where = null;
+      if (current && html) {
+        const idx = htmlOf(it2.page, it2.createdOnVersion);
+        const picks = [...it2.history, ...it2.new].flatMap(
+          (m) => m.frameMeta?.pick && m.frameMeta.pick.selector === full.sel ? [m.frameMeta.pick.text] : []
+        );
+        where = idx ? whereOfHtml(idx, full, it2.createdOnVersion, picks) : null;
+      } else if (current) {
+        const doc = docOf(it2.page, it2.createdOnVersion);
+        where = doc ? whereOf(doc, full, it2.createdOnVersion) : null;
+      }
       let follow = null;
       if (current && !html && full.quote && it2.latestVersion > it2.createdOnVersion) {
         const latest = docOf(it2.page, it2.latestVersion);
@@ -4997,7 +5736,7 @@ function createActions(store, hooks = {}) {
     submit(b) {
       return mutate(b.topic, (meta3, th) => {
         assertOpen(meta3);
-        const compact = (m) => compactMessage(m, import_node_path3.default.join(tdir(meta3.slug), "assets"));
+        const compact2 = (m) => compactMessage(m, import_node_path3.default.join(tdir(meta3.slug), "assets"));
         const items = [];
         const files = {};
         for (const t of th.threads) {
@@ -5021,11 +5760,12 @@ function createActions(store, hooks = {}) {
               label: t.anchor.label,
               prefix: t.anchor.prefix,
               suffix: t.anchor.suffix,
-              ...t.anchor.rect ? { region: t.anchor.rect } : {}
+              ...t.anchor.rect ? { region: t.anchor.rect } : {},
+              ...t.anchor.sel ? { sel: t.anchor.sel } : {}
             } : null,
             ...resolveChange ? { userMarked: t.resolved ? "resolved" : "reopened" } : {},
-            history: t.messages.filter((m) => !fresh.includes(m)).map(compact),
-            new: fresh.map(compact)
+            history: t.messages.filter((m) => !fresh.includes(m)).map(compact2),
+            new: fresh.map(compact2)
           });
         }
         const note = str(b.note, 5e3).trim();
@@ -11017,16 +11757,16 @@ var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
   };
 });
 function handleExclusiveUnionResults(results, final, inst, ctx) {
-  const matches = [];
+  const matches2 = [];
   for (let i = 0; i < results.length; i++) {
     if (results[i].issues.length === 0)
-      matches.push(i);
+      matches2.push(i);
   }
-  if (matches.length === 1) {
-    final.value = results[matches[0]].value;
+  if (matches2.length === 1) {
+    final.value = results[matches2[0]].value;
     return final;
   }
-  if (matches.length === 0) {
+  if (matches2.length === 0) {
     final.issues.push({
       code: "invalid_union",
       input: final.value,
@@ -11040,7 +11780,7 @@ function handleExclusiveUnionResults(results, final, inst, ctx) {
       inst,
       errors: [],
       inclusive: false,
-      matches
+      matches: matches2
     });
   }
   return final;
@@ -26249,20 +26989,20 @@ function checkArrayGuards(arraySchema, guards) {
     if (guards.containsSchema) {
       const minContains = guards.minContains ?? 1;
       const ceiling = guards.maxContains !== void 0 ? guards.maxContains + 1 : Number.POSITIVE_INFINITY;
-      let matches = 0;
+      let matches2 = 0;
       for (const item of items) {
-        if (guards.containsSchema.safeParse(item).success && ++matches >= ceiling)
+        if (guards.containsSchema.safeParse(item).success && ++matches2 >= ceiling)
           break;
       }
-      if (matches < minContains) {
+      if (matches2 < minContains) {
         payload.issues.push({
           code: "custom",
-          message: `Array must contain at least ${minContains} matching ${plural(minContains)}; found ${matches}`,
+          message: `Array must contain at least ${minContains} matching ${plural(minContains)}; found ${matches2}`,
           input: items,
           continue: true
         });
       }
-      if (guards.maxContains !== void 0 && matches > guards.maxContains) {
+      if (guards.maxContains !== void 0 && matches2 > guards.maxContains) {
         payload.issues.push({
           code: "custom",
           message: `Array must contain at most ${guards.maxContains} matching ${plural(guards.maxContains)}`,
@@ -28819,7 +29559,7 @@ var COMMANDS = [
     options: [POLL_TIMEOUT_OPT, ROOT_OPT],
     output: [
       "1 \u3064\u306E JSON\u3002status \u3067\u3001\u6B21\u306E 3 \u3064\u306B\u5206\u304B\u308C\u308B\uFF1A",
-      '  "feedback" \u2026 \u30B3\u30E1\u30F3\u30C8\u304C\u5C4A\u3044\u305F\u3002round\u30FBitems\uFF08\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306E\u3001\u30B9\u30EC\u30C3\u30C9\u30FB\u6587\u8108\u30FB\u65B0\u3057\u3044\u767A\u8A00\u3002anchor.where \u306F\u3001\u30B3\u30E1\u30F3\u30C8\u3092\u4ED8\u3051\u305F\u7248\u306E vN.md \u306E\u884C\u306A\u3069\u306E\u3001\u4F4D\u7F6E\u306E\u624B\u304C\u304B\u308A\u3002HTML \u306E\u30DA\u30FC\u30B8\u306B\u306F\u4ED8\u304B\u306A\u3044\uFF09\u30FBpages\uFF08\u30DA\u30FC\u30B8\u3054\u3068\u306E\u984C\u30FB\u7248\u30FB\u30D5\u30A1\u30A4\u30EB\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u304C vN.html \u3067\u3001kind: "html" \u304C\u4ED8\u304F\uFF09\u30FBoverallNote\uFF08\u5168\u4F53\u3078\u306E\u4F1D\u8A00\uFF09\u306A\u3069\u3092\u542B\u3080',
+      '  "feedback" \u2026 \u30B3\u30E1\u30F3\u30C8\u304C\u5C4A\u3044\u305F\u3002round\u30FBitems\uFF08\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306E\u3001\u30B9\u30EC\u30C3\u30C9\u30FB\u6587\u8108\u30FB\u65B0\u3057\u3044\u767A\u8A00\u3002anchor.where \u306F\u3001\u30B3\u30E1\u30F3\u30C8\u3092\u4ED8\u3051\u305F\u7248\u306E vN.md \u306E\u884C\u306A\u3069\u306E\u3001\u4F4D\u7F6E\u306E\u624B\u304C\u304B\u308A\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F vN.html \u306E\u884C\u3014block \u306F\u4ED8\u304B\u306A\u3044\u3002\u898B\u3064\u304B\u3089\u306A\u3051\u308C\u3070\u4ED8\u304B\u306A\u3044\u3015\uFF09\u30FBpages\uFF08\u30DA\u30FC\u30B8\u3054\u3068\u306E\u984C\u30FB\u7248\u30FB\u30D5\u30A1\u30A4\u30EB\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u304C vN.html \u3067\u3001kind: "html" \u304C\u4ED8\u304F\uFF09\u30FBoverallNote\uFF08\u5168\u4F53\u3078\u306E\u4F1D\u8A00\uFF09\u306A\u3069\u3092\u542B\u3080',
       '  "closed"   \u2026 \u30E6\u30FC\u30B6\u30FC\u304C\u300C\u7D42\u4E86\u300D\u3092\u62BC\u3057\u305F',
       '  "timeout"  \u2026 --timeout \u306E\u9593\u306B\u3001\u5C4A\u304B\u306A\u304B\u3063\u305F\u3002\u3082\u3046\u4E00\u5EA6 poll \u3059\u308B',
       FAIL
@@ -29275,10 +30015,10 @@ async function cmdOpen(store, slug, flags) {
   if (!flags["no-open"]) openBrowser(url2);
   out({ ok: true, url: url2, root: store.root, dir: store.tdir(slug) });
 }
-async function cmdProgress(store, slug, words) {
+async function cmdProgress(store, slug, words2) {
   store.loadMeta(slug);
-  if (words.length > 1) throw new HttpError(400, "\u9032\u6357\u30E1\u30C3\u30BB\u30FC\u30B8\u306F\u3001\u5F15\u7528\u7B26\u3067\u56F2\u3093\u3060 1 \u3064\u306E\u5F15\u6570\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044");
-  const n = normProgress(words[0] ?? await readStdin());
+  if (words2.length > 1) throw new HttpError(400, "\u9032\u6357\u30E1\u30C3\u30BB\u30FC\u30B8\u306F\u3001\u5F15\u7528\u7B26\u3067\u56F2\u3093\u3060 1 \u3064\u306E\u5F15\u6570\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044");
+  const n = normProgress(words2[0] ?? await readStdin());
   if (!n.ok) throw new HttpError(400, n.error);
   const info = await runningServer(store);
   if (!info) {

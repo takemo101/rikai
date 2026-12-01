@@ -7,6 +7,7 @@ import { createActions } from '../src/server/actions';
 import { type Agent, createAgent, type PeekResult } from '../src/server/agent';
 import { createStore } from '../src/server/store';
 import { HttpError } from '../src/server/util';
+import { visibleText } from './html-page';
 import type { Applied, ScoreSpec } from './score';
 import type { CommentSpec, EvalCase } from './types';
 
@@ -23,8 +24,8 @@ export interface Fixture {
   feedback: Feedback;
   /** AI が見る、`rikai status` の出力 */
   statusJson: string;
-  /** 見せたページの、最新版のファイルと全文 */
-  files: { id: string; file: string; markdown: string }[];
+  /** 見せたページの、最新版のファイルと全文（Markdown のページは Markdown・HTML のページは HTML） */
+  files: { id: string; file: string; kind: 'md' | 'html'; body: string }[];
   spec: ScoreSpec;
   /** AI の apply の入力を、本物の cmdApply に流す（この fixture では、1 回だけ） */
   apply(payload: unknown): Applied;
@@ -68,15 +69,18 @@ export function buildFixture(c: EvalCase): Fixture {
     const actions = createActions(store, {});
     const agent: Agent = createAgent(store);
     // 題は、資料の見出し（ケースの題・id は、AI に見せない：何を試しているかの手がかりになる）
-    const title = /^# (.+)$/m.exec(c.root)?.[1] ?? '資料';
-    store.newTopic(TOPIC, title, '作り物の資料', c.root);
+    const html = c.kind === 'html';
+    const title = (html ? /<h1[^>]*>([^<]+)<\/h1>/ : /^# (.+)$/m).exec(c.root)?.[1] ?? '資料';
+    // コメントの quote は、ページに見える文字（HTML のページは、タグを除いた文字。画面が付けるものと同じ考え方）
+    const shown = html ? visibleText(c.root) : c.root;
+    store.newTopic(TOPIC, title, '作り物の資料', c.root, html ? 'html' : 'md');
     for (const round of c.rounds) {
       for (const cm of round.comments)
         actions.comment({
           topic: TOPIC,
           page: 'root',
           version: 1,
-          anchor: anchorOf(c.root, cm, c.id),
+          anchor: anchorOf(shown, cm, c.id),
           text: cm.text,
           ...(cm.frameMeta !== undefined ? { frameMeta: cm.frameMeta } : {}),
         });
@@ -88,7 +92,8 @@ export function buildFixture(c: EvalCase): Fixture {
     const files = Object.entries(feedback.pages).map(([id, p]) => ({
       id,
       file: p.file,
-      markdown: fs.readFileSync(p.file, 'utf8'),
+      kind: p.kind === 'html' ? ('html' as const) : ('md' as const),
+      body: fs.readFileSync(p.file, 'utf8'),
     }));
     const spec: ScoreSpec = {
       expect: c.expect,
@@ -97,7 +102,7 @@ export function buildFixture(c: EvalCase): Fixture {
         .filter((i) => i.new.length > 0 || i.userMarked === 'reopened')
         .map((i) => i.thread),
       quotes: feedback.items.flatMap((i) => (i.anchor?.quote ? [{ page: i.page, quote: i.anchor.quote }] : [])),
-      pages: Object.fromEntries(files.map((f) => [f.id, f.markdown])),
+      pages: Object.fromEntries(files.map((f) => [f.id, f.body])),
     };
     return {
       dir,

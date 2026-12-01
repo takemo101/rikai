@@ -16,8 +16,10 @@ import type {
   RoundItem,
   Thread,
   ThreadsFile,
+  Where,
 } from '../shared/types';
 import { type DocIndex, parseDoc, whereOf } from '../shared/where';
+import { type HtmlIndex, indexHtml, whereOfHtml } from '../shared/where-html';
 import { normAnchor } from './anchor';
 import { normAsk } from './ask';
 import { followOut, newBudget, type PlainDoc, plainDocFrom, plainDocOf } from './follow';
@@ -247,8 +249,9 @@ export function createAgent(store: Store): Agent {
   }
 
   // 出力にだけ付ける位置の手がかり（`where`）と、近い文の探し直しの結果（`follow`。F70）。保存した round・threads.json は、変えない。
-  // `where`：コメントを付けた版の vN.md を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
-  // **HTML のページ（`pages[page].kind` が `html`）のコメントには、`where`・`follow` を出さない**（サーバーが読む文字は、ブラウザが描く文字と一致しない。嘘の位置を出さない）。
+  // `where`：コメントを付けた版の vN.md（HTML のページは vN.html。`shared/where-html.ts`）を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
+  // HTML のページ：引用（`quote`）か要素（`sel`）に当たる、`vN.html` の行。見つからない・決められなければ、出さない（嘘の位置を出さない）。`frameMeta.pick.text`（枠の自己申告）は、
+  // `sel` が決めた要素を確かめる手がかりにだけ使う。**HTML のページには `follow` を出さない**（サーバーが読む文字は、ブラウザが描く文字と一致しない）。
   // `follow`：最新版の資料で、引用がそのままでは見つからないものだけ（見つかるものには、付けない）。コメントを付けた版が最新版なら、探さない（付けた版の本文には、必ずある）。
   // `reanchored`：利用者が、別の文に付け直したコメント（付け直す前の引用と版）。
   function withWhere(slug: string, items: RoundItem[], pages: Round['pages']): FeedbackItem[] {
@@ -256,19 +259,37 @@ export function createAgent(store: Store): Agent {
     // ID → スレッド（1 度だけ作る）。壊れたデータで ID が重複していれば、先頭を使う
     const threadById = new Map<string, Thread>();
     for (const t of loadThreads(slug).threads) if (!threadById.has(t.id)) threadById.set(t.id, t);
+    const sources = new Map<string, string | null>();
+    const sourceOf = (page: string, version: number): string | null => {
+      const key = `${page}@${version}`;
+      if (!sources.has(key)) {
+        let text: string | null = null;
+        try {
+          text = fs.readFileSync(pageFileOf(meta, page, version), 'utf8');
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // 版のファイルがない：where を出さない（ほかの失敗は、握り潰さない）
+        }
+        sources.set(key, text);
+      }
+      return sources.get(key) ?? null;
+    };
     const docs = new Map<string, DocIndex | null>();
     const docOf = (page: string, version: number): DocIndex | null => {
       const key = `${page}@${version}`;
       if (!docs.has(key)) {
-        let md: string | null = null;
-        try {
-          md = fs.readFileSync(pageFileOf(meta, page, version), 'utf8');
-        } catch (e) {
-          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // 版のファイルがない：where を出さない（ほかの失敗は、握り潰さない）
-        }
+        const md = sourceOf(page, version);
         docs.set(key, md === null ? null : parseDoc(md));
       }
       return docs.get(key) ?? null;
+    };
+    const htmls = new Map<string, HtmlIndex | null>();
+    const htmlOf = (page: string, version: number): HtmlIndex | null => {
+      const key = `${page}@${version}`;
+      if (!htmls.has(key)) {
+        const src = sourceOf(page, version);
+        htmls.set(key, src === null ? null : indexHtml(src));
+      }
+      return htmls.get(key) ?? null;
     };
     const plains = new Map<DocIndex, PlainDoc>();
     const budget = newBudget();
@@ -279,8 +300,18 @@ export function createAgent(store: Store): Agent {
       // 送ったあとに、付け直された（位置を付けた版が、round の記録と違う）：記録の位置は、いまの位置ではない。where・follow は、出さない（嘘の位置を出さない）
       const current = !thread || thread.version === it.createdOnVersion;
       const full: Partial<Anchor> = thread?.anchor ?? it.anchor;
-      const doc = current && !html ? docOf(it.page, it.createdOnVersion) : null;
-      const where = doc ? whereOf(doc, full, it.createdOnVersion) : null;
+      let where: Where | null = null;
+      if (current && html) {
+        const idx = htmlOf(it.page, it.createdOnVersion);
+        // 枠が申告した、選んだ要素の文字：`sel` が決めた要素の確かめにだけ使う
+        const picks = [...it.history, ...it.new].flatMap((m) =>
+          m.frameMeta?.pick && m.frameMeta.pick.selector === full.sel ? [m.frameMeta.pick.text] : [],
+        );
+        where = idx ? whereOfHtml(idx, full, it.createdOnVersion, picks) : null;
+      } else if (current) {
+        const doc = docOf(it.page, it.createdOnVersion);
+        where = doc ? whereOf(doc, full, it.createdOnVersion) : null;
+      }
       let follow: FollowOut | null = null;
       if (current && !html && full.quote && it.latestVersion > it.createdOnVersion) {
         const latest = docOf(it.page, it.latestVersion);

@@ -365,6 +365,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
                   prefix: t.anchor.prefix,
                   suffix: t.anchor.suffix,
                   ...(t.anchor.rect ? { region: t.anchor.rect } : {}),
+                  ...(t.anchor.sel ? { sel: t.anchor.sel } : {}),
                 }
               : null,
             ...(resolveChange ? { userMarked: t.resolved ? ('resolved' as const) : ('reopened' as const) } : {}),

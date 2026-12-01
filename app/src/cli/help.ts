@@ -185,7 +185,7 @@ const COMMANDS: CommandDoc[] = [
     options: [POLL_TIMEOUT_OPT, ROOT_OPT],
     output: [
       '1 つの JSON。status で、次の 3 つに分かれる：',
-      '  "feedback" … コメントが届いた。round・items（コメントごとの、スレッド・文脈・新しい発言。anchor.where は、コメントを付けた版の vN.md の行などの、位置の手がかり。HTML のページには付かない）・pages（ページごとの題・版・ファイル。HTML のページは、ファイルが vN.html で、kind: "html" が付く）・overallNote（全体への伝言）などを含む',
+      '  "feedback" … コメントが届いた。round・items（コメントごとの、スレッド・文脈・新しい発言。anchor.where は、コメントを付けた版の vN.md の行などの、位置の手がかり。HTML のページは vN.html の行〔block は付かない。見つからなければ付かない〕）・pages（ページごとの題・版・ファイル。HTML のページは、ファイルが vN.html で、kind: "html" が付く）・overallNote（全体への伝言）などを含む',
       '  "closed"   … ユーザーが「終了」を押した',
       '  "timeout"  … --timeout の間に、届かなかった。もう一度 poll する',
       FAIL,

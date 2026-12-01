@@ -403,7 +403,7 @@ test('status：HTML のページは、file が vN.html で kind: "html"。Markdo
   );
 });
 
-test('pull：HTML のページの round は、pages[].file が vN.html・kind: "html"。items[].anchor に where・follow は付かない。Markdown のページは、従来どおり where が付く', () => {
+test('pull：HTML のページの round は、pages[].file が vN.html・kind: "html"。items[].anchor に where（vN.html の行・block なし）は付くが、follow は付かない。Markdown のページは、従来どおり where が付く', () => {
   makePage();
   p.agent.cmdApply('page', { pages: [{ id: 'notes', title: 'メモ', markdown: '# メモ\n\n本文です。\n' }] });
   comment(); // HTML のページ（root）
@@ -425,7 +425,11 @@ test('pull：HTML のページの round は、pages[].file が vN.html・kind: "
   const html = r.items.find((i) => i.page === 'root');
   const md = r.items.find((i) => i.page === 'notes');
   assert.ok(html?.anchor);
-  assert.equal('where' in html.anchor, false, 'HTML のページには、where を出さない');
+  assert.deepEqual(
+    html.anchor.where,
+    { headings: ['題'], lines: [1, 1], version: 1 },
+    'HTML のページの where は、vN.html の行',
+  );
   assert.equal('follow' in html.anchor, false);
   assert.ok(md?.anchor && 'where' in md.anchor, 'Markdown のページには、where が付く（従来どおり）');
   // 保存した round には、HTML のページだけに kind が入る
