@@ -25,6 +25,7 @@ import {
 import type { Anchor, Rect, Thread } from '../../shared/types';
 import { type DocModel, nextEpoch, type PageFrameRef, type ThreadLoc, useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
+import { createPageAids, verifyComposer } from './pageAids';
 import { clearPageMarks, type MarkItem, paintPageMarks } from './pageMarks';
 import {
   type FrameLayout,
@@ -111,6 +112,8 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
   let timer = 0;
   const due = { hl: false, locate: false };
   let disposed = false;
+  /** 版の追従（要確認の候補）・目次の見出し：`pageAids.ts` */
+  const aids = createPageAids({ frame, key: () => view?.key ?? null, schedule: (what) => schedule(what) });
 
   const allowDoc = limiter(PAGE_DOC_RATE);
   const allowSel = limiter(PAGE_SELECTION_RATE);
@@ -134,12 +137,15 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
 
   const sendHl = (): void => {
     if (!doc || !layout) return;
-    const marks = hlMarksOf(
-      doc,
-      layout,
-      { resolved: resolvedSet(), lit: litSet(), marks: useUi.getState().ui.marks, pending },
-      PAGE_LOCATE_MAX,
-    );
+    const marks = [
+      ...hlMarksOf(
+        doc,
+        layout,
+        { resolved: resolvedSet(), lit: litSet(), marks: useUi.getState().ui.marks, pending },
+        PAGE_LOCATE_MAX - 1,
+      ),
+      ...aids.marks(),
+    ];
     const sig = `${doc.rev}:${JSON.stringify(marks)}`;
     hlTids = new Set(marks.filter((m) => m.tid !== PENDING_TID).map((m) => m.tid));
     if (sig === sentHl) return;
@@ -151,7 +157,8 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
 
   const sendLocate = (): void => {
     if (!doc || !layout) return;
-    const targets = locateTargetsOf(doc, layout, pending, PAGE_LOCATE_MAX);
+    const extra = aids.targets(); // 目次の見出し・要確認の候補
+    const targets = [...extra, ...locateTargetsOf(doc, layout, pending, PAGE_LOCATE_MAX - extra.length)];
     if (!targets.length) {
       if (rects.size) {
         rects = new Map();
@@ -190,6 +197,11 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     for (const t of view.threads) {
       const spot = layout.spots.get(t.id);
       if (!spot) {
+        locs.set(t.id, { kind: 'none' });
+        continue;
+      }
+      // 要素のコメントで、ブロックが見つからず、`sel` だけを枠に探させた（`probe`）のに、枠が見つけられなかった：見つからない（位置なし）
+      if (spot.shape === 'block' && spot.probe && rects.get(t.id)?.length === 0) {
         locs.set(t.id, { kind: 'none' });
         continue;
       }
@@ -261,6 +273,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     if (!doc || !view) return;
     layout = layoutFrameThreads(doc, view.threads, view.version);
     refreshPending();
+    verifyComposer(!!pending); // 新しい版へ移った入力欄の対象が、この版に見つかるか（Markdown の本文と同じ）
     emit();
     schedule('both');
   };
@@ -277,6 +290,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       usePageSel.getState().clear(); // 選んでいた文は、古い文書のもの
     }
     doc = next;
+    aids.doc(next);
     waiting = null;
     sentHl = '';
     relayout();
@@ -334,6 +348,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     }
     if (same) return;
     rects = next;
+    aids.rects(rects);
     emit();
   };
 
@@ -406,6 +421,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     },
     dispose() {
       disposed = true;
+      aids.dispose();
       window.clearTimeout(timer);
       unsubUi();
       ro.disconnect();

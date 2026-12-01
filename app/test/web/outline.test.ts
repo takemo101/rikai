@@ -6,8 +6,8 @@ import {
   activeHeading,
   collectHeadings,
   cycleNext,
+  type DomHeading,
   dropTitleHeading,
-  type Heading,
   indentOf,
   type SectionCount,
   sameTitle,
@@ -105,7 +105,7 @@ describe('indentOf', () => {
 
 describe('sectionCounts', () => {
   // 本文：H1 題 / 導入 / H2 食事 / 食事の文 / H3 朝 / 朝の文 / H3 夜 / 夜の文 / H2 睡眠 / 睡眠の文
-  const doc = (): { h: Heading[]; at: (text: string) => HTMLElement } => {
+  const doc = (): { h: DomHeading[]; at: (text: string) => HTMLElement } => {
     const art = html(
       '<p id="pre">前書き</p><h1>題</h1><p id="intro">導入</p><h2>食事</h2><p id="meal">食事の文</p><h3>朝</h3><p id="am">朝の文</p><h3>夜</h3><p id="pm">夜の文</p><h2>睡眠</h2><p id="sleep">睡眠の文</p>',
     );
@@ -185,8 +185,8 @@ describe('cycleNext：件数の札を押したとき、選ぶスレッド', () =
 });
 
 describe('dropTitleHeading：先頭が、題と同じ H1 なら、目次から省く', () => {
-  const hs = (md: string): Heading[] => collectHeadings(article(md));
-  const texts = (h: Heading[]) => h.map((x) => x.text);
+  const hs = (md: string): DomHeading[] => collectHeadings(article(md));
+  const texts = (h: DomHeading[]) => h.map((x) => x.text);
 
   test('先頭の H1 が、トピックの題か、ページの題と同じなら省く。残りの見出しは、そのまま', () => {
     const h = hs('# 猫の観察日記\n\n導入\n\n## 食事\n\n## 睡眠\n');

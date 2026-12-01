@@ -2,16 +2,17 @@
 // 枠は、文字の索引（`PageDoc`：`text`・`blocks`。`shared/htmlpage-bridge.ts` が検査したもの）を送る。位置づけ（`findQuote`・`locateQuote`・`locateBlock`）は、Markdown の本文（`doc/render/highlights.ts` の `applyHighlights`）と
 // **同じ関数・同じ規則**で、ここで行う：文＝引用・前後の文脈（同じ引用が複数あるときは、付けたときと同じブロックを決め手に〔`prefer`〕）／ブロック＝`blockHash`・近い内容・同じ位置。
 // オフセットは、**見える形**（`PageDoc.text`。`reveal` 済み）。枠へ送る（`hl`・`locate`）ときだけ、生のオフセットに直す（`PageDoc.map.toRaw`）。
-import { type BlockInfo, findQuote, locateBlock } from '../../shared/anchor';
+import { type BlockInfo, findQuote } from '../../shared/anchor';
 import type { HlMark, HlState, LocateTarget, PageDoc } from '../../shared/htmlpage-bridge';
 import { type Budget, locateQuote, newBudget, type Prepared, prepare } from '../../shared/reanchor';
 import type { Anchor, Thread } from '../../shared/types';
 import type { Approx, FollowView } from '../store/doc';
+import { elementSpot } from './pageReanchor';
 
-/** 位置：文＝見える形の文字の索引の [s, e)／ブロック＝枠のブロックの `id`（`sel`：要素の selector。付けたときのもの）と、その始まり */
+/** 位置：文＝見える形の文字の索引の [s, e)／ブロック＝枠のブロックの `id`（`sel`：要素の selector。付けたときのもの。`tag`：付けたときの要素の種類）と、その始まり。`probe`：ブロックが見つからず、`sel` だけを枠に探させる（`id` は空：`pageReanchor.ts`） */
 export type FrameSpot =
   | { shape: 'text'; s: number; e: number }
-  | { shape: 'block'; id: string; sel?: string; s: number };
+  | { shape: 'block'; id: string; sel?: string; tag?: string; probe?: true; s: number };
 
 /** 各スレッドの位置づけ。`spots` が null のスレッドは、位置なし（見つからない） */
 export interface FrameLayout {
@@ -121,12 +122,9 @@ export function layoutFrameThreads(doc: PageDoc, threads: readonly Thread[], ver
     } else if (a.rect) {
       spots.set(t.id, null);
     } else {
-      const found = locateBlock(infos, a);
-      const b = found ? doc.blocks[found.index] : undefined;
-      if (found && b) {
-        if (found.approx) approx.set(t.id, found.approx);
-        spots.set(t.id, { shape: 'block', id: b.id, ...(a.sel ? { sel: a.sel } : {}), s: b.s });
-      } else spots.set(t.id, null);
+      const place = elementSpot(doc, infos, a); // 要素：ブロック（`blockHash`・近い内容・同じ位置）→ `sel` の `id`（`pageReanchor.ts`）
+      if (place.approx) approx.set(t.id, place.approx);
+      spots.set(t.id, place.spot);
     }
   }
   return { spots, approx, follow };
@@ -140,9 +138,7 @@ export function pendingSpot(doc: PageDoc, anchor: Anchor | null): FrameSpot | nu
     return hit ? { shape: 'text', s: hit.start, e: hit.end } : null;
   }
   if (anchor.rect) return null;
-  const found = locateBlock(blockInfos(doc), anchor);
-  const b = found ? doc.blocks[found.index] : undefined;
-  return found && b ? { shape: 'block', id: b.id, ...(anchor.sel ? { sel: anchor.sel } : {}), s: b.s } : null;
+  return elementSpot(doc, blockInfos(doc), anchor).spot;
 }
 
 /** 強調の状態を決める入力 */
@@ -192,7 +188,14 @@ export function locateTargetsOf(
       const s = doc.map.toRaw(spot.s);
       const e = doc.map.toRaw(spot.e);
       if (e > s) out.push({ tid, k: 'text', s, e });
-    } else out.push({ tid, k: 'blk', id: spot.id, ...(spot.sel ? { sel: spot.sel } : {}) });
+    } else
+      out.push({
+        tid,
+        k: 'blk',
+        id: spot.id,
+        ...(spot.sel ? { sel: spot.sel } : {}),
+        ...(spot.tag ? { tag: spot.tag } : {}),
+      });
   };
   for (const [tid, spot] of layout.spots) {
     if (out.length >= limit - 1) break;

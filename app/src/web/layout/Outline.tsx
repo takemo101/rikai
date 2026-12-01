@@ -1,32 +1,37 @@
 // 見出しの目次：左の一覧の下に、この資料の見出し（H1〜H3）を出す。読んでいる見出しが強調され（スクロール連動）、押すとその見出しへ移り（キーボードの焦点も）、コメントのある節には、件数が付く。
 // 見出しは、本文（`#article`）の DOM から集める（`outlineHeadings.ts`。サーバーは関係しない）：本文を描き終えるたび（版の切り替え・更新・差分の表示・コメントの増減）に、集め直す。
+// **完全な HTML のページ**（`PageInfo.kind` が `html`）は、本文が枠の中：見出しは、枠が送る文字の索引（H1〜H3）から（`htmlpage/pageOutline.ts`）・位置は、枠の矩形を、画面の座標に直したもの（`Heading.top()`）。節の数え方・読んでいる見出しの判定・押したときのスクロールは、本文と同じ規則。
 // 件数は、節（その見出しから、次の同じ階層以上の見出しまで）の、未解決のコメントの数（左の「ページ」の件数と同じ数え方）。あなたの番のものがあれば、青で目立たせる。件数の札は、ボタン：押すと、その節のコメントを選ぶ（もう一度押すと、次のコメント）。
 // 先頭が、トピック・ページの題と同じ H1 なら、目次から省く（左の一覧で、同じ題が 3 行にならない）。H1 の件数は、「ページ」の件数と同じ数の重複。
 // **左の一覧の中だけに収まる**：本文・番号の層・範囲の枠・関連の線には、触れない（列を増やさない）。コメントの印を隠すモード（F56）でも、件数は出す（本文に重なる印ではなく、右のカードや「ページ」の件数と同じ、一覧の数）。
 import { CircleUser } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type PageOutlineHeading, usePageOutline } from '../htmlpage/pageOutline';
 import { isYourTurn } from '../lib/turn';
 import type { View } from '../lib/view';
 import { chooseThread } from '../overlay/chooseThread';
 import { stepIndex } from '../overlay/strip';
-import { locEl, useDoc } from '../store/doc';
+import { locEl, locOrder, useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
 import {
   activeHeading,
   collectHeadings,
   cycleNext,
+  type DomHeading,
   dropTitleHeading,
   type Heading,
   indentOf,
   MIN_HEADINGS,
+  type SectionCount,
   sectionCounts,
+  sectionCountsAt,
 } from './outlineHeadings';
 import { SectionHead } from './SectionHead';
 
 /** 読んでいる位置の線：本文の容器の上の余白の下端から、この距離（px）の下 */
 const LINE_BELOW_PAD = 16;
 
-const scrollerOf = (h: Heading | undefined): HTMLElement | null => h?.el.closest<HTMLElement>('#docscroll') ?? null;
+const scrollerOf = (): HTMLElement | null => document.getElementById('docscroll');
 const padTopOf = (scroller: HTMLElement): number => Number.parseFloat(getComputedStyle(scroller).paddingTop) || 0;
 
 /** 押した見出しへ移した直後の、スクロール位置（その位置にいる間は、押した見出しを、読んでいる見出しにする：文末の短い節は、線まで上がれない） */
@@ -38,17 +43,19 @@ interface Lock {
 /**
  * 読んでいる見出しの番号（-1：まだ、最初の見出しに着いていない）。本文の容器のスクロール・大きさの変化（画像の読み込みなど）で、測り直す
  * （`requestAnimationFrame` で 1 フレームに 1 回）。`pin`：押した見出しへ移した直後に呼ぶ（その見出しを、読んでいる見出しにする）。
- * `floor`：0 なら、最初の見出しより前でも、最初の見出しを「読んでいる」とする（題の H1 を省いて、目次の先頭が H1 でなくなったとき）
+ * `floor`：0 なら、最初の見出しより前でも、最初の見出しを「読んでいる」とする（題の H1 を省いて、目次の先頭が H1 でなくなったとき）。
+ * `tick`：見出しの位置（`Heading.top()` の答え）が、測り直された回数（枠の中の見出しは、枠が矩形を返すたびに変わる）：変わったら、測り直す
  */
 function useActiveHeading(
   headings: readonly Heading[],
   floor: -1 | 0,
+  tick: number,
 ): { active: number; pin: (index: number, top: number) => void } {
   const [active, setActive] = useState(-1);
   const lock = useRef<Lock | null>(null);
   const measureNow = useRef<() => void>(() => {});
   useEffect(() => {
-    const scroller = scrollerOf(headings[0]);
+    const scroller = headings.length ? scrollerOf() : null;
     if (!scroller) {
       setActive(-1);
       return;
@@ -61,7 +68,7 @@ function useActiveHeading(
       const atBottom =
         scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
       let i = activeHeading(
-        headings.map((h) => h.el.getBoundingClientRect().top),
+        headings.map((h) => h.top()),
         line,
         atBottom ? box.bottom : null,
       );
@@ -77,7 +84,7 @@ function useActiveHeading(
     scroller.addEventListener('scroll', schedule, { passive: true });
     const ro = new ResizeObserver(schedule);
     ro.observe(scroller);
-    const article = headings[0]?.el.closest('#article');
+    const article = document.getElementById('article');
     if (article) ro.observe(article);
     measure();
     return () => {
@@ -86,6 +93,11 @@ function useActiveHeading(
       if (raf) cancelAnimationFrame(raf);
     };
   }, [headings, floor]);
+  // 見出しの位置が測り直された（枠の中の見出し）：読んでいる見出しを、測り直す
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick の変化だけが、きっかけ
+  useEffect(() => {
+    measureNow.current();
+  }, [tick]);
   const pin = (index: number, top: number): void => {
     lock.current = { index, top };
     measureNow.current();
@@ -95,12 +107,16 @@ function useActiveHeading(
 
 /** 見出しへ移る：容器の上の余白の下に、見出しの上端をそろえる。キーボードの焦点も、見出しへ移す（見出しは、もともと、焦点を受けない：押した間だけ `tabindex="-1"`）。移したあとの、容器のスクロール位置（移せなければ null） */
 function goTo(h: Heading): number | null {
-  const scroller = scrollerOf(h);
-  if (!scroller || !h.el.isConnected) return null;
-  scroller.scrollTop += h.el.getBoundingClientRect().top - (scroller.getBoundingClientRect().top + padTopOf(scroller));
-  h.el.tabIndex = -1;
-  h.el.addEventListener('blur', () => h.el.removeAttribute('tabindex'), { once: true });
-  h.el.focus({ preventScroll: true });
+  const scroller = scrollerOf();
+  const top = h.top();
+  const el = (h as Partial<DomHeading>).el; // 枠の中の見出しは、要素を持たない（焦点は、移さない）
+  if (!scroller || !Number.isFinite(top) || (el && !el.isConnected)) return null;
+  scroller.scrollTop += top - (scroller.getBoundingClientRect().top + padTopOf(scroller));
+  if (el) {
+    el.tabIndex = -1;
+    el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
+    el.focus({ preventScroll: true });
+  }
   return scroller.scrollTop;
 }
 
@@ -120,23 +136,43 @@ export function Outline({ view }: { view: View }) {
   const seen = useUi((s) => s.seen);
   const title = view.topic.meta.title;
   const pageTitle = view.pages[view.page]?.title;
-  // 本文を描き終えるたびに（model が変わる）、DOM から集め直す。古い見出しを残さない。先頭が、題と同じ H1 なら省く（左の一覧が、同じ題を、トピック行・ページ行で、すでに出している）
-  const { headings, titleDropped } = useMemo(() => {
+  const isPage = view.pages[view.page]?.kind === 'html';
+  const pageKey = usePageOutline((s) => s.key);
+  const pageHeadings = usePageOutline((s) => s.headings);
+  const pageTick = usePageOutline((s) => s.tick);
+  // 本文を描き終えるたびに（model が変わる）、DOM から集め直す。古い見出しを残さない。先頭が、題と同じ H1 なら省く（左の一覧が、同じ題を、トピック行・ページ行で、すでに出している）。
+  // 完全な HTML のページは、枠が送った見出し（いまの版のものだけ）
+  const { headings, titleDropped, dom } = useMemo(() => {
+    if (isPage) {
+      const all = pageKey === view.key ? pageHeadings : [];
+      const rest = dropTitleHeading(all, [title, pageTitle]);
+      return { headings: rest as readonly Heading[], titleDropped: rest.length < all.length, dom: null };
+    }
     const article = model ? document.getElementById('article') : null;
     const all = article ? collectHeadings(article) : [];
     const rest = dropTitleHeading(all, [title, pageTitle]);
-    return { headings: rest, titleDropped: rest.length < all.length };
-  }, [model, title, pageTitle]);
-  const counts = useMemo(() => {
+    return { headings: rest as readonly Heading[], titleDropped: rest.length < all.length, dom: rest };
+  }, [model, title, pageTitle, isPage, pageKey, pageHeadings, view.key]);
+  const counts = useMemo((): SectionCount[] => {
     if (!model) return [];
-    const items = view.topic.threads.flatMap((t) => {
-      const el = t.resolved ? null : locEl(model.locs.get(t.id));
-      return el ? [{ id: t.id, el, yours: isYourTurn(t, seen) }] : [];
+    const open = view.topic.threads.filter((t) => !t.resolved);
+    if (dom) {
+      const items = open.flatMap((t) => {
+        const el = locEl(model.locs.get(t.id));
+        return el ? [{ id: t.id, el, yours: isYourTurn(t, seen) }] : [];
+      });
+      return sectionCounts(dom, items);
+    }
+    // 枠の中のコメントは、文字の索引の位置（`ThreadLoc.order`）で、見出し（`PageHeading.s`）と並べる
+    const items = open.flatMap((t) => {
+      const at = locOrder(model.locs.get(t.id));
+      return at === null ? [] : [{ id: t.id, at, yours: isYourTurn(t, seen) }];
     });
-    return sectionCounts(headings, items);
-  }, [model, headings, view.topic.threads, seen]);
-  // 題の H1 を省いたとき：最初の見出しより前（H1 の節の導入）にいる間は、最初の見出しを、読んでいる見出しにする（H1 を出していたときの、先頭の強調に近い）
-  const { active, pin } = useActiveHeading(headings, titleDropped ? 0 : -1);
+    return sectionCountsAt(headings as readonly PageOutlineHeading[], items);
+  }, [model, headings, dom, view.topic.threads, seen]);
+  // 題の H1 を省いたとき：最初の見出しより前（H1 の節の導入）にいる間は、最初の見出しを、読んでいる見出しにする（H1 を出していたときの、先頭の強調に近い）。
+  // 完全な HTML のページも同じ：ページの余白・上の飾りで、最初の見出しが、読んでいる位置の線より下にあっても、先頭にいる間は、最初の見出しを強調する
+  const { active, pin } = useActiveHeading(headings, titleDropped || isPage ? 0 : -1, isPage ? pageTick : 0);
   const nav = useRef<HTMLElement>(null);
   const [focused, setFocused] = useState<number | null>(null); // 目次の中で、焦点のある項目（外にあるとき null）
 

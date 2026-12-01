@@ -4,6 +4,7 @@
 import { Crosshair, Eye, Undo2 } from 'lucide-react';
 import type { Thread } from '../../shared/types';
 import { useMutations } from '../api/mutations';
+import { pageHost } from '../htmlpage/pageAids';
 import { anchorFromOffsets } from '../interact/selection';
 import { $, trunc } from '../lib/dom';
 import { REANCHOR_DONE, REANCHOR_UNDONE } from '../lib/messages';
@@ -28,10 +29,12 @@ export function FollowNote({ view, thread: t, kind, follow, dock }: Props) {
   const can = view.isLatest && !view.readOnly && !dock;
   const re = t.reanchor;
   if (!kind && !re) return null;
+  // 完全な HTML のページ：本文は枠の中（DOM を読めない）。候補を見せる・アンカーにするのは、枠の土台（`htmlpage/pageAids.ts`）に頼む
+  const host = view.pages[view.page]?.kind === 'html' ? pageHost() : null;
 
   const attach = async (c: FollowCand): Promise<void> => {
     const art = $('#article');
-    const anchor = art ? anchorFromOffsets(art, c.start, c.end) : null;
+    const anchor = host ? host.anchorAt(c.start, c.end) : art ? anchorFromOffsets(art, c.start, c.end) : null;
     if (!anchor) {
       toast('この文には、付け直せません。本文で、文を選んでください', true);
       return;
@@ -91,7 +94,8 @@ export function FollowNote({ view, thread: t, kind, follow, dock }: Props) {
                     className="ghost small"
                     onClick={() => {
                       const art = $('#article');
-                      if (art) previewCandidate(art, c.start, c.end);
+                      if (host) host.preview(c.start, c.end);
+                      else if (art) previewCandidate(art, c.start, c.end);
                     }}
                   >
                     <Eye aria-hidden="true" focusable="false" />
