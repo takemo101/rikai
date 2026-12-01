@@ -1,6 +1,6 @@
 // 本文の上のマウスが、どのコメントを指しているか（`regionTidAt`・`articleTid`）。`interact/hoverLink.ts` も使う。
 import { $, $$ } from '../lib/dom';
-import type { DocModel } from '../store/doc';
+import { type DocModel, locBlockEl, locKind } from '../store/doc';
 
 /**
  * 範囲の枠（押せない）の下を、マウスが通っているとき、その範囲のコメントを返す（重なるときは、小さい枠）。
@@ -37,8 +37,8 @@ export function articleTid(
   if (!el) return null;
   // 範囲のコメントだけのブロックは、範囲の外では、どのコメントにも当てない（最後の範囲に、飛ばない）
   if (model) {
-    const here = [...model.locs.values()].filter((l) => (l.kind === 'block' || l.kind === 'region') && l.el === el);
-    if (here.length && here.every((l) => l.kind === 'region')) return null;
+    const here = [...model.locs.values()].filter((l) => locBlockEl(l) === el);
+    if (here.length && here.every((l) => locKind(l) === 'region')) return null;
   }
   return el.dataset.tid ?? null;
 }

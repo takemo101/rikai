@@ -11,7 +11,7 @@ import type { Frame } from '../overlay/connectorPath';
 import { LinksSvg } from '../overlay/LinksSvg';
 import { cardPoint, composeFrame, GAP, PENDING, type Row, sideEnd, unionBox, visible } from '../overlay/linkFrame';
 import { useLinkFrame } from '../overlay/useLinkFrame';
-import type { DocModel } from '../store/doc';
+import { type DocModel, locKind } from '../store/doc';
 import { type FocusRef, useUi } from '../store/ui';
 import type { FocusCtx } from './useFocusCtx';
 
@@ -60,7 +60,7 @@ function measure(
     // 範囲の枠があれば、その右端。なければ、この対象全体へのコメント（本文の、ブロックのコメントと同じ）：対象の右端。ほかの種類（文）は、ここには、引く先がない
     const end = box
       ? sideEnd(box, isComposer ? GAP.pending : GAP.region)
-      : media && (isComposer ? wholeComposer : model?.locs.get(tid)?.kind === 'block')
+      : media && (isComposer ? wholeComposer : locKind(model?.locs.get(tid)) === 'block')
         ? sideEnd(media, GAP.block)
         : null;
     if (end) rows.push({ tid, isComposer, end, card: cardPoint(card, r) });

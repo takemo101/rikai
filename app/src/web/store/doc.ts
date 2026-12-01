@@ -99,15 +99,12 @@ let epoch = 0;
 /** DocModel.epoch に付ける、単調に増える数 */
 export const nextEpoch = (): number => ++epoch;
 
-/** 本文の順で、スレッドを並べる比較。位置のあるものが先・位置が同じ（または、どちらもない）なら、順を変えない */
-export function docOrder(model: DocModel | null, a: string, b: string): number {
-  const ea = model ? locEl(model.locs.get(a)) : null;
-  const eb = model ? locEl(model.locs.get(b)) : null;
-  if (ea && eb) return ea.compareDocumentPosition(eb) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
-  if (ea) return -1;
-  if (eb) return 1;
-  return 0;
-}
+// 位置（`ThreadLoc`）を読む窓口（その 1：種類・要素・順）。本文の位置を読む所は、ここと `overlay/locs.ts`（その 2：測る・スクロールする）の関数を通す：`locs` の中身（`kind`・`marks`・`el`・`rect`）を、直接読まない。
+// 新しい種類（枠の中の位置など）は、`ThreadLoc` に足し、これらの `switch` に `case` を足す（`default` を置かない：足し忘れは、型の誤りになる）。
+
+/** 位置の種類。位置のないもの（`locs` に入っていない・`none`）は `'none'` */
+export type LocKind = ThreadLoc['kind'];
+export const locKind = (loc: ThreadLoc | undefined): LocKind => loc?.kind ?? 'none';
 
 /** 位置の、先頭の要素（文は最初の mark）。見つからなければ null */
 export function locEl(loc: ThreadLoc | undefined): HTMLElement | SVGElement | null {
@@ -118,7 +115,57 @@ export function locEl(loc: ThreadLoc | undefined): HTMLElement | SVGElement | nu
     case 'block':
     case 'region':
       return loc.el;
-    default:
+    case 'none':
       return null;
   }
+}
+
+/** 位置を表す、本文の DOM の要素のすべて（文：すべての mark・ブロック・範囲：その要素）。`.linked` を付ける先 */
+export function locEls(loc: ThreadLoc | undefined): (HTMLElement | SVGElement)[] {
+  if (!loc) return [];
+  switch (loc.kind) {
+    case 'text':
+      return loc.marks;
+    case 'block':
+    case 'region':
+      return [loc.el];
+    case 'none':
+      return [];
+  }
+}
+
+/** ブロック・範囲の位置の、ブロックの要素（文・位置なしは null）。同じブロックを指すコメントを見分ける（`doc/hit.ts`・拡大表示） */
+export function locBlockEl(loc: ThreadLoc | undefined): BlockEl | null {
+  if (!loc) return null;
+  switch (loc.kind) {
+    case 'block':
+    case 'region':
+      return loc.el;
+    case 'text':
+    case 'none':
+      return null;
+  }
+}
+
+/** 範囲の位置の、保存した比率（描くための収めは、していない）。範囲でなければ null */
+export function locRatio(loc: ThreadLoc | undefined): Rect | null {
+  if (!loc) return null;
+  switch (loc.kind) {
+    case 'region':
+      return loc.rect;
+    case 'text':
+    case 'block':
+    case 'none':
+      return null;
+  }
+}
+
+/** 本文の順で、スレッドを並べる比較。位置のあるものが先・位置が同じ（または、どちらもない）なら、順を変えない */
+export function docOrder(model: DocModel | null, a: string, b: string): number {
+  const ea = model ? locEl(model.locs.get(a)) : null;
+  const eb = model ? locEl(model.locs.get(b)) : null;
+  if (ea && eb) return ea.compareDocumentPosition(eb) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+  if (ea) return -1;
+  if (eb) return 1;
+  return 0;
 }

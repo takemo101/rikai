@@ -20,7 +20,7 @@ import type { Thread } from '../../shared/types';
 import { useMutations } from '../api/mutations';
 import { isModEnter } from '../lib/keys';
 import type { View } from '../lib/view';
-import type { DocModel } from '../store/doc';
+import { type DocModel, locKind } from '../store/doc';
 import { useUi } from '../store/ui';
 import { caretAtEnd } from './caret';
 import { FollowNote } from './FollowNote';
@@ -75,7 +75,7 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
   const loc = model?.locs.get(t.id);
   // 位置が「見つからない」と分かっているものだけ（まだ、本文を描いていないものは、印を出さない）。見つからない文は、近い文を探した結果（F70）で、要確認・孤児に分かれる。自動で付け替えた（moved）ものは、本文に位置がある
   const follow = model?.follow.get(t.id);
-  const fkind = followKind(t, view.version, loc ? loc.kind !== 'none' : undefined, follow);
+  const fkind = followKind(t, view.version, loc ? locKind(loc) !== 'none' : undefined, follow);
   const future = t.version > view.version;
   const num = model?.nums.get(t.id);
   const approx = model?.approx.get(t.id);

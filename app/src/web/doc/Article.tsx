@@ -9,7 +9,7 @@ import { frameMetaOf } from '../htmlapp/frameMeta';
 import { latestStateOf, releaseApps } from '../htmlapp/frameRegistry';
 import { $$ } from '../lib/dom';
 import { isImeKey } from '../lib/keys';
-import { type BlockEl, type DocModel, locEl, nextEpoch, useDoc } from '../store/doc';
+import { type BlockEl, type DocModel, locEls, nextEpoch, useDoc } from '../store/doc';
 import { toast, useUi } from '../store/ui';
 import { articleTid } from './hit';
 import { blockAnchor } from './render/blocks';
@@ -27,7 +27,7 @@ function applyActive(art: HTMLElement, tid: string | null): void {
 function applyLinked(art: HTMLElement, model: DocModel, tid: string | null): void {
   if (!tid) return;
   for (const e of $$<BlockEl>('[data-tid]', art)) if (e.dataset.tid === tid) e.classList.add('linked');
-  locEl(model.locs.get(tid))?.classList.add('linked'); // 1 つのブロックに複数のコメントがあるとき、data-tid は、最後の 1 つだけ。位置は、ここから取る
+  for (const e of locEls(model.locs.get(tid))) e.classList.add('linked'); // 1 つのブロックに複数のコメントがあるとき、data-tid は、最後の 1 つだけ。位置は、ここから取る
 }
 
 /** 入力欄を開いたあと：入力欄へフォーカスを移し、選択を外す */

@@ -25,6 +25,7 @@ import { ZoomModal } from '../focus/ZoomModal';
 import { noteMouseDown, zoomOnCardClick } from '../focus/zoomOpen';
 import { trunc } from '../lib/dom';
 import type { View } from '../lib/view';
+import { scrollToLoc } from '../overlay/locs';
 import { type DocModel, docOrder, locEl, useDoc } from '../store/doc';
 import { type Tab, useUi } from '../store/ui';
 import { Composer } from './Composer';
@@ -84,8 +85,7 @@ export function ThreadsPanel({ view }: ThreadsPanelProps) {
       if (scrollDoc) docFocus.current = { tid, at: Date.now() };
       if (t) ui.focusThread(t);
       else ui.setActive(tid);
-      if (scrollDoc)
-        locEl(useDoc.getState().model?.locs.get(tid))?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (scrollDoc) scrollToLoc(useDoc.getState().model?.locs.get(tid));
       else setScrollReq({ tid, until: Date.now() + 3000 });
     },
     [slug],

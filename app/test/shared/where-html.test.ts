@@ -308,7 +308,7 @@ describe('大きさと性能', () => {
     return `${s}<p>末尾の目印の文です。</p></body></html>`;
   };
 
-  test('1MB の HTML：解析と where で 100ms 以内（線形）', () => {
+  test('1MB の HTML：解析と where で 1 秒以内（線形：二乗なら、桁が違う。実測は 20〜35ms で、負荷のある並列実行の余裕を見る）', () => {
     const html = big(1024 * 1024);
     assert.ok(html.length >= 1024 * 1024);
     const t0 = performance.now();
@@ -319,7 +319,7 @@ describe('大きさと性能', () => {
     const ms = performance.now() - t0;
     assert.ok(w && w.lines[0] > 40000, '末尾に近い行');
     assert.ok(e === null || e.lines[0] > 0);
-    assert.ok(ms < 100, `${ms.toFixed(1)}ms`);
+    assert.ok(ms < 1000, `${ms.toFixed(1)}ms`);
   });
 
   test('上限（1 版の上限と同じ）を超える HTML は、解析しない（null）。深い入れ子・長い繰り返しでも、線形の時間で終わる', () => {

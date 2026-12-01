@@ -3,22 +3,20 @@
 // 要素の中に出すと、箱の overflow で切れる・横スクロールで流れる・行末の文字に重なる。大きさが変わる（図の描画・窓・幅の変更）と、合わせ直す。
 // 範囲のコメントの印は、範囲の上端の高さ（画像・図の中の位置）に出す。
 import type { Rect } from '../../shared/types';
-import { frameOf } from '../doc/render/blocks';
 import { h } from '../lib/dom';
-import type { Box } from '../lib/geom';
-import type { BlockEl, DocModel } from '../store/doc';
+import type { DocModel } from '../store/doc';
 import {
   BADGE_OUTSET,
   type BadgeItem,
   badgeLeft,
   badgeTopIn,
-  clampRegionRect,
   foldBadges,
   groupBadges,
   regionBox,
   regionTopOf,
   stackGroups,
 } from './layout';
+import { badgeTop, locRegion, type RegionGeom, regionGeom } from './locs';
 import { HANDLES } from './regionAdjust';
 
 export interface PlaceInput {
@@ -37,20 +35,11 @@ export interface PlaceInput {
   marks: boolean;
 }
 
-interface Region {
+interface Region extends RegionGeom {
   tid: string;
-  el: BlockEl;
-  rect: Rect;
   resolved?: boolean;
   pending?: boolean;
-  m?: Box;
 }
-
-/** 描く比率：html-app の枠のブロックは、基準の周りに収める（古い基準の極端な値で、本文の高さが伸びない）。それ以外は、そのまま */
-const drawable = (el: BlockEl, rect: Rect): Rect | null =>
-  el.classList.contains('htmlapp') ? clampRegionRect(rect) : rect;
-
-const boxOf = (r: DOMRect): Box => ({ left: r.left, top: r.top, width: r.width, height: r.height });
 
 // 層に、いま出している内容の署名（`linked` を除く）。置き直した結果が同じなら、いまの要素を、そのまま残す
 const shown = new WeakMap<HTMLElement, string>();
@@ -90,38 +79,23 @@ function build(input: PlaceInput): HTMLElement[] {
   const ordered = [...model.nums.entries()].sort((a, b) => a[1] - b[1]);
   const regions: Region[] = [];
   for (const [tid] of ordered) {
-    const loc = model.locs.get(tid);
-    const rect = loc?.kind === 'region' ? drawable(loc.el, loc.rect) : null;
-    if (loc?.kind === 'region' && rect) regions.push({ tid, el: loc.el, rect, resolved: resolved.has(tid) });
+    const g = locRegion(model.locs.get(tid));
+    if (g) regions.push({ tid, ...g, resolved: resolved.has(tid) });
   }
   const pendingEl = input.composer ? model.pending : null; // 入力欄を開いている間だけ
   const pendingRect = input.composer?.rect ?? null;
-  const pendingDraw = pendingRect && pendingEl ? drawable(pendingEl, pendingRect) : null;
-  if (pendingDraw && pendingEl) regions.push({ tid: 'pending', el: pendingEl, rect: pendingDraw, pending: true });
+  const pendingGeom = pendingRect && pendingEl ? regionGeom(pendingEl, pendingRect) : null;
+  if (pendingGeom) regions.push({ tid: 'pending', ...pendingGeom, pending: true });
   const regionTop = new Map<string, number>();
   for (const g of regions) {
-    // 本文から外れた要素（描き直しの前の、古いもの）には、枠を出さない
-    const m = g.el.isConnected ? frameOf(g.el).getBoundingClientRect() : null; // 保存した比率の基準（範囲を作るときと同じ）
-    if (!m?.width || !m.height) continue;
-    g.m = boxOf(m);
-    regionTop.set(g.tid, regionTopOf(g.m, g.rect));
+    // 本文から外れた要素（描き直しの前の、古いもの）には、枠を出さない（`base` が null）
+    if (g.base) regionTop.set(g.tid, regionTopOf(g.base, g.rect));
   }
 
   const items: BadgeItem[] = [];
   for (const [tid, n] of input.marks ? ordered : []) {
-    const loc = model.locs.get(tid);
-    if (!loc) continue;
-    const isResolved = resolved.has(tid);
-    if (loc.kind === 'text') {
-      const first = loc.marks[0];
-      const rc = first?.isConnected ? first.getClientRects()[0] : null; // 文：最初の強調の、最初の行の高さ
-      if (rc) items.push({ top: rc.top, tid, n, resolved: isResolved });
-    } else if (loc.kind === 'block' || loc.kind === 'region') {
-      if (!loc.el.isConnected) continue;
-      const r = loc.el.getBoundingClientRect();
-      if (!r.width && !r.height) continue; // 閉じた <details> の中など、見えない所には、出さない
-      items.push({ top: regionTop.get(tid) ?? r.top, tid, n, resolved: isResolved });
-    }
+    const top = badgeTop(model.locs.get(tid), regionTop.get(tid)); // 見えない所（閉じた <details> の中など）には、出さない
+    if (top !== null) items.push({ top, tid, n, resolved: resolved.has(tid) });
   }
   if (pendingEl?.isConnected) {
     // 入力中の対象も、同じ印（濃いアクセント。「新」）
@@ -188,9 +162,9 @@ function build(input: PlaceInput): HTMLElement[] {
   });
 
   for (const g of regions) {
-    if (!g.m) continue;
+    if (!g.base) continue;
     if (!input.marks && !g.pending) continue; // 隠している間は、置かない（押せない・見えない）。丸の高さ（`regionTop`）は、上で決めた
-    const b = regionBox(g.m, dr, { left: ds.scrollLeft, top: ds.scrollTop }, ds.clientWidth, g.rect);
+    const b = regionBox(g.base, dr, { left: ds.scrollLeft, top: ds.scrollTop }, ds.clientWidth, g.rect);
     if (!b) continue;
     const still = g.pending && !input.marks; // 隠している間の入力中の枠：対象を示すだけ（つかめない）
     const rb = h('div', {
