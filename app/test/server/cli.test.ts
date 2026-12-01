@@ -301,21 +301,20 @@ test('未知のコマンドは、「未知のコマンド: xxx」とヘルプを
   });
 });
 
-test('ヘルプの一覧は、main.ts が実際に振り分けるコマンドと、読むオプションに、一致する（足し忘れ・消し忘れで、食い違わない）', () => {
-  const read = (...p: string[]) => fs.readFileSync(path.join(repoRoot, 'app', 'src', ...p), 'utf8');
-  const main = read('cli', 'main.ts');
-  const dispatched = [...main.matchAll(/^ {6}case '(\w+)':/gm)].map((m) => m[1]).sort();
-  assert.deepEqual([...COMMAND_NAMES].sort(), dispatched, 'help.ts の COMMANDS と、main.ts の switch の case');
-  // コードが読む --オプション（flags.名前・flags['名前']）：すべて、ヘルプの一覧に載っている
-  const flagsRead = new Set<string>();
-  for (const f of [main, read('cli', 'args.ts'), read('server', 'agent.ts')])
-    for (const m of f.matchAll(/flags(?:\.(\w+)|\['([\w-]+)'\])/g)) flagsRead.add((m[1] ?? m[2]) as string);
-  assert.ok(
-    ['root', 'title', 'source', 'no-open', 'view', 'timeout'].every((k) => flagsRead.has(k)),
-    [...flagsRead].join(),
-  );
-  const top = topHelp(false);
-  for (const k of flagsRead) assert.ok(top.includes(`--${k}`), `--${k} を、コードは読むが、ヘルプにない`);
+test('公開コマンドは、すべて実行できる：ヘルプの一覧にあるコマンドは、未知とは扱われず、黙って何もせずに終わらない（結果の JSON を標準出力に出す。serve は、サーバーを起こすので除く）', () => {
+  const p = tempProject();
+  try {
+    const names = COMMAND_NAMES.filter((n) => n !== 'serve');
+    assert.ok(names.length > 0, '公開コマンドの一覧が、空');
+    for (const name of names) {
+      // 存在しないトピックを指す（new・apply は、空の標準入力）：どれも、何も書かずに、結果を返す
+      const r = cliResult(p.dir, [name, 'nothing', '--no-open']);
+      assert.doesNotMatch(r.stderr, /^未知のコマンド/, `${name}: 振り分けられていない`);
+      assert.match(r.stdout, /"ok":\s*(true|false)/, `${name}: 結果の JSON が、標準出力にない（振り分けのもれ）`);
+    }
+  } finally {
+    removeProject(p);
+  }
 });
 
 test('色（ANSI）は、端末への出力のときだけ（topHelp・infoReply の style）。見出しは太字・コマンド名は色。外すと、完全なプレーンテキスト', () => {

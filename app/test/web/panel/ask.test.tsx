@@ -204,7 +204,9 @@ test('保存した回答がある質問は、最初から、その回答で出�
 
 test('送信済みの回答：入力は、すべて無効・「回答を AI に送りました」・保存・取り消しのボタンはない', () => {
   renderPanel([withAsk('single', { answer: { choice: 'b' }, sent: true })]);
-  expect(qa('.ask input').every((i) => (i as HTMLInputElement).disabled)).toBe(true);
+  const inputs = qa('.ask input');
+  expect(inputs.length).toBeGreaterThan(0); // 空なら every は真になる
+  expect(inputs.every((i) => (i as HTMLInputElement).disabled)).toBe(true);
   expect(screen.getByLabelText(/案 B/).closest('label')).toHaveClass('on');
   expect(q('.ask-foot .chip.ok')?.textContent).toBe('回答を AI に送りました');
   expect(screen.queryByRole('button', { name: /保存|取り消す/ })).toBeNull();
@@ -216,7 +218,9 @@ test('解決済みのスレッドの質問：入力は無効。保存した回�
     useUi.getState().setRowOpen('t1', true);
     useUi.getState().setTab('all');
   });
-  expect(qa('.ask .pill').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+  const pills = qa('.ask .pill');
+  expect(pills.length).toBeGreaterThan(0);
+  expect(pills.every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
   expect(q('.ask-foot .chip.ok')?.textContent).toBe('回答済み');
   expect(screen.queryByRole('button', { name: /保存|取り消す/ })).toBeNull();
 });

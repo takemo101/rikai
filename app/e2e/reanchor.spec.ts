@@ -200,6 +200,7 @@ test.describe('コメントの位置の追従（F70）', () => {
     expect(f('same')).toBeUndefined();
     // 出力に、状態だけを足した：保存したアンカーは、そのまま
     const saved = JSON.parse(read(threadsFile(app)).toString());
+    expect(saved.threads.length, '保存したスレッドがある（空なら every は真になる）').toBeGreaterThan(0);
     expect(saved.threads.every((t: { anchor: Record<string, unknown> }) => !('follow' in t.anchor))).toBe(true);
     expect(out.items).toHaveLength(7);
   });

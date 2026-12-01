@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 import { DOC_BASIC } from './samples';
 import { fillAndAdd, openComposerOnText, selectCard, submitAll, ui } from './ui';
@@ -12,20 +13,6 @@ import { fillAndAdd, openComposerOnText, selectCard, submitAll, ui } from './ui'
 const NEEDLE = '猫は朝によく鳴きます';
 const MIXED =
   '**重要**な *点* と `pnpm test` と ~~古い案~~ は、[手順](https://example.com/guide?a=1) か https://example.org/x_y_z を見る。 [罠](javascript:window.__pwn=1)';
-
-type Rgb = [number, number, number];
-const rgbOf = (s: string): Rgb => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number) as Rgb;
-const lum = ([r, g, b]: Rgb): number => {
-  const f = (v: number) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-};
-const contrast = (a: string, b: string): number => {
-  const [x, y] = [lum(rgbOf(a)), lum(rgbOf(b))];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-};
 
 /** 通信・CSP の違反・ページ内の変数（スクリプトが動いたか）を集める */
 function watch(page: Page) {

@@ -127,7 +127,9 @@ test('Submit：未送信を、スレッドごとにまとめ、これまでの�
   );
   assert.equal(item.anchor?.quote, '本文');
   assert.match((round.pages.root as RoundPage).file, /pages[/\\]root[/\\]v1\.md$/);
-  assert.ok(thread(id).messages.every((m) => m.sent));
+  const msgs = thread(id).messages;
+  assert.equal(msgs.length, 3); // 利用者のコメント・AI の返信・追加の質問。空なら every は真になる
+  assert.ok(msgs.every((m) => m.sent));
 });
 
 test('「理解できた」と「再開」は、次の Submit で AI に届き、返信の追加でも再開する', () => {

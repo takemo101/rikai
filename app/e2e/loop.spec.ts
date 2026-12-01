@@ -123,15 +123,38 @@ test.describe('コメントのループ', () => {
     const u = ui(page);
     await openComposerOnText(page, '猫は朝によく鳴きます');
     await u.composer.locator('textarea').fill('一度だけ');
-    let block = true;
-    await page.route('**/api/topic/**', (route) => (block ? route.abort() : route.continue()));
+    // 要求の順序を決める（負荷で、順序が入れ替わらないように）：
+    // 1. 取り直し（GET /api/topic）は、すべて失敗させる（到着を記録する）
+    // 2. 追加（POST /api/comment）は、サーバーに届いて保存されたあと、サーバーの通知で起きる取り直しが失敗するまで、応答を返さない（応答の状態も記録する）
+    // 3. 応答を返したあとの取り直し（取得に since がない、操作のあとの取り直し）も、失敗するのを確かめてから、失敗させるのをやめる
+    const failed: string[] = [];
+    const posted: number[] = [];
+    let failTopicGets = true;
+    await page.route('**/api/topic/**', (route) => {
+      if (!failTopicGets) return route.continue();
+      failed.push(route.request().url());
+      return route.abort();
+    });
+    await page.route('**/api/comment', async (route) => {
+      const res = await route.fetch(); // サーバーに届いて、保存された
+      posted.push(res.status());
+      await expect
+        .poll(() => failed.length, { message: '通知による取り直しが、失敗として観測される' })
+        .toBeGreaterThan(0);
+      await route.fulfill({ response: res });
+    });
     await u.composer.getByRole('button', { name: 'コメントを追加' }).click();
+    await expect.poll(() => posted, { message: '追加は、1 回だけ、成功する' }).toEqual([200]);
+    await expect
+      .poll(() => failed.some((url) => !url.includes('since=')), { message: '追加の直後の取り直しが、失敗する' })
+      .toBe(true);
     await expect(u.composer.locator('textarea')).toHaveValue(''); // 保存できた：書きかけは消える
     await expect(u.toast).toBeHidden();
     await u.composer.getByRole('button', { name: 'コメントを追加' }).click(); // 何も、送らない
-    block = false;
+    failTopicGets = false;
     await expect(u.composer).toHaveCount(0); // 次のポーリングで追いつく
     await expect(u.threads).toHaveCount(1);
+    expect(posted, '二重に保存しない（サーバーに届いた追加は、1 回だけ）').toEqual([200]);
     expect((await app.status()).unsentInBrowser).toBe(1);
   });
 

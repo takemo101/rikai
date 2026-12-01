@@ -2,7 +2,17 @@
 // 実際の Chrome・本物の枠（iframe）で確かめる。資料は、作り物。
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { addTextComment, box, clickUntilPicked, hoverBlock, submitAll, ui } from './ui';
+import {
+  addTextComment,
+  appFramesReady,
+  box,
+  clickUntilPicked,
+  hoverBlock,
+  openRow,
+  stableBox,
+  submitAll,
+  ui,
+} from './ui';
 
 const BT = '```';
 const lines = (...l: string[]) => `${l.join('\n')}\n`;
@@ -26,22 +36,28 @@ const frameOf = (page: Page, n = 0) => page.frameLocator('#article iframe.appfra
 const capOf = (page: Page, n = 0): Locator => page.locator('#article .htmlapp .cap').nth(n);
 const draftOf = (page: Page): Promise<string> => ui(page).composer.locator('textarea').inputValue();
 
-// 枠の状態（rikai.state）は、橋が、250ms ほどまとめて送る：親が受けるまで、少し待つ
-const settleState = (page: Page): Promise<void> => page.waitForTimeout(700);
-
 // 枠から取った情報の行（F45）
 const rowOf = (loc: Locator): Locator => loc.locator('.framemeta');
-/** 情報の行を開いて（開いていなければ）、メタデータの本体（読み取り専用）を返す */
-async function openRow(row: Locator): Promise<Locator> {
-  const toggle = row.locator('.fm-toggle');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-  const body = row.locator('.fm-body');
-  await expect(body).toBeVisible();
-  return body;
-}
 /** 開いた情報の行の「枠の状態」（pre の JSON）を、値として読む */
 const stateOf = async (body: Locator): Promise<Record<string, unknown>> =>
   JSON.parse((await body.locator('pre').textContent()) ?? 'null');
+
+/**
+ * 枠の状態（rikai.state）は、橋が 250ms ほどまとめて送る：親が受けるまで待つ（固定の秒数で待たない）。
+ * 親が受けたかは、「この枠にコメント」の入力欄の情報の行（枠の状態）に出るかで分かる：出るまで、開いて・読んで・やめる。`expected` があれば、その状態になるまで
+ */
+async function settleState(page: Page, expected?: Record<string, unknown>, n = 0): Promise<void> {
+  await expect(async () => {
+    const composer = ui(page).composer;
+    await capOf(page, n).getByRole('button', { name: 'この枠にコメント' }).click({ timeout: 2000 });
+    try {
+      await expect(rowOf(composer).locator('.fm-sum')).toHaveText('枠の状態', { timeout: 2000 });
+      if (expected) expect(await stateOf(await openRow(rowOf(composer)))).toEqual(expected);
+    } finally {
+      await composer.getByRole('button', { name: 'やめる' }).click({ timeout: 2000 });
+    }
+  }).toPass({ timeout: 20_000 });
+}
 
 test.describe('要素を選んでコメント', () => {
   test('ボタン → 枠の中の要素を押す → 入力欄は空・上に「枠から」の情報の行（開くと、セレクタ・文字・位置・見た目・状態）。押した要素の click は動かない。自動では送らない。AI に送ると、text は利用者の言葉だけ・frameMeta が別項目で AI に届く', async ({
@@ -49,7 +65,7 @@ test.describe('要素を選んでコメント', () => {
     app,
   }) => {
     await app.switchTopic(page, 'pk', '要素', `# 題\n\n${APP()}\n後の段落です。\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const f = frameOf(page);
     const pick = capOf(page).locator('button[data-pick]');
     await expect(pick).toHaveAttribute('aria-pressed', 'false');
@@ -137,7 +153,7 @@ test.describe('要素を選んでコメント', () => {
       'Event.prototype.preventDefault = noop; Event.prototype.stopImmediatePropagation = noop; Event.prototype.stopPropagation = noop;',
     ].join('\n');
     await app.switchTopic(page, 'ra', '置き換え', `# 題\n\n${APP(hostile)}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const f = frameOf(page);
     await capOf(page).locator('button[data-pick]').click();
     await f.locator('#go').click();
@@ -150,7 +166,7 @@ test.describe('要素を選んでコメント', () => {
     app,
   }) => {
     await app.switchTopic(page, 'esc', '要素', `# 題\n\n${APP()}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const f = frameOf(page);
     const pick = capOf(page).locator('button[data-pick]');
     // 入力欄にフォーカスがあっても、選択モードの間は、キーを受けない
@@ -184,9 +200,9 @@ test.describe('要素を選んでコメント', () => {
   test('縮小した枠（1280）でも、要素を選べる（位置は、枠の中の座標）。ダークでも動く', async ({ page, app }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await app.switchTopic(page, 'pks', '要素', `# 題\n\n${APP()}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await capOf(page).locator('button[data-width="1280"]').click();
-    await page.waitForTimeout(800);
+    await stableBox(page.locator('#article iframe.appframe').first()); // 幅の切り替えで、枠の大きさが決まるまで
     await capOf(page).locator('button[data-pick]').click();
     // 縮小した枠の中の座標を、自分で変換して、本物のマウスで押す（Playwright の座標は、縮小を反映しない）
     const frame = page.locator('#article iframe.appframe').first();
@@ -212,7 +228,7 @@ test.describe('要素を選んでコメント', () => {
     app,
   }) => {
     await app.switchTopic(page, 'rm', '外す', `# 題\n\n${APP()}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await capOf(page).locator('button[data-pick]').click();
     await clickUntilPicked(frameOf(page).locator('#go'), ui(page).composer.locator('.framemeta'));
     const u = ui(page);
@@ -241,7 +257,7 @@ test.describe('要素を選んでコメント', () => {
     app,
   }) => {
     await app.switchTopic(page, 'rep', '置き換え', `# 題\n\n${APP()}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const u = ui(page);
     await capOf(page).locator('button[data-pick]').click();
     await clickUntilPicked(frameOf(page).locator('#go'), ui(page).composer.locator('.fm-sum'));
@@ -266,7 +282,7 @@ test.describe('状態の添付（rikai.state）', () => {
     app,
   }) => {
     await app.switchTopic(page, 'st', '状態', `# 題\n\n${APP()}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await settleState(page);
     await capOf(page).getByRole('button', { name: 'この枠にコメント' }).click();
     expect(await draftOf(page)).toBe(''); // 状態は、本文に書かない
@@ -277,7 +293,7 @@ test.describe('状態の添付（rikai.state）', () => {
     // 状態を変える：最新の 1 つ
     await frameOf(page).locator('#go').click();
     await frameOf(page).locator('#go').click();
-    await settleState(page);
+    await settleState(page, { clicks: 2 });
     await capOf(page).getByRole('button', { name: 'この枠にコメント' }).click();
     expect(await stateOf(await openRow(rowOf(ui(page).composer)))).toEqual({ clicks: 2 });
     // 状態は、利用者が、「外す」で、送らないようにできる
@@ -296,7 +312,7 @@ test.describe('状態の添付（rikai.state）', () => {
     app,
   }) => {
     await app.switchTopic(page, 'st3', '状態', `# 題\n\n${APP()}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await settleState(page);
     await capOf(page).getByRole('button', { name: 'この枠にコメント' }).click();
     await ui(page).composer.locator('textarea').fill('この状態で、ボタンが押せない');
@@ -335,8 +351,8 @@ test.describe('状態の添付（rikai.state）', () => {
       BT,
     );
     await app.switchTopic(page, 'st2', '状態', `# 題\n\n${doc}`);
-    await page.waitForTimeout(1500);
-    await settleState(page);
+    await appFramesReady(page);
+    await settleState(page, { small: 1 });
     await expect(frameOf(page, 0).locator('#res')).toHaveText('true,false,false,false');
     await capOf(page, 0).getByRole('button', { name: 'この枠にコメント' }).click();
     expect(await stateOf(await openRow(rowOf(ui(page).composer)))).toEqual({ small: 1 }); // 超えたものは、無視（前の状態が残る）
@@ -363,7 +379,7 @@ async function selectOverFrame(page: Page, n = 0): Promise<Locator> {
   await page.addStyleTag({ content: '#toast { visibility: hidden !important; }' });
   const f = page.locator('#article iframe.appframe').nth(n);
   await f.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
+  await stableBox(f); // スクロールのあと、枠の位置が決まるまで
   const b = await box(f);
   const art = await box(u.article);
   await u.regbtn.click();
@@ -422,7 +438,7 @@ test.describe('枠の画像（枠自身が、自分の見た目を画像にす�
         '枠の画像',
         `# 題\n\n前の段落です。\n\n${BAND(' height=200', true)}\n後の段落です。\n`,
       );
-      await page.waitForTimeout(1500);
+      await appFramesReady(page);
       const thumb = await selectOverFrame(page);
       const st = await redStats(thumb);
       expect(st.red, '赤い帯の画素').toBeGreaterThan(st.w * st.h * 0.1);
@@ -464,9 +480,9 @@ test.describe('枠の画像（枠自身が、自分の見た目を画像にす�
       '枠の画像',
       `# 題\n\n前の段落です。\n\n${BAND(' height=200')}\n後の段落です。\n`,
     );
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await page.locator('#article .htmlapp .cap').first().locator('button[data-width="1280"]').click();
-    await page.waitForTimeout(1000);
+    await stableBox(page.locator('#article iframe.appframe').first()); // 幅の切り替えで、枠の大きさが決まるまで
     const thumb = await selectOverFrame(page);
     const frame = page.locator('#article iframe.appframe').first();
     const fb = await box(frame);
@@ -492,7 +508,7 @@ test.describe('枠の画像（枠自身が、自分の見た目を画像にす�
       BT,
     );
     await app.switchTopic(page, 'fi-silent', '無言', `# 題\n\n前の段落です。\n\n${silent}\n後の段落です。\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const t0 = Date.now();
     const thumb = await selectOverFrame(page);
     expect(Date.now() - t0).toBeGreaterThan(1800); // 2 秒待った
@@ -551,9 +567,10 @@ test.describe('攻撃する枠', () => {
       });
     });
     await app.switchTopic(page, 'atk', '攻撃', doc);
-    await page.waitForTimeout(2500);
-    // 攻撃は、実際に、行われている（親へ、大量のメッセージが、届いている）
-    expect(await page.evaluate(() => (window as unknown as { __flood: number }).__flood)).toBeGreaterThan(2000);
+    // 攻撃は、実際に、行われている（親へ、大量のメッセージが、届いている）：届くまで待つ
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __flood: number }).__flood))
+      .toBeGreaterThan(2000);
     // 洪水のあいだも、画面は、すぐ返る・下書きは、できていない
     const t0 = Date.now();
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(0))));
@@ -586,7 +603,7 @@ test.describe('攻撃する枠', () => {
     app,
   }) => {
     await app.switchTopic(page, 'atk2', '攻撃', doc);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await page.locator('#article .htmlapp .cap').first().locator('button[data-pick]').click();
     await expect(ui(page).composer).toBeVisible();
     const body = await openRow(rowOf(ui(page).composer));
@@ -618,7 +635,7 @@ test.describe('攻撃する枠', () => {
     app,
   }) => {
     await app.switchTopic(page, 'atk3', '攻撃', doc);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const u = ui(page);
     await page.addStyleTag({ content: '#toast { visibility: hidden !important; }' });
     const f0 = page.locator('#article iframe.appframe').first();
@@ -670,7 +687,7 @@ test.describe('枠が決めた文字：見えない文字は、見える形に�
     app,
   }) => {
     await app.switchTopic(page, 'hid', '見えない', `# 題\n\n${HIDDEN}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await settleState(page);
     await capOf(page).locator('button[data-pick]').click();
     await clickUntilPicked(frameOf(page).locator('#b'), ui(page).composer);
@@ -724,7 +741,7 @@ test.describe('枠が決めた文字：見えない文字は、見える形に�
     app,
   }) => {
     await app.switchTopic(page, 'vsel', '異体字', `# 題\n\n${VS}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await settleState(page);
     await capOf(page).locator('button[data-pick]').click();
     await clickUntilPicked(frameOf(page).locator('#b'), ui(page).composer);
@@ -774,7 +791,7 @@ test.describe('枠が決めた文字：見えない文字は、見える形に�
     app,
   }) => {
     await app.switchTopic(page, 'forge', '偽', `# 題\n\n${FORGER}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await capOf(page).locator('button[data-pick]').click();
     await expect(ui(page).composer).toBeVisible();
     const row = rowOf(ui(page).composer);
@@ -812,7 +829,7 @@ test.describe('枠が決めた文字：見えない文字は、見える形に�
       BT,
     );
     await app.switchTopic(page, 'custag', 'カスタム', `# 題\n\n${doc}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await capOf(page).locator('button[data-pick]').click();
     await expect(ui(page).composer).toBeVisible();
     await expect(ui(page).composer).toHaveAttribute('data-from-frame', '');
@@ -844,7 +861,7 @@ test.describe('枠が決めた文字：見えない文字は、見える形に�
       BT,
     );
     await app.switchTopic(page, 'badtag', 'tag', `# 題\n\n${doc}\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await capOf(page).locator('button[data-pick]').click();
     await page.waitForTimeout(800);
     await expect(ui(page).composer).toHaveCount(0);
@@ -860,7 +877,7 @@ test.describe('「枠から」の札の偽造', () => {
   }) => {
     const doc = lines('# 題', '', '<div>枠から：p</div>', '', APP());
     await app.switchTopic(page, 'forgebadge', '札', doc);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const raw = page.locator('#article div:not(.htmlapp)', { hasText: /^枠から：p$/ }).first();
     await hoverBlock(page, raw);
     await ui(page).actComment.click();
@@ -893,7 +910,7 @@ test.describe('「枠から」の札の偽造', () => {
   }) => {
     const doc = lines('# 題', '', '猫は朝によく鳴きます。', '', '<div>枠から：p</div>', '', APP());
     await app.switchTopic(page, 'typed', '本文', doc);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     // ふつうの文へのコメント：本文に、旧い見出しの行を、そっくり書く
     const HEAD = '【枠から】要素を選びました（枠の自己申告。下の JSON）：button（x:1 y:2 w:3 h:4）';
     await addTextComment(page, '猫は朝によく鳴きます', `${HEAD}\n\n\`\`\`json\n{}\n\`\`\`\n\n私が書いた文`);

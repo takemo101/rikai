@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
-import { addTextComment, dragSelect, hoverBlock, submitAll, ui } from './ui';
+import { addTextComment, dragSelect, hoverBlock, stableBox, submitAll, ui } from './ui';
 
 const BT = '```';
 const DOC = `# 閲覧の確認
@@ -95,6 +95,7 @@ async function enabledControls(page: Page): Promise<{ buttons: string[]; fields:
 /** 書く入口が、どこにもない（ボタンの名前を見て、1 つずつ確かめる）。`#btn-submit` は、あっても、無効 */
 async function expectNoWriteEntries(page: Page, where: string): Promise<void> {
   const { buttons, fields } = await enabledControls(page);
+  expect(buttons.length, `${where}：読む操作のボタンは、ある（空なら、何も確かめていない）`).toBeGreaterThan(0);
   const bad = buttons.filter((n) => WRITE_NAME.test(n));
   expect(bad, `${where}：書く入口のボタン`).toEqual([]);
   expect(fields, `${where}：書ける欄（入力・テキストエリア）`).toEqual([]);
@@ -320,6 +321,8 @@ test.describe('終了したトピックの閲覧（F54）', () => {
     for (const w of [1360, 1100, 420]) {
       await page.setViewportSize({ width: w, height: 900 });
       await expect(u.closedbar).toHaveCount(0);
+      await stableBox(u.doc); // 窓の大きさを変えたあと、レイアウトが落ち着くまで（途中の位置を測らない）
+      await stableBox(u.top);
       heights[w] = {
         top: (await u.top.boundingBox())?.height ?? 0,
         docbar: (await page.locator('#docbar').boundingBox())?.height ?? 0,
@@ -332,6 +335,9 @@ test.describe('終了したトピックの閲覧（F54）', () => {
       for (const w of [1360, 1100, 420]) {
         await page.setViewportSize({ width: w, height: 900 });
         await expect(u.closedbar).toBeVisible();
+        await stableBox(u.doc); // 窓の大きさを変えたあと、レイアウトが落ち着くまで（途中の位置を測らない）
+        await stableBox(u.closedbar);
+        await stableBox(u.top);
         const bar = (await u.closedbar.boundingBox()) as { x: number; width: number; height: number };
         const doc = (await u.doc.boundingBox()) as { x: number; width: number };
         const label = `${w}px・${scheme}`;

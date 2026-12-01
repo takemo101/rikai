@@ -273,5 +273,6 @@ test('追いコメント（reply）・編集（edit）は、frameMeta を保存�
   submit(p);
   const r = p.agent.peek('demo');
   assert.ok('items' in r);
+  assert.ok((r.items[0]?.new.length ?? 0) > 0, '送った round に、メッセージがある（空なら、下の検査は、何も見ない）');
   for (const m of r.items[0]?.new ?? []) assert.ok(!('frameMeta' in m));
 });

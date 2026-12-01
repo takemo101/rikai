@@ -72,6 +72,7 @@ test('トピックが増えると、窓は縮む（全員が同じ窓）。閉�
     fill(`t${String(i).padStart(2, '0')}`, 230);
   }
   let all = await list();
+  assert.equal(all.length, 40);
   assert.ok(all.every((t) => t.fresh?.window === 100 && t.fresh.replies.length === 100));
   p.hooks.allClosed = () => {};
   for (let i = 1; i <= 20; i++) p.actions.end({ topic: `t${String(i).padStart(2, '0')}` });
@@ -79,7 +80,9 @@ test('トピックが増えると、窓は縮む（全員が同じ窓）。閉�
   const open = all.filter((t) => !t.closed);
   assert.equal(open.length, 20);
   assert.ok(open.every((t) => t.fresh?.window === 200 && t.fresh.replies.length === 200)); // 対象が 20：窓は、200 に広がる
-  assert.ok(all.filter((t) => t.closed).every((t) => !t.fresh));
+  const closed = all.filter((t) => t.closed);
+  assert.equal(closed.length, 20);
+  assert.ok(closed.every((t) => !t.fresh));
 });
 
 test('通知の対象が 200 を超えるときだけ、予算を超える：更新が新しいトピックから順に、200 個に付ける。窓は 20', async () => {

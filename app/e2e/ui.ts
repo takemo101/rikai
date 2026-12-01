@@ -160,3 +160,115 @@ export async function clickToCount(button: Locator, counter: Locator, count: num
     await expect(counter).toHaveText(String(count), { timeout: 2000 });
   }).toPass({ timeout: 20_000 });
 }
+
+// 要素の位置・大きさが、続けて 3 回の描画で同じになるまで待つ（読み込み・描き直し・窓の大きさの変更のあとの、レイアウトの落ち着き）。固定秒数では待たない。
+// 待っている間に要素が外れたら（描き直し）、新しい要素で、最初からやり直す
+export async function stableBox(loc: Locator): Promise<void> {
+  await expect(async () => {
+    await loc.evaluate(
+      (el) => {
+        const { promise, resolve, reject } = Promise.withResolvers<void>();
+        let prev = '';
+        let same = 0;
+        const tick = () => {
+          if (!el.isConnected) return reject(new Error('要素が外れました'));
+          const r = el.getBoundingClientRect();
+          const now = `${r.x}|${r.y}|${r.width}|${r.height}`;
+          same = now === prev ? same + 1 : 0;
+          prev = now;
+          if (same >= 3) resolve();
+          else requestAnimationFrame(tick);
+        };
+        tick();
+        return promise;
+      },
+      undefined,
+      { timeout: 5000 },
+    );
+  }).toPass({ timeout: 20_000 });
+}
+
+// html-app の枠（`scope` の中の iframe.appframe）が、使える状態になるまで待つ：枠が見える・枠の中の文書の読み込みが終わる（スクリプトも動いた後）・枠の位置と大きさが落ち着く。
+// 「枠の中の読み込み・自動の高さが、落ち着くまで」の固定の待ちの代わり。枠が 1 つもない間は、出るまで待つ
+export async function appFramesReady(page: Page, scope = '#article'): Promise<void> {
+  const frames = page.locator(`${scope} iframe.appframe`);
+  await expect(frames.first()).toBeVisible();
+  for (let i = 0; i < (await frames.count()); i++) {
+    const frame = frames.nth(i);
+    await expect(async () => {
+      const inner = await (await frame.elementHandle({ timeout: 2000 }))?.contentFrame();
+      if (!inner) throw new Error('枠の中の文書が、まだありません');
+      await inner.waitForLoadState('load', { timeout: 5000 });
+    }).toPass({ timeout: 20_000 });
+    await stableBox(frame);
+  }
+}
+
+// 枠の情報の行（F45）を開いて（開いていなければ）、メタデータの本体（読み取り専用）を返す
+export async function openRow(row: Locator): Promise<Locator> {
+  const toggle = row.locator('.fm-toggle');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  const body = row.locator('.fm-body');
+  await expect(body).toBeVisible();
+  return body;
+}
+
+export interface BlockRef {
+  id: string | undefined;
+  hash: string | undefined;
+  tag: string;
+}
+
+// 本文のブロックの識別子（画面が付けた data-bid・data-bhash とタグ名）を読む。手で決めない。ブロックは、selector か、含む文字で指す
+export async function blockRef(page: Page, at: { sel?: string; text?: string }): Promise<BlockRef> {
+  return page.evaluate(({ sel, text }) => {
+    const b = sel
+      ? document.querySelector<HTMLElement>(sel)
+      : [...document.querySelectorAll<HTMLElement>('#article [data-bid]')].find((e) =>
+          e.textContent?.includes(text ?? ''),
+        );
+    if (!b) throw new Error('ブロックがありません');
+    return { id: b.dataset.bid, hash: b.dataset.bhash, tag: b.tagName };
+  }, at);
+}
+
+// コメントを 1 件、HTTP の /api/comment で付ける（本物の画面の入力と同じ経路）。200 を確かめる。錨の中身（quote・label・rect・blockText）は、呼ぶ側が決める
+export async function postComment(
+  page: Page,
+  app: { origin: string },
+  c: {
+    topic: string;
+    block: BlockRef;
+    text: string;
+    anchor: {
+      label: string;
+      quote?: string;
+      blockText?: string;
+      rect?: { x: number; y: number; w: number; h: number };
+    };
+  },
+): Promise<void> {
+  const { block, anchor } = c;
+  const r = await page.request.post(`${app.origin}/api/comment`, {
+    headers: { Origin: app.origin },
+    data: {
+      topic: c.topic,
+      page: 'root',
+      version: 1,
+      anchor: {
+        blockId: block.id,
+        blockHash: block.hash,
+        blockTag: block.tag,
+        blockText: anchor.blockText ?? 'x',
+        quote: anchor.quote ?? '',
+        prefix: '',
+        suffix: '',
+        label: anchor.label,
+        ...(anchor.rect ? { rect: anchor.rect } : {}),
+      },
+      text: c.text,
+      images: [],
+    },
+  });
+  expect(r.status()).toBe(200);
+}

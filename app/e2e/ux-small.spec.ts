@@ -1,7 +1,7 @@
 // 画面の小さな直し（RIK-055。UX の分析 P8・P10）：最初の 5 分・トースト・名前（aria）・排他のモード。実際の Chrome・本物のマウス・キー。資料は作り物。
 import { expect, test } from './fixtures';
 import { DOC_BASIC } from './samples';
-import { addTextComment, box, dragBox, settled, submitAll, ui } from './ui';
+import { addTextComment, appFramesReady, box, dragBox, settled, submitAll, ui } from './ui';
 
 const BT = '```';
 const lines = (...l: string[]) => `${l.join('\n')}\n`;
@@ -16,7 +16,7 @@ const DOC = `# 題\n\n最初の段落です。\n\n${APP}\n後の段落です。\
 test.describe('範囲を選ぶ と 要素を選ぶ は、同時に ON にならない', () => {
   test('要素を選んでいる間に「範囲を選ぶ」を押すと、要素の選択は止まる', async ({ page, app }) => {
     await app.switchTopic(page, 'ex1', '排他', DOC);
-    await page.waitForTimeout(1200);
+    await appFramesReady(page);
     const u = ui(page);
     const pick = page.locator('#article .htmlapp .cap button[data-pick]');
     await pick.click();
@@ -29,7 +29,7 @@ test.describe('範囲を選ぶ と 要素を選ぶ は、同時に ON になら�
 
   test('範囲を選んでいる間に、キーボードで「要素を選ぶ」を押すと、範囲の選択は止まる', async ({ page, app }) => {
     await app.switchTopic(page, 'ex2', '排他', DOC);
-    await page.waitForTimeout(1200);
+    await appFramesReady(page);
     const u = ui(page);
     const pick = page.locator('#article .htmlapp .cap button[data-pick]');
     await u.regbtn.click();
@@ -211,7 +211,7 @@ test.describe('P10 小さな束', () => {
     app,
   }) => {
     await app.switchTopic(page, 'p10c', '名前', `# 題\n\n前の段落です。\n\n${APP}\n後の段落です。\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const u = ui(page);
     await u.regbtn.click();
     const f = await box(page.locator('#article iframe.appframe').first());

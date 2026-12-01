@@ -295,6 +295,7 @@ test.describe('小さい字・押す領域', () => {
     expect(sizes.chips.length).toBeGreaterThan(0);
     expect(sizes.who.length).toBeGreaterThan(0);
     for (const s of [...sizes.chips, ...sizes.who]) expect(Number.parseFloat(s)).toBeGreaterThanOrEqual(12);
+    expect(sizes.no.length).toBeGreaterThan(0);
     for (const s of sizes.no) expect(s).toBe('11px'); // 番号の印は、触らない
     // 押す領域（高さ）：ラジオの行・資料の更新のリンク・「これまでのやり取り」
     const targets = panel.locator('.opt, a.btnlink, button.link, .older > summary');
