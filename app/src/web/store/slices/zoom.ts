@@ -59,6 +59,8 @@ export interface ZoomActions {
   openZoom: (target: LightboxTarget) => void;
   /** 閉じる（上に重ねたものなら、下の拡大表示へ戻る） */
   closeLightbox: () => void;
+  /** 重ねて開いた添付の、戻る先（下の拡大表示）だけを捨てる（添付の拡大表示は、そのまま）。ページを移ったとき：閉じても、前のページの拡大表示へ戻らない */
+  dropLightboxBack: () => void;
 }
 
 export type ZoomSlice = ZoomState & ZoomActions;
@@ -84,4 +86,5 @@ export const createZoomSlice: StateCreator<UiStore, [], [], ZoomSlice> = (set) =
       focusTool: 'idle',
     })),
   closeLightbox: () => set((s) => ({ lightbox: s.lightboxBack, lightboxBack: null, focusTool: 'idle' })),
+  dropLightboxBack: () => set((s) => (s.lightboxBack === null ? s : { lightboxBack: null })),
 });

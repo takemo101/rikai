@@ -45,10 +45,22 @@ export async function loadTopic(client: QueryClient, slug: string, force: boolea
   return d;
 }
 
-/** 操作のあと、すぐ、取り直す。取得の途中のものは、捨てる（古い応答が、新しいデータを上書きしないように） */
+/** 操作のあとの取り直し（`refreshTopic`）の世代：QueryClient ごと・トピックごとに、取り始めるたびに進める */
+const refreshGen = new WeakMap<QueryClient, Map<string, number>>();
+
+/**
+ * 操作のあと、すぐ、取り直す。取得の途中の Query のものは、捨てる（古い応答が、新しいデータを上書きしないように）。
+ * 続けて取り直したとき（2 つの操作が、続いた）は、**あとから始めた取り直しだけ**を、キャッシュに入れる：応答の順が入れ替わって、先の（古い）応答が、あとから届いても、入れない（`rev` が後退しない）。
+ * 捨てたときは、いまのキャッシュ（あとから始めた取り直しが、入れたもの。まだなければ、この応答）を返す
+ */
 export async function refreshTopic(client: QueryClient, slug: string): Promise<TopicState> {
+  const gens = refreshGen.get(client) ?? new Map<string, number>();
+  refreshGen.set(client, gens);
+  const gen = (gens.get(slug) ?? 0) + 1;
+  gens.set(slug, gen);
   await client.cancelQueries({ queryKey: topicKey(slug) });
   const d = await loadTopic(client, slug, true);
+  if (gens.get(slug) !== gen) return client.getQueryData<TopicState>(topicKey(slug)) ?? d;
   return client.setQueryData<TopicState>(topicKey(slug), d) ?? d; // 同じ内容なら、前の参照が返る（structural sharing）
 }
 

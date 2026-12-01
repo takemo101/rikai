@@ -91,7 +91,8 @@ export function ThreadsPanel({ view }: ThreadsPanelProps) {
     [slug],
   );
 
-  // コメントを追加した：追加したカードが、画面に届いたときに、入力欄を閉じて、カードを選ぶ
+  // コメントを追加した：追加したカードが、画面に届いたときに、入力欄を閉じて、カードを選ぶ。
+  // 入力欄が、送ったものでなくなっていれば（別のトピック・ページへ移った・やめた・通信中に開き直した）、何もしない：いまの画面の、選択・タブ・1 枚だけ見る状態を、変えない
   const [, rerender] = useState(0);
   const added = useRef<{ tid: string; composerId: number } | null>(null);
   const finishAdd = useCallback(
@@ -100,7 +101,8 @@ export function ThreadsPanel({ view }: ThreadsPanelProps) {
       if (a?.tid !== tid) return;
       added.current = null;
       const s = useUi.getState();
-      if (s.composer?.id === a.composerId) s.closeComposer(); // 通信中に開き直した入力欄は、閉じない
+      if (s.composer?.id !== a.composerId) return;
+      s.closeDrainedComposer(); // 送っている間・届くまでに、続けて書いた分が残っていれば、閉じない
       s.closeSolo(); // 1 枚だけ見ていても、足したコメントが見えるように、一覧へ戻す
       if (s.tab === 'done') s.setTab('live');
       focusThread(tid, false);
@@ -113,7 +115,7 @@ export function ThreadsPanel({ view }: ThreadsPanelProps) {
       afterComment: (tid, composerId) => {
         added.current = { tid, composerId };
         rerender((n) => n + 1);
-        setTimeout(() => finishAdd(tid), 4000); // カードが、届かなくても（別のページへ移った）、入力欄は、閉じる
+        setTimeout(() => finishAdd(tid), 4000); // カードが、届かなくても（取り直しの失敗・遅れ）、入力欄は、閉じる
       },
     }),
     [focusThread, finishAdd],
