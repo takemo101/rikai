@@ -103,5 +103,5 @@ test('書き出し専用の CSS：本文の幅（720px）。図・太陽／月�
   expect(EXPORT_CSS).toMatch(/\.rk-theme\{position:fixed;[^}]*width:36px;height:36px/);
   expect(EXPORT_CSS).toContain('.rk-theme:focus-visible{outline:2px solid var(--accent)');
   expect(EXPORT_CSS.match(/@media print/g)).toHaveLength(1);
-  expect(EXPORT_CSS).toContain('@media print{.rk-theme{display:none}}');
+  expect(EXPORT_CSS).toContain('@media print{.rk-theme,.rk-mdbtn{display:none!important}}');
 });

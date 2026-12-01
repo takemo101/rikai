@@ -156,6 +156,7 @@ bash install.sh      # ~/.claude/skills/rikai/ にコピーされる
 ## 使い方
 
 1. エージェントで `/rikai このPRを理解したい` と打ちます（`/rikai` だけなら直前の回答、`/rikai src/auth.ts` ならそのファイル）。呼び出しの名前は、エージェントによって違います（[上の表](#プラグインとして入れる)）。「理解したい」などの発言から、エージェントが自動で使うこともあります（止め方は [判断の記録](docs/decisions/0006-skill-frontmatter.md)）。
+   - 図・流れ・差分・状態を、図や木で見せてほしいときは、`/rikai show-me src/auth.ts` のように、`show-me` を付けます（「図で見せて」と頼んでもかまいません）。文章を短くして、Mermaid・`diff`・木・`html-app` から、要点に合う見せ方を、1〜3 種類だけ使います（考え方は [show-me](https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md) と同じ）。
 2. ブラウザで資料が開きます。
    - 文を選ぶと、その上に出るバーの「コメント」。ブロック（段落・表・コード・図・画像）にマウスを置くと、そのブロックの右上に出るバーの「コメント」から。本文の好きな範囲は、右下に浮かぶ「範囲を選ぶ」ボタンから。
    - AI の質問に答えて「回答を保存」。
@@ -219,7 +220,7 @@ rikai stop; rm -rf /tmp/rikai-try
 
 共通の引数は `--root <dir>`（プロジェクトのルート。省略時は git のルート、なければカレントディレクトリ）です。知らないコマンドは、「未知のコマンド: xxx」とヘルプを標準エラーに出して、終了コード 1 で終わります。
 
-詳細は `skills/rikai/SKILL.md`（本体）と、必要な場面で読む補助 `skills/rikai/references/`（`html-app.md`・`doc-format.md`・`poll-output.md`・`viewer.md`・`drawio.md`）を見てください。
+詳細は `skills/rikai/SKILL.md`（本体）と、必要な場面で読む補助 `skills/rikai/references/`（`html-app.md`・`doc-format.md`・`poll-output.md`・`viewer.md`・`drawio.md`・`show-me.md`）を見てください。
 
 ## 保存の形
 

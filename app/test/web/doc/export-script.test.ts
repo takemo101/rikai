@@ -204,7 +204,6 @@ test('通信・eval・HTML の組み立てを、含まない（書き出すも�
     'location =',
     'location=',
     'new Image',
-    'createElement',
     '</script',
     '<!--',
   ])

@@ -100,9 +100,15 @@ const items: TocItem[] = [
   { id: 'h-4', text: '二', level: 0 },
 ];
 const build = (toc: TocItem[], title = '資料の題'): Document =>
-  buildDocument(document.createElement('article'), { title, generator: 'rikai 0.0.0', csp: HOST_CSP, toc });
+  buildDocument(document.createElement('article'), {
+    title,
+    generator: 'rikai 0.0.0',
+    csp: HOST_CSP,
+    toc,
+    md: { name: 'demo-v1.md', base64: '' },
+  });
 
-test('サイドバーの組み立て：nav（aria-label=目次）・題・項目のリンク（#id）・字下げの段・開閉のボタン（aria-controls・aria-expanded）・背景・本文へ移動。順序は、スキップ・ボタン 2 つ・nav・背景・本文', () => {
+test('サイドバーの組み立て：nav（aria-label=目次）・題・項目のリンク（#id）・字下げの段・開閉のボタン（aria-controls・aria-expanded）・背景・本文へ移動。順序は、スキップ・ボタン 3 つ（目次・外観・Markdown）・nav・背景・本文・Markdown の template', () => {
   const d = build(items);
   const nav = d.querySelector('nav#rk-toc') as HTMLElement;
   expect(nav.getAttribute('aria-label')).toBe('目次');
@@ -122,9 +128,11 @@ test('サイドバーの組み立て：nav（aria-label=目次）・題・項目
     'rk-skip',
     'rk-toc-toggle',
     'rk-theme',
+    'rk-md-btn',
     'rk-toc',
     'rk-backdrop',
     'rk-main',
+    'rk-md',
   ]);
   expect(d.querySelector('a.rk-skip')?.getAttribute('href')).toBe('#rk-main');
   expect(d.querySelector('main')?.getAttribute('tabindex')).toBe('-1');
@@ -136,7 +144,7 @@ test('サイドバーなし（toc が空）：nav・目次のボタン・背景�
   expect(d.documentElement.className).toBe('');
   expect(d.querySelector('main')?.hasAttribute('id')).toBe(false);
   expect(d.querySelector('main')?.hasAttribute('tabindex')).toBe(false);
-  expect([...d.body.children].map((e) => e.id || e.tagName)).toEqual(['rk-theme', 'MAIN']);
+  expect([...d.body.children].map((e) => e.id || e.tagName)).toEqual(['rk-theme', 'rk-md-btn', 'MAIN', 'rk-md']);
 });
 
 test('見出しの文字・題は、エスケープされる（textContent）：タグの文字が、要素・属性にならない。検査も通る', () => {

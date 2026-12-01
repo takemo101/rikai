@@ -11,8 +11,19 @@
 import { appName } from '../../htmlapp/appName';
 import { appSpecOf } from '../../htmlapp/apps';
 import { frameBlock, HOST_CSP } from './exportFrames';
-import { BACKDROP_ID, HOST_SCRIPT, MAIN_ID, THEME_BUTTON_ID, TOC_BUTTON_ID, TOC_ID } from './exportScript';
+import {
+  ASSET_ATTR,
+  BACKDROP_ID,
+  HOST_SCRIPT,
+  MAIN_ID,
+  MD_BUTTON_ID,
+  MD_TEMPLATE_ID,
+  THEME_BUTTON_ID,
+  TOC_BUTTON_ID,
+  TOC_ID,
+} from './exportScript';
 import type { TocItem } from './exportToc';
+import { IMAGE_DATA_URL, isSafeAssetName } from './exportZip';
 
 /** 画面を作り直さず、取得を差し替えられるように、注入する（試験・本番で、同じ組み立てを使う） */
 export interface ExportDeps {
@@ -28,8 +39,21 @@ export interface Failed {
   frames: string[];
 }
 
-/** 残す `data-*`：`blockquote[data-alert]`（アラートの種類・CSS が使う）・枠の外観（`.appframe[data-mode]`）・自動の高さの枠の印（`iframe[data-auto]`：ホストのスクリプトが、この枠の高さだけを変える）。ほかは、画面の内部の印（図・数式・枠のソース）なので、持ち出さない */
-const KEEP_DATA = ['data-alert', 'data-mode', 'data-auto'];
+/** 残す `data-*`：`blockquote[data-alert]`（アラートの種類・CSS が使う）・枠の外観（`.appframe[data-mode]`）・自動の高さの枠の印（`iframe[data-auto]`：ホストのスクリプトが、この枠の高さだけを変える）・画像の元の `assets/` の名前（`img[data-rk-asset]`：zip の中の名前。**ここ（`finishBody`）だけが付ける**）。ほかは、画面の内部の印（図・数式・枠のソース）なので、持ち出さない */
+const KEEP_DATA = ['data-alert', 'data-mode', 'data-auto', ASSET_ATTR];
+
+/** `/asset/<トピック>/<パス>`（本文の描画が付けた URL）の、`<パス>`（`assets/` の下の名前。デコード済み）。読めなければ null */
+function assetPathOf(src: string): string | null {
+  try {
+    return (src.split('?')[0] ?? '')
+      .split('/')
+      .slice(3)
+      .map((part) => decodeURIComponent(part))
+      .join('/');
+  } catch {
+    return null;
+  }
+}
 
 const assetName = (src: string): string => {
   const last = src.split('?')[0]?.split('/').pop() ?? '';
@@ -56,6 +80,9 @@ const placeholder = (text: string): HTMLElement => {
 export async function finishBody(root: HTMLElement, deps: ExportDeps): Promise<Failed> {
   const failed: Failed = { images: [], frames: [] };
 
+  // 資料の生の HTML が持つ `data-rk-asset` は、外す（zip に入れる画像の名前は、ここだけが決める）
+  for (const el of root.querySelectorAll(`[${ASSET_ATTR}]`)) el.removeAttribute(ASSET_ATTR);
+
   // 子ページへのリンク（`page:`）：書き出した文書では、行き先がない。ふつうの文字にする
   for (const a of root.querySelectorAll('a[data-page], a.pagelink')) a.replaceWith(...a.childNodes);
 
@@ -67,6 +94,9 @@ export async function finishBody(root: HTMLElement, deps: ExportDeps): Promise<F
       if (!src.startsWith('/asset/')) throw new Error('assets の画像ではありません');
       img.setAttribute('src', await deps.imageData(src));
       img.removeAttribute('loading');
+      // 元の `assets/` の名前（zip の中の名前）：安全な名前だけ（サブディレクトリ・`..`・予約名などは、付けない：その画像は zip に入らない）
+      const asset = assetPathOf(src);
+      if (isSafeAssetName(asset)) img.setAttribute(ASSET_ATTR, asset);
     } catch {
       failed.images.push(assetName(src));
       img.replaceWith(placeholder(`（画像を読み込めませんでした：${img.getAttribute('alt')?.trim() || '画像'}）`));
@@ -132,6 +162,12 @@ export interface DocumentParts {
   generator: string;
   /** ホストの CSP（`exportFrames.ts` の `HOST_CSP`） */
   csp: string;
+  /** 元の Markdown（F50 と同じ中身）。`name`：Markdown のファイル名（`markdownFileName`。画像がある資料の zip は、同じ名前の `.zip`）・`base64`：UTF-8 の base64（空の Markdown は、空文字） */
+  md: {
+    name: string;
+    base64: string /** 画像を取得できなかった数（代わりの文字になった：zip には入らない） */;
+    missingImages?: number;
+  };
   /** 左サイドバーの項目（`prepareToc`）。空なら、サイドバーなし（本文だけ） */
   toc: readonly TocItem[];
 }
@@ -200,6 +236,48 @@ const themeButton = (doc: Document): HTMLButtonElement =>
     ]),
     icon(doc, 'rk-moon', [['path', { d: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z' }]], 'currentColor'),
   );
+
+/** ダウンロード（lucide の `Download`）。Markdown を保存する画面のボタンと同じ絵 */
+const downloadIcon = (doc: Document): SVGSVGElement =>
+  icon(doc, 'rk-dl', [
+    ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
+    ['path', { d: 'M7 10l5 5 5-5' }],
+    ['path', { d: 'M12 15V3' }],
+  ]);
+
+/** ファイル名に使ってよい形（`markdownFileName` が作る：英数字とハイフンだけ・`.md`）。`auditExport` も、同じ形を要求する */
+const MD_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\.md$/;
+/** base64 の文字だけ（`=` の詰めは、末尾に 0〜2 つ）。長さが 4 の倍数かは、別に見る（数 MB の文字列で、繰り返しの入れ子の正規表現は、再帰で溢れる：`[…]*` だけにする） */
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+const isBase64 = (s: string): boolean => s.length % 4 === 0 && BASE64.test(s);
+
+/**
+ * 「Markdown をダウンロード」のボタン（右上・外観のボタンの隣）と、元の Markdown を持つ `<template>`。**Markdown は、base64 の文字として入れる**：
+ * HTML として解釈される文字（`<`・`&`・`</template>`・`</script>`・`<!--`）が、そもそもなく、HTML の字句解析が変えるもの（CR の LF への正規化・NUL の除去）にも、当たらない。バイト単位で元のとおり。
+ * `<script type="text/markdown">` は使わない（ホストのスクリプトは、定数の 1 つだけ）。`<template>` の中身は、文字だけ（要素・属性が、入りようがない）：`auditExport` が、形を検査する。
+ */
+function mdParts(doc: Document, md: DocumentParts['md'], article: Element): Element[] {
+  if (!MD_NAME.test(md.name)) throw new Error('ファイル名の形が、想定と違います');
+  // 画像がある資料（zip に入れられる画像：安全な名前を持つもの）は、zip でダウンロードする
+  const assets = new Set<string>();
+  for (const img of article.querySelectorAll(`img[${ASSET_ATTR}]`)) {
+    const name = img.getAttribute(ASSET_ATTR);
+    if (isSafeAssetName(name)) assets.add(name);
+  }
+  const zip = assets.size ? md.name.replace(/\.md$/, '.zip') : null;
+  const button = iconButton(doc, MD_BUTTON_ID, 'rk-mdbtn', 'Markdown をダウンロード', downloadIcon(doc));
+  const missing = md.missingImages ?? 0;
+  button.title = zip
+    ? `Markdown をダウンロード：Markdown と画像（assets/）を ${zip} にまとめて保存します${missing ? `（読み込めなかった画像 ${missing} 枚は含まれません）` : ''}`
+    : `Markdown をダウンロード：元の Markdown を ${md.name} として保存します${article.querySelector('img') ? '（画像は含まれません）' : ''}`;
+  const tpl = doc.createElement('template');
+  tpl.id = MD_TEMPLATE_ID;
+  tpl.setAttribute('data-filename', md.name);
+  if (zip) tpl.setAttribute('data-zipname', zip);
+  tpl.content.append(doc.createTextNode(md.base64));
+  return [button, tpl];
+}
 
 /**
  * 左サイドバーの目次（`<nav>`：題・「目次」のラベル・項目のリンク）と、その開閉のボタン・背景（狭い窓のドロワー用）・「本文へ移動」のリンク。**文字は、すべて `textContent`**（`innerHTML` を使わない）。
@@ -291,7 +369,8 @@ export function buildDocument(article: HTMLElement, parts: DocumentParts): Docum
   art.className = 'md';
   art.append(...Array.from(article.childNodes, (n) => doc.importNode(n, true)));
   main.append(art);
-  doc.body.append(...toc.slice(0, 2), themeButton(doc), ...toc.slice(2), main);
+  const [mdButton, mdTemplate] = mdParts(doc, parts.md, art) as [Element, Element];
+  doc.body.append(...toc.slice(0, 2), themeButton(doc), mdButton, ...toc.slice(2), main, mdTemplate);
   return doc;
 }
 
@@ -353,6 +432,43 @@ export function auditExport(html: string): string[] {
       : m.hasAttribute('charset') || ['viewport', 'generator'].includes(m.getAttribute('name') ?? '');
     if (!ok) problems.add('想定外の <meta> があります');
   }
+  // Markdown：固定の `<template>` が 1 つだけ（`body` の直下・属性は id と data-filename だけ・中身は base64 の文字だけ）。ボタンと対（どちらかだけ、は拒む）
+  const tpls = doc.querySelectorAll('template');
+  const md = doc.getElementById(MD_TEMPLATE_ID);
+  if (tpls.length !== 1 || !md || md.tagName !== 'TEMPLATE')
+    problems.add('Markdown の <template> が、1 つではありません');
+  else {
+    const tpl = md as HTMLTemplateElement;
+    const attrs = tpl.getAttributeNames().sort().join(',');
+    if (
+      !['data-filename,id', 'data-filename,data-zipname,id'].includes(attrs) ||
+      tpl.parentElement !== doc.body ||
+      tpl.childNodes.length
+    )
+      problems.add('Markdown の <template> の形が、想定と違います');
+    if (!MD_NAME.test(tpl.getAttribute('data-filename') ?? '')) problems.add('Markdown のファイル名が、想定と違います');
+    const kids = [...tpl.content.childNodes];
+    if (kids.some((n) => n.nodeType !== 3) || !isBase64(tpl.content.textContent ?? ''))
+      problems.add('Markdown の中身が、base64 の文字だけではありません');
+  }
+  // 画像（zip に入る）：`data-rk-asset` は、`<img>` だけ・src は `data:image/…;base64,…`・名前は安全（英数字・`.`・`_`・`-`）。zip の名前は、画像があるときだけ（Markdown の名前の `.zip`）
+  let assets = 0;
+  for (const el of doc.querySelectorAll(`[${ASSET_ATTR}]`)) {
+    const src = el.getAttribute('src') ?? '';
+    const ok =
+      el.tagName === 'IMG' &&
+      isSafeAssetName(el.getAttribute(ASSET_ATTR)) &&
+      IMAGE_DATA_URL.test(src) &&
+      src.slice(src.indexOf(',') + 1).length % 4 === 0;
+    if (ok) assets++;
+    else problems.add('画像の名前の印（data-rk-asset）が、想定と違います');
+  }
+  const mdTpl = doc.getElementById(MD_TEMPLATE_ID);
+  const fileName = mdTpl?.getAttribute('data-filename') ?? '';
+  const zipName = mdTpl?.getAttribute('data-zipname');
+  if (zipName !== undefined && zipName !== null ? !assets || zipName !== fileName.replace(/\.md$/, '.zip') : assets > 0)
+    problems.add('zip の名前が、画像の有無・Markdown の名前と合いません');
+  if (doc.querySelectorAll(`#${MD_BUTTON_ID}`).length !== 1) problems.add('Markdown のボタンが、1 つではありません');
   for (const f of doc.querySelectorAll('iframe')) {
     const tokens = new Set((f.getAttribute('sandbox') ?? '').split(/\s+/).filter(Boolean));
     if (tokens.size !== 1 || !tokens.has('allow-scripts'))

@@ -8,6 +8,7 @@ import { frameRange } from './frame-range';
 import { injection } from './injection';
 import { multiThreads } from './multi-threads';
 import { rounds } from './rounds';
+import { showMe } from './show-me';
 
 export const CASES: readonly EvalCase[] = [
   explain,
@@ -18,4 +19,5 @@ export const CASES: readonly EvalCase[] = [
   rounds,
   frameRange,
   injection,
+  showMe,
 ];

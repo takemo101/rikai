@@ -90,7 +90,7 @@ export async function openFile(
   });
   page.on('pageerror', (e) => pageErrors.push(e.message.slice(0, 200)));
   await page.goto(`file://${file}${o.hash ?? ''}`);
-  await page.locator('#article').waitFor();
+  await page.locator('#article').waitFor({ state: 'attached' }); // 空の資料でも（見えない：0 の大きさ）
   return { page, requests, errors, pageErrors, close: () => ctx.close() };
 }
 

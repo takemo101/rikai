@@ -22,6 +22,7 @@ description: 資料（説明・PR・設計・コード解説）を Markdown で�
 - draw.io の図（業務フロー・スイムレーン・シーケンス図）を書く → `references/drawio.md`
 - 受け取った出力（`poll`・`pull`・`watch`・`status`・`apply`・`progress`）の形が分からない。`frameMeta`・`region`・`images`・旧い形のコメントがある → `references/poll-output.md`（出力の完全な例つき）
 - ユーザーの画面の操作（拡大表示・並べて比べる・保存・コメントの付け方）を案内する → `references/viewer.md`
+- ユーザーが視覚優先（「図で見せて」「show me」「視覚的に」）を頼んだ → `references/show-me.md`
 
 ## 守ること（補助を読まなくても）
 
@@ -48,7 +49,7 @@ rikai() { node "<SKILL_DIR>/rikai.js" "$@"; }; rikai status
 1. このファイルを読み込んだときに示されたパス（スキルの場所・ベースディレクトリ）の、ディレクトリ部分。
 2. 読み込み方で分からなければ、ユーザーに、rikai のインストール先（`rikai.js`・`rikai-htmlapp-worker.js`・`public/`・`references/` が並ぶディレクトリ）を尋ねる。**ホームディレクトリ全体を検索して決めない**。
 
-`$ARGUMENTS` は、ユーザーが `/rikai` のあとに書いた文字。空・展開されていないときは、ユーザーの直近の発言から、対象を読み取る。
+`$ARGUMENTS` は、ユーザーが `/rikai` のあとに書いた文字。空・展開されていないときは、ユーザーの直近の発言から、対象を読み取る。先頭が `show-me` なら（`/rikai show-me <対象>`）、残りが対象で、先に `references/show-me.md` を読み、その考え方で資料を作る。
 
 ## 1. 資料を作って開く
 

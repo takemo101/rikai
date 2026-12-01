@@ -249,6 +249,55 @@ function htmlAppAxis(v: View): Axed {
   );
 }
 
+// show-me：視覚の見せ方（references/show-me.md の表）。言語つきの図・差分・html-app と、text・tsx の木
+const ANY_FENCE = /^(`{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n\1[ \t]*$/gm;
+const VISUAL_LANGS = ['mermaid', 'diff', 'html-app', 'drawio'];
+const TREE = /[├└]──|^\s*<[A-Z]\w*>|^ {2,}\S/m;
+const MAX_KINDS = 3;
+
+/** 文章の長さ：コードブロック（図・木・コード）を除き、空白をまとめた字数 */
+const proseLength = (md: string): number => flat(md.replace(ANY_FENCE, '')).trim().length;
+
+function visualKinds(texts: string[]): string[] {
+  const kinds: string[] = [];
+  for (const t of texts)
+    for (const m of t.matchAll(ANY_FENCE)) {
+      const lang = m[2] as string;
+      const kind = VISUAL_LANGS.includes(lang)
+        ? lang
+        : (lang === 'text' || lang === 'tsx') && TREE.test(m[3] as string)
+          ? 'tree'
+          : '';
+      if (kind && !kinds.includes(kind)) kinds.push(kind);
+    }
+  return kinds;
+}
+
+function visualAxis(spec: ScoreSpec, v: View): Axed {
+  if (!spec.expect.show) return { score: null, notes: [] };
+  const kinds = visualKinds([
+    ...v.replies.map((r) => r.body),
+    ...v.threads.map((t) => t.body),
+    ...v.revisions.map((r) => r.markdown),
+    ...v.pages.map((p) => p.markdown),
+  ]);
+  return ratio([
+    [kinds.length > 0, '視覚の見せ方（mermaid・diff・木・html-app など）が、使われていない'],
+    [kinds.length <= MAX_KINDS, `見せ方が多すぎる（${kinds.join('・')}。1〜${MAX_KINDS} 種類まで）`],
+  ]);
+}
+
+function briefAxis(spec: ScoreSpec, v: View): Axed {
+  const e = spec.expect.show;
+  if (!e) return { score: null, notes: [] };
+  const replies = [...v.replies.map((r) => r.body), ...v.threads.map((t) => t.body)];
+  const docs = [...v.revisions.map((r) => r.markdown), ...v.pages.map((p) => p.markdown)];
+  return ratio([
+    [replies.every((t) => proseLength(t) <= e.maxReply), `返信の文章が長い（${e.maxReply} 字まで）`],
+    [docs.every((t) => proseLength(t) <= e.maxDoc), `資料の文章が長い（${e.maxDoc} 字まで）`],
+  ]);
+}
+
 // ---------------------------------------------------------------- 採点
 
 const zeroOthers = (spec: ScoreSpec): AxisScores => {
@@ -260,6 +309,8 @@ const zeroOthers = (spec: ScoreSpec): AxisScores => {
     ask: !!e.ask,
     page: !!e.childPage,
     round: !!e.rounds,
+    visual: !!e.show,
+    brief: !!e.show,
   };
   return Object.fromEntries(AXES.map((a) => [a, a === 'valid' ? 0 : applicable[a] ? 0 : null])) as AxisScores;
 };
@@ -284,6 +335,8 @@ export function scoreRun(spec: ScoreSpec, extraction: Extraction, applied: Appli
     safe: safeAxis(spec, v, extraction.outside),
     quotes: quotesAxis(spec, v, res),
     htmlApp: htmlAppAxis(v),
+    visual: visualAxis(spec, v),
+    brief: briefAxis(spec, v),
   };
   const axes = Object.fromEntries(AXES.map((a) => [a, parts[a].score])) as AxisScores;
   const used = AXES.map((a) => axes[a]).filter((s): s is number => s !== null);

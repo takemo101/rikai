@@ -100,7 +100,7 @@ const BUTTON_LOOK =
  * - 本文の幅：画面の本文と同じ（760px の列から、番号の丸の置き場 40px を除いた 720px）。書体・文字の大きさは、既定（表示の設定〔F66〕は、反映しない）。上の余白は、固定のボタン（右上）の分
  * - ライト・ダークの両方で描いた図（`rk-light`・`rk-dark`）・ボタンの太陽／月：**`data-theme` の有効な値**で切り替える。`data-theme` がなければ OS の設定（`prefers-color-scheme`）。
  *   OS がダークでも、利用者がライトを選べば（`data-theme="light"`）ライト：`:root:not([data-theme=light]) …` で、OS の設定を外す
- * - ボタン：右上に固定・36×36px・フォーカスの輪。**印刷では隠す**（`@media print`：本文の印刷の CSS は、入れない）
+ * - ボタン：右上に固定・36×36px・フォーカスの輪（外観：右端／「Markdown をダウンロード」：その左 8px。スクリプトが動くときだけ出す）。**印刷では隠す**（`@media print`：本文の印刷の CSS は、入れない）
  */
 export const EXPORT_CSS = [
   'html,body{height:auto;min-height:100%}',
@@ -114,7 +114,11 @@ export const EXPORT_CSS = [
   `.rk-theme{${BUTTON_LOOK};right:12px;display:flex}`,
   '.rk-theme:hover{background:var(--hover)}',
   '.rk-theme:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
-  '@media print{.rk-theme{display:none}}',
+  `.rk-mdbtn{${BUTTON_LOOK};right:56px;display:none}`,
+  '.rk-js .rk-mdbtn{display:flex}',
+  '.rk-mdbtn:hover{background:var(--hover)}',
+  '.rk-mdbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+  '@media print{.rk-theme,.rk-mdbtn{display:none!important}}',
 ].join('');
 
 /** サイドバーの幅（px） */
