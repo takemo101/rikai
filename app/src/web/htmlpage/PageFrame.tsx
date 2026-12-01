@@ -4,7 +4,7 @@
 // 枠の作り方・橋の受け口・高さの追従・外観の追従は、**html-app の枠と同じ道具**を使う（`htmlapp/apps.ts` の `appFrameDom`・`htmlapp/frameBridge.ts` の `registerFrame`）。違うのは、高さの上限（`PAGE_MAX_HEIGHT`）だけ。
 // 外観：資料が、画面の配色への対応を示したとき（`followsTheme`：オプトイン）だけ、画面の外観に従う。示さない資料は、ライト（枠の地は白）。
 // 読み込みの失敗：枠の中身（サーバーの応答）が読み込めないと、橋が動かず、高さの知らせ（`resize`）が届かない：読み込みが終わって 4 秒たっても届かないとき、説明と「もう一度読み込む」を出す。
-// **コメント**（文字列：S3）：文を選ぶ・強調・番号の丸は、`usePageComments`（`pageComments.ts`）が、枠につなぐ。要素・範囲のコメントは、続く段階。
+// **コメント**（文字列：S3）：文を選ぶ・強調・番号の丸は、`usePageComments`（`pageComments.ts`）が、枠につなぐ。要素のコメント（S2）：上のバー（`PageBar.tsx`）の「要素を選ぶ」→ `pagePick.ts`。範囲は、続く段階。
 import { useEffect, useRef, useState } from 'react';
 import { followsTheme } from '../../shared/htmlapp-theme';
 import { PAGE_MAX_HEIGHT } from '../../shared/htmlpage-bridge';
@@ -16,6 +16,8 @@ import { releaseApps } from '../htmlapp/frameRegistry';
 import { initialFrameState } from '../htmlapp/frameState';
 import { h } from '../lib/dom';
 import { resolvedTheme } from '../lib/theme';
+import { mountPageBar } from './PageBar';
+import { openPagePick, pagePickParser } from './pagePick';
 import { usePageComments } from './usePageComments';
 
 /** 枠が読み込まれてから、高さの知らせが届くまで待つ時間（ms）。届かなければ、読み込みに失敗したとみなす（橋は、読み込み・描画・フォントの完了で、数百 ms 以内に知らせる） */
@@ -56,7 +58,8 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
       ' ',
       h('button', { class: 'link', type: 'button', text: 'もう一度読み込む', onclick: () => setAttempt((n) => n + 1) }),
     );
-    art.replaceChildren(wrap, note);
+    const bar = h('div', { class: 'pagebar' }); // 幅・外観・要素を選ぶ（`PageBar.tsx`）
+    art.replaceChildren(bar, wrap, note);
     let timer = 0;
     let arrived = false;
     iframe.addEventListener('load', () => {
@@ -66,7 +69,7 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
       }, PAGE_LOAD_GRACE_MS);
     });
     const bound = comments.attach(iframe, art); // 枠の中の文のコメント（位置・強調・選択）
-    registerFrame(iframe, 0, true, follows, state, {
+    const frame = registerFrame(iframe, 0, true, follows, state, {
       maxHeight: PAGE_MAX_HEIGHT,
       onResize: () => {
         arrived = true;
@@ -74,7 +77,10 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
         bound.onResize();
       },
       onOther: bound.onMessage,
+      pagePick: pagePickParser(bound), // 選んだ要素：`block` を、文字の索引と照らす
+      onPick: (pick, stateJson, block) => openPagePick(pick, stateJson, block ?? null),
     });
+    mountPageBar(bar, frame, !view.readOnly);
     return () => {
       clearTimeout(timer);
       bound.dispose();

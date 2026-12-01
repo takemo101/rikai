@@ -10,7 +10,7 @@ import type { PageFrameRef } from '../store/doc';
 export interface MarkItem {
   /** 枠の座標の矩形 */
   rects: readonly Rect[];
-  /** 見た目のクラス：`live`・`resolved`・`active`・`pending`・`blk`（ブロックの外枠） */
+  /** 見た目のクラス：`live`・`resolved`・`active`・`pending`・`pgblk`（ブロックの外枠） */
   cls: string;
 }
 

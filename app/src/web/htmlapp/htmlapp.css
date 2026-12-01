@@ -36,3 +36,18 @@
 /* 完全な HTML のページ（`#article.htmlpage`）：本文の幅いっぱい（上限 1280px：左の 40px は、番号の丸の置き場のまま）。読む幅・文字の大きさの設定（F66：`--aw`・`--fz`）は、ページの中身のものなので、効かない */
 #article.htmlpage { max-width: calc(1280px + 40px); } /* border-box（`* { box-sizing }`）：左の余白 40px を含む */
 .htmlpage .pageerr { margin: 8px 0 0; }
+/* 完全な HTML のページの上のバー（`htmlpage/PageBar.tsx`）：html-app の枠の見出し（`.cap`）と同じ作り・同じ見た目（幅・外観・要素を選ぶ）。枠の上辺に続く帯（枠の上の角は、四角）。バーが狭いとき（〜640・〜460px）の詰め方も、`.cap` と同じ */
+.htmlpage .pagebar { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: var(--fs-s); color: var(--muted); padding: 3px 8px; background: var(--surface); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r) var(--r) 0 0; user-select: none; }
+.htmlpage .pagebar button.tbtn { min-height: 24px; min-width: 24px; } /* 押す場所は、24×24px 以上 */
+.htmlpage .pagebar .apppick { color: var(--accent-ink); font-size: var(--fs-s); margin-left: 6px; }
+.htmlpage .pagebar + .appview .appframe { border-top-left-radius: 0; border-top-right-radius: 0; }
+@container (max-width: 640px) {
+  .htmlpage .pagebar { gap: 2px 4px; }
+  .htmlpage .pagebar .grp-l { display: none; }
+  .htmlpage .pagebar button.tbtn[data-pick] { font-size: 0; gap: 0; padding: 0 6px; }
+  .htmlpage .pagebar button.tbtn svg.lucide { width: 14px; height: 14px; }
+}
+@container (max-width: 460px) {
+  .htmlpage .pagebar button.tbtn[data-frame-mode] { font-size: 0; gap: 0; padding: 0 6px; }
+  .htmlpage .pagebar button.tbtn[data-width] { padding: 0 4px; }
+}

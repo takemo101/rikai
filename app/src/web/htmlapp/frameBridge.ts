@@ -11,6 +11,7 @@
 // 以下、状態は `frameState.ts`・登録簿は `frameRegistry.ts`・選択モードの Esc は `framePick.ts`・画像の検査は `frameSnapshot.ts`。
 import { type PickInfo, parseEsc, parsePick, parseSnapshot, parseState, snapshotId } from '../../shared/htmlapp-bridge';
 import { parseResize } from '../../shared/htmlapp-resize';
+import type { PickBlock } from '../../shared/htmlpage-bridge';
 import { onPickKey, pickingFrames } from './framePick';
 import { type AppFrame, type Entry, frames } from './frameRegistry';
 import { decodesWithinLimit, SNAPSHOT_TIMEOUT_MS } from './frameSnapshot';
@@ -27,8 +28,15 @@ export interface FrameHandlers {
    * 本文の枠の覚えを、上書きしない。比較用ツールバーの選びは、`ui.compare` が持つ（`compareFrameState`）
    */
   remember?: boolean;
-  /** 利用者が、枠の中の要素を選んだ（検査済み）。`stateJson`：その枠の、最新の状態 */
-  onPick?: (pick: PickInfo, stateJson: string | null) => void;
+  /**
+   * 利用者が、枠の中の要素を選んだ（検査済み）。`stateJson`：その枠の、最新の状態。`block`：完全な HTML のページ（`pagePick` を渡した枠）だけ：選んだ要素に最も近いブロック（なければ null）
+   */
+  onPick?: (pick: PickInfo, stateJson: string | null, block?: PickBlock | null) => void;
+  /**
+   * `pick` の検査（`parsePick` の代わり）。**完全な HTML のページの枠だけが渡す**（`block` つきの形：`parsePagePick`。ページの文字の索引と照らし合わせる）。null なら、`pick` を捨てる。
+   * 選択モードのときだけ受ける・1 つ選べば終わる、の規則は、ここで変わらない
+   */
+  pagePick?: (data: unknown) => { pick: PickInfo; block: PickBlock | null } | null;
   /**
    * 枠の中の Esc（検査済み。頻度の上限つき）。**個別表示の枠（F43）と、版を並べて比べる画面の枠（F44）だけが渡す**：本文の枠は、渡さない（枠の Esc は、何もしない）。
    * 枠のコードが、偽の `esc` を送れば、その画面が閉じる（閉じるだけ：データには触れない。個別表示と同じ）
@@ -255,7 +263,15 @@ export function registerFrame(
         if (json !== null) stateJson = json;
       } else if (type === 'pick') {
         if (!state.picking) return; // 利用者が、ボタンを押したときだけ。枠が、勝手に送っても、下書きは作らない
-        const pick = parsePick(data);
+        if (handlers.pagePick) {
+          // 完全な HTML のページの枠：`pagePick`（`block` つき。文字の索引と照らす）
+          const page = handlers.pagePick(data);
+          if (!page) return;
+          setPicking(false);
+          handlers.onPick?.(page.pick, stateJson, page.block);
+          return;
+        }
+        const pick = parsePick(data); // html-app の枠：`block` を持たない
         if (!pick) return;
         setPicking(false); // 1 つ選ぶと、終わる（続けて届いても、受けない：洪水で、下書きが増えない）
         handlers.onPick?.(pick, stateJson);

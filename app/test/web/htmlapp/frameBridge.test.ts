@@ -2,9 +2,9 @@
 // 実行できる枠（html-app）の橋（画面の側）：知らせの検査（送り元の窓・形・数・上下限）・別の枠の高さを変えられない・固定の高さは無視・rAF でまとめる・
 // 1 秒あたりの反映の上限・受け口の参照カウントと後始末（二重の効果でも漏れない）・外観（theme）の送信・幅・同じ版の中で覚える。
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { PickInfo } from '../../../src/shared/htmlapp-bridge';
+import { type PickInfo, parsePick } from '../../../src/shared/htmlapp-bridge';
 import { MAX_HEIGHT } from '../../../src/shared/htmlapp-resize';
-import { APPLY_LIMIT, registerFrame } from '../../../src/web/htmlapp/frameBridge';
+import { APPLY_LIMIT, type FrameHandlers, registerFrame } from '../../../src/web/htmlapp/frameBridge';
 import {
   type AppFrame,
   followPageTheme,
@@ -60,6 +60,8 @@ function addFrame(
     follows?: boolean;
     onPick?: (pick: PickInfo, stateJson: string | null) => void;
     onEsc?: () => void;
+    pagePick?: FrameHandlers['pagePick'];
+    onOther?: FrameHandlers['onOther'];
   } = {},
 ) {
   // host（本文の幅の箱）> inner（縮小後の大きさを持つ箱）> iframe
@@ -74,7 +76,7 @@ function addFrame(
     opts.auto ?? true,
     opts.follows ?? true,
     initialFrameState(opts.key ?? viewKey, opts.n ?? 0, opts.page ?? 'light', opts.follows ?? true),
-    { onPick: opts.onPick, onEsc: opts.onEsc },
+    { onPick: opts.onPick, onEsc: opts.onEsc, pagePick: opts.pagePick, onOther: opts.onOther },
   );
   return { iframe, frame, win: iframe.contentWindow as Window };
 }
@@ -598,6 +600,51 @@ test('要素を選ぶ：不正な pick（型違い・巨大・NaN・余分なキ
     post(a.win, bad);
   expect(onPick).not.toHaveBeenCalled();
   expect(a.frame.get().picking).toBe(true);
+});
+
+test('完全な HTML のページの枠だけ：pagePick が pick を検査し（block つき）、onOther が、基本の種類以外（page-doc など）を、未検査で受ける。html-app の枠は、block つきの pick も、page-doc も受けない', () => {
+  const block = { id: 'f1', hash: 'abc', tag: 'p', text: '段落' };
+  const onPick = vi.fn();
+  const onOther = vi.fn();
+  const picked = parsePick(pickMsg()) as PickInfo;
+  const pagePick = vi.fn((data: unknown) =>
+    typeof data === 'object' && data !== null && 'block' in data && data.block === block
+      ? { pick: picked, block }
+      : null,
+  ); // 検査の中身は、`parsePagePick` の試験。ここは、橋が、渡す・受ける順序
+  const page = addFrame({ onPick, onOther, pagePick });
+  const plainPick = vi.fn();
+  const plain = addFrame({ n: 1, onPick: plainPick });
+  // 選択モードでないあいだは、検査にも渡さない
+  post(page.win, pickMsg({ block }));
+  expect(pagePick).not.toHaveBeenCalled();
+  page.frame.startPick();
+  post(page.win, pickMsg({ block: { ...block, id: 'f9' } })); // 検査が捨てる：選択モードは続く
+  expect(onPick).not.toHaveBeenCalled();
+  expect(page.frame.get().picking).toBe(true);
+  post(page.win, pickMsg({ block }));
+  expect(onPick).toHaveBeenCalledTimes(1);
+  expect(onPick.mock.calls[0]?.[2]).toBe(block);
+  expect(page.frame.get().picking).toBe(false);
+  // 基本の種類は、onOther に来ない・それ以外は、そのまま来る
+  post(page.win, resize(300));
+  post(page.win, { __rikai: 1, type: 'state', json: '{}' });
+  post(page.win, { __rikai: 1, type: 'pick-cancel' });
+  expect(onOther).not.toHaveBeenCalled();
+  const doc = { __rikai: 1, type: 'page-doc', rev: 1 };
+  post(page.win, doc);
+  expect(onOther).toHaveBeenCalledWith(doc);
+  post(null, doc);
+  post(window, doc);
+  expect(onOther).toHaveBeenCalledTimes(1); // 送り元の窓が、この枠のものだけ
+  // html-app の枠：block を持つ pick は、捨てる（parsePick は、block を知らない）・page-doc は、無視
+  plain.frame.startPick();
+  post(plain.win, pickMsg({ block }));
+  expect(plainPick).not.toHaveBeenCalled();
+  post(plain.win, doc); // html-app の枠は、onOther を持たない：無視（例外なし）
+  post(plain.win, pickMsg());
+  expect(plainPick).toHaveBeenCalledTimes(1);
+  expect(plainPick.mock.calls[0]).toHaveLength(2); // html-app の onPick は、従来どおり 2 引数
 });
 
 test('兄弟の枠・ほかの窓からの pick・state・pick-cancel は、効かない（送り元の窓で、枠ごとに照合する）', () => {

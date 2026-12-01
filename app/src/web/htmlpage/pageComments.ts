@@ -54,6 +54,8 @@ export interface PageComments {
   onMessage(data: object): void;
   /** 枠の高さの知らせが届いた（`registerFrame` の `onResize`）：矩形を、取り直す */
   onResize(): void;
+  /** いまの文字の索引（枠の `page-doc` を検査したもの。まだ届いていなければ null）。要素を選んだ `pick` の `block` を照らす（`pagePick.ts`） */
+  model(): PageDoc | null;
   setView(view: PageCommentsView): void;
   dispose(): void;
 }
@@ -242,11 +244,11 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       if (!spot || !rs?.length) continue;
       if (spot.shape === 'text') {
         if (!doc.caps.highlight) items.push({ rects: rs, cls: stateOf(tid) });
-      } else items.push({ rects: rs, cls: `blk ${stateOf(tid)}` });
+      } else items.push({ rects: rs, cls: `pgblk ${stateOf(tid)}` });
     }
     const prs = rects.get(PENDING_TID);
     if (pending && prs?.length && (pending.shape === 'block' || !doc.caps.highlight))
-      items.push({ rects: prs, cls: pending.shape === 'block' ? 'blk pending' : 'pending' });
+      items.push({ rects: prs, cls: pending.shape === 'block' ? 'pgblk pending' : 'pending' });
     paintPageMarks(art, frame, items);
   };
 
@@ -382,6 +384,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
 
   return {
     onMessage,
+    model: () => doc,
     onResize: () => {
       if (doc) schedule('locate');
     },
