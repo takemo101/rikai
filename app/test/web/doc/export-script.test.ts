@@ -478,6 +478,19 @@ test('ドロワーを閉じる：Esc・背景を押す → 開いたボタンへ
   expect(html.classList.contains('rk-toc-closed')).toBe(false); // 広い窓の Esc は、何もしない
 });
 
+test('ドロワーの Esc：日本語の変換中（isComposing・keyCode 229）は、閉じない。変換が終われば、閉じる', () => {
+  media(false);
+  tocDoc();
+  run();
+  toggle().click();
+  expect(html.classList.contains('rk-toc-open')).toBe(true);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true }));
+  expect(html.classList.contains('rk-toc-open')).toBe(true);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(html.classList.contains('rk-toc-open')).toBe(false);
+});
+
 test('ハッシュつきで開いたとき：枠の高さが変わるたびに、利用者が操作するまで、その見出しへ合わせ直す（読み込みで、位置がずれない）。操作したら、やめる', () => {
   media(true);
   window.history.replaceState(null, '', '#h-3');

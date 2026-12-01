@@ -258,6 +258,18 @@ test('キーボード：フォーカスした画像・図で、Enter・Space →
   expect(ui().lightbox).toBeNull();
 });
 
+test('キーボード：変換中（isComposing・keyCode 229）の Enter・Space では、画像・図を拡大表示しない', async () => {
+  await mount();
+  const [img] = all('#article [data-focus-entry]') as [HTMLElement];
+  img.focus();
+  fireEvent.keyDown(img, { key: 'Enter', isComposing: true });
+  fireEvent.keyDown(img, { key: 'Enter', keyCode: 229 });
+  fireEvent.keyDown(img, { key: ' ', isComposing: true });
+  expect(ui().lightbox).toBeNull();
+  fireEvent.keyDown(img, { key: 'Enter' });
+  expect(ui().lightbox).toMatchObject({ kind: 'img' });
+});
+
 test('フォーカスの戻り：開いた要素が、なくなっていても（入口のバーのボタンは、押すと消える）、本文の、その画像・図の入口へ戻る', async () => {
   await mount();
   const [img] = all('#article [data-focus-entry]') as [HTMLElement];

@@ -151,6 +151,21 @@ test.describe('サイドバーの有無・中身・配置（広い窓）', () =>
     await o.close();
   });
 
+  test('数式入りの H1：題（<title>・サイドバーの題）は、画面の目次と同じ、数式の元の文字（描いた数式の文字は混ざらない）。先頭の H1 は、題と同じなので、項目から省く', async ({
+    page,
+    app,
+    browser,
+  }) => {
+    const md = '# 式 $x^2$\n\n導入の段落です。\n\n## 一\n\n本文\n\n## 二\n\n本文\n';
+    const o = await opened(browser, page, app, 'tc-math', md);
+    const p = o.page;
+    await expect(page.locator('nav.toc .toc-item').first()).toHaveText('式 $x^2$'); // 画面の目次（比べる基準）
+    expect(await p.title()).toBe('式 $x^2$');
+    await expect(p.locator('.rk-toc-title')).toHaveText('式 $x^2$');
+    await expect(p.locator('#rk-toc a')).toHaveText(['一', '二']); // 題と同じ先頭の H1 は、省く
+    await o.close();
+  });
+
   test('見出しが少ない資料（題を省いて 1 つ・0 個）：サイドバー・目次のボタン・スキップが出ない。本文は従来の見た目（中央・幅 720px）。スクリプトは、外観・枠だけのまま', async ({
     page,
     app,

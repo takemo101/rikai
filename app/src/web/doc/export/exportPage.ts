@@ -9,6 +9,7 @@ import { katexFontCss } from '../../interact/katexFonts';
 import { $$, h } from '../../lib/dom';
 import { readBase64 } from '../../lib/image';
 import type { View } from '../../lib/view';
+import { contentText } from '../render/blocks';
 import { fillDrawio } from '../render/drawio';
 import { mdToFragment } from '../render/markdown';
 import { fillMath } from '../render/math';
@@ -71,9 +72,10 @@ function offscreen(): HTMLElement {
   return el;
 }
 
-/** 資料の題：最初の見出し（H1）の文字・なければページ名 */
+/** 資料の題：最初の見出し（H1）の文字・なければページ名。文字は、目次と同じ `contentText`（描いた数式の文字は除く：数式は、元の `$…$`）。題と目次の先頭の H1 を、同じ文字で比べるため */
 function titleOf(article: HTMLElement, view: View): string {
-  const h1 = article.querySelector('h1')?.textContent?.replace(/\s+/g, ' ').trim();
+  const first = article.querySelector('h1');
+  const h1 = first ? contentText(first).replace(/\s+/g, ' ').trim() : '';
   return h1 || view.pages[view.page]?.title || view.slug;
 }
 

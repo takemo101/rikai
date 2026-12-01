@@ -4,6 +4,7 @@
 // 位置は、窓に固定（上のバーのすぐ下・右寄せ）：ボタンが、狭い窓で、左寄りでも、はみ出さない。非モーダル（本文は、開いたままでも、触れる：幅を変えながら、本文を見られる）。
 import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { isImeKey } from '../lib/keys';
 import { VIEW_CHOICES, VIEW_LABEL, type ViewPrefs } from '../lib/viewPrefs';
 import { useUi } from '../store/ui';
 
@@ -37,7 +38,7 @@ export function ViewMenu() {
     if (refocus) button.current?.focus();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLSpanElement>): void => {
-    if (!open || e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+    if (!open || e.key !== 'Escape' || isImeKey(e.nativeEvent)) return; // 変換中の Esc は、変換の取り消し
     e.stopPropagation(); // 画面の、ほかの Esc（選択・入力欄の取り消し）へ、渡さない
     close(true);
   };

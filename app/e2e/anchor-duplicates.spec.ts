@@ -215,4 +215,47 @@ test.describe('同じ語句・同じ文が複数ある資料のコメント（F1
     await expect(mark).toHaveCount(1);
     expect(await sectionOf(mark)).toBe('二回目');
   });
+  // 手動の付け直し（F70：`/api/reanchor`）は、同じ版・同じ引用の文字列のまま、位置（番号・文脈）だけを替えうる。リロードしなくても、強調は、新しい位置へ移る
+  test('同じ版・同じ引用の文字列のまま、別の箇所へ付け直す（API）：リロードしなくても、強調が、新しい箇所へ移る', async ({
+    page,
+    app,
+  }) => {
+    const u = ui(page);
+    const filler = '前の文脈をそろえるための、同じ長さの、同じ文字の並びです。ここは、三十二文字より長く続きます。';
+    const tail = '後ろの文脈をそろえるための、同じ長さの、同じ文字の並びです。ここも、三十二文字より長く続きます。';
+    const twin = [
+      '## 一回目',
+      '',
+      `${filler}承認が必要です。${tail}`,
+      '',
+      '## 二回目',
+      '',
+      `${filler}承認が必要です。${tail}`,
+      '',
+    ].join('\n');
+    await app.switchTopic(page, 'twin2', '同じ文脈の付け直し', twin);
+    await commentOnNth(page, '承認が必要です。', 1, '二回目の承認'); // 位置の見本（あとで消す）
+    await commentOnNth(page, '承認が必要です。', 0, '一回目の承認');
+    const topic = async () => JSON.parse((await app.http(`/api/topic/${app.slug}`, { auth: true })).body);
+    type T = { id: string; anchor: unknown; messages: { id: string; text: string }[] };
+    const byText = (th: { threads: T[] }, text: string) => th.threads.find((t) => t.messages[0]?.text === text) as T;
+    const th = await topic();
+    const sample = byText(th, '二回目の承認');
+    const mine = byText(th, '一回目の承認');
+    const post = (name: string, body: object) =>
+      app.http(`/api/${name}`, {
+        method: 'POST',
+        auth: true,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ topic: app.slug, ...body }),
+      });
+    expect((await post('delete', { thread: sample.id, msg: sample.messages[0]?.id })).status).toBe(200);
+    const mark = u.article.locator('mark.hl');
+    await expect(mark).toHaveCount(1);
+    expect(await sectionOf(mark)).toBe('一回目');
+    // 同じ版（最新版）・同じ引用の文字列のまま、位置だけが、二回目の箇所になる
+    const r = await post('reanchor', { thread: mine.id, version: 1, anchor: sample.anchor });
+    expect(r.status).toBe(200);
+    await expect.poll(async () => (await mark.count()) === 1 && (await sectionOf(mark))).toBe('二回目');
+  });
 });

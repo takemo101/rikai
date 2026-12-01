@@ -268,7 +268,7 @@ export const HOST_SCRIPT = `(function () {
         closeDrawer(true);
       });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !isWide() && drawerOpen()) closeDrawer(true);
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229 && !isWide() && drawerOpen()) closeDrawer(true);
     });
     document.addEventListener('focusin', function (e) {
       if (!isWide() && drawerOpen() && !nav.contains(e.target) && e.target !== btn) closeDrawer(false);

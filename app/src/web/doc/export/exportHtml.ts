@@ -8,7 +8,7 @@
 //   - 題・ページ名は、`textContent` で入れる（`innerHTML` に、検査していない文字を入れない）。`data-*`（図・数式・枠のソース）・`id` 以外の内部の印は、持ち出さない。
 //   - 外部の画像は、本文の描画の時点で、表示しない扱い（`.img-blocked`：CSP と同じ）。そのまま、文字として残る。
 import { appSpecOf } from '../../htmlapp/apps';
-import { frameBlock } from './exportFrames';
+import { frameBlock, HOST_CSP } from './exportFrames';
 import { BACKDROP_ID, HOST_SCRIPT, MAIN_ID, THEME_BUTTON_ID, TOC_BUTTON_ID, TOC_ID } from './exportScript';
 import type { TocItem } from './exportToc';
 
@@ -299,10 +299,26 @@ const FORBIDDEN_TAGS = ['link', 'base', 'object', 'embed', 'form', 'applet', 'fr
 const LOAD_ATTRS = ['src', 'srcset', 'poster', 'data', 'action', 'formaction', 'background', 'ping'];
 const INTERNAL_REF = /^(?:#|data:)/i;
 const URL_IN_CSS = /@import|url\(\s*(?!["']?(?:data:|#))/i;
+/** 枠の CSP の中の、通信を止める指示（`connect-src 'none'`）。`;` で区切った指示の 1 つとして */
+const CONNECT_NONE = /(?:^|;)\s*connect-src\s+'none'\s*(?:;|$)/i;
+const isCspMeta = (m: Element): boolean => m.getAttribute('http-equiv')?.toLowerCase() === 'content-security-policy';
+
+/** 枠の `srcdoc`（文字列）の、CSP の `<meta>` の検査：`<head>` の中・中身のスクリプトより前・`connect-src 'none'` を持つものが、あること */
+function frameCspOk(srcdoc: string): boolean {
+  const inner = new DOMParser().parseFromString(srcdoc, 'text/html');
+  const script = inner.querySelector('script');
+  return [...inner.querySelectorAll('meta')].some(
+    (m) =>
+      isCspMeta(m) &&
+      m.parentElement === inner.head &&
+      CONNECT_NONE.test(m.getAttribute('content') ?? '') &&
+      !(script && m.compareDocumentPosition(script) & Node.DOCUMENT_POSITION_PRECEDING),
+  );
+}
 
 /**
  * 書き出した HTML（文字列）の検査。問題の説明を返す（空なら、安全）。**説明に、文書の中身を入れない**（N6：説明は、ログ・例外に出る）。
- * 見るもの：スクリプト・イベント属性・`<link>` など外を読む要素・`data:`／`#` 以外を読みに行く属性・CSS の `@import`・`url()`・`<meta>` の種類・
+ * 見るもの：スクリプト・イベント属性・`<link>` など外を読む要素・`data:`／`#` 以外を読みに行く属性・CSS の `@import`・`url()`・`<meta>` の種類・CSP の `<meta>`（ホスト：`HOST_CSP` と完全に一致する 1 つ・`<head>` の中／枠：`srcdoc` の中の、`connect-src 'none'` を持つもの）・
  * `<iframe>` が、`sandbox="allow-scripts"`（`allow-same-origin` なし）・`srcdoc`・`src` なし、であること・`<a href>` が、`http(s)`・`mailto` 以外でないこと
  */
 export function auditExport(html: string): string[] {
@@ -315,12 +331,20 @@ export function auditExport(html: string): string[] {
     if (sc.getAttributeNames().length || sc.parentElement !== doc.head || sc.textContent !== HOST_SCRIPT)
       problems.add('スクリプトが、定数と一致しません');
   for (const tag of FORBIDDEN_TAGS) if (doc.querySelector(tag)) problems.add(`<${tag}> があります`);
-  if (!doc.querySelector('meta[http-equiv="Content-Security-Policy" i]')) problems.add('CSP の <meta> がありません');
-  for (const m of doc.querySelectorAll('meta')) {
-    const ok =
-      m.hasAttribute('charset') ||
-      ['viewport', 'generator'].includes(m.getAttribute('name') ?? '') ||
-      m.getAttribute('http-equiv')?.toLowerCase() === 'content-security-policy';
+  // CSP の <meta>：<head> の中に 1 つだけ・内容は定数（`HOST_CSP`）と完全に一致（存在だけでは、緩い・空の CSP を通してしまう）
+  const metas = [...doc.querySelectorAll('meta')];
+  const csps = metas.filter(isCspMeta);
+  if (!csps.length) problems.add('CSP の <meta> がありません');
+  else if (csps.length > 1) problems.add('CSP の <meta> が、2 つ以上あります');
+  for (const m of csps) {
+    if (m.parentElement !== doc.head) problems.add('CSP の <meta> が、<head> の中にありません');
+    if (m.getAttribute('content') !== HOST_CSP) problems.add('CSP の <meta> が、定数と一致しません');
+  }
+  for (const m of metas) {
+    // `http-equiv` を持つのは、CSP だけ（`charset` と一緒に持たせた `refresh` などを、通さない）
+    const ok = m.hasAttribute('http-equiv')
+      ? isCspMeta(m)
+      : m.hasAttribute('charset') || ['viewport', 'generator'].includes(m.getAttribute('name') ?? '');
     if (!ok) problems.add('想定外の <meta> があります');
   }
   for (const f of doc.querySelectorAll('iframe')) {
@@ -328,6 +352,8 @@ export function auditExport(html: string): string[] {
     if (tokens.size !== 1 || !tokens.has('allow-scripts'))
       problems.add('枠の sandbox が、allow-scripts だけではありません');
     if (!f.hasAttribute('srcdoc') || f.hasAttribute('src')) problems.add('枠が、srcdoc だけではありません');
+    const srcdoc = f.getAttribute('srcdoc');
+    if (srcdoc !== null && !frameCspOk(srcdoc)) problems.add('枠の CSP の <meta> が、通信を止めていません');
   }
   for (const el of doc.querySelectorAll('*')) {
     for (const name of el.getAttributeNames()) {

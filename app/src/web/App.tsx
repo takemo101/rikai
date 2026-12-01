@@ -22,6 +22,7 @@ import { Toast } from './layout/Toast';
 import { TopBar } from './layout/TopBar';
 import { useTurn } from './layout/TurnPill';
 import { useBrowserNotify } from './layout/useBrowserNotify';
+import { isImeKey } from './lib/keys';
 import { navigate, type Route, useRoute } from './lib/route';
 import { useResolvedTheme } from './lib/theme';
 import { docTitle } from './lib/turn';
@@ -291,7 +292,7 @@ function useLayoutReset({
       if ((e.target as Element | null)?.closest('#side a')) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || isImeKey(e)) return; // 変換中の Esc は、変換の取り消し
       // 一覧の中に焦点があったまま、一覧がしまうと、焦点が消える：開いたボタンへ戻す
       if (side?.contains(document.activeElement)) document.getElementById('btn-side')?.focus();
       close();

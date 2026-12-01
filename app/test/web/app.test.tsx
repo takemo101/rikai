@@ -750,6 +750,20 @@ const resizeTo = (w: number) =>
     window.dispatchEvent(new Event('resize'));
   });
 
+test('〜1100px：左の一覧（ドロワー）は、日本語の変換中（isComposing・keyCode 229）の Esc では、しまわない。変換が終われば、しまう', async () => {
+  server([]);
+  renderWithClient(<App />);
+  await screen.findByText('トピックがありません。/rikai で資料を作ってください。');
+  resizeTo(600);
+  fireEvent.click(byId('btn-side'));
+  expect(byId('app')).toHaveClass('side-drawer');
+  fireEvent.keyDown(document, { key: 'Escape', isComposing: true });
+  fireEvent.keyDown(document, { key: 'Escape', keyCode: 229 });
+  expect(byId('app')).toHaveClass('side-drawer');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(byId('app')).not.toHaveClass('side-drawer');
+});
+
 test('〜1100px：☰ で、左の一覧が、本文の上に重なる（side-drawer）。本文・右の幅は、変わらない。Esc・外を押す・☰ で、しまう', async () => {
   server([]);
   renderWithClient(<App />);
