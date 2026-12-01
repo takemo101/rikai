@@ -12,10 +12,11 @@ import { Interact } from './interact/Interact';
 import { ClosedBar } from './layout/ClosedBar';
 import { DocBar } from './layout/DocBar';
 import { EndDialog } from './layout/EndDialog';
-import { PANEL_DEFAULT_NARROW, usePanelGeometry } from './layout/geometry';
+import { PANEL_DEFAULT_NARROW, SIDE_W, usePanelGeometry } from './layout/geometry';
 import { NOTICE, Notice } from './layout/Notice';
 import { Resizer } from './layout/Resizer';
 import { SideNav } from './layout/SideNav';
+import { SideResizer } from './layout/SideResizer';
 import { SubmitDialog } from './layout/SubmitDialog';
 import { serverStatus } from './layout/status';
 import { Toast } from './layout/Toast';
@@ -53,7 +54,7 @@ export function App() {
   const ready = !!view && pageQ.data !== undefined && (view.version === 1 || prevQ.data !== undefined);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { w, sideShown, drawer, autoHidden, narrow } = usePanelGeometry();
+  const { w, side, sideShown, drawer, autoHidden, narrow } = usePanelGeometry();
   useLayoutReset({ drawer, autoHidden, narrow });
   useFollowAppFrames();
   useHideMarks();
@@ -130,6 +131,7 @@ export function App() {
         className={
           [
             sideShown ? '' : 'side-collapsed',
+            sideShown && side < SIDE_W ? 'side-narrow' : '', // 既定（230px）より狭い左の一覧：「AI の返信待ち」を、アイコンだけに
             drawer ? 'side-drawer' : '',
             w <= PANEL_DEFAULT_NARROW ? 'panel-tight' : '', // 280px 以下（細い既定 280 を含む）：余白・切り替え・入力欄を、詰める
             comparing ? 'comparing' : '',
@@ -137,7 +139,8 @@ export function App() {
             .filter(Boolean)
             .join(' ') || undefined
         }
-        style={{ '--panel-w': `${w}px` } as CSSProperties}
+        // --side-w：左の一覧を並べているときだけ（畳んだ・自動で隠れているときは、CSS の 0px を、そのまま使う）
+        style={{ '--panel-w': `${w}px`, ...(sideShown ? { '--side-w': `${side}px` } : {}) } as CSSProperties}
       >
         <TopBar
           view={view}
@@ -159,6 +162,7 @@ export function App() {
         </main>
         <ThreadsPanel view={view} />
         <Resizer />
+        {sideShown ? <SideResizer /> : null}
       </div>
       <Connectors view={view} scrollRef={scrollRef} />
       <Toast />

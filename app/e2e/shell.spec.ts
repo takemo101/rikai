@@ -555,7 +555,10 @@ test.describe('終了（F16・F34）', () => {
     await u.side.locator('.topics li', { hasText: 'もう一つの資料' }).locator('a').click();
     await expect(u.closedbar).toHaveCount(0);
     await expect(u.top.locator('#top-title')).toHaveText('もう一つの資料');
-    await expect(u.side.locator('.topics li', { hasText: '猫の観察日記' })).toContainText('終了');
+    // 終了したトピックは、「終了したトピック」の見出しの下（既定で畳む）：開くと、ある
+    await expect(u.side.locator('.topics li', { hasText: '猫の観察日記' })).toHaveCount(0);
+    await u.side.getByRole('button', { name: /終了したトピック/ }).click();
+    await expect(u.side.locator('.tgrp-closed .topics li', { hasText: '猫の観察日記' })).toHaveCount(1);
     expect(native).toEqual([]); // ブラウザの confirm などは、出ていない
   });
 

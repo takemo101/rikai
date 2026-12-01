@@ -1,6 +1,6 @@
 // スライス E：設定・一時の状態（画面の広さ・外観・通知・トースト・ダイアログ・SSE の接続）。ほかのスライスを知らない。
 import type { StateCreator } from 'zustand';
-import { loadUi, saveUi, type UiPrefs } from '../../lib/storage';
+import { loadUi, SIDE_MAX, SIDE_MIN, type SideFoldKey, saveUi, type UiPrefs } from '../../lib/storage';
 import { applyTheme, type ThemeMode } from '../../lib/theme';
 import { applyViewPrefs, DEFAULT_VIEW, type ViewPrefs } from '../../lib/viewPrefs';
 import type { UiStore } from '../createUi';
@@ -75,6 +75,10 @@ export interface SettingsActions {
   toggleSide: (autoHidden?: boolean) => void;
   /** 重ねて出した左の一覧（ドロワー）を、しまう */
   closeSideDrawer: () => void;
+  /** 左の一覧の幅（`SIDE_MIN`〜`SIDE_MAX` に抑える）。save: false は、ドラッグの途中（離したとき、persistUi か toggleSide で保存する） */
+  setSideW: (w: number, opts?: { save?: boolean }) => void;
+  /** 左の一覧の、折りたたみ・展開の 1 項目を、反転して保存する */
+  toggleFold: (key: SideFoldKey) => void;
   /** 狭い窓で、取っ手で変えた右の幅（保存しない）。null で、保存した幅に戻す */
   setPanelWNarrow: (w: number | null) => void;
   /** 関連の線（コメントと本文の対象を結ぶ線）の、出す・隠す */
@@ -139,6 +143,14 @@ export const createSettingsSlice: StateCreator<UiStore, [], [], SettingsSlice> =
     saveUi(get().ui);
   },
   closeSideDrawer: () => set({ narrowSideOpen: false }),
+  setSideW: (w, opts) => {
+    set((s) => ({ ui: { ...s.ui, sideW: Math.round(Math.min(Math.max(w, SIDE_MIN), SIDE_MAX)) } }));
+    if (opts?.save !== false) saveUi(get().ui);
+  },
+  toggleFold: (key) => {
+    set((s) => ({ ui: { ...s.ui, sideFold: { ...s.ui.sideFold, [key]: !s.ui.sideFold[key] } } }));
+    saveUi(get().ui);
+  },
   setPanelWNarrow: (w) => set({ panelWNarrow: w }),
   setNotify: (on) => {
     set((s) => ({ ui: { ...s.ui, notify: on } }));

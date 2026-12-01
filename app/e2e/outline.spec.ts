@@ -406,7 +406,9 @@ test.describe('見出しの目次', () => {
     await expect(page.locator('#article h2:focus')).toHaveText('食事');
     await expect(active).toContainText('食事A');
     // Tab の止まりは、1 つのまま（札は、止まりにしない）。Tab で、目次を出る
-    await expect(toc(page).locator('button:not([tabindex="-1"])')).toHaveCount(1);
+    await expect(
+      toc(page).locator('button.toc-item:not([tabindex="-1"]), button.toc-nb:not([tabindex="-1"])'),
+    ).toHaveCount(1);
     await item(page, '食事').focus();
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => !!document.activeElement?.closest('.toc'))).toBe(false);

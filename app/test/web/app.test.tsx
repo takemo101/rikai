@@ -5,7 +5,7 @@ import type { Anchor, Meta, Thread } from '../../src/shared/types';
 import { App } from '../../src/web/App';
 import { type TopicState, topicKey } from '../../src/web/api/queries';
 import { queryClient } from '../../src/web/api/queryClient';
-import { UI_KEY } from '../../src/web/lib/storage';
+import { DEFAULT_SIDE_FOLD, UI_KEY } from '../../src/web/lib/storage';
 import { useDoc } from '../../src/web/store/doc';
 import { useUi } from '../../src/web/store/ui';
 import {
@@ -466,8 +466,11 @@ test('左の一覧：進み具合・待ち・終了の印と、ページの木�
   await waitFor(() => expect(side.querySelector('li.cur .chip')).toHaveTextContent('1/3'));
   const b = within(side).getByText('ビー').closest('li') as HTMLElement;
   expect(b).toHaveTextContent('1/4');
-  expect(within(b).getByText('AI の返信待ち')).toHaveClass('chip', 'wait', 'small');
-  expect(within(within(side).getByText('シー').closest('li') as HTMLElement).getByText('終了')).toBeInTheDocument();
+  expect(within(b).getByText('AI の返信待ち').closest('.chip')).toHaveClass('chip', 'wait', 'small');
+  // 終了したトピックは、既定で畳む：見出し（件数つき）だけ。押すと、開く（F54：開けて、閲覧できる）
+  expect(within(side).queryByText('シー')).toBeNull();
+  fireEvent.click(within(side).getByRole('button', { name: /終了したトピック/ }));
+  expect(within(side).getByText('シー').closest('a')).toHaveAttribute('href', '#/c/root');
   const tree = side.querySelector('ul.tree') as HTMLElement;
   expect(within(tree).getByRole('link', { name: /全体/ })).toHaveClass('cur');
   const detail = within(tree).getByRole('link', { name: /詳細/ });
@@ -484,6 +487,8 @@ test('左の一覧の開閉・右の幅は、保存した設定から。#app に
   useUi.setState({
     ui: {
       sideOpen: false,
+      sideW: 230,
+      sideFold: DEFAULT_SIDE_FOLD,
       panelW: 500,
       panelUser: true,
       links: true,

@@ -54,6 +54,8 @@
 
 **補助ファイルの内容の変更（0.1.12。F71）**：`skills/rikai/references/viewer.md` に、「HTML を保存」の節を足した（**コメントは含まれない**・**`html-app` の枠の中の `rikai.*` の橋は、書き出した HTML では使えない**）。`SKILL.md` は、変えていない。補助ファイルの数は、5 つのまま。
 
+**補助ファイルの追加（0.1.15。新しい F-ID なし）**：`skills/rikai/references/show-me.md`（81 行）を足した。視覚優先（「図で見せて」「show me」）を頼まれたときに読む、AI への指示（参考：humanlayer/skills の show-me）。いちばん小さい見せ方を選ぶ・前置きを省く・文章は短く・各ビジュアルは短い文の隣・必要なものだけ。見せ方の選び方の表（疑似コード・呼び出しの木・浅いファイルの木は `text`、コンポーネントの木は `tsx`、Mermaid・`diff`・全体のコード・`drawio`・`html-app`）を、rikai の書式に対応づけた。rikai ならではの追加：`ask` を 1〜2 個・図へのコメントで深掘り・`html-app` の幅は幅の切り替えで確かめる（480px 前後）・`new` の直後の確認クイズは `threads[]` を `round` なしで流す。`SKILL.md`（216 → 217 行。安全の記述は不変）に、補助を読む場面の 1 行と、`$ARGUMENTS` の先頭が `show-me` のときの扱い（`/rikai show-me <対象>`：残りが対象）を足した。補助ファイルの数は、6 つ。eval にケース `show-me`（9 ケース目）と軸 `visual`・`brief` を足した（[開発手順](../development.md#eval-skillmd-の評価開発側のみ)）。**未確認**：実際の Claude Code が、この指示で動くこと（`/rikai show-me …` を含む）・**実際の AI を呼ぶ `eval` の得点**（流していない。確かめたのは、AI を呼ばない `eval:dry` の 9 ケース OK だけ）。
+
 ### F19 待ち方をエージェントに合わせる
 
 **待ち方を、エージェントに合わせる**：**Claude Code と opencode** は、`rikai poll` を、バックグラウンドで起動して、ターンを終える（コマンドの終了で、自動で再開する）。**Claude Code** は、Bash の `run_in_background: true` で起動する。**opencode**（0.1.3）は、そのまま実行する（`run_in_background` はない：opencode の bash ツールが、長いコマンドを、自動でバックグラウンドへ移し〔`Command moved to the background`〕、終わると、エージェントが自動で再開する。実際に確かめた：opencode v2.4.1・`opencode run` と TUI）。**それ以外のエージェント**は、`poll` を使わず、ユーザーが「送りました」と伝えたら `rikai pull` で読む（画面に、その文をコピーするボタンがある）。**未確認**：opencode の他のバージョン・別のモデル（モデルが、`pull` の手順を選ぶことがある）・Windows。SKILL.md は、見出しを「Claude Code・opencode の場合」にして、`run_in_background` の有無を分けて書く（[ADR-0057](../decisions/0057-opencode-support.md)）。
