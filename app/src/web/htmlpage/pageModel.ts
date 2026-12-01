@@ -5,14 +5,15 @@
 import { type BlockInfo, findQuote } from '../../shared/anchor';
 import type { HlMark, HlState, LocateTarget, PageDoc } from '../../shared/htmlpage-bridge';
 import { type Budget, locateQuote, newBudget, type Prepared, prepare } from '../../shared/reanchor';
-import type { Anchor, Thread } from '../../shared/types';
+import type { Anchor, Rect, Thread } from '../../shared/types';
 import type { Approx, FollowView } from '../store/doc';
 import { elementSpot } from './pageReanchor';
 
-/** 位置：文＝見える形の文字の索引の [s, e)／ブロック＝枠のブロックの `id`（`sel`：要素の selector。付けたときのもの。`tag`：付けたときの要素の種類）と、その始まり。`probe`：ブロックが見つからず、`sel` だけを枠に探させる（`id` は空：`pageReanchor.ts`） */
+/** 位置：文＝見える形の文字の索引の [s, e)／ブロック＝枠のブロックの `id`（`sel`：要素の selector。付けたときのもの。`tag`：付けたときの要素の種類）と、その始まり。`probe`：ブロックが見つからず、`sel` だけを枠に探させる（`id` は空：`pageReanchor.ts`）／範囲＝ブロックと同じ（基準のブロック）に、その箱に対する比率（`Anchor.rect`）を添えたもの */
 export type FrameSpot =
   | { shape: 'text'; s: number; e: number }
-  | { shape: 'block'; id: string; sel?: string; tag?: string; probe?: true; s: number };
+  | { shape: 'block'; id: string; sel?: string; tag?: string; probe?: true; s: number }
+  | { shape: 'region'; id: string; sel?: string; tag?: string; probe?: true; s: number; ratio: Rect };
 
 /** 各スレッドの位置づけ。`spots` が null のスレッドは、位置なし（見つからない） */
 export interface FrameLayout {
@@ -73,7 +74,7 @@ function sameBlockAs(doc: PageDoc, a: Pick<Anchor, 'blockId' | 'blockHash'>): (s
  * 各スレッドの位置を決める（`applyHighlights` の、枠の中の文字版）。
  * @param threads このページのスレッド
  * @param version 見ている版（これより新しい版で作ったスレッドは、位置なし）
- * 範囲（`anchor.rect`）は、まだ位置にしない（位置なし）
+ * 範囲（`anchor.rect`）は、基準のブロック（`blockId`・`blockHash`）の位置：ブロックと同じ探し方（`locateBlock`）で、枠の中の範囲の枠は、その箱 × 比率
  */
 export function layoutFrameThreads(doc: PageDoc, threads: readonly Thread[], version: number): FrameLayout {
   const spots = new Map<string, FrameSpot | null>();
@@ -119,26 +120,29 @@ export function layoutFrameThreads(doc: PageDoc, threads: readonly Thread[], ver
             : [],
       });
       spots.set(t.id, moved ? { shape: 'text', s: moved.start, e: moved.end } : null);
-    } else if (a.rect) {
-      spots.set(t.id, null);
     } else {
-      const place = elementSpot(doc, infos, a); // 要素：ブロック（`blockHash`・近い内容・同じ位置）→ `sel` の `id`（`pageReanchor.ts`）
+      const place = elementSpot(doc, infos, a); // 要素・範囲：基準のブロック（`blockHash`・近い内容・同じ位置）→ `sel` の `id`（`pageReanchor.ts`）
       if (place.approx) approx.set(t.id, place.approx);
-      spots.set(t.id, place.spot);
+      spots.set(t.id, a.rect ? asRegion(place.spot, a.rect) : place.spot);
     }
   }
   return { spots, approx, follow };
 }
 
-/** 入力中の対象（`composer.anchor`）の位置。文：`findQuote`（付けたときと同じブロックを決め手に）／ブロック（範囲でない）：`locateBlock`。見つからなければ null */
+/** 入力中の対象（`composer.anchor`）の位置。文：`findQuote`（付けたときと同じブロックを決め手に）／ブロック・範囲：`elementSpot`。見つからなければ null */
 export function pendingSpot(doc: PageDoc, anchor: Anchor | null): FrameSpot | null {
   if (!anchor) return null;
   if (anchor.quote) {
     const hit = findQuote(doc.text, anchor, sameBlockAs(doc, anchor));
     return hit ? { shape: 'text', s: hit.start, e: hit.end } : null;
   }
-  if (anchor.rect) return null;
-  return elementSpot(doc, blockInfos(doc), anchor).spot;
+  const spot = elementSpot(doc, blockInfos(doc), anchor).spot;
+  return anchor.rect ? asRegion(spot, anchor.rect) : spot;
+}
+
+/** ブロックの位置を、範囲（基準のブロックに、比率を添える）にする。位置がなければ null */
+function asRegion(spot: FrameSpot | null, ratio: Rect): FrameSpot | null {
+  return spot?.shape === 'block' ? { ...spot, shape: 'region', ratio } : null;
 }
 
 /** 強調の状態を決める入力 */

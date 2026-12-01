@@ -1,6 +1,8 @@
 /* 完全な HTML のページ（`#article.htmlpage`）の、コメントの印：枠の上に重ねる矩形の層（`pageMarks.ts`）。
    使うのは、CSS Custom Highlight API がない枠の文の強調・ブロック（要素）に付けたコメントの外枠・入力中の対象。色は、本文（Markdown）の強調（`mark.hl`・`.blk-thread`：app.css）と同じ変数。押せない（`pointer-events: none`：枠の中の操作を、妨げない） */
 #article.htmlpage { position: relative; }
+/* 範囲の枠を、ドラッグしている間（`body.reg-drag`：`overlay/Overlays.tsx`）：枠は、ポインターを受けない（ポインターが枠の上へ出ても、移動・離すが、つかんでいる枠〔この画面〕へ届く） */
+body.reg-drag #article.htmlpage .appframe { pointer-events: none; }
 /* `pgblk`（ブロックの外枠）：`blk` にしない（本文の `#article .blk { position: relative }` が、`.pgmk` の absolute に勝ち、2 つ目から、流れの中に置かれて、ずれる） */
 .pgmarks { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
 .pgmk { position: absolute; background: var(--hl); border-radius: 2px; }

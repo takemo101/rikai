@@ -76,7 +76,7 @@ type FrameLoc = Extract<ThreadLoc, { kind: 'frame' }>;
  * 枠の中の位置の、見える矩形（画面の座標・本文の順）。枠が本文から外れた・大きさのないもの、枠の箱の外へ出た矩形（枠の中でスクロールして隠れた文字）は除く。
  * 枠の座標 → 画面の座標は、ここで（`PageFrameRef.toScreen`）：本文のスクロールでは、測り直さない
  */
-function frameRects(loc: FrameLoc): DOMRect[] {
+function frameRects(loc: Pick<FrameLoc, 'frame' | 'rects'>): DOMRect[] {
   const { iframe } = loc.frame;
   if (!iframe.isConnected) return [];
   const ib = iframe.getBoundingClientRect();
@@ -121,7 +121,7 @@ export function locBoxes(loc: ThreadLoc | undefined): Box[] {
       return visible(r) ? [r] : [];
     }
     case 'frame':
-      return frameRects(loc);
+      return loc.shape === 'region' ? [] : frameRects(loc); // 範囲の枠は、基準の箱と比率で決まる（`locRegion`）
     case 'region':
     case 'none':
       return [];
@@ -137,8 +137,12 @@ export function locTop(loc: ThreadLoc | undefined): number | null {
   switch (loc.kind) {
     case 'text':
       return firstLineTop(loc.marks);
-    case 'frame':
-      return frameRects(loc)[0]?.top ?? null;
+    case 'frame': {
+      const m = frameRects(loc)[0];
+      if (!m) return null;
+      // 範囲：基準のブロックの箱 × 比率（Markdown の範囲と同じ：極端な比率でも、基準の箱の外へは出さない）
+      return loc.shape === 'region' && loc.region ? clamp(m.top + loc.region.y * m.height, m.top, m.bottom) : m.top;
+    }
     case 'block':
       return blockBox(loc.el)?.top ?? null;
     case 'region': {
@@ -162,8 +166,10 @@ export function badgeTop(loc: ThreadLoc | undefined, regionTop: number | undefin
   switch (loc.kind) {
     case 'text':
       return firstLineTop(loc.marks);
-    case 'frame':
-      return frameRects(loc)[0]?.top ?? null;
+    case 'frame': {
+      const m = frameRects(loc)[0];
+      return m ? (loc.shape === 'region' ? (regionTop ?? m.top) : m.top) : null;
+    }
     case 'block':
       return blockBox(loc.el)?.top ?? null;
     case 'region': {
@@ -191,18 +197,29 @@ export function regionGeom(el: BlockEl, ratio: Rect): RegionGeom | null {
   return { rect, base: m?.width && m.height ? boxOf(m) : null };
 }
 
+/** 枠の中の範囲の、描く値：基準のブロックの箱（`rects[0]`・枠の座標）を画面の座標にして、比率とそろえる。基準が見えない（隠れた・枠の外）なら null。入力中の対象（`DocModel.pendingFrame`）にも使う */
+export function frameRegionGeom(base: Pick<FrameLoc, 'frame' | 'rects'>, ratio: Rect): RegionGeom | null {
+  const b = frameRects(base)[0];
+  return b ? { rect: ratio, base: boxOf(b) } : null;
+}
+
 /** 範囲の位置の、描く値（範囲でなければ null） */
 export function locRegion(loc: ThreadLoc | undefined): RegionGeom | null {
-  const el = locBlockEl(loc);
   const ratio = locRatio(loc);
-  return el && ratio ? regionGeom(el, ratio) : null;
+  if (!ratio) return null;
+  if (loc?.kind === 'frame') return frameRegionGeom(loc, ratio);
+  const el = locBlockEl(loc);
+  return el ? regionGeom(el, ratio) : null;
 }
 
 /** 本文をスクロールして、その位置を、画面の中央に見せる（滑らかに）。位置がない・見つからなければ、何もしない */
 export function scrollToLoc(loc: ThreadLoc | undefined): void {
   if (loc?.kind === 'frame') {
-    // 枠の中の位置：枠は、本文（`#docscroll`）の中の 1 つの箱。矩形の中央が、本文の見える範囲の中央に来るように、本文をスクロールする
-    const r = frameRects(loc)[0];
+    // 枠の中の位置：枠は、本文（`#docscroll`）の中の 1 つの箱。矩形（範囲は、基準の箱 × 比率）の中央が、本文の見える範囲の中央に来るように、本文をスクロールする
+    const g = locRegion(loc);
+    const base = g?.base;
+    const r =
+      g && base ? { top: base.top + g.rect.y * base.height, height: g.rect.h * base.height } : frameRects(loc)[0];
     const scroller = loc.frame.iframe.closest<HTMLElement>('#docscroll');
     if (!r || !scroller) return;
     const s = scroller.getBoundingClientRect();

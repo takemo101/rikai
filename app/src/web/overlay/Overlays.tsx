@@ -77,6 +77,22 @@ export function Overlays({ view, scrollRef }: OverlaysProps) {
     schedule.current();
   }, [ui]);
 
+  // 範囲の枠を、ドラッグしている間：完全な HTML のページの枠（別オリジンの iframe）は、ポインターを受けない（`body.reg-drag`：`htmlpage/htmlpage.css`）。
+  // 枠の上へポインターが出ると、移動・離すが、枠の文書へ届き、この画面（つかんでいる枠）へは届かない（ポインターキャプチャは、別オリジンの iframe の上では、効かない）
+  useEffect(() => {
+    const sync = (on: boolean): void => {
+      document.body.classList.toggle('reg-drag', on);
+    };
+    sync(useUi.getState().regDrag);
+    const off = useUi.subscribe((s, prev) => {
+      if (s.regDrag !== prev.regDrag) sync(s.regDrag);
+    });
+    return () => {
+      off();
+      sync(false);
+    };
+  }, []);
+
   // 解決の変更（番号の色）は、スレッドが変わるので、本文が描き直され、DocModel が変わる。光り：描き直さず、層の中の印だけ付け替える
   useEffect(() => {
     if (layerRef.current) markLinked(layerRef.current, linkedTid);

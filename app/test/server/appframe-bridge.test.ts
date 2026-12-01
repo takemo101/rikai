@@ -805,6 +805,33 @@ test('橋：snapshot：画像にできない環境（描画の部品がない）
   expect(snap?.data.png).toBeNull();
 });
 
+test('橋：snapshot-req の rect（範囲の画像）：形・大きさが不正なら（数でない・NaN・負・0・巨大・配列・文字）、例外を出さず、png: null で、同じ id を返す。正しい rect も、描画の部品がない環境では、1 回だけ、null で応答する（二重に返さない）', () => {
+  const b = runBridge(() => 300);
+  const bad: unknown[] = [
+    null,
+    'x',
+    [1, 2, 3, 4],
+    {},
+    { x: 0, y: 0, w: 0, h: 10 },
+    { x: 0, y: 0, w: 10, h: -1 },
+    { x: Number.NaN, y: 0, w: 10, h: 10 },
+    { x: 0, y: 0, w: 1e9, h: 10 },
+    { x: '0', y: 0, w: 10, h: 10 },
+  ];
+  bad.forEach((rect, i) => {
+    b.fire('message', { source: b.parentWin, data: { __rikai: 1, type: 'snapshot-req', id: `s${i + 10}`, rect } });
+  });
+  b.fire('message', {
+    source: b.parentWin,
+    data: { __rikai: 1, type: 'snapshot-req', id: 's99', rect: { x: 0, y: 0, w: 10, h: 10 } },
+  });
+  const snaps = b.posts.filter((m) => m.data.type === 'snapshot').map((m) => ({ ...m.data }));
+  expect(snaps).toEqual([
+    ...bad.map((_, i) => ({ __rikai: 1, type: 'snapshot', id: `s${i + 10}`, png: null })),
+    { __rikai: 1, type: 'snapshot', id: 's99', png: null },
+  ]);
+});
+
 test('橋：選択モードで、中身のコードが Event.prototype の止める関数を置き換えても（あとから）、退避した本物で止める（click は、要素に届かない）', () => {
   const b = runBridge(() => 300);
   const proto = FakeEvent.prototype;

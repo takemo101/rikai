@@ -4,6 +4,7 @@
 import { create } from 'zustand';
 import type { FollowReason } from '../../shared/reanchor';
 import type { Rect } from '../../shared/types';
+import type { Box } from '../lib/geom';
 
 /** ブロックの要素：本文の直下の、HTML の要素と、インラインの `<svg>`（AI が書く図） */
 export type BlockEl = HTMLElement | SVGElement;
@@ -28,6 +29,8 @@ export interface BlockRef {
 export interface PageFrameRef {
   iframe: HTMLIFrameElement;
   toScreen(r: Rect): DOMRect;
+  /** `toScreen` の逆：画面（ビューポート）の矩形 → 枠の座標（整数にはしない） */
+  toFrame(b: Box): Rect;
 }
 
 /** スレッドが、本文のどこを指しているか */
@@ -40,9 +43,17 @@ export type ThreadLoc =
   | { kind: 'region'; el: BlockEl; frame: Element; rect: Rect }
   /**
    * 枠の中の位置（完全な HTML のページ）：`order`：文書の中の位置（文字の索引のオフセット。枠どうしの順）・`rects`：枠の座標の矩形（隠れた文字・まだ測っていないときは空）。
-   * `shape`：文＝行ごとの矩形（`text`）／ブロック＝その要素の箱（`block`）。範囲（`region`）は、別の段階
+   * `shape`：文＝行ごとの矩形（`text`）／ブロック＝その要素の箱（`block`）／範囲＝基準のブロックの箱（`rects[0]`）と、その箱に対する比率（`region`）。
+   * 範囲の枠・番号の丸の高さは、Markdown の範囲と同じ計算（`overlay/locs.ts` の `locRegion`・`place.ts`）：基準の箱 × 比率
    */
-  | { kind: 'frame'; frame: PageFrameRef; shape: 'text' | 'block'; order: number; rects: Rect[] }
+  | {
+      kind: 'frame';
+      frame: PageFrameRef;
+      shape: 'text' | 'block' | 'region';
+      order: number;
+      rects: Rect[];
+      region?: Rect;
+    }
   /** 見つからない（修正で文が変わった） */
   | { kind: 'none' };
 
@@ -96,6 +107,8 @@ export interface DocModel {
   pending: HTMLElement | SVGElement | null;
   /** 枠の中の、入力中の対象の位置（文字の索引のオフセット：`ThreadLoc.order` と同じ座標）。入力欄を、スレッドの間のどこへ入れるか（`panel/logic.ts`）に使う。枠でない・対象がないときは、なし */
   pendingAt?: number | null;
+  /** 枠の中の、入力中の対象が範囲のとき：その基準のブロックの箱（枠の座標。測れていないときは空）。入力中の範囲の枠（`.regionbox.pending`）を、基準の箱 × 入力欄の比率（`composer.anchor.rect`）で置く（`overlay/place.ts`） */
+  pendingFrame?: { frame: PageFrameRef; rects: Rect[] } | null;
   /** 差分の件数。差分を出していなければ null */
   diff: DiffSummary | null;
 }
@@ -172,9 +185,10 @@ export function locRatio(loc: ThreadLoc | undefined): Rect | null {
   switch (loc.kind) {
     case 'region':
       return loc.rect;
+    case 'frame':
+      return loc.shape === 'region' ? (loc.region ?? null) : null;
     case 'text':
     case 'block':
-    case 'frame':
     case 'none':
       return null;
   }

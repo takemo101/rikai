@@ -113,7 +113,7 @@ test('高さは、枠の知らせに追従し、上限は PAGE_MAX_HEIGHT（html
   }
 });
 
-test('上のバー：版の選択は出て、切り替えられる。「並べて比べる」は出る。「変更を重ねる」「変更の件数」は出さない。コメントの入口（範囲を選ぶ）も出さない', async () => {
+test('上のバー：版の選択は出て、切り替えられる。「並べて比べる」は出る。「変更を重ねる」「変更の件数」は出さない。範囲を選ぶ入口は出る（最新版：範囲のコメント）', async () => {
   server();
   location.hash = '#/demo/root';
   renderWithClient(<App />);
@@ -125,7 +125,7 @@ test('上のバー：版の選択は出て、切り替えられる。「並べ�
   expect(byId('btn-compare')).not.toBeNull(); // 並べて比べる（枠 2 つ・ソースの差分：S6）
   expect(bar.querySelector('.chip.stats')).toBeNull();
   expect(bar.textContent).not.toContain('変更を重ねる');
-  expect(byId('regbtn')).toHaveAttribute('hidden'); // コメントの入口は、出さない（コメントは、続く段階で）
+  expect(byId('regbtn')).not.toHaveAttribute('hidden'); // 範囲を選ぶ入口：最新版では出す（基準のブロック・画像は、枠に問う：`htmlpage/pageRegion.ts`）
   // 版を切り替えると、その版の枠になる
   fireEvent.change(select, { target: { value: '1' } });
   await waitFor(() => expect(frame()?.getAttribute('src')).toMatch(/\/appframe\/demo\/root\/1\/page\?/));

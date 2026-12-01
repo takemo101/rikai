@@ -782,6 +782,21 @@ test('枠の画像：頼む（snapshot-req と id）→ その枠の、その id
   await expect(p).resolves.toBe(PNG);
 });
 
+test('枠の画像（範囲）：rect があれば、snapshot-req に入れる（完全な HTML のページの範囲のコメント）。rect なしの要求は、従来と同じ（rect のキーがない）', async () => {
+  stubImage();
+  const a = addFrame();
+  const send = vi.spyOn(a.win, 'postMessage');
+  const rect = { x: 10, y: 20, w: 300, h: 120 };
+  const p = a.frame.requestSnapshot(rect);
+  const id = reqId(send);
+  expect(send).toHaveBeenLastCalledWith({ __rikai: 1, type: 'snapshot-req', id, rect }, '*');
+  reply(a.win, id);
+  await expect(p).resolves.toBe(PNG);
+  void a.frame.requestSnapshot();
+  const plain = send.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+  expect(Object.keys(plain)).toEqual(['__rikai', 'type', 'id']);
+});
+
 test('枠の画像：偽・古い・二重・兄弟の枠の応答は、捨てる（id の結びつけ・送り元の窓）', async () => {
   stubImage();
   const a = addFrame({ n: 0 });

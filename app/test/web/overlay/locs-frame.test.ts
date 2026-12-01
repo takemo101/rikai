@@ -18,6 +18,11 @@ const ref = (): PageFrameRef => ({
     const k = iframe.offsetWidth ? b.width / iframe.offsetWidth : 1;
     return new DOMRect(b.left + r.x * k, b.top + r.y * k, r.w * k, r.h * k);
   },
+  toFrame(b) {
+    const ib = iframe.getBoundingClientRect();
+    const k = iframe.offsetWidth ? ib.width / iframe.offsetWidth : 1;
+    return { x: (b.left - ib.left) / k, y: (b.top - ib.top) / k, w: b.width / k, h: b.height / k };
+  },
 });
 const loc = (rects: { x: number; y: number; w: number; h: number }[], shape: 'text' | 'block' = 'text'): ThreadLoc => ({
   kind: 'frame',
@@ -91,4 +96,45 @@ test('scrollToLoc：その位置が、本文（#docscroll）の見える範囲�
   scrollToLoc({ kind: 'none' });
   scrollToLoc(undefined);
   expect(by).not.toHaveBeenCalled();
+});
+
+// ---- 範囲（shape: 'region'）：基準のブロックの箱（枠の座標）× 比率 ----
+
+const baseBox = { x: 100, y: 200, w: 400, h: 100 }; // 画面では (90, 160, 200, 50)
+const regionLoc = (region: { x: number; y: number; w: number; h: number }): ThreadLoc => ({
+  kind: 'frame',
+  frame: ref(),
+  shape: 'region',
+  order: 0,
+  rects: [baseBox],
+  region,
+});
+
+test('範囲：locRegion は、基準の箱（画面の座標）と比率。基準が見えない（隠れた・枠から外れた）ときは null。locBoxes は空（枠は、基準と比率で決まる）', () => {
+  const l = regionLoc({ x: 0.5, y: 0.5, w: 1, h: 0.2 });
+  expect(locRegion(l)).toEqual({
+    rect: { x: 0.5, y: 0.5, w: 1, h: 0.2 },
+    base: { left: 90, top: 160, width: 200, height: 50 },
+  });
+  expect(locBoxes(l)).toEqual([]);
+  expect(locRegion({ ...(l as Extract<ThreadLoc, { kind: 'frame' }>), rects: [] })).toBeNull();
+  iframe.remove();
+  expect(locRegion(l)).toBeNull();
+});
+
+test('範囲：上端は、基準の箱の高さに対する比率（極端な比率でも、基準の箱の外へは出さない）。丸の高さは、枠と同じ値（regionTop）があればそれ', () => {
+  expect(locTop(regionLoc({ x: 0, y: 0.5, w: 1, h: 0.2 }))).toBe(185); // 160 + 0.5 × 50
+  expect(locTop(regionLoc({ x: 0, y: 5, w: 1, h: 0.2 }))).toBe(210); // 箱の下端まで
+  expect(locTop(regionLoc({ x: 0, y: -5, w: 1, h: 0.2 }))).toBe(160); // 箱の上端まで
+  expect(badgeTop(regionLoc({ x: 0, y: 0.5, w: 1, h: 0.2 }), 172)).toBe(172);
+  expect(badgeTop(regionLoc({ x: 0, y: 0.5, w: 1, h: 0.2 }), undefined)).toBe(160);
+});
+
+test('範囲：scrollToLoc は、範囲の中央（基準の箱 × 比率）を、本文の見える範囲の中央へ', () => {
+  const by = vi.fn();
+  scroller.scrollBy = by as never;
+  scroller.getBoundingClientRect = () => new DOMRect(0, 40, 800, 600);
+  Object.defineProperty(scroller, 'clientHeight', { value: 600, configurable: true });
+  scrollToLoc(regionLoc({ x: 0, y: 0.5, w: 1, h: 0.4 })); // 上端 160 + 25 = 185・高さ 20 → 中央 195。本文の中央 = 340
+  expect(by).toHaveBeenCalledWith({ top: 195 - 340, behavior: 'smooth' });
 });

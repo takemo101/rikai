@@ -4,8 +4,8 @@
 //     （置くと、枠を作り直す・別のページへ移るたびに、古い値の始末が要る。読む側は、下の 2 つのストアだけ）。
 //   ・**位置（`DocModel.locs` の `'frame'`）**：画面の部品（番号の丸・線・密度ストリップ・右のパネル）が読む：`useDoc`（`store/doc.ts`。本文の島と同じ窓口）に、ここが書く。
 //   ・**選んだ文**：入口のバー（`ActionBar`）が読む：`pageSel.ts`（Zustand）に、ここが書く。
-// 枠 → 画面（`onMessage`。非信頼：`shared/htmlpage-bridge.ts` が検査してから使う。頻度の上限つき）：`page-doc`・`selection`・`hit`・`located`・`moved`。
-// 画面 → 枠：`hl`（強調：100ms でまとめる。`rev` つき）・`locate`（矩形：100ms でまとめる。**1 回に 1 つだけ**待つ：応答は、出した `id` の、1 回だけ）。
+// 枠 → 画面（`onMessage`。非信頼：`shared/htmlpage-bridge.ts` が検査してから使う。頻度の上限つき）：`page-doc`・`selection`・`hit`・`located`・`moved`・`probed`（範囲の基準のブロック：`pageRegion.ts` が受ける）。
+// 画面 → 枠：`hl`（強調：100ms でまとめる。`rev` つき）・`locate`（矩形：100ms でまとめる。**1 回に 1 つだけ**待つ：応答は、出した `id` の、1 回だけ）・`probe`（範囲の基準を問う：`pageRegion.ts`）。
 // 競合：枠が `rev` を進めた（文字が変わった・再読み込み〔`rev` が 1 に戻る〕）あとの、古い `hl`・`selection`・`located` は、捨てる（`rev` が、いまの `PageDoc.rev` と同じものだけ受ける）。
 // **偽の選択を、利用者の操作なしに出さない**：枠の橋は、信頼できる（`isTrusted`）pointerup・keyup の時点と同じ選択だけを送る（`server/appframe-page-bridge.ts`）。それでも、資料の JS が、橋を使わず、
 // `selection` を偽造できる：ここでも、**枠にフォーカスがある（利用者が、枠の中を押した・Tab で入った）ときだけ**、バーを出す。残る余地（資料の JS が、利用者の操作のあとに、偽の選択を送る）は、既知の制約：
@@ -36,6 +36,7 @@ import {
   PENDING_TID,
   pendingSpot,
 } from './pageModel';
+import { createPageRegion } from './pageRegion';
 import { usePageSel } from './pageSel';
 
 /** `hl`・`locate` を、まとめて送る間隔（ms） */
@@ -84,13 +85,20 @@ const sameRects = (a: readonly Rect[] | undefined, b: readonly Rect[] | undefine
   (a ?? []).every((r, i) => r.x === b?.[i]?.x && r.y === b?.[i]?.y && r.w === b?.[i]?.w && r.h === b?.[i]?.h);
 
 export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement): PageComments {
-  // 枠の座標 → 画面の座標：枠の左上 ＋ 座標 × 縮小率（`getBoundingClientRect` の幅 ÷ `offsetWidth`：幅の切り替えの縮小・ブラウザのズームを吸収）
+  // 枠の座標 ⇄ 画面の座標：枠の左上 ＋ 座標 × 縮小率（`getBoundingClientRect` の幅 ÷ `offsetWidth`：幅の切り替えの縮小・ブラウザのズームを吸収）
+  const scaleOf = (): number =>
+    (iframe.offsetWidth ? iframe.getBoundingClientRect().width / iframe.offsetWidth : 1) || 1;
   const frame: PageFrameRef = {
     iframe,
     toScreen(r) {
       const b = iframe.getBoundingClientRect();
       const k = iframe.offsetWidth ? b.width / iframe.offsetWidth : 1;
       return new DOMRect(b.left + r.x * k, b.top + r.y * k, r.w * k, r.h * k);
+    },
+    toFrame(b) {
+      const ib = iframe.getBoundingClientRect();
+      const k = scaleOf();
+      return { x: (b.left - ib.left) / k, y: (b.top - ib.top) / k, w: b.width / k, h: b.height / k };
     },
   };
 
@@ -123,6 +131,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
   const post = (msg: Record<string, unknown>): void => {
     iframe.contentWindow?.postMessage({ __rikai: 1, ...msg }, '*'); // オリジンは、指定できない（null）。中身は、数・列挙値・親が決めた `tid` だけ
   };
+  const region = createPageRegion(frame, () => doc, post); // 範囲のコメントの、基準のブロックの問い合わせ（`probe`）
 
   // ---- 強調（hl） ----
 
@@ -201,12 +210,19 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
         continue;
       }
       // 要素のコメントで、ブロックが見つからず、`sel` だけを枠に探させた（`probe`）のに、枠が見つけられなかった：見つからない（位置なし）
-      if (spot.shape === 'block' && spot.probe && rects.get(t.id)?.length === 0) {
+      if (spot.shape !== 'text' && spot.probe && rects.get(t.id)?.length === 0) {
         locs.set(t.id, { kind: 'none' });
         continue;
       }
       const rs = rects.get(t.id) ?? [];
-      locs.set(t.id, { kind: 'frame', frame, shape: spot.shape, order: spot.s, rects: rs });
+      locs.set(t.id, {
+        kind: 'frame',
+        frame,
+        shape: spot.shape,
+        order: spot.s,
+        rects: rs,
+        ...(spot.shape === 'region' ? { region: spot.ratio } : {}),
+      });
       // 番号：文字が見えている（矩形がある）ものだけ。隠れた文字（タブ・閉じた `<details>`）は、番号も丸も出さない（「見つからない」とは別：カードは、位置を持つ）
       if (rs.length) order.push({ tid: t.id, at: spot.s });
     }
@@ -216,12 +232,15 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       nums.set(o.tid, i + 1);
     });
     const pendingAt = pending ? pending.s : null;
+    // 入力中の対象が範囲のとき：その基準のブロックの箱（入力中の範囲の枠は、基準の箱 × 入力欄の比率で置く：`overlay/place.ts`）
+    const pendingFrame = pending?.shape === 'region' ? { frame, rects: rects.get(PENDING_TID) ?? [] } : null;
     const sig = JSON.stringify([
       view.key,
       doc.rev,
-      [...locs].map(([tid, l]) => [tid, l.kind === 'frame' ? [l.shape, l.order, l.rects] : l.kind]),
+      [...locs].map(([tid, l]) => [tid, l.kind === 'frame' ? [l.shape, l.order, l.rects, l.region] : l.kind]),
       [...nums],
       pendingAt,
+      pendingFrame?.rects,
     ]);
     if (sig === lastModel && useDoc.getState().model?.key === view.key) {
       paint();
@@ -238,6 +257,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       follow: layout.follow,
       pending: null,
       pendingAt,
+      pendingFrame,
       diff: null,
     };
     useDoc.getState().setModel(model);
@@ -256,10 +276,10 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       if (!spot || !rs?.length) continue;
       if (spot.shape === 'text') {
         if (!doc.caps.highlight) items.push({ rects: rs, cls: stateOf(tid) });
-      } else items.push({ rects: rs, cls: `pgblk ${stateOf(tid)}` });
+      } else if (spot.shape === 'block') items.push({ rects: rs, cls: `pgblk ${stateOf(tid)}` }); // 範囲の枠は、番号の層（`overlay/place.ts`）が描く
     }
     const prs = rects.get(PENDING_TID);
-    if (pending && prs?.length && (pending.shape === 'block' || !doc.caps.highlight))
+    if (pending && pending.shape !== 'region' && prs?.length && (pending.shape === 'block' || !doc.caps.highlight))
       items.push({ rects: prs, cls: pending.shape === 'block' ? 'pgblk pending' : 'pending' });
     paintPageMarks(art, frame, items);
   };
@@ -359,6 +379,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     else if (type === 'selection') onSelection(data);
     else if (type === 'hit') onHit(data);
     else if (type === 'located') onLocated(data);
+    else if (type === 'probed') region.onProbed(data);
     else if (isBare(data, 'moved')) {
       if (allowMoved()) schedule('locate'); // 枠の中の、スクロール・transition・animation の終わり・見え方の変化（タブ・折りたたみ）
     } else if (isBare(data, 'over')) {
@@ -430,6 +451,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       clearPageMarks(art);
       usePageSel.getState().clear();
       if (view && useDoc.getState().model?.key === view.key) useDoc.getState().setModel(null);
+      region.dispose();
     },
   };
 }

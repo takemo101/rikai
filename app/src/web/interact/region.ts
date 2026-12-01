@@ -1,10 +1,11 @@
 // 本文の、好きな範囲（ビューポートの矩形）を選んだあと：基準のブロックと比率を決め、入力欄を開き、範囲の画像を作って添付する。
 // 範囲は、**左上にあるブロック**（画像・図があれば、その最初の画像・図）の大きさに対する比率 `{x,y,w,h}`（左上が原点）で持つ。範囲がブロックの外へ出れば、0〜1 を超える。
 // 範囲の画像：1 つの画像・図の中に収まるなら、元の解像度から切り出す（`cropMedia`）。そうでなければ、表示されている本文を複製して画像にする（`rasterRegion`）。
+// 完全な HTML のページ（`PageKind` が `html`）の範囲は、基準のブロックを枠に問い、画像も枠に作らせる（`htmlpage/pageRegion.ts` の `finishPageRegion`。範囲のあとの入力欄・添付は、ここの `commentOnRegion`）。
 // 画像にできなくても、位置だけで、コメントできる（トーストで知らせる）。
 
 import { IMG_MAX_BYTES, IMG_MAX_N, IMG_OUT_MAX_SIDE } from '../../shared/image';
-import type { Anchor, Rect } from '../../shared/types';
+import type { Anchor, FrameMeta, Rect } from '../../shared/types';
 import { blockAnchor, diagramLabel, frameOf, isDiagram } from '../doc/render/blocks';
 import { appName } from '../htmlapp/appName';
 import { requestFrameSnapshot } from '../htmlapp/frameRegistry';
@@ -95,16 +96,18 @@ export function finishRegion(vr: Box, deps: RegionDeps): void {
 
 /**
  * 範囲の対象（`anchor`：ブロック＋比率＋名前）で、入力欄を開き、範囲の画像（`makeImage`）を作って付ける（本文の範囲選択と、個別表示の範囲選択が、共に使う：F25・F43）。
- * `makeImage` は、**入力欄を開く前**に呼ぶ（入力中の強調が、画像に写らないように）。`hooks.onFrameImages`：html-app の枠が、自分の見た目の画像を作って、範囲の画像に入った（F42）
+ * `makeImage` は、**入力欄を開く前**に呼ぶ（入力中の強調が、画像に写らないように）。`hooks.onFrameImages`：html-app の枠が、自分の見た目の画像を作って、範囲の画像に入った（F42）。
+ * `frameMeta`：枠から取った情報（完全な HTML のページの範囲：枠の状態〔`rikai.state`〕。検査済み。F45）。下書きに持つ（本文には書かない）
  */
 export function commentOnRegion(
   anchor: Anchor,
   makeImage: (hooks: RasterHooks) => Promise<File | null>,
   deps: RegionDeps,
+  frameMeta?: FrameMeta,
 ): void {
   let compId = -1; // 入力欄（このあと開く）。枠の画像が入ったとき、その入力欄に、印を付ける
   const job = makeImage({ onFrameImages: () => useUi.getState().noteFrameImage(compId) });
-  const comp = openComposer(anchor);
+  const comp = openComposer(anchor, frameMeta);
   compId = comp?.id ?? -1;
   if (!comp) {
     job.catch(() => {}); // 最新版でないとき、入力欄の起動が断った

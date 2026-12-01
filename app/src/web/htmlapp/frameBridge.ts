@@ -223,7 +223,7 @@ export function registerFrame(
       cleanups.push(fn);
     },
     latestState: () => stateJson,
-    requestSnapshot() {
+    requestSnapshot(rect) {
       const id = snapshotId(++snapshotSeq);
       return new Promise<string | null>((resolve) => {
         const timer = window.setTimeout(() => {
@@ -231,7 +231,7 @@ export function registerFrame(
           resolve(null); // 時間切れ：枠は、応答しない
         }, SNAPSHOT_TIMEOUT_MS);
         snapshots.set(id, { resolve, timer });
-        iframe.contentWindow?.postMessage({ __rikai: 1, type: 'snapshot-req', id }, '*');
+        iframe.contentWindow?.postMessage({ __rikai: 1, type: 'snapshot-req', id, ...(rect ? { rect } : {}) }, '*');
       });
     },
     startPick() {

@@ -77,11 +77,13 @@ export function RegionSelect({ scroller, enabled, onFinish }: Props) {
       return;
     }
     const art = $('#article');
-    if (!art?.querySelector('[data-bid]')) {
+    if (!art?.classList.contains('htmlpage') && !art?.querySelector('[data-bid]')) {
       toast('範囲を選べる本文がありません', true);
       return;
     }
     getSelection()?.removeAllRanges();
+    // 枠（iframe）の中を押したあとは、フォーカスが枠にある：Esc は、枠の文書が受けて、この画面に届かない（やめられない）。フォーカスを、この画面へ戻す
+    if (document.activeElement instanceof HTMLIFrameElement) document.activeElement.blur();
     from.current = null;
     setBox(null);
     cancelAllPicks(); // 「要素を選ぶ」と同時に ON にしない（範囲の重ねが、枠を覆うため）：あとから始めたほうが、前のほうを止める

@@ -3,6 +3,7 @@
 // ほかに：Esc の扱い・カードと本文の、お互いの光り（hoverLink）・範囲の枠の調整（F31）の購読。
 import { useEffect, useState } from 'react';
 import type { InteractProps } from '../contracts';
+import { finishPageRegion } from '../htmlpage/pageRegion';
 import { escapeStep } from '../lib/escape';
 import type { Box } from '../lib/geom';
 import { regionAdjustTarget } from '../overlay/regionAdjust';
@@ -19,12 +20,13 @@ export function Interact({ view, scrollRef }: InteractProps) {
   useEffect(() => setScroller(scrollRef.current), [scrollRef]);
   const latest = !!view?.isLatest && !view.readOnly; // コメントの入口：最新版で、トピックが開いているとき
   const readOnly = !!view?.readOnly;
-  const isPage = view?.pages[view.page]?.kind === 'html'; // 完全な HTML のページ：文を選ぶ入口は、枠の橋（`htmlpage/`）が出す。範囲（`#regbtn`）は、続く段階：いまは出さない
+  const isPage = view?.pages[view.page]?.kind === 'html'; // 完全な HTML のページ：文・要素を選ぶ入口は、枠の橋（`htmlpage/`）が出す。範囲は、本文と同じ入口（`#regbtn`）で、基準のブロックと画像を、枠に問う（`htmlpage/pageRegion.ts`）
 
-  const finish = (vr: Box): void => finishRegion(vr, deps);
+  const finish = (vr: Box): void => (isPage ? void finishPageRegion(vr, deps) : finishRegion(vr, deps));
 
   // 範囲の枠を、ドラッグで調整したとき（離したあと）：その範囲で、入力欄の対象と画像を、作り直す
-  useEffect(() => subscribeRegionAdjust(regionAdjustTarget, (vr) => finishRegion(vr, deps)), [deps]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: finish は、deps・isPage だけで決まる（毎回作り直される）
+  useEffect(() => subscribeRegionAdjust(regionAdjustTarget, finish), [deps, isPage]);
 
   useEffect(() => installHoverLink(), []);
 
@@ -44,7 +46,7 @@ export function Interact({ view, scrollRef }: InteractProps) {
         readOnly={readOnly}
         target={view ? { topic: view.slug, version: view.version } : null}
       />
-      <RegionSelect scroller={scroller} enabled={latest && !isPage} onFinish={finish} />
+      <RegionSelect scroller={scroller} enabled={latest} onFinish={finish} />
     </>
   );
 }

@@ -16,7 +16,7 @@ import {
   regionTopOf,
   stackGroups,
 } from './layout';
-import { badgeTop, locRegion, type RegionGeom, regionGeom } from './locs';
+import { badgeTop, frameRegionGeom, locRegion, type RegionGeom, regionGeom } from './locs';
 import { HANDLES } from './regionAdjust';
 
 export interface PlaceInput {
@@ -83,8 +83,15 @@ function build(input: PlaceInput): HTMLElement[] {
     if (g) regions.push({ tid, ...g, resolved: resolved.has(tid) });
   }
   const pendingEl = input.composer ? model.pending : null; // 入力欄を開いている間だけ
+  const pendingFrame = input.composer ? (model.pendingFrame ?? null) : null; // 枠の中（完全な HTML のページ）の入力中の範囲：要素を持たない。基準のブロックの箱（枠の座標）
   const pendingRect = input.composer?.rect ?? null;
-  const pendingGeom = pendingRect && pendingEl ? regionGeom(pendingEl, pendingRect) : null;
+  const pendingGeom = !pendingRect
+    ? null
+    : pendingEl
+      ? regionGeom(pendingEl, pendingRect)
+      : pendingFrame
+        ? frameRegionGeom(pendingFrame, pendingRect)
+        : null;
   if (pendingGeom) regions.push({ tid: 'pending', ...pendingGeom, pending: true });
   const regionTop = new Map<string, number>();
   for (const g of regions) {
@@ -97,9 +104,9 @@ function build(input: PlaceInput): HTMLElement[] {
     const top = badgeTop(model.locs.get(tid), regionTop.get(tid)); // 見えない所（閉じた <details> の中など）には、出さない
     if (top !== null) items.push({ top, tid, n, resolved: resolved.has(tid) });
   }
-  if (pendingEl?.isConnected) {
+  if (pendingEl?.isConnected || (pendingFrame && regionTop.has('pending'))) {
     // 入力中の対象も、同じ印（濃いアクセント。「新」）
-    const top = regionTop.get('pending') ?? pendingEl.getClientRects()[0]?.top;
+    const top = regionTop.get('pending') ?? pendingEl?.getClientRects()[0]?.top;
     if (top !== undefined) items.push({ top, tid: 'pending', n: '新', pending: true });
   }
 

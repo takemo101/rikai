@@ -1,5 +1,6 @@
 // 枠（html-app）の登録簿：画面が置いた枠の集まり（`frames`）と、その問い合わせ・後始末。枠の登録・メッセージの受け口は、橋（`frameBridge.ts`）。
 // 後始末は、`releaseApps`（本文を描き直す前・本文が消えるとき）。枠が 0 になったら、メッセージの受け口も外す（橋の `release`）。
+import type { Rect } from '../../shared/types';
 import type { FrameWidth } from '../lib/frameWidth';
 import type { ResolvedTheme } from '../lib/theme';
 import type { FrameState } from './frameState';
@@ -20,8 +21,8 @@ export interface AppFrame {
   cancelPick(): void;
   /** この枠が知らせた、最新の状態（検査済みの JSON）。なければ null */
   latestState(): string | null;
-  /** 枠自身に、自分の見た目を、画像（PNG の data URL）にさせる。応答しない・不正・読めない・大きすぎるときは null（時間切れは 2 秒） */
-  requestSnapshot(): Promise<string | null>;
+  /** 枠自身に、自分の見た目を、画像（PNG の data URL）にさせる。`rect`（枠の座標・整数）があれば、その範囲だけ（完全な HTML のページの範囲のコメント。枠は、範囲と重なる要素だけを複製する）。応答しない・不正・読めない・大きすぎるときは null（時間切れは 2 秒） */
+  requestSnapshot(rect?: Rect): Promise<string | null>;
 }
 
 export interface Entry extends AppFrame {
@@ -52,9 +53,9 @@ export function framesIn(container: ParentNode): AppFrame[] {
   return [...frames].filter((f) => container.contains(f.iframe));
 }
 
-/** この iframe（登録した枠）に、自分の見た目を画像にさせる。枠でない・応答しない・不正なときは null */
-export function requestFrameSnapshot(iframe: HTMLIFrameElement): Promise<string | null> {
-  for (const f of frames) if (f.iframe === iframe) return f.requestSnapshot();
+/** この iframe（登録した枠）に、自分の見た目（`rect` があれば、その範囲だけ）を画像にさせる。枠でない・応答しない・不正なときは null */
+export function requestFrameSnapshot(iframe: HTMLIFrameElement, rect?: Rect): Promise<string | null> {
+  for (const f of frames) if (f.iframe === iframe) return f.requestSnapshot(rect);
   return Promise.resolve(null);
 }
 
