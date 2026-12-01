@@ -3,6 +3,8 @@ import { expect, test } from 'vitest';
 import {
   frameMetaSummary,
   isLegacyFromFrame,
+  isTagName,
+  normSel,
   type PickInfo,
   parseEsc,
   parseFrameMeta,
@@ -647,4 +649,42 @@ test('見た目の値の上限は 300 字（font-family などが切れない）
   const stored = okMeta({ pick: picked({ styles: { color: zw(300) } }) });
   expect(okMeta(stored)).toEqual(stored);
   expect(meta({ pick: { ...stored.pick, styles: { color: `${stored.pick?.styles.color}\\u200B` } } }).ok).toBe(false);
+});
+
+// ---- コメントの位置の sel（完全な HTML のページの、要素の selector） ----
+
+test('normSel：文字列を、見える形にして、空白を 1 つに整え、200 字（\\uXXXX は 1 字）までのものだけ残す。切らない。それ以外は、空（持たない）', () => {
+  expect(normSel('#intro > p.lead:nth-of-type(2)')).toBe('#intro > p.lead:nth-of-type(2)');
+  expect(normSel('  div\n   >  p ')).toBe('div > p');
+  expect(normSel('a'.repeat(SELECTOR_MAX))).toBe('a'.repeat(SELECTOR_MAX));
+  expect(normSel('a'.repeat(SELECTOR_MAX + 1))).toBe(''); // 切らない：途中で切った selector は、別の要素を指す
+  // 見えない文字は、見える形に（\uXXXX は、1 字と数える：上限の内側）
+  expect(normSel('#a\u200Bb')).toBe('#a\\u200Bb');
+  expect(normSel('\u200b'.repeat(SELECTOR_MAX))).toBe('\\u200B'.repeat(SELECTOR_MAX));
+  expect(normSel('\u200b'.repeat(SELECTOR_MAX + 1))).toBe('');
+  // すでに見える形のものは、何度かけても同じ（画面で整えたものを、サーバーがもう一度かける）
+  const once = normSel('#a\u{e0041}b');
+  expect(once).toBe('#a\\u{E0041}b');
+  expect(normSel(once)).toBe(once);
+  expect(normSel('\u200b'.repeat(SELECTOR_MAX).replace(/\u200b/g, '\\u200B'))).not.toBe(''); // 見える形の 200 字（1200 文字）も、通る
+  for (const bad of [
+    undefined,
+    null,
+    5,
+    {},
+    [],
+    ['a'],
+    true,
+    '',
+    '   ',
+    '\n',
+    'x'.repeat(100_000),
+    { toString: () => 'a' },
+  ])
+    expect(normSel(bad)).toBe('');
+});
+
+test('isTagName：標準の形（英数字とハイフン・先頭は英字・32 字まで）', () => {
+  for (const ok of ['p', 'H1', 'svg', 'x-card', 'a'.repeat(32)]) expect(isTagName(ok), ok).toBe(true);
+  for (const bad of ['', '1p', '-p', 'p q', 'p>', 'a'.repeat(33), 'p\n']) expect(isTagName(bad), bad).toBe(false);
 });

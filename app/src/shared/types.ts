@@ -19,6 +19,8 @@ export interface Anchor {
   suffix: string;
   label: string;
   rect?: Rect;
+  /** 完全な HTML のページ（`PageKind` が `html`）の、枠の中の要素の selector（200 字まで。見える形にした文字。要素・範囲のコメントだけ）。ないものは、Markdown のページのコメントと同じ形 */
+  sel?: string;
 }
 
 export type AskType = 'single_choice' | 'multi_choice' | 'yes_no' | 'scale' | 'free_text';
@@ -161,11 +163,16 @@ export interface ThreadsFile {
   threads: Thread[];
 }
 
+/** ページの種類：`md`（Markdown。既定）・`html`（完全な HTML のページ。隔離した枠に、ページ全体を入れる）。作ったときに決まり、版をまたいで変えない */
+export type PageKind = 'md' | 'html';
+
 export interface PageInfo {
   title: string;
   parent: string | null;
   versions: number;
   createdAt: string;
+  /** ページの種類。**ない = `md`**（既存のデータは、そのまま） */
+  kind?: PageKind;
 }
 
 export interface Meta {
@@ -260,6 +267,8 @@ export interface RoundPage {
   title: string;
   version: number;
   file: string;
+  /** ページの種類。ない = `md`（`file` は `vN.md`）。`html` なら、`file` は `vN.html` */
+  kind?: PageKind;
 }
 
 /** rounds/NNN.json：Submit の記録 */

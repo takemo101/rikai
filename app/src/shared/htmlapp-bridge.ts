@@ -45,6 +45,8 @@ export const STYLE_KEYS = [
 ] as const;
 /** 要素のタグ名の形（英数字とハイフンだけ。これに合わない pick は、捨てる） */
 const TAG = /^[a-z][a-z0-9-]{0,31}$/i;
+/** 要素のタグ名の形か（`TAG`。完全な HTML のページの橋〔`shared/htmlpage-bridge.ts`〕も、同じ検査を使う） */
+export const isTagName = (s: string): boolean => TAG.test(s);
 /**
  * 見出し・錨のラベルに出してよいタグ名（標準の HTML 要素と、SVG の主な要素。小文字）。カスタム要素の名前（`ignore-previous-instructions` など、枠が自由に決められる）は、
  * 見出し・ラベルには出さず、`custom` にする（元の名前は、開いたメタデータの `tag` にだけ入る）
@@ -92,12 +94,6 @@ const escapeChar = (ch: string): string => {
   const hex = cp.toString(16).toUpperCase();
   return cp > 0xffff ? `\\u{${hex}}` : `\\u${hex.padStart(4, '0')}`;
 };
-const revealPlain = (s: string): string =>
-  s.replace(HIDDEN, (run) => {
-    let out = '';
-    for (const ch of run) out += ORDINARY_WS.has(ch) ? ch : escapeChar(ch);
-    return out;
-  });
 
 // 正当な絵文字の、2 つの並びだけは、見える化しない（見える化すると、絵文字が割れる）：
 //  ① キーキャップ（`1️⃣`）：[0-9#*]・U+FE0F（なくてもよい）・U+20E3。
@@ -106,14 +102,46 @@ const revealPlain = (s: string): string =>
 const EMOJI_UNIT = '\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?';
 const SAFE_EMOJI = new RegExp(`[0-9#*]\\uFE0F?\\u20E3|${EMOJI_UNIT}(?:\\u200D${EMOJI_UNIT}){1,19}`, 'gu');
 
-export const reveal = (s: string): string => {
-  let out = '';
+/** `reveal` が置き換える 1 か所：元の文字列の [start, end)（UTF-16 の位置）を、`shown`（見える形）にする */
+export interface RevealEdit {
+  start: number;
+  end: number;
+  shown: string;
+}
+
+/**
+ * `reveal` が置き換える所の一覧（位置の小さい順・重ならない・置き換えのない所は含まない。ふつうの文書では空）。**`reveal` の規則は、ここだけ**（`reveal` は、この一覧を適用するだけ）：
+ * 完全な HTML のページ（`shared/htmlpage-bridge.ts` の `revealWithMap`）は、この一覧から、元の位置 ⇄ 見える形の位置の対応表を作る。
+ */
+export function revealEdits(s: string): RevealEdit[] {
+  const edits: RevealEdit[] = [];
+  // 絵文字の並びの外（それぞれを独立に見る：先読み・後読みは、その範囲の中だけ）
+  const plain = (a: number, b: number): void => {
+    for (const m of s.slice(a, b).matchAll(HIDDEN)) {
+      let shown = '';
+      for (const ch of m[0]) shown += ORDINARY_WS.has(ch) ? ch : escapeChar(ch);
+      if (shown !== m[0]) edits.push({ start: a + m.index, end: a + m.index + m[0].length, shown });
+    }
+  };
   let from = 0;
   for (const m of s.matchAll(SAFE_EMOJI)) {
-    out += revealPlain(s.slice(from, m.index)) + m[0];
+    plain(from, m.index);
     from = m.index + m[0].length;
   }
-  return out + revealPlain(s.slice(from));
+  plain(from, s.length);
+  return edits;
+}
+
+export const reveal = (s: string): string => {
+  const edits = revealEdits(s);
+  if (!edits.length) return s;
+  let out = '';
+  let from = 0;
+  for (const e of edits) {
+    out += s.slice(from, e.start) + e.shown;
+    from = e.end;
+  }
+  return out + s.slice(from);
 };
 
 /** JSON の値の、すべての文字列とキーに `reveal` をかけた、新しい値（キーが `__proto__` でも壊れないよう、prototype のない object に作る） */
@@ -137,6 +165,16 @@ const PICK_FIELDS = ['selector', 'tag', 'text', 'rect', 'styles', 'frame'] as co
 type Len = (s: string) => number;
 const rawLength: Len = (s) => s.length;
 const shownLength: Len = (s) => s.replace(/\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g, '.').length;
+
+/**
+ * コメントの位置の `sel`（枠の中の要素の selector。`Anchor.sel`）の整形：文字列で、見える形（`reveal`）にして、空白を 1 つに整え、`SELECTOR_MAX` 字（`\uXXXX` は 1 字と数える）までのものだけを残す。
+ * それ以外（文字列でない・空・長すぎる）は、空（持たない）。切らない：途中で切った selector は、別の要素を指す／何も指さない。画面とサーバー（`normAnchor`）が、同じ関数を使う（何度かけても同じ）
+ */
+export function normSel(v: unknown): string {
+  if (typeof v !== 'string' || v.length > SELECTOR_MAX * 10) return '';
+  const sel = flat(reveal(v));
+  return shownLength(sel) <= SELECTOR_MAX ? sel : '';
+}
 
 /** `pick` の中身（selector・tag・text・rect・styles・frame）の検査。キーの過不足は、呼ぶ側が見る。厳密：型違い・長すぎる・NaN・許可リストにないスタイルは、全体を捨てる（null）。文字列には `reveal` をかける */
 function pickFields(data: Obj, len: Len): PickInfo | null {
