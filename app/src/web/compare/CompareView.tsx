@@ -1,6 +1,7 @@
 // 版を並べて比べる画面（F44）：本文の領域に、左右 2 つの版を、ブロックごとの行で並べる。**読み取り専用**（コメントの追加・範囲選択・要素選択・個別表示は、ここにない）。
 // 上：説明（読み取り専用・左から右への変更・枠の状態は共有しない）・左右の版のプルダウンと札（最新／過去の版）・変更の数・比較用ツールバー（枠の幅・外観を、左右そろえて）・「変更のある所だけ」・閉じる。
 // 下：行（`compare.ts`。命令的な島）。左右の版の本文は、通常の表示と同じ取得（`usePage`）。片方が取れなくても、その欄だけにエラーを出し、もう一方は出す。
+// **完全な HTML のページ**（`pages[page].kind` が `html`）：行の代わりに、左右の版の**枠 2 つ**（実際の見た目）と、HTML のソースの差分（`comparePage.ts`）。入口・操作（版の選択・閉じる・Esc・比較用ツールバー）は、Markdown のページと同じ。「変更のある所だけ」は、ない（ブロックの行がない）。
 // 状態の所有者は `ui.compare`（左右の版・ツールバーの選び・変更のある所だけ）。ここは、それを読んで描くだけ。
 import { RefreshCw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -13,6 +14,7 @@ import type { View } from '../lib/view';
 import { type CompareState, useUi } from '../store/ui';
 import { type CompareResult, renderCompare } from './compare';
 import { applyCompareMode, applyCompareWidth, publishCompareFrames, useCompareFrames } from './compareFrames';
+import { type PageCompareResult, renderPageCompare } from './comparePage';
 
 /** 比較用ツールバー：左右のすべての枠に、同じ幅・枠だけの外観を適用する（枠の状態は、共有しない） */
 function CompareToolbar() {
@@ -116,9 +118,10 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
   const token = useRef(0); // 古い非同期の完了を、捨てる
   const viewRef = useRef(view);
   viewRef.current = view;
-  const [result, setResult] = useState<CompareResult | null>(null);
+  const [result, setResult] = useState<CompareResult | PageCompareResult | null>(null);
   const [failed, setFailed] = useState(false);
   const appframe = view.topic.appframe === true;
+  const isPage = view.pages[view.page]?.kind === 'html';
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: view は毎回作り直されるので、ref で読む（新しい版が届いても、描き直さない）。依存は、見ている版・本文・折りたたみ・サーバーの対応
   useEffect(() => {
@@ -126,18 +129,16 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
     if (!el || !ready) return;
     const t = ++token.current;
     const c = useUi.getState().compare;
-    renderCompare(
-      el,
-      {
-        view: viewRef.current,
-        left: { version: left, md: leftMd },
-        right: { version: right, md: rightMd },
-        changesOnly,
-        frames: { width: c?.width ?? 'auto', mode: c?.mode ?? null },
-        onEsc: () => escapeStep(),
-      },
-      () => t === token.current,
-    )
+    const input = {
+      view: viewRef.current,
+      left: { version: left, md: leftMd },
+      right: { version: right, md: rightMd },
+      changesOnly,
+      frames: { width: c?.width ?? 'auto', mode: c?.mode ?? null },
+      onEsc: () => escapeStep(),
+    };
+    const isCurrent = () => t === token.current;
+    (isPage ? renderPageCompare(el, input, isCurrent) : renderCompare(el, input, isCurrent))
       .then((res) => {
         if (!res || t !== token.current) return;
         setFailed(false);
@@ -147,7 +148,7 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
       .catch(() => {
         if (t === token.current) setFailed(true);
       });
-  }, [ready, left, right, leftMd, rightMd, changesOnly, view.slug, view.page, appframe]);
+  }, [ready, left, right, leftMd, rightMd, changesOnly, view.slug, view.page, appframe, isPage]);
 
   // 閉じる・ページを移る：枠を、橋から外す（受け口も、枠が 0 になれば外れる）。比較用ツールバーの写しも、空にする
   useEffect(() => {
@@ -164,7 +165,8 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
     leftSelect.current?.focus({ preventScroll: true });
   }, []);
 
-  const sum = result && leftQ.isSuccess && rightQ.isSuccess ? result.summary : null;
+  const sum = result && 'summary' in result && leftQ.isSuccess && rightQ.isSuccess ? result.summary : null;
+  const src = result && 'source' in result && leftQ.isSuccess && rightQ.isSuccess ? result.source : null;
   const sameVersion = left === right;
   const newer = view.latest > Math.max(left, right);
 
@@ -173,18 +175,22 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
       <div className="cmptop">
         <p className="cmpnote cmpnote-main">
           <strong>読み取り専用</strong>
-          です。コメントは、最新版の本文で付けます。左から右への変更を、強調しています。
+          {isPage
+            ? 'です。コメントは、最新版の本文で付けます。左右の版を、実際の見た目で並べています。ソースの差分は、下にあります。'
+            : 'です。コメントは、最新版の本文で付けます。左から右への変更を、強調しています。'}
         </p>
         <div className="cmpactions">
-          <label className="chk">
-            <input
-              type="checkbox"
-              data-key="chk-changes-only"
-              checked={changesOnly}
-              onChange={(e) => useUi.getState().setCompareChangesOnly(e.target.checked)}
-            />
-            変更のある所だけ見る
-          </label>
+          {isPage ? null : (
+            <label className="chk">
+              <input
+                type="checkbox"
+                data-key="chk-changes-only"
+                checked={changesOnly}
+                onChange={(e) => useUi.getState().setCompareChangesOnly(e.target.checked)}
+              />
+              変更のある所だけ見る
+            </label>
+          )}
           <button type="button" className="ghost" data-compare-close onClick={() => useUi.getState().closeCompare()}>
             <X aria-hidden="true" focusable="false" />
             閉じる（Esc）
@@ -204,6 +210,10 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
           <span className="chip cmpsum" role="status" aria-live="polite" title="左から右への、ブロックの変更">
             変更 {sum.changed}・追加 {sum.added}・削除 {sum.removed}・同じ {sum.same}
           </span>
+        ) : src ? (
+          <span className="chip cmpsum" role="status" aria-live="polite" title="左から右への、HTML のソースの行の変更">
+            ソースの変更 追加 {src.added} 行・削除 {src.removed} 行
+          </span>
         ) : null}
         {newer ? (
           <span className="chip warn" data-newer>
@@ -217,7 +227,7 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
             </button>
           </span>
         ) : null}
-        {result?.limited && sum ? (
+        {result && 'limited' in result && result.limited && sum ? (
           <span className="chip warn" role="status" data-limited>
             変更が多すぎて、対応づけていません（追加と削除として並べています）
           </span>

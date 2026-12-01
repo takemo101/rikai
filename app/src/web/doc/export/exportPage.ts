@@ -4,10 +4,12 @@
 // 手順：本文を、画面と同じ `mdToFragment`（`PURIFY` を通った DOM）で作る → 見えない置き場（画面の外）に置いて、図・数式を描く（Mermaid・draw.io は、ライトとダークの両方：配色が図に焼き付くので、
 // OS の設定で、書き出した文書が、どちらかを出す）→ 画像を `data:` に・枠を隔離したまま入れる（`finishBody`）→ 文書にして、画面の CSS から、当たる規則だけを入れる（`exportCss.ts`）・KaTeX のフォントを `data:` で入れる →
 // 文字列を検査して（`auditExport`）、大きさを確かめて、Blob にする。画面の本文（`#article`）には、触れない（コメントの印・番号・差分は、作られない）。
+import { followsTheme } from '../../../shared/htmlapp-theme';
+import { PAGE_MAX_HEIGHT } from '../../../shared/htmlpage-bridge';
 import { VERSION } from '../../../shared/version';
 import { katexFontCss } from '../../interact/katexFonts';
 import { $$, h } from '../../lib/dom';
-import { markdownFileName } from '../../lib/download';
+import { htmlFileName, markdownFileName } from '../../lib/download';
 import { readBase64 } from '../../lib/image';
 import type { View } from '../../lib/view';
 import { contentText } from '../render/blocks';
@@ -15,8 +17,8 @@ import { fillDrawio } from '../render/drawio';
 import { mdToFragment } from '../render/markdown';
 import { fillMath } from '../render/math';
 import { fillMermaid } from '../render/mermaid';
-import { ARTICLE_WIDTH, EXPORT_CSS, pageRules, pruneCss, TOC_CSS } from './exportCss';
-import { FALLBACK_HEIGHT, fetchFrameDoc, HOST_CSP, measureFrameHeight } from './exportFrames';
+import { ARTICLE_WIDTH, EXPORT_CSS, PAGE_EXPORT_CSS, PAGE_WIDTH, pageRules, pruneCss, TOC_CSS } from './exportCss';
+import { FALLBACK_HEIGHT, fetchFrameDoc, frameBlock, HOST_CSP, measureFrameHeight } from './exportFrames';
 import {
   auditExport,
   buildDocument,
@@ -26,6 +28,7 @@ import {
   pairThemes,
   serialize,
 } from './exportHtml';
+import { auditPageExport, buildPageDocument, pageFrameTitle } from './exportPageDoc';
 import { prepareToc } from './exportToc';
 
 /** 描画（図・数式）を待つ上限（ms）。超えたら、描けたところまでで保存せず、エラー */
@@ -154,6 +157,62 @@ export async function exportHtml(view: View, markdown: string): Promise<ExportRe
     light.remove();
     dark.remove();
   }
+}
+
+/** 枠の高さが測れなかったとき（知らせが 4 秒以内に 1 つも来ない：巨大・遅い・止まったページ）の、書き出す枠の高さ（px）。見えなくならず、読める高さ。枠の中の橋が動けば、あとで、ホストのスクリプトが、正しい高さに直す */
+export const PAGE_FALLBACK_HEIGHT = 720;
+
+/** 完全な HTML のページの枠の文書（`/appframe/<トピック>/<ページ>/<版>/page`：画面の枠が読むものと同じ） */
+const pageUrl = (view: View): string =>
+  `/appframe/${encodeURIComponent(view.slug)}/${encodeURIComponent(view.page)}/${view.version}/page`;
+
+/**
+ * 完全な HTML のページ（`source`：いま見ている版の HTML のソース）から、HTML（Blob）を作る。**隔離した枠のまま**：サーバーが配る枠の文書（橋・AI の HTML）に、CSP の `<meta>` を足して `srcdoc` に入れ、
+ * `sandbox="allow-scripts"` の `iframe` で包む（`exportPageDoc.ts`）。高さは、見えない枠で測る（`measureFrameHeight`：最後の知らせから 0.6 秒・全体で 4 秒。測れなければ `PAGE_FALLBACK_HEIGHT`）。
+ * 枠の文書を読めない・検査が通らない・上限を超える、ときは、`ExportError`（保存しない）。コメント・番号・印は、作られない。
+ */
+export async function exportPageHtml(view: View, source: string): Promise<ExportResult> {
+  const url = pageUrl(view);
+  let srcdoc: string;
+  let measured: number | null;
+  try {
+    [srcdoc, measured] = await Promise.all([fetchFrameDoc(url), measureFrameHeight(url, PAGE_WIDTH, PAGE_MAX_HEIGHT)]);
+  } catch {
+    throw new ExportError(
+      'ページの中身を読み込めなかったため、保存できませんでした。もう一度、「HTML を保存」を押してください',
+    );
+  }
+  const title = view.pages[view.page]?.title ?? view.slug;
+  const frame = frameBlock(
+    0,
+    srcdoc,
+    measured ?? PAGE_FALLBACK_HEIGHT,
+    followsTheme(source),
+    true,
+    pageFrameTitle(title),
+  );
+  const doc = buildPageDocument({
+    title,
+    generator: `rikai ${VERSION}`,
+    csp: HOST_CSP,
+    frame,
+    source: {
+      name: htmlFileName(view.slug, view.page, view.version),
+      base64: await readBase64(new Blob([new TextEncoder().encode(source)])),
+    },
+  });
+  const style = doc.createElement('style');
+  style.textContent = `${pruneCss(pageRules(), doc)}${EXPORT_CSS}${PAGE_EXPORT_CSS}`;
+  doc.head.append(style);
+  const html = serialize(doc);
+  if (auditPageExport(html).length)
+    throw new ExportError('書き出した HTML の安全の検査に通らなかったため、保存できませんでした');
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  if (blob.size > MAX_BYTES)
+    throw new ExportError(
+      `HTML が大きすぎます（${MAX_BYTES / 1024 / 1024} MB の上限）。画像を減らすか、小さくしてください`,
+    );
+  return { blob, failed: { images: [], frames: [] } };
 }
 
 /** 保存したファイルの大きさの表示（`12.3 MB`・1 MB 未満は `640 KB`） */

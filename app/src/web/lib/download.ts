@@ -23,6 +23,10 @@ export const markdownFileName = (slug: string, page: string, version: number): s
 export const htmlFileName = (slug: string, page: string, version: number): string =>
   fileName(slug, page, version, 'html');
 
+/** 完全な HTML のページを、書き出したもの（隔離した枠で包んだ文書：F71）の名前：`<トピック>-<ページ>-v<版>-export.html`。同じ版の、元のソースの保存（`htmlFileName`）と、名前が重ならない */
+export const pageExportFileName = (slug: string, page: string, version: number): string =>
+  htmlFileName(slug, page, version).replace(/\.html$/, '-export.html');
+
 /** `Blob` を、`name` のファイルとして、ブラウザに保存させる（ダウンロード）。作れなければ投げる（呼ぶ側が、失敗を知らせる） */
 export function saveBlob(name: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);

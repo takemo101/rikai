@@ -228,8 +228,8 @@ test.describe('完全な HTML のページ：表示', () => {
     await expect(u.docbar.locator('select')).toHaveValue('2');
     await expect(articleFrame(page)).toHaveAttribute('src', /\/appframe\/pg\/root\/2\/page/);
     await expect(inner(page).locator('#top')).toHaveText('図解のページ（第2版）');
-    // 「変更を重ねる」「並べて比べる」は出ない（HTML のページでは、まだ出さない）
-    await expect(page.locator('#btn-compare')).toHaveCount(0);
+    // 「変更を重ねる」は出ない・「並べて比べる」は出る（枠 2 つ・ソースの差分：html-page-compare.spec.ts）
+    await expect(page.locator('#btn-compare')).toHaveCount(1);
     await expect(u.docbar).not.toContainText('変更を重ねる');
     await expect(u.docbar.locator('.chip.stats')).toHaveCount(0);
     // 過去の版へ
@@ -244,13 +244,13 @@ test.describe('完全な HTML のページ：表示', () => {
     expect(JSON.stringify(await app.status('pg'))).toContain('"kind":"html"');
   });
 
-  test('「HTML のソースを保存」：vN.html を、AI が書いたまま（バイト単位で同じ）保存する。「HTML を保存」（書き出し）は出ない', async ({
+  test('「HTML のソースを保存」：vN.html を、AI が書いたまま（バイト単位で同じ）保存する。「HTML を保存」（書き出し）も出る（html-page-export.spec.ts）', async ({
     page,
     app,
   }) => {
     const html = pageHtml({ tag: '（保存）' });
     await openHtmlTopic(page, app, html);
-    await expect(page.locator('#btn-save-html')).toHaveCount(0);
+    await expect(page.locator('#btn-save-html')).toHaveCount(1);
     const btn = page.locator('#btn-save-md');
     await expect(btn).toBeEnabled();
     await expect(btn).toHaveAttribute('aria-label', 'HTML のソースを保存');

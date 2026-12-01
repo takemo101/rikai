@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 完全な HTML のページ（`kind: 'html'`）の画面（S1）：本文は、隔離した枠 1 つ（`sandbox="allow-scripts"`・`allow-same-origin` なし・`/appframe/…/page`）・高さの上限 30000・
-// 上のバー（版の選択は動く・「変更を重ねる」「並べて比べる」は出さない）・「HTML のソースを保存」（「HTML を保存」は出さない）・コメントの入口は出さない・読み込みの失敗・
+// 上のバー（版の選択は動く・「並べて比べる」は出る〔S6〕・「変更を重ねる」は出さない）・「HTML のソースを保存」と「HTML を保存」（書き出し：S6）・コメントの入口は出さない・読み込みの失敗・
 // Markdown のページは変わらない。jsdom は iframe を読み込まない：枠から届く知らせは、テストが、枠の窓から送る。
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
@@ -113,7 +113,7 @@ test('高さは、枠の知らせに追従し、上限は PAGE_MAX_HEIGHT（html
   }
 });
 
-test('上のバー：版の選択は出て、切り替えられる。「変更を重ねる」「並べて比べる」「変更の件数」は出さない。コメントの入口（範囲を選ぶ）も出さない', async () => {
+test('上のバー：版の選択は出て、切り替えられる。「並べて比べる」は出る。「変更を重ねる」「変更の件数」は出さない。コメントの入口（範囲を選ぶ）も出さない', async () => {
   server();
   location.hash = '#/demo/root';
   renderWithClient(<App />);
@@ -122,7 +122,7 @@ test('上のバー：版の選択は出て、切り替えられる。「変更�
   expect(bar).not.toHaveAttribute('hidden');
   const select = bar.querySelector('select') as HTMLSelectElement;
   expect(select.value).toBe('3');
-  expect(byId('btn-compare')).toBeNull();
+  expect(byId('btn-compare')).not.toBeNull(); // 並べて比べる（枠 2 つ・ソースの差分：S6）
   expect(bar.querySelector('.chip.stats')).toBeNull();
   expect(bar.textContent).not.toContain('変更を重ねる');
   expect(byId('regbtn')).toHaveAttribute('hidden'); // コメントの入口は、出さない（コメントは、続く段階で）
@@ -133,7 +133,7 @@ test('上のバー：版の選択は出て、切り替えられる。「変更�
   expect(registeredFrames()).toBe(1); // 前の版の枠は、橋から外れる
 });
 
-test('保存：「HTML のソースを保存」（vN.html・AI が書いたまま）。「HTML を保存」（書き出し）は出さない。Markdown のページは、従来どおり', async () => {
+test('保存：「HTML のソースを保存」（vN.html・AI が書いたまま）と「HTML を保存」（書き出し）が出る。Markdown のページは、従来どおり', async () => {
   const saved: { name: string; text: string }[] = [];
   const blobs = new Map<string, Blob>();
   Object.assign(URL, {
@@ -158,7 +158,7 @@ test('保存：「HTML のソースを保存」（vN.html・AI が書いたま�
   expect(btn.getAttribute('title')).toMatch(/^HTML のソースを保存：/);
   expect(btn.getAttribute('title')).toContain('demo-v3.html');
   expect(btn.getAttribute('title')).toContain('隔離されずに動きます'); // スクリプトを含む：直接開くと、隔離されない
-  expect(byId('btn-save-html')).toBeNull();
+  expect(byId('btn-save-html')).not.toBeNull(); // 書き出し（隔離した枠のまま：S6）。押したときの中身は、export-page.test.ts・e2e
   fireEvent.click(btn);
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(saved[0]).toEqual({ name: 'demo-v3.html', text: `${SRC}<!-- v3 -->` });

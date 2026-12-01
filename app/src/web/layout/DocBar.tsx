@@ -35,10 +35,10 @@ export function DocBar({ view }: { view: View | null }) {
   const diff = model && model.key === view.key ? model.diff : null;
   // 並べて比べるときは、切り替えがある。そうでなく、パンくずも・版の選択も・過去の版の警告もなければ、空
   const empty = !compare && crumbs.length <= 1 && latest <= 1 && view.isLatest;
-  const overlay = showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
-  const mode: ChangeMode = compare ? 'side' : overlay ? 'overlay' : 'normal';
-  // 完全な HTML のページ：前の版との差分・並べて比べるは、まだ出さない（版の選択だけ。並べて比べるは、続く段階で作る）
+  // 完全な HTML のページ：「変更を重ねる」は出さない（前の版の本文を、重ねられない）。「並べて比べる」は、出す（枠 2 つ＋ソースの差分）。版の選択は、そのまま
   const isHtml = pages[page]?.kind === 'html';
+  const overlay = !isHtml && showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
+  const mode: ChangeMode = compare ? 'side' : overlay ? 'overlay' : 'normal';
 
   return (
     <div id="docbar" hidden={empty}>
@@ -94,7 +94,9 @@ export function DocBar({ view }: { view: View | null }) {
           変更 {diff.changed}・追加 {diff.added}・削除 {diff.removed}
         </span>
       ) : null}
-      {latest > 1 && !isHtml ? <ChangeModeSwitch mode={mode} canOverlay={version > 1} sideBtn={sideBtn} /> : null}
+      {latest > 1 ? (
+        <ChangeModeSwitch mode={mode} canOverlay={version > 1 && !isHtml} isPage={isHtml} sideBtn={sideBtn} />
+      ) : null}
       {!compare && !view.isLatest ? (
         <>
           <span
@@ -121,10 +123,12 @@ export function DocBar({ view }: { view: View | null }) {
 function ChangeModeSwitch({
   mode,
   canOverlay,
+  isPage,
   sideBtn,
 }: {
   mode: ChangeMode;
   canOverlay: boolean;
+  isPage: boolean;
   sideBtn: React.RefObject<HTMLButtonElement | null>;
 }) {
   const choose = (next: ChangeMode): void => {
@@ -168,7 +172,13 @@ function ChangeModeSwitch({
         id="btn-compare"
         data-mode="side"
         aria-pressed={mode === 'side'}
-        title={mode === 'side' ? '並べて比べるを閉じます（Esc）' : '版を左右に並べて、違いを見ます（読み取り専用）'}
+        title={
+          mode === 'side'
+            ? '並べて比べるを閉じます（Esc）'
+            : isPage
+              ? '版を左右に並べて、見た目とソースの差分を見ます（読み取り専用）'
+              : '版を左右に並べて、違いを見ます（読み取り専用）'
+        }
         onClick={() => choose('side')}
       >
         並べて比べる

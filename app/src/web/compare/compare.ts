@@ -99,7 +99,7 @@ function diffDetails(a: string, b: string, note: string | null): HTMLElement {
   return d;
 }
 
-function sideView(view: View, version: number): View {
+export function sideView(view: View, version: number): View {
   return { ...view, version, isLatest: version === view.latest, key: `${view.slug}/${view.page}/${version}` };
 }
 
