@@ -13,6 +13,7 @@ import { useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
 import { forgetShown, markLinked, placeBadges } from './place';
 import { adjustEdges, dispatchAdjust, type HandleMode, parseHandle } from './regionAdjust';
+import { useRemeasure } from './useRemeasure';
 
 interface Drag {
   box: HTMLElement;
@@ -32,7 +33,6 @@ export function Overlays({ view, scrollRef }: OverlaysProps) {
   const viewRef = useRef(view);
   viewRef.current = view;
   const drag = useRef<Drag | null>(null);
-  const frame = useRef(0);
 
   // 置く（最新の DocModel・ビュー・入力欄から）。出すものがなければ、層を空にする
   const place = useRef(() => {});
@@ -63,14 +63,7 @@ export function Overlays({ view, scrollRef }: OverlaysProps) {
       marks: ui.ui.marks,
     });
   };
-  const schedule = useRef(() => {});
-  schedule.current = () => {
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      place.current();
-    });
-  };
+  const schedule = useRemeasure(scrollRef, model, place);
 
   // DocModel・入力欄・ページが変わった：すぐ置く
   // biome-ignore lint/correctness/useExhaustiveDependencies: model・composerId・view の key が、置き直す契機
@@ -88,38 +81,6 @@ export function Overlays({ view, scrollRef }: OverlaysProps) {
   useEffect(() => {
     if (layerRef.current) markLinked(layerRef.current, linkedTid);
   }, [linkedTid]);
-
-  // 大きさが変わるとき（図の描画・画像の読み込み・折りたたみ・幅の変更・窓）。本文の要素は、描き直しで作り直されるので、DocModel ごとに、つなぎ直す
-  // biome-ignore lint/correctness/useExhaustiveDependencies: model が変わると、本文（#article）の要素が、作り直されることがある
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    const article = $('#article', scroller);
-    const go = (): void => schedule.current();
-    const ro = new ResizeObserver(go);
-    ro.observe(scroller);
-    if (article) {
-      ro.observe(article);
-      // load・error は、バブルしないので、捕まえる（画像の読み込みが終わったとき、範囲の基準が、ブロックから画像に変わる）
-      article.addEventListener('load', go, true);
-      article.addEventListener('error', go, true);
-    }
-    window.addEventListener('resize', go);
-    return () => {
-      ro.disconnect();
-      article?.removeEventListener('load', go, true);
-      article?.removeEventListener('error', go, true);
-      window.removeEventListener('resize', go);
-    };
-  }, [scrollRef, model]);
-
-  useEffect(
-    () => () => {
-      if (frame.current) cancelAnimationFrame(frame.current);
-      frame.current = 0;
-    },
-    [],
-  );
 
   // 番号を押す・マウスを置く・枠のドラッグ
   useEffect(() => {
@@ -221,7 +182,7 @@ export function Overlays({ view, scrollRef }: OverlaysProps) {
         useUi.getState().setRegDrag(false);
       }
     };
-  }, [scrollRef]);
+  }, [scrollRef, schedule]);
 
   return <div id="badges" aria-hidden="true" ref={layerRef} />;
 }

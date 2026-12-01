@@ -13,7 +13,7 @@ import { fillDrawio } from '../render/drawio';
 import { mdToFragment } from '../render/markdown';
 import { fillMath } from '../render/math';
 import { fillMermaid } from '../render/mermaid';
-import { EXPORT_CSS, pageRules, pruneCss, TOC_CSS } from './exportCss';
+import { ARTICLE_WIDTH, EXPORT_CSS, pageRules, pruneCss, TOC_CSS } from './exportCss';
 import { FALLBACK_HEIGHT, fetchFrameDoc, HOST_CSP, measureFrameHeight } from './exportFrames';
 import {
   auditExport,
@@ -30,8 +30,6 @@ import { prepareToc } from './exportToc';
 export const RENDER_TIMEOUT_MS = 15_000;
 /** ファイル全体の上限（バイト）。超えたら、保存しない */
 export const MAX_BYTES = 50 * 1024 * 1024;
-/** 書き出す本文の幅（px）。枠の高さを、この幅で測る（`exportCss.ts` の `#article` の `max-width` と同じ） */
-const ARTICLE_WIDTH = 720;
 
 /** 利用者に、そのまま見せてよい失敗（文言つき）。それ以外の失敗は、一般の文言にする */
 export class ExportError extends Error {}

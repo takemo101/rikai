@@ -1,5 +1,5 @@
-// 本文の描画。順番：Markdown → 無害化 → ブロックの番号づけ →（v2 以降）差分 → DOM の差し替え → html-app の枠 → Mermaid（非同期）→ 強調。
-// 非同期の継ぎ目：Mermaid の完了を待つあいだに、別の描画が始まっていたら（`isCurrent()` が false）、ここで止める（古い描画に、強調を適用しない）。
+// 本文の描画。順番：Markdown → 無害化（`mdToFragment`）→ ブロックの番号づけ →（v2 以降）差分 → DOM の差し替え → html-app の枠 → 図・数式（`fillDiagrams`：Mermaid・draw.io・KaTeX。非同期）→ 個別表示の入口 → 強調。
+// 非同期の継ぎ目：図・数式の描画の完了を待つあいだに、別の描画が始まっていたら（`isCurrent()` が false）、ここで止める（古い描画に、強調を適用しない）。
 import type { Anchor, Thread } from '../../../shared/types';
 import { markFocusEntries } from '../../focus/focusable';
 import { type AppsContext, fillApps } from '../../htmlapp/apps';

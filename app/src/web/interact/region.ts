@@ -422,10 +422,18 @@ export async function rasterRegion(vr: Box, art: HTMLElement, hooks: RasterHooks
 export const FRAME_PLACEHOLDER_TEXT = '実行できる枠（画像にできません）';
 
 /** 「rgb(r, g, b)」「rgba(…)」の明るさ（0〜1）。読めなければ、明るい（1）とみなす */
-export function lightnessOf(color: string): number {
+function lightnessOf(color: string): number {
   const m = /rgba?\(\s*(\d+(?:\.\d+)?)[,\s]+(\d+(?:\.\d+)?)[,\s]+(\d+(?:\.\d+)?)/.exec(color);
   if (!m) return 1;
   return (0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])) / 255;
+}
+
+/** 枠の代用（画像にできない枠の箱）の色：地（paper）の明るさで決める（ライト・ダークの両方で読める）。本文側（`framePlaceholder`）・個別表示側（`focus/focusRegion.ts` の canvas）で共通 */
+export function placeholderColors(paper: string): { fill: string; line: string; ink: string } {
+  const light = lightnessOf(paper) > 0.5;
+  return light
+    ? { fill: 'rgba(0,0,0,0.07)', line: '#71717a', ink: '#3f3f46' }
+    : { fill: 'rgba(255,255,255,0.12)', line: '#a1a1aa', ink: '#e4e4e7' };
 }
 
 /** html-app の枠の代わりの箱と、その位置（範囲の左上が原点）：`view`＝見えている分（祖先の切れを引いた）・`full`＝枠の見た目の全体（縮小後） */
@@ -461,8 +469,7 @@ export function framePlaceholder(
     bottom = Math.min(bottom, b.bottom);
   }
   if (right - left < 1 || bottom - top < 1) return null;
-  const light = lightnessOf(paper) > 0.5;
-  const ink = light ? '#3f3f46' : '#e4e4e7';
+  const { fill, line, ink } = placeholderColors(paper);
   const box = document.createElement('div');
   box.textContent = FRAME_PLACEHOLDER_TEXT;
   box.setAttribute('data-frame-placeholder', '');
@@ -475,9 +482,9 @@ export function framePlaceholder(
       `top:${top - vr.top}px`,
       `width:${right - left}px`,
       `height:${bottom - top}px`,
-      `border:2px dashed ${light ? '#71717a' : '#a1a1aa'}`,
+      `border:2px dashed ${line}`,
       'border-radius:6px',
-      `background:${light ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.12)'}`,
+      `background:${fill}`,
       `color:${ink}`,
       'display:flex',
       'align-items:center',

@@ -1,11 +1,11 @@
 // Markdown → 安全な DOM。
 // AI が書いた Markdown・HTML は、必ず DOMPurify（`PURIFY`）を通す。html-app の iframe は、無害化の**あとで**足す（apps.ts）。
 //
-// ## 使い方（資料の本文と、AI の返信は、同じ関数 `mdToFragment(md, slug[, withApps])`）
+// ## 使い方（資料の本文と、AI の返信は、同じ関数 `mdToFragment(md, { slug, kind })`）
 //   import { fillDiagrams, mdToFragment } from '../doc/render';          // `doc/render/index.ts`
 //   const frag = mdToFragment(m.text, { slug, kind: 'reply' });          // 無害化した DocumentFragment
 //   body.replaceChildren(frag);
-//   void fillDiagrams(body);                                             // 図（`.mermaid-block`・`.drawio-block`）と数式（`.math-block`・`.math-inline`）を描く。待たなくてよい
+//   void fillDiagrams(body);                                             // 図（Mermaid：`.mermaid-block`・draw.io：`.drawio-block`）と数式（`.math-block`・`.math-inline`）を描く。待たなくてよい
 // - 形式（diff・json・terminal・trace）・リンク（http(s)・mailto・`page:`）・画像（`assets/` だけ。外部はブロック表示）・Mermaid・draw.io（```drawio。`<mxGraphModel>` の XML）の置き場は、`doc`・`reply` どちらも同じ。
 // - 数式（GitHub と同じ記法：文中 `$…$`・`` $`…`$ ``・別行 `$$…$$`・```math。`mathSyntax.ts`）は、置き場だけを作る。描く（KaTeX）のは `fillDiagrams`（`math.ts`）。別行は、図と同じブロック（`DIAGRAM_SEL`）。
 // - `kind: 'doc'`：資料の本文。```html-app を、枠の置き場（`.htmlapp`）にする（番号は、フェンスの順。サーバーが同じ番号の枠を配る）。
