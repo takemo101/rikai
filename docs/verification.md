@@ -1809,6 +1809,18 @@ HTML のページの「HTML を保存」に、**枠で包まない「ページ�
 - **残る制約**：配色に対応するページに入る土台は `body{padding:12px}` を含み、`100vh` の節が窓に揃うのは、資料が `body{padding:0}` を自分で書いたときだけ（書かなければ 12px ずれる）。外観のボタンは 32px で、既存の書き出しの `rk-theme`（36px）より小さい。376px 前後で上のバーが詰まるのは、この変更の前からのもの。
 - **未確認**：Chrome 150 以外のブラウザ・Windows・`file://` の `localStorage` 共有と prerender の挙動（Chrome 150 だけの実測）・WebRTC の STUN 通信（実測していない。既知の限界として記載のみ）・実際のスクリーンリーダーの読み上げ・全体の e2e の、親の作業ツリーでの再実行。
 
+### HTML ページの書き出しを「ページそのもの」だけにした（0.2.1。StandaloneOnly。2026-12-02）（PR #89。未マージ）
+
+**その後、隔離した枠の書き出しと保存メニューを廃止した**（利用者の決定〔2026-12-02〕：「隔離でのダウンロード必要ない」。コミット済み）。上の「ページそのものの書き出し（0.2.1。HtmlStandalone。2026-12-02）」の節の、隔離した枠との比較・件数・壊して確認は、**その時点の記録として、書き換えない**。**実測・壊して確認は、担当の報告による**。**親の作業ツリーでは Vitest だけ再確認し、e2e は、`PageVhLoop`（`100vh` で枠が真っ白になる問題の修正：作業中）のあとに、まとめて流す：確認中**。独立レビューはしていない・利用者の承認はまだ。
+
+- **件数（担当の複製）**：format・lint（info 1 件は既存の `findIndex` の指摘で、今回の変更とは無関係）・typecheck・build は通った。Vitest 2043 件（181 ファイル）が通った。関係する e2e（`html-page-standalone`・`html-page-compare`・`htmlpage`・`htmlpage-sticky`・`save-html*`）122 件が通った。**全 e2e は流していない**。
+- **変更**：HTML のページの「HTML を保存」は、メニューをやめて、押すとすぐ「ページそのもの」を保存するボタン 1 つ（`exportStandaloneHtml`。`<トピック>-<ページ>-v<版>-page.html`。保存後はトースト・失敗はエラーのトースト）。削除：`exportPageDoc.ts`・`exportPageScript.ts`・`export-page.test.ts`・`save-html-menu.test.tsx`・`html-page-export.spec.ts`（約 765 行）・`exportPageHtml`・`PAGE_FALLBACK_HEIGHT`・`pageExportFileName`・`PAGE_WIDTH`・`PAGE_EXPORT_CSS`・メニューの CSS。`isCspMeta`・`themeButton` は `export` を残した。S6 が分けた `auditHead`／`auditBody`／`newDocument` は、Markdown 側しか使わなくなったので、S6 より前の形に戻した（`exportHtml.ts`・`exportFrames.ts`・`exportCss.ts` は、S6 より前の版と同一〔`isCspMeta`・`themeButton` の `export` を除く〕）。
+- **Markdown の書き出しが 1 バイトも変わらないこと（担当の実測）**：Markdown の書き出し全体（`exportHtml`）に、数式・図・`html-app` の枠・画像・表・目次などを含む資料を通し、変更の前後で出力を比べた。出力は 25572 バイトで、sha256 は前後とも `ea0452ac…`（一致）。`auditExport` に細工した 15 通りの文書（スクリプト改変・CSP 削除・iframe 属性・外部リンク・`javascript:` など）を通した検査結果も、前後で一致した（この比較用の一時テストは削除した）。
+- **実際の Chrome（担当の実測）**：長い資料・スライド（`100vh`）・タブの 3 資料で「HTML を保存」を押し、`file://` で開いた。3 つとも iframe なし・外への要求 0・ページエラー 0。保存したファイル名は `showcase-v1-page.html`・`slides-v1-page.html`・`tabs-v1-page.html` で、トーストも出た。スライドは 1280×800 で節の高さが 800×4、375×700 で 700×4 になり、全画面で正しく表示された。タブは方式 B に切り替わった。長い資料は 375 幅でも横にはみ出さなかった。上のバー（375／760／1280）は、ボタンが 26×26 で、高さ 44px のまま崩れなかった。スクリーンショットは担当が、いくつか自分で見た。
+- **壊して確認（担当。すべて元に戻した）**：ボタンが `exportStandaloneHtml` を呼ばない＝2 件失敗／ファイル名から `-page` を落とす＝失敗（e2e でも `Received: "pg-v1.html"` で 4 件失敗）／Markdown のページも `exportStandaloneHtml` を使う＝新規 1 件と既存の `save-html.test.tsx` 5 件が失敗／`ExportError` の文言を一般の文言にする＝新規 1 件と既存 1 件が失敗。
+- **テスト（担当）**：新規 `test/web/save-html-page.test.tsx`（4 件：ボタンが 1 つでメニューでないこと・押すと `exportStandaloneHtml` が、いま見ている版のソースで走り、名前・トーストが正しいこと・検査で拒まれたときと一般の失敗のエラーのトースト・Markdown のページが変わらないこと）。`html-page-standalone.spec.ts`：メニューの試験を、ボタンの試験（375／760／1280・26px・上のバーの高さが Markdown のページと同じ・押すとすぐ落ちる・比べる画面では出ない）に替え、旧 `html-page-export.spec.ts` から、過去の版（v1）の書き出しと、巨大ページ（3 万段落）の書き出しの 2 件を移した。`export-helpers.ts` の `download(page)` は、ボタンを押すだけの形にした。
+- **未確認**：全 e2e（親の作業ツリーでは、`PageVhLoop` のあとに流す：確認中）。担当のパッチは、`e2e/htmlpage.spec.ts` の 247 行目の試験名を 1 行だけ直した（`html-page-export.spec.ts` への参照の差し替え）：同じ行を直す変更があれば、衝突しうる。
+
 ### 人間の確認待ち
 
 AI は、これらを合格にしない。

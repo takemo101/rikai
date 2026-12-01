@@ -34,7 +34,7 @@
 | S6 比べる・書き出し | **入った** |
 | S7 AI への指示・eval | **入った**（`where` の読み方を足した：コミット 3d9f9c1） |
 
-**いまの利用者の見え方**：`rikai new <topic> --html` で作り、枠で表示し、版を切り替え、並べて比べ、HTML のソースと、HTML（隔離した枠・ページそのもの、の 2 種類。[S6 の続き](#s6-の続きページそのものの書き出し021入った)）を保存できる。**コメントは 3 種類**付けられる：
+**いまの利用者の見え方**：`rikai new <topic> --html` で作り、枠で表示し、版を切り替え、並べて比べ、HTML のソースと、HTML のページそのもの（[S6 の続き](#s6-の続きページそのものの書き出し021入った)）を保存できる。**コメントは 3 種類**付けられる：
 
 - **文字列**（S3）：枠の中の文を選ぶと「コメント」が出る。
 - **要素**（S2）：ページの上のバー（`.pagebar`）の「要素を選ぶ」で、枠の中の要素を選ぶ。
@@ -119,7 +119,7 @@
 | [F40](html-app.md#f40-html-app-の枠と画面をつなぐ橋)（橋・高さ・外観） | 橋（`BRIDGE_SOURCE`）に、ページ用の橋（`PAGE_BRIDGE_SOURCE`）を足した（別の `<script>`）。自動の高さの上限は、ページだけ **2400 → 30000px**（html-app は 2400 のまま。`parseResize(data, max)`）。外観は、既存のオプトイン（`followsTheme`）に従う |
 | [F42・F45](html-app.md)（要素を選ぶ・枠から取った情報） | `pick`（選択モードのときだけ）・`snapshot`・`frameMeta`（`pick`・`state`・`imageFromFrame`）を使う（画面の受け口は **S2・S4 で入った**）。`rikai.state(obj)` は、ページでも使え、`frameMeta.state` は 3 種類のコメントのすべてに添える。枠の自己申告は、指示ではない（SKILL の規則のまま） |
 | [F44](versions.md#f44-版を並べて比べる)（並べて比べる） | **入った（S6）**。枠を左右に並べる（読み取り専用・幅と外観をそろえる）。左右のブロック単位の対応づけは作らない |
-| [F71](versions.md#f71-html-を保存) | **入った（S6）**。「隔離した枠で保存」：隔離したまま書き出す（`srcdoc` ＋ CSP の `<meta>`・書き出した文字列の再検査）。ページの HTML を、ホストの文書に直接入れない（`file://` で AI の JS が隔離なしで動くため）。**これは、この書き出しだけの話**：0.2.1 の「ページそのものを保存」は、ホストの文書を挟まず、**隔離がない**（CSP の `<meta>` で通信を止める。[S6 の続き](#s6-の続きページそのものの書き出し021入った)） |
+| [F71](versions.md#f71-html-を保存) | **入った（S6）→ 書き出しは、0.2.1 で置き換えた**。0.2.0 では、隔離したまま書き出した（`srcdoc` ＋ CSP の `<meta>`）が、**利用者の決定（2026-12-02）で廃止した**。HTML のページの「HTML を保存」は、**「ページそのもの」だけ**：ホストの文書を挟まず、**隔離がない**（CSP の `<meta>` で通信を止める。[S6 の続き](#s6-の続きページそのものの書き出し021入った)）。Markdown のページの書き出し（`html-app` の枠が隔離したまま入る）は、変わらない |
 | [F50](versions.md#f50-markdown-を保存) | **入った（S1）**。HTML のページでは「HTML のソースを保存」（`<トピック>-<ページ>-v<版>.html`。AI が書いた元のまま・橋は入れない） |
 | F56・F61・F37・F43・F36 | F56：枠の強調は `hl` を空にして隠す（**S3 で入った**：印を隠すと、枠の中の強調と、要素の外枠が消え、戻すと戻る）。F61：目次に、枠の見出し（`h1〜h3`）を出す（**S5b で入った**）。F37・F43（拡大表示・個別表示）：ページの枠は対象にしない。F36：枠は `<html data-theme>` に従う（`prefers-color-scheme` は反映しない。**実測**：画面でライトを選んでも、OS がダークなら、枠の `prefers-color-scheme` はダークのままだった〔S7〕） |
 | N1 | 外の画像・フォント・スクリプトは、CSP が止める（`img-src data:`・`connect-src 'none'`）。通信は 127.0.0.1 だけのまま。**実測**：枠から外へ出ようとした画像・スタイルシート・fetch・XHR は、すべて止まった（S1・S6） |
@@ -152,7 +152,7 @@
 | **S4 範囲のコメント** | **入った** | 矩形をドラッグして、ページの一部にコメント。範囲の画像が付く | e2e `page-region.spec.ts`：枠の画像（PNG の画素）・`imageFromFrame`・位置だけのコメント・枠の位置（2px 以内） | S3 | M | `snapshot` の範囲切り出し（性能） |
 | **S5a `where`** | **入った** | `poll` に `where`（`vN.html` の行・見出しの階層） | 単体の精度の実測（下の節）。`where` の行が `vN.html` と一致 | S1 | M | `where-html` の誤り（嘘の位置を出さない） |
 | **S5b 版の追従・目次** | **入った** | 版を進めても強調が残る（移った文は付け替わる／要確認）。目次にページの見出し | e2e `page-follow.spec.ts`：新しい版で強調が残る・文を変えた版で要確認／見つからない・目次の位置 | S3 | M | `sel` の揺れ |
-| **S6 差分・並べて比べる・書き出し** | **入った** | 枠 2 つ＋ソースの差分。「HTML のソースを保存」「HTML を保存」 | e2e：幅・外観の連動。書き出した文書が既存の再検査に通り、`srcdoc`・`sandbox`・CSP の `<meta>` がある | S1 | M | 巨大なページの `measureFrameHeight`。書き出しの検査 |
+| **S6 差分・並べて比べる・書き出し** | **入った**（書き出しは、0.2.0 の隔離した枠のものを、0.2.1 で廃止して「ページそのもの」にした） | 枠 2 つ＋ソースの差分。「HTML のソースを保存」「HTML を保存」 | e2e：幅・外観の連動（0.2.0 の確認の「`srcdoc`・`sandbox`」は、廃止した書き出しのもの） | S1 | M | 巨大なページの書き出しの検査 |
 | **S7 AI・文書・eval** | **入った** | AI が、指示だけで、使える HTML ページを作る | `references/html-page.md`・`SKILL.md`・`pnpm run eval:dry`・SPEC の F-ID・ADR・README。実際の AI での確認は未 | S0（草稿）・S3（確定） | M | AI の品質のばらつき |
 
 **並行**（実装の順の記録）：S0 が最初。S0b ∥ S1 ∥ S1B。S2 ∥ S3（S2 は S0b・S1 が済めば S3 を待たない）。S4 ∥ S5b。S6 は S1 のあと、いつでも。S7 の確定は S3 のあと。共通のファイル（`doc/Article.tsx`・`store/doc.ts`・`overlay/*`・`server/appframe-bridge.ts`・`app.css`・`SKILL.md`・`help.ts`・`cli/main.ts`）は、所有者をファイルごとに 1 人にした。**全段階が `feat/html-page` に入った。リリース（未）**は、S1＋S2＋S3 を 1 つにする案だった（コメントのない HTML ページは価値が半分）。
@@ -313,33 +313,26 @@ HTML ページでも右下の「範囲を選ぶ」が出て、ドラッグした
 - **直し**：`FrameSpot` と `locateTargetsOf`・`elementSpot` から `tag` を外した（`pageModel.ts`・`pageReanchor.ts`）。枠は先に `sel` を探す。
 - **確認**：先に失敗する Vitest を書いた（`pageReanchor.test.ts`：「`blockTag` は、**ブロックの**種類…」）。e2e `htmlpage-pick:256` は、2 回目の全体の実行で通った。
 
-### S6 並べて比べる・書き出し（入った）
+### S6 並べて比べる・書き出し（入った。書き出しは 0.2.1 で廃止）
 
-- **この節の「書き出し」と「隔離したまま」は、「隔離した枠で保存」（既定）だけの話**。0.2.1 で、もう 1 つの書き出し「ページそのものを保存」を足した（[下の節](#s6-の続きページそのものの書き出し021入った)）：そちらは、ホストの文書を挟まず、**隔離がない**（CSP の `<meta>` で通信を止めるだけ）。
+- **書き出しは、0.2.0 では入ったが、利用者の決定（2026-12-02）で、0.2.1 に廃止した**（`srcdoc` ＋ `sandbox` の `iframe` で包む書き出し）。HTML のページの書き出しは、「ページそのもの」だけ（[下の節](#s6-の続きページそのものの書き出し021入った)。[ADR-0083](../decisions/0083-html-page-standalone-export.md)）。この節の「書き出し」の詳細は、削った。
 - **並べて比べる**：左右の版を、**読み取り専用の枠 2 つ**で並べる（本文の枠と同じ作り：`sandbox="allow-scripts"`・`/appframe/…/<版>/page`）。比較用ツールバーで、幅（375/768/1280/1920/自動）と外観（ライト／ダーク）が左右そろう。枠は `remember:false` で登録し、閉じても本文の枠の幅・外観の覚えに混ざらない。入口と操作（版の選択・閉じる・Esc）は Markdown と同じ。「変更を重ねる」「変更のある所だけ」は出さない。読み込みに失敗した枠には、説明と「もう一度読み込む」を出す。
   - **ソースの差分**：枠の下に折りたたみで置く（件数の札・行番号つき・変更の前後 3 行だけ残して畳む。開いたときに初めて組み立てる）。行単位にしたのは、AI が版を直すときに行単位でまとまって変わり、巨大な HTML でも固まらないため（計算にも、描く量にも上限がある）。`compare/comparePage.ts`・`compare/sourceDiff.ts`。
   - S1 が隠していた「並べて比べる」を、HTML ページでも出すよう `DocBar` を直した。
-- **書き出し**：サーバーが配る `/appframe/…/page` に CSP の `<meta>` を足して `srcdoc` に入れ、`sandbox="allow-scripts"` の `iframe` で包む（`doc/export/exportPageDoc.ts`：`buildPageDocument`・`auditPageExport`）。ホストの CSP は `HOST_CSP`。外観のボタンとソースのダウンロードのボタンつき（目次はなし）。ホストのスクリプトは `PAGE_HOST_SCRIPT`（`exportPageScript.ts`。高さの上限は `PAGE_MAX_HEIGHT`。`HOST_SCRIPT` は 1 バイトも変えない）。「HTML のソースをダウンロード」は、元の HTML を base64 の `<template id="rk-src">` に入れ、バイト単位で一致する。ファイル名：書き出しは `<topic>-v<N>-export.html`、元のソースの保存は `<topic>-v<N>.html`。
-  - **検査の分け方**：`auditExport` の骨組み・枠・属性の検査を `auditHead`/`auditBody` に切り出し、Markdown とページで共有した。`auditPageExport` は、次に加えて Markdown の部品の混入を拒む：枠がちょうど 1 つ・`srcdoc` の CSP が `default-src`/`img-src`/`font-src`/`frame-src`/`object-src`/`base-uri`/`form-action`/`connect-src` をすべて止めている・ソースの `<template>` が固定の形。
-  - **巨大・遅いページ**：`measureFrameHeight` は、最後の知らせから 0.6 秒・全体で 4 秒で必ず終わる。測れなければ高さ 720px（`PAGE_FALLBACK_HEIGHT`）で書き出す。
-- **実測**：
-  - Markdown の出力は前後で不変（書き出し文書全体・`HOST_SCRIPT`・`EXPORT_CSS`/`TOC_CSS`・「並べて比べる」の DOM が、43848 バイトのまま一致）。
-  - **書き出して `file://` で開いた安全の確認**：`fetch`・XHR・画像・外部スクリプト・入れ子の枠・`window.parent`・`top`・`window.open`・`localStorage` は、すべて止まった（外への要求は 0）。`</body>` の後の `<script>`・自前の CSP の `<meta>`・`<base>`・`</template>`・`</script>`・`"` があっても、ホストのスクリプト・枠・template は 1 つのまま。`<meta refresh>`・`location`・リンク・フォームの送信は、ホストの CSP の `frame-src about:` が止め、要求は出ず、枠はエラーページになる（自分自身が壊れるだけ）。
-  - 壊して確認：`frameBlock` に `allow-same-origin` を足して検査も外すと、e2e で `parent:string,top:touched` となり、隔離が破れるのを捕まえた。ほか 7 種（ホストのスクリプトの一致検査・`srcdoc` の CSP の検査・枠が 1 つかの検査・測りの上限・比べる枠の `page: true`・`remember:true` など）で、対応する試験が落ちた。
-- **未確認・既知の制約**：Chrome 以外のブラウザは未確認。外観の切り替えは、配色への対応を示したページ（`var(--color-*)`）だけで確かめた（対応しないページは常にライト）。書き出した文書の WebRTC・DNS の先読みは、既存の既知の限界のまま（今回は検査していない）。
+- **書き出し（廃止：0.2.1）**：0.2.0 で入った、`/appframe/…/page` を `srcdoc` に入れ、`sandbox="allow-scripts"` の `iframe` で包む書き出し（`exportPageDoc.ts`・`exportPageScript.ts`・`auditPageExport`・`PAGE_FALLBACK_HEIGHT`・高さの測りの 4 秒の打ち切りなど）は、廃止し、これらのコードも削除した。`isCspMeta`・`themeButton` は、残して `export` した。**Markdown のページの書き出しは変わらない**（担当の報告：数式・図・`html-app` の枠・画像・表・目次を含む資料の出力が前後で一致：25572 バイト・sha256 の先頭 `ea0452ac…`。`auditExport` に細工した 15 通りの文書を通した結果も一致）。
 
 ### S6 の続き：ページそのものの書き出し（0.2.1：入った）
 
-- **依頼**：利用者の依頼（2026-12-02）：「HTML でエクスポートした時は流石に iframe でなくてもいいんじゃないの？」→ 案 (1) 隔離したまま・(2) もう 1 つ足す・(3) 置き換え、を示し、利用者の選択は「**2 で進めてみて**」。隔離の置き換え方・除くものは、AI が決めた（[ADR-0083](../decisions/0083-html-page-standalone-export.md)）。PR #89。
+- **依頼**：利用者の依頼（2026-12-02）：「HTML でエクスポートした時は流石に iframe でなくてもいいんじゃないの？」→ 案 (1) 隔離したまま・(2) もう 1 つ足す・(3) 置き換え、を示し、利用者の選択は「**2 で進めてみて**」（2 つの書き出しと保存メニューを作った）。**そのあと、利用者の決定（2026-12-02）：保存メニューの 2 択のスクリーンショットを見て、「show-me のようなモードでは、ページそのものを保存にしてほしい」→「隔離でのダウンロード必要ない」**。隔離した枠の書き出しと保存メニューを**廃止**し、HTML のページの書き出しは「ページそのもの」だけにした。隔離の置き換え方・除くものは、AI が決めた（[ADR-0083](../decisions/0083-html-page-standalone-export.md)）。PR #89。
 - **何か**：資料の HTML を、`iframe`・`srcdoc` で包まず、**書き出した文書そのもの**にする。`100vh` のスライドが窓の高さどおりに出る（隔離した枠は、枠が伸びて中身が出ない）。**隔離はない**：資料の JS は、書き出した文書そのもの（`file://`）で動く。止めるのは通信だけで、CSP の `<meta>`（`sandbox`・`frame-ancestors`・`report-uri` を除いた `APP_CSP`）で止める。`sandbox`・`frame-ancestors` は `<meta>` では効かない。
-- **入口**：上のバーの HTML 保存のボタンが、**HTML のページだけ、メニュー**になる（アイコンだけのボタンをもう 1 つ足すと区別できないため）。項目は「隔離した枠で保存（既定・安全）」と「ページそのものを保存（共有向け）」。開くと焦点は最初の項目へ。Esc（IME の変換中は閉じない）・外を押す・Tab で外へ出る、で閉じる。「HTML のソースを保存」（元の `vN.html`）は別のボタンのまま。Markdown ページの「HTML を保存」は、メニューにならず、押すとすぐ保存する（従来どおり）。新しいショートカットはない。`layout/SaveHtml.tsx`。
+- **入口**：上のバーの「HTML を保存」は、HTML のページでも、**ボタン 1 つ**（Markdown のページと同じ見た目・位置：26×26px。上のバーの高さは Markdown のページと同じ）。**押すとすぐ**、`<topic>-<page>-v<版>-page.html` で保存する。保存後はトースト・失敗（検査で拒まれたときを含む）はエラーのトースト。比べる画面では出ない。「HTML のソースを保存」（元の `vN.html`）は別のボタンのまま。メニューは、ない（最初に作ったが、廃止した）。`layout/SaveHtml.tsx`。
 - **作り**（`doc/export/exportStandaloneDoc.ts`・`exportStandaloneScript.ts`）：資料を `DOMParser` で解釈し（実行されない）、`<head>` の先頭に、CSP の `<meta>`・`<meta charset>`・（配色への対応を示すページだけ）外観のスクリプトと `<style id="rk-base">` を置く。外観のボタン（32px・右上固定）は `<body>` の最後。**配色への対応を示さないページには、土台・スクリプト・ボタンのどれも入れない**（いつもライト）。**外観のスクリプトは `<head>` の先頭付近**：資料の CSS（`:root[data-theme=dark]`）と資料のスクリプトが読む `data-theme` が、最初の描画から正しくなるため（e2e で確認）。`BASE_STYLE`・`APP_CSP` は、`shared/htmlapp-theme.ts`・`shared/htmlapp-csp.ts` に移して共有した（サーバーの CSP の値は変えていない）。
 - **書き出しから除くもの**（資料が書いていても）：`<meta http-equiv=refresh>`（CSP で止まらない）・`<base>`（`base-uri 'none'` で無効）・`<link>`・`<script src>`（CSP は止めるが、CSP を守らない環境で外へ読みに行かないように）。外の画像・`url()`・`@import`・`<iframe src>` は取り除かない（CSP が止める）。資料自身の CSP の `<meta>` は残る（ポリシーは交差するので、資料は緩められない）。
 - **検査 `auditStandaloneExport`**（通らなければ書き出さず、エラーのトースト）：再解釈して、CSP の `<meta>` が最初の子で定数と完全一致・文字コードが 2 番目で先頭 1024 バイト以内・外観のスクリプトが 3 番目で定数と完全一致する 1 つだけ・土台の `<style>`・ボタンが定数どおり・`<base>`・`<link>`・`<script src>`・refresh がない、を見る。シリアライズ→再解釈で DOM が変わる形（`<math><mtext><table><mglyph><style><!--` など）は、ボタンの位置がずれるので拒む。**資料自身の `<script>`・属性・CSS は検査しない**。
-- **ファイル名**：`<topic>-<page>-v<版>-page.html`（`lib/download.ts` の `standaloneFileName`）。元のソース（`…-v1.html`）・隔離した枠（`…-export.html`）と重ならない。
-- **隔離した枠との違い**（担当の報告。実際の Chrome 150 での実測を含む）：
+- **ファイル名**：`<topic>-<page>-v<版>-page.html`（`lib/download.ts` の `standaloneFileName`）。元のソース（`…-v1.html`）と重ならない。
+- **廃止した「隔離した枠の書き出し」との違い**（担当の報告。実際の Chrome 150 での実測を含む。0.2.1 で廃止したので、判断の材料として残す）：
 
-| 観点 | 隔離した枠（既定） | ページそのもの |
+| 観点 | 隔離した枠（廃止した書き出し） | ページそのもの |
 |---|---|---|
 | 資料の JS が動く場所 | `sandbox` の枠（origin なし） | 書き出した文書そのもの（`file://`） |
 | `100vh` のスライド | 枠が 30080px まで伸びて、中身が出ない（実測） | 窓の高さどおり。4 節で文書の高さ＝4×窓の高さ（375／760／1280 で一致） |
@@ -356,8 +349,8 @@ HTML ページでも右下の「範囲を選ぶ」が出て、ドラッグした
 
   - `document.head.firstChild.remove()` の実測：消したあとも、`fetch`・画像・外部スクリプトが止まった。`head` を差し替えた場合・`document.open()`＋`write()` でも同様。
   - **止められないもの**：移動・ポップアップ・先読みの一部・`localStorage` の共有・WebRTC（WebRTC の STUN 通信は、実測していない：既知の限界として記載のみ）。**資料のスクリプトは、書き出した文書の中で動く**（隔離した枠にある隔離はない）。
-- **`<link rel=prerender>` の漏れ**（実際の Chrome 150 で、外のサーバーを立てて測った）：`<link rel=prerender>`（静的でも JS 作でも）は、外のサーバーへ `GET` が届く。`prefetch-src 'none'` を足しても止まらない。**既存の画面の枠・隔離した枠の書き出しも同じ**（画面の枠の中でも `GET /js-prerender` が出た）で、`APP_CSP` 自体の穴。この変更とは無関係で、`APP_CSP` は変えていない。JS が作る外 URL の `iframe`・`form.submit()` は、要求は出ないが TCP 接続が 1 本開く。それ以外（`fetch`・XHR・画像・音声・動画・`sendBeacon`・WebSocket・EventSource・外部スクリプト・`import()`・`rel=prefetch|preload|modulepreload`・CSS・`@import`・`url()`・`srcdoc` のフレーム・`object`/`embed`・`ping`・Worker・`<base>`）は、要求 0・接続 0・違反報告ありだった。SPEC N3 に関わる：[SPEC §7 の未決事項](../../SPEC.md#7-未決事項)。
-- **確認**：親の作業ツリー：Vitest 2067 件（182 ファイル）が通った・lint 0・typecheck・build 成功・`rikai 0.2.1`。書き出し関係の e2e（`html-page-standalone`・`html-page-export`・`save-html*`・`export*`）85 件が全部通った（1 回・`workers: 4`・失敗 0）。**全体の e2e は、この追加のあと、親の作業ツリーでは流していない**。担当の複製の e2e：全体 848 件が通った（約 6 分・1 回。新規 `html-page-standalone.spec.ts` を含む）。壊して確認：CSP から `default-src`・`connect-src` を落とす（unit 2 件・e2e 2 件が落ちた。`connect-src` だけを落としても `default-src 'none'` が補うので落ちない）・CSP を `<head>` の最初の子にしない（unit 31 件。e2e は、検査が書き出しを拒むため download が来ず、結果を取れていない）・外観のスクリプトの完全一致の検査 2 か所を外す（unit 3 件）・refresh・base・link・`script src` を除かない（unit 4 件）・メニューの項目の取り違え／IME の Esc の判定／最初の項目への焦点を外す（それぞれ unit が落ちた）。
+- **`<link rel=prerender>` の漏れ**（実際の Chrome 150 で、外のサーバーを立てて測った）：`<link rel=prerender>`（静的でも JS 作でも）は、外のサーバーへ `GET` が届く。`prefetch-src 'none'` を足しても止まらない。**既存の画面の枠も同じ**（画面の枠の中でも `GET /js-prerender` が出た）で、`APP_CSP` 自体の穴。この変更とは無関係で、`APP_CSP` は変えていない。**Markdown のページの書き出しの `html-app` の枠**は、`APP_CSP` から作った `<meta>` の CSP を使う（F71 (4)）ので、同じ穴がある可能性が高い [INFERENCE：その枠では実測していない。0.2.0 の隔離した枠の書き出し〔廃止〕では、同じ漏れを実測した]。JS が作る外 URL の `iframe`・`form.submit()` は、要求は出ないが TCP 接続が 1 本開く。それ以外（`fetch`・XHR・画像・音声・動画・`sendBeacon`・WebSocket・EventSource・外部スクリプト・`import()`・`rel=prefetch|preload|modulepreload`・CSS・`@import`・`url()`・`srcdoc` のフレーム・`object`/`embed`・`ping`・Worker・`<base>`）は、要求 0・接続 0・違反報告ありだった。SPEC N3 に関わる：[SPEC §7 の未決事項](../../SPEC.md#7-未決事項)。
+- **確認**（隔離した枠の書き出しと保存メニューを廃止したあと）：担当の複製：Vitest 2043 件（181 ファイル）・lint 0・typecheck・build 成功・書き出し関係の e2e 122 件が通った（`html-page-standalone`・`html-page-compare`・`htmlpage`・`htmlpage-sticky`・`save-html*`）。**親の作業ツリーでは、Vitest だけ再確認した。e2e は、`PageVhLoop`（`100vh` で枠が真っ白になる問題の修正：作業中）のあとに、まとめて流す：確認中**。全体の e2e は、この変更のあとは流していない（変更前の担当の複製では 848 件が通った）。実際の Chrome：長い資料・スライド（`100vh`）・タブで「HTML を保存」を押し、`file://` で開いた：iframe なし・外への要求 0・ページエラー 0・保存の名前は `*-v1-page.html`・トーストが出た。スライドは 1280×800 で節の高さ 800×4、375×700 で 700×4。壊して確認：CSP から `default-src`・`connect-src` を落とす（unit 2 件・e2e 2 件が落ちた。`connect-src` だけを落としても `default-src 'none'` が補うので落ちない）・CSP を `<head>` の最初の子にしない（unit 31 件）・外観のスクリプトの完全一致の検査 2 か所を外す（unit 3 件）・refresh・base・link・`script src` を除かない（unit 4 件）・ボタンが `exportStandaloneHtml` を呼ばない（2 件）・ファイル名から `-page` を落とす（4 件）・Markdown のページも `exportStandaloneHtml` を使う（新規 1 件と既存 5 件）・`ExportError` の文言を一般の文言にする（新規 1 件と既存 1 件）。
 - **未確認・残る課題**：Chrome 150 以外のブラウザ・Windows・`file://` の `localStorage` 共有と prerender の挙動（Chrome 150 だけの実測）・WebRTC の STUN 通信・実際のスクリーンリーダーの読み上げ。配色に対応するページに入る土台は、画面の枠と同じ `body{padding:12px}` を含むので、`100vh` の節が窓に正確に揃うのは、資料が `body{padding:0}` を自分で書いたとき（書かなければ 12px ずれる）。外観のボタンは 32px で、既存の書き出しの `rk-theme`（36px）より小さい（ページを覆わない大きさを優先）。376px 前後で上のバーが詰まるのは、この変更の前からのもの。
 
 ### S7 AI への指示・eval（入った：草稿）
