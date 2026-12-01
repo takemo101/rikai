@@ -15,8 +15,8 @@ import {
   commentOnRegion,
   cropMedia,
   FRAME_PLACEHOLDER_TEXT,
-  lightnessOf,
   loadImage,
+  placeholderColors,
   type RegionDeps,
   textOfBlock,
 } from '../interact/region';
@@ -45,16 +45,16 @@ export function finishFocusMedia(
   );
 }
 
-/** 枠の箱（画像にできないとき）を、canvas に描く：点線の枠・地と区別できる背景・中央の文字（region.ts の `framePlaceholder` と同じ見た目） */
+/** 枠の箱（画像にできないとき）を、canvas に描く：点線の枠・地と区別できる背景・中央の文字（色は region.ts の `placeholderColors`。本文側の `framePlaceholder` と同じ。寸法・倍率は、この画像の座標） */
 function drawPlaceholder(ctx: CanvasRenderingContext2D, w: number, h: number, k: number, paper: string): void {
-  const light = lightnessOf(paper) > 0.5;
-  ctx.fillStyle = light ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.12)';
+  const { fill, line, ink } = placeholderColors(paper);
+  ctx.fillStyle = fill;
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = light ? '#71717a' : '#a1a1aa';
+  ctx.strokeStyle = line;
   ctx.lineWidth = 2 * k;
   ctx.setLineDash([6 * k, 4 * k]);
   ctx.strokeRect(k, k, w - 2 * k, h - 2 * k);
-  ctx.fillStyle = light ? '#3f3f46' : '#e4e4e7';
+  ctx.fillStyle = ink;
   ctx.font = `600 ${14 * k}px -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

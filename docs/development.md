@@ -80,9 +80,11 @@ $RK stop; rm -rf /tmp/rk-dev
 | `rikai new <topic> --title … [--source …]` | 標準入力の Markdown からトピックを作る |
 | `rikai open <topic> [--no-open]` | サーバーを起こし、URL を出す（`NO_OPEN=1` でも、ブラウザを開かない） |
 | `rikai poll <topic> [--timeout 秒]` | `pending` の round を待って出す（既定 12 時間） |
+| `rikai watch <topic> [--timeout 秒]` | 起動したままで、「AI に送る」が押されるたびに、標準出力に 1 行の JSON を出し続ける（`poll` の連続版。標準出力を行ごとに読めるエージェント向け。`poll` の置き換えではない） |
 | `rikai pull <topic>` | 待たずに、`pending` があれば出す |
 | `rikai apply <topic>` | 標準入力の JSON を反映する |
 | `rikai status [topic]` | 未処理の round などを見る |
+| `rikai progress <topic> "<文>"` | 長い修正の途中で、画面の上のバーに「AI：<文>」を 1 行（60 字以内）出す（保存しない一時の表示） |
 | `rikai stop` | サーバーを止める |
 | `rikai serve`（内部） | サーバー本体。`open` が起こす。直接は使わない |
 
@@ -141,9 +143,9 @@ pnpm run test:e2e   # 実際の Chrome（Playwright。先に pnpm run build。�
 - 環境変数：**`RIKAI_CHROME`**（Chrome の実行ファイルの、**パス**。**e2e の実行に必要**：e2e は、実際の Chrome を使う。**なければ、一般的な場所**〔macOS の `/Applications/Google Chrome.app`・Linux は `PATH` 上の `google-chrome`・`google-chrome-stable`・`chromium`・`chromium-browser`〕**から探し、どれもなければ、skip**。ブラウザは、ダウンロードしない。**リポジトリに、個人のパス〔自分のホームの下の、特定の Chrome など〕を書かない**：自分の Chrome は、環境変数で渡す）・`RIKAI_CLI`（試す `rikai.js`。既定は、`skills/rikai/rikai.js`。画面は、その隣の `public/` から配られる。**先に `pnpm run build`**）。
 - 環境変数：**`RIKAI_IDLE_MS`**（サーバーが終わるまでの待ち〔ミリ秒〕。既定 10 分。**試験のためだけに、短くする**：`cli.test.ts` が、実プロセスで寿命を試すときに使う）。
 - 1 つのテストにつき、使い捨てのプロジェクトを `os.tmpdir()`（`mkdtemp`）に作り、サーバー（使い捨てのルートから決まるポート〔F64〕。使われていれば次の候補）を起こす。終わりに stop して消す（利用者の `.rikai/` には触れない）。**4 つの worker で、ファイル単位に並列**に流す（`playwright.config.ts` の `workers: 4`。1 つのファイルの中は順に。テストどうしは、状態を共有しない）。順に流したいときは `--workers=1`。各テストは、127.0.0.1 以外への通信が 0 件であることも確かめる。
-- 画面を変えたら流す（`workers: 4` で、約 160 秒〔3 回連続で、161・161・162 秒。担当の報告〕。`--workers=1` では、約 9 分）。自動テスト（jsdom）で試せない、選択・範囲・出方を守る。**足したテストは、実装を壊して、落ちることを、確かめる**。
+- 画面を変えたら流す（`workers: 4` で、**約 4〜5 分**〔0.1.13 で 4.7 分。1 回の実行〕。以前は、版 0.27.2 のときに、約 160 秒〔3 回連続で、161・161・162 秒。担当の報告〕だった：機能と画面が増えて、増えている。最新の記録は [verification.md](verification.md) の該当の節）。`--workers=1` では、約 9 分〔古い測定〕。自動テスト（jsdom）で試せない、選択・範囲・出方を守る。**足したテストは、実装を壊して、落ちることを、確かめる**。
 - **見本・検証データの作り方の注意**（F55。[ADR-0059](decisions/0059-focus-links.md)）：図・画像の範囲コメントを、API で直接作る（`threads.json` に書く）ときは、**ノードの比率を実際の DOM から取り**（丸い数にしない）、**`blockId`・`blockHash`・`blockTag`・`blockText` も、対象のブロックの `data-bid`・`data-bhash` などから取る**（1 つずれた番号にすると、枠が見出しなど別の箱に描かれる。「画像の選択がおかしい」「図の範囲がズレる」と見えた例は、どちらもこの見本のデータの問題だった）。範囲の基準は、描かれた図の `svg`。
-- **既知の不安定な e2e**（0.1.11 の時点の記録。**単独では通る・並列の負荷のときだけ落ちる**）：`loop.spec:119`（取り直しだけ失敗しても二重に保存されない：作業ツリーの元の複製でも、80 回中 10 回落ちた：変更とは無関係）・`hide-boxes.spec:218`（変更前の CLI でも、24 回中 4 回）・`events.spec:166`（7 タブの 500ms 以内の反映：変更前の複製で、10 回中 1 回）・`focus.spec:559`・`compare.spec:608`・`compare.spec:663`・`closed-view.spec:308`・`htmlapp-writeback.spec:184`（以前から）・`svg-fit.spec.ts:222`（窓幅 1360・1100・760：列を超えない。0.1.10 の合成の全体実行で 1 回落ちた：右下の目印の右の余白が 53.9px で、許容 0.8px を超えた。単独の `--repeat-each` では、`--workers 4` で 8/8・`--workers 1` で 6/6 成功。原因は未特定）・**`closed-view.spec:108`（選択直後の `#act-comment` が出ない：0.1.11 の ProgressMsg の複製の全体で 1 回。単独で 6/6 通過）・`phase3a.spec:121`（ViewPrefs の複製の全体で 1 回。単独で 3/3 通過）**。**Vitest の `cli.test.ts` の「コマンドごとのヘルプ」・`cli-stdin`（2MB）は、負荷（load average 約 24）で 5 秒を超えることがある**（単独では通る。「コマンドごとのヘルプ」は、40 秒指定に直した）。**直す前に、変更とは無関係かを、変更前の複製で確かめる**。
+- **既知の不安定な e2e**（**単独では通る・並列の負荷のときだけ落ちる**）：**0.1.13 で、原因を直したもの**（履歴：0.1.11 の時点では、変更と無関係に落ちていた）：`loop.spec:119`（製品の取り直しの順序の不具合：FixUi2。テストも直した。負荷で 3/30 → 0/40）・`hide-boxes.spec:218`（枠の画像の名前が後から付く競争：0/20）・`closed-view.spec:308`（レイアウトが落ち着く前に測っていた：0/20）・`focus.spec:559`（待ちを観測に変えて 0/20：原因の特定はしていない）。**まだ起きうるもの**：`events.spec:166`（7 タブの 500ms 以内の反映：試す内容そのもの。負荷で 4/20）・`events.spec:197`（極端な負荷でタブを開く段階の時間切れ）・`compare.spec:608`・`compare.spec:663`・`htmlapp-writeback.spec:184`・`htmlapp-writeback.spec:146`・`svg-fit.spec.ts:222`（窓幅 1360・1100・760：列を超えない。右下の目印の右の余白が 53.9px で許容 0.8px を超えた。単独の `--repeat-each` では通る。原因は未特定）・`compare.spec:562`・`reanchor.spec:293`（本文のドラッグ選択）・`save-html-host.spec:57`・**`closed-view.spec:108`（選択直後の `#act-comment` が出ない：単独で 6/6 通過）・`phase3a.spec:121`（単独で 3/3 通過）**（いずれも負荷をかけても再現しなかった、または単独で通る）。**e2e の待ちは、時間ではなく、枠・位置・状態の観測で行う**（`e2e/ui.ts` の `stableBox`・`appFramesReady`。`waitForTimeout` で待たない）。**`write-discipline.test.ts` の許可表は、保証ではなく、レビューを促す補助**。**Vitest の `cli.test.ts` の「コマンドごとのヘルプ」・`cli-stdin`（2MB）は、負荷（load average 約 24）で 5 秒を超えることがある**（単独では通る。「コマンドごとのヘルプ」は、40 秒指定に直した）。**直す前に、変更とは無関係かを、変更前の複製で確かめる**。
 
 ### eval（SKILL.md の評価。開発側のみ）
 

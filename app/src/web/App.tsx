@@ -22,6 +22,7 @@ import { Toast } from './layout/Toast';
 import { TopBar } from './layout/TopBar';
 import { useTurn } from './layout/TurnPill';
 import { useBrowserNotify } from './layout/useBrowserNotify';
+import { isImeKey } from './lib/keys';
 import { navigate, type Route, useRoute } from './lib/route';
 import { useResolvedTheme } from './lib/theme';
 import { docTitle } from './lib/turn';
@@ -188,7 +189,7 @@ function useNavigationEffects(
     if (!p) return;
     // 比べる画面は、ページ・トピックを移ると閉じる（同じページの版の切り替え〔ハッシュの版〕では、閉じない）
     if (p.slug !== slug || p.page !== page) {
-      useUi.setState({ lightboxBack: null }); // 重ねて開いた添付を閉じても、前のページの拡大表示（ドックつき）へ戻らない（ドックつきの拡大表示は、ページを移ると閉じる）
+      useUi.getState().dropLightboxBack(); // 重ねて開いた添付を閉じても、前のページの拡大表示（ドックつき）へ戻らない（ドックつきの拡大表示は、ページを移ると閉じる）
       useUi.getState().closeCompare(false);
     }
     // 別のトピック・ページへ移る：書きかけのコメントは、黙って消さず、「対象を失った下書き」へ（別の対象に付けない。F44 と同じ）。
@@ -291,7 +292,7 @@ function useLayoutReset({
       if ((e.target as Element | null)?.closest('#side a')) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || isImeKey(e)) return; // 変換中の Esc は、変換の取り消し
       // 一覧の中に焦点があったまま、一覧がしまうと、焦点が消える：開いたボタンへ戻す
       if (side?.contains(document.activeElement)) document.getElementById('btn-side')?.focus();
       close();

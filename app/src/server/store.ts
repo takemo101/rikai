@@ -216,7 +216,7 @@ export function createStore(root: string): Store {
       const st = fs.statSync(file);
       key = `${m.rev}:${window}:${st.mtimeMs}:${st.size}`;
     } catch {
-      // ファイルがない：新しいトピック（読むと、空）
+      // ファイルがない：新しいトピック（読むと、空）。ENOENT 以外（権限など）も、同じ扱い：鍵は `none`。続く `loadThreads` が読めなければ、下の catch が拾う（要約なし）
     }
     const hit = summaries.get(m.slug);
     if (hit && hit.key === key) return hit.value;
@@ -238,7 +238,7 @@ export function createStore(root: string): Store {
     try {
       return fs.statSync(path.join(tdir(slug), 'meta.json')).mtimeMs;
     } catch {
-      return 0;
+      return 0; // 更新時刻 0：ファイルがない（ENOENT）ときも、権限などで読めないときも、同じ（投げない）。新着の対象にするトピックを、更新の新しい順に選ぶときの値で、0 は、いちばん古い扱い
     }
   }
 

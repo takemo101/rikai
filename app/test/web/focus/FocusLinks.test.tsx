@@ -397,6 +397,8 @@ test('links: false：線も svg も出さない・リスナー・監視も張ら
   expect(tids().sort()).toEqual(['t1', 't2']);
   act(() => useUi.getState().toggleLinks());
   expect(document.querySelector('svg.fv-links')).toBeNull();
+  expect(ros.length).toBeGreaterThan(0); // 空なら every は真になる：実際に、監視が作られている
+  expect(mos.length).toBeGreaterThan(0);
   expect(ros.every((o) => o.disconnected)).toBe(true);
   expect(mos.every((o) => o.disconnected)).toBe(true);
 });
@@ -424,6 +426,8 @@ test.each([false, true])(
     expect(live().length).toBe(2);
     unmount();
     expect(live()).toHaveLength(0);
+    expect(ros.length).toBeGreaterThan(0);
+    expect(mos.length).toBeGreaterThan(0);
     expect(ros.every((o) => o.disconnected)).toBe(true);
     expect(mos.every((o) => o.disconnected)).toBe(true);
     expect(() => flush()).not.toThrow();

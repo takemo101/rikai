@@ -23,6 +23,7 @@
 
 - サーバーに既にある `marked` の `Lexer` を、画面と同じ設定で使う（同じ分割にする）。`$$` の中の `#` を見出しにしないため、**画面の `mathSyntax` を import する**。前付け（先頭の `---`…`---`）は、見出しにもブロックの数にも入れない。
 - **依存の向きの例外**：`shared/where.ts` から `web/doc/render/mathSyntax` への import は、`shared` → `web` の向きで、通常は禁じる向き。記法の判定を 2 か所に書くと食い違うので、例外として認め、[architecture](../architecture.md) に記録した。
+- **（0.1.13 の追記）依存の向きの例外は、解消した**：数式の字句解析を `shared/mathLex.ts` に移し（`matchInlineMath`・`matchBlockMath`・`createMathLexer()`。HTML も DOM も要らない。`docHasDisplay` は、モジュール変数をやめて、`createMathLexer()` のクロージャに閉じ込めた）、`web/doc/render/mathSyntax.ts` は、それを使う側になった。`shared` から `web` への import は、コメント以外、なくなった（上の項は、0.1.9 の時点の決定の記録として残す）。
 
 ## 確認
 

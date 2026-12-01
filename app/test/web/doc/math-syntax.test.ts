@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // 数式の記法（GitHub と同じ 3 種類）：文中 `$…$`・`` $`…`$ ``・別行 `$$…$$`・```math。通貨・エスケープ・コードの中・複数行・空の式・上限を、境界で確かめる
 import { expect, test } from 'vitest';
+import { matchBlockMath, matchInlineMath } from '../../../src/shared/mathLex';
+import { parseDoc, whereOf } from '../../../src/shared/where';
 import { mdToFragment } from '../../../src/web/doc/render/markdown';
-import { matchBlockMath, matchInlineMath } from '../../../src/web/doc/render/mathSyntax';
 
 const BT = '```';
 const html = (md: string): string => {
@@ -148,4 +149,48 @@ test('長い文書で、`$` が多くても、止まらない（探索が、線�
   const t0 = performance.now();
   html(md);
   expect(performance.now() - t0).toBeLessThan(5000);
+});
+
+// 数式の記法の「`$$` があるか」の状態（段落の割り込みの探索を省く）：`$$` がある資料・ない資料を、交互に解析しても、描画も位置（where）も、前の資料に引きずられない
+const WITH_DISPLAY =
+  '# 題\n\n**太字**\\\n$$ a $$\n\n$$\n# x\n$$\n\n後ろ 価格 $5 と $10。\n\n文です。\n$$\nz\n$$\n終わり $y$。\n';
+const WITHOUT_DISPLAY = '# 別\n\n価格は\n$ x$ ドルと $5,$10。\n\n本文 `$x$` と \\$5。\n';
+const EXPECT_WITH = {
+  html: '<h1>題</h1>\n<p><strong>太字</strong></p>\n<div class="math-block" data-math="%20a%20"></div>\n<div class="math-block" data-math="%0A%23%20x%0A"></div>\n<p>後ろ 価格 $5 と $10。</p>\n<p>文です。</p>\n<div class="math-block" data-math="%0Az%0A"></div>\n<p>終わり <span class="math-inline" data-math="y"><span class="math-src">$y$</span></span>。</p>\n',
+  where: [
+    { headings: ['題'], block: 4, lines: [10, 10], version: 1 },
+    null,
+    { headings: ['題'], block: 7, lines: [16, 16], version: 1 },
+    null,
+  ],
+};
+const EXPECT_WITHOUT = {
+  html: '<h1>別</h1>\n<p>価格は\n$ x$ ドルと $5,$10。</p>\n<p>本文 <code>$x$</code> と $5。</p>\n',
+  where: [
+    null,
+    { headings: ['別'], block: 2, lines: [6, 6], version: 1 },
+    null,
+    { headings: ['別'], block: 1, lines: [3, 3], version: 1 },
+  ],
+};
+
+test('`$$` がある資料・ない資料を交互に解析しても、描画も where も同じ（モジュールの状態に引きずられない）', () => {
+  const quotes = ['後ろ 価格', '本文', '終わり', '価格は'];
+  const run = (md: string) => {
+    const doc = parseDoc(md);
+    expect(doc).not.toBeNull();
+    return { html: html(md), where: quotes.map((q) => (doc ? whereOf(doc, { quote: q }, 1) : undefined)) };
+  };
+  for (const [md, want] of [
+    [WITHOUT_DISPLAY, EXPECT_WITHOUT],
+    [WITH_DISPLAY, EXPECT_WITH],
+    [WITHOUT_DISPLAY, EXPECT_WITHOUT],
+    [WITH_DISPLAY, EXPECT_WITH],
+    [WITH_DISPLAY, EXPECT_WITH],
+  ] as const)
+    expect(run(md)).toEqual(want);
+  // 描画と where を、細かく混ぜても同じ
+  expect(html(WITH_DISPLAY)).toBe(EXPECT_WITH.html);
+  expect(parseDoc(WITHOUT_DISPLAY)?.tops.length).toBe(3);
+  expect(html(WITH_DISPLAY)).toBe(EXPECT_WITH.html);
 });

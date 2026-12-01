@@ -3,7 +3,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
-import type { Anchor, Ask, FeedbackItem, FollowOut, Message, Round, RoundItem, Thread } from '../shared/types';
+import type {
+  Anchor,
+  Ask,
+  FeedbackItem,
+  FollowOut,
+  Message,
+  Meta,
+  Round,
+  RoundItem,
+  Thread,
+  ThreadsFile,
+} from '../shared/types';
 import { type DocIndex, parseDoc, whereOf } from '../shared/where';
 import { normAnchor } from './anchor';
 import { normAsk } from './ask';
@@ -63,11 +74,117 @@ export interface PollFlags {
   timeout?: unknown;
 }
 
-// apply の入力は、AI が書く JSON。形は検査してから使うので、ここでは緩く持つ
+// apply の入力は、AI が書く JSON。境界（applyChanges の検査）で、一度だけ型を確かめる：以降は、検査済みの形（下の 4 つ）だけを使う
 type Loose = Record<string, unknown>;
-// 検査したあとの ask（normAsk の結果）を持つ、入力の 1 件
-type WithAsk = Loose & { ask: Ask | null };
-const asArr = (v: unknown): Loose[] => (Array.isArray(v) ? (v as Loose[]) : []);
+interface NewPage {
+  id: string;
+  title: string;
+  markdown: string;
+  parent: string;
+}
+interface Revision {
+  page: string;
+  markdown: string;
+  title: string | null;
+}
+interface Reply {
+  thread: string;
+  body: string;
+  page: string | null;
+  ask: Ask | null;
+}
+interface NewThread {
+  page: string;
+  body: string;
+  link: string | null;
+  anchor: Anchor | null;
+  ask: Ask | null;
+}
+
+const isObj = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** 配列の項目（pages など）。null・省略は「なし」。配列でないもの・オブジェクトでない項目は、断る（黙って空にすると、返信が失われる）。断った項目は null（添字を保つ） */
+function itemsOf(v: unknown, key: string, errs: string[]): (Loose | null)[] {
+  if (v == null) return [];
+  if (!Array.isArray(v)) {
+    errs.push(`${key} は配列で指定してください`);
+    return [];
+  }
+  return v.map((x, i) => {
+    if (isObj(x)) return x;
+    errs.push(`${key}[${i}] はオブジェクトで指定してください`);
+    return null;
+  });
+}
+
+/** 文字列の項目。省略（null）は ''（空かどうかは、呼ぶ側が断る）。文字列でない値は、断って undefined */
+function textOf(o: Loose, key: string, w: string, errs: string[]): string | undefined {
+  const v = o[key];
+  if (v == null) return '';
+  if (typeof v === 'string') return v;
+  errs.push(`${w}.${key} は文字列で指定してください`);
+  return undefined;
+}
+
+/**
+ * apply が作ったフォルダ・ファイルの記録。途中で失敗したら、`rollback` が、作ったものを消し、上書きしたものを元の中身に戻す（もとからあったものは、消さない）。
+ * `mutate` は、失敗したら、メモリの meta・threads を保存しないだけで、すでに書いたファイルは戻さない：apply の書き込みは、ここを通す
+ */
+interface Written {
+  makeDir(dir: string): void;
+  save(file: string, data: string): void;
+  saveJson(file: string, v: unknown): void;
+  /** 積んだ手順を、新しい順にやる。戻せなかったものの説明を返す（なければ空） */
+  rollback(): string[];
+}
+
+function trackWrites(): Written {
+  const undo: (() => void)[] = [];
+  // 書く前の中身を覚える。戻すのは、変わっているときだけ（writeJSON が、rename の前に失敗したなら、元のファイルは、そのまま）
+  const remember = (file: string): void => {
+    let prior: Buffer | null = null;
+    try {
+      prior = fs.readFileSync(file);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    }
+    undo.push(() => {
+      if (prior === null) return fs.rmSync(file, { force: true });
+      let current: Buffer | null = null;
+      try {
+        current = fs.readFileSync(file);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      }
+      if (current === null || !current.equals(prior)) fs.writeFileSync(file, prior);
+    });
+  };
+  return {
+    makeDir(dir) {
+      const first = fs.mkdirSync(dir, { recursive: true }); // 作った、いちばん上のフォルダ（もとからあれば undefined）
+      if (first) undo.push(() => fs.rmSync(first, { recursive: true, force: true }));
+    },
+    save(file, data) {
+      remember(file);
+      fs.writeFileSync(file, data);
+    },
+    saveJson(file, v) {
+      remember(file);
+      writeJSON(file, v);
+    },
+    rollback() {
+      const failed: string[] = [];
+      for (const u of undo.reverse()) {
+        try {
+          u();
+        } catch (e) {
+          failed.push((e as Error).message);
+        }
+      }
+      return failed;
+    },
+  };
+}
 
 /** AI 向けの操作（createAgent が返す） */
 export interface Agent {
@@ -100,7 +217,9 @@ export function createAgent(store: Store): Agent {
   // `follow`：最新版の資料で、引用がそのままでは見つからないものだけ（見つかるものには、付けない）。コメントを付けた版が最新版なら、探さない（付けた版の本文には、必ずある）。
   // `reanchored`：利用者が、別の文に付け直したコメント（付け直す前の引用と版）。
   function withWhere(slug: string, items: RoundItem[]): FeedbackItem[] {
-    const threads = loadThreads(slug).threads;
+    // ID → スレッド（1 度だけ作る）。壊れたデータで ID が重複していれば、先頭を使う
+    const threadById = new Map<string, Thread>();
+    for (const t of loadThreads(slug).threads) if (!threadById.has(t.id)) threadById.set(t.id, t);
     const docs = new Map<string, DocIndex | null>();
     const docOf = (page: string, version: number): DocIndex | null => {
       const key = `${page}@${version}`;
@@ -119,7 +238,7 @@ export function createAgent(store: Store): Agent {
     const budget = newBudget();
     return items.map((it): FeedbackItem => {
       if (!it.anchor) return { ...it, anchor: null };
-      const thread = threads.find((t) => t.id === it.thread);
+      const thread = threadById.get(it.thread);
       // 送ったあとに、付け直された（位置を付けた版が、round の記録と違う）：記録の位置は、いまの位置ではない。where・follow は、出さない（嘘の位置を出さない）
       const current = !thread || thread.version === it.createdOnVersion;
       const full: Partial<Anchor> = thread?.anchor ?? it.anchor;
@@ -166,172 +285,209 @@ export function createAgent(store: Store): Agent {
   }
 
   function cmdApply(slug: string, payload: unknown): ApplyResult {
-    const P = (payload || {}) as Loose;
-    return mutate(slug, (meta, th): ApplyResult => {
-      const errs: string[] = [];
-      const newPages = asArr(P.pages);
-      const revisions = asArr(P.revisions);
-      const replies = asArr(P.replies);
-      const newThreads = asArr(P.threads);
-      const known = new Set(Object.keys(meta.pages));
-      const created = new Set<string>();
-      const hasPage = (id: unknown) => known.has(id as string) || created.has(id as string);
-
-      newPages.forEach((p, i) => {
-        const w = `pages[${i}]`;
-        if (!SLUG_RE.test(String(p.id || ''))) errs.push(`${w}.id は英小文字・数字・ハイフン`);
-        else if (hasPage(p.id)) errs.push(`${w}.id が既存: ${p.id}`);
-        if (!String(p.title || '').trim()) errs.push(`${w}.title が空`);
-        if (!String(p.markdown || '').trim()) errs.push(`${w}.markdown が空`);
-        const parent = p.parent || 'root';
-        if (!hasPage(parent)) errs.push(`${w}.parent が存在しない: ${parent}`);
-        if (SLUG_RE.test(String(p.id || ''))) created.add(p.id as string);
-      });
-
-      const revised: Record<string, number> = {};
-      revisions.forEach((r, i) => {
-        const w = `revisions[${i}]`;
-        const page = r.page as string;
-        if (!known.has(page)) errs.push(`${w}.page が既存ページではない: ${r.page}`);
-        else if (revised[page]) errs.push(`${w}.page を1回の apply で2回直せない: ${r.page}`);
-        else revised[page] = (meta.pages[page]?.versions as number) + 1;
-        if (!String(r.markdown || '').trim()) errs.push(`${w}.markdown が空`);
-      });
-
-      const normReplies = replies.map((r, i): WithAsk => {
-        const w = `replies[${i}]`;
-        if (!th.threads.some((t) => t.id === r.thread)) errs.push(`${w}.thread が存在しない: ${r.thread}`);
-        if (!String(r.body || '').trim()) errs.push(`${w}.body が空`);
-        if (r.page != null && !hasPage(r.page)) errs.push(`${w}.page が存在しない: ${r.page}`);
-        return { ...r, ask: normAsk(r.ask, w, errs) };
-      });
-      const normNew = newThreads.map((r, i): WithAsk => {
-        const w = `threads[${i}]`;
-        if (!hasPage(r.page)) errs.push(`${w}.page が存在しない: ${r.page}`);
-        if (!String(r.body || '').trim()) errs.push(`${w}.body が空`);
-        if (r.link != null && !hasPage(r.link)) errs.push(`${w}.link が存在しない: ${r.link}`);
-        return { ...r, ask: normAsk(r.ask, w, errs) };
-      });
-
-      const pendingRounds = listRounds(slug).filter((r) => r.status === 'pending');
-      let handle = pendingRounds;
-      if (P.round != null) {
-        handle = pendingRounds.filter((r) => r.round === Number(P.round));
-        if (!handle.length) errs.push(`round ${P.round} は未処理ではありません`);
-      } else if (pendingRounds.length > 1) {
-        // poll・pull が出すのは、いちばん古い round だけ。省略して全部を処理済みにすると、読んでいない round の発言に、返信せずに済ませてしまう
-        errs.push(
-          `未処理の round が複数あります（${pendingRounds.map((r) => r.round).join('・')}）。poll・pull が出すのは、いちばん古い round だけです。読んだ round を、round に指定して、1 つずつ処理してください`,
-        );
+    return mutate(slug, (meta, th) => {
+      const written = trackWrites();
+      try {
+        return applyChanges(slug, payload, meta, th, written);
+      } catch (e) {
+        const failed = written.rollback();
+        if (!failed.length) throw e;
+        throw new Error(`${(e as Error).message}\n元に戻せなかったもの：${failed.join('、')}`);
       }
-      if (errs.length) throw new HttpError(400, errs.join('\n'));
-
-      // ここから書き込み
-      for (const p of newPages) {
-        const id = p.id as string;
-        fs.mkdirSync(path.join(tdir(slug), 'pages', id), { recursive: true });
-        fs.writeFileSync(pageFile(slug, id, 1), p.markdown as string);
-        meta.pages[id] = {
-          title: String(p.title).trim(),
-          parent: (p.parent as string) || 'root',
-          versions: 1,
-          createdAt: now(),
-        };
-      }
-      for (const r of revisions) {
-        const pg = meta.pages[r.page as string];
-        if (!pg) continue; // 検証済み（known にある）ので、ここには来ない
-        pg.versions += 1;
-        if (r.title) pg.title = String(r.title).trim();
-        fs.writeFileSync(pageFile(slug, r.page as string, pg.versions), r.markdown as string);
-      }
-      const replied: string[] = [];
-      for (const r of normReplies) {
-        const t = th.threads.find((x) => x.id === r.thread) as Thread;
-        const msg: Message = {
-          id: nextId(th, 'm'),
-          author: 'ai',
-          kind: 'reply',
-          at: now(),
-          text: String(r.body),
-          sent: true,
-          ...(r.ask ? { ask: r.ask as Ask } : {}),
-          ...(r.page ? { page: r.page as string } : {}),
-          ...(revised[t.page] ? { revision: revised[t.page] } : {}),
-        };
-        t.messages.push(msg);
-        replied.push(t.id);
-      }
-      const started: string[] = [];
-      for (const r of normNew) {
-        const pg = meta.pages[r.page as string] || { versions: 1 };
-        const t: Thread = {
-          id: nextId(th, 't'),
-          page: r.page as string,
-          version: pg.versions,
-          anchor: normAnchor(r.anchor),
-          resolved: false,
-          resolveSent: true,
-          createdAt: now(),
-          origin: 'ai',
-          messages: [
-            {
-              id: nextId(th, 'm'),
-              author: 'ai',
-              kind: 'reply',
-              at: now(),
-              text: String(r.body),
-              sent: true,
-              ...(r.ask ? { ask: r.ask as Ask } : {}),
-              ...(r.link ? { page: r.link as string } : {}),
-            },
-          ],
-        };
-        th.threads.push(t);
-        started.push(t.id);
-      }
-      const handledNos = handle.map((r) => r.round);
-      const unanswered: string[] = [];
-      for (const r of handle) {
-        r.status = 'handled';
-        r.handledAt = now();
-        writeJSON(path.join(tdir(slug), 'rounds', `${String(r.round).padStart(3, '0')}.json`), r);
-        // 返信が要るのは、新しい発言があるとき、または再開されたとき（「解決」だけの通知には、返信しなくてよい）
-        for (const it of r.items)
-          if (!replied.includes(it.thread) && (it.new.length || it.userMarked === 'reopened'))
-            unanswered.push(it.thread);
-      }
-      meta.pending = (meta.pending || []).filter((n) => !handledNos.includes(n));
-      // 資料を直したページの、位置が変わったコメント（F70）：新しい版の本文で、引用がそのままでは見つからないもの（解決済みは除く）。AI が、次の返信で、位置を確かめられるように
-      const followed: NonNullable<ApplyResult['follow']> = [];
-      const budget = newBudget();
-      for (const r of revisions) {
-        const page = r.page as string;
-        const pg = meta.pages[page];
-        const doc = pg ? plainDocOf(r.markdown as string) : null;
-        if (!pg || !doc) continue;
-        for (const t of th.threads) {
-          if (t.page !== page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
-          const f = followOut(doc, t.anchor, budget);
-          if (f) followed.push({ thread: t.id, page, state: f.state, reason: f.reason, score: f.score });
-        }
-      }
-      return {
-        ok: true,
-        handledRounds: handledNos,
-        newPages: [...created],
-        revised,
-        repliedThreads: replied,
-        newThreads: started,
-        ...(followed.length ? { follow: followed } : {}),
-        ...(unanswered.length ? { unansweredThreads: unanswered, warning: '返信していないスレッドがあります' } : {}),
-      };
     });
+  }
+
+  // 検査（すべての誤りを集めて、あれば、何も書かずに 400）→ 書き込み。書き込みは、written を通す（失敗したら、cmdApply が戻す）。ロックの下（mutate の中）で呼ぶ
+  function applyChanges(slug: string, payload: unknown, meta: Meta, th: ThreadsFile, written: Written): ApplyResult {
+    if (payload != null && !isObj(payload)) throw new HttpError(400, '入力は JSON のオブジェクトで指定してください');
+    const P: Loose = payload ?? {};
+    const errs: string[] = [];
+    const known = new Set(Object.keys(meta.pages));
+    const created = new Set<string>();
+    const hasPage = (id: string) => known.has(id) || created.has(id);
+
+    const newPages: NewPage[] = [];
+    itemsOf(P.pages, 'pages', errs).forEach((p, i) => {
+      if (!p) return;
+      const w = `pages[${i}]`;
+      const id = typeof p.id === 'string' ? p.id : '';
+      if (!SLUG_RE.test(id)) errs.push(`${w}.id は英小文字・数字・ハイフン`);
+      else if (hasPage(id)) errs.push(`${w}.id が既存: ${id}`);
+      const title = textOf(p, 'title', w, errs);
+      if (title !== undefined && !title.trim()) errs.push(`${w}.title が空`);
+      const markdown = textOf(p, 'markdown', w, errs);
+      if (markdown !== undefined && !markdown.trim()) errs.push(`${w}.markdown が空`);
+      const rawParent = p.parent || 'root';
+      const parent = typeof rawParent === 'string' ? rawParent : null;
+      if (parent === null || !hasPage(parent)) errs.push(`${w}.parent が存在しない: ${rawParent}`);
+      if (SLUG_RE.test(id)) created.add(id);
+      newPages.push({ id, title: (title ?? '').trim(), markdown: markdown ?? '', parent: parent ?? 'root' });
+    });
+
+    const revised: Record<string, number> = {};
+    const revisions: Revision[] = [];
+    itemsOf(P.revisions, 'revisions', errs).forEach((r, i) => {
+      if (!r) return;
+      const w = `revisions[${i}]`;
+      const page = typeof r.page === 'string' ? r.page : '';
+      if (!known.has(page)) errs.push(`${w}.page が既存ページではない: ${r.page}`);
+      else if (revised[page]) errs.push(`${w}.page を1回の apply で2回直せない: ${r.page}`);
+      else revised[page] = (meta.pages[page]?.versions ?? 0) + 1;
+      const markdown = textOf(r, 'markdown', w, errs);
+      if (markdown !== undefined && !markdown.trim()) errs.push(`${w}.markdown が空`);
+      const title = textOf(r, 'title', w, errs);
+      revisions.push({ page, markdown: markdown ?? '', title: title ? title.trim() : null });
+    });
+
+    const replies: Reply[] = [];
+    itemsOf(P.replies, 'replies', errs).forEach((r, i) => {
+      if (!r) return;
+      const w = `replies[${i}]`;
+      const thread = typeof r.thread === 'string' ? r.thread : '';
+      if (!th.threads.some((t) => t.id === thread)) errs.push(`${w}.thread が存在しない: ${r.thread}`);
+      const body = textOf(r, 'body', w, errs);
+      if (body !== undefined && !body.trim()) errs.push(`${w}.body が空`);
+      if (r.page != null && !(typeof r.page === 'string' && hasPage(r.page)))
+        errs.push(`${w}.page が存在しない: ${r.page}`);
+      replies.push({
+        thread,
+        body: body ?? '',
+        page: typeof r.page === 'string' && r.page ? r.page : null,
+        ask: normAsk(r.ask, w, errs),
+      });
+    });
+    const newThreads: NewThread[] = [];
+    itemsOf(P.threads, 'threads', errs).forEach((r, i) => {
+      if (!r) return;
+      const w = `threads[${i}]`;
+      const page = typeof r.page === 'string' ? r.page : '';
+      if (!hasPage(page)) errs.push(`${w}.page が存在しない: ${r.page}`);
+      const body = textOf(r, 'body', w, errs);
+      if (body !== undefined && !body.trim()) errs.push(`${w}.body が空`);
+      if (r.link != null && !(typeof r.link === 'string' && hasPage(r.link)))
+        errs.push(`${w}.link が存在しない: ${r.link}`);
+      if (r.anchor != null && !isObj(r.anchor)) errs.push(`${w}.anchor はオブジェクトで指定してください`);
+      newThreads.push({
+        page,
+        body: body ?? '',
+        link: typeof r.link === 'string' && r.link ? r.link : null,
+        anchor: normAnchor(r.anchor),
+        ask: normAsk(r.ask, w, errs),
+      });
+    });
+
+    const pendingRounds = listRounds(slug).filter((r) => r.status === 'pending');
+    let handle = pendingRounds;
+    if (P.round != null) {
+      handle = pendingRounds.filter((r) => r.round === Number(P.round));
+      if (!handle.length) errs.push(`round ${P.round} は未処理ではありません`);
+    } else if (pendingRounds.length > 1) {
+      // poll・pull が出すのは、いちばん古い round だけ。省略して全部を処理済みにすると、読んでいない round の発言に、返信せずに済ませてしまう
+      errs.push(
+        `未処理の round が複数あります（${pendingRounds.map((r) => r.round).join('・')}）。poll・pull が出すのは、いちばん古い round だけです。読んだ round を、round に指定して、1 つずつ処理してください`,
+      );
+    }
+    if (errs.length) throw new HttpError(400, errs.join('\n'));
+
+    // ここから書き込み
+    for (const p of newPages) {
+      written.makeDir(path.join(tdir(slug), 'pages', p.id));
+      written.save(pageFile(slug, p.id, 1), p.markdown);
+      meta.pages[p.id] = { title: p.title, parent: p.parent, versions: 1, createdAt: now() };
+    }
+    for (const r of revisions) {
+      const pg = meta.pages[r.page];
+      if (!pg) continue; // 検証済み（known にある）ので、ここには来ない
+      pg.versions += 1;
+      if (r.title) pg.title = r.title;
+      written.save(pageFile(slug, r.page, pg.versions), r.markdown);
+    }
+    const replied: string[] = [];
+    for (const r of replies) {
+      const t = th.threads.find((x) => x.id === r.thread);
+      if (!t) continue; // 検証済み
+      const msg: Message = {
+        id: nextId(th, 'm'),
+        author: 'ai',
+        kind: 'reply',
+        at: now(),
+        text: r.body,
+        sent: true,
+        ...(r.ask ? { ask: r.ask } : {}),
+        ...(r.page ? { page: r.page } : {}),
+        ...(revised[t.page] ? { revision: revised[t.page] } : {}),
+      };
+      t.messages.push(msg);
+      replied.push(t.id);
+    }
+    const started: string[] = [];
+    for (const r of newThreads) {
+      const pg = meta.pages[r.page] || { versions: 1 };
+      const t: Thread = {
+        id: nextId(th, 't'),
+        page: r.page,
+        version: pg.versions,
+        anchor: r.anchor,
+        resolved: false,
+        resolveSent: true,
+        createdAt: now(),
+        origin: 'ai',
+        messages: [
+          {
+            id: nextId(th, 'm'),
+            author: 'ai',
+            kind: 'reply',
+            at: now(),
+            text: r.body,
+            sent: true,
+            ...(r.ask ? { ask: r.ask } : {}),
+            ...(r.link ? { page: r.link } : {}),
+          },
+        ],
+      };
+      th.threads.push(t);
+      started.push(t.id);
+    }
+    const handledNos = handle.map((r) => r.round);
+    const unanswered: string[] = [];
+    for (const r of handle) {
+      r.status = 'handled';
+      r.handledAt = now();
+      written.saveJson(path.join(tdir(slug), 'rounds', `${String(r.round).padStart(3, '0')}.json`), r);
+      // 返信が要るのは、新しい発言があるとき、または再開されたとき（「解決」だけの通知には、返信しなくてよい）
+      for (const it of r.items)
+        if (!replied.includes(it.thread) && (it.new.length || it.userMarked === 'reopened')) unanswered.push(it.thread);
+    }
+    meta.pending = (meta.pending || []).filter((n) => !handledNos.includes(n));
+    // 資料を直したページの、位置が変わったコメント（F70）：新しい版の本文で、引用がそのままでは見つからないもの（解決済みは除く）。AI が、次の返信で、位置を確かめられるように
+    const followed: NonNullable<ApplyResult['follow']> = [];
+    const budget = newBudget();
+    for (const r of revisions) {
+      const pg = meta.pages[r.page];
+      const doc = pg ? plainDocOf(r.markdown) : null;
+      if (!pg || !doc) continue;
+      for (const t of th.threads) {
+        if (t.page !== r.page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
+        const f = followOut(doc, t.anchor, budget);
+        if (f) followed.push({ thread: t.id, page: r.page, state: f.state, reason: f.reason, score: f.score });
+      }
+    }
+    return {
+      ok: true,
+      handledRounds: handledNos,
+      newPages: [...created],
+      revised,
+      repliedThreads: replied,
+      newThreads: started,
+      ...(followed.length ? { follow: followed } : {}),
+      ...(unanswered.length ? { unansweredThreads: unanswered, warning: '返信していないスレッドがあります' } : {}),
+    };
   }
 
   // ---------------------------------------------------------------- 出力するコマンド（CLI の poll / pull / status）
 
   async function cmdPoll(slug: string, flags: PollFlags): Promise<void> {
+    // `--timeout`：0・数でない値・値なし（`Number()` が 0・NaN）は、エラーにせず、既定（12 時間）に戻る。`watch` は、逆に、拒む（`cli/watch.ts` の `timeoutSec`）。意図した差：poll は、昔からの寛容な入力
     const deadline = Date.now() + (Number(flags.timeout) || WAIT_TIMEOUT_SEC) * 1000;
     for (;;) {
       const r = peek(slug);

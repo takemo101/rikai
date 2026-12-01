@@ -63,8 +63,9 @@ export const shownTag = (tag: string): string => (KNOWN_TAGS.has(tag.toLowerCase
 const STYLE_SET: ReadonlySet<string> = new Set(STYLE_KEYS);
 /** 見た目の値 1 つの長さの上限（`font-family` などが、切れないように 300。橋のスクリプトも、この値で切る）。`text` は 80・`selector` は 200 のまま */
 export const STYLE_VALUE_MAX = 300;
-const SELECTOR_MAX = 200;
-const TEXT_MAX = 80;
+/** `pick` の `selector`・`text` の長さの上限。橋のスクリプト（`server/appframe-bridge.ts`）が、送る前に、この値で切る（送り側と受け側が、同じ値を使う） */
+export const SELECTOR_MAX = 200;
+export const TEXT_MAX = 80;
 const COORD_MAX = 100_000;
 
 /** 選んだ要素の情報（`parsePick` の出力。`frameMeta.pick` と同じ形） */

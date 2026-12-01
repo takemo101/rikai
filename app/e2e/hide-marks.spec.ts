@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { BT, drawioBlock, HOTEL } from './drawio-samples';
 import { expect, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
-import { box, hoverBlock, ui } from './ui';
+import { appFramesReady, blockRef, box, hoverBlock, postComment, ui } from './ui';
 
 const SLUG = 'hm';
 const APP = `${BT}html-app height=240
@@ -44,7 +44,7 @@ async function open(page: Page, app: RikaiApp, width = 1360, height = 1000) {
   await expect(page.locator('#article .mermaid-block svg')).toHaveCount(1);
   await expect(page.locator('#article .drawio-block svg')).toHaveCount(1);
   await expect(page.locator('#article iframe.appframe')).toHaveCount(1);
-  await page.waitForTimeout(1200);
+  await appFramesReady(page);
 }
 
 /** 本文のブロック（selector か、含む文字）に、コメントを付ける（HTTP の /api/comment）。quote があれば、文のコメント。rect があれば、範囲のコメント。なければ、ブロック全体 */
@@ -55,34 +55,9 @@ async function post(
   text: string,
   anchor: { quote?: string; rect?: Rect; label?: string } = {},
 ) {
-  const info = await page.evaluate(({ sel, text }) => {
-    const all = [...document.querySelectorAll<HTMLElement>('#article [data-bid]')];
-    const b = sel ? (document.querySelector(sel) as HTMLElement) : all.find((e) => e.textContent?.includes(text ?? ''));
-    if (!b) throw new Error('ブロックがありません');
-    return { id: b.dataset.bid, hash: b.dataset.bhash, tag: b.tagName };
-  }, at);
-  const r = await page.request.post(`${app.origin}/api/comment`, {
-    headers: { Origin: app.origin },
-    data: {
-      topic: SLUG,
-      page: 'root',
-      version: 1,
-      anchor: {
-        blockId: info.id,
-        blockHash: info.hash,
-        blockTag: info.tag,
-        blockText: 'x',
-        quote: anchor.quote ?? '',
-        prefix: '',
-        suffix: '',
-        label: anchor.label ?? (anchor.rect ? '範囲' : anchor.quote ? '' : '対象全体'),
-        ...(anchor.rect ? { rect: anchor.rect } : {}),
-      },
-      text,
-      images: [],
-    },
-  });
-  expect(r.status()).toBe(200);
+  const block = await blockRef(page, at);
+  const label = anchor.label ?? (anchor.rect ? '範囲' : anchor.quote ? '' : '対象全体');
+  await postComment(page, app, { topic: SLUG, block, text, anchor: { ...anchor, label } });
 }
 
 const IMG = '#article p.blk:has(img), #article .blk:has(> img)';
@@ -215,7 +190,8 @@ test.describe('コメントの印を隠す：本文のすべての印', () => {
     await expect(page.locator('#article iframe.appframe')).toHaveCount(1);
     await expect(page.locator('body')).toHaveClass(/hide-marks/);
     await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(800);
+    await expect(ui(page).threads).toHaveCount(10); // 印を付ける元（コメント）が、描かれてから、印が出ていないことを確かめる
+    await appFramesReady(page);
     expect(await visibleMarks(page)).toEqual([]);
     // 出す：元に戻る（種類も、数も）
     await toggle(page).click();
@@ -233,7 +209,8 @@ test.describe('コメントの印を隠す：本文のすべての印', () => {
     await page.reload();
     await expect(page.locator('#article iframe.appframe')).toHaveCount(1);
     await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(800);
+    await expect(ui(page).threads).toHaveCount(10); // 印を付ける元（コメント）が、描かれてから、印が出ていないことを確かめる
+    await appFramesReady(page);
     expect(await visibleMarks(page)).toEqual([]);
     await page.evaluate(() => localStorage.setItem('rikai-ui', JSON.stringify({ marks: true, regionBoxes: false })));
     await page.reload();
@@ -345,7 +322,7 @@ test.describe('コメントの印を隠す：拡大表示', () => {
     await b.scrollIntoViewIfNeeded();
     await b.click();
     await expect(page.locator('#lightbox iframe.appframe')).toHaveCount(1);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page, '#lightbox');
     await expect(page.locator('#lightbox .fv-box')).toHaveCount(2);
     await dockToggle(page).click();
     await expect(page.locator('#lightbox .fv-box')).toHaveCount(0);

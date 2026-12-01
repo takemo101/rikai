@@ -75,3 +75,15 @@ test('引用が見つからない・同じ文でブロックも分からない�
     [undefined, undefined],
   );
 });
+
+test('壊れたデータで、同じ ID のスレッドが 2 つあっても、先頭のスレッドを使う（where を出す。付け直された別の版のものを、使わない）', () => {
+  makeTopic(p, 'demo', V1);
+  addComment(p, { anchor: anchor({ blockId: 'b1' }) });
+  submit(p);
+  const th = p.store.loadThreads('demo');
+  const first = th.threads[0];
+  assert.ok(first);
+  th.threads.push({ ...first, version: first.version + 4 }); // 同じ ID の 2 つめ：先頭を使えば、付けた版と同じなので where が出る
+  p.store.saveThreads('demo', th);
+  assert.deepEqual(feedback()[0]?.anchor?.where, { headings: ['設計'], block: 1, lines: [3, 3], version: 1 });
+});

@@ -164,9 +164,30 @@ test('「変更のある所だけ」：続く「同じ」を、折りたたみ�
 
 test('片方の版が取れない：ある側だけの行（反対側は空白）。サマリーは、比べた結果ではないので、すべて 0', async () => {
   const { el, result } = await draw(null, V2);
-  expect(rows(el).every((r) => r.dataset.status === 'solo')).toBe(true);
-  expect(rows(el).every((r) => cells(r)[0]?.classList.contains('cmpgap'))).toBe(true);
+  // 行が 0 件でも every は真になる：先に、行の数と本文（右の版の全ブロックが、右の欄に出ている）を確かめる
+  const solo = rows(el);
+  expect(solo).toHaveLength(5);
+  expect(solo.map((r) => text(cells(r)[1]))).toEqual([
+    expect.stringContaining('題'),
+    expect.stringContaining('四回'),
+    expect.stringContaining('朝'),
+    expect.stringContaining('夜'),
+    expect.stringContaining('まったく別'),
+  ]);
+  expect(solo.every((r) => r.dataset.status === 'solo')).toBe(true);
+  expect(solo.every((r) => cells(r)[0]?.classList.contains('cmpgap'))).toBe(true);
   expect(result?.summary).toEqual({ same: 0, changed: 0, added: 0, removed: 0 });
+  // 反対側（右が取れない）：左の版の全ブロックが、左の欄に出て、右は空白
+  const leftOnly = rows((await draw(V1, null)).el);
+  expect(leftOnly).toHaveLength(5);
+  expect(leftOnly.map((r) => text(cells(r)[0]))).toEqual([
+    expect.stringContaining('題'),
+    expect.stringContaining('三回'),
+    expect.stringContaining('朝'),
+    expect.stringContaining('夜'),
+    expect.stringContaining('睡眠'),
+  ]);
+  expect(leftOnly.every((r) => r.dataset.status === 'solo' && cells(r)[1]?.classList.contains('cmpgap'))).toBe(true);
   const none = await draw(null, null);
   expect(rows(none.el)).toHaveLength(0);
 });

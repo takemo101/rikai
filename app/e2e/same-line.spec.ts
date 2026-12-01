@@ -166,6 +166,7 @@ test.describe('同じ行の、複数のコメント', () => {
       );
       return els.map((e) => getComputedStyle(e).zIndex);
     });
+    expect(z.length, '見えている丸がある（空なら every は真になる）').toBeGreaterThan(0);
     expect(z.every((v) => v === 'auto' || v === '0')).toBe(true);
     await page.locator('#badges .bno', { hasText: /^2$/ }).hover();
     expect(await page.locator('#badges .bno', { hasText: /^2$/ }).evaluate((e) => getComputedStyle(e).zIndex)).toBe(

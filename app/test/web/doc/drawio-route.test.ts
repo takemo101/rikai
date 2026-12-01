@@ -15,7 +15,7 @@ import {
 
 const R = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
 const axisAligned = (pts: { x: number; y: number }[]) =>
-  pts.slice(1).every((p, i) => p.x === pts[i]?.x || p.y === pts[i]?.y);
+  pts.length >= 2 && pts.slice(1).every((p, i) => p.x === pts[i]?.x || p.y === pts[i]?.y); // 点が足りないときは、真にしない（空の経路で通らない）
 
 test('接続点：exitX/exitY で辺の位置と向き・未指定は自動（向かう方の辺の中点）', () => {
   const r = R(100, 100, 100, 50);

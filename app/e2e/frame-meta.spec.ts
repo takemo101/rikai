@@ -1,7 +1,7 @@
 // 枠から取った情報（frameMeta。F45）：実際の API（合言葉つき）への不正な frameMeta・見えない文字・旧い形の（frameMeta なし・本文に見出しと JSON の）コメント・狭い窓。実際の Chrome・本物の枠。資料・コメントは、作り物。
 import type { Locator, Page } from '@playwright/test';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
-import { clickUntilPicked, submitAll, ui } from './ui';
+import { appFramesReady, clickUntilPicked, openRow, submitAll, ui } from './ui';
 
 const BT = '```';
 const lines = (...l: string[]) => `${l.join('\n')}\n`;
@@ -16,13 +16,6 @@ const DOC = `# 題\n\n猫は朝によく鳴きます。\n\n${APP}\n後の段落�
 const frameOf = (page: Page) => page.frameLocator('#article iframe.appframe').first();
 const capOf = (page: Page): Locator => page.locator('#article .htmlapp .cap').first();
 const rowOf = (loc: Locator): Locator => loc.locator('.framemeta');
-async function openRow(row: Locator): Promise<Locator> {
-  const toggle = row.locator('.fm-toggle');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-  const body = row.locator('.fm-body');
-  await expect(body).toBeVisible();
-  return body;
-}
 const hiddenIn = (s: string): number =>
   (s.match(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800\u2028\u2029]/gu) ?? []).filter(
     (c) => !'\t\n\r'.includes(c),
@@ -228,7 +221,7 @@ test.describe('後方互換：旧い形のコメント（frameMeta なし・本�
     await app.switchTopic(page, 'mix', '混在', DOC);
     await post(app, 'mix', { text: LEGACY });
     await expect(ui(page).threads).toHaveCount(1);
-    await page.waitForTimeout(1500); // コメントが届くと、本文（と枠）は描き直される：落ち着いてから、枠を操作する
+    await appFramesReady(page); // コメントが届くと、本文（と枠）は描き直される：枠が読み込まれ、位置が落ち着いてから、枠を操作する
     await capOf(page).locator('button[data-pick]').click();
     await clickUntilPicked(frameOf(page).locator('#go'), ui(page).composer);
     await ui(page).composer.locator('textarea').fill('新しい形');
@@ -251,7 +244,7 @@ test.describe('狭い窓・ライト／ダーク', () => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width: 420, height: 900 });
       await app.switchTopic(page, `nw-${scheme}`, '狭い窓', DOC);
-      await page.waitForTimeout(1200);
+      await appFramesReady(page);
       await capOf(page).locator('button[data-pick]').click();
       await clickUntilPicked(frameOf(page).locator('#go'), ui(page).composer.locator('.framemeta'));
       const u = ui(page);
@@ -295,7 +288,7 @@ test.describe('本文を書かずに「コメントを追加」', () => {
     app,
   }) => {
     await app.switchTopic(page, 'need', '本文', DOC);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await capOf(page).locator('button[data-pick]').click();
     await clickUntilPicked(frameOf(page).locator('#go'), ui(page).composer.locator('.framemeta'));
     const u = ui(page);
@@ -317,9 +310,9 @@ test.describe('本文を書かずに「コメントを追加」', () => {
     app,
   }) => {
     await app.switchTopic(page, 'need2', '本文', DOC);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await capOf(page).getByRole('button', { name: '拡大表示', exact: true }).click();
-    await page.waitForTimeout(1800);
+    await appFramesReady(page, '#lightbox');
     await page.locator('#lightbox button[data-pick]').click();
     const dock = page.locator('#lightbox .fv-dock .thread.composer');
     await clickUntilPicked(page.frameLocator('#lightbox iframe.appframe').locator('#go'), dock.locator('.framemeta'));
@@ -348,7 +341,7 @@ test.describe('見た目の値の上限（300 字）', () => {
     app,
   }) => {
     await app.switchTopic(page, 'sty', '見た目', `# 題\n\n${LONG}`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const pickTo = async (id: string, text: string) => {
       await capOf(page).locator('button[data-pick]').click();
       await frameOf(page).locator(id).click();
@@ -356,7 +349,7 @@ test.describe('見た目の値の上限（300 字）', () => {
       await ui(page).composer.locator('textarea').fill(text);
       await ui(page).composer.getByRole('button', { name: 'コメントを追加' }).click();
       await expect(ui(page).threads).toHaveCount(text === '短め' ? 1 : 2);
-      await page.waitForTimeout(1500); // コメントが届くと、本文（と枠）は、描き直される
+      await appFramesReady(page); // コメントが届くと、本文（と枠）は、描き直される
     };
     const shortFamily = await frameOf(page)
       .locator('#a')

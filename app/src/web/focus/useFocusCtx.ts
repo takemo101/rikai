@@ -75,6 +75,7 @@ export function useFocusCtx(ref: FocusRef): FocusCtx {
     if (pendingRect) regions.push({ tid: 'pending', n: '新', rect: pendingRect, resolved: false });
     return {
       status: 'ok' as const,
+      // 表示の順：未解決 → 解決済み（札の種類〔`threadStatus`・`tickKind`〕とは別の、この画面の並び。札の判定は、`panel/logic.ts` の `threadStatus` が 1 つ）
       threads: [...inBlock.filter((t) => !t.resolved), ...inBlock.filter((t) => t.resolved)],
       regions,
     };

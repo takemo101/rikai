@@ -1,12 +1,13 @@
 // スライス A：入力欄（コメントの新規）・下書き・添付した画像・対象を失った下書き。
 // 入力欄の対象を、新しい版の本文で確かめる規則（`verify`：`moveComposer` が付け、本文を描いたあと `confirmComposer` が外す。見つからなければ `loseComposerDraft`）は、ここだけ。
-// 他のスライスの操作は、トースト（`showToast`）だけを呼ぶ。`drafts` の形・`imgGen` の世代の規則（遅れて終わるアップロードを捨てる）は、ここだけが持つ。
+// 他のスライスは、トースト（`showToast`。複数の項目を変える操作は、`toastState` を自分の 1 回の `set` に合成する）だけを使う。`drafts` の形・`imgGen` の世代の規則（遅れて終わるアップロードを捨てる）は、ここだけが持つ。
 import type { StateCreator } from 'zustand';
 import { FRAME_IMAGE_NOTE } from '../../../shared/htmlapp-note';
 import type { Anchor, FrameMeta } from '../../../shared/types';
 import { READ_ONLY_REASON, REANCHOR_COMPOSER_OPEN, REANCHOR_LATEST_ONLY } from '../../lib/messages';
 import type { UiStore } from '../createUi';
 import type { UiDeps } from '../deps';
+import { toastState } from './settings';
 
 /** 入力欄（コメントの新規）の対象。id は、入力欄ごとに増える（遅れて終わる非同期の処理が、「同じ入力欄か」を見分ける） */
 export interface ComposerState {
@@ -29,6 +30,12 @@ export interface LostDraft {
   imgs: string[];
   /** 対象が戻せなかった理由（パネルの説明に出す） */
   reason: string;
+}
+
+/** 送った分：保存できた文（送ったときの書きかけ。前後の空白を除く前の値）と、付けていた画像。保存できたとき、書きかけから、この分だけを取り除く（`settleComposerSend`・`settleReplySend`） */
+export interface SentDraft {
+  text: string;
+  imgs: readonly string[];
 }
 
 /** 質問の、回答の下書き（選びかけ・書きかけ。保存した回答は、AskAnswer）。型ごとに、使う項目が違う */
@@ -86,6 +93,8 @@ export interface DraftActions {
   removeFrameMeta: () => void;
   /** 入力欄を閉じる（やめる・送った・別のページへ移った）：対象・書きかけの文・画像を消し、画像の世代を進める */
   closeComposer: () => void;
+  /** 追加したカードが届いた：入力欄を閉じる。ただし、送っている間・届くまでに、続けて書いた分（文・画像・アップロード中）が残っていれば、閉じない（黙って消さない） */
+  closeDrainedComposer: () => void;
   /** 対象だけを、閉じる（書きかけの文・画像は、残す。ページ内のリンクを押したとき） */
   dropComposerTarget: () => void;
   /** 範囲の切り出し画像を、付けた。入力欄が、同じもの（id）のときだけ */
@@ -93,6 +102,14 @@ export interface DraftActions {
   // ---- 下書き ----
   setComposerDraft: (text: string) => void;
   setReplyDraft: (tid: string, text: string) => void;
+  /**
+   * コメントを保存できた：書きかけから、**送った分だけ**を取り除く。送っている間に足した分（続けて打った文・付けた画像・付け始めたアップロード）は、残す（利用者の入力を、黙って消さない）。
+   * 文は、先頭が送った文のままなら、その続きだけを残す（送った文を、もう一度送らせない）。足していなければ、文・画像を空にして、画像の世代を進める。
+   * 入力欄が、送ったもの（`composerId`）でなくなっていれば（やめた・別の対象で開き直した）、何もしない
+   */
+  settleComposerSend: (composerId: number, sent: SentDraft) => void;
+  /** 返信を保存できた：`settleComposerSend` と同じ（返信欄 `tid` の分） */
+  settleReplySend: (tid: string, sent: SentDraft) => void;
   setEditDraft: (mid: string, text: string) => void;
   clearEditDraft: (mid: string) => void;
   setAskDraft: (mid: string, draft: AskDraft | null) => void;
@@ -107,7 +124,7 @@ export interface DraftActions {
   /** `key`：付けている入力欄（なければ、全体の数だけ） */
   beginUpload: (key?: string) => void;
   endUpload: (key?: string) => void;
-  /** 別のトピックへ移った：添付した画像は、そのトピックの assets/ にあるので、持ち越さない */
+  /** 別のトピックへ移った：添付した画像は、そのトピックの assets/ にあるので、持ち越さない。付けている最中のアップロードも捨てる（その入力欄の世代を進める：終わる前に戻ってきても、あとから付かない） */
   leaveTopic: () => void;
   // ---- 対象を失った下書き・確かめ ----
   /**
@@ -146,17 +163,33 @@ const without = <T>(rec: Record<string, T>, key: string): Record<string, T> => {
   return rest;
 };
 
+/** 入力欄 `key` の画像を空にして、世代を進める（次の状態だけを返す。`texts`：同じ 1 回の `set` で変える書きかけの文）。やめる・送る・別の対象へ移る */
+const imgsReset = (s: DraftState, key: string, texts: Partial<Drafts> = {}): Pick<DraftState, 'drafts' | 'imgGen'> => ({
+  drafts: { ...s.drafts, ...texts, imgs: { ...s.drafts.imgs, [key]: [] } },
+  imgGen: { ...s.imgGen, [key]: (s.imgGen[key] ?? 0) + 1 },
+});
+
+/**
+ * 送ったあとに残る書きかけ：送っている間に足した文（先頭が送った文のままなら、その続き。そうでなければ、いまの文のまま）・付けた画像・付け始めたアップロード。足していなければ null。
+ * 空白だけの続きは、足したことにしない（送れない文：`useSendGuard`）
+ */
+function addedSince(
+  text: string,
+  imgs: readonly string[],
+  uploading: boolean,
+  sent: SentDraft,
+): { text: string; imgs: string[] } | null {
+  const rest = text.startsWith(sent.text) ? text.slice(sent.text.length) : text;
+  const left = { text: rest.trim() ? rest : '', imgs: imgs.filter((n) => !sent.imgs.includes(n)) };
+  return left.text || left.imgs.length || uploading ? left : null;
+}
+
 let composerSeq = 0;
 
 export const createDraftSlice =
   ({ getView }: UiDeps): StateCreator<UiStore, [], [], DraftSlice> =>
   (set, get) => {
     const patchDrafts = (p: Partial<Drafts>): void => set((s) => ({ drafts: { ...s.drafts, ...p } }));
-    const resetImgs = (key: string): void =>
-      set((s) => ({
-        drafts: { ...s.drafts, imgs: { ...s.drafts.imgs, [key]: [] } },
-        imgGen: { ...s.imgGen, [key]: (s.imgGen[key] ?? 0) + 1 },
-      }));
 
     return {
       ...initialDraft(),
@@ -235,17 +268,37 @@ export const createDraftSlice =
         set({ composer: rest });
         get().showToast('枠から取った情報を外しました（元には戻せません）。コメントの対象と本文は、そのままです');
       },
-      closeComposer: () => {
-        set((s) => ({ composer: null, drafts: { ...s.drafts, composer: '' } }));
-        resetImgs('composer');
-      },
+      closeComposer: () => set((s) => ({ composer: null, ...imgsReset(s, 'composer', { composer: '' }) })),
       dropComposerTarget: () => set({ composer: null }),
+      closeDrainedComposer: () =>
+        set((s) => {
+          const drained =
+            !s.drafts.composer.trim() && !(s.drafts.imgs.composer ?? []).length && !s.uploadingBy.composer;
+          return drained ? { composer: null, ...imgsReset(s, 'composer', { composer: '' }) } : s;
+        }),
       setComposerRegionImg: (composerId, name) =>
         set((s) => (s.composer?.id === composerId ? { composer: { ...s.composer, regionImg: name } } : s)),
 
       setComposerDraft: (text) => patchDrafts({ composer: text }),
       setReplyDraft: (tid, text) =>
         set((s) => ({ drafts: { ...s.drafts, reply: { ...s.drafts.reply, [tid]: text } } })),
+      settleComposerSend: (composerId, sent) =>
+        set((s) => {
+          if (s.composer?.id !== composerId) return s;
+          const left = addedSince(s.drafts.composer, s.drafts.imgs.composer ?? [], !!s.uploadingBy.composer, sent);
+          return left
+            ? { drafts: { ...s.drafts, composer: left.text, imgs: { ...s.drafts.imgs, composer: left.imgs } } }
+            : imgsReset(s, 'composer', { composer: '' });
+        }),
+      settleReplySend: (tid, sent) =>
+        set((s) => {
+          const key = `reply-${tid}`;
+          const left = addedSince(s.drafts.reply[tid] ?? '', s.drafts.imgs[key] ?? [], !!s.uploadingBy[key], sent);
+          const reply = (text: string): Record<string, string> => ({ ...s.drafts.reply, [tid]: text });
+          return left
+            ? { drafts: { ...s.drafts, reply: reply(left.text), imgs: { ...s.drafts.imgs, [key]: left.imgs } } }
+            : imgsReset(s, key, { reply: reply('') });
+        }),
       setEditDraft: (mid, text) => set((s) => ({ drafts: { ...s.drafts, edit: { ...s.drafts.edit, [mid]: text } } })),
       clearEditDraft: (mid) => set((s) => ({ drafts: { ...s.drafts, edit: without(s.drafts.edit, mid) } })),
       setAskDraft: (mid, draft) => set((s) => ({ drafts: { ...s.drafts, ask: { ...s.drafts.ask, [mid]: draft } } })),
@@ -265,7 +318,7 @@ export const createDraftSlice =
             imgs: { ...s.drafts.imgs, [key]: (s.drafts.imgs[key] ?? []).filter((n) => n !== name) },
           },
         })),
-      resetImgs,
+      resetImgs: (key) => set((s) => imgsReset(s, key)),
       beginUpload: (key) =>
         set((s) => ({
           uploading: s.uploading + 1,
@@ -281,26 +334,35 @@ export const createDraftSlice =
           }
           return { uploading: Math.max(0, s.uploading - 1), uploadingBy: by };
         }),
-      leaveTopic: () => {
-        patchDrafts({ imgs: {} });
-        set((s) => ({ lostDraft: s.lostDraft ? { ...s.lostDraft, imgs: [] } : null })); // 添付の画像は、そのトピックの assets/ にある
-      },
+      leaveTopic: () =>
+        set((s) => {
+          // 付けている最中のアップロードも、捨てる（出ていって、終わる前に戻ってきても、離れたときに外した画像が、あとから現れない）
+          const imgGen = { ...s.imgGen };
+          for (const key of Object.keys(s.uploadingBy)) imgGen[key] = (imgGen[key] ?? 0) + 1;
+          return {
+            drafts: { ...s.drafts, imgs: {} },
+            lostDraft: s.lostDraft ? { ...s.lostDraft, imgs: [] } : null, // 添付の画像は、そのトピックの assets/ にある
+            imgGen,
+          };
+        }),
 
-      loseComposerDraft: (reason) => {
-        const { drafts, lostDraft } = get();
-        const text = drafts.composer;
-        const imgs = drafts.imgs.composer ?? [];
-        get().closeComposer(); // 文・画像は、ここで空になる（次の入力欄に、残らない）
-        if (!text.trim() && !imgs.length) return;
-        set({
-          lostDraft: {
-            text: lostDraft ? `${lostDraft.text}\n\n${text}`.trim() : text,
-            imgs: [...(lostDraft?.imgs ?? []), ...imgs.filter((n) => !lostDraft?.imgs.includes(n))],
-            reason,
-          },
-        });
-        get().showToast(`書きかけのコメントの対象が、${reason}。文は、下書きとして残しています`);
-      },
+      loseComposerDraft: (reason) =>
+        set((s) => {
+          const text = s.drafts.composer;
+          const imgs = s.drafts.imgs.composer ?? [];
+          const closed = { composer: null, ...imgsReset(s, 'composer', { composer: '' }) }; // 文・画像は、ここで空になる（次の入力欄に、残らない）
+          if (!text.trim() && !imgs.length) return closed;
+          const prev = s.lostDraft;
+          return {
+            ...closed,
+            lostDraft: {
+              text: prev ? `${prev.text}\n\n${text}`.trim() : text,
+              imgs: [...(prev?.imgs ?? []), ...imgs.filter((n) => !prev?.imgs.includes(n))],
+              reason,
+            },
+            ...toastState(`書きかけのコメントの対象が、${reason}。文は、下書きとして残しています`),
+          };
+        }),
       confirmComposer: (id) =>
         set((s) =>
           s.composer?.id === id && s.composer.verify ? { composer: { ...s.composer, verify: undefined } } : s,

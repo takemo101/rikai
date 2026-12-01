@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test';
 import { BT, drawioBlock, HOTEL } from './drawio-samples';
 import { expect, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
-import { box, dragBox } from './ui';
+import { appFramesReady, blockRef, box, dragBox, postComment, stableBox } from './ui';
 
 const SLUG = 'fc';
 const APP = `${BT}html-app height=300\n<style>body{margin:0;font:16px sans-serif}</style>\n<div style="padding:10px"><button id="go">ボタン</button> <input id="t" value="x"></div>\n${BT}`;
@@ -18,36 +18,12 @@ async function open(page: Page, app: RikaiApp, width = 1360, height = 900) {
   await expect.poll(() => page.locator('#article img').evaluate((i) => (i as HTMLImageElement).complete)).toBe(true);
   await expect(page.locator('#article .drawio-block svg')).toHaveCount(1);
   await expect(page.locator('#article iframe.appframe')).toHaveCount(1);
-  await page.waitForTimeout(1200);
+  await appFramesReady(page);
 }
 
 async function post(page: Page, app: RikaiApp, sel: string, rect: Rect, text: string) {
-  const info = await page.evaluate((s) => {
-    const b = document.querySelector(s) as HTMLElement;
-    return { id: b.dataset.bid, hash: b.dataset.bhash, tag: b.tagName };
-  }, sel);
-  const r = await page.request.post(`${app.origin}/api/comment`, {
-    headers: { Origin: app.origin },
-    data: {
-      topic: SLUG,
-      page: 'root',
-      version: 1,
-      anchor: {
-        blockId: info.id,
-        blockHash: info.hash,
-        blockTag: info.tag,
-        blockText: 'x',
-        quote: '',
-        prefix: '',
-        suffix: '',
-        label: '範囲',
-        rect,
-      },
-      text,
-      images: [],
-    },
-  });
-  expect(r.status()).toBe(200);
+  const block = await blockRef(page, { sel });
+  await postComment(page, app, { topic: SLUG, block, text, anchor: { label: '範囲', rect } });
 }
 
 const KIND = {
@@ -79,10 +55,10 @@ async function openZoom(page: Page, kind: Kind) {
   }).toPass({ timeout: 20_000 });
   if (kind === 'app') {
     await expect(page.locator('#lightbox iframe.appframe')).toHaveCount(1);
-    await page.waitForTimeout(1600);
+    await appFramesReady(page, '#lightbox');
   } else {
     await expect.poll(async () => (await box(page.locator('#lightbox .lb-stage'))).width).toBeGreaterThan(50);
-    await page.waitForTimeout(500);
+    await stableBox(page.locator('#lightbox .lb-stage')); // 拡大の動きが、止まるまで
   }
 }
 
@@ -162,7 +138,8 @@ test.describe('拡大表示の番号の丸：画像・図・html-app で同じ',
     for (const k of ['img', 'svg', 'app'] as const) {
       await openZoom(page, k);
       if (k !== 'app') for (let i = 0; i < 5; i++) await page.keyboard.press('+'); // 拡大：枠の上端が、窓の外へ。丸は、内側
-      await page.waitForTimeout(300);
+      if (k !== 'app') await stableBox(page.locator('#lightbox .lb-stage')); // 拡大の動きが、止まるまで
+      await stableBox(page.locator('#lightbox .fv-no, #lightbox .fv-chip').first());
       const c = (await chips(page))[0] as Chip;
       near(c.w, 18);
       near(c.h, 18);
@@ -183,7 +160,8 @@ test.describe('拡大表示の番号の丸：画像・図・html-app で同じ',
     await openZoom(page, 'app');
     for (const w of ['375', '768', '1280', '1920']) {
       await page.locator(`#lightbox button[data-width="${w}"]`).click();
-      await page.waitForTimeout(500);
+      await stableBox(page.locator('#lightbox iframe.appframe')); // 幅の切り替えで、枠の大きさが決まるまで
+      await stableBox(page.locator('#lightbox .fv-chip').first());
       const c = (await chips(page))[0] as Chip;
       near(c.w, 18);
       near(c.h, 18);
@@ -196,7 +174,7 @@ test.describe('拡大表示の番号の丸：画像・図・html-app で同じ',
     const ib = await box(page.locator('#lightbox iframe.appframe'));
     await dragBox(page, { x: ib.x + 40, y: ib.y + 120 }, { x: ib.x + 200, y: ib.y + 220 });
     await expect(page.locator('#lightbox .fv-dock .thread.composer')).toBeVisible();
-    await page.waitForTimeout(800);
+    await stableBox(page.locator('#lightbox .fv-chip.pending, #lightbox .fv-no.pending').first()); // 「新」の丸が出て、位置が決まるまで
     const all = await chips(page);
     const pend = all.find((c) => c.cls.includes('pending')) as Chip;
     expect(pend).toBeDefined();
@@ -251,7 +229,7 @@ test.describe('拡大表示の番号の丸：画像・図・html-app で同じ',
     await stage.evaluate((e) => {
       e.scrollTop = 40;
     });
-    await page.waitForTimeout(400);
+    await stableBox(chip); // スクロールのあと、丸の位置が決まるまで
     const d1 = await chips(page);
     near((d1[0] as Chip).dx, (d0[0] as Chip).dx); // スクロールしても、枠との位置関係は、同じ
     near((d1[0] as Chip).dy, (d0[0] as Chip).dy);

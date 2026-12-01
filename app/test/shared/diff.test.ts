@@ -149,10 +149,12 @@ test('matchBlocks：ほとんど全部が書き直された資料でも、近さ
   const t0 = Date.now();
   const r = matchBlocks(prev, cur);
   assert.ok(Date.now() - t0 < 1500, '固まらない');
+  assert.equal(r.cur.length, n);
   assert.ok(r.cur.every((c) => c.status === 'added'));
   assert.equal(r.removed.length, n);
   // 上限の内側の区間では、「変更」として対応づく
   const small = matchBlocks(prev.slice(0, 20), cur.slice(0, 20));
+  assert.equal(small.cur.length, 20);
   assert.ok(small.cur.every((c, i) => c.status === 'changed' && c.prev === i));
 });
 
@@ -229,6 +231,7 @@ test('matchBlocks：近さを調べる組の予算（MAX_PAIRS）を超えた区
   const cur = Array.from({ length: n }, (_, i) => sig(i + 1000));
   const m = matchBlocks(prev, cur);
   assert.equal(m.limited, true);
+  assert.equal(m.cur.length, n);
   assert.ok(m.cur.every((c) => c.status === 'added'));
   assert.equal(m.removed.length, n);
   assert.equal(matchBlocks([sig(1), sig(2)], [sig(1), sig(3)]).limited, false);

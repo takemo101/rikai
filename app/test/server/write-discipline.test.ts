@@ -1,7 +1,8 @@
 // 書き込みの規律（N4）：`.rikai/` に書くのは、書く操作（`mutate()`・トピックの作成・サーバーの起動情報）だけ。閲覧（HTTP の GET・pull・status）は、何も書かない。
-// (1) 許可リスト：サーバー・CLI のソースにある、書き込みの呼び出しを数える。新しい書き込みが足されたら、この表が合わなくなって落ちる：
-//     足した人が、その書き込みが `mutate()` の中か（または、書いてよい理由）を確かめて、表に足す。
-// (2) 実行して確かめる：fs の書き込みの関数を見張って、(a) 閲覧では 0 回・(b) 書く操作は、すべて、ロックを持っている間にだけ書く（ロックのフォルダがある間）。
+// (1) 許可表（レビューを促す補助）：サーバー・CLI のソースの文字から、書き込みの呼び出しの関数名と回数を数え、表と比べる。書き込みの安全を保証するものではない（別名・間接の呼び出しは数えない）：
+//     新しい書き込みが足されて表が合わなくなったとき、足した人に「その書き込みが `mutate()` の中か（または、書いてよい理由）」を確かめさせるための、立ち止まる場所。確かめたら、表に足す。
+// (2) 実行して確かめる（こちらが、規律の検査）：fs の書き込みの関数を見張って、(a) 閲覧では 0 回・(b) 書く操作は、すべて、ロックを持っている間にだけ書く（ロックのフォルダがある間）。
+//     （成功か何も書かないか、の全体の不変は、失敗を起こして確かめる別の試験の役目。ここでは、書く場所と、ロックの下か、だけを見る）
 // 資料・コメントは、作り物。
 import fs from 'node:fs';
 import http from 'node:http';
@@ -61,9 +62,9 @@ const WRITE_CALLS = [
  */
 const ALLOWED: Record<string, Partial<Record<(typeof WRITE_CALLS)[number], number>>> = {
   'server/store.ts': { mkdirSync: 3, writeFileSync: 2, rmdirSync: 2, writeJSON: 2 },
-  'server/util.ts': { writeFileSync: 1, renameSync: 1 },
+  'server/util.ts': { writeFileSync: 1, renameSync: 1, rmSync: 1 },
   'server/actions.ts': { mkdirSync: 2, writeFileSync: 1, renameSync: 1, writeJSON: 1 },
-  'server/agent.ts': { mkdirSync: 1, writeFileSync: 2, writeJSON: 1 },
+  'server/agent.ts': { mkdirSync: 1, writeFileSync: 2, rmSync: 2, writeJSON: 1 },
   'server/serve.ts': { unlinkSync: 1 },
   'cli/main.ts': { writeJSON: 1, unlinkSync: 2, openSync: 1 },
 };
@@ -92,7 +93,7 @@ function countWrites(file: string): Record<string, number> {
   return counts;
 }
 
-test('(1) 許可リスト：サーバー・CLI の書き込みの呼び出しは、表のとおり（足したら、表に足す。足す前に、mutate() の中か確かめる）', () => {
+test('(1) 許可表（レビューを促す補助）：サーバー・CLI のソースの書き込みの呼び出し（関数名と回数）は、表のとおり。足したら、表に足す。足す前に、mutate() の中か確かめる', () => {
   const actual: Record<string, Record<string, number>> = {};
   // 画面（web/）は、ブラウザのコード：ファイルに書かない。共有（shared/）は、純粋な関数だけ
   for (const dir of ['server', 'cli', 'shared']) {

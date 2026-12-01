@@ -4,7 +4,7 @@
 import type { Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
-import { box, dragBox, ui } from './ui';
+import { appFramesReady, blockRef, box, dragBox, postComment, ui } from './ui';
 
 const BT = '```';
 const APP = `${BT}html-app height=360
@@ -34,39 +34,14 @@ async function open(page: Page, app: RikaiApp, width = 1360, height = 900) {
   await app.switchTopic(page, SLUG, '枠の確認', DOC, { 'p.png': makePng(600, 300) });
   await expect.poll(() => page.locator('#article img').evaluate((i) => (i as HTMLImageElement).complete)).toBe(true);
   await expect(page.locator('#article iframe.appframe')).toHaveCount(1);
-  await page.waitForTimeout(1200); // 枠の中の読み込み・自動の高さが、落ち着くまで
+  await appFramesReady(page);
 }
 
 /** 本文の、画像・枠のブロックに、範囲のコメントを付ける（HTTP の /api/comment：本物の画面の入力と同じ経路）。label は、旧い版の名前を試すために変えられる */
 async function comment(page: Page, app: RikaiApp, sel: string, rects: Rect[], label = '範囲') {
-  const info = await page.evaluate((s) => {
-    const b = document.querySelector(s) as HTMLElement;
-    return { id: b.dataset.bid, hash: b.dataset.bhash, tag: b.tagName };
-  }, sel);
-  for (const [i, rect] of rects.entries()) {
-    const r = await page.request.post(`${app.origin}/api/comment`, {
-      headers: { Origin: app.origin },
-      data: {
-        topic: SLUG,
-        page: 'root',
-        version: 1,
-        anchor: {
-          blockId: info.id,
-          blockHash: info.hash,
-          blockTag: info.tag,
-          blockText: 'x',
-          quote: '',
-          prefix: '',
-          suffix: '',
-          label,
-          rect,
-        },
-        text: `範囲 ${i + 1}`,
-        images: [],
-      },
-    });
-    expect(r.status()).toBe(200);
-  }
+  const block = await blockRef(page, { sel });
+  for (const [i, rect] of rects.entries())
+    await postComment(page, app, { topic: SLUG, block, text: `範囲 ${i + 1}`, anchor: { label, rect } });
 }
 
 const APP_BLOCK = '#article .htmlapp';
@@ -156,7 +131,7 @@ async function openZoom(page: Page) {
   await b.click();
   await expect(page.locator('#lightbox iframe.appframe')).toHaveCount(1);
   await expect(page.locator('#lightbox .fv-dock')).toBeVisible();
-  await page.waitForTimeout(1500);
+  await appFramesReady(page, '#lightbox');
 }
 
 test.describe('コメントの印を隠す：本文（html-app の操作）', () => {
@@ -227,8 +202,9 @@ test.describe('コメントの印を隠す：本文（html-app の操作）', ()
     await u.regbtn.click();
     await dragBox(page, { x: ib.x + 5, y: ib.y + 5 }, { x: ib.x + ib.width - 5, y: ib.y + 120 });
     await expect(u.composer).toBeVisible();
-    await expect(u.composer.locator('.quote')).toHaveText('範囲：実行できる枠 1'); // 名前は、枠の名前だけ（道具の文字・注意を、含まない）
-    await page.waitForTimeout(1200);
+    // 枠が、自分で作った画像を返すと、名前に注記が付く（画像が届く前の名前も、届いた後の名前も、正しい）：届くのを待ってから、名前を確かめる
+    await expect(u.composer.locator('.fm-sum')).toHaveText('枠の画像は、枠自身が作ったもの');
+    await expect(u.composer.locator('.quote')).toHaveText('範囲：実行できる枠 1（枠の画像は、枠自身が作ったもの）'); // 名前は、枠の名前だけ（道具の文字・注意を、含まない）
     const pending = page.locator('#badges .regionbox.pending');
     await expect(pending).toHaveCount(1);
     await expect(pending).toHaveClass(/still/);
@@ -321,7 +297,9 @@ test.describe('コメントの印を隠す：拡大表示（html-app の操作�
     const ib = await box(page.locator('#lightbox iframe.appframe'));
     await dragBox(page, { x: ib.x + 5, y: ib.y + 5 }, { x: ib.x + ib.width - 5, y: ib.y + 120 });
     await expect(page.locator('#lightbox .fv-dock .thread.composer')).toBeVisible();
-    await page.waitForTimeout(1200);
+    await expect(page.locator('#lightbox .fv-dock .thread.composer .fm-sum')).toHaveText(
+      '枠の画像は、枠自身が作ったもの',
+    );
     await expect(fvBoxes(page)).toHaveCount(1);
     await expect(fvBoxes(page)).toHaveClass(/pending/);
     await expect(page.locator('#lightbox .fv-dock .thread.composer .quote')).toContainText(

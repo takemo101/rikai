@@ -9,15 +9,37 @@ import { bundle, skillDir } from '../scripts/build';
 
 const appDir = path.resolve(skillDir, '..', '..', 'app');
 
-/** ディレクトリの中の、全ファイル（相対パス → 中身）。比べるための写し */
-function snapshot(dir: string, base = dir, out = new Map<string, string>()): Map<string, string> {
+/** ディレクトリの中の、全ファイル（相対パス → 中身のバイト列）。比べるための写し。画面の配布物には、.woff2 のバイナリがある：文字列に復号すると、異なる不正なバイト列が同じ置換文字になり、差を見逃す */
+function snapshot(dir: string, base = dir, out = new Map<string, Buffer>()): Map<string, Buffer> {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) snapshot(p, base, out);
-    else out.set(path.relative(base, p), fs.readFileSync(p, 'utf8'));
+    else out.set(path.relative(base, p), fs.readFileSync(p));
   }
   return out;
 }
+
+test('snapshot は、バイナリを、バイトのまま比べる（異なる不正な UTF-8 のバイト列が、同じ置換文字に復号されて、同じとみなされない）', () => {
+  const make = (bytes: number[]) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-snapshot-'));
+    fs.mkdirSync(path.join(dir, 'assets'));
+    fs.writeFileSync(path.join(dir, 'assets', 'x.woff2'), Buffer.from(bytes));
+    return dir;
+  };
+  // wOF2 のあとに、不正な UTF-8（0xff・0xfe と 0xfd・0xfc）。文字列に復号すると、どちらも同じ U+FFFD の並びになる
+  const dirs = [
+    make([0x77, 0x4f, 0x46, 0x32, 0xff, 0xfe]),
+    make([0x77, 0x4f, 0x46, 0x32, 0xfd, 0xfc]),
+    make([0x77, 0x4f, 0x46, 0x32, 0xff, 0xfe]),
+  ];
+  try {
+    const [a, b, same] = dirs.map((d) => snapshot(d));
+    assert.notDeepEqual(a, b, '異なるバイト列が、同じ写しになった（差を検出できない）');
+    assert.deepEqual(a, same, '同じバイト列は、同じ写しになる');
+  } finally {
+    for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+  }
+});
 
 test('コミットしたバンドルは、ソースから作り直したものと、同じ（古くなっていない）', async () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-build-'));
@@ -90,10 +112,9 @@ test('コミットした画面（skills/rikai/public/）は、ソースから作
       [...fresh.keys()].sort(),
       'ファイルの一覧が違う。`pnpm run build:web` で作り直して、コミットする',
     );
-    for (const [file, text] of fresh)
-      assert.equal(
-        committed.get(file),
-        text,
+    for (const [file, bytes] of fresh)
+      assert.ok(
+        committed.get(file)?.equals(bytes),
         `${file} が、ソースと違う。\`pnpm run build:web\` で作り直して、コミットする`,
       );
   } finally {

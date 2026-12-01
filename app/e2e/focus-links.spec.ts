@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { drawioBlock, HOTEL } from './drawio-samples';
 import { expect, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
-import { box, dragBox, ui } from './ui';
+import { appFramesReady, blockRef, box, dragBox, postComment, stableBox, ui } from './ui';
 
 const BT = '```';
 const MM = `${BT}mermaid\nflowchart LR\n  A[呼び出し] --> B{成功?}\n  B -- はい --> C[返す]\n  B -- いいえ --> D[待つ]\n${BT}`;
@@ -30,7 +30,7 @@ async function open(page: Page, app: RikaiApp, width = 1360, height = 900) {
   await expect(page.locator('#article .mermaid-block svg')).toHaveCount(1);
   await expect(page.locator('#article .drawio-block svg')).toHaveCount(1);
   await expect(page.locator('#article iframe.appframe')).toHaveCount(1);
-  await page.waitForTimeout(800);
+  await appFramesReady(page);
 }
 
 type Kind = 'img' | 'mm' | 'dio' | 'app';
@@ -48,36 +48,16 @@ const ENTRY: Record<Exclude<Kind, 'app'>, string> = {
 
 /** 対象のブロックに、範囲のコメント（rects）と、対象全体のコメント（whole）を付ける（HTTP の /api/comment。本物の画面の入力と同じ経路） */
 async function comment(page: Page, app: RikaiApp, kind: Kind, rects: Rect[], whole: string[] = []) {
-  const info = await page.evaluate((sel) => {
-    const b = document.querySelector(sel) as HTMLElement;
-    return { id: b.dataset.bid, hash: b.dataset.bhash, tag: b.tagName };
-  }, BLOCK[kind]);
-  const post = async (text: string, rect?: { x: number; y: number; w: number; h: number }) => {
-    const r = await page.request.post(`${app.origin}/api/comment`, {
-      headers: { Origin: app.origin },
-      data: {
-        topic: SLUG,
-        page: 'root',
-        version: 1,
-        anchor: {
-          blockId: info.id,
-          blockHash: info.hash,
-          blockTag: info.tag,
-          blockText: 'x',
-          quote: '',
-          prefix: '',
-          suffix: '',
-          label: rect ? '範囲' : '対象全体',
-          ...(rect ? { rect } : {}),
-        },
-        text,
-        images: [],
-      },
+  const block = await blockRef(page, { sel: BLOCK[kind] });
+  for (const [i, [x, y, w, h]] of rects.entries())
+    await postComment(page, app, {
+      topic: SLUG,
+      block,
+      text: `範囲 ${i + 1}`,
+      anchor: { label: '範囲', rect: { x, y, w, h } },
     });
-    expect(r.status()).toBe(200);
-  };
-  for (const [i, [x, y, w, h]] of rects.entries()) await post(`範囲 ${i + 1}`, { x, y, w, h });
-  for (const [i, t] of whole.entries()) await post(`全体 ${i + 1}：${t}`);
+  for (const [i, t] of whole.entries())
+    await postComment(page, app, { topic: SLUG, block, text: `全体 ${i + 1}：${t}`, anchor: { label: '対象全体' } });
   await expect(ui(page).threads).toHaveCount(rects.length + whole.length);
 }
 
@@ -87,7 +67,7 @@ async function openZoom(page: Page, kind: Kind) {
     await b.scrollIntoViewIfNeeded();
     await b.click();
     await expect(page.locator('#lightbox iframe.appframe')).toHaveCount(1);
-    await page.waitForTimeout(1200);
+    await appFramesReady(page, '#lightbox');
   } else {
     const e = page.locator(ENTRY[kind]).first();
     await e.scrollIntoViewIfNeeded();
@@ -254,7 +234,7 @@ test.describe('拡大表示の関連の線（F55）', () => {
     // ホイールで、さらに（カーソルを中心に）。ボタン（ズームアウト）で戻る
     await page.mouse.move(300, 400);
     await page.mouse.wheel(0, -200);
-    await page.waitForTimeout(100);
+    await stableBox(page.locator('#lightbox .lb-stage, #lightbox .fv-appstage').first()); // ホイールの拡大が、止まるまで
     await frames(page);
     for (const e of (await ends(page)).filter((x) => !x.edge)) {
       near((e.bar as { y: number }).y, (e.card as { y: number }).y);
@@ -325,7 +305,16 @@ test.describe('拡大表示の関連の線（F55）', () => {
         .evaluate((p) => Number.parseFloat(getComputedStyle(p).strokeOpacity));
     const tids = await links(page).evaluateAll((l) => l.map((p) => (p as SVGElement).dataset.tid as string));
     const [t1, t2] = tids as [string, string];
-    await page.waitForTimeout(250); // transition
+    // 線の色の変化（transition）が、終わるまで：続けて 2 回読んで、同じになるまで
+    let seen = Number.NaN;
+    await expect
+      .poll(async () => {
+        const now = await op(t1);
+        const same = now === seen;
+        seen = now;
+        return same;
+      })
+      .toBe(true);
     const base = await op(t1);
     // カード（見出し）を押す → active
     await page.locator(`#lightbox .fv-dock .thread[data-tid="${t1}"] .th-head`).click();
@@ -533,7 +522,7 @@ test.describe('拡大表示の関連の線（F55）', () => {
     expect(attrs.src).toMatch(/^\/appframe\//);
     // 幅の切り替え（375）：枠の大きさが変わり、範囲の枠が動く。線が追う
     await page.locator('#lightbox .fv-tools button', { hasText: '375' }).click();
-    await page.waitForTimeout(400);
+    await stableBox(page.locator('#lightbox iframe.appframe')); // 幅の切り替えで、枠の大きさが決まるまで
     await frames(page);
     await expectEndsMatch(page, 4);
   });

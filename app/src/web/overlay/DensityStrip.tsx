@@ -40,6 +40,7 @@ import {
   tickKind,
   viewportOf,
 } from './strip';
+import { useRemeasure } from './useRemeasure';
 
 interface Tick {
   tid: string;
@@ -129,7 +130,6 @@ export function DensityStrip({ view, scrollRef }: OverlaysProps) {
   viewRef.current = view;
   const stripRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
-  const frame = useRef(0);
 
   // 見えている範囲の枠：スクロールのたびに、直接書き換える（React を通さない）
   const paintFrame = useCallback(() => {
@@ -157,14 +157,7 @@ export function DensityStrip({ view, scrollRef }: OverlaysProps) {
     const next = measure(scroller, article, m, new Set(v.topic.threads.map((t) => t.id)));
     setPlaced((p) => (same(p, next) ? p : next));
   };
-  const schedule = useRef(() => {});
-  schedule.current = () => {
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      place.current();
-    });
-  };
+  const schedule = useRemeasure(scrollRef, model, place);
 
   // DocModel・ページ・トピックのスレッド・印の表示が変わった：すぐ置く
   const threads = view?.topic.threads;
@@ -177,37 +170,6 @@ export function DensityStrip({ view, scrollRef }: OverlaysProps) {
   useEffect(() => {
     schedule.current();
   }, [layoutKey]);
-
-  // 本文の大きさが変わるとき（図の描画・数式・画像の読み込み・折りたたみ・幅の変更・窓）。本文の要素は、DocModel ごとに、つなぎ直す
-  // biome-ignore lint/correctness/useExhaustiveDependencies: model が変わると、本文（#article）の要素が、作り直されることがある
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    const article = $('#article', scroller);
-    const go = (): void => schedule.current();
-    const ro = new ResizeObserver(go);
-    ro.observe(scroller);
-    if (article) {
-      ro.observe(article);
-      article.addEventListener('load', go, true);
-      article.addEventListener('error', go, true);
-    }
-    window.addEventListener('resize', go);
-    return () => {
-      ro.disconnect();
-      article?.removeEventListener('load', go, true);
-      article?.removeEventListener('error', go, true);
-      window.removeEventListener('resize', go);
-    };
-  }, [scrollRef, model]);
-
-  useEffect(
-    () => () => {
-      if (frame.current) cancelAnimationFrame(frame.current);
-      frame.current = 0;
-    },
-    [],
-  );
 
   // スクロール：見えている範囲の枠だけ動かす。帯を出した直後・置き直しの直後にも、合わせる
   useEffect(() => {

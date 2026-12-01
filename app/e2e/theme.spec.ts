@@ -2,8 +2,9 @@
 // Mermaid の図は、ダークで、描き直される／ダークでも、文字のコントラストが AA 以上（ライトも）。
 // 既存の e2e は、ライト（Playwright の既定の colorScheme: 'light'）で、そのまま通る。
 import type { Page } from '@playwright/test';
+import { lum, type Rgb, rgbOf } from './color';
 import { expect, test } from './fixtures';
-import { addTextComment, clickUntilPicked, dragSelect, selectCard, ui } from './ui';
+import { addTextComment, appFramesReady, clickUntilPicked, dragSelect, selectCard, ui } from './ui';
 
 const BT = '```';
 const DOC = `# 外観の確認
@@ -32,16 +33,6 @@ ${BT}
 
 最後の段落です。
 `;
-
-type Rgb = [number, number, number];
-const lum = ([r, g, b]: Rgb): number => {
-  const f = (v: number) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-};
-const rgbOf = (s: string): Rgb => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number) as Rgb;
 
 // 本文の背景と文字の色（computed）
 const colors = (page: Page) =>
@@ -402,7 +393,7 @@ test.describe('外観のモード（F36）', () => {
   }) => {
     const doc = `# 題\n\n${BT}html-app height=160\n<button id="go" style="padding:6px">ログイン</button>\n<script>window.rikai.state({ step: 2, text: 'あ'.repeat(60) });</script>\n${BT}\n`;
     await app.switchTopic(page, 'thfm', '情報の行', doc);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const cap = page.locator('#article .htmlapp .cap').first();
     await cap.locator('button[data-pick]').click();
     await clickUntilPicked(

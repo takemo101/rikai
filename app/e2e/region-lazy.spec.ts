@@ -2,39 +2,20 @@
 import type { Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
-import { ui } from './ui';
+import { blockRef, postComment, ui } from './ui';
 
 const RECT = { x: 0.25, y: 0.2, w: 0.25, h: 0.3 };
 const paras = Array.from({ length: 40 }, (_, i) => `第${i + 1}段落の長めの文章です。画像より上に、高さを作ります。`);
 const DOC = `# 遅延する画像\n\n${paras.join('\n\n')}\n\n## 1. 画像\n\n![図](assets/big.png)\n\n後の段落です。\n`;
 
 async function postRegion(page: Page, app: RikaiApp, text: string) {
-  const info = await page.evaluate(() => {
-    const b = document.querySelector('#article .blk:has(img)') as HTMLElement;
-    return { id: b.dataset.bid, hash: b.dataset.bhash };
+  const block = await blockRef(page, { sel: '#article .blk:has(img)' });
+  await postComment(page, app, {
+    topic: 'lazy',
+    block,
+    text,
+    anchor: { label: '範囲：画像', blockText: '図', rect: RECT },
   });
-  const r = await page.request.post(`${app.origin}/api/comment`, {
-    headers: { Origin: app.origin },
-    data: {
-      topic: 'lazy',
-      page: 'root',
-      version: 1,
-      anchor: {
-        blockId: info.id,
-        blockHash: info.hash,
-        blockTag: 'P',
-        blockText: '図',
-        quote: '',
-        prefix: '',
-        suffix: '',
-        label: '範囲：画像',
-        rect: RECT,
-      },
-      text,
-      images: [],
-    },
-  });
-  expect(r.status()).toBe(200);
 }
 
 // 枠と画像の、ビューポートでの矩形

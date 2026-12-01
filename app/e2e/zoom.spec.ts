@@ -46,6 +46,8 @@ const assets = { 'small.png': makePng(120, 60), 'big.png': makePng(1600, 600) };
 const open = async (page: Page, app: Parameters<Parameters<typeof test>[2]>[0]['app'], md = DOC) => {
   await page.setViewportSize({ width: 1360, height: 900 });
   await app.switchTopic(page, 'zm', '拡大の確認', md, assets);
+  // 画像が描かれる前は、evaluateAll の every は空で真になる：先に、本文の 2 枚が出ていることを待つ
+  await expect(page.locator('#article img')).toHaveCount(2);
   await expect
     .poll(() => page.locator('#article img').evaluateAll((l) => l.every((i) => (i as HTMLImageElement).complete)))
     .toBe(true);

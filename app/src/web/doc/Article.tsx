@@ -8,6 +8,7 @@ import { noteMouseDown, openFocusApp, openFocusOf, zoomableAt, zoomOnClick } fro
 import { frameMetaOf } from '../htmlapp/frameMeta';
 import { latestStateOf, releaseApps } from '../htmlapp/frameRegistry';
 import { $$ } from '../lib/dom';
+import { isImeKey } from '../lib/keys';
 import { type BlockEl, type DocModel, locEl, nextEpoch, useDoc } from '../store/doc';
 import { toast, useUi } from '../store/ui';
 import { articleTid } from './hit';
@@ -64,14 +65,14 @@ export function Article({ view, markdown, prevMarkdown }: ArticleProps) {
   const composerId = useUi((s) => s.composer?.id ?? null);
 
   const threads = view.topic.threads.filter((t) => t.page === view.page);
-  // 描き直す条件：ページ・版・差分の表示・このページのスレッドの（id・解決・版・位置づけ）。ポーリングの度には、描き直さない
+  // 描き直す条件：ページ・版・差分の表示・このページのスレッドの（id・解決・版・位置）。位置は、全体（引用・前後の文脈・ブロックの番号・ハッシュ・範囲）：手動の付け直し（F70）は、同じ版・同じ引用のまま、別の箇所へ替えうる。ポーリングの度には、描き直さない
   const sig = JSON.stringify([
     view.slug,
     view.page,
     view.version,
     view.readOnly, // 終了した（開き直した）ら、枠の入口（「この枠にコメント」「要素を選ぶ」）を、出し直す
     showChanges,
-    threads.map((t) => [t.id, t.resolved, t.version, t.anchor && (t.anchor.quote || t.anchor.blockHash)]),
+    threads.map((t) => [t.id, t.resolved, t.version, t.anchor]),
   ]);
 
   // 描き直しの最新の入力（効果は、`sig` などが変わったときだけ走るが、読むのは、そのときの最新）
@@ -182,7 +183,8 @@ export function Article({ view, markdown, prevMarkdown }: ArticleProps) {
     };
     // キーボードの入口（F43）：フォーカスした画像・図（`markFocusEntries`）で、Enter・Space → 個別表示。コメントの有無に関係なく開く（コメントは、右のドックにある）
     const onKey = (e: KeyboardEvent): void => {
-      if ((e.key !== 'Enter' && e.key !== ' ') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if ((e.key !== 'Enter' && e.key !== ' ') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || isImeKey(e))
+        return; // 変換中の Enter・Space は、変換の確定
       const entry = e.target instanceof Element && e.target.hasAttribute(FOCUS_ENTRY) ? e.target : null;
       const el = entry ? mediaOfEntry(entry, art) : null;
       if (!el) return;

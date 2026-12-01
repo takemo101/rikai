@@ -11,11 +11,13 @@ import {
   parseState,
   pickLabel,
   reveal,
+  SELECTOR_MAX,
   SNAPSHOT_MAX_CHARS,
   STATE_MAX_BYTES,
   STYLE_KEYS,
   STYLE_VALUE_MAX,
   snapshotId,
+  TEXT_MAX,
 } from '../../src/shared/htmlapp-bridge';
 import type { FrameMeta } from '../../src/shared/types';
 
@@ -629,6 +631,11 @@ test('見た目の値の上限は 300 字（font-family などが切れない）
   expect(parsePick(pick({ styles: { 'font-family': long(301) } }))).toBeNull();
   expect(parsePick(pick({ text: 'x'.repeat(81) }))).toBeNull();
   expect(parsePick(pick({ selector: 'a'.repeat(201) }))).toBeNull();
+  // 上限は、橋のスクリプト（送り側）と同じ定数：ぴったりは通り、1 字超えは捨てる
+  expect([SELECTOR_MAX, TEXT_MAX]).toEqual([200, 80]);
+  expect(parsePick(pick({ text: 'x'.repeat(TEXT_MAX), selector: 'a'.repeat(SELECTOR_MAX) }))).not.toBeNull();
+  expect(parsePick(pick({ text: 'x'.repeat(TEXT_MAX + 1) }))).toBeNull();
+  expect(parsePick(pick({ selector: 'a'.repeat(SELECTOR_MAX + 1) }))).toBeNull();
   // 20 個の許可リストのキーが、すべて 300 字でも、frameMeta の 16KB に収まる（約 6KB）
   const all = Object.fromEntries(STYLE_KEYS.map((k) => [k, long(300)]));
   const p = picked({ styles: all });

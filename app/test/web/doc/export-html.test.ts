@@ -246,8 +246,8 @@ test('ライト・ダークの図：対にして、rk-light・rk-dark を付け�
 });
 
 // ---- 検査（書き出した文字列を、もう一度解釈して調べる） ----
-const wrap = (body: string, head = `<script>${HOST_SCRIPT}</script>`): string =>
-  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="x">${head}</head><body>${body}</body></html>`;
+const wrap = (body: string, head = `<script>${HOST_SCRIPT}</script>`, csp = HOST_CSP): string =>
+  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">${head}</head><body>${body}</body></html>`;
 
 test('検査：安全な文書は、問題なし。スクリプト・イベント属性・外を読む要素・属性・CSS・緩んだ枠は、拾う', () => {
   expect(
@@ -286,6 +286,67 @@ test('検査：安全な文書は、問題なし。スクリプト・イベン�
   expect(
     auditExport(wrap('<p>x</p>', '<meta http-equiv="refresh" content="0;url=https://e.com">')).join('|'),
   ).toContain('想定外の <meta>');
+});
+
+test('検査：ホストの CSP の <meta> は、<head> の中に 1 つだけ・内容は HOST_CSP と完全に一致。内容が違う・緩い・body の中・2 つ以上・別の http-equiv は、拒む', () => {
+  const same = 'CSP の <meta> が、定数と一致しません';
+  const bad: Array<[string, string, string]> = [
+    ['内容が x', wrap('<p>ok</p>', undefined, 'x'), same],
+    ['内容が空', wrap('<p>ok</p>', undefined, ''), same],
+    ['緩い CSP（通信・外の読み込みを許す）', wrap('<p>ok</p>', undefined, 'default-src *; connect-src *'), same],
+    ['HOST_CSP に 1 指示を足す', wrap('<p>ok</p>', undefined, `${HOST_CSP}; script-src *`), same],
+    [
+      'HOST_CSP から connect-src を除く',
+      wrap('<p>ok</p>', undefined, HOST_CSP.replace(" connect-src 'none';", '')),
+      same,
+    ],
+    [
+      'head の CSP が緩く、body に正しい CSP',
+      `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="x"><script>${HOST_SCRIPT}</script></head><body><meta http-equiv="Content-Security-Policy" content="${HOST_CSP}"></body></html>`,
+      same,
+    ],
+    [
+      'CSP が body の中だけ',
+      `<!doctype html><html><head><meta charset="utf-8"><script>${HOST_SCRIPT}</script></head><body><meta http-equiv="Content-Security-Policy" content="${HOST_CSP}"><p>x</p></body></html>`,
+      'CSP の <meta> が、<head> の中にありません',
+    ],
+    [
+      'CSP が 2 つ（どちらも正しい）',
+      `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${HOST_CSP}"><meta http-equiv="Content-Security-Policy" content="${HOST_CSP}"><script>${HOST_SCRIPT}</script></head><body><p>x</p></body></html>`,
+      'CSP の <meta> が、2 つ以上あります',
+    ],
+    [
+      'charset と別の http-equiv を、1 つの <meta> に持つ',
+      wrap(
+        '<p>x</p>',
+        `<meta charset="utf-8" http-equiv="refresh" content="0;url=https://e.com"><script>${HOST_SCRIPT}</script>`,
+      ),
+      '想定外の <meta>',
+    ],
+  ];
+  for (const [label, html, expected] of bad) expect(auditExport(html).join('|'), label).toContain(expected);
+  // 大文字・小文字の違い（http-equiv の値）は、ブラウザと同じく、区別しない
+  expect(auditExport(wrap('<p>x</p>').replace('Content-Security-Policy', 'content-security-policy'))).toEqual([]);
+});
+
+test("検査：枠（srcdoc）の中の CSP の <meta> は、通信を止める（connect-src 'none'）・中身のスクリプトより前・head の中。ないもの・緩いもの・あとに置いたものは、拒む", () => {
+  const frame = (srcdoc: string): string =>
+    wrap(`<iframe sandbox="allow-scripts" srcdoc="${srcdoc.replace(/"/g, '&quot;')}"></iframe>`);
+  const meta = (c: string): string => `<meta http-equiv="Content-Security-Policy" content="${c}">`;
+  const head = '<!doctype html>\n<meta charset="utf-8">';
+  const none = '枠の CSP の <meta> が、通信を止めていません';
+  expect(
+    auditExport(frame(`${head}${meta("default-src 'none'; connect-src 'none'")}<script>1</script><p>枠</p>`)),
+  ).toEqual([]);
+  const bad: Array<[string, string]> = [
+    ['CSP なし', `${head}<p>枠</p>`],
+    ['内容が x', `${head}${meta('x')}<p>枠</p>`],
+    ['connect-src が none でない', `${head}${meta("default-src 'none'; connect-src *")}<p>枠</p>`],
+    ['connect-src を持たない', `${head}${meta("default-src 'none'")}<p>枠</p>`],
+    ['スクリプトのあと', `${head}<script>1</script>${meta("connect-src 'none'")}<p>枠</p>`],
+    ['body の中', `${head}<p>枠</p>${meta("connect-src 'none'")}`],
+  ];
+  for (const [label, srcdoc] of bad) expect(auditExport(frame(srcdoc)).join('|'), label).toContain(none);
 });
 
 test('検査：スクリプトは、定数と完全に一致する 1 つだけ。改変・追加・2 つ以上・属性つき（src・type=module・defer）・head の外・ないとき、は拒む', () => {

@@ -110,10 +110,15 @@ export function initialSettings(): SettingsState {
 
 let toastSeq = 0;
 
+/** トーストを出す（次の状態だけを返す。ほかのスライスの操作が、自分の 1 回の `set` に合成する） */
+export const toastState = (msg: string, err = false): Pick<SettingsState, 'toast'> => ({
+  toast: { id: ++toastSeq, msg, err },
+});
+
 export const createSettingsSlice: StateCreator<UiStore, [], [], SettingsSlice> = (set, get) => ({
   ...initialSettings(),
 
-  showToast: (msg, err = false) => set({ toast: { id: ++toastSeq, msg, err } }),
+  showToast: (msg, err = false) => set(toastState(msg, err)),
   showUndo: (msg, strip) =>
     set((s) => ({
       toast: { id: ++toastSeq, msg, err: false, quiet: true },

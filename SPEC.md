@@ -250,4 +250,4 @@ N1〜N4・N6 は、この製品の安全の不変条件（[AGENTS.md](AGENTS.md#
 ## 8. 利用者の判断
 
 - [利用者の決定](docs/decisions/user-decisions.md)：日付つきの表（利用者の依頼・指摘・選択）。
-- [AI の設計の判断（ADR）](docs/decisions/README.md)：理由・採らなかった案。1 判断 1 ファイル（77 件）。
+- [AI の設計の判断（ADR）](docs/decisions/README.md)：理由・採らなかった案。1 判断 1 ファイル（78 件）。

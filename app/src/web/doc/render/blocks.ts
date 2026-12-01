@@ -37,6 +37,10 @@ const diagramSource = (el: BlockEl): string | undefined =>
 /**
  * 要素の文字（`textContent`）。**描いた数式（`.math-out`：KaTeX が出す HTML・MathML の文字）は、除く**：文中の数式は、元の文字（`.math-src`：`$x^2$`）が、本文の文字（描く前と後で、同じ。ハッシュ・差分・引用が、描画の前後でずれない）。
  * 入れ子の別行の数式（リストの項目の中など）は、ソースを、文字にする
+ *
+ * **`textIndex`（選択・引用の文字の位置）とは、別の契約**：こちらは、**ブロックの中身の同一性**（ハッシュ・差分）のための文字で、描画の前後で変わらないことが要る。
+ * 図・実行できる枠・差分の箱・`style`・`script` の文字も、そのまま含む（`.math-out` だけを除き、別行の数式〔`.math-block`〕は、ソースに置き換える）。
+ * `textIndex` は、画面で選べる文字だけの索引で、それらを**含めない**（`.math-out` と、図・数式の置き場・枠・差分の箱を、丸ごと除く）。片方の規則を、もう片方に合わせると、ハッシュ・位置づけがずれる
  */
 export function contentText(el: Element): string {
   if (!el.querySelector('.math-out, .math-block')) return el.textContent || '';
@@ -126,7 +130,10 @@ export interface TextIndex {
   nodes: { node: Text; start: number }[];
 }
 
-/** 本文の文字と、各テキストノードの開始位置。実行できる枠・図・差分の箱の、見出し・ソース・文字は、コメントの対象の文字にしない */
+/**
+ * 本文の文字と、各テキストノードの開始位置：**選択・引用の位置づけ**のための索引。実行できる枠・図・数式の置き場（`DIAGRAM_SEL`）・差分の箱・`.math-out`・`style`・`script` の文字は、コメントの対象の文字にしない（除く）。
+ * `contentText`（ハッシュ・差分用）は、これらの文字を含むので、両者の文字列は、一致しない（契約の違いは、`contentText` に）
+ */
 export function textIndex(root: Node): TextIndex {
   const nodes: TextIndex['nodes'] = [];
   let text = '';

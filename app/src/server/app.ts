@@ -105,7 +105,7 @@ function serveFile(file: string, extra: Record<string, string> = {}): Response {
   try {
     st = fs.statSync(file);
   } catch {
-    return notFoundText();
+    return notFoundText(); // ファイルがない（ENOENT）ときも、権限などで読めないときも、同じ 404（理由は、応答に出さない）
   }
   if (!st.isFile()) return notFoundText();
   const body = Readable.toWeb(fs.createReadStream(file)) as unknown as ReadableStream<Uint8Array>;
@@ -171,8 +171,9 @@ function run<B extends { topic: string }, R extends object>(fn: (b: B) => R, b: 
 }
 
 /**
- * Zod の形に合わない本文の扱い。形は見ずに、checkSlug → 操作の検査へ進める（文言・状態コードは、そこで決まる）。
- * 同じ応答にそろえるため、失敗しても、同じ道（run）へ、受け取ったままの本文を流す（Zod は、hc の型のため）
+ * **契約：Zod の形の検査は、失敗しても、本文を捨てない**。`zValidator('json', 形, lenient(操作))` の第 3 引数で、形に合わない本文
+ * （`r.success === false`）も、**受け取ったままの値を、同じ道（run：checkSlug → 操作の検査）へ流す**。400 にしない：文言・状態コードは、操作（`norm*`・`checkSlug`）が決める。
+ * Zod の形は、`hc`（型付きの RPC）の型のためだけ（`shared/api.ts`）。形が合うとき（`success`）は、何もしない（下の経路が、検査済みの値で、同じ道を通る）
  */
 const lenient =
   <B extends { topic: string }, R extends object>(fn: (b: B) => R) =>
@@ -317,7 +318,7 @@ export function createApp(opts: AppOptions) {
       if (!pg || v < 1 || v > pg.versions) throw new HttpError(404, 'ページがありません');
       return c.json({ markdown: fs.readFileSync(store.pageFile(slug, page, v), 'utf8') }, 200, JSON_HEADERS);
     })
-    // 操作の本文：上限（attach は、画像の base64 の大きさ）→ JSON の形（Zod）→ トピック名 → 操作
+    // 操作の本文：上限（attach は、画像の base64 の大きさ）→ JSON の形（Zod：型のため。合わなくても、`lenient` が、受け取ったままの本文を操作へ流す）→ トピック名 → 操作
     .post('/attach', jsonBody(MAX_ATTACH_BODY), zValidator('json', apiBodies.attach, lenient(actions.attach)), (c) =>
       c.json({ ok: true as const, ...run(actions.attach, c.req.valid('json')) }, 200, JSON_HEADERS),
     )

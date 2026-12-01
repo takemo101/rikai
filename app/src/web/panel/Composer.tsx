@@ -73,6 +73,8 @@ export function Composer({ view, composer, pending, dock = false }: Props) {
   const submit = (): Promise<void> =>
     guard({ draft, imgCount: imgs.length, onEmpty }, async (text) => {
       const composerId = composer.id;
+      const images = [...imgs];
+      const sent = { text: draft, imgs: images }; // 送った分（保存できたとき、書きかけから、この分だけを取り除く）
       await comment(
         {
           topic: slug,
@@ -80,17 +82,13 @@ export function Composer({ view, composer, pending, dock = false }: Props) {
           version: view.version,
           anchor: a,
           text,
-          images: [...imgs],
+          images,
           ...(meta ? { frameMeta: meta } : {}),
         },
         {
-          // 保存できた：書きかけを消す（取り直しが遅れても、もう一度押して、二重に保存されない）。入力欄は、追加したカードが届いてから閉じる
+          // 保存できた：送った分の書きかけを消す（取り直しが遅れても、もう一度押して、二重に保存されない。送っている間に足した分は、残す）。入力欄は、追加したカードが届いてから閉じる
           onOk: (res) => {
-            const s = useUi.getState();
-            if (s.composer?.id === composerId) {
-              s.setComposerDraft('');
-              s.resetImgs('composer');
-            }
+            useUi.getState().settleComposerSend(composerId, sent);
             afterComment(res.thread, composerId);
           },
         },

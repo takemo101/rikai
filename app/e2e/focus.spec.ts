@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { type DecodedPng, decodePng, makeSquarePng } from './samples';
-import { box, clickUntilPicked, dragBox, submitAll, ui } from './ui';
+import { appFramesReady, blockRef, box, clickUntilPicked, dragBox, postComment, stableBox, submitAll, ui } from './ui';
 
 const BT = '```';
 const lines = (...l: string[]) => `${l.join('\n')}\n`;
@@ -45,6 +45,7 @@ async function open(page: Page, app: RikaiApp, md = DOC(), slug = 'fv') {
   await expect.poll(() => page.locator('#article img').evaluate((i) => (i as HTMLImageElement).complete)).toBe(true);
   await expect(page.locator('#article .mermaid-block svg')).toHaveCount(1);
   await expect(page.locator('#article iframe.appframe')).toHaveCount(1);
+  await appFramesReady(page);
 }
 
 const lbx = (page: Page) => page.locator('#lightbox');
@@ -367,7 +368,7 @@ test.describe('拡大表示：html-app の枠', () => {
     await open(page, app);
     // 本文の枠の状態を変える（スライダー 55）。拡大表示は、これを、引き継がない
     const body = page.frameLocator('#article iframe.appframe');
-    await page.waitForTimeout(1200);
+    await appFramesReady(page);
     await body.locator('#r').fill('55');
     await expect(body.locator('#v')).toHaveText('55');
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
@@ -434,10 +435,9 @@ test.describe('拡大表示：html-app の枠', () => {
     app,
   }) => {
     await open(page, app);
-    await page.waitForTimeout(1200);
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
     await expect(lbx(page)).toBeVisible();
-    await page.waitForTimeout(1500);
+    await appFramesReady(page, '#lightbox');
     const fr = page.locator('#lightbox iframe.appframe');
     await regionTool(page).click();
     const b0 = await box(fr);
@@ -480,7 +480,7 @@ test.describe('拡大表示：html-app の枠', () => {
     // 幅の切り替え：375（そのまま）・1280・1920（縮小表示：50% で止まって、横にスクロール）でも、枠の見た目の割合は、同じ
     for (const w of ['375', '1280', '1920', 'auto']) {
       await page.locator(`#lightbox button[data-width="${w}"]`).click();
-      await page.waitForTimeout(250);
+      await stableBox(fr); // 幅の切り替えで、枠の大きさが決まるまで
       const f = await box(fr);
       const r = await box(rb);
       // 枠の中に収まる
@@ -498,9 +498,8 @@ test.describe('拡大表示：html-app の枠', () => {
     app,
   }) => {
     await open(page, app);
-    await page.waitForTimeout(1200);
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
-    await page.waitForTimeout(1500);
+    await appFramesReady(page, '#lightbox');
     await focusFrame(page).locator('#r').fill('33');
     await page.waitForTimeout(700);
     await dock(page).getByRole('button', { name: 'この枠にコメント' }).click();
@@ -561,14 +560,13 @@ test.describe('拡大表示：枠の中の Esc', () => {
     app,
   }) => {
     await open(page, app);
-    await page.waitForTimeout(1200);
     // 本文の枠の中の Esc：何も起きない（拡大表示でないとき）
     await page.frameLocator('#article iframe.appframe').locator('#go').click();
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     await expect(lbx(page)).toBeHidden();
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
-    await page.waitForTimeout(1500);
+    await appFramesReady(page, '#lightbox');
     const f = focusFrame(page);
     // 枠の中にフォーカス（ボタンを押す）→ 範囲を選ぶ道具 → 枠の中で Esc
     await regionTool(page).click();
@@ -586,7 +584,7 @@ test.describe('拡大表示：枠の中の Esc', () => {
     await expect(lbx(page)).toBeHidden(); // 2 回目：閉じる
     // 要素選択：枠の中の Esc は、橋が処理して pick-cancel：1 回で、選択だけやめる（閉じない）
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
-    await page.waitForTimeout(1500);
+    await appFramesReady(page, '#lightbox');
     await page.locator('#lightbox button[data-pick]').click();
     await expect(page.locator('#lightbox button[data-pick]')).toHaveAttribute('aria-pressed', 'true');
     await f
@@ -612,7 +610,7 @@ test.describe('拡大表示：枠の中の Esc', () => {
       BT,
     );
     await app.switchTopic(page, 'fv-esc', 'Esc', `# 題\n\n${FLOOD}\n${APP()}\n後の段落です。\n`);
-    await page.waitForTimeout(1800);
+    await appFramesReady(page);
     await appCap(page).nth(1).getByRole('button', { name: '拡大表示', exact: true }).click();
     await page.waitForTimeout(2500); // 洪水が続く
     await expect(lbx(page)).toBeVisible();
@@ -628,10 +626,9 @@ test.describe('拡大表示：html-app の幅の注記・ラベル・古い基�
     app,
   }) => {
     await open(page, app);
-    await page.waitForTimeout(1200);
     // 本文の枠が「自動」：拡大表示も「自動」（ステージの幅いっぱい）。本文より広いので、注記
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
-    await page.waitForTimeout(1200);
+    await appFramesReady(page, '#lightbox');
     await expect(page.locator('#lightbox button[data-width="auto"]')).toHaveAttribute('aria-pressed', 'true');
     const bodyW = await page.locator('#article iframe.appframe').evaluate((e) => (e as HTMLIFrameElement).offsetWidth);
     await expect(note(page)).toHaveText(`本文の枠と幅が違います（本文 ${bodyW}px）`);
@@ -655,7 +652,7 @@ test.describe('拡大表示：html-app の幅の注記・ラベル・古い基�
     // 本文の枠を 1280 に：拡大表示も、1280 で開く（同じ幅：注記なし）。幅を変えると、注記
     await appCap(page).locator('button[data-width="1280"]').click();
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
-    await page.waitForTimeout(1200);
+    await appFramesReady(page, '#lightbox');
     await expect(page.locator('#lightbox button[data-width="1280"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(note(page)).toHaveCount(0);
     await page.locator('#lightbox button[data-width="375"]').click();
@@ -669,41 +666,20 @@ test.describe('拡大表示：html-app の幅の注記・ラベル・古い基�
     app,
   }) => {
     await open(page, app);
-    await page.waitForTimeout(1200);
-    const info = await page.evaluate(() => {
-      const b = document.querySelector('#article .htmlapp') as HTMLElement;
-      return { id: b.dataset.bid, hash: b.dataset.bhash };
-    });
+    const block = await blockRef(page, { sel: '#article .htmlapp' });
     const h0 = await ui(page).docscroll.evaluate((e) => e.scrollHeight);
-    const post = async (rect: object, text: string) => {
-      const r = await page.request.post(`${app.origin}/api/comment`, {
-        headers: { Origin: app.origin },
-        data: {
-          topic: 'fv',
-          page: 'root',
-          version: 1,
-          anchor: {
-            blockId: info.id,
-            blockHash: info.hash,
-            blockTag: 'DIV',
-            blockText: 'html-app',
-            quote: '',
-            prefix: '',
-            suffix: '',
-            label: '範囲：実行できる枠',
-            rect,
-          },
-          text,
-          images: [],
-        },
+    const post = (rect: { x: number; y: number; w: number; h: number }, text: string) =>
+      postComment(page, app, {
+        topic: 'fv',
+        block,
+        text,
+        anchor: { label: '範囲：実行できる枠', blockText: 'html-app', rect },
       });
-      expect(r.status()).toBe(200);
-    };
     await post({ x: 0.5, y: 0.5, w: 40, h: 8 }, '旧基準 1'); // はみ出す
     await post({ x: 26, y: 10, w: 13, h: 7 }, '旧基準 2'); // 外へ出きっている
     await expect(ui(page).threads).toHaveCount(2);
     await expect(ui(page).bno).toHaveCount(2);
-    await page.waitForTimeout(500);
+    await appFramesReady(page);
     const ap = await box(page.locator('#article .htmlapp .appview'));
     const boxes = placed(page);
     await expect(boxes).toHaveCount(1); // 2 つ目は、描かない
@@ -713,7 +689,7 @@ test.describe('拡大表示：html-app の幅の注記・ラベル・古い基�
     expect(await ui(page).docscroll.evaluate((e) => e.scrollHeight)).toBeLessThanOrEqual(h0 + ap.height * 1.5 + 8);
     // 拡大表示
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
-    await page.waitForTimeout(1500);
+    await appFramesReady(page, '#lightbox');
     const f = await box(page.locator('#lightbox iframe.appframe'));
     const fb = page.locator('#lightbox .fv-box:not(.pending)');
     await expect(fb).toHaveCount(1);
@@ -735,10 +711,10 @@ test.describe('拡大表示：枠が応答しないとき', () => {
       BT,
     );
     await app.switchTopic(page, 'fv-silent', '無言', `# 題\n\n前の段落です。\n\n${silent}\n後の段落です。\n`);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
     await expect(lbx(page)).toBeVisible();
-    await page.waitForTimeout(1500);
+    await appFramesReady(page, '#lightbox');
     await regionTool(page).click();
     const b = await box(page.locator('#lightbox iframe.appframe'));
     const t0 = Date.now();
@@ -790,9 +766,8 @@ test.describe('html-app の範囲の基準（枠の置き場）', () => {
       app,
     }) => {
       await open(page, app);
-      await page.waitForTimeout(1200);
       if (width !== 'auto') await appCap(page).locator(`button[data-width="${width}"]`).click();
-      await page.waitForTimeout(300);
+      await stableBox(page.locator('#article iframe.appframe')); // 幅の切り替えで、枠の大きさが決まるまで
       await page.locator('#article .htmlapp').scrollIntoViewIfNeeded();
       const ap = await box(appview(page));
       const fr = await frameBox(page);
@@ -829,14 +804,13 @@ test.describe('html-app の範囲の基準（枠の置き場）', () => {
     app,
   }) => {
     await open(page, app);
-    await page.waitForTimeout(1200);
     await page.locator('#article .htmlapp').scrollIntoViewIfNeeded();
     const ap = await box(appview(page));
     const fr = await frameBox(page);
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
-    await page.waitForTimeout(1500);
+    await appFramesReady(page, '#lightbox');
     await page.locator('#lightbox button[data-width="1280"]').click();
-    await page.waitForTimeout(300);
+    await stableBox(page.locator('#lightbox iframe.appframe')); // 幅の切り替えで、枠の大きさが決まるまで
     const f = await box(page.locator('#lightbox iframe.appframe'));
     await regionTool(page).click();
     await dragBox(
@@ -1299,7 +1273,7 @@ test.describe('拡大表示：安全', () => {
       '攻撃',
       `# 題\n\n${ATTACKER}\n中の段落です。\n\n${APP('本物')}\n後の段落です。\n`,
     );
-    await page.waitForTimeout(1800);
+    await appFramesReady(page);
     await expect(ui(page).composer).toHaveCount(0);
     // 本物の枠（2 つ目）を、拡大表示で開く
     await appCap(page).nth(1).getByRole('button', { name: '拡大表示', exact: true }).click();
@@ -1355,7 +1329,6 @@ test.describe('拡大表示：安全', () => {
   }) => {
     test.setTimeout(180_000);
     await open(page, app);
-    await page.waitForTimeout(1000);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
     const metric = async () => {
@@ -1424,9 +1397,8 @@ test.describe('拡大表示：安全', () => {
     app,
   }) => {
     await open(page, app);
-    await page.waitForTimeout(1200);
     await appCap(page).getByRole('button', { name: '拡大表示', exact: true }).click();
-    await page.waitForTimeout(1500);
+    await appFramesReady(page, '#lightbox');
     await page.locator('#lightbox button[data-pick]').click();
     await clickUntilPicked(focusFrame(page).locator('#go'), dockComposer(page));
     await expect(dockComposer(page)).toBeVisible();

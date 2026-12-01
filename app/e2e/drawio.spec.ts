@@ -351,12 +351,14 @@ test.describe('draw.io の図：ダーク・狭い窓', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect.poll(() => svg.evaluate((e) => e.outerHTML.includes('#e4e4e7'))).toBe(true); // ダークで描き直された
     const dark = await contrast();
+    expect(dark.texts.length, '文字が、1 つ以上ある（空なら、何も測っていない）').toBeGreaterThan(0);
     for (const t of dark.texts) expect(t.ratio, `ダークの文字：${t.text}`).toBeGreaterThanOrEqual(4.5);
     expect(dark.edgeVsPaper).toBeGreaterThanOrEqual(4.5); // 黒い線を指定した矢印が、ダークで消えない
     await expect(svg.locator('rect[fill="#d5e0f0"]').first()).toBeVisible(); // 指定の地は、そのまま
     await page.emulateMedia({ colorScheme: 'light' });
     await expect.poll(() => svg.evaluate((e) => e.outerHTML.includes('#e4e4e7'))).toBe(false);
     const light = await contrast();
+    expect(light.texts.length, '文字が、1 つ以上ある（空なら、何も測っていない）').toBeGreaterThan(0);
     for (const t of light.texts) expect(t.ratio, `ライトの文字：${t.text}`).toBeGreaterThanOrEqual(4.5);
   });
 

@@ -73,6 +73,7 @@ test('字句解析から作った DOM ブロックの並び（種類・文字）
   expect(doc).not.toBeNull();
   expect(doc?.reliableUntil).toBe(Number.POSITIVE_INFINITY);
   expect(doc?.dom.length).toBe(els.length);
+  expect(els.length).toBeGreaterThan(0); // 空なら、forEach の中の検査は、1 つも走らない
   els.forEach((el, i) => {
     const b = doc?.dom[i];
     expect(b?.tags, `b${i} の種類`).toContain(el.tagName);

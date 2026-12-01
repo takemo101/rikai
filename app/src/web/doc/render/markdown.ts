@@ -1,11 +1,11 @@
 // Markdown → 安全な DOM。
 // AI が書いた Markdown・HTML は、必ず DOMPurify（`PURIFY`）を通す。html-app の iframe は、無害化の**あとで**足す（apps.ts）。
 //
-// ## 使い方（資料の本文と、AI の返信は、同じ関数 `mdToFragment(md, slug[, withApps])`）
+// ## 使い方（資料の本文と、AI の返信は、同じ関数 `mdToFragment(md, { slug, kind })`）
 //   import { fillDiagrams, mdToFragment } from '../doc/render';          // `doc/render/index.ts`
 //   const frag = mdToFragment(m.text, { slug, kind: 'reply' });          // 無害化した DocumentFragment
 //   body.replaceChildren(frag);
-//   void fillDiagrams(body);                                             // 図（`.mermaid-block`・`.drawio-block`）と数式（`.math-block`・`.math-inline`）を描く。待たなくてよい
+//   void fillDiagrams(body);                                             // 図（Mermaid：`.mermaid-block`・draw.io：`.drawio-block`）と数式（`.math-block`・`.math-inline`）を描く。待たなくてよい
 // - 形式（diff・json・terminal・trace）・リンク（http(s)・mailto・`page:`）・画像（`assets/` だけ。外部はブロック表示）・Mermaid・draw.io（```drawio。`<mxGraphModel>` の XML）の置き場は、`doc`・`reply` どちらも同じ。
 // - 数式（GitHub と同じ記法：文中 `$…$`・`` $`…`$ ``・別行 `$$…$$`・```math。`mathSyntax.ts`）は、置き場だけを作る。描く（KaTeX）のは `fillDiagrams`（`math.ts`）。別行は、図と同じブロック（`DIAGRAM_SEL`）。
 // - `kind: 'doc'`：資料の本文。```html-app を、枠の置き場（`.htmlapp`）にする（番号は、フェンスの順。サーバーが同じ番号の枠を配る）。
@@ -16,7 +16,7 @@ import { Marked, type Token } from 'marked';
 import { encSrc, h } from '../../lib/dom';
 import { decorateCallouts, taskRenderer } from './callouts';
 import { render as renderFmt } from './fmt';
-import { dropBackslashBeforeMath, mathBlockHtml, mathExtensions, noteSource } from './mathSyntax';
+import { createMathExtensions, dropBackslashBeforeMath, mathBlockHtml } from './mathSyntax';
 
 export const PURIFY: Config = {
   USE_PROFILES: { html: true, svg: true },
@@ -54,11 +54,12 @@ export function appHeight(info: string): number | 'auto' {
   return m ? Math.min(1200, Math.max(120, Number(m[1]))) : 'auto';
 }
 
+const math = createMathExtensions(); // 解析器（この `marked`）ごとの、数式の拡張と状態
 const marked = new Marked({
   gfm: true,
-  extensions: mathExtensions, // 数式：`$…$`・`` $`…`$ ``・`$$…$$`（別行）。GitHub と同じ記法（mathSyntax.ts）
+  extensions: math.extensions, // 数式：`$…$`・`` $`…`$ ``・`$$…$$`（別行）。GitHub と同じ記法（`shared/mathLex.ts`・`mathSyntax.ts`）
   hooks: {
-    preprocess: noteSource,
+    preprocess: math.noteSource,
     processAllTokens(tokens) {
       dropBackslashBeforeMath(tokens as Token[]);
       return tokens;

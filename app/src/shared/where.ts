@@ -7,7 +7,6 @@
 // 最初の HTML のブロックより後の blockId は、使わない。使うときも、ブロックの種類（`blockTag`）が合うことを確かめる（合わなければ、使わない）。
 // **嘘の位置は出さない**：決められなければ null（where を出さない）。引用が元の文字では見つからない（`**強調**` など、描画後の文字と違う）ときは、ブロック全体の行にして `approx` を付ける。
 import { Lexer, Marked, type Token, type Tokens } from 'marked';
-import { mathExtensions, noteSource } from '../web/doc/render/mathSyntax'; // 画面と同じ記法（`$$` の中の `#` を見出しにしない）。トークンの切り方を、画面とずらさないため
 import {
   type BlockAnchor,
   collapseWithMap,
@@ -18,6 +17,7 @@ import {
   type QuoteAnchor,
   similarity,
 } from './anchor';
+import { createMathLexer } from './mathLex'; // 画面と同じ記法（`$$` の中の `#` を見出しにしない）。トークンの切り方を、画面とずらさないため
 import type { Where } from './types';
 
 /** 求める対象のコメントの位置（保存されたアンカーの一部） */
@@ -76,7 +76,8 @@ const TAGS: Record<string, readonly string[]> = {
   mathBlock: ['DIV'],
 };
 
-const marked = new Marked({ gfm: true, extensions: mathExtensions });
+const math = createMathLexer(); // この解析器（`marked`）の、数式の拡張と状態
+const marked = new Marked({ gfm: true, extensions: [math.block, math.inline] });
 
 /** 先頭の前付け（`---` の行から、`---`・`...` の行まで）の終わり。閉じる行がなければ 0 */
 function frontMatterEnd(text: string): number {
@@ -163,7 +164,7 @@ export function parseDoc(markdown: string): DocIndex | null {
   if (markdown.length > WHERE_MAX_CHARS) return null;
   const text = markdown.replace(/\r\n|\r/g, '\n');
   try {
-    noteSource(text);
+    math.noteSource(text);
     const lexer = new Lexer(marked.defaults);
     const tokens = lexer.blockTokens(text, []);
     if (tokens.reduce((n, t) => n + t.raw.length, 0) !== text.length) return null;
@@ -278,7 +279,12 @@ interface Hit {
   end: number;
 }
 
-/** 引用の、元の文字での位置（すべて）。そのまま見つからなければ、空白の連続を 1 つにして探す（折り返し・インデントの違い）。前付けの中は、除く */
+/**
+ * 引用の、元の文字での位置（すべて）。そのまま見つからなければ、空白の連続を 1 つにして探す（折り返し・インデントの違い）。前付けの中は、除く。
+ * **`shared/anchor.ts` の `findQuote`（付け替えの探索）と、別物**：候補の列挙は同じ形だが、決め方が逆向き。
+ * `findQuote` は、文脈（前後）の採点が**空白を無視**し・**文脈がまったくなければ先頭の出現を許す**（昔どおり。AI が起こしたスレッド）・同点は `prefer`（ブロック）で決める。
+ * `where` は、**空白を無視せず**（`bestByContext`：元の文字のまま比べる）・**同点は、決めない**（先頭を選ばない：`whereOf` が、ブロック全体の行〔`approx`〕か、where なしにする。F70。違う場所を、嘘の位置として出さないため）。統合しない（読む側の要件が、違う）
+ */
 function candidates(doc: DocIndex, quote: string): Hit[] {
   const exact = occurrences(doc.text, quote).map((at) => ({ start: at, end: at + quote.length }));
   let hits = exact;
@@ -295,7 +301,7 @@ function candidates(doc: DocIndex, quote: string): Hit[] {
   return hits.filter((h) => h.start >= doc.frontEnd);
 }
 
-/** 前後の文脈が、元の文字と、いちばん合う位置。**同点があるときは null**（先頭を選ばない） */
+/** 前後の文脈が、元の文字と、いちばん合う位置。**同点があるときは null**（先頭を選ばない：`anchor.ts` の `bestHit` は、文脈なしなら先頭を許す。`candidates` の注を見る）。空白は、無視しない */
 function bestByContext(doc: DocIndex, hits: Hit[], a: WhereAnchor): Hit | null {
   const prefix = a.prefix || '';
   const suffix = a.suffix || '';

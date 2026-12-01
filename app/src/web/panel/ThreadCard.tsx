@@ -186,7 +186,7 @@ function ThreadFoot({ view, thread: t }: { view: View; thread: Thread }) {
   const uploading = useUi((s) => (s.uploadingBy[key] ?? 0) > 0);
   const setReplyDraft = useUi((s) => s.setReplyDraft);
   const setRowOpen = useUi((s) => s.setRowOpen);
-  const resetImgs = useUi((s) => s.resetImgs);
+  const settleReplySend = useUi((s) => s.settleReplySend);
   const { reply, resolve } = useMutations();
   const imgs = useDraftImgs(key);
   const { handlers } = useImageAttach(key, slug);
@@ -194,15 +194,9 @@ function ThreadFoot({ view, thread: t }: { view: View; thread: Thread }) {
 
   const sendReply = (): Promise<void> =>
     guard({ draft, imgCount: imgs.length }, async (text) => {
-      await reply(
-        { topic: slug, thread: t.id, text, images: [...imgs] },
-        {
-          onOk: () => {
-            setReplyDraft(t.id, '');
-            resetImgs(key);
-          },
-        },
-      );
+      const images = [...imgs];
+      const sent = { text: draft, imgs: images }; // 送った分（保存できたとき、書きかけから、この分だけを取り除く：送っている間に足した分は、残す）
+      await reply({ topic: slug, thread: t.id, text, images }, { onOk: () => settleReplySend(t.id, sent) });
     });
 
   if (t.resolved) {

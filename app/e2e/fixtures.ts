@@ -18,6 +18,13 @@ export { expect };
 // biome-ignore lint/suspicious/noExplicitAny: 上のとおり
 export type Json = any;
 
+// `rikai pull` の出力のうち、テストが読む印だけを型にする（status：feedback＝届いている・closed＝終了・none＝まだ。round：届いた round の番号）。items などの中身は、テストごとに読む所が違うので、型を付けない
+export interface PullResult {
+  status: 'feedback' | 'closed' | 'none';
+  round?: number;
+  [key: string]: Json;
+}
+
 export interface CliResult {
   code: number;
   // CLI が標準出力に出した JSON（読めなければ null）
@@ -40,7 +47,7 @@ export interface RikaiApp {
   // AI の返信などを、apply で反映する（失敗を期待するときは expectFail）
   apply(body: unknown, opts?: { topic?: string; expectFail?: boolean }): Promise<Json>;
   // 待たずに、届いた round を読む（なければ status: 'none'）
-  pull(topic?: string): Promise<Json>;
+  pull(topic?: string): Promise<PullResult>;
   poll(topic?: string, timeoutSec?: number): Promise<Json>;
   status(topic?: string): Promise<Json>;
   // AI に送った後の round が届くまで待って、その内容を返す

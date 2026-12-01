@@ -45,10 +45,30 @@ export async function loadTopic(client: QueryClient, slug: string, force: boolea
   return d;
 }
 
-/** 操作のあと、すぐ、取り直す。取得の途中のものは、捨てる（古い応答が、新しいデータを上書きしないように） */
+/** 操作のあとの取り直し（`refreshTopic`）の世代：QueryClient ごと・トピックごとに、取り始めるたびに進める */
+const refreshGen = new WeakMap<QueryClient, Map<string, number>>();
+
+/**
+ * 操作のあと、すぐ、取り直す。取得の途中の Query のものは、捨てる（古い応答が、新しいデータを上書きしないように）。
+ * 続けて取り直したとき（2 つの操作が、続いた）は、**あとから始めた取り直しだけ**を、キャッシュに入れる：応答の順が入れ替わって、先の（古い）応答が、あとから届いても、入れない（`rev` が後退しない）。
+ * 捨てたときは、いまのキャッシュ（あとから始めた取り直しが、入れたもの。まだなければ、この応答）を返す。
+ * 取得が失敗したときは、そのまま投げる（呼ぶ側が、操作の失敗にしない）。ただし、取り消した Query の取得は、失敗として記録されず、通知（SSE）がつながっていると、取得の間隔（`useInterval`）が止まったままになる。
+ * そこで、Query 経由で取り直しを起こす：成功すれば、画面が追いつく。失敗すれば、Query に失敗が記録され、取得が 1.5 秒ごとに戻る（成功したら、また止まる）
+ */
 export async function refreshTopic(client: QueryClient, slug: string): Promise<TopicState> {
+  const gens = refreshGen.get(client) ?? new Map<string, number>();
+  refreshGen.set(client, gens);
+  const gen = (gens.get(slug) ?? 0) + 1;
+  gens.set(slug, gen);
   await client.cancelQueries({ queryKey: topicKey(slug) });
-  const d = await loadTopic(client, slug, true);
+  let d: TopicState;
+  try {
+    d = await loadTopic(client, slug, true);
+  } catch (e) {
+    if (gens.get(slug) === gen) void client.refetchQueries({ queryKey: topicKey(slug) }); // あとから始めた取り直しがあれば、そちらに任せる
+    throw e;
+  }
+  if (gens.get(slug) !== gen) return client.getQueryData<TopicState>(topicKey(slug)) ?? d;
   return client.setQueryData<TopicState>(topicKey(slug), d) ?? d; // 同じ内容なら、前の参照が返る（structural sharing）
 }
 

@@ -1,6 +1,6 @@
 // 入力欄の「追加」（新しいコメント・返信）の、共通の入口。2 回押し（同じ文が 2 件になる）・アップロード中・空の送信を、同じ順で止める。
 // 順序：送っている間（busy）→ アップロード中（トースト）→ 空（何もしない。`onEmpty` で、知らせる）→ 送る → 終わったら、必ず busy を外す。
-// 保存できたときの掃除（下書き・画像を消す）は、`send` の `onOk`（`useMutations`）が行う：入力欄ごとに違う（コメントは、入力欄の世代を確かめる）。
+// 保存できたときの掃除は、`send` の `onOk`（`useMutations`）が行う：送った分の下書き・画像だけを消す（`settleComposerSend`・`settleReplySend`。送っている間に足した分は、残す）。入力欄ごとに違う（コメントは、入力欄の id を確かめる）。
 import { useRef } from 'react';
 import { UPLOADING_NOW } from '../lib/messages';
 import { toast, useUi } from '../store/ui';

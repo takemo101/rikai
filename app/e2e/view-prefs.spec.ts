@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { CHROME } from './env';
 import { expect, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
-import { box, ui } from './ui';
+import { blockRef, box, postComment, ui } from './ui';
 
 // 従来型のスクロールバーでも、帯が本文に重ならないことを測るため、`--hide-scrollbars` を外す（density.spec と同じ）
 test.use({
@@ -47,35 +47,12 @@ async function post(
   text: string,
   anchor: { quote?: string; rect?: typeof R } = {},
 ) {
-  const info = await page.evaluate((at) => {
-    const b = [...document.querySelectorAll<HTMLElement>('#article [data-bid]')].find((e) =>
-      at === 'img' ? e.querySelector('img') || e.tagName === 'IMG' : e.textContent?.includes(at),
-    );
-    if (!b) throw new Error('ブロックがありません');
-    return { id: b.dataset.bid, hash: b.dataset.bhash, tag: b.tagName };
-  }, at);
-  const r = await page.request.post(`${app.origin}/api/comment`, {
-    headers: { Origin: app.origin },
-    data: {
-      topic: SLUG,
-      page: 'root',
-      version: 1,
-      anchor: {
-        blockId: info.id,
-        blockHash: info.hash,
-        blockTag: info.tag,
-        blockText: 'x',
-        quote: anchor.quote ?? '',
-        prefix: '',
-        suffix: '',
-        label: anchor.rect ? '範囲' : anchor.quote ? '' : '対象全体',
-        ...(anchor.rect ? { rect: anchor.rect } : {}),
-      },
-      text,
-      images: [],
-    },
-  });
-  expect(r.status()).toBe(200);
+  const block = await blockRef(
+    page,
+    at === 'img' ? { sel: '#article [data-bid]:has(img), #article img[data-bid]' } : { text: at },
+  );
+  const label = anchor.rect ? '範囲' : anchor.quote ? '' : '対象全体';
+  await postComment(page, app, { topic: SLUG, block, text, anchor: { ...anchor, label } });
 }
 
 /** 文（段落 5 の、2 行以上にまたがる引用）・画像の範囲・コードのブロック全体の、3 つ */

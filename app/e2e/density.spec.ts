@@ -1,10 +1,11 @@
 // 密度ストリップ（F65）：本文の右端の細い縦の帯。コメントのスレッド 1 つに 1 つの目盛り（位置＝本文全体の高さに対する割合・種類＝色と長さと太さ）・見えている範囲の枠・
 // 押すとスクロールしてカードを選ぶ・キーボード（Tab の止まりは 1 つ）・印を隠すと消える・狭い窓では出さない・ライト／ダーク・本文の幅・折り返し・範囲コメントの枠・番号の丸・関連の線を動かさない。実際の Chrome。資料・コメントは、作り物。
 import type { Page } from '@playwright/test';
+import { contrast } from './color';
 import { CHROME } from './env';
 import { expect, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
-import { box, selectCard, ui } from './ui';
+import { blockRef, box, postComment, selectCard, ui } from './ui';
 
 // Playwright は、既定で `--hide-scrollbars` を付ける（スクロールバーが、出ない）：従来型のスクロールバー（15px）のある窓でも、帯が重ならないことを測るため、外す
 test.use({
@@ -39,35 +40,11 @@ async function post(
   text: string,
   anchor: { quote?: string; rect?: typeof R } = {},
 ) {
-  const info = await page.evaluate((at) => {
-    const b = [...document.querySelectorAll<HTMLElement>('#article [data-bid]')].find((e) =>
-      at === 'img' ? e.querySelector('img') || e.tagName === 'IMG' : e.textContent?.includes(at),
-    );
-    if (!b) throw new Error('ブロックがありません');
-    return { id: b.dataset.bid, hash: b.dataset.bhash, tag: b.tagName };
-  }, at);
-  const r = await page.request.post(`${app.origin}/api/comment`, {
-    headers: { Origin: app.origin },
-    data: {
-      topic: SLUG,
-      page: 'root',
-      version: 1,
-      anchor: {
-        blockId: info.id,
-        blockHash: info.hash,
-        blockTag: info.tag,
-        blockText: 'x',
-        quote: anchor.quote ?? '',
-        prefix: '',
-        suffix: '',
-        label: anchor.rect ? '範囲' : '',
-        ...(anchor.rect ? { rect: anchor.rect } : {}),
-      },
-      text,
-      images: [],
-    },
-  });
-  expect(r.status()).toBe(200);
+  const block = await blockRef(
+    page,
+    at === 'img' ? { sel: '#article [data-bid]:has(img), #article img[data-bid]' } : { text: at },
+  );
+  await postComment(page, app, { topic: SLUG, block, text, anchor: { ...anchor, label: anchor.rect ? '範囲' : '' } });
 }
 
 interface Ids {
@@ -195,20 +172,6 @@ const looks = (page: Page) =>
     }
     return out;
   });
-
-type Rgb = [number, number, number];
-const rgbOf = (s: string): Rgb => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number) as Rgb;
-const lum = ([r, g, b]: Rgb): number => {
-  const f = (v: number) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-};
-const contrast = (a: string, b: string): number => {
-  const [x, y] = [lum(rgbOf(a)), lum(rgbOf(b))];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-};
 
 test.describe('密度ストリップ：目盛りと見えている範囲', () => {
   test('目盛りは、コメントの数だけ（本文の順）。位置は、対象の高さの割合と対応する。見えている範囲の枠は、スクロールに追従する', async ({

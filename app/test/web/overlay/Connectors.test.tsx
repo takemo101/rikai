@@ -531,6 +531,8 @@ test('links: false：線も svg も出さない・リスナー・監視も張ら
 
   act(() => useUi.getState().toggleLinks());
   expect(document.getElementById('links')).toBeNull();
+  expect(ros.length).toBeGreaterThan(0); // 空なら every は真になる：実際に、監視が作られている
+  expect(mos.length).toBeGreaterThan(0);
   expect(ros.every((o) => o.disconnected)).toBe(true);
   expect(mos.every((o) => o.disconnected)).toBe(true);
 });
@@ -560,6 +562,8 @@ test.each([false, true])(
     expect(live().length).toBe(3);
     unmount();
     expect(live()).toHaveLength(0);
+    expect(ros.length).toBeGreaterThan(0);
+    expect(mos.length).toBeGreaterThan(0);
     expect(ros.every((o) => o.disconnected)).toBe(true);
     expect(mos.every((o) => o.disconnected)).toBe(true);
     // 保留の rAF が走っても、何も起きない（アンマウント済み）

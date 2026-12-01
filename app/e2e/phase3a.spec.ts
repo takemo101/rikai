@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { DOC_BASIC, IMG_NAME, makePng } from './samples';
-import { addTextComment, box, hoverBlock, submitAll, ui } from './ui';
+import { addTextComment, appFramesReady, box, hoverBlock, submitAll, ui } from './ui';
 
 const BT = '```';
 const lines = (...l: string[]) => `${l.join('\n')}\n`;
@@ -52,7 +52,7 @@ test.describe('名前の統一：画面に、旧い名前が残らない', () =>
   }) => {
     app.writeAsset(IMG_NAME, makePng(60, 40));
     await app.switchTopic(page, 'nm', '名前', `${DOC_IMG}\n${APP}\n`, { [IMG_NAME]: makePng(60, 40) });
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const u = ui(page);
     await expectNoOldNames(page, '最初の画面');
     await expect(u.submit).toHaveText('AI に送る');
@@ -123,7 +123,7 @@ test.describe('html-app の枠：入口は、見出しに 1 つにそろう', ()
     app,
   }) => {
     await app.switchTopic(page, 'en', '入口', DOC_APP);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const u = ui(page);
     // 文：バーが出る
     await hoverBlock(page, u.article.locator('p', { hasText: '最初の段落です' }));
@@ -214,7 +214,7 @@ test.describe('枠の見出し：文字のボタン（クリック数は同じ�
     app,
   }) => {
     await app.switchTopic(page, 'cp', '見出し', DOC_APP);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const cap = page.locator('#article .htmlapp .cap');
     const w = (n: string) => cap.locator(`[data-width="${n}"]`);
     await expect(cap.locator('[data-width]')).toHaveText(['375', '768', '1280', '1920', '自動']);
