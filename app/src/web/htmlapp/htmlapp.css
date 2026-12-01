@@ -1,8 +1,8 @@
 /* 実行できる枠（html-app）：隔離した iframe */
-.htmlapp { margin: 1em 0; }
+.htmlapp { margin: 2em 0; } /* 前後の文章・見出し・表・コード・図・アラート（1em）より広く：枠は、本文から、はっきり離れる（見出しの上〔2em〕と同じ） */
 /* 見出し：道具・「この枠にコメント」（説明の文は、出さない：安全の注意は、`title`・`aria-label`。appName.ts）。`container-type` は、見出しの幅で、見た目を切り替えるため（下の @container：見出しは、道具が 1 行に収まる作りに） */
-.htmlapp .cap { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: var(--fs-s); color: var(--muted); margin-bottom: 4px; user-select: none; }
-.htmlapp .cap:empty { margin-bottom: 0; } /* 版を並べて比べる画面の枠：見出しは、空 */
+.htmlapp :is(.cap, .appcap) { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: var(--fs-s); color: var(--muted); margin-bottom: 0; padding: 3px 8px; background: var(--surface); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r) var(--r) 0 0; user-select: none; } /* 枠の一部（書き出した文書では `.appcap`：名前だけの帯）：枠と同じ線・幅の帯（枠の上辺に続く）。地は --surface で、本文の白・黒と、はっきり違う */
+.htmlapp :is(.cap, .appcap):empty { display: none; } /* 版を並べて比べる画面の枠：見出しは、空 */
 .htmlapp .apptools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; max-width: 100%; }
 .grp { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 1px; } /* 枠の見出し・拡大表示のツールバーの、ひとまとまり（幅・外観）。先頭の小さな文字は、見出し */
 .grp-l { margin-right: 2px; }
@@ -19,7 +19,7 @@
   .htmlapp .apptools button.tbtn[data-frame-mode] { font-size: 0; gap: 0; padding: 0 6px; }
   .htmlapp .apptools button.tbtn[data-width] { padding: 0 4px; }
 }
-:is(.htmlapp, .fv-app) .appframe { display: block; width: 100%; margin-inline: auto; border: 0; box-shadow: 0 0 0 1px var(--line); border-radius: var(--r); } /* 枠の線は、box-shadow（border は、border-box の枠の見える高さを削り、中身が、2px 隠れて、スクロールバーが出る）。枠の中は、別の文書（AI が書いたもの）。橋が、画面の外観（?mode=）と配色の土台を渡す。幅の切り替え（375/768/1280/1920px）は、style.width（frameBridge.ts） */
+:is(.htmlapp, .fv-app) .appframe { display: block; width: 100%; margin-inline: auto; border: 0; box-shadow: 0 0 0 1px var(--line-strong); border-radius: var(--r); } /* 枠の線は、box-shadow（border は、border-box の枠の見える高さを削り、中身が、2px 隠れて、スクロールバーが出る）。枠の中は、別の文書（AI が書いたもの）。橋が、画面の外観（?mode=）と配色の土台を渡す。幅の切り替え（375/768/1280/1920px）は、style.width（frameBridge.ts） */
 :is(.htmlapp, .fv-app) .appframe[data-mode="light"] { background: #fff; color-scheme: light; } /* 枠の地：ライトは白（従来どおり）・ダークは黒。中の文書が、地を描かない従来の資料でも、文字が読める（data-mode は、frameBridge.ts が付ける：画面の外観に従う枠は画面の外観・従来の枠は、利用者が選ぶまでライト） */
 :is(.htmlapp, .fv-app) .appframe[data-mode="dark"] { background: #09090b; color-scheme: dark; }
 /* 選んだ幅が、本文より広いとき：枠は、その幅のまま（中のレイアウトは、その幅で計算される）、左上を基点に縮小して、本文の幅に収める。`.appscale` が、縮小後の大きさを持ち、はみ出す分を切る
@@ -32,3 +32,4 @@
 :is(.htmlapp, .fv-app) .appscroll .appframe:focus-visible { outline-offset: -2px; }
 .htmlapp .appsrc { margin-top: 6px; font-size: var(--fs-s); }
 .htmlapp .appsrc pre { max-height: 320px; overflow: auto; }
+.htmlapp :is(.cap, .appcap):not(:empty) + .appview .appframe { border-top-left-radius: 0; border-top-right-radius: 0; } /* 帯の下の角は、四角（帯と枠が、1 つの箱に見える） */
