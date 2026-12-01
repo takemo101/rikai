@@ -257,13 +257,21 @@ async function main(): Promise<void> {
       case 'serve':
         return cmdServe(store);
       case 'new': {
-        const meta = store.newTopic(slug, flags.title as string, flags.source as string, await readStdin());
+        // `--html`：標準入力は、完全な HTML のページ（`pages/root/v1.html`・データの版 2）。なければ、従来どおり Markdown
+        const meta = store.newTopic(
+          slug,
+          flags.title as string,
+          flags.source as string,
+          await readStdin(),
+          flags.html ? 'html' : 'md',
+        );
         return out({
           ok: true,
           topic: meta.slug,
           dir: store.tdir(meta.slug),
-          rootPage: store.pageFile(meta.slug, 'root', 1),
+          rootPage: store.pageFileOf(meta, 'root', 1),
           assets: path.join(store.tdir(meta.slug), 'assets'),
+          ...(flags.html ? { kind: 'html' } : {}),
         });
       }
       case 'open':

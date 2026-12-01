@@ -48,14 +48,14 @@ export function appSpecOf(box: HTMLElement): AppSpec | null {
 /**
  * 隔離した iframe と、その置き場（`.appview` > `.appscale` > iframe）。**sandbox は allow-scripts だけ**（allow-same-origin を付けない：オリジンのない文書になり、この画面に触れない。
  * ポップアップ・上の画面の移動・フォーム・ダウンロードも、できない）。allow は空（カメラ・位置情報・クリップボードなどを、渡さない）。src は、数だけから組み立てる。
- * 本文の枠と、個別表示（F43）の枠が、同じ形・同じ隔離で作る
+ * 本文の枠と、個別表示（F43）の枠が、同じ形・同じ隔離で作る。`opts.page`：完全な HTML のページの枠（`src` が `/appframe/…/<版>/page`：`n` は、使わない）
  */
 export function appFrameDom(
   view: View,
   n: number,
   fixed: number | null,
   mode: ResolvedTheme,
-  opts: { title?: string; eager?: boolean } = {},
+  opts: { title?: string; eager?: boolean; page?: boolean } = {},
 ): { wrap: HTMLElement; iframe: HTMLIFrameElement } {
   // 高さ：`height=480`（数）は固定・それ以外は自動（枠の中身が知らせる：frameBridge.ts）。自動の最初の高さは、小さめ（知らせが届くまで）
   const ht = fixed === null ? AUTO_INITIAL_HEIGHT : Math.min(1200, Math.max(120, fixed));
@@ -66,7 +66,7 @@ export function appFrameDom(
     referrerpolicy: 'no-referrer',
     sandbox: 'allow-scripts',
     allow: '',
-    src: `/appframe/${encodeURIComponent(view.slug)}/${encodeURIComponent(view.page)}/${view.version}/${n}?mode=${mode}`,
+    src: `/appframe/${encodeURIComponent(view.slug)}/${encodeURIComponent(view.page)}/${view.version}/${opts.page ? 'page' : n}?mode=${mode}`,
     height: String(ht),
   });
   // 枠の置き場：`.appview`（本文の幅の基準。縮小しきれないときは、横にスクロール）> `.appscale`（縮小後の大きさを持つ箱）> iframe。選んだ幅が、本文より広いときは、縮小して見せる（frameBridge.ts）。登録は、画面に付けたあと（幅を測る）

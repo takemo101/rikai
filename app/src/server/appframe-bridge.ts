@@ -15,6 +15,8 @@ import {
 } from '../shared/htmlapp-bridge';
 import { MAX_HEIGHT } from '../shared/htmlapp-resize';
 import { bridgeColorDecls, followsTheme } from '../shared/htmlapp-theme';
+import { PAGE_MAX_HEIGHT } from '../shared/htmlpage-bridge';
+import { PAGE_BRIDGE_SOURCE } from './appframe-page-bridge'; // 完全な HTML のページの、文字の索引・強調・選択の橋（`frameDocument(…, { page: true })` だけが差し込む）
 
 export type FrameMode = 'light' | 'dark';
 
@@ -47,6 +49,24 @@ ${bridgeColorDecls()};
   .trim()
   .replace(/\n/g, '');
 
+// 完全な HTML のページの高さの測りに足す、下の余白（`tail`）：body の最後の子の下の余白が、body の外へ抜ける（余白の相殺。body に下の padding・border がなく、子の下端が親の下端と同じ）とき、その余白も入れる。
+// 抜けるかは、CSS の規則を写さず、**位置**で見る（子の下端＝親の下端なら、抜けている）。絶対配置・固定配置・表示なしの子は、飛ばす。連なる余白は、大きい方（正の余白の相殺）。
+// 高さ 0 の最後の子（空の `<p>`・`<div>`：上下の余白が 1 つに重なって抜ける）は、余白の分だけ下に置かれる：その位置で見る
+const PAGE_TAIL = `function tail(b){
+var m=parseFloat(getComputedStyle(b).marginBottom)||0,e=b,i=0;
+for(;i<32;i++){
+var c=e.lastElementChild,s=c&&getComputedStyle(c);
+while(c&&(s.display==='none'||s.position==='absolute'||s.position==='fixed')){c=c.previousElementSibling;s=c&&getComputedStyle(c);}
+var r=c&&c.getBoundingClientRect(),eb=e.getBoundingClientRect().bottom;
+if(!c)break;
+var mb=parseFloat(s.marginBottom)||0;
+if(r.height===0){if(Math.abs(r.bottom-Math.max(mb,parseFloat(s.marginTop)||0)-eb)<1)m=Math.max(m,mb,parseFloat(s.marginTop)||0);break;}
+if(Math.abs(r.bottom-eb)>=1)break;
+m=Math.max(m,mb);e=c;
+}
+return m;
+}
+`;
 // 橋のスクリプト（ブラウザで動く。`</script` を含めない。試験は、この本物のコードを、疑似の窓で動かす）。
 // 高さ：`ResizeObserver`（html・body）・読み込み・フォント・数回の遅延で、body の高さ（上の余白・下の余白を含める）を測り、`resize` を送る。
 // **揺れ防止**（スクロールバーの出入りで、幅が変わって、折り返しが変わる・`100vh` や `%` の高さで、枠の高さが、そのまま中身の高さになる、など）：
@@ -62,19 +82,21 @@ ${bridgeColorDecls()};
 // 資料が対応を示した枠（サーバーが付けた `<html data-follow>`）だけ。`by: 'user'`（ツールバー：利用者の明示の操作）は、どの枠でも効く。
 // 効くときは、`<html data-theme>` と `color-scheme` を更新する（再読み込みしない。枠の中の状態は、保たれる）。
 // 枠の中の資料は、`data-theme` の変化（`MutationObserver`）や、`color-scheme` で、色を合わせられる
-export const BRIDGE_SOURCE = `(function(){
-var GAP=250,STEP=50,FLIP=1000,HOLD=10000,ECHO=2,SLACK=64,MAXH=${MAX_HEIGHT};
+// `maxHeight`：自動の高さの上限（html-app の枠は `MAX_HEIGHT`〔2400〕・完全な HTML のページは `PAGE_MAX_HEIGHT`〔30000〕：画面の側の上限〔`parseResize`〕と、同じ値を埋め込む）。
+// `page`：完全な HTML のページ（`body{margin:0}` の下に、最後の要素の下の余白が、body の外へ抜けることが多い：その分も、高さに入れる。入れないと、枠の中に、縦のスクロールバーが出る）。html-app の枠の橋は、1 バイトも変えない
+const bridgeSource = (maxHeight: number, page = false): string => `(function(){
+var GAP=250,STEP=50,FLIP=1000,HOLD=10000,ECHO=2,SLACK=64,MAXH=${maxHeight};
 var root=document.documentElement;
 // 選択モードで、イベントを止める関数は、**このスクリプトが動いた時点の本物**を、退避して使う（中身のコードが、あとから Event.prototype の関数を置き換えても、止められる）。
 // 呼ぶのも、退避した Reflect.apply で（Function.prototype.call・apply を、中身のコードが置き換えても、すり抜けられない。この橋は、head の先頭＝中身より前に動く）。橋の中で、call・apply・bind は、使わない
 var RA=Reflect.apply,SL=Array.prototype.slice;
 var PD=Event.prototype.preventDefault,SIP=Event.prototype.stopImmediatePropagation;
 var last=0,prev=0,prevAt=0,lastAt=-GAP,ranAt=0,timer=0,echo=0,seenH=innerHeight,lastExcess=-1,flipLow=0,flipUntil=0,flips=0,frozen=false,frozenExcess=0,excess=0;
-function measure(){
+${page ? PAGE_TAIL : ''}function measure(){
 var b=document.body;
 if(!b)return 0;
 var top=Math.max(0,b.getBoundingClientRect().top+scrollY);
-return Math.ceil(top+b.scrollHeight+(parseFloat(getComputedStyle(b).marginBottom)||0));
+return Math.ceil(top+b.scrollHeight+${page ? 'tail(b)' : '(parseFloat(getComputedStyle(b).marginBottom)||0)'});
 }
 function send(h,now){
 prev=last;prevAt=lastAt;last=h;lastAt=now;
@@ -166,10 +188,13 @@ return sel.slice(0,${SELECTOR_MAX});
 function describe(el){
 var r=el.getBoundingClientRect(),cs=getComputedStyle(el),st={};
 for(var i=0;i<STYLES.length;i++){var v=cs.getPropertyValue(STYLES[i]);if(v)st[STYLES[i]]=String(v).slice(0,${STYLE_VALUE_MAX});}
-return{__rikai:1,type:'pick',selector:selectorOf(el),tag:el.tagName.toLowerCase(),
+var m={__rikai:1,type:'pick',selector:selectorOf(el),tag:el.tagName.toLowerCase(),
 text:(el.textContent||'').replace(/\\s+/g,' ').trim().slice(0,${TEXT_MAX}),
 rect:{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)},
 styles:st,frame:{w:Math.round(innerWidth),h:Math.round(innerHeight)}};
+var bo=window.__rikaiBlockOf;
+if(typeof bo==='function'){var b=bo(el);if(b)m.block=b;}
+return m;
 }
 function pickEnd(){
 picking=false;
@@ -281,13 +306,20 @@ root.style.colorScheme=d.mode;
 });
 })();`;
 
+export const BRIDGE_SOURCE = bridgeSource(MAX_HEIGHT);
+/** 完全な HTML のページの枠の橋（高さの上限だけが違う。それ以外は、html-app の枠と同じ） */
+const PAGE_FRAME_BRIDGE = bridgeSource(PAGE_MAX_HEIGHT, true);
+
 /**
  * 枠の文書。**対応を示した中身**（`followsTheme`）：doctype・`<html data-follow data-theme?>`（mode があるときだけ data-theme）・文字コード・土台のスタイル・橋・AI の中身（そのまま、最後）。
  * **示さない中身**：doctype・文字コード・橋・中身だけ（従来の文書に、橋のスクリプトを足しただけ：土台・`<html>` の属性なし）。mode は、使わない。
  * `<head>` は、閉じない（従来の「文字コードのあとに、すぐ中身」と同じ構文木：中身の `<html>`・`<head>`・`<body>`・`<style>` は、これまでどおり、解釈される）
+ * `opts.page`：完全な HTML のページ（`pages[page].kind` が `html`）。橋の高さの上限が `PAGE_MAX_HEIGHT` になり、ページ用の橋（`PAGE_BRIDGE_SOURCE`）が、続けて入る（html-app の枠は、変えない）。
+ * 橋は、**いつも中身より前**（AI の中身が、`</body>` のあとに別の `<script>` を置いても・`<base>`・CSP の `<meta>` を置いても、隔離は、応答の CSP ヘッダー〔`APP_CSP`〕が守る：文書の中のタグでは、緩められない）
  */
-export function frameDocument(content: string, mode: FrameMode | null): string {
-  const bridge = `<script>${BRIDGE_SOURCE}</script>`;
+export function frameDocument(content: string, mode: FrameMode | null, opts: { page?: boolean } = {}): string {
+  const page = opts.page === true;
+  const bridge = `<script>${page ? PAGE_FRAME_BRIDGE : BRIDGE_SOURCE}</script>${page && PAGE_BRIDGE_SOURCE ? `\n<script>${PAGE_BRIDGE_SOURCE}</script>` : ''}`;
   if (!followsTheme(content)) return `<!doctype html>\n<meta charset="utf-8">\n${bridge}\n${content}`;
   return `<!doctype html>\n<html data-follow${mode ? ` data-theme="${mode}"` : ''}>\n<meta charset="utf-8">\n<style>${BASE_STYLE}</style>\n${bridge}\n${content}`;
 }

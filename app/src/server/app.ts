@@ -11,6 +11,7 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import { apiBodies, type EndBody, type ProgressBody, type ProgressClearBody, topicQuery } from '../shared/api';
 import { FRESH_TOPICS_MAX, freshWindow } from '../shared/fresh';
+import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge';
 import { IMG_MAX_BYTES } from '../shared/image';
 import { normProgress } from '../shared/progressMsg';
 import type { PageInfo } from '../shared/types';
@@ -316,7 +317,11 @@ export function createApp(opts: AppOptions) {
       const meta = store.loadMeta(slug);
       const pg = meta.pages[page] as PageInfo | undefined;
       if (!pg || v < 1 || v > pg.versions) throw new HttpError(404, 'ページがありません');
-      return c.json({ markdown: fs.readFileSync(store.pageFile(slug, page, v), 'utf8') }, 200, JSON_HEADERS);
+      const text = fs.readFileSync(store.pageFileOf(meta, page, v), 'utf8');
+      // Markdown のページは、従来のまま（`{ markdown }`）。完全な HTML のページは、`{ kind: 'html', html }`（保存・ソースの差分が使う。枠の表示は、`/appframe/…/page`）
+      return pg.kind === 'html'
+        ? c.json({ kind: 'html' as const, html: text }, 200, JSON_HEADERS)
+        : c.json({ markdown: text }, 200, JSON_HEADERS);
     })
     // 操作の本文：上限（attach は、画像の base64 の大きさ）→ JSON の形（Zod：型のため。合わなくても、`lenient` が、受け取ったままの本文を操作へ流す）→ トピック名 → 操作
     .post('/attach', jsonBody(MAX_ATTACH_BODY), zValidator('json', apiBodies.attach, lenient(actions.attach)), (c) =>
@@ -454,27 +459,10 @@ export function createApp(opts: AppOptions) {
 
   // 実行できる枠の中身：同じ版の資料から、n 番目の html-app フェンスを取り出して、隔離する CSP つきで配る（クライアントが送った中身は、使わない）。
   // 中身の前に、橋と土台のスタイルを差し込む（appframe-bridge.ts）。`?mode=light|dark` は、検査して、その外観で始める（それ以外は、無視）
-  app.get('/appframe/*', async (c) => {
-    const m = /^\/appframe\/([^/]+)\/([^/]+)\/(\d+)\/(\d+)$/.exec(c.req.path);
-    if (!m) return notFoundText();
-    let slug: string;
-    let page: string;
-    try {
-      slug = decode(m[1] as string);
-      page = decode(m[2] as string);
-    } catch {
-      return notFoundText();
-    }
-    const [v, n] = [Number(m[3]), Number(m[4])];
-    checkSlug(slug);
-    const meta = store.loadMeta(slug);
-    const pg = Object.hasOwn(meta.pages, page) ? meta.pages[page] : null;
-    if (!pg || v < 1 || v > pg.versions) return notFoundText();
-    const apps = await frames.appsOfPage(slug, page, v);
-    const frame = apps[n];
-    if (frame === undefined) return notFoundText();
-    if (frame.length > APP_MAX) return textResponse(413, '枠の中身が大きすぎます');
-    return new Response(frameDocument(frame, parseMode(c.req.queries('mode'))), {
+  // `/appframe/<トピック>/<ページ>/<版>/page`：**完全な HTML のページ**（`kind` が `html`）の全体。サーバーが `vN.html` を読み（リクエストの中身は使わない。解析しない）、同じ橋・同じ CSP・同じ防御で配る。
+  // Markdown のページの `/n`・HTML のページの `/page` は、互いに 404（種類が違うものを、別の経路で配らない）
+  const frameResponse = (doc: string): Response =>
+    new Response(doc, {
       status: 200,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
@@ -484,6 +472,42 @@ export function createApp(opts: AppOptions) {
         'Content-Security-Policy': APP_CSP,
       },
     });
+  app.get('/appframe/*', async (c) => {
+    const m = /^\/appframe\/([^/]+)\/([^/]+)\/(\d+)\/(\d+|page)$/.exec(c.req.path);
+    if (!m) return notFoundText();
+    let slug: string;
+    let page: string;
+    try {
+      slug = decode(m[1] as string);
+      page = decode(m[2] as string);
+    } catch {
+      return notFoundText();
+    }
+    const v = Number(m[3]);
+    checkSlug(slug);
+    const meta = store.loadMeta(slug);
+    const pg = Object.hasOwn(meta.pages, page) ? meta.pages[page] : null;
+    if (!pg || v < 1 || v > pg.versions) return notFoundText();
+    const mode = parseMode(c.req.queries('mode'));
+    if (m[4] === 'page') {
+      if (pg.kind !== 'html') return notFoundText();
+      const file = store.pageFileOf(meta, page, v);
+      let html: string;
+      try {
+        if (fs.statSync(file).size > PAGE_HTML_MAX) return textResponse(413, 'ページが大きすぎます');
+        html = fs.readFileSync(file, 'utf8');
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return notFoundText();
+        throw e;
+      }
+      return frameResponse(frameDocument(html, mode, { page: true }));
+    }
+    if (pg.kind === 'html') return notFoundText();
+    const apps = await frames.appsOfPage(slug, page, v);
+    const frame = apps[Number(m[4])];
+    if (frame === undefined) return notFoundText();
+    if (frame.length > APP_MAX) return textResponse(413, '枠の中身が大きすぎます');
+    return frameResponse(frameDocument(frame, mode));
   });
 
   return app.route('/api', api);

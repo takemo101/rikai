@@ -35,6 +35,10 @@ export interface FrameHandlers {
    * 選択モードの Esc は、橋が `pick-cancel` で知らせる（ここへは、来ない）
    */
   onEsc?: () => void;
+  /** 自動の高さの上限（px）。既定は html-app の枠の上限（`MAX_HEIGHT`）。完全な HTML のページは、`PAGE_MAX_HEIGHT`（縦長のインフォグラフィックが、2400 を超える） */
+  maxHeight?: number;
+  /** 高さの知らせ（検査済み）が、1 つ届いた：枠の橋が動いている（読み込めた）しるし。完全な HTML のページが、読み込みの失敗に気づくのに使う */
+  onResize?: () => void;
 }
 
 let snapshotSeq = 0;
@@ -231,8 +235,11 @@ export function registerFrame(
       if (typeof data !== 'object' || data === null) return;
       const type = (data as { type?: unknown }).type;
       if (type === 'resize') {
-        const h = auto ? parseResize(data) : null;
-        if (h !== null) entry.push(h);
+        const h = auto ? parseResize(data, handlers.maxHeight) : null;
+        if (h !== null) {
+          entry.push(h);
+          handlers.onResize?.();
+        }
       } else if (type === 'state') {
         const now = Date.now();
         stateTimes = stateTimes.filter((t) => now - t < 1000);

@@ -37,6 +37,8 @@ export function DocBar({ view }: { view: View | null }) {
   const empty = !compare && crumbs.length <= 1 && latest <= 1 && view.isLatest;
   const overlay = showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
   const mode: ChangeMode = compare ? 'side' : overlay ? 'overlay' : 'normal';
+  // 完全な HTML のページ：前の版との差分・並べて比べるは、まだ出さない（版の選択だけ。並べて比べるは、続く段階で作る）
+  const isHtml = pages[page]?.kind === 'html';
 
   return (
     <div id="docbar" hidden={empty}>
@@ -92,7 +94,7 @@ export function DocBar({ view }: { view: View | null }) {
           変更 {diff.changed}・追加 {diff.added}・削除 {diff.removed}
         </span>
       ) : null}
-      {latest > 1 ? <ChangeModeSwitch mode={mode} canOverlay={version > 1} sideBtn={sideBtn} /> : null}
+      {latest > 1 && !isHtml ? <ChangeModeSwitch mode={mode} canOverlay={version > 1} sideBtn={sideBtn} /> : null}
       {!compare && !view.isLatest ? (
         <>
           <span

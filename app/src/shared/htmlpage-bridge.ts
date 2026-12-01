@@ -18,7 +18,17 @@
 //
 // 頻度の上限（受ける側が数える。1 秒あたり）は、ここの定数（`PAGE_DOC_RATE`・`PAGE_SELECTION_RATE`・`PAGE_HIT_RATE`）。`located`・`probed` は、**親が出した id の、その枠からの、1 回だけ**（受ける側が管理）。
 // `rev`（文字の索引の版）が前より新しいかは、検査しない（呼ぶ側が見る）：`selection`・`located` は、親が持つ `PageDoc.rev` と違えば、捨てる。
-import { isTagName, type RevealEdit, reveal, revealEdits, SELECTOR_MAX, shownTag } from './htmlapp-bridge';
+import {
+  isTagName,
+  type PickInfo,
+  parsePick,
+  type RevealEdit,
+  reveal,
+  revealEdits,
+  SELECTOR_MAX,
+  shownTag,
+  TEXT_MAX,
+} from './htmlapp-bridge';
 import type { Rect } from './types';
 
 /** 文字の索引（`text`）の長さの上限（文字数）。超えるものは、枠が切って `truncated: true` にする */
@@ -471,4 +481,40 @@ export function parseProbed(
     id: expectId,
     base: { id, hash, tag: shownTag(tag), label: flat(reveal(label)), sel: flat(reveal(sel)), rect },
   };
+}
+
+// ---- pick（要素選択）に足す block ----
+
+/** 選んだ要素に最も近いブロック（`pick` の `block`・検査済み）。`PageDoc.blocks` にあるもの */
+export interface PickBlock {
+  id: string;
+  hash: string;
+  tag: string;
+  /** ブロックの文字の先頭（`TEXT_MAX` まで）。見える形・空白は 1 つに整える */
+  text: string;
+}
+
+const PICK_BLOCK_KEYS = ['id', 'hash', 'tag', 'text'] as const;
+
+/**
+ * 完全な HTML のページの `pick`：`htmlapp-bridge.ts` の `pick`（`{ selector, tag, text, rect, styles, frame }`）に、橋が**省略できる `block`**（`{ id, hash, tag, text }`）を足した形。
+ * `block` 以外は `parsePick` と同じ検査（厳密さは、そのまま：余分なキー・型違いは全体を捨てる）。`block` があるときは、`PageDoc.blocks` に `id` があり `hash` が合うものだけ
+ * （ないものを黙って捨てない：形が違うものは、全体を捨てる）。`block` が付かない `pick` は `block: null`。html-app の枠の `pick`（`parsePick`）は `block` を受けない（変えない）。
+ */
+export function parsePagePick(data: unknown, model: PageDoc): { pick: PickInfo; block: PickBlock | null } | null {
+  if (!isObj(data) || data.__rikai !== 1 || data.type !== 'pick') return null;
+  if (!has.call(data, 'block')) {
+    const pick = parsePick(data);
+    return pick ? { pick, block: null } : null;
+  }
+  const { block: raw, ...rest } = data;
+  if (!isObj(raw) || !exactKeys(raw, PICK_BLOCK_KEYS)) return null;
+  const { id, hash, tag } = raw;
+  const text = strMax(raw.text, TEXT_MAX);
+  if (typeof id !== 'string' || typeof hash !== 'string' || typeof tag !== 'string' || !isTagName(tag) || text === null)
+    return null;
+  const known = model.blocks.find((x) => x.id === id);
+  if (!known || known.hash !== hash) return null;
+  const pick = parsePick(rest);
+  return pick ? { pick, block: { id, hash, tag: shownTag(tag), text: flat(reveal(text)) } } : null;
 }

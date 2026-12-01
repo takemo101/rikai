@@ -3,8 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { FRESH_MAX, type Fresh, freshOf } from '../shared/fresh'; // 新着の判定に使う ID（F46）
+import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページの、1 版の大きさの上限（UTF-8 のバイト数）
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
-import type { Meta, PageInfo, Thread, ThreadsFile } from '../shared/types';
+import type { Meta, PageInfo, PageKind, Thread, ThreadsFile } from '../shared/types';
 import { HttpError, now, readJSON, sleepSync, writeJSON } from './util';
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
@@ -17,7 +18,14 @@ export function checkSlug(s: unknown, what = 'トピック名'): string {
 
 // データ（meta.json）の形の版。形を変えるときは、ここを上げて、古い形を読み替える処理を足す（docs/development.md）。
 // 版のない古い形は、版 1 として読む。このコードより新しい版は、読み書きを断る（新しい形を、古いコードが壊さないように）。
-export const SCHEMA = 1;
+// 版 2：完全な HTML のページ（`pages[].kind: 'html'`・`pages/<page>/vN.html`）。**HTML のページのあるトピックだけ**が、版 2 で保存される（`schemaFor`）：Markdown のページだけのトピックは、版 1 のまま（1 バイトも変わらない）。
+// 古い rikai（版 1 まで）は、版 2 のトピックを、409 で断る（読めない形を、黙って壊さない）。
+export const SCHEMA = 2;
+/** 保存するデータの版：いまの版（読めた版）と、内容が必要とする版（HTML のページがあれば 2・なければ 1）の、大きい方。下げない */
+export const schemaFor = (m: Pick<Meta, 'schema' | 'pages'>): number => {
+  const needed = Object.values(m.pages ?? {}).some((p) => p.kind === 'html') ? 2 : 1;
+  return Math.max(Number.isInteger(m.schema) ? (m.schema as number) : 1, needed);
+};
 /** 版だけを見る。読めない形のメタ（版が文字列など）も渡される */
 export interface SchemaHolder {
   schema?: unknown;
@@ -49,13 +57,15 @@ export interface Store {
   saveMeta(m: Meta): void;
   loadThreads(slug: string): ThreadsFile;
   saveThreads(slug: string, t: ThreadsFile): void;
-  pageFile(slug: string, page: string, v: number): string;
+  /** ページの、ある版のファイル：Markdown のページは `vN.md`・HTML のページは `vN.html`（`meta.pages[page].kind`） */
+  pageFileOf(meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string;
   mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile) => T): T;
   nextId(th: ThreadsFile, prefix: string): string;
   listTopics(): Meta[];
   countUnsent(th: ThreadsFile): number;
   topicState(slug: string): { rev: number; meta: Meta; threads: Thread[]; unsent: number };
-  newTopic(slug: string, title: string, source: string, markdown: string): Meta;
+  /** 新しいトピックを作る。`kind`：ルートページの種類（既定 `md`。`html` なら、`body` は HTML：`vN.html`・データの版 2） */
+  newTopic(slug: string, title: string, source: string, body: string, kind?: PageKind): Meta;
   summaryOrNull(m: Meta, window?: number): TopicSummary | null;
   /** meta.json の更新時刻（ms。なければ 0）：一覧で、更新が新しいトピックを選ぶ */
   updatedAt(slug: string): number;
@@ -137,14 +147,15 @@ export function createStore(root: string): Store {
     return m;
   }
   function saveMeta(m: Meta): void {
-    m.schema = SCHEMA;
+    m.schema = schemaFor(m);
     m.rev = (m.rev || 0) + 1;
     writeJSON(path.join(tdir(m.slug), 'meta.json'), m);
   }
   const loadThreads = (slug: string): ThreadsFile =>
     readJSON<ThreadsFile>(path.join(tdir(slug), 'threads.json'), { seq: 0, threads: [] });
   const saveThreads = (slug: string, t: ThreadsFile): void => writeJSON(path.join(tdir(slug), 'threads.json'), t);
-  const pageFile = (slug: string, page: string, v: number): string => path.join(tdir(slug), 'pages', page, `v${v}.md`);
+  const pageFileOf = (meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string =>
+    path.join(tdir(meta.slug), 'pages', page, `v${v}.${meta.pages[page]?.kind === 'html' ? 'html' : 'md'}`);
 
   // 変更はすべてここを通す。fn が投げたら何も書かない
   function mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile) => T): T {
@@ -177,16 +188,28 @@ export function createStore(root: string): Store {
     return { rev: meta.rev, meta, threads: th.threads, unsent: countUnsent(th) };
   }
 
-  function newTopic(slug: string, title: string, source: string, markdown: string): Meta {
+  function newTopic(slug: string, title: string, source: string, body: string, kind: PageKind = 'md'): Meta {
     checkSlug(slug);
-    if (!String(markdown || '').trim()) throw new HttpError(400, '資料(Markdown)が空です。標準入力で渡してください');
+    const html = kind === 'html';
+    if (!String(body || '').trim())
+      throw new HttpError(
+        400,
+        html ? '資料(HTML)が空です。標準入力で渡してください' : '資料(Markdown)が空です。標準入力で渡してください',
+      );
+    if (html && Buffer.byteLength(body, 'utf8') > PAGE_HTML_MAX)
+      throw new HttpError(400, `HTML が大きすぎます（1 つの版は ${PAGE_HTML_MAX / 1024 / 1024}MB まで）`);
     if (fs.existsSync(path.join(tdir(slug), 'meta.json'))) {
       throw new HttpError(409, `トピックは既にあります: ${slug}。版を進めるには apply の revisions を使ってください`);
     }
     ensureBase();
     for (const d of ['pages/root', 'assets', 'rounds']) fs.mkdirSync(path.join(tdir(slug), d), { recursive: true });
-    fs.writeFileSync(pageFile(slug, 'root', 1), markdown);
-    const rootPage: PageInfo = { title: String(title || slug), parent: null, versions: 1, createdAt: now() };
+    const rootPage: PageInfo = {
+      title: String(title || slug),
+      parent: null,
+      versions: 1,
+      createdAt: now(),
+      ...(html ? { kind: 'html' as const } : {}),
+    };
     const meta: Meta = {
       slug,
       title: String(title || slug),
@@ -198,6 +221,7 @@ export function createStore(root: string): Store {
       pending: [],
       pages: { root: rootPage },
     };
+    fs.writeFileSync(pageFileOf(meta, 'root', 1), body);
     saveMeta(meta);
     saveThreads(slug, { seq: 0, threads: [] });
     return meta;
@@ -253,7 +277,7 @@ export function createStore(root: string): Store {
     saveMeta,
     loadThreads,
     saveThreads,
-    pageFile,
+    pageFileOf,
     mutate,
     nextId,
     listTopics,

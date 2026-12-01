@@ -82,9 +82,9 @@ const writeMeta = (edit: (m: Record<string, unknown>) => void) => {
   fs.writeFileSync(metaPath(), JSON.stringify(m, null, 2));
 };
 
-test('新しく作ったトピックには、形の版が入る', () => {
+test('新しく作ったトピック（Markdown のページだけ）には、形の版 1 が入る（HTML のページがなければ、版 2 にしない）', () => {
   makeTopic(p);
-  assert.equal(JSON.parse(fs.readFileSync(metaPath(), 'utf8')).schema, SCHEMA);
+  assert.equal(JSON.parse(fs.readFileSync(metaPath(), 'utf8')).schema, 1);
 });
 
 test('版のない古い形は読め、次の保存で版が入る', () => {
@@ -94,7 +94,7 @@ test('版のない古い形は読め、次の保存で版が入る', () => {
   });
   assert.equal(p.store.loadMeta('demo').slug, 'demo');
   p.store.mutate('demo', () => ({}));
-  assert.equal(JSON.parse(fs.readFileSync(metaPath(), 'utf8')).schema, SCHEMA);
+  assert.equal(JSON.parse(fs.readFileSync(metaPath(), 'utf8')).schema, 1);
 });
 
 test('新しい形・不正な版のトピックは、読み書きを 409 で断り、何も書き換えない', () => {

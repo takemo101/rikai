@@ -19,6 +19,7 @@ export function SaveHtml({ view, source }: { view: View; source: SaveSource }) {
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   if (comparing) return null;
+  if (view.pages[view.page]?.kind === 'html') return null; // 完全な HTML のページの書き出し（隔離した枠のまま）は、続く段階で作る：いまは、出さない
   const { slug, page, version } = view;
   const { markdown, failed } = source;
   const name = htmlFileName(slug, page, version);

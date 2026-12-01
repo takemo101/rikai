@@ -19,17 +19,20 @@
   .htmlapp .apptools button.tbtn[data-frame-mode] { font-size: 0; gap: 0; padding: 0 6px; }
   .htmlapp .apptools button.tbtn[data-width] { padding: 0 4px; }
 }
-:is(.htmlapp, .fv-app) .appframe { display: block; width: 100%; margin-inline: auto; border: 0; box-shadow: 0 0 0 1px var(--line-strong); border-radius: var(--r); } /* 枠の線は、box-shadow（border は、border-box の枠の見える高さを削り、中身が、2px 隠れて、スクロールバーが出る）。枠の中は、別の文書（AI が書いたもの）。橋が、画面の外観（?mode=）と配色の土台を渡す。幅の切り替え（375/768/1280/1920px）は、style.width（frameBridge.ts） */
-:is(.htmlapp, .fv-app) .appframe[data-mode="light"] { background: #fff; color-scheme: light; } /* 枠の地：ライトは白（従来どおり）・ダークは黒。中の文書が、地を描かない従来の資料でも、文字が読める（data-mode は、frameBridge.ts が付ける：画面の外観に従う枠は画面の外観・従来の枠は、利用者が選ぶまでライト） */
-:is(.htmlapp, .fv-app) .appframe[data-mode="dark"] { background: #09090b; color-scheme: dark; }
+:is(.htmlapp, .fv-app, .htmlpage) .appframe { display: block; width: 100%; margin-inline: auto; border: 0; box-shadow: 0 0 0 1px var(--line-strong); border-radius: var(--r); } /* 枠の線は、box-shadow（border は、border-box の枠の見える高さを削り、中身が、2px 隠れて、スクロールバーが出る）。枠の中は、別の文書（AI が書いたもの）。橋が、画面の外観（?mode=）と配色の土台を渡す。幅の切り替え（375/768/1280/1920px）は、style.width（frameBridge.ts）。`.htmlpage`：完全な HTML のページ（`htmlpage/PageFrame.tsx`）の本文 */
+:is(.htmlapp, .fv-app, .htmlpage) .appframe[data-mode="light"] { background: #fff; color-scheme: light; } /* 枠の地：ライトは白（従来どおり）・ダークは黒。中の文書が、地を描かない従来の資料でも、文字が読める（data-mode は、frameBridge.ts が付ける：画面の外観に従う枠は画面の外観・従来の枠は、利用者が選ぶまでライト） */
+:is(.htmlapp, .fv-app, .htmlpage) .appframe[data-mode="dark"] { background: #09090b; color-scheme: dark; }
 /* 選んだ幅が、本文より広いとき：枠は、その幅のまま（中のレイアウトは、その幅で計算される）、左上を基点に縮小して、本文の幅に収める。`.appscale` が、縮小後の大きさを持ち、はみ出す分を切る
    （transform は、スクロールできる範囲を、縮小前の幅にしてしまうので、箱で受ける。枠の線・輪は、少し外まで残す） */
-:is(.htmlapp, .fv-app) .appscale { position: relative; }
-:is(.htmlapp, .fv-app) .appscaled { overflow: clip; overflow-clip-margin: 3px; }
-:is(.htmlapp, .fv-app) .appscaled .appframe { margin-inline: 0; transform-origin: top left; }
+:is(.htmlapp, .fv-app, .htmlpage) .appscale { position: relative; }
+:is(.htmlapp, .fv-app, .htmlpage) .appscaled { overflow: clip; overflow-clip-margin: 3px; }
+:is(.htmlapp, .fv-app, .htmlpage) .appscaled .appframe { margin-inline: 0; transform-origin: top left; }
 /* 縮小率の下限（50%）で止まって、まだ本文の幅に収まらないとき：置き場を、横にスクロールさせる（枠の操作は、そのまま。輪は、内側に） */
-:is(.htmlapp, .fv-app) .appscroll { overflow-x: auto; overflow-y: hidden; }
-:is(.htmlapp, .fv-app) .appscroll .appframe:focus-visible { outline-offset: -2px; }
+:is(.htmlapp, .fv-app, .htmlpage) .appscroll { overflow-x: auto; overflow-y: hidden; }
+:is(.htmlapp, .fv-app, .htmlpage) .appscroll .appframe:focus-visible { outline-offset: -2px; }
 .htmlapp .appsrc { margin-top: 6px; font-size: var(--fs-s); }
 .htmlapp .appsrc pre { max-height: 320px; overflow: auto; }
 .htmlapp :is(.cap, .appcap):not(:empty) + .appview .appframe { border-top-left-radius: 0; border-top-right-radius: 0; } /* 帯の下の角は、四角（帯と枠が、1 つの箱に見える） */
+/* 完全な HTML のページ（`#article.htmlpage`）：本文の幅いっぱい（上限 1280px：左の 40px は、番号の丸の置き場のまま）。読む幅・文字の大きさの設定（F66：`--aw`・`--fz`）は、ページの中身のものなので、効かない */
+#article.htmlpage { max-width: calc(1280px + 40px); } /* border-box（`* { box-sizing }`）：左の余白 40px を含む */
+.htmlpage .pageerr { margin: 8px 0 0; }
