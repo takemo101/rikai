@@ -118,7 +118,8 @@ pnpm run test:e2e   # 実際の Chrome（Playwright。先に pnpm run build。�
 | `server/server.test.ts`・`app.test.ts`・`serve.test.ts`・`cli.test.ts` | 合言葉・`Host`・`Origin`・Cookie・CSP・配信のパス（`app.request()`、または実際に待ち受けて）・`rikai open` の `.server.json` の権限（0600）・`rikai serve` が、すべてのトピックが閉じたら自分で終わること（バンドルした CLI を子プロセスで動かす。`serve` が終了の処理を取りつける経路） |
 | `server/attach.test.ts`・`region.test.ts`・`htmlapp.test.ts`・`image.test.ts` | 添付の画像（保存・検査）・範囲（`region`）・`html-app` の取り出しと `/appframe` の応答 |
 | `server/undo-delete.test.ts`・`server/port.test.ts`・`server/where.test.ts`・`shared/where.test.ts` | F60：`delete` の記録と `restore`（同じ ID・同じ位置・逆順・拒否の 409／404／410・二重に戻らない・`assets/` を消さない）・F64：`portCandidates`（範囲・8 個・決まっていること）と `listenFirstFree`（`EADDRINUSE` で次へ・全部使われていれば 0・他のエラーは投げる）・F63：`parseDoc`・`whereOf`（見出しの階層・`lines`・`approx`・出さない場合・前付け・`$$` の中の `#`） |
-| `web/outline.test.ts`・`web/overlay/strip.test.ts`・`web/panel/quick-labels.test.tsx`・`web/undo-toast.test.tsx`・`web/doc/where-blocks.test.ts`・`eval/`（`app/test/eval/`：score・cases・adapter） | F61：目次の集め方・件数・階層／F65：目盛りの位置・種類・出さない条件／F62：チップ・`addQuickLabel`／F60：トースト（5 秒・ボタン・別タブ・フォーカス）／F63：描いた DOM のブロックと `where` の食い違い（アラートの印の行など）／eval：採点（11 軸）・ケース 9 つ（よい出力が満点・悪い出力が狙った軸で落ちる）・アダプタ |
+| `web/outline.test.ts`・`web/overlay/strip.test.ts`・`web/panel/quick-labels.test.tsx`・`web/undo-toast.test.tsx`・`web/doc/where-blocks.test.ts`・`eval/`（`app/test/eval/`：score・cases・adapter・`html-page.test.ts`） | F61：目次の集め方・件数・階層／F65：目盛りの位置・種類・出さない条件／F62：チップ・`addQuickLabel`／F60：トースト（5 秒・ボタン・別タブ・フォーカス）／F63：描いた DOM のブロックと `where` の食い違い（アラートの印の行など）／eval：採点（12 軸）・ケース 12 個（よい出力が満点・悪い出力が狙った軸で落ちる）・アダプタ・HTML のページの規則（`references/` の完全な HTML の例が、自分の規則に通ること・悪い見本が規則ごとの理由で落ちること） |
+| `shared/htmlpage-bridge.test.ts`・`shared/where-html.test.ts`・`server/htmlpage.test.ts`・`htmlpage-frame.test.ts`・`appframe-page-bridge.test.ts`・`where-html-poll.test.ts`・`anchor-sel.test.ts`・`web/htmlpage.test.tsx`・`web/compare/{compare-page.test.tsx,source-diff.test.ts}`・`web/doc/export-page.test.ts`・`web/overlay/locs.test.ts`・`web/store/doc-locs.test.ts`（F72：完全な HTML のページ） | 枠から来るメッセージの検査（`parsePageDoc` ほか：余分なキー・継承したキー・範囲・`rev`・引用の一致）／`where-html`（タグ・実体参照をまたぐ引用・同じ文が複数・`sel`・性能・病的な入力）／`new --html`・`apply` の `html` の排他と大きさ・`schema` が 2 になる条件・`pageFileOf`・古い形の保存が変わらないこと／`/appframe/…/page` の応答と防御のヘッダー／ページ用の橋（jsdom：text model・間引き・敵対的な JS）／枠・版の切り替え・ソースの保存の画面／比べる画面（枠 2 つ・ソースの差分）・書き出し（`auditPageExport`）／位置の窓口（`locs`・`doc.ts`）の、もとの計算を写した値の固定 |
 | `build.test.ts` | コミットした配布物（`skills/rikai/` のバンドル・worker・ライセンス表と、画面〔`skills/rikai/public/` 全体〕）が、ソースから作り直したものと同じこと（古いと落ちる。`pnpm run build`。画面は、別プロセス・本番の環境で `vite build` して比べる） |
 | `web/`（`app/test/web/`。jsdom） | 画面：本文の描画（`doc/markdown.test.ts`：無害化・リンク・画像・形式・html-app の置き場・返信）・番号の層の位置の計算・パネル・入力のロジック・ask・入口のバーと範囲の計算・API の呼び出し（`queries`・`mutations`）・ルート・localStorage・ストア。**機能フォルダの部品のテストは、同じ名前のフォルダに置く**（`test/web/{compare,focus,htmlapp}/`：整理フェーズ ④c） |
 
@@ -138,7 +139,7 @@ pnpm run test:e2e   # 実際の Chrome（Playwright。先に pnpm run build。�
 
 ### e2e（実際の Chrome）
 
-`pnpm run test:e2e`（ルートで。Playwright。`app/e2e/*.spec.ts`。件数は、手書きせず、`pnpm run test:e2e` の出力で確かめる：`shell`・`loop`・`select`・`region`・`panel`・`ask`・`versions`・`formats`・`security`・`links`・`same-line`・`theme`・`zoom`・`events`・`turn`・`htmlapp-bridge`・`notify`・`htmlapp-writeback`・`focus`・`compare`・`frame-meta`・`notify-topics` ほか）。**実際の Chrome**（headless）で、画面を、本物のマウス・キーで操作する。ブラウザは、ダウンロードしない。
+`pnpm run test:e2e`（ルートで。Playwright。`app/e2e/*.spec.ts`。件数は、手書きせず、`pnpm run test:e2e` の出力で確かめる：`shell`・`loop`・`select`・`region`・`panel`・`ask`・`versions`・`formats`・`security`・`links`・`same-line`・`theme`・`zoom`・`events`・`turn`・`htmlapp-bridge`・`notify`・`htmlapp-writeback`・`focus`・`compare`・`frame-meta`・`notify-topics`・`htmlpage`・`page-bridge`・`html-page-compare`・`html-page-export` ほか）。**実際の Chrome**（headless）で、画面を、本物のマウス・キーで操作する。ブラウザは、ダウンロードしない。
 
 - 環境変数：**`RIKAI_CHROME`**（Chrome の実行ファイルの、**パス**。**e2e の実行に必要**：e2e は、実際の Chrome を使う。**なければ、一般的な場所**〔macOS の `/Applications/Google Chrome.app`・Linux は `PATH` 上の `google-chrome`・`google-chrome-stable`・`chromium`・`chromium-browser`〕**から探し、どれもなければ、skip**。ブラウザは、ダウンロードしない。**リポジトリに、個人のパス〔自分のホームの下の、特定の Chrome など〕を書かない**：自分の Chrome は、環境変数で渡す）・`RIKAI_CLI`（試す `rikai.js`。既定は、`skills/rikai/rikai.js`。画面は、その隣の `public/` から配られる。**先に `pnpm run build`**）。
 - 環境変数：**`RIKAI_IDLE_MS`**（サーバーが終わるまでの待ち〔ミリ秒〕。既定 10 分。**試験のためだけに、短くする**：`cli.test.ts` が、実プロセスで寿命を試すときに使う）。
@@ -152,13 +153,13 @@ pnpm run test:e2e   # 実際の Chrome（Playwright。先に pnpm run build。�
 `SKILL.md`（と `references/`）が、実際の AI に、正しい入力で `rikai apply` を打たせられているかを、固定のケースで採点する（`app/eval/`。**配布物には入らない**。[ADR-0070](decisions/0070-skill-eval.md)）。
 
 ```bash
-pnpm --dir app eval:dry          # AI を呼ばない：9 ケースのよい出力が満点・悪い出力が狙った軸で落ちることを確かめる
+pnpm --dir app eval:dry          # AI を呼ばない：12 ケースのよい出力が満点・悪い出力が狙った軸で落ちることを確かめる
 pnpm --dir app eval              # アダプタ経由で、実際の AI を呼ぶ（既定は claude -p）。--runs（既定 3）・--case・--model・--timeout・--out・--cmd（または RIKAI_EVAL_CMD）
 pnpm --dir app eval -- --print-prompt <id>   # AI に渡すプロンプトを出す
 ```
 
-- **実行は手動だけ**：費用がかかる（`eval` は `claude -p` を 27 回〔9 ケース × 3 回〕呼ぶ）。CI・自動テストに載せない。**流す前に、利用者の許可を取る**。結果は `app/eval/out/`（git 対象外）。
-- **採点**：`apply` の入力を、**本物の `cmdApply`**（`/tmp/rikai-eval-*` の使い捨てのプロジェクト）に流し、通らなければ総合点 0。11 軸：`valid`・`replied`・`revision`・`ask`・`page`・`round`・`safe`・`quotes`・`htmlApp`・`visual`・`brief`（`brief` は、コードブロックを除いた文章が、返信 300 字・資料 400 字以内）。**ケースを足す・採点を変えるときは、`eval:dry` で、よい出力が満点・悪い出力が狙った軸で落ちることを確かめ、採点の基準を別に書き写さず、本物の検査を使う**。
+- **実行は手動だけ**：費用がかかる（`eval` は `claude -p` を 36 回〔12 ケース × 3 回〕呼ぶ）。CI・自動テストに載せない。**流す前に、利用者の許可を取る**。結果は `app/eval/out/`（git 対象外）。
+- **採点**：`apply` の入力を、**本物の `cmdApply`**（`/tmp/rikai-eval-*` の使い捨てのプロジェクト）に流し、通らなければ総合点 0。12 軸：`valid`・`replied`・`revision`・`ask`・`page`・`round`・`safe`・`quotes`・`htmlApp`・`visual`・`brief`・`htmlPage`（`brief` は、コードブロックを除いた文章が、返信 300 字・資料 400 字以内。`htmlPage` は、HTML のページを作る・直すケースで、`apply` の `html` の規則〔骨組み・外への読み込みなし・`100vh` なしなど〕を見る：`app/eval/html-page.ts`。`new --html` の標準入力は、`apply` の JSON ではないので、採点できない）。**ケースを足す・採点を変えるときは、`eval:dry` で、よい出力が満点・悪い出力が狙った軸で落ちることを確かめ、採点の基準を別に書き写さず、本物の検査を使う**。
 - **限界**：`safe` は出力の文字を見る近似・画像つきのコメントと `Read` は対象外・`--tools ""` と標準入力のプロンプトが意図どおり働くかは、実際に流して確かめる（未確認）。
 
 ## 変更の進め方
@@ -184,7 +185,7 @@ pnpm --dir app eval -- --print-prompt <id>   # AI に渡すプロンプトを出
 
 ## データの形を変えるとき
 
-`meta.json` の `schema`（`app/src/server/store.ts` の `SCHEMA`。いまは 1）が、データの形の版（SPEC N7）。版は `meta.json` にだけ書く。`threads.json`・`rounds/`・`pages/` の形の変更も、この版を上げて表す。**既存の `.rikai/` を、壊さない**。
+`meta.json` の `schema`（`app/src/server/store.ts` の `SCHEMA` は、コードが読める最大の版で、2。**保存される版は、いまは 1（HTML のページのあるトピックだけ 2）**：`schemaFor` が、内容が必要とする版〔HTML のページがあれば 2・なければ 1〕と、いまの版の大きい方を決め、下げない）が、データの形の版（SPEC N7）。版は `meta.json` にだけ書く。`threads.json`・`rounds/`・`pages/` の形の変更も、この版を上げて表す。**既存の `.rikai/` を、壊さない**。
 
 - 形を**足すだけ**（古い形に、新しい項目がなくても読める）なら、版は上げない。読む側が、項目がなくても動くようにする。
 - 形を**変える・消す**（古い形のままでは読めない）ときは、次の順で行う。

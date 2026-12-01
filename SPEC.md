@@ -131,7 +131,7 @@
 | F50 | [Markdown を保存](docs/features/versions.md#f50-markdown-を保存) | 実装済み・確認済み（e2e は 1 回・独立レビューなし） |
 | F70 | [コメントの位置を近い文へ付け替える（自動の付け替え・要確認・孤児・手動の付け直し）](docs/features/versions.md#f70-コメントの位置を近い文へ付け替える自動の付け替え要確認孤児手動の付け直し) | 実装済み・確認済み（e2e は 1 回・全件成功・独立レビューなし・利用者が見本で承認〔2026-11-29〕） |
 | F71 | [HTML を保存](docs/features/versions.md#f71-html-を保存) | 実装済み・確認済み（e2e は 1 回・全件成功・独立レビューなし・利用者が見本で承認〔2026-12-01〕） |
-| F72 | [完全に HTML のページ（設計中）](docs/features/html-page.md) | 設計済み・未実装（S0 実装中） |
+| F72 | [完全に HTML のページ（実装中）](docs/features/html-page.md) | 実装中（S0〜S1B・S5a・S6・S7 が入った：確認中。S2・S3・S4・S5b は未。ブランチ `feat/html-page`・未マージ・未リリース） |
 
 ### 質問・解決・進み具合
 
@@ -251,4 +251,4 @@ N1〜N4・N6 は、この製品の安全の不変条件（[AGENTS.md](AGENTS.md#
 ## 8. 利用者の判断
 
 - [利用者の決定](docs/decisions/user-decisions.md)：日付つきの表（利用者の依頼・指摘・選択）。
-- [AI の設計の判断（ADR）](docs/decisions/README.md)：理由・採らなかった案。1 判断 1 ファイル（78 件）。
+- [AI の設計の判断（ADR）](docs/decisions/README.md)：理由・採らなかった案。1 判断 1 ファイル（80 件）。
