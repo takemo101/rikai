@@ -8,6 +8,7 @@ import type { Anchor } from '../../shared/types';
 import { useMutations } from '../api/mutations';
 import { blockAnchor } from '../doc/render/blocks';
 import { openFocusOf, zoomTargetOfBlock } from '../focus/zoomOpen';
+import { usePageSel } from '../htmlpage/pageSel';
 import { $ } from '../lib/dom';
 import { REANCHOR_DONE } from '../lib/messages';
 import { toast, useUi } from '../store/ui';
@@ -102,6 +103,23 @@ export function ActionBar({ scroller, latest, readOnly = false, target = null }:
           hide();
       }),
     [hide],
+  );
+  // 枠の中（完全な HTML のページ）で、利用者が文を選んだ（検査済み：`htmlpage/pageComments.ts`）：選んだ文の近くに出す（本文の選択と同じ位置の決め方）。選びが外れたら、隠す。
+  // 枠の中の操作は、この画面の `mouseup`・`mousedown` に届かないので、枠の橋が知らせる
+  useEffect(
+    () =>
+      usePageSel.subscribe((s, prev) => {
+        if (s.sel === prev.sel) return;
+        const c = ctl.current;
+        if (!s.sel) {
+          if (c.mode === 'sel') hide();
+          return;
+        }
+        if (!latestRef.current || useUi.getState().regMode !== 'idle') return;
+        c.anchor = s.sel.anchor;
+        show('sel', s.sel.right, s.sel.top);
+      }),
+    [hide, show],
   );
 
   useEffect(() => {

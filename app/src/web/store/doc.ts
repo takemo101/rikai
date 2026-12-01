@@ -1,6 +1,6 @@
 // DocModel：本文（命令的な島）を描いたあとの、「どこに何があるか」。
-// **書くのは Article だけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
-// 本文の DOM は、React が差分更新しない島なので、要素への参照は、ここ経由で受け渡す（古いものは、epoch で見分ける）。
+// **書くのは Article（Markdown の本文）と `htmlpage/usePageComments`（完全な HTML のページ：枠の中の位置）だけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
+// 本文の DOM は、React が差分更新しない島なので、要素への参照は、ここ経由で受け渡す（古いものは、epoch で見分ける）。枠の中の位置は、DOM を持てないので、枠の座標の矩形で持つ（`'frame'`）。
 import { create } from 'zustand';
 import type { FollowReason } from '../../shared/reanchor';
 import type { Rect } from '../../shared/types';
@@ -21,6 +21,15 @@ export interface BlockRef {
   el: BlockEl;
 }
 
+/**
+ * 完全な HTML のページの枠（`htmlpage/`）：位置は枠の座標（枠の中の CSS px）で持ち、画面の座標へは、読むときに直す（スクロールでは、測り直さない）。
+ * `toScreen`：枠の矩形（枠の座標）→ 画面（ビューポート）の矩形。枠の左上＋座標×縮小率（`getBoundingClientRect` の幅 ÷ `offsetWidth`：幅の切り替えの縮小・ズームを吸収）
+ */
+export interface PageFrameRef {
+  iframe: HTMLIFrameElement;
+  toScreen(r: Rect): DOMRect;
+}
+
 /** スレッドが、本文のどこを指しているか */
 export type ThreadLoc =
   /** 文：`mark.hl[data-tid]`（複数の要素にまたがることがある） */
@@ -29,6 +38,11 @@ export type ThreadLoc =
   | { kind: 'block'; el: BlockEl }
   /** 画像・図の中の範囲：基準の要素 `el`（ブロック）・比率の基準 `frame`（`frameOf`）・比率 `rect` */
   | { kind: 'region'; el: BlockEl; frame: Element; rect: Rect }
+  /**
+   * 枠の中の位置（完全な HTML のページ）：`order`：文書の中の位置（文字の索引のオフセット。枠どうしの順）・`rects`：枠の座標の矩形（隠れた文字・まだ測っていないときは空）。
+   * `shape`：文＝行ごとの矩形（`text`）／ブロック＝その要素の箱（`block`）。範囲（`region`）は、別の段階
+   */
+  | { kind: 'frame'; frame: PageFrameRef; shape: 'text' | 'block'; order: number; rects: Rect[] }
   /** 見つからない（修正で文が変わった） */
   | { kind: 'none' };
 
@@ -78,8 +92,10 @@ export interface DocModel {
   approx: Map<string, Approx>;
   /** スレッド ID → 近い文の探し直しの結果（そのまま見つからない文のコメントだけ。F70） */
   follow: Map<string, FollowView>;
-  /** 入力中の対象（`composer.anchor`）を、本文で強調した要素。ないときは null */
+  /** 入力中の対象（`composer.anchor`）を、本文で強調した要素。ないときは null。枠の中（完全な HTML のページ）の対象は、要素を持たない：`pendingAt` */
   pending: HTMLElement | SVGElement | null;
+  /** 枠の中の、入力中の対象の位置（文字の索引のオフセット：`ThreadLoc.order` と同じ座標）。入力欄を、スレッドの間のどこへ入れるか（`panel/logic.ts`）に使う。枠でない・対象がないときは、なし */
+  pendingAt?: number | null;
   /** 差分の件数。差分を出していなければ null */
   diff: DiffSummary | null;
 }
@@ -115,6 +131,7 @@ export function locEl(loc: ThreadLoc | undefined): HTMLElement | SVGElement | nu
     case 'block':
     case 'region':
       return loc.el;
+    case 'frame':
     case 'none':
       return null;
   }
@@ -129,6 +146,7 @@ export function locEls(loc: ThreadLoc | undefined): (HTMLElement | SVGElement)[]
     case 'block':
     case 'region':
       return [loc.el];
+    case 'frame':
     case 'none':
       return [];
   }
@@ -142,6 +160,7 @@ export function locBlockEl(loc: ThreadLoc | undefined): BlockEl | null {
     case 'region':
       return loc.el;
     case 'text':
+    case 'frame':
     case 'none':
       return null;
   }
@@ -155,17 +174,54 @@ export function locRatio(loc: ThreadLoc | undefined): Rect | null {
       return loc.rect;
     case 'text':
     case 'block':
+    case 'frame':
     case 'none':
       return null;
   }
 }
 
-/** 本文の順で、スレッドを並べる比較。位置のあるものが先・位置が同じ（または、どちらもない）なら、順を変えない */
+/** 位置の形（文・ブロック・範囲・なし）。枠の中の位置は、枠が持つ形（`shape`）。種類（`locKind`）が `frame` でも、線の端点・矩形の読み方は、形で決める */
+export type LocShape = 'text' | 'block' | 'region' | 'none';
+export function locShape(loc: ThreadLoc | undefined): LocShape {
+  if (!loc) return 'none';
+  switch (loc.kind) {
+    case 'text':
+    case 'block':
+    case 'region':
+    case 'none':
+      return loc.kind;
+    case 'frame':
+      return loc.shape;
+  }
+}
+
+/** 枠の中の位置の、文書の中の順（`order`）。枠の位置でなければ null */
+export function locOrder(loc: ThreadLoc | undefined): number | null {
+  if (!loc) return null;
+  switch (loc.kind) {
+    case 'frame':
+      return loc.order;
+    case 'text':
+    case 'block':
+    case 'region':
+    case 'none':
+      return null;
+  }
+}
+
+/** 本文の順で、スレッドを並べる比較。位置のあるものが先・位置が同じ（または、どちらもない）なら、順を変えない。枠の中の位置どうしは、文書の中の位置（`order`）の順 */
 export function docOrder(model: DocModel | null, a: string, b: string): number {
-  const ea = model ? locEl(model.locs.get(a)) : null;
-  const eb = model ? locEl(model.locs.get(b)) : null;
+  const la = model?.locs.get(a);
+  const lb = model?.locs.get(b);
+  const oa = locOrder(la);
+  const ob = locOrder(lb);
+  if (oa !== null && ob !== null) return oa - ob;
+  const ea = model ? locEl(la) : null;
+  const eb = model ? locEl(lb) : null;
   if (ea && eb) return ea.compareDocumentPosition(eb) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
   if (ea) return -1;
   if (eb) return 1;
+  if (oa !== null) return -1; // DOM の位置と枠の位置は、1 つのページに混ざらない：混ざっても、順が矛盾しないよう、DOM が先
+  if (ob !== null) return 1;
   return 0;
 }

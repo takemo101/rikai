@@ -19,6 +19,7 @@ export function Interact({ view, scrollRef }: InteractProps) {
   useEffect(() => setScroller(scrollRef.current), [scrollRef]);
   const latest = !!view?.isLatest && !view.readOnly; // コメントの入口：最新版で、トピックが開いているとき
   const readOnly = !!view?.readOnly;
+  const isPage = view?.pages[view.page]?.kind === 'html'; // 完全な HTML のページ：文を選ぶ入口は、枠の橋（`htmlpage/`）が出す。範囲（`#regbtn`）は、続く段階：いまは出さない
 
   const finish = (vr: Box): void => finishRegion(vr, deps);
 
@@ -43,7 +44,7 @@ export function Interact({ view, scrollRef }: InteractProps) {
         readOnly={readOnly}
         target={view ? { topic: view.slug, version: view.version } : null}
       />
-      <RegionSelect scroller={scroller} enabled={latest} onFinish={finish} />
+      <RegionSelect scroller={scroller} enabled={latest && !isPage} onFinish={finish} />
     </>
   );
 }

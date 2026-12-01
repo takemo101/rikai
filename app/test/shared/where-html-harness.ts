@@ -3,6 +3,7 @@
 import { JSDOM } from 'jsdom';
 import { PAGE_BRIDGE_SOURCE } from '../../src/server/appframe-page-bridge';
 import { TEXT_MAX } from '../../src/shared/htmlapp-bridge';
+import { dispatchTrusted } from '../support/trusted-event';
 
 export interface Case {
   kind: 'text' | 'element';
@@ -104,6 +105,7 @@ export async function casesOf(html: string): Promise<Case[]> {
     const before = posts.length;
     getSel()?.setBaseAndExtent(a, ao, b, bo);
     fire();
+    dispatchTrusted(win, 'pointerup'); // 利用者が、選び終えた（橋は、信頼できる操作のあとの選択だけを送る）
     advance(200);
     const m = posts.slice(before).findLast((p) => p.type === 'selection');
     return m && !m.none ? m : null;

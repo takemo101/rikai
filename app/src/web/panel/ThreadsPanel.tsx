@@ -26,11 +26,11 @@ import { noteMouseDown, zoomOnCardClick } from '../focus/zoomOpen';
 import { trunc } from '../lib/dom';
 import type { View } from '../lib/view';
 import { scrollToLoc } from '../overlay/locs';
-import { type DocModel, docOrder, locEl, useDoc } from '../store/doc';
+import { type DocModel, docOrder, locEl, locOrder, useDoc } from '../store/doc';
 import { type Tab, useUi } from '../store/ui';
 import { Composer } from './Composer';
 import { LinksToggle } from './LinksToggle';
-import { composerSlot, lastSpeech, quoteOf } from './logic';
+import { composerSlot, composerSlotAt, lastSpeech, quoteOf } from './logic';
 import { MarksToggle } from './MarksToggle';
 import { type PanelActions, PanelContext, usePanel } from './panelContext';
 import { ThreadCard } from './ThreadCard';
@@ -275,7 +275,10 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
     const showLive = tab !== 'done';
     const showDone = tab !== 'live';
     // 入力欄は、対象の位置の順に、スレッドの間へ入れる（いつも一番上、にしない）。進行中を出さない切り替えのときは、一番上
-    const slot = composerSlot(live, !!composerNode, pending, (tid) => locEl(model?.locs.get(tid)));
+    const slot =
+      model?.pendingAt === undefined
+        ? composerSlot(live, !!composerNode, pending, (tid) => locEl(model?.locs.get(tid)))
+        : composerSlotAt(live, !!composerNode, model.pendingAt, (tid) => locOrder(model?.locs.get(tid)));
     if (showLive) {
       live.forEach((t, i) => {
         if (i === slot && composerNode) body.push(composerNode);

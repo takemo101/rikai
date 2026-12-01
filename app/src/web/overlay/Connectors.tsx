@@ -8,7 +8,7 @@
 import { useEffect, useRef } from 'react';
 import type { ConnectorsProps } from '../contracts';
 import { type Box, bottom, fromEdges, right } from '../lib/geom';
-import { type DocModel, locKind, type ThreadLoc, useDoc } from '../store/doc';
+import { type DocModel, locShape, type ThreadLoc, useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
 import { clipBox, endOfLastLine, type Frame, lastLineBottom } from './connectorPath';
 import { LinksSvg } from './LinksSvg';
@@ -32,7 +32,7 @@ function textPoint(lines: TextLines | null, stop: Element): End | null {
 
 /** 本文側の端点。ブロックは、画像・図なら、その要素（`frameOf`）の右端の外 */
 function docPoint(loc: ThreadLoc | undefined, regions: Map<string, Box>, tid: string, stop: Element): End | null {
-  switch (locKind(loc)) {
+  switch (locShape(loc)) {
     case 'text':
       return textPoint(locLines(loc), stop);
     case 'block': {

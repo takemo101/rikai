@@ -171,14 +171,7 @@ export function App() {
           </div>
           <DensityStrip view={comparing ? null : view} scrollRef={scrollRef} />
           {/* 見せている本文が、いまのページ・版のものでない間（取得中・取得に失敗）は、コメントの入口を出さない：食い違う本文に、コメントを付けないため */}
-          <Interact
-            view={
-              !comparing && held.current?.view.key === view?.key && view?.pages[view.page]?.kind !== 'html'
-                ? view
-                : null
-            }
-            scrollRef={scrollRef}
-          />
+          <Interact view={!comparing && held.current?.view.key === view?.key ? view : null} scrollRef={scrollRef} />
         </main>
         <ThreadsPanel view={view} />
         <Resizer />

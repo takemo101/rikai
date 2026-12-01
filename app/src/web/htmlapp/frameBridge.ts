@@ -39,6 +39,12 @@ export interface FrameHandlers {
   maxHeight?: number;
   /** 高さの知らせ（検査済み）が、1 つ届いた：枠の橋が動いている（読み込めた）しるし。完全な HTML のページが、読み込みの失敗に気づくのに使う */
   onResize?: () => void;
+  /**
+   * 上の知らせのどれでもない `type` のメッセージ（`resize`・`state`・`pick`・`esc`・`pick-cancel`・`snapshot` 以外）を、**そのまま**（検査せずに）渡す。
+   * 完全な HTML のページの枠だけが渡す：`page-doc`・`selection`・`hit`・`located`・`probed`・`moved`（検査は、受け手：`htmlpage/`。`shared/htmlpage-bridge.ts`）。
+   * 送り元が、この枠の窓であることは、この受け口が確かめ済み
+   */
+  onOther?: (data: object) => void;
 }
 
 let snapshotSeq = 0;
@@ -273,6 +279,8 @@ export function registerFrame(
           const png = r.png;
           void decodesWithinLimit(png).then((ok) => waiting.resolve(ok ? png : null));
         }
+      } else {
+        handlers.onOther?.(data);
       }
     },
     release() {

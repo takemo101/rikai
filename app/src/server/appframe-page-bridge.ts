@@ -4,12 +4,15 @@
 // 役目（契約は `shared/htmlpage-bridge.ts`。枠は**非信頼な親の入力**も検査する）：
 //   (1) text model：`document.body` の文字を、**1 本の文字列**（`page-doc.text`）にし、ブロック（見出し・段落・リスト項目・表のセル・図・直接の文字を持つ箱…）・見出し・`rev`・`caps` と一緒に、親へ送る。
 //       親は、この文字列に、`findQuote`・`locateQuote`・`locateBlock`（`shared/`）をかけて、コメントの位置（文字の範囲 `[s, e)`）を決める。枠は、**範囲を受けて、強調と矩形を返すだけ**。
-//   (2) `selection`：枠の中の文の選択（`quote`・前後の文脈・始まりのブロック・矩形）を送る。
+//   (2) `selection`：枠の中の文の選択（`quote`・前後の文脈・始まりのブロック・矩形）を送る。**利用者が選んだ選択だけ**：信頼できる（`isTrusted`）pointerup・keyup の時点と同じ選択のときだけ送る
+//       （資料の JS が作った選択・操作のあとに資料の JS が変えた選択は、送らない。送らないときの、選びが外れた〔`none`〕は、前に送っていた選択があるときだけ）。ドラッグの途中（pointerup の前）も送らない。
 //   (3) `hl`（親 → 枠）：範囲を、**DOM を書き換えず**に、CSS Custom Highlight API（`rk-live` など）で強調する。
 //   (4) `locate`（親 → 枠）：文字の範囲・ブロックの、枠の座標の矩形を返す（`located`）。
 //   (5) `probe`（親 → 枠）：矩形の左上を含むブロックを返す（`probed`）。
 //   (6) `hit`：強調を押したら、`tid` を送る。
 //   (7) `window.__rikaiBlockOf(el)`：要素（`pick`）に、最も近いブロック `{ id, hash, tag, text }` を返す（`BRIDGE_SOURCE` の `pick` が、`block` に入れる）。
+//   (8) `moved`（枠 → 親。内容なし）：位置が動いた知らせ（スクロール〔枠の中の箱も〕・transitionend・animationend・class・style・hidden・open の変更・文字が変わらない作り直し）。親が `hl`・`locate` を送ったあとだけ・150ms に 1 回まで。親が、矩形を取り直す。
+//   (9) `over`（枠 → 親。内容なし）：ポインターが枠の中の要素に入った知らせ（130ms に 1 回まで）。枠へ入る・枠の中を動くとき、親には、mouseout・mouseover が届かない：親が、カードに触れて光らせていた文を戻すのに使う。
 //
 // **text model の規則**（描画〔強調・矩形〕と選択〔`quote`〕が、同じ文字の並びを使う。設計 §2.7 からの変更点は、下の「変更点」）：
 //   ・対象：`document.body` の、テキストノード。`script`・`style`・`noscript`・`template`・`head`・`svg` の `title`・`desc`・`metadata`・`iframe`・`object`・`embed`・`canvas`/`video`/`audio` の中身・`textarea`・`select` は除く。
@@ -427,7 +430,7 @@ if(changed){rev++;lastText=m.text;lastBK=m.bk;lastHK=m.hk;lastTrunc=m.trunc;}
 m.rev=rev;
 cur=m;
 if(changed)sendDoc();
-else if(hlMarks&&hlRev===rev)applyHl();
+else{if(hlMarks&&hlRev===rev)applyHl();onMoved();}
 if(selSent!==null)scheduleSel();
 }
 function runDoc(){docTimer=0;docAt=DN();rebuild();}
@@ -479,6 +482,7 @@ RA(regSet,REG,[name,h]);
 }
 }
 function onHl(d){
+engaged=true;
 if(!cur||!isInt(d.rev)||d.rev!==cur.rev||!isArr(d.marks)||d.marks.length>MAXLOC)return;
 var out=[],i;
 for(i=0;i<d.marks.length;i++){
@@ -531,6 +535,7 @@ var r=boxRect(el);
 return r.w>0&&r.h>0?[r]:[];
 }
 function onLocate(d){
+engaged=true;
 if(!isInt(d.rev)||!isArr(d.targets)||d.targets.length>MAXLOC||!idOf(d.id,'l'))return;
 var items=[],seen=CREATE(null),i,ok=cur&&d.rev===cur.rev;
 for(i=0;i<d.targets.length;i++){
@@ -614,7 +619,7 @@ return{__rikai:1,type:'selection',rev:cur.rev,s:s,e:e,quote:slice(t,s,e),prefix:
 function runSel(){
 selTimer=0;selAt=DN();
 var m=null;
-try{m=readSel();}catch(e){m=null;}
+try{m=readSel();if(m!==null&&!sameSig(sigOf(),gSig))m=null;}catch(e){m=null;}
 if(m===null){
 if(selSent!==null&&selSent!=='none'){post({__rikai:1,type:'selection',none:true});}
 selSent='none';
@@ -629,6 +634,43 @@ function scheduleSel(){
 if(selTimer)return;
 var w=selAt+SELGAP-DN();
 selTimer=later(runSel,w>0?w:0);
+}
+// 利用者の操作の印：**信頼できる（isTrusted）pointerup・keyup の時点の選択**を覚える。いまの選択が、その選択と同じときだけ、親へ送る（資料の JS が作った選択・資料の JS が、操作のあとに変えた選択は、送らない）。
+// 資料の JS が、偽の pointerup・keyup を送っても、isTrusted は偽になる（作れない）。選択の範囲は、操作の時点のもの（両端のノードと位置）で比べる
+var gSig=null;
+function sigOf(){
+if(!GSEL||!selCount)return null;
+var sel=RA(GSEL,W,EMPTY);
+if(!sel||selCount(sel)<1||selCollapsed(sel))return null;
+var r=selRange(sel,0);
+return[rStartC(r),rStartO(r),rEndC(r),rEndO(r)];
+}
+function sameSig(a,b){return !!a&&!!b&&a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2]&&a[3]===b[3];}
+function onGesture(e){
+try{
+if(e.isTrusted!==true)return;
+gSig=sigOf();
+scheduleSel();
+}catch(x){}
+}
+// 位置が動いた知らせ（親が、矩形を取り直す）：スクロール（枠の中の箱も）・transition・animation の終わり。**親が強調・位置を求めたあとだけ**・内容のない知らせ・間引く
+var engaged=false,movedTimer=0,movedAt=-1e9,MOVEGAP=150;
+function runMoved(){movedTimer=0;movedAt=DN();post({__rikai:1,type:'moved'});}
+function onMoved(){
+if(!engaged||movedTimer)return;
+var w=movedAt+MOVEGAP-DN();
+movedTimer=later(runMoved,w>0?w:0);
+}
+// 利用者のポインターが、枠の中の要素に入った知らせ（over）：親は、枠の中の動きを、直接は見られない（枠へ入るとき・枠の中を動くとき、親の mouseout・mouseover は届かない）。
+// 親が、カードに触れて光らせている文を、戻すのに使う。中身なし・要素に入るたび・SELGAP（130ms）に 1 回まで
+var overAt=-1e9;
+function onOver(){
+try{
+var now=DN();
+if(now-overAt<SELGAP)return;
+overAt=now;
+post({__rikai:1,type:'over'});
+}catch(x){}
 }
 // ---- 押した（hit） ----
 var hitAt=-1e9;
@@ -686,6 +728,9 @@ if(moc){
 try{
 var mo=new moc(onMutation),obs=m2(moc.prototype,'observe');
 obs(mo,docEl(D),{childList:true,characterData:true,subtree:true});
+// 見え方だけが変わる変更（タブ・折りたたみ・アニメーションの class・style・hidden・open）：文字は変わらないので page-doc は送らない。親が矩形を取り直す（moved）
+var mo2=new moc(onMoved);
+obs(mo2,docEl(D),{attributes:true,attributeFilter:['class','style','hidden','open'],subtree:true});
 }catch(e){}
 }
 listen(D,'DOMContentLoaded',requestDoc,false);
@@ -698,8 +743,13 @@ if(ready())requestDoc();
 if(inFrame){
 listen(W,'message',onMsg,true);
 listen(D,'selectionchange',scheduleSel,{passive:true});
+listen(W,'pointerup',onGesture,{capture:true,passive:true});
 listen(W,'mouseup',scheduleSel,{capture:true,passive:true});
-listen(W,'keyup',scheduleSel,{capture:true,passive:true});
+listen(W,'keyup',onGesture,{capture:true,passive:true});
+listen(W,'scroll',onMoved,{capture:true,passive:true});
+listen(W,'transitionend',onMoved,{capture:true,passive:true});
+listen(W,'animationend',onMoved,{capture:true,passive:true});
 listen(W,'click',onClick,{capture:true,passive:true});
+listen(W,'mouseover',onOver,{capture:true,passive:true});
 }
 })();`;

@@ -17,6 +17,7 @@ import {
   parsePageSel,
   parseProbed,
 } from '../../src/shared/htmlpage-bridge';
+import { dispatchTrusted } from '../support/trusted-event';
 
 interface Sent {
   data: Record<string, unknown>;
@@ -196,9 +197,11 @@ async function mkFrame(body: string, opts: Opts = {}) {
     return n;
   };
   const getSel = win.getSelection.bind(win); // 資料の JS が、あとから置き換えても、試験の道具は動く
-  const select = (a: Node, ao: number, b: Node, bo: number): void => {
+  /** 利用者が、文を選ぶ（ドラッグ・キー）：選択が変わり、その選択のまま、信頼できる pointerup が届く。`by: 'script'`：資料の JS が作った選択（利用者の操作なし） */
+  const select = (a: Node, ao: number, b: Node, bo: number, by: 'user' | 'script' = 'user'): void => {
     getSel()?.setBaseAndExtent(a, ao, b, bo);
     win.document.dispatchEvent(new win.Event('selectionchange'));
+    if (by === 'user') dispatchTrusted(win, 'pointerup');
   };
   return { win, posts, parent, advance, settle, of, last, doc, toBridge, $, textOf, select, now: () => now };
 }
@@ -542,6 +545,110 @@ describe('selection', () => {
     const last = sel(f);
     expect(last).toMatchObject({ rev: 2, s: 5, e: 7, quote: 'あい' });
     expect(parsePageSel(last, f.doc())).not.toBeNull();
+  });
+
+  // ---- 利用者の操作の印（isTrusted の pointerup・keyup）：資料の JS が作った選択は、利用者の選択ではない ----
+
+  test('資料の JS が作った選択（利用者の操作なし）は、送らない。送らないので、none も出さない', async () => {
+    const f = await opened(EXPLAIN);
+    f.select(f.textOf('h1'), 0, f.textOf('h1'), 3, 'script');
+    f.advance(500);
+    expect(f.of('selection')).toHaveLength(0);
+  });
+
+  test('利用者のクリックのあとに、資料の JS が選択した（コピーのボタンなど）：操作のあとの選択は、送らない', async () => {
+    const f = await opened(EXPLAIN);
+    dispatchTrusted(f.win, 'pointerup'); // ボタンを押した（選択は、まだない）
+    f.select(f.textOf('h1'), 0, f.textOf('h1'), 3, 'script'); // クリックの処理が、選択を作る
+    f.advance(500);
+    expect(f.of('selection')).toHaveLength(0);
+  });
+
+  test('資料の JS が送る偽の pointerup・keyup（isTrusted が偽）では、操作にならない', async () => {
+    const f = await opened(EXPLAIN);
+    f.select(f.textOf('h1'), 0, f.textOf('h1'), 3, 'script');
+    for (const type of ['pointerup', 'keyup', 'mouseup'])
+      f.win.dispatchEvent(new f.win.Event(type, { bubbles: true, cancelable: true }));
+    f.advance(500);
+    expect(f.of('selection')).toHaveLength(0);
+  });
+
+  test('キーで選んだ（keydown で選択が変わり、信頼できる keyup）：送る', async () => {
+    const f = await opened(EXPLAIN);
+    f.select(f.textOf('h1'), 0, f.textOf('h1'), 3, 'script'); // Shift+→ で、選択が変わった（keydown の処理）
+    dispatchTrusted(f.win, 'keyup');
+    f.advance(500);
+    expect(f.of('selection')).toHaveLength(1);
+    expect(parsePageSel(f.last('selection'), f.doc())).toMatchObject({ quote: '見出し' });
+  });
+
+  test('利用者が選んだあと、資料の JS が選択を変えた：変えた選択は送らず、親には、選びが外れた（none）と知らせる', async () => {
+    const f = await opened(EXPLAIN);
+    f.select(f.textOf('h1'), 0, f.textOf('h1'), 3);
+    f.advance(500);
+    expect(f.of('selection')).toHaveLength(1);
+    f.select(f.textOf('h1'), 1, f.textOf('h1'), 2, 'script');
+    f.advance(500);
+    expect(f.of('selection').map((m) => m.none)).toEqual([undefined, true]);
+  });
+
+  test('ドラッグの途中（pointerup の前）は、送らない：離したときに、1 回', async () => {
+    const f = await opened(EXPLAIN);
+    f.select(f.textOf('h1'), 0, f.textOf('h1'), 1, 'script');
+    f.select(f.textOf('h1'), 0, f.textOf('h1'), 2, 'script');
+    f.advance(500);
+    expect(f.of('selection')).toHaveLength(0);
+    dispatchTrusted(f.win, 'pointerup');
+    f.advance(500);
+    expect(f.of('selection')).toHaveLength(1);
+    expect(f.last('selection')).toMatchObject({ s: 0, e: 2 });
+  });
+});
+
+describe('moved（位置が動いた知らせ）', () => {
+  const movedCount = (f: Frame): number => f.of('moved').length;
+
+  test('親が強調・位置を求めるまでは、送らない。求めたあと、スクロール・transitionend・animationend で、150ms に 1 回まで・内容のない知らせ', async () => {
+    const f = await opened('<p>あいうえお</p>');
+    f.win.dispatchEvent(new f.win.Event('scroll'));
+    f.advance(500);
+    expect(movedCount(f)).toBe(0);
+    f.toBridge({ __rikai: 1, type: 'locate', id: 'l1', rev: 1, targets: [] });
+    for (const type of ['scroll', 'transitionend', 'animationend', 'scroll'])
+      f.win.dispatchEvent(new f.win.Event(type));
+    f.advance(10);
+    expect(movedCount(f)).toBe(1); // 続けて起きても、1 回にまとまる
+    expect(f.last('moved')).toEqual({ __rikai: 1, type: 'moved' });
+    f.win.dispatchEvent(new f.win.Event('scroll'));
+    f.advance(100);
+    expect(movedCount(f)).toBe(1); // 150ms の間隔
+    f.advance(100);
+    expect(movedCount(f)).toBe(2);
+  });
+
+  test('見え方だけが変わる変更（hidden・class・style・open の属性）・文字が変わらない作り直しでも、親へ知らせる（タブの切り替えで、丸が出入りする）。属性の変更は、page-doc を送らない', async () => {
+    const f = await opened('<p id="a">表</p><p id="b" hidden>裏</p>');
+    f.toBridge({ __rikai: 1, type: 'locate', id: 'l1', rev: 1, targets: [] });
+    f.advance(500);
+    const docs = f.of('page-doc').length;
+    const before = movedCount(f);
+    f.$('#b').removeAttribute('hidden');
+    await new Promise((r) => setTimeout(r, 0)); // MutationObserver（microtask）
+    f.advance(500);
+    expect(movedCount(f)).toBeGreaterThan(before);
+    expect(f.of('page-doc')).toHaveLength(docs); // 文字は変わらない：page-doc は、送らない
+  });
+
+  test('over：ポインターが枠の中の要素に入るたび（130ms に 1 回まで）。内容のない知らせ', async () => {
+    const f = await opened('<p>あ</p>');
+    const over = (): number => f.of('over').length;
+    f.win.dispatchEvent(new f.win.MouseEvent('mouseover', { bubbles: true }));
+    f.win.dispatchEvent(new f.win.MouseEvent('mouseover', { bubbles: true }));
+    expect(over()).toBe(1); // 続けて起きても、1 回
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over' });
+    f.advance(200);
+    f.win.dispatchEvent(new f.win.MouseEvent('mouseover', { bubbles: true }));
+    expect(over()).toBe(2);
   });
 });
 

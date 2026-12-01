@@ -4,7 +4,7 @@
 // 枠の作り方・橋の受け口・高さの追従・外観の追従は、**html-app の枠と同じ道具**を使う（`htmlapp/apps.ts` の `appFrameDom`・`htmlapp/frameBridge.ts` の `registerFrame`）。違うのは、高さの上限（`PAGE_MAX_HEIGHT`）だけ。
 // 外観：資料が、画面の配色への対応を示したとき（`followsTheme`：オプトイン）だけ、画面の外観に従う。示さない資料は、ライト（枠の地は白）。
 // 読み込みの失敗：枠の中身（サーバーの応答）が読み込めないと、橋が動かず、高さの知らせ（`resize`）が届かない：読み込みが終わって 4 秒たっても届かないとき、説明と「もう一度読み込む」を出す。
-// **コメントは、まだ付けない**（コメントの入口・番号の丸・強調は、この枠の外：`Interact`・`Overlays` は、HTML のページでは、出さない。App.tsx）。
+// **コメント**（文字列：S3）：文を選ぶ・強調・番号の丸は、`usePageComments`（`pageComments.ts`）が、枠につなぐ。要素・範囲のコメントは、続く段階。
 import { useEffect, useRef, useState } from 'react';
 import { followsTheme } from '../../shared/htmlapp-theme';
 import { PAGE_MAX_HEIGHT } from '../../shared/htmlpage-bridge';
@@ -16,6 +16,7 @@ import { releaseApps } from '../htmlapp/frameRegistry';
 import { initialFrameState } from '../htmlapp/frameState';
 import { h } from '../lib/dom';
 import { resolvedTheme } from '../lib/theme';
+import { usePageComments } from './usePageComments';
 
 /** 枠が読み込まれてから、高さの知らせが届くまで待つ時間（ms）。届かなければ、読み込みに失敗したとみなす（橋は、読み込み・描画・フォントの完了で、数百 ms 以内に知らせる） */
 export const PAGE_LOAD_GRACE_MS = 4000;
@@ -28,6 +29,7 @@ export const PAGE_STALE_SERVER =
 /** `markdown`：HTML のページでは、HTML のソース（`usePage` が返す文字列）。外観への対応の判定に使う */
 export function PageFrame({ view, markdown: source }: ArticleProps) {
   const ref = useRef<HTMLElement>(null);
+  const comments = usePageComments(view);
   const [attempt, setAttempt] = useState(0); // 「もう一度読み込む」を押すたびに増やす（枠を作り直す）
   const follows = followsTheme(source);
   const live = view.topic.appframe === true; // 古いサーバー（0.8 以前）は、/appframe を持たない
@@ -63,15 +65,19 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
         if (!arrived) note.hidden = false;
       }, PAGE_LOAD_GRACE_MS);
     });
+    const bound = comments.attach(iframe, art); // 枠の中の文のコメント（位置・強調・選択）
     registerFrame(iframe, 0, true, follows, state, {
       maxHeight: PAGE_MAX_HEIGHT,
       onResize: () => {
         arrived = true;
         note.hidden = true;
+        bound.onResize();
       },
+      onOther: bound.onMessage,
     });
     return () => {
       clearTimeout(timer);
+      bound.dispose();
       releaseApps(art); // 枠を橋から外す（メッセージの受け口も、枠が 0 になれば外れる）
       art.replaceChildren();
     };

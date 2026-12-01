@@ -70,12 +70,35 @@ export function markLines(marks: readonly HTMLElement[]): TextLines | null {
   };
 }
 
+type FrameLoc = Extract<ThreadLoc, { kind: 'frame' }>;
+
+/**
+ * 枠の中の位置の、見える矩形（画面の座標・本文の順）。枠が本文から外れた・大きさのないもの、枠の箱の外へ出た矩形（枠の中でスクロールして隠れた文字）は除く。
+ * 枠の座標 → 画面の座標は、ここで（`PageFrameRef.toScreen`）：本文のスクロールでは、測り直さない
+ */
+function frameRects(loc: FrameLoc): DOMRect[] {
+  const { iframe } = loc.frame;
+  if (!iframe.isConnected) return [];
+  const ib = iframe.getBoundingClientRect();
+  if (!visible(ib)) return [];
+  const out: DOMRect[] = [];
+  for (const r of loc.rects) {
+    const b = loc.frame.toScreen(r);
+    if (visible(b) && b.right > ib.left && b.left < ib.right && b.bottom > ib.top && b.top < ib.bottom) out.push(b);
+  }
+  return out;
+}
+
 /** 文の位置の、見える行（文でなければ null） */
 export function locLines(loc: ThreadLoc | undefined): TextLines | null {
   if (!loc) return null;
   switch (loc.kind) {
     case 'text':
       return markLines(loc.marks);
+    case 'frame':
+      return loc.shape === 'text'
+        ? { rects: frameRects(loc), lineHeight: () => Number.NaN, hidden: () => false }
+        : null;
     case 'block':
     case 'region':
     case 'none':
@@ -97,6 +120,8 @@ export function locBoxes(loc: ThreadLoc | undefined): Box[] {
       const r = frameOf(loc.el).getBoundingClientRect();
       return visible(r) ? [r] : [];
     }
+    case 'frame':
+      return frameRects(loc);
     case 'region':
     case 'none':
       return [];
@@ -112,6 +137,8 @@ export function locTop(loc: ThreadLoc | undefined): number | null {
   switch (loc.kind) {
     case 'text':
       return firstLineTop(loc.marks);
+    case 'frame':
+      return frameRects(loc)[0]?.top ?? null;
     case 'block':
       return blockBox(loc.el)?.top ?? null;
     case 'region': {
@@ -135,6 +162,8 @@ export function badgeTop(loc: ThreadLoc | undefined, regionTop: number | undefin
   switch (loc.kind) {
     case 'text':
       return firstLineTop(loc.marks);
+    case 'frame':
+      return frameRects(loc)[0]?.top ?? null;
     case 'block':
       return blockBox(loc.el)?.top ?? null;
     case 'region': {
@@ -171,5 +200,14 @@ export function locRegion(loc: ThreadLoc | undefined): RegionGeom | null {
 
 /** 本文をスクロールして、その位置を、画面の中央に見せる（滑らかに）。位置がない・見つからなければ、何もしない */
 export function scrollToLoc(loc: ThreadLoc | undefined): void {
+  if (loc?.kind === 'frame') {
+    // 枠の中の位置：枠は、本文（`#docscroll`）の中の 1 つの箱。矩形の中央が、本文の見える範囲の中央に来るように、本文をスクロールする
+    const r = frameRects(loc)[0];
+    const scroller = loc.frame.iframe.closest<HTMLElement>('#docscroll');
+    if (!r || !scroller) return;
+    const s = scroller.getBoundingClientRect();
+    scroller.scrollBy({ top: r.top + r.height / 2 - (s.top + scroller.clientHeight / 2), behavior: 'smooth' });
+    return;
+  }
   locEl(loc)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
