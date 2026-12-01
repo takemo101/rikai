@@ -244,7 +244,7 @@ test.describe('完全な HTML のページ：表示', () => {
     expect(JSON.stringify(await app.status('pg'))).toContain('"kind":"html"');
   });
 
-  test('「HTML のソースを保存」：vN.html を、AI が書いたまま（バイト単位で同じ）保存する。「HTML を保存」（書き出し）も出る（html-page-export.spec.ts）', async ({
+  test('「HTML のソースを保存」：vN.html を、AI が書いたまま（バイト単位で同じ）保存する。「HTML を保存」（書き出し）も出る（html-page-standalone.spec.ts）', async ({
     page,
     app,
   }) => {

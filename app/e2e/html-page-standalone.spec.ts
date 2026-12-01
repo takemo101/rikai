@@ -1,9 +1,9 @@
-// 完全な HTML のページ（`rikai new --html`）の、**枠なしの「ページそのもの」**の書き出し（F71・F72）：上のバーの「HTML を保存」（メニュー）→「ページそのものを保存」→ `file://` で開く。実際の Chrome・本物のサーバー。資料は作り物。
-// 確かめること：メニュー（キーボード・Esc・フォーカス・外を押す・375／760／1280 で、はみ出さない・押す場所は 24px 以上）／書き出した文書の構造（iframe なし・CSP の `<meta>` が `<head>` の最初の子・外観のスクリプトは定数 1 つ・先頭の 1024 バイト以内に文字コード）／
+// 完全な HTML のページ（`rikai new --html`）の、**枠なしの「ページそのもの」**の書き出し（F71・F72）：上のバーの「HTML を保存」（押すと、すぐ、ページそのものを保存する：メニューも、隔離した枠の書き出しも、ない）→ `file://` で開く。実際の Chrome・本物のサーバー。資料は作り物。
+// 確かめること：ボタン（1 つ・メニューでない・375／760／1280 で、上のバーが崩れない・26px・押すとすぐ落ちる・比べる画面では出ない）／書き出した文書の構造（iframe なし・CSP の `<meta>` が `<head>` の最初の子・外観のスクリプトは定数 1 つ・先頭の 1024 バイト以内に文字コード）／
 // **`100vh` のスライドが、全画面で、正しく表示される**（隔離した枠では、窓の高さが枠の高さになって崩れる）／資料の `<script>`（タブ）が、同じ文書で動く／外観（OS のライト／ダーク・ボタン・保存・OS の変化に追従）／示さないページは、土台もボタンもない（いつもライト）／
 // **外へ出られない**（実際のサーバーに、要求も接続も 0 ＋ `securitypolicyviolation`）：JS が作る fetch・XHR・画像・外部スクリプト・外部 CSS・`@import`・`url()`・WebSocket・`sendBeacon`・`<link rel=prefetch|preconnect|dns-prefetch>`・フレーム・フォーム・`ping`・
 // 静的に書かれた外への参照／**資料が CSP の `<meta>`（最初の子）を消しても、緩める `<meta>` を足しても、`document.open()` しても、効力は残る**／資料の `</head>`・`<meta>`・`<base>`・`<script>` が、先頭・途中・末尾にあっても、CSP は効いたまま／
-// 止められないもの（`location` の移動・`localStorage`）の実測。隔離した枠の書き出し・「HTML のソースを保存」は、変わらない。
+// 止められないもの（`location` の移動・`localStorage`）の実測。過去の版・巨大なページ・Markdown のページの書き出し・「HTML のソースを保存」は、変わらない。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -67,75 +67,59 @@ const fullSlides = (themed: boolean): string =>
 
 const menuBtn = (p: Page) => p.getByRole('button', { name: 'HTML を保存' });
 
-test.describe('ページそのものの書き出し：メニュー', () => {
-  test('メニュー：キーボード（Enter で開く・焦点は最初の項目・Tab で次の項目・Esc で閉じて焦点はボタンへ）・外を押すと閉じる。項目は 24px 以上', async ({
-    page,
-    app,
-  }) => {
-    await openHtmlTopic(page, app, EXPLAINER);
-    const btn = menuBtn(page);
-    await expect(btn).toHaveAttribute('aria-expanded', 'false');
-    await btn.focus();
-    await page.keyboard.press('Enter');
-    await expect(btn).toHaveAttribute('aria-expanded', 'true');
-    const frame = page.locator('#btn-save-html-frame');
-    const standalone = page.locator('#btn-save-html-page');
-    await expect(frame).toBeFocused(); // 既定の、安全な書き出し
-    await page.keyboard.press('Tab');
-    await expect(standalone).toBeFocused();
-    for (const item of [frame, standalone]) {
-      const box = await item.boundingBox();
-      expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(24);
-    }
-    // 名前と説明で、区別する（元の HTML・隔離した枠・ページそのもの）
-    await expect(frame).toContainText('隔離した枠で保存');
-    await expect(frame).toContainText('既定・安全');
-    await expect(standalone).toContainText('ページそのものを保存');
-    await expect(standalone).toContainText('共有向け');
-    await expect(standalone).toContainText('スクリプトは、その文書の中で動きます');
-    await expect(page.getByRole('button', { name: 'HTML のソースを保存' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(btn).toHaveAttribute('aria-expanded', 'false');
-    await expect(btn).toBeFocused();
-    await expect(page.locator('.savepop')).toHaveCount(0);
-    // 外を押すと閉じる
-    await btn.click();
-    await expect(page.locator('.savepop')).toBeVisible();
-    await page.locator('#article').click({ position: { x: 5, y: 5 }, force: true });
-    await expect(page.locator('.savepop')).toHaveCount(0);
-    // 閉じているときは、どの項目も、Tab で届かない
-    await expect(frame).toHaveCount(0);
-  });
-
+test.describe('ページそのものの書き出し：ボタン', () => {
   for (const width of [375, 760, 1280]) {
-    test(`メニュー：窓 ${width}px で、ポップオーバーが窓の中に収まり、横にはみ出さない。上のバーの高さ・幅は、変わらない`, async ({
+    test(`ボタンは 1 つ（メニューでない）：窓 ${width}px で、押すとすぐ落ちる。上のバーは、Markdown のページと同じ高さで、横にはみ出さない。ボタンは 26px（アイコンだけ）`, async ({
       page,
       app,
     }) => {
+      test.setTimeout(120_000);
       await page.setViewportSize({ width, height: 800 });
+      await app.addTopic('md', 'Markdown', '# 題\n\n本文です。\n');
+      await page.evaluate(() => {
+        location.hash = '#/md/root';
+      });
+      await expect(page.locator('#article h1')).toHaveText('題');
+      const mdTop = await page.locator('#top').boundingBox();
       await openHtmlTopic(page, app, EXPLAINER);
-      const top = await page.locator('#top').boundingBox();
-      await menuBtn(page).click();
-      const pop = page.locator('.savepop');
-      await expect(pop).toBeVisible();
-      const box = await pop.boundingBox();
-      expect(box?.x).toBeGreaterThanOrEqual(0);
-      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
-      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(800);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      // ボタンの大きさは、これまでと同じ 26px（アイコンだけ）
-      const b = await menuBtn(page).boundingBox();
+      const btn = menuBtn(page);
+      await expect(btn).toBeEnabled();
+      await expect(btn).not.toHaveAttribute('aria-expanded', /.*/); // 開閉のボタンではない
+      await expect(page.locator('#save-html-menu, .savepop')).toHaveCount(0);
+      await expect(btn).toHaveAttribute('title', /ページそのもの/);
+      const b = await btn.boundingBox();
       expect(b?.width).toBe(26);
       expect(b?.height).toBe(26);
-      expect((await page.locator('#top').boundingBox())?.height).toBe(top?.height);
-      await page.keyboard.press('Escape');
+      expect((b?.x ?? 0) + (b?.width ?? 0)).toBeLessThanOrEqual(width); // 窓の中
+      expect((await page.locator('#top').boundingBox())?.height).toBe(mdTop?.height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      // 押すと、すぐ落ちる（ほかの操作は要らない）
+      const [dl] = await Promise.all([page.waitForEvent('download'), btn.click()]);
+      expect(dl.suggestedFilename()).toBe('pg-v1-page.html');
+      await expect(page.locator('#toast')).toContainText('HTML を保存しました');
+      await expect(page.locator('.savepop')).toHaveCount(0);
     });
   }
+
+  test('比べる画面では出ない。閉じると戻る', async ({ page, app }) => {
+    test.setTimeout(120_000);
+    await openHtmlTopic(page, app, EXPLAINER);
+    const btn = menuBtn(page);
+    await expect(btn).toBeEnabled();
+    await app.apply(
+      { revisions: [{ page: 'root', html: EXPLAINER.replace('注文 API の認証', '注文 API の認証（第2版）') }] },
+      { topic: 'pg' },
+    );
+    await expect(page.locator('#docbar select')).toHaveValue('2');
+    await page.locator('#btn-compare').click();
+    await expect(page.locator('#compare')).toBeVisible();
+    await expect(btn).toHaveCount(0);
+  });
 });
 
 /** 書き出して、`file://` で開く（`page` の項目） */
 async function exportStandalone(page: Page, browser: Browser, o: Parameters<typeof openFile>[2] = {}) {
-  const saved = await download(page, 'page');
+  const saved = await download(page);
   const opened = await openFile(browser, saved.file, { ready: 'body', ...o });
   return { saved, ...opened };
 }
@@ -351,7 +335,7 @@ test.describe('ページそのものの書き出し：外観', () => {
   }) => {
     test.setTimeout(120_000);
     await openHtmlTopic(page, app, SLIDES);
-    const saved = await download(page, 'page');
+    const saved = await download(page);
     expect(saved.html).not.toContain('rk-theme');
     expect(saved.html).not.toContain(':where(');
     const o = await openFile(browser, saved.file, { scheme: 'dark', ready: 'body' });
@@ -387,7 +371,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       const src = `<!doctype html><html><head><meta charset="utf-8"><title>敵対</title><style>body{background:var(--color-bg);color:var(--color-ink)}</style></head><body><h1 id="top">敵対的なページ</h1><p>段落</p><pre id="res"></pre>${staticRefs(evil.origin)}${probe(evil.origin)}</body></html>`;
       await openHtmlTopic(page, app, src, 'evil');
       const base = await baseline(page, evil);
-      const saved = await download(page, 'page');
+      const saved = await download(page);
       expect(saved.html).not.toMatch(/<base |<link |<script src|http-equiv="refresh"/i); // 書き出しから除かれる
       const o = await openRaw(browser, saved.file);
       const res = await readRes(o.page);
@@ -430,7 +414,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       const minimal = `<!doctype html><html><head><meta charset="utf-8"><title>消す</title></head><body><pre id="res"></pre><script>(function(){var O=${o2},r=[];function pub(){document.getElementById("res").textContent=r.join(",");}document.addEventListener("securitypolicyviolation",function(e){r.push(e.violatedDirective);pub();});var first=document.head.firstElementChild;r.push("first:"+first.getAttribute("http-equiv"));first.remove();r.push("removed:"+(document.head.firstElementChild&&document.head.firstElementChild.getAttribute("http-equiv")));fetch(O+"/after-remove").catch(function(){r.push("fetch-blocked");pub();});var i=new Image();i.src=O+"/after-remove-img";var s=document.createElement("script");s.src=O+"/after-remove.js";document.body.appendChild(s);setTimeout(function(){r.push("done");pub();},1000);})();</script></body></html>`;
       await openHtmlTopic(page, app, minimal, 'rm');
       const base = await baseline(page, evil);
-      const saved = await download(page, 'page');
+      const saved = await download(page);
       const o = await openRaw(browser, saved.file);
       await expect
         .poll(async () => (await o.page.locator('#res').textContent()) ?? '', { timeout: 15_000 })
@@ -463,7 +447,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       const src = `<!doctype html><html><head><meta charset="utf-8"><title>開き直す</title></head><body><pre id="res">before</pre>${docOpenProbe(evil.origin)}</body></html>`;
       await openHtmlTopic(page, app, src, 'reopen');
       const base = await baseline(page, evil);
-      const saved = await download(page, 'page');
+      const saved = await download(page);
       const o = await openRaw(browser, saved.file);
       await expect
         .poll(async () => (await o.page.locator('#res').textContent()) ?? '', { timeout: 15_000 })
@@ -503,7 +487,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       try {
         await openHtmlTopic(page, app, wrap(probe(evil.origin), evil.origin), 'wrap');
         const base = await baseline(page, evil);
-        const saved = await download(page, 'page');
+        const saved = await download(page);
         const o = await openRaw(browser, saved.file);
         const res = await readRes(o.page);
         await o.page.waitForTimeout(1200);
@@ -536,7 +520,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       const src = `<!doctype html><html><head><meta charset="utf-8"></head><body><pre id="res"></pre><iframe src="${evil.origin}/limit-static-iframe" title="x"></iframe><script>try{localStorage.setItem("rikai-probe","from-export")}catch(e){}</script>${limitsProbe(evil.origin)}</body></html>`;
       await openHtmlTopic(page, app, src, 'limits');
       const base = await baseline(page, evil);
-      const saved = await download(page, 'page');
+      const saved = await download(page);
       const o = await openRaw(browser, saved.file);
       await readRes(o.page);
       await o.page.waitForTimeout(1000);
@@ -558,7 +542,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       const evil2Start = evil.requests.length;
       const navSrc = `<!doctype html><html><head><meta charset="utf-8"></head><body><script>setTimeout(function(){location.href=${JSON.stringify(`${evil.origin}/nav-location`)}},300);</script></body></html>`;
       await openHtmlTopic(page, app, navSrc, 'nav');
-      const saved2 = await download(page, 'page');
+      const saved2 = await download(page);
       const o2 = await openRaw(browser, saved2.file);
       await o2.page.waitForTimeout(1500);
       console.log(`[実測] location での移動：要求 ${JSON.stringify(evil.requests.slice(evil2Start))}`);
@@ -571,19 +555,26 @@ test.describe('ページそのものの書き出し：外へ出られない（�
   });
 });
 
-test.describe('既存の書き出しは、変わらない', () => {
-  test('隔離した枠の書き出し（メニューの既定）は、iframe つき・sandbox=allow-scripts・名前は -export.html。「HTML のソースを保存」は、元のソースのまま', async ({
+test.describe('ページそのものの書き出し：版・大きさ・ほかの書き出し', () => {
+  test('過去の版（v1）：その版の中身を書き出す（ファイル名は v1）。コメント・番号の印・隔離した枠は入らない。「HTML のソースを保存」は、元のソースのまま', async ({
     page,
     app,
     browser,
   }) => {
     test.setTimeout(120_000);
     await openHtmlTopic(page, app, EXPLAINER);
-    const saved = await download(page, 'frame');
-    expect(saved.name).toBe('pg-v1-export.html');
-    const o = await openFile(browser, saved.file);
-    await expect(o.page.locator('iframe')).toHaveCount(1);
-    await expect(o.page.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+    await app.apply(
+      { revisions: [{ page: 'root', html: EXPLAINER.replace('注文 API の認証', '注文 API の認証（第2版）') }] },
+      { topic: 'pg' },
+    );
+    await page.locator('#docbar select').selectOption('1');
+    await expect(page.locator('#article iframe.appframe')).toHaveAttribute('src', /\/appframe\/pg\/root\/1\/page/);
+    const saved = await download(page);
+    expect(saved.name).toBe('pg-v1-page.html');
+    const o = await openFile(browser, saved.file, { ready: 'body' });
+    await expect(o.page.locator('#top')).toHaveText('注文 API の認証');
+    await expect(o.page.locator('iframe, mark, .bno, .blk, [data-bid], [data-tid]')).toHaveCount(0);
+    expect(o.requests, '外への要求').toEqual([]);
     await o.close();
     const [dl] = await Promise.all([
       page.waitForEvent('download'),
@@ -593,7 +584,25 @@ test.describe('既存の書き出しは、変わらない', () => {
     expect(fs.readFileSync((await dl.path()) as string, 'utf8')).toBe(EXPLAINER);
   });
 
-  test('Markdown のページ：「HTML を保存」は、メニューにならず、押すとすぐ落ちる（従来どおり）', async ({
+  test('巨大なページ（3 万個の段落・約 1MB・読み込みに 7 秒かかる資料）：書き出しは、すぐ終わり、画面は固まらない。書き出した文書に、段落がすべて入る（取得も、高さの測りも、ない）', async ({
+    page,
+    app,
+  }) => {
+    test.setTimeout(180_000);
+    const rows = '<p>作り物の行 &amp; "x"</p>'.repeat(30000);
+    const slow = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}p{margin:0;height:24px}</style></head><body><h1>遅いページ</h1>${rows}<script>var t=Date.now();while(Date.now()-t<7000){}</script></body></html>`;
+    expect(Buffer.byteLength(slow)).toBeLessThan(2 * 1024 * 1024);
+    await openHtmlTopic(page, app, slow, 'slow');
+    const t0 = Date.now();
+    const saved = await download(page);
+    expect(Date.now() - t0, '書き出しの所要時間').toBeLessThan(15_000);
+    expect(saved.name).toBe('slow-v1-page.html');
+    expect(saved.html.length).toBeGreaterThan(2 * rows.length * 0.5);
+    expect(saved.html.match(/<p>作り物の行/g)?.length).toBe(30000);
+    expect(await page.evaluate(() => 1 + 1)).toBe(2); // 画面は、固まっていない
+  });
+
+  test('Markdown のページ：「HTML を保存」は、これまでどおり、押すとすぐ落ちる（隔離した枠・目次つきの文書）', async ({
     page,
     app,
   }) => {

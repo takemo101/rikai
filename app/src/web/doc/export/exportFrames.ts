@@ -5,7 +5,7 @@
 // （`sandbox`・`frame-ancestors` は、`<meta>` では効かない：除く。`sandbox` は、`<iframe>` の属性が持つ）。ヘッダの CSP は、サーバーの値を、そのまま使う（ここに、二重に書かない）。読めない・通信を止めていないときは、入れない（隔離を保てない）。
 // 書き出した文書（ホスト）には、CSP の `<meta>` も入れる（`HOST_CSP`：通信・画像・フォント・フレームを、`data:`・`about:` だけにする）。`srcdoc` の枠は、親の CSP も受け継ぐので、`script-src`・`default-src` は、親に書かない（書くと、枠の中のスクリプトが止まる）。
 // 実際の Chrome で、この構成（親：HOST_CSP・枠：`<meta>` の CSP＋`sandbox="allow-scripts"`）を試した：枠のスクリプトは動き、`fetch`・XHR・画像・`window.parent.document`・`top.location`・`window.open` は、外へ出られない。
-import { MAX_HEIGHT, parseResize } from '../../../shared/htmlapp-resize';
+import { parseResize } from '../../../shared/htmlapp-resize';
 import { appName } from '../../htmlapp/appName';
 import { h } from '../../lib/dom';
 
@@ -59,9 +59,8 @@ export const FALLBACK_HEIGHT = 200;
  * 自動の高さの枠の高さを、測る：画面の枠と同じ形（`src`＝`/appframe/…`・`sandbox="allow-scripts"`）の枠を、見えない状態で、`width` の幅で置き、枠が知らせる高さ（橋の `resize`）を待つ。
  * 画面の枠は、遅延読み込みで、スクロールするまで読まれない・選んだ幅に左右される：書き出す幅（本文の幅）で、測り直す。知らせが来なければ、null。
  * `srcdoc` ではなく `src`：画面の CSP が、`script-src 'self'` で、`srcdoc` の中のスクリプトを止めるため
- * `maxHeight`：知らせを受ける高さの上限（既定は html-app の枠の上限。完全な HTML のページは、`PAGE_MAX_HEIGHT`）。**待つのは、最後の知らせから `QUIET_MS`・全体で `MEASURE_MAX_MS` まで**：巨大・遅い・止まった資料でも、この時間で必ず終わる（知らせが 1 つもなければ null：呼ぶ側が、代わりの高さを使う）
  */
-export function measureFrameHeight(url: string, width: number, maxHeight: number = MAX_HEIGHT): Promise<number | null> {
+export function measureFrameHeight(url: string, width: number): Promise<number | null> {
   const iframe = h('iframe', {
     sandbox: 'allow-scripts',
     referrerpolicy: 'no-referrer',
@@ -84,7 +83,7 @@ export function measureFrameHeight(url: string, width: number, maxHeight: number
   };
   const onMessage = (e: MessageEvent): void => {
     if (e.source !== iframe.contentWindow) return; // ほかの窓のメッセージは、受けない
-    const next = parseResize(e.data, maxHeight);
+    const next = parseResize(e.data);
     if (next === null) return;
     height = next;
     clearTimeout(quiet);
@@ -97,17 +96,10 @@ export function measureFrameHeight(url: string, width: number, maxHeight: number
 }
 
 /** 書き出す枠の置き場（画面と同じ入れ物：`.appview` > `.appscale` > iframe。CSS は、画面の規則が、そのまま効く）。`follows`：画面の配色への対応を示す枠は、OS の設定・書き出した文書のボタンに従う・示さない従来の枠は、常にライト。`auto`：自動の高さ（`height` は、測った初期値） */
-export function frameBlock(
-  n: number,
-  srcdoc: string,
-  height: number,
-  follows: boolean,
-  auto: boolean,
-  title: string = appName(n),
-): HTMLElement {
+export function frameBlock(n: number, srcdoc: string, height: number, follows: boolean, auto: boolean): HTMLElement {
   const iframe = h('iframe', {
     class: 'appframe',
-    title,
+    title: appName(n),
     sandbox: 'allow-scripts',
     referrerpolicy: 'no-referrer',
     allow: '',

@@ -23,11 +23,7 @@ export const markdownFileName = (slug: string, page: string, version: number): s
 export const htmlFileName = (slug: string, page: string, version: number): string =>
   fileName(slug, page, version, 'html');
 
-/** 完全な HTML のページを、書き出したもの（隔離した枠で包んだ文書：F71）の名前：`<トピック>-<ページ>-v<版>-export.html`。同じ版の、元のソースの保存（`htmlFileName`）と、名前が重ならない */
-export const pageExportFileName = (slug: string, page: string, version: number): string =>
-  htmlFileName(slug, page, version).replace(/\.html$/, '-export.html');
-
-/** 完全な HTML のページを、**枠なしの「ページそのもの」**で書き出したもの（F71・F72）の名前：`<トピック>-<ページ>-v<版>-page.html`。元のソースの保存（`htmlFileName`）・隔離した枠の書き出し（`pageExportFileName`）と、名前が重ならない */
+/** 完全な HTML のページを、**枠なしの「ページそのもの」**で書き出したもの（F71・F72）の名前：`<トピック>-<ページ>-v<版>-page.html`。元のソースの保存（`htmlFileName`）と、名前が重ならない */
 export const standaloneFileName = (slug: string, page: string, version: number): string =>
   htmlFileName(slug, page, version).replace(/\.html$/, '-page.html');
 

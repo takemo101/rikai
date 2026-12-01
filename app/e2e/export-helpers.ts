@@ -1,4 +1,4 @@
-// 「HTML を保存」の e2e の道具（save-html.spec.ts・save-html-host.spec.ts が使う）：ボタンを押して、落ちたファイルを受け取る・`file://` で別のコンテキストに開く（OS の外観・幅・外への要求の記録）・見本の資料を開く・コントラスト。
+// 「HTML を保存」の e2e の道具（save-html*.spec.ts・html-page-standalone.spec.ts が使う）：ボタンを押して、落ちたファイルを受け取る・`file://` で別のコンテキストに開く（OS の外観・幅・外への要求の記録）・見本の資料を開く・コントラスト。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,16 +24,12 @@ export interface Saved {
   html: string;
 }
 
-/**
- * ボタンを押して、落ちたファイルを受け取る（拡張子つきの名前で保存し直す）。完全な HTML のページは、ボタンがメニュー（`aria-expanded` を持つ）：`how` の項目を選ぶ
- * （`frame`：隔離した枠で保存〔既定〕・`page`：ページそのものを保存）。Markdown のページは、押すだけ
- */
-export async function download(page: Page, how: 'frame' | 'page' = 'frame'): Promise<Saved> {
+/** ボタンを押して、落ちたファイルを受け取る（拡張子つきの名前で保存し直す）。Markdown のページ・HTML のページとも、押すだけ */
+export async function download(page: Page): Promise<Saved> {
   const btn = saveBtn(page);
   await expect(btn).toBeEnabled();
   const wait = page.waitForEvent('download');
   await btn.click();
-  if ((await btn.getAttribute('aria-expanded')) !== null) await page.locator(`#btn-save-html-${how}`).click();
   const dl: Download = await wait;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-html-'));
   tmpDirs.push(dir);

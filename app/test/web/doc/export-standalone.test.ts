@@ -18,7 +18,7 @@ import {
   STANDALONE_STYLE,
 } from '../../../src/web/doc/export/exportStandaloneDoc';
 import { STANDALONE_HOST_SCRIPT } from '../../../src/web/doc/export/exportStandaloneScript';
-import { htmlFileName, pageExportFileName, standaloneFileName } from '../../../src/web/lib/download';
+import { htmlFileName, standaloneFileName } from '../../../src/web/lib/download';
 import type { View } from '../../../src/web/lib/view';
 
 const PARTS = { title: 'ページ名', generator: 'rikai 0.0.0' };
@@ -78,7 +78,7 @@ test('組み立て（対応を示すページ）：head の 1 番目が CSP・2 
   expect(auditStandaloneExport(html, true)).toEqual([]);
 });
 
-test('組み立て（示さないページ）：土台・スクリプト・ボタンは、入らない（いつもライト：枠の書き出し・画面と同じ）。CSP と文字コードは、入る。viewport・generator も', () => {
+test('組み立て（示さないページ）：土台・スクリプト・ボタンは、入らない（いつもライト：画面と同じ）。CSP と文字コードは、入る。viewport・generator も', () => {
   const { html, doc } = build(PLAIN, false);
   expect(doc.querySelector('script')).toBeNull();
   expect(doc.getElementById(BASE_STYLE_ID)).toBeNull();
@@ -479,15 +479,9 @@ test('全体：上限（MAX_BYTES）を超える文書は、ExportError（保存
   expect(() => exportStandaloneHtml(view, huge)).toThrow(/大きすぎます/);
 });
 
-test('ファイル名：`<トピック>-<ページ>-v<版>-page.html`。元のソース・隔離した枠の書き出しと重ならない。英数字とハイフンだけ', () => {
+test('ファイル名：`<トピック>-<ページ>-v<版>-page.html`。元のソース（`vN.html`）と重ならない。英数字とハイフンだけ', () => {
   expect(standaloneFileName('demo', 'root', 2)).toBe('demo-v2-page.html');
   expect(standaloneFileName('demo', 'sub', 3)).toBe('demo-sub-v3-page.html');
-  expect(
-    new Set([
-      htmlFileName('demo', 'sub', 3),
-      pageExportFileName('demo', 'sub', 3),
-      standaloneFileName('demo', 'sub', 3),
-    ]).size,
-  ).toBe(3);
+  expect(new Set([htmlFileName('demo', 'sub', 3), standaloneFileName('demo', 'sub', 3)]).size).toBe(2);
   expect(standaloneFileName('../x/あ', 'a b', 1)).toMatch(/^[A-Za-z0-9][A-Za-z0-9-]*-page\.html$/);
 });

@@ -158,7 +158,7 @@ test('保存：「HTML のソースを保存」（vN.html・AI が書いたま�
   expect(btn.getAttribute('title')).toMatch(/^HTML のソースを保存：/);
   expect(btn.getAttribute('title')).toContain('demo-v3.html');
   expect(btn.getAttribute('title')).toContain('隔離されずに動きます'); // スクリプトを含む：直接開くと、隔離されない
-  expect(byId('btn-save-html')).not.toBeNull(); // 書き出し（隔離した枠のまま：S6）。押したときの中身は、export-page.test.ts・e2e
+  expect(byId('btn-save-html')).not.toBeNull(); // 書き出し（ページそのもの）。押したときの中身は、save-html-page.test.tsx・export-standalone.test.ts・e2e
   fireEvent.click(btn);
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(saved[0]).toEqual({ name: 'demo-v3.html', text: `${SRC}<!-- v3 -->` });

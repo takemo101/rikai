@@ -160,16 +160,3 @@ export const TOC_CSS = [
   `@media not all and (min-width:${WIDE_MIN}px) and (prefers-reduced-motion:no-preference){.rk-js .rk-toc{transition:transform .18s ease,visibility 0s linear .18s}.rk-js.rk-toc-open .rk-toc{transition:transform .18s ease,visibility 0s}}`,
   '@media print{.rk-tocbtn,.rk-toc,.rk-backdrop,.rk-skip{display:none!important}.rk-has-toc main{margin-left:0!important}}',
 ].join('');
-
-/** 完全な HTML のページの書き出しの幅の上限（px）：画面の本文の上限（`#article.htmlpage`）と同じ。枠の高さを測る幅（`exportPage.ts`）も、これ */
-export const PAGE_WIDTH = 1280;
-
-/**
- * 完全な HTML のページの書き出し専用の CSS（`EXPORT_CSS` のあとに置く：外観・ダウンロードのボタンは、それをそのまま使う）。ページの枠は、本文の列いっぱい（上限 `PAGE_WIDTH`・中央）。枠の線・角・地は、画面の規則（`.htmlpage .appframe`）が効く。
- * 下の余白は、本文の `96px` を詰める（枠のあとに、続く本文がない）。
- */
-export const PAGE_EXPORT_CSS = [
-  `#article.htmlpage{max-width:${PAGE_WIDTH}px;margin:0 auto;padding:0}`,
-  'body{padding-bottom:24px}',
-  '@media (max-width:760px){body{padding-bottom:16px}}',
-].join('');

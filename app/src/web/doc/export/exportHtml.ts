@@ -201,7 +201,7 @@ function icon(doc: Document, cls: string, shapes: Shape[], fill = 'none'): SVGSV
 }
 
 /** アイコンだけのボタン（名前は `aria-label`・`title`）。見た目・位置は、CSS（`exportCss.ts`） */
-export function iconButton(
+function iconButton(
   doc: Document,
   id: string,
   cls: string,
@@ -238,7 +238,7 @@ export const themeButton = (doc: Document): HTMLButtonElement =>
   );
 
 /** ダウンロード（lucide の `Download`）。Markdown を保存する画面のボタンと同じ絵 */
-export const downloadIcon = (doc: Document): SVGSVGElement =>
+const downloadIcon = (doc: Document): SVGSVGElement =>
   icon(doc, 'rk-dl', [
     ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
     ['path', { d: 'M7 10l5 5 5-5' }],
@@ -250,7 +250,7 @@ const MD_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\.md$/;
 /** base64 の文字だけ（`=` の詰めは、末尾に 0〜2 つ）。長さが 4 の倍数かは、別に見る（数 MB の文字列で、繰り返しの入れ子の正規表現は、再帰で溢れる：`[…]*` だけにする） */
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
-export const isBase64 = (s: string): boolean => s.length % 4 === 0 && BASE64.test(s);
+const isBase64 = (s: string): boolean => s.length % 4 === 0 && BASE64.test(s);
 
 /**
  * 「Markdown をダウンロード」のボタン（右上・外観のボタンの隣）と、元の Markdown を持つ `<template>`。**Markdown は、base64 の文字として入れる**：
@@ -334,10 +334,10 @@ function tocParts(doc: Document, title: string, items: readonly TocItem[]): Elem
 }
 
 /**
- * 書き出す文書の骨組み（`Document`）：文字コード・ホストの CSP・viewport・generator・スクリプト（定数）・題。`<head>` の先頭が CSP：中身より前。スクリプトは、`<head>` の、CSS より前（保存した外観を、描く前に付ける）。
- * `script`：ホストのスクリプトの定数（Markdown の書き出し：`HOST_SCRIPT`・HTML のページの書き出し：`PAGE_HOST_SCRIPT`）。定数の文字を、`textContent` で入れる
+ * 書き出す文書（`Document`）を作る：文字コード・ホストの CSP・viewport・generator・スクリプト（定数）・題 → `<body>` に、外観のボタン・`<main><article id="article" class="md">本文</article></main>`。
+ * `<style>` は、まだ入れない（CSS は、この文書の要素に当たる規則だけを取るので、仕上がった DOM が要る：`exportCss.ts`）。`<head>` の先頭が CSP：中身より前
  */
-export function newDocument(parts: { title: string; generator: string; csp: string }, script: string): Document {
+export function buildDocument(article: HTMLElement, parts: DocumentParts): Document {
   const doc = document.implementation.createHTMLDocument('');
   doc.documentElement.lang = 'ja';
   doc.title = parts.title;
@@ -352,18 +352,10 @@ export function newDocument(parts: { title: string; generator: string; csp: stri
     meta({ name: 'viewport', content: 'width=device-width, initial-scale=1' }),
     meta({ name: 'generator', content: parts.generator }),
   );
-  const el = doc.createElement('script');
-  el.textContent = script;
-  doc.head.querySelector('meta[name="generator"]')?.after(el);
-  return doc;
-}
-
-/**
- * 書き出す文書（`Document`）を作る：骨組み（`newDocument`）→ `<body>` に、外観のボタン・`<main><article id="article" class="md">本文</article></main>`。
- * `<style>` は、まだ入れない（CSS は、この文書の要素に当たる規則だけを取るので、仕上がった DOM が要る：`exportCss.ts`）。
- */
-export function buildDocument(article: HTMLElement, parts: DocumentParts): Document {
-  const doc = newDocument(parts, HOST_SCRIPT);
+  // ホストのスクリプト：ただ 1 つ。`<head>` の、CSS より前（保存した外観を、描く前に付ける）。定数の文字を、`textContent` で入れる
+  const script = doc.createElement('script');
+  script.textContent = HOST_SCRIPT;
+  doc.head.querySelector('meta[name="generator"]')?.after(script);
   const main = doc.createElement('main');
   const toc = parts.toc.length ? tocParts(doc, parts.title, parts.toc) : [];
   if (toc.length) {
@@ -397,8 +389,8 @@ const CONNECT_NONE = /(?:^|;)\s*connect-src\s+'none'\s*(?:;|$)/i;
 export const isCspMeta = (m: Element): boolean =>
   m.getAttribute('http-equiv')?.toLowerCase() === 'content-security-policy';
 
-/** 枠の `srcdoc`（文字列）の、CSP の `<meta>` の検査：`<head>` の中・中身のスクリプトより前・`connect-src 'none'`（と、`extra` の指示すべて）を持つものが、あること */
-export function frameCspOk(srcdoc: string, extra: readonly RegExp[] = []): boolean {
+/** 枠の `srcdoc`（文字列）の、CSP の `<meta>` の検査：`<head>` の中・中身のスクリプトより前・`connect-src 'none'` を持つものが、あること */
+function frameCspOk(srcdoc: string): boolean {
   const inner = new DOMParser().parseFromString(srcdoc, 'text/html');
   const script = inner.querySelector('script');
   return [...inner.querySelectorAll('meta')].some(
@@ -406,7 +398,6 @@ export function frameCspOk(srcdoc: string, extra: readonly RegExp[] = []): boole
       isCspMeta(m) &&
       m.parentElement === inner.head &&
       CONNECT_NONE.test(m.getAttribute('content') ?? '') &&
-      extra.every((re) => re.test(m.getAttribute('content') ?? '')) &&
       !(script && m.compareDocumentPosition(script) & Node.DOCUMENT_POSITION_PRECEDING),
   );
 }
@@ -419,7 +410,29 @@ export function frameCspOk(srcdoc: string, extra: readonly RegExp[] = []): boole
 export function auditExport(html: string): string[] {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const problems = new Set<string>();
-  auditHead(doc, problems, HOST_SCRIPT);
+  // スクリプト：定数（`HOST_SCRIPT`）と完全に一致する 1 つだけ（`<head>` の中・属性なし：`src`・`type="module"`・`defer` などを許さない）
+  const scripts = doc.querySelectorAll('script');
+  if (scripts.length !== 1) problems.add('スクリプトが、1 つではありません');
+  for (const sc of scripts)
+    if (sc.getAttributeNames().length || sc.parentElement !== doc.head || sc.textContent !== HOST_SCRIPT)
+      problems.add('スクリプトが、定数と一致しません');
+  for (const tag of FORBIDDEN_TAGS) if (doc.querySelector(tag)) problems.add(`<${tag}> があります`);
+  // CSP の <meta>：<head> の中に 1 つだけ・内容は定数（`HOST_CSP`）と完全に一致（存在だけでは、緩い・空の CSP を通してしまう）
+  const metas = [...doc.querySelectorAll('meta')];
+  const csps = metas.filter(isCspMeta);
+  if (!csps.length) problems.add('CSP の <meta> がありません');
+  else if (csps.length > 1) problems.add('CSP の <meta> が、2 つ以上あります');
+  for (const m of csps) {
+    if (m.parentElement !== doc.head) problems.add('CSP の <meta> が、<head> の中にありません');
+    if (m.getAttribute('content') !== HOST_CSP) problems.add('CSP の <meta> が、定数と一致しません');
+  }
+  for (const m of metas) {
+    // `http-equiv` を持つのは、CSP だけ（`charset` と一緒に持たせた `refresh` などを、通さない）
+    const ok = m.hasAttribute('http-equiv')
+      ? isCspMeta(m)
+      : m.hasAttribute('charset') || ['viewport', 'generator'].includes(m.getAttribute('name') ?? '');
+    if (!ok) problems.add('想定外の <meta> があります');
+  }
   // Markdown：固定の `<template>` が 1 つだけ（`body` の直下・属性は id と data-filename だけ・中身は base64 の文字だけ）。ボタンと対（どちらかだけ、は拒む）
   const tpls = doc.querySelectorAll('template');
   const md = doc.getElementById(MD_TEMPLATE_ID);
@@ -457,50 +470,13 @@ export function auditExport(html: string): string[] {
   if (zipName !== undefined && zipName !== null ? !assets || zipName !== fileName.replace(/\.md$/, '.zip') : assets > 0)
     problems.add('zip の名前が、画像の有無・Markdown の名前と合いません');
   if (doc.querySelectorAll(`#${MD_BUTTON_ID}`).length !== 1) problems.add('Markdown のボタンが、1 つではありません');
-  auditBody(doc, problems);
-  return [...problems];
-}
-
-/**
- * 書き出した文書の、骨組みの検査（Markdown・HTML のページ、共通）：スクリプトは、`script`（ホストのスクリプトの定数）と完全に一致する 1 つだけ（`<head>` の中・属性なし：`src`・`type="module"`・`defer` などを許さない）・
- * 外を読む要素がない・CSP の `<meta>` が、`<head>` の中に 1 つだけで、定数（`HOST_CSP`）と完全に一致する（存在だけでは、緩い・空の CSP を通してしまう）・`<meta>` が、想定の種類だけ
- */
-export function auditHead(doc: Document, problems: Set<string>, script: string): void {
-  const scripts = doc.querySelectorAll('script');
-  if (scripts.length !== 1) problems.add('スクリプトが、1 つではありません');
-  for (const sc of scripts)
-    if (sc.getAttributeNames().length || sc.parentElement !== doc.head || sc.textContent !== script)
-      problems.add('スクリプトが、定数と一致しません');
-  for (const tag of FORBIDDEN_TAGS) if (doc.querySelector(tag)) problems.add(`<${tag}> があります`);
-  const metas = [...doc.querySelectorAll('meta')];
-  const csps = metas.filter(isCspMeta);
-  if (!csps.length) problems.add('CSP の <meta> がありません');
-  else if (csps.length > 1) problems.add('CSP の <meta> が、2 つ以上あります');
-  for (const m of csps) {
-    if (m.parentElement !== doc.head) problems.add('CSP の <meta> が、<head> の中にありません');
-    if (m.getAttribute('content') !== HOST_CSP) problems.add('CSP の <meta> が、定数と一致しません');
-  }
-  for (const m of metas) {
-    // `http-equiv` を持つのは、CSP だけ（`charset` と一緒に持たせた `refresh` などを、通さない）
-    const ok = m.hasAttribute('http-equiv')
-      ? isCspMeta(m)
-      : m.hasAttribute('charset') || ['viewport', 'generator'].includes(m.getAttribute('name') ?? '');
-    if (!ok) problems.add('想定外の <meta> があります');
-  }
-}
-
-/**
- * 書き出した文書の、枠・属性・CSS の検査（Markdown・HTML のページ、共通）：すべての `<iframe>` が、`sandbox="allow-scripts"` だけ・`srcdoc` だけ（`src` なし）・`srcdoc` の先頭に、通信を止める CSP（`frameCsp`：加えて持つべき指示）・
- * イベント属性がない・`data:`／`#` 以外を読みに行く属性がない・`a` の `href` が許す形だけ・`style`・`<style>` が外を読みに行かない
- */
-export function auditBody(doc: Document, problems: Set<string>, frameCsp: readonly RegExp[] = []): void {
   for (const f of doc.querySelectorAll('iframe')) {
     const tokens = new Set((f.getAttribute('sandbox') ?? '').split(/\s+/).filter(Boolean));
     if (tokens.size !== 1 || !tokens.has('allow-scripts'))
       problems.add('枠の sandbox が、allow-scripts だけではありません');
     if (!f.hasAttribute('srcdoc') || f.hasAttribute('src')) problems.add('枠が、srcdoc だけではありません');
     const srcdoc = f.getAttribute('srcdoc');
-    if (srcdoc !== null && !frameCspOk(srcdoc, frameCsp)) problems.add('枠の CSP の <meta> が、通信を止めていません');
+    if (srcdoc !== null && !frameCspOk(srcdoc)) problems.add('枠の CSP の <meta> が、通信を止めていません');
   }
   for (const el of doc.querySelectorAll('*')) {
     for (const name of el.getAttributeNames()) {
@@ -525,4 +501,5 @@ export function auditBody(doc: Document, problems: Set<string>, frameCsp: readon
   }
   for (const s of doc.querySelectorAll('style'))
     if (URL_IN_CSS.test(s.textContent ?? '')) problems.add('CSS が、外を読みに行きます');
+  return [...problems];
 }
