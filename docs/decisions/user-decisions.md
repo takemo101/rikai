@@ -83,6 +83,8 @@
 | 2026-12-02 | （利用者の承認。0.1.15）**PR #87（0.1.15：左サイドバーの改善・左の幅の取っ手・書き出した HTML の Markdown ダウンロード・show-me モード）をマージする**（「一旦マージでお願いします」）。完全に HTML のページ（F72）は、設計だけで、実装は、これから | （新しい ADR なし） |
 | 2026-12-02 | （利用者の依頼。F72）HTML のページの設計（上の行）に対し、**段階 S2〜S7 の実装を依頼した**。コメントは、**「完全に要素と範囲と文字列に対してコメントが付く」**（上の行の選択どおり）。実装は、ブランチ `feat/html-page`（未マージ・未リリース）で進めている：状態は [docs/status.md](../status.md) | [ADR-0079](0079-html-page-isolated-frame.md)・[ADR-0080](0080-schema-2.md)・[ADR-0081](0081-html-page-comments-on-text-model.md)・[ADR-0082](0082-page-selection-trust.md) |
 | 2026-12-02 | （利用者の依頼。F72。PR #88）**HTML のページの上のバーを、固定にする**（「下の方に行くと選択が非常に大変です。バーは固定になりませんか？」）。スクロールしても `#docscroll` の上端に固定した：状態は [docs/status.md](../status.md) | （新しい ADR なし） |
+| 2026-12-02 | （利用者の依頼と選択。0.2.1。PR #89）**「HTML でエクスポートした時は流石に iframe でなくてもいいんじゃないの？」** → 案 (1) 隔離したまま・(2) もう 1 つ足す・(3) 置き換え、を示し、利用者の選択は「**2 で進めてみて**」。「ページそのものを保存」を足した（既定は「隔離した枠で保存」のまま）：[html-page.md](../features/html-page.md#s6-の続きページそのものの書き出し021入った)。状態は [docs/status.md](../status.md) | [ADR-0083](0083-html-page-standalone-export.md) |
+| 2026-12-02 | （AI の判断。0.2.1。上の行の実装）隔離の置き換え方（CSP の `<meta>`。`sandbox`・`frame-ancestors` は `<meta>` で効かない）と、書き出しから除くもの（`<meta refresh>`・`<base>`・`<link>`・`<script src>`）は、AI が決めた：理由は ADR-0083。`<link rel=prerender>` が `APP_CSP` で止まらないことは、既存の枠にもあり、対処は利用者の判断待ち（[SPEC §7](../../SPEC.md#7-未決事項)） | [ADR-0083](0083-html-page-standalone-export.md) |
 
 ## 決定済みになった元の未決事項
 

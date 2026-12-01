@@ -1775,6 +1775,40 @@ HTML ページの上のバー（`.pagebar`）を、スクロールしても `#do
 - **設計の判断（担当）**：`scroll-padding-top` は入れていない（入れると、バーのボタンを押す・フォーカスするたびに本文が約 427px 跳ねた：実測）。印刷はアプリに `@media print` の方針がなく、何も足していない。
 - **未確認**：バーのボタンへ Tab で移ったときの跳ね（確認したのは Playwright のクリックだけ）・Tab で枠の中の要素にフォーカスしたとき親がバーの下まで動くか・狭い窓でバッジの「+N」ポップアップ（`.bno-pop`）がバーの下に潜る可能性・Windows など、スクロールバーが場所を取る OS・印刷。
 
+### ページそのものの書き出し（0.2.1。HtmlStandalone。2026-12-02）（PR #89。未マージ。[ADR-0083](decisions/0083-html-page-standalone-export.md)）
+
+HTML のページの「HTML を保存」に、**枠で包まない「ページそのもの」の書き出し**を足した（隔離した枠の書き出しは残し、メニューの既定のまま）。**実測・壊して確認は、担当の報告による**。**親が、書き出し関係の e2e を再確認した**（下の件数）。**独立レビューはしていない・利用者の承認はまだ**。
+
+- **件数**：**親の作業ツリー**：Vitest 2067 件（182 ファイル）・lint エラー 0・typecheck・build 成功・`rikai 0.2.1`。書き出し関係の e2e（`html-page-standalone`・`html-page-export`・`save-html*`・`export*`）85 件が全部通過（1 回・`workers: 4`・失敗 0）。**全体の e2e は、この追加のあとは親の作業ツリーでは流していない**。**担当の複製**（`/tmp/HtmlStandalone`）：lint・typecheck・build は通った（lint の info 1 件は既存の `DensityStrip.tsx:197` で、基準と同一）・Vitest 2067 件（182 ファイル）が全部通過・e2e は全体 848 件が全部通過（約 6 分・1 回。新規の `html-page-standalone.spec.ts` を含む）。
+- **外へ出られるか（担当の実測。実際の Chrome 150・外のサーバーを立てて、要求と接続を数えた。道具は `app/e2e/standalone-probe.ts`）**：
+  - **止まった**（要求 0・接続 0・違反の報告あり）：`fetch`・XHR・画像・音声・動画・`sendBeacon`・WebSocket・EventSource・外部スクリプト・`import()`・`rel=prefetch｜preload｜modulepreload`・CSS・`@import`・`url()`・`srcdoc` のフレーム・`object`／`embed`・`ping`・Worker・`<base>`。
+  - **止まらなかった**：**`<link rel=prerender>`**（静的でも JS が作っても、外のサーバーへ `GET` が届いた。`prefetch-src 'none'` を足しても止まらない）。JS が作る外 URL の `iframe` と `form.submit()` は、要求は出ないが TCP 接続が 1 本開いた。`location`・リンク・`window.open` による移動・ポップアップは、外へ届いた（隔離した枠では `sandbox` が止める）。
+  - **`<link rel=prerender>` は、既存の枠にもある**：画面の枠の中でも `GET /js-prerender` が出るのを実測した。`APP_CSP` 自体の穴で、今回の変更とは無関係の既存の問題（SPEC N3 に関わる）。**担当は `APP_CSP` に手を入れていない**。未決事項として扱う（書くのは SPEC §7。この節では決めない）。
+- **CSP の `<meta>` を資料が消したとき（担当の実測）**：`document.head.firstChild.remove()` のあとも、`fetch`・画像・外部スクリプトは止まったまま。`head` の差し替え・`document.open()`＋`write()` でも同じ。緩める `<meta>` を足しても止まったまま。
+- **`100vh` のスライド（担当の実測）**：隔離した枠は、枠が 30080px まで伸びて、中身が出なかった。ページそのものは、窓の高さどおりで、4 節の文書の高さ＝4×窓の高さ（375・760・1280 で一致）。
+- **隔離した枠との違い（担当の報告の表）**：
+
+| 観点 | 隔離した枠（既定） | ページそのもの |
+|---|---|---|
+| 資料の JS が動く場所 | `sandbox` の枠（origin なし） | 書き出した文書そのもの（`file://`） |
+| `100vh` のスライド | 枠が 30080px まで伸びて、中身が出ない（実測） | 窓の高さどおり（実測） |
+| fetch・XHR・画像・外部スクリプト・CSS 等 | CSP で止まる | CSP の `<meta>` で止まる（同じ） |
+| `<link rel=prerender>` の要求 | 漏れる | 漏れる |
+| 外 URL のフレーム／フォームの接続 | 開く | 開く |
+| `location`・リンク・`window.open` による移動・ポップアップ | `sandbox` で止まる | 止められない（実測：外へ届く） |
+| `localStorage` | 枠は触れない | 触れる。`file://` では別のファイルからも読めた（実測：別ファイルが `from-export` を読めた） |
+| CSP の `<meta>` を資料が消す | — | 消しても効力は残る（実測） |
+| 緩める `<meta>` を足す・`document.open()` | — | 止まったまま（実測） |
+| `<meta refresh>` | 枠が移れない | 書き出しから除く |
+| ソースのダウンロードのボタン | あり | なし（元のソースは別ボタン） |
+| 外観 | 親のボタン→枠へ `postMessage` | 同じ文書の `data-theme` |
+
+- **壊して確認（担当）**：CSP から `default-src`・`connect-src` を落とす＝unit 2 件・e2e 2 件が落ちた（`connect-src` だけ落とすと `default-src 'none'` が補うので落ちない）／CSP を `<head>` の最初の子にしない＝unit 31 件が落ちた（e2e は、検査が書き出しを拒むため download が来ず、結果を取れていない）／外観のスクリプトの完全一致の検査 2 か所を外す＝unit 3 件／refresh・base・link・`script src` を除かない＝unit 4 件／メニューの項目を取り違える・IME の Esc の判定を外す・最初の項目への焦点を外す＝それぞれ unit が落ちた。
+- **新しいテスト（担当）**：Vitest `export-standalone.test.ts` 48 件・`save-html-menu.test.tsx` 8 件・e2e `html-page-standalone.spec.ts`（外のサーバーの probe は `standalone-probe.ts`）。
+- **画面の確認（担当）**：ポップオーバーが 375／760／1280 で窓に収まること（e2e）。見本（`slides-100vh`・`showcase`・`tabs`・`slides-ratio`）を書き出し、スクリーンショットを担当が自分で見た（ダークのとき色が逆になる不具合が見つかり、`color-scheme:inherit` を足して直した）。
+- **残る制約**：配色に対応するページに入る土台は `body{padding:12px}` を含み、`100vh` の節が窓に揃うのは、資料が `body{padding:0}` を自分で書いたときだけ（書かなければ 12px ずれる）。外観のボタンは 32px で、既存の書き出しの `rk-theme`（36px）より小さい。376px 前後で上のバーが詰まるのは、この変更の前からのもの。
+- **未確認**：Chrome 150 以外のブラウザ・Windows・`file://` の `localStorage` 共有と prerender の挙動（Chrome 150 だけの実測）・WebRTC の STUN 通信（実測していない。既知の限界として記載のみ）・実際のスクリーンリーダーの読み上げ・全体の e2e の、親の作業ツリーでの再実行。
+
 ### 人間の確認待ち
 
 AI は、これらを合格にしない。
