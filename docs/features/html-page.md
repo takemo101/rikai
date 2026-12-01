@@ -78,7 +78,7 @@
 |---|---|
 | 文字列（S3） | 橋が、枠の中の選択（`selectionchange`・`mouseup`・`keyup`）を、text model のオフセットにして `selection`（`quote`〔2000 字まで〕・`prefix`・`suffix`〔32 字〕・`blockId`・`blockHash`・矩形）で送る。**利用者が選んだ選択だけ**を送る（信頼の 3 段：S3 の節。ADR：[0082](../decisions/0082-page-selection-trust.md)）。親は、検査して `Anchor` を作り、`pageSel` に入れ、`ActionBar` を選択の近く（矩形の右端 +24・上端 −38）に出す（親の `document` は、枠の中の選択を見られない）。強調は `hl`（`CSS.highlights`）。`CSS.highlights` がない枠は、矩形を枠の上に半透明で重ねる（押せない層） |
 | 範囲（矩形。S4） | ドラッグは既存の `RegionSelect`（枠の上のオーバーレイ）。基準は、親が `probe` を送り、橋が `probed { base }`（矩形の左上を含むブロック。画像・`svg`・`canvas` があれば、その最初のもの）を返す。比率は、既存の `ratioRect`（基準のブロックに対する比率なので、ページの高さが版で変わってもずれにくい）。範囲の画像は、`snapshot-req` に `rect` を足して、**枠自身に撮らせる**（範囲と重なる要素だけを複製。撮れないとき〔要素が多すぎる・時間切れ・検査に通らない〕はトーストで知らせ、位置だけのコメント）。`rect` は、ページの橋ではなく **`BRIDGE_SOURCE` の `snapshot` に足した**（S4 の節） |
-| 要素（S2） | 既存の `pick-start`（選択モード）を使い、`pick` に省略できる `block` を足す（`describe()` が `window.__rikaiBlockOf` から `block` を足し、親の検査は `parsePagePick`）。**選択モードのときだけ**親が `pick` を受ける（F42）。`Anchor.sel`（要素の selector）を持つ。入口は、ページの上のバー（`.pagebar`）に置く `AppToolbar`（幅・外観・要素を選ぶ）。外枠（`pgblk`）・番号の丸・入力中の強調は、選んだ要素に重なる |
+| 要素（S2） | 既存の `pick-start`（選択モード）を使い、`pick` に省略できる `block` を足す（`describe()` が `window.__rikaiBlockOf` から `block` を足し、親の検査は `parsePagePick`）。**選択モードのときだけ**親が `pick` を受ける（F42）。`Anchor.sel`（要素の selector）を持つ。入口は、ページの上のバー（`.pagebar`）に置く `AppToolbar`（幅・外観・要素を選ぶ）。バーは、スクロールしても `#docscroll` の上端に固定される（下の方でも選べる）。外枠（`pgblk`）・番号の丸・入力中の強調は、選んだ要素に重なり、上端付近ではバーの下に潜る（バーは z-index 4） |
 
 **ブロックの決め方（橋）**：**実装では**、① `h1〜h6`・`p`・`li`・`dt`・`dd`・`pre`・`blockquote`・`figcaption`・`caption`・`summary`・`td`・`th` ② `img`・`canvas`・`video`・`table`・`figure`・最も外側の `svg` ③ `display` が `inline`・`contents` でない要素で、直接の子に空白でない文字を持つもの（①②の中にあるものは、別にしない） ④ 明示の `[data-rikai-block]`。①②④は入れ子にできる。`blockId` は `f0`・`f1`…（画面の `b<n>` と見分ける）。`blockHash` は**橋が計算**し、親は再計算せず比べるだけ（実装を 2 つにしない）。文字は、空白を畳んだ文字の djb2（`web/lib/dom.ts` の `hash`）。メディアは `tag|alt|aria-label|<title>|viewBox|子の数`。
 
@@ -137,7 +137,7 @@
 - **ファイル・API・CLI**：版のファイルは `pages/<id>/vN.html`（`pageFileOf(meta, page, v)`。旧 `pageFile` は削除し、`where`・`appframe`・`peek`・`round`・`status`・`submit`・`/api/page`・`new` の呼び出しを移した）。`rikai new <topic> --html`（標準入力が HTML）。`apply` の `pages[]` は `markdown` か `html` の**どちらか 1 つ**・`revisions[]` は種類の合う方だけ（不一致・両方・どちらもなし・2MB 超は、他の誤りと一緒に集めて 400）。`GET /api/page/:slug/:page/:v` は `html` のとき `{ kind: 'html', html }`。**`GET /appframe/:slug/:page/:v/page`（新）**：既存と同じ検査（合言葉・`Host`・`Origin`）で、サーバーが `vN.html` を読み、`APP_CSP` つきで配る（種類違いは 404。2MB 超は 413）。`pull`・`poll`・`status` の出力は、HTML のページのときだけ `file` が `.html` で `kind: 'html'` が付く。`replies[]`・`threads[]`・`watch`・`peek` は変えない。
 - **`where`**（S5a。下の節）：`shared/where-html.ts`（新。自作の字句解析）が、`quote` か `sel` から、`vN.html` の行と見出しの階層を求める（手がかりだけ。**見つからなければ出さない**。正本は画面）。
 - **AI が版を直すとき**：全文を `revisions[].html` に渡す。コメントが付いた箇所の文字・`id` を、理由なく変えない（変えると orphan になる）。
-- **画面**（S1）：`<article id="article" class="htmlpage">` に、隔離した枠（`.appview > .appscale > iframe`、`loading="eager"`）だけを置く（`#article` の ID は残す。`htmlpage/PageFrame.tsx`）。幅は `#article.htmlpage { max-width: 1320px }`（左 40px の余白を含めて、枠は 1280px。読む幅の設定は効かせない）。`docbar` は版の選択だけを出し、「変更を重ねる」は出さない。画像は `data:` だけ（`assets/` の参照は枠の中で読めない）。ページの上のバー（`.pagebar`：既存の `AppToolbar`）は S2 で入った。
+- **画面**（S1）：`<article id="article" class="htmlpage">` に、隔離した枠（`.appview > .appscale > iframe`、`loading="eager"`）だけを置く（`#article` の ID は残す。`htmlpage/PageFrame.tsx`）。幅は `#article.htmlpage { max-width: 1320px }`（左 40px の余白を含めて、枠は 1280px。読む幅の設定は効かせない）。`docbar` は版の選択だけを出し、「変更を重ねる」は出さない。画像は `data:` だけ（`assets/` の参照は枠の中で読めない）。ページの上のバー（`.pagebar`：既存の `AppToolbar`）は S2 で入った。**バーは、`#docscroll` の上端に固定される**（PR #88。利用者の依頼：2026-12-02）。高さは `--pagebar-h`（31px）の 1 か所で持ち、折り返さず横スクロールする。本文を動かす処理（カード・目次の見出し・「本文で見る」）は、`web/lib/docCover.ts` でバーの高さを引き、見出し・カードはバーの下に着く。実測：バーは窓の高さの 3.4〜3.9%（1360・760・375px 幅）。375px 幅では、本文の列が約 155px で、「要素を選ぶ」は横にスクロールしないと見えない。
 
 ## 実装の段階
 
@@ -224,7 +224,7 @@
 ページの上のバー（`.pagebar`）の「要素を選ぶ」で枠の中の要素を選び、入力欄でコメントを書いて送る。S2 は、まず S3 より前に作り（バーと入力欄まで）、S3 が入ったあと（S2b）に、丸・外枠・入力中の強調を、S3 の `'block'` の上に載せ直した。
 
 - **作ったもの**：
-  - `htmlpage/PageBar.tsx`：既存の `AppToolbar`（幅 375・768・1280・1920・自動／外観／要素を選ぶ）を置く（選択モードの案内文もバーの中）。終了したトピック〔`readOnly`〕では「要素を選ぶ」を出さない。バーは sticky にしない（`scrollToLoc` で要素を寄せるとき、バーに隠れないため）。見た目は `htmlapp.css` の `.htmlpage .pagebar`（押す場所は 24×24px 以上）。
+  - `htmlpage/PageBar.tsx`：既存の `AppToolbar`（幅 375・768・1280・1920・自動／外観／要素を選ぶ）を置く（選択モードの案内文もバーの中）。終了したトピック〔`readOnly`〕では「要素を選ぶ」を出さない。バーは固定する（PR #88。`position: sticky`。覆われる高さは `web/lib/docCover.ts` で引く：§5 の「画面」を参照）。見た目は `htmlapp.css` の `.htmlpage .pagebar`（押す場所は 24×24px 以上）。
   - `htmlpage/pagePick.ts`：`pageAnchor`（`blockId`・`blockHash`・`blockTag`・`sel`〔`normSel` 済み〕・ラベル `枠から：<tag>`・引用なし。`block` がない要素は、ブロック項目を空にして、`pick.text` を `blockText` に入れる）。`openPagePick`（`frameMetaOf` を通して `openComposer` で入力欄を開く。入力欄は空のままで、自動では送らない）。
   - `htmlapp/frameBridge.ts`：`FrameHandlers` に `pagePick`（`block` つきの `pick` の検査）と、`onPick` の第 3 引数 `block`（選んだ要素に最も近いブロック）を足した。html-app の枠は、これらを渡さず、従来どおり（`onPick` は 2 引数）。
   - `PageComments.model()`：`parsePagePick` に渡す、枠の文字の索引（`pagePickParser` が読む）。
