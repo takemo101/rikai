@@ -11,6 +11,7 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import { apiBodies, type EndBody, type ProgressBody, type ProgressClearBody, topicQuery } from '../shared/api';
 import { FRESH_TOPICS_MAX, freshWindow } from '../shared/fresh';
+import { APP_CSP } from '../shared/htmlapp-csp';
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge';
 import { IMG_MAX_BYTES } from '../shared/image';
 import { normProgress } from '../shared/progressMsg';
@@ -82,8 +83,7 @@ const indexCsp = (host: string): string =>
 // 止められないもの（既知の限界）：**WebRTC**（STUN・TURN への通信。CSP の `connect-src` の対象でなく、`webrtc` ディレクティブも、Chrome 150 では効かない〔実測〕。枠の中に、`srcdoc` の iframe を作ると、
 // 子の文書は、新しい realm で、元の RTCPeerConnection を持つ。`frame-src` は、`about:srcdoc`・`about:blank` を止めない。直接呼ぶ道だけを塞ぐ補助は、迂回できるので、置かない）・（DNS の先読みの、一部）。
 // 枠の中には、画面の秘密は渡らない（上のとおり、触れない）。枠の中で、利用者が入力した文字は、外へ出せる（枠の見出しで、秘密を入れないよう伝える）
-const APP_CSP =
-  "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+// 定数は `shared/htmlapp-csp.ts`（HTML の書き出しも、同じ文字から、`<meta>` の CSP を作る：二重に持たない）
 
 // ---- 応答（`send`・`serveFile`）。どの応答も、Cache-Control: no-store・nosniff を付ける ----
 const BASE_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } as const;

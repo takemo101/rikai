@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createApp } from '../../src/server/app';
-import { BASE_STYLE, BRIDGE_SOURCE, frameDocument, parseMode } from '../../src/server/appframe-bridge';
+import { BRIDGE_SOURCE, frameDocument, parseMode } from '../../src/server/appframe-bridge';
 import { parsePick, SELECTOR_MAX, TEXT_MAX } from '../../src/shared/htmlapp-bridge';
 import { MAX_HEIGHT, parseResize } from '../../src/shared/htmlapp-resize';
-import { BRIDGE_COLORS } from '../../src/shared/htmlapp-theme';
+import { BASE_STYLE, BRIDGE_COLORS } from '../../src/shared/htmlapp-theme';
 import { makeTopic, type Project, removeProject, tempProject } from './helpers';
 import { PUBLIC_DIR } from './http-helpers';
 

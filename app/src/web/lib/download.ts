@@ -27,6 +27,10 @@ export const htmlFileName = (slug: string, page: string, version: number): strin
 export const pageExportFileName = (slug: string, page: string, version: number): string =>
   htmlFileName(slug, page, version).replace(/\.html$/, '-export.html');
 
+/** 完全な HTML のページを、**枠なしの「ページそのもの」**で書き出したもの（F71・F72）の名前：`<トピック>-<ページ>-v<版>-page.html`。元のソースの保存（`htmlFileName`）・隔離した枠の書き出し（`pageExportFileName`）と、名前が重ならない */
+export const standaloneFileName = (slug: string, page: string, version: number): string =>
+  htmlFileName(slug, page, version).replace(/\.html$/, '-page.html');
+
 /** `Blob` を、`name` のファイルとして、ブラウザに保存させる（ダウンロード）。作れなければ投げる（呼ぶ側が、失敗を知らせる） */
 export function saveBlob(name: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);

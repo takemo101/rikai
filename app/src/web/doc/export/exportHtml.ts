@@ -394,7 +394,8 @@ const INTERNAL_REF = /^(?:#|data:)/i;
 const URL_IN_CSS = /@import|url\(\s*(?!["']?(?:data:|#))/i;
 /** 枠の CSP の中の、通信を止める指示（`connect-src 'none'`）。`;` で区切った指示の 1 つとして */
 const CONNECT_NONE = /(?:^|;)\s*connect-src\s+'none'\s*(?:;|$)/i;
-const isCspMeta = (m: Element): boolean => m.getAttribute('http-equiv')?.toLowerCase() === 'content-security-policy';
+export const isCspMeta = (m: Element): boolean =>
+  m.getAttribute('http-equiv')?.toLowerCase() === 'content-security-policy';
 
 /** 枠の `srcdoc`（文字列）の、CSP の `<meta>` の検査：`<head>` の中・中身のスクリプトより前・`connect-src 'none'`（と、`extra` の指示すべて）を持つものが、あること */
 export function frameCspOk(srcdoc: string, extra: readonly RegExp[] = []): boolean {

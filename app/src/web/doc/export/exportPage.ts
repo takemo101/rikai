@@ -29,6 +29,7 @@ import {
   serialize,
 } from './exportHtml';
 import { auditPageExport, buildPageDocument, pageFrameTitle } from './exportPageDoc';
+import { auditStandaloneExport, buildStandaloneDocument } from './exportStandaloneDoc';
 import { prepareToc } from './exportToc';
 
 /** 描画（図・数式）を待つ上限（ms）。超えたら、描けたところまでで保存せず、エラー */
@@ -206,6 +207,29 @@ export async function exportPageHtml(view: View, source: string): Promise<Export
   doc.head.append(style);
   const html = serialize(doc);
   if (auditPageExport(html).length)
+    throw new ExportError('書き出した HTML の安全の検査に通らなかったため、保存できませんでした');
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  if (blob.size > MAX_BYTES)
+    throw new ExportError(
+      `HTML が大きすぎます（${MAX_BYTES / 1024 / 1024} MB の上限）。画像を減らすか、小さくしてください`,
+    );
+  return { blob, failed: { images: [], frames: [] } };
+}
+
+/**
+ * 完全な HTML のページ（`source`：いま見ている版の HTML のソース）から、**枠なしの「ページそのもの」**の HTML（Blob）を作る（`exportStandaloneDoc.ts`）。AI が書いた HTML を、そのまま 1 つの文書にして、先頭に CSP の `<meta>`（通信を止める）・
+ * （配色への対応を示すページだけ）土台・外観のボタンを足す。**資料の JavaScript は、書き出した文書と同じ文書の中で動く**（隔離した枠の書き出し〔`exportPageHtml`〕と違う）：普通のウェブページとして、全画面・資料自身のレイアウトで開く。
+ * 取得も、高さの測りも、ない（サーバーへ読みに行かない）：すぐ終わる。検査が通らない・上限を超える、ときは、`ExportError`（保存しない）。コメント・番号・印は、作られない。
+ */
+export function exportStandaloneHtml(view: View, source: string): ExportResult {
+  const follows = followsTheme(source);
+  const doc = buildStandaloneDocument(source, {
+    title: view.pages[view.page]?.title ?? view.slug,
+    generator: `rikai ${VERSION}`,
+    follows,
+  });
+  const html = serialize(doc);
+  if (auditStandaloneExport(html, follows).length)
     throw new ExportError('書き出した HTML の安全の検査に通らなかったため、保存できませんでした');
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   if (blob.size > MAX_BYTES)

@@ -378,7 +378,7 @@ test.describe('完全な HTML のページの書き出し', () => {
     await openHtmlTopic(page, app, pageSrc());
     const btn = page.getByRole('button', { name: 'HTML を保存' });
     await expect(btn).toBeEnabled();
-    await expect(btn).toHaveAttribute('title', /隔離した枠のまま/);
+    await expect(btn).toHaveAttribute('title', /隔離した枠＝既定・安全／ページそのもの＝共有向け/); // 開閉のボタン（メニュー：html-page-standalone.spec.ts）
     await app.apply({ revisions: [{ page: 'root', html: pageSrc('（第2版）') }] }, { topic: 'pg' });
     await expect(page.locator('#docbar select')).toHaveValue('2');
     await page.locator('#btn-compare').click();

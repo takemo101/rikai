@@ -27722,6 +27722,9 @@ var apiBodies = {
 };
 var topicQuery = external_exports.object({ since: external_exports.string().optional() });
 
+// src/shared/htmlapp-csp.ts
+var APP_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+
 // src/shared/progressMsg.ts
 var PROGRESS_MAX = 60;
 var FORBIDDEN = /[\p{Cc}\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
@@ -27859,6 +27862,22 @@ var BRIDGE_COLORS = {
   err: ["#b91c1c", "#f87171"]
 };
 var bridgeColorDecls = () => Object.entries(BRIDGE_COLORS).map(([name, v2]) => `--color-${name}:${v2.length === 2 ? `light-dark(${v2[0]},${v2[1]})` : v2[0]}`).join(";");
+var BASE_STYLE = `
+:where(:root){color-scheme:light dark;
+${bridgeColorDecls()};
+--font-sans:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Segoe UI",sans-serif;--font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--radius:6px}
+:where(:root[data-theme="light"]){color-scheme:light}
+:where(:root[data-theme="dark"]){color-scheme:dark}
+:where(body){margin:0;padding:12px;box-sizing:border-box;background:var(--color-bg);color:var(--color-ink);font:14px/1.6 var(--font-sans)}
+:where(a){color:var(--color-accent-ink)}
+:where(code,pre,kbd,samp){font-family:var(--font-mono)}
+:where(button,select,textarea,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"])){font:inherit;color:var(--color-ink);background:var(--color-surface);border:1px solid light-dark(#d4d4d8,#52525b);border-radius:var(--radius);padding:4px 10px;box-sizing:border-box}
+:where(select,textarea,input:not([type="button"],[type="submit"],[type="reset"],[type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"])){background:var(--color-bg)}
+:where(button){cursor:pointer}
+:where(button:hover:not(:disabled)){background:var(--color-line)}
+:where(button:disabled){cursor:default;opacity:.5}
+:where(input[type="checkbox"],input[type="radio"],input[type="range"]){accent-color:var(--color-accent)}
+`.trim().replace(/\n/g, "");
 var META_SCHEME = /<meta\s[^>]*name\s*=\s*["']?color-scheme/i;
 var escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
 var CHECKS = Object.keys(BRIDGE_COLORS).map((name) => ({
@@ -28570,22 +28589,6 @@ listen(W,'mouseover',onOver,{capture:true,passive:true});
 
 // src/server/appframe-bridge.ts
 var parseMode = (values) => values?.length === 1 && (values[0] === "light" || values[0] === "dark") ? values[0] : null;
-var BASE_STYLE = `
-:where(:root){color-scheme:light dark;
-${bridgeColorDecls()};
---font-sans:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Segoe UI",sans-serif;--font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--radius:6px}
-:where(:root[data-theme="light"]){color-scheme:light}
-:where(:root[data-theme="dark"]){color-scheme:dark}
-:where(body){margin:0;padding:12px;box-sizing:border-box;background:var(--color-bg);color:var(--color-ink);font:14px/1.6 var(--font-sans)}
-:where(a){color:var(--color-accent-ink)}
-:where(code,pre,kbd,samp){font-family:var(--font-mono)}
-:where(button,select,textarea,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"])){font:inherit;color:var(--color-ink);background:var(--color-surface);border:1px solid light-dark(#d4d4d8,#52525b);border-radius:var(--radius);padding:4px 10px;box-sizing:border-box}
-:where(select,textarea,input:not([type="button"],[type="submit"],[type="reset"],[type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"])){background:var(--color-bg)}
-:where(button){cursor:pointer}
-:where(button:hover:not(:disabled)){background:var(--color-line)}
-:where(button:disabled){cursor:default;opacity:.5}
-:where(input[type="checkbox"],input[type="radio"],input[type="range"]){accent-color:var(--color-accent)}
-`.trim().replace(/\n/g, "");
 var PAGE_TAIL = `function tail(b){
 var m=parseFloat(getComputedStyle(b).marginBottom)||0,e=b,i=0;
 for(;i<32;i++){
@@ -29010,7 +29013,6 @@ var MIME = {
 var FAVICON_PATH = "/favicon.svg";
 var ASSETS_PREFIX = "/assets/";
 var indexCsp = (host) => `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src http://${host}/appframe/; object-src 'none'; base-uri 'none'; form-action 'none'`;
-var APP_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 var BASE_HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 var JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", ...BASE_HEADERS };
 var textResponse = (status, body, headers = {}) => new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", ...BASE_HEADERS, ...headers } });
@@ -29512,7 +29514,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.2.0";
+var VERSION = "0.2.1";
 
 // src/cli/help.ts
 var ROOT_OPT = {
