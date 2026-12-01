@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, test } from 'vitest';
 import {
+  DEFAULT_SIDE_FOLD,
   DEFAULT_UI,
   loadSeen,
   loadSendHintSeen,
@@ -39,6 +40,8 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
   expect(loadUi()).toEqual(DEFAULT_UI);
   expect(DEFAULT_UI).toEqual({
     sideOpen: true,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 380,
     panelUser: false,
     links: true,
@@ -49,6 +52,8 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
   });
   saveUi({
     sideOpen: false,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 450,
     panelUser: true,
     links: true,
@@ -59,6 +64,8 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
   });
   expect(loadUi()).toEqual({
     sideOpen: false,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 450,
     panelUser: true,
     links: true,
@@ -74,6 +81,8 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
   localStorage.setItem(UI_KEY, JSON.stringify({ panelW: '420' }));
   expect(loadUi()).toEqual({
     sideOpen: true,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 420,
     panelUser: false,
     links: true,
@@ -129,6 +138,8 @@ test('ui：外観のモード（theme）は、light・dark・system だけ。壊
   for (const t of ['light', 'dark', 'system'] as const) {
     saveUi({
       sideOpen: false,
+      sideW: 230,
+      sideFold: DEFAULT_SIDE_FOLD,
       panelW: 450,
       panelUser: false,
       links: false,
@@ -139,6 +150,8 @@ test('ui：外観のモード（theme）は、light・dark・system だけ。壊
     });
     expect(loadUi()).toEqual({
       sideOpen: false,
+      sideW: 230,
+      sideFold: DEFAULT_SIDE_FOLD,
       panelW: 450,
       panelUser: false,
       links: false,
@@ -152,6 +165,8 @@ test('ui：外観のモード（theme）は、light・dark・system だけ。壊
   localStorage.setItem(UI_KEY, JSON.stringify({ sideOpen: false, panelW: 420, links: false }));
   expect(loadUi()).toEqual({
     sideOpen: false,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 420,
     panelUser: false,
     links: false,
@@ -172,6 +187,8 @@ test('ui：通知（notify）は、真偽値だけ。既定・古い保存・壊
   expect(DEFAULT_UI.notify).toBe(false);
   saveUi({
     sideOpen: false,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 450,
     panelUser: false,
     links: false,
@@ -182,6 +199,8 @@ test('ui：通知（notify）は、真偽値だけ。既定・古い保存・壊
   });
   expect(loadUi()).toEqual({
     sideOpen: false,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 450,
     panelUser: false,
     links: false,
@@ -204,4 +223,47 @@ test('送信後の案内（Claude Code 以外）：見せたかを覚える。�
   expect(loadSendHintSeen()).toBe(true);
   localStorage.setItem(SEND_HINT_KEY, 'oops');
   expect(loadSendHintSeen()).toBe(false);
+});
+
+// F23(7)：左の一覧の幅。数で、200〜480 の中だけ。壊れた値・範囲外・知らない型は、既定（230）。ほかの設定は、そのまま
+test('ui：左の幅（sideW）は、200〜480 の数だけ。壊れた値・範囲外・文字・NaN は既定の 230。小数は丸める。ほかの設定は、そのまま', () => {
+  expect(DEFAULT_UI.sideW).toBe(230);
+  for (const ok of [200, 230, 333, 480]) {
+    localStorage.setItem(UI_KEY, JSON.stringify({ sideW: ok, panelW: 410 }));
+    expect(loadUi()).toMatchObject({ sideW: ok, panelW: 410 });
+  }
+  localStorage.setItem(UI_KEY, JSON.stringify({ sideW: 300.6 }));
+  expect(loadUi().sideW).toBe(301);
+  for (const bad of [199, 481, 0, -230, 1e9, '300', null, {}, [], true, 'abc']) {
+    localStorage.setItem(UI_KEY, JSON.stringify({ sideW: bad, panelW: 410 }));
+    expect(loadUi(), String(JSON.stringify(bad))).toMatchObject({ sideW: 230, panelW: 410 });
+  }
+  localStorage.setItem(UI_KEY, '{"sideW": NaN}'); // JSON として壊れている
+  expect(loadUi().sideW).toBe(230);
+  localStorage.setItem(UI_KEY, JSON.stringify({ panelW: 410 })); // 古い保存（項目なし）
+  expect(loadUi().sideW).toBe(230);
+  saveUi({ ...DEFAULT_UI, sideW: 321 });
+  expect(loadUi().sideW).toBe(321);
+});
+
+test('ui：左の一覧の折りたたみ・展開（sideFold）は、項目ごとに boolean だけ。壊れた項目は、その項目だけ既定。知らない項目は、捨てる', () => {
+  expect(DEFAULT_UI.sideFold).toEqual(DEFAULT_SIDE_FOLD);
+  expect(Object.values(DEFAULT_SIDE_FOLD).every((v) => v === false)).toBe(true); // 既定は、これまでの見え方
+  localStorage.setItem(UI_KEY, JSON.stringify({ sideFold: { closedOpen: true, tocFolded: true, activeMore: true } }));
+  expect(loadUi().sideFold).toEqual({ ...DEFAULT_SIDE_FOLD, closedOpen: true, tocFolded: true, activeMore: true });
+  localStorage.setItem(
+    UI_KEY,
+    JSON.stringify({
+      sideFold: { closedOpen: 'yes', tocFolded: true, topicsFolded: 1, pagesMore: null, unknown: true },
+    }),
+  );
+  const f = loadUi().sideFold;
+  expect(f).toEqual({ ...DEFAULT_SIDE_FOLD, tocFolded: true });
+  expect('unknown' in f).toBe(false);
+  for (const bad of ['x', 1, null, [], true]) {
+    localStorage.setItem(UI_KEY, JSON.stringify({ sideFold: bad, sideOpen: false }));
+    expect(loadUi(), JSON.stringify(bad)).toMatchObject({ sideFold: DEFAULT_SIDE_FOLD, sideOpen: false });
+  }
+  saveUi({ ...DEFAULT_UI, sideFold: { ...DEFAULT_SIDE_FOLD, closedOpen: true } });
+  expect(loadUi().sideFold.closedOpen).toBe(true);
 });

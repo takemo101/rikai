@@ -118,7 +118,7 @@ pnpm run test:e2e   # 実際の Chrome（Playwright。先に pnpm run build。�
 | `server/server.test.ts`・`app.test.ts`・`serve.test.ts`・`cli.test.ts` | 合言葉・`Host`・`Origin`・Cookie・CSP・配信のパス（`app.request()`、または実際に待ち受けて）・`rikai open` の `.server.json` の権限（0600）・`rikai serve` が、すべてのトピックが閉じたら自分で終わること（バンドルした CLI を子プロセスで動かす。`serve` が終了の処理を取りつける経路） |
 | `server/attach.test.ts`・`region.test.ts`・`htmlapp.test.ts`・`image.test.ts` | 添付の画像（保存・検査）・範囲（`region`）・`html-app` の取り出しと `/appframe` の応答 |
 | `server/undo-delete.test.ts`・`server/port.test.ts`・`server/where.test.ts`・`shared/where.test.ts` | F60：`delete` の記録と `restore`（同じ ID・同じ位置・逆順・拒否の 409／404／410・二重に戻らない・`assets/` を消さない）・F64：`portCandidates`（範囲・8 個・決まっていること）と `listenFirstFree`（`EADDRINUSE` で次へ・全部使われていれば 0・他のエラーは投げる）・F63：`parseDoc`・`whereOf`（見出しの階層・`lines`・`approx`・出さない場合・前付け・`$$` の中の `#`） |
-| `web/outline.test.ts`・`web/overlay/strip.test.ts`・`web/panel/quick-labels.test.tsx`・`web/undo-toast.test.tsx`・`web/doc/where-blocks.test.ts`・`eval/`（`app/test/eval/`：score・cases・adapter） | F61：目次の集め方・件数・階層／F65：目盛りの位置・種類・出さない条件／F62：チップ・`addQuickLabel`／F60：トースト（5 秒・ボタン・別タブ・フォーカス）／F63：描いた DOM のブロックと `where` の食い違い（アラートの印の行など）／eval：採点（9 軸）・ケース 8 つ（よい出力が満点・悪い出力が狙った軸で落ちる）・アダプタ |
+| `web/outline.test.ts`・`web/overlay/strip.test.ts`・`web/panel/quick-labels.test.tsx`・`web/undo-toast.test.tsx`・`web/doc/where-blocks.test.ts`・`eval/`（`app/test/eval/`：score・cases・adapter） | F61：目次の集め方・件数・階層／F65：目盛りの位置・種類・出さない条件／F62：チップ・`addQuickLabel`／F60：トースト（5 秒・ボタン・別タブ・フォーカス）／F63：描いた DOM のブロックと `where` の食い違い（アラートの印の行など）／eval：採点（11 軸）・ケース 9 つ（よい出力が満点・悪い出力が狙った軸で落ちる）・アダプタ |
 | `build.test.ts` | コミットした配布物（`skills/rikai/` のバンドル・worker・ライセンス表と、画面〔`skills/rikai/public/` 全体〕）が、ソースから作り直したものと同じこと（古いと落ちる。`pnpm run build`。画面は、別プロセス・本番の環境で `vite build` して比べる） |
 | `web/`（`app/test/web/`。jsdom） | 画面：本文の描画（`doc/markdown.test.ts`：無害化・リンク・画像・形式・html-app の置き場・返信）・番号の層の位置の計算・パネル・入力のロジック・ask・入口のバーと範囲の計算・API の呼び出し（`queries`・`mutations`）・ルート・localStorage・ストア。**機能フォルダの部品のテストは、同じ名前のフォルダに置く**（`test/web/{compare,focus,htmlapp}/`：整理フェーズ ④c） |
 
@@ -152,13 +152,13 @@ pnpm run test:e2e   # 実際の Chrome（Playwright。先に pnpm run build。�
 `SKILL.md`（と `references/`）が、実際の AI に、正しい入力で `rikai apply` を打たせられているかを、固定のケースで採点する（`app/eval/`。**配布物には入らない**。[ADR-0070](decisions/0070-skill-eval.md)）。
 
 ```bash
-pnpm --dir app eval:dry          # AI を呼ばない（0.26 秒）：8 ケースのよい出力が満点・悪い出力 27 個が狙った軸で落ちることを確かめる
+pnpm --dir app eval:dry          # AI を呼ばない：9 ケースのよい出力が満点・悪い出力が狙った軸で落ちることを確かめる
 pnpm --dir app eval              # アダプタ経由で、実際の AI を呼ぶ（既定は claude -p）。--runs（既定 3）・--case・--model・--timeout・--out・--cmd（または RIKAI_EVAL_CMD）
 pnpm --dir app eval -- --print-prompt <id>   # AI に渡すプロンプトを出す
 ```
 
-- **実行は手動だけ**：費用がかかる（`eval` は `claude -p` を 24 回〔8 ケース × 3 回〕呼ぶ）。CI・自動テストに載せない。**流す前に、利用者の許可を取る**。結果は `app/eval/out/`（git 対象外）。
-- **採点**：`apply` の入力を、**本物の `cmdApply`**（`/tmp/rikai-eval-*` の使い捨てのプロジェクト）に流し、通らなければ総合点 0。9 軸：`valid`・`replied`・`revision`・`ask`・`page`・`round`・`safe`・`quotes`・`htmlApp`。**ケースを足す・採点を変えるときは、`eval:dry` で、よい出力が満点・悪い出力が狙った軸で落ちることを確かめ、採点の基準を別に書き写さず、本物の検査を使う**。
+- **実行は手動だけ**：費用がかかる（`eval` は `claude -p` を 27 回〔9 ケース × 3 回〕呼ぶ）。CI・自動テストに載せない。**流す前に、利用者の許可を取る**。結果は `app/eval/out/`（git 対象外）。
+- **採点**：`apply` の入力を、**本物の `cmdApply`**（`/tmp/rikai-eval-*` の使い捨てのプロジェクト）に流し、通らなければ総合点 0。11 軸：`valid`・`replied`・`revision`・`ask`・`page`・`round`・`safe`・`quotes`・`htmlApp`・`visual`・`brief`（`brief` は、コードブロックを除いた文章が、返信 300 字・資料 400 字以内）。**ケースを足す・採点を変えるときは、`eval:dry` で、よい出力が満点・悪い出力が狙った軸で落ちることを確かめ、採点の基準を別に書き写さず、本物の検査を使う**。
 - **限界**：`safe` は出力の文字を見る近似・画像つきのコメントと `Read` は対象外・`--tools ""` と標準入力のプロンプトが意図どおり働くかは、実際に流して確かめる（未確認）。
 
 ## 変更の進め方

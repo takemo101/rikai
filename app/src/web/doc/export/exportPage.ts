@@ -7,6 +7,7 @@
 import { VERSION } from '../../../shared/version';
 import { katexFontCss } from '../../interact/katexFonts';
 import { $$, h } from '../../lib/dom';
+import { markdownFileName } from '../../lib/download';
 import { readBase64 } from '../../lib/image';
 import type { View } from '../../lib/view';
 import { contentText } from '../render/blocks';
@@ -127,9 +128,15 @@ export async function exportHtml(view: View, markdown: string): Promise<ExportRe
       },
     });
 
+    // 元の Markdown（F50 と同じ中身：コメントなし）を、UTF-8 の base64 にして、書き出す文書に持たせる（ダウンロードのボタンが使う）。ファイル名は、F50 と同じ規則
+    const md = {
+      name: markdownFileName(view.slug, view.page, view.version),
+      base64: await readBase64(new Blob([new TextEncoder().encode(markdown)])),
+      missingImages: failed.images.length,
+    };
     const title = titleOf(light, view);
     const toc = prepareToc(light, title); // 見出しが足りなければ、空（サイドバーなし）
-    const doc = buildDocument(light, { title, generator: `rikai ${VERSION}`, csp: HOST_CSP, toc });
+    const doc = buildDocument(light, { title, generator: `rikai ${VERSION}`, csp: HOST_CSP, toc, md });
     const style = doc.createElement('style');
     style.textContent = `${pruneCss(pageRules(), doc)}${fontCss}${EXPORT_CSS}${toc.length ? TOC_CSS : ''}`;
     doc.head.append(style);

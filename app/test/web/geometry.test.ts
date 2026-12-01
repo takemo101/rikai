@@ -15,7 +15,10 @@ import {
   SIDE_W,
   SIDE_W_NARROW,
   sideAutoHidden,
+  sideLayout,
+  sideMax,
   sideShown,
+  sideWidth,
 } from '../../src/web/layout/geometry';
 
 test('右の幅の上限：窓の 70%・左の一覧が開いていれば、本文の最小の幅を残す・下限 280', () => {
@@ -120,4 +123,48 @@ test('1100px 以下では、本文は、狭い窓（〜900px）で 400px 以上�
     expect(max, `${w}px`).toBe(220);
     expect(w - panelWidth(280, max, panelMin(w))).toBe(w - 220);
   }
+});
+
+// F23(7)：左の一覧の幅。右のコメントの幅が優先で、左は、残りに収まる（本文は、いつも 360px 以上）
+test('左の幅の上限：窓 − 右の幅 − 360・480 まで・下限 200。実際の幅は、覚えている幅を、下限・上限で抑える', () => {
+  expect(sideMax(1600, 380)).toBe(480); // 860 → 480 まで
+  expect(sideMax(1101, 380)).toBe(361); // 1101 − 360 − 380
+  expect(sideMax(1101, 540)).toBe(201);
+  expect(sideMax(1101, 700)).toBe(200); // 下限で止まる
+  expect(sideWidth(230, 480)).toBe(230);
+  expect(sideWidth(480, 361)).toBe(361); // 窓が狭いとき、保存した 480 は、上限で抑える（保存した値は、書き換えない）
+  expect(sideWidth(100, 480)).toBe(200);
+  expect(panelMax(true, 1600, 300)).toBe(1600 - 300 - DOC_MIN); // 左の幅が広いほど、右の上限は狭い
+  expect(panelMax(true, 1600)).toBe(1600 - SIDE_W - DOC_MIN); // 引数なしは、既定の 230（これまでどおり）
+  expect(panelMax(false, 1600, 480)).toBe(1120); // 並べていないとき、左の幅は、数えない
+});
+
+test('既定の左の幅（230）は、これまでと同じ：右の幅も、本文の幅も、変わらない（1101〜2600px を 1px ずつ・保存した右の幅 280〜2000）', () => {
+  for (let w = 1101; w <= 2600; w++) {
+    for (const panel of [280, 380, 600, 900, 2000]) {
+      const l = sideLayout(true, w, panel, SIDE_W);
+      expect(l.side, `${w}px・右 ${panel}`).toBe(SIDE_W);
+      expect(l.w, `${w}px・右 ${panel}`).toBe(panelWidth(panel, panelMax(true, w), panelMin(w))); // 旧：左 230 を固定で数えた式
+    }
+  }
+});
+
+test('左を 200〜480 のどれにしても：本文は 360px 以上・右の幅は、230 以上のとき、変わらない・左は、右が優先で収まる（1101〜2600px）', () => {
+  for (let w = 1101; w <= 2600; w += 3) {
+    for (const panel of [280, 380, 600, 900, 2000]) {
+      const base = sideLayout(true, w, panel, SIDE_W).w;
+      for (const side of [200, 230, 300, 400, 480]) {
+        const l = sideLayout(true, w, panel, side);
+        expect(w - l.side - l.w, `${w}px・右 ${panel}・左 ${side}`).toBeGreaterThanOrEqual(DOC_MIN);
+        expect(l.side).toBeLessThanOrEqual(480);
+        expect(l.side).toBeGreaterThanOrEqual(200);
+        if (side >= SIDE_W) expect(l.w, `右は、左を広げても動かない：${w}px・右 ${panel}・左 ${side}`).toBe(base);
+      }
+    }
+  }
+});
+
+test('並べていない（畳んだ・自動で隠れている）とき、左の幅は 0。保存した幅は、使わない', () => {
+  expect(sideLayout(false, 1600, 380, 400).side).toBe(0);
+  expect(sideLayout(false, 1000, 380, 400).side).toBe(0);
 });

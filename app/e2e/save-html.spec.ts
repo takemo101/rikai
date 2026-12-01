@@ -210,13 +210,15 @@ test.describe('書き出した HTML を、file:// で開く：中身・安全・
       'localhost',
       app.root,
       '.rikai',
-      'secret-name',
       '/asset/',
-      'sh-b',
       '作り物のコメント',
     ]) {
       expect(saved.html, `「${bad.slice(0, 6)}…」を含まない`).not.toContain(bad);
     }
+    // トピックの名前は、Markdown・zip のファイル名（sh-b-v1.md・.zip）にだけ。assets の元の名前は、画像の data-rk-asset（zip の中の名前）にだけ
+    expect(saved.html.replaceAll('sh-b-v1', '')).not.toContain('sh-b');
+    expect(saved.html.replaceAll('data-rk-asset="secret-name.png"', '')).not.toContain('secret-name');
+    expect(saved.html).toContain('data-rk-asset="secret-name.png"');
     expect(saved.html).not.toMatch(/\b20\d\d-\d\d-\d\d[T ]/); // 保存した日時
     expect(saved.html.match(/@media print/g)).toHaveLength(1); // 印刷の CSS は、外観のボタンを隠す 1 つだけ
     const o = await openFile(browser, saved.file);

@@ -26,6 +26,8 @@ vi.mock('../../../src/web/doc/render/mermaid', async (orig) => {
 });
 
 const BT = '```';
+const MD = { name: 'demo-v1.md', base64: '' };
+const MD_PARTS = '<button id="rk-md-btn"></button><template id="rk-md" data-filename="demo-v1.md"></template>';
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const SRCDOC =
   '<!doctype html>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="connect-src \'none\'"><p id="x">枠</p>';
@@ -44,7 +46,7 @@ const docOf = (md: string, d = deps(), title = '題'): Promise<{ html: string; d
   (async () => {
     const a = article(md);
     const failed = await finishBody(a, d);
-    const doc = buildDocument(a, { title, generator: 'rikai 0.0.0', csp: HOST_CSP, toc: [] });
+    const doc = buildDocument(a, { title, generator: 'rikai 0.0.0', csp: HOST_CSP, toc: [], md: MD });
     const html = serialize(doc);
     return { html, doc, failed };
   })();
@@ -218,7 +220,7 @@ test('文書の形：文字コード・ホストの CSP・viewport・generator �
   expect(btn.getAttribute('title')).toBe('ライトとダークを切り替える');
   expect(btn.type).toBe('button');
   expect(btn.querySelectorAll('svg')).toHaveLength(2);
-  expect(btn.nextElementSibling?.tagName).toBe('MAIN');
+  expect(btn.nextElementSibling?.id).toBe('rk-md-btn'); // 外観のボタンの隣に、Markdown のダウンロード
   expect(doc.querySelector('meta[name="generator"]')?.getAttribute('content')).toBe('rikai 0.0.0');
   expect(doc.querySelector('meta[http-equiv]')?.getAttribute('content')).toBe(HOST_CSP);
   expect(html).not.toMatch(/\b(127\.0\.0\.1|localhost|rikai_t_|\?t=|\/tmp\/|\.rikai)/);
@@ -249,7 +251,7 @@ test('ライト・ダークの図：対にして、rk-light・rk-dark を付け�
 
 // ---- 検査（書き出した文字列を、もう一度解釈して調べる） ----
 const wrap = (body: string, head = `<script>${HOST_SCRIPT}</script>`, csp = HOST_CSP): string =>
-  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">${head}</head><body>${body}</body></html>`;
+  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">${head}</head><body>${MD_PARTS}${body}</body></html>`;
 
 test('検査：安全な文書は、問題なし。スクリプト・イベント属性・外を読む要素・属性・CSS・緩んだ枠は、拾う', () => {
   expect(
@@ -460,7 +462,7 @@ test('全体：題は最初の H1・なければページ名。コメントの�
   expect(auditExport(html)).toEqual([]);
   expect(html).toContain('prefers-color-scheme:dark'); // OS の設定に従う
   expect(html.match(/@media print/g)).toHaveLength(1); // 印刷の CSS は、外観のボタンを隠す 1 つだけ
-  expect(html).toContain('@media print{.rk-theme{display:none}}');
+  expect(html).toContain('@media print{.rk-theme,.rk-mdbtn{display:none!important}}');
 });
 
 test('全体：H1 がなければ、ページ名が題', async () => {

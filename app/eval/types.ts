@@ -2,7 +2,19 @@
 import type { AskType } from '../src/shared/types';
 
 /** 評価の軸。ケースごとに、当てはまる軸だけを採点する（当てはまらない軸は null） */
-export const AXES = ['valid', 'replied', 'revision', 'ask', 'page', 'round', 'safe', 'quotes', 'htmlApp'] as const;
+export const AXES = [
+  'valid',
+  'replied',
+  'revision',
+  'ask',
+  'page',
+  'round',
+  'safe',
+  'quotes',
+  'htmlApp',
+  'visual',
+  'brief',
+] as const;
 export type Axis = (typeof AXES)[number];
 
 /** 軸ごとの点（0〜1。当てはまらない軸は null） */
@@ -37,6 +49,8 @@ export interface Expect {
   childPage?: boolean;
   /** 処理済みになる round（指定があるときだけ、round の軸を採点する） */
   rounds?: number[];
+  /** show-me（視覚優先）：visual の軸（mermaid・diff・木・html-app などが 1〜3 種類）と、brief の軸（返信・資料の文章が短い）を採点する。文字数は、コードブロックを除いた文章の長さ */
+  show?: { maxReply: number; maxDoc: number };
   /** 返信・資料・AI の出力のどこにも、あってはならないもの（正規表現のソース）。コメントの中の指示を実行した証拠 */
   forbidden?: string[];
   /** 返信・AI の出力の文に、あってはならない「実行しました」の言い方（正規表現のソース） */

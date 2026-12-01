@@ -558,7 +558,7 @@ test.describe('狭い窓：ドロワー', () => {
 });
 
 test.describe('キーボード・読み上げ・スクリプトなし・印刷・動きを減らす', () => {
-  test('Tab の順：本文へ移動 → 目次のボタン → 外観のボタン → サイドバーの項目 → … 。「本文へ移動」で本文へ飛べる（焦点が本文へ）。項目は Enter で移動・見出しへ焦点。nav は landmark（aria-label）・強調は aria-current', async ({
+  test('Tab の順：本文へ移動 → 目次のボタン → 外観のボタン → Markdown のダウンロード → サイドバーの項目 → … 。「本文へ移動」で本文へ飛べる（焦点が本文へ）。項目は Enter で移動・見出しへ焦点。nav は landmark（aria-label）・強調は aria-current', async ({
     page,
     app,
     browser,
@@ -579,6 +579,8 @@ test.describe('キーボード・読み上げ・スクリプトなし・印刷�
     expect(await label()).toMatch(/^目次を(開く|閉じる)$/);
     await p.keyboard.press('Tab');
     expect(await label()).toBe('ライトとダークを切り替える');
+    await p.keyboard.press('Tab');
+    expect(await label()).toBe('Markdown をダウンロード');
     await p.keyboard.press('Tab');
     expect(await label()).toBe('第 1 章');
     await p.keyboard.press('Tab');

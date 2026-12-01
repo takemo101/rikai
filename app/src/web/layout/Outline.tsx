@@ -21,6 +21,7 @@ import {
   MIN_HEADINGS,
   sectionCounts,
 } from './outlineHeadings';
+import { SectionHead } from './SectionHead';
 
 /** 読んでいる位置の線：本文の容器の上の余白の下端から、この距離（px）の下 */
 const LINE_BELOW_PAD = 16;
@@ -142,11 +143,17 @@ export function Outline({ view }: { view: View }) {
   // 読んでいる見出しが、一覧の中の見える所に来るように：左の一覧が、見えているときだけ。見出しが変わったとき・重ねて出す一覧（ドロワー）や左の一覧を、開いたとき
   const drawerOpen = useUi((s) => s.narrowSideOpen);
   const sideOpen = useUi((s) => s.ui.sideOpen);
+  const folded = useUi((s) => s.ui.sideFold.tocFolded); // 節の見出しを押して畳んでいる間は、見えない（位置を寄せない）
+  const lastActive = useRef(-1);
   // biome-ignore lint/correctness/useExhaustiveDependencies: 見出し・一覧の開閉が変わったときだけ
   useEffect(() => {
+    // まだ読み進めていない（目次が出た直後・本文の先頭にいる）間は、左の一覧を動かさない：目次が一覧の下のほうにあっても、いまのトピック・ページが、見える所に残る
+    const arrived = lastActive.current < 0 && active >= 0;
+    lastActive.current = active;
+    if (folded || arrived || active <= 0) return;
     const frame = requestAnimationFrame(() => revealCurrent(nav.current));
     return () => cancelAnimationFrame(frame);
-  }, [active, drawerOpen, sideOpen]);
+  }, [active, drawerOpen, sideOpen, folded]);
 
   if (headings.length < MIN_HEADINGS) return null; // 題の H1 を省いたあとの数で数える（1 行だけの目次は、移る先として役に立たない）
   const indent = indentOf(headings);
@@ -198,8 +205,8 @@ export function Outline({ view }: { view: View }) {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null); // 目次の外へ出た
       }}
     >
-      <div className="side-h">見出し</div>
-      <ul>
+      <SectionHead foldKey="tocFolded" label="見出し" count={headings.length} />
+      <ul hidden={folded}>
         {headings.map((h, i) => {
           const c = counts[i];
           const total = c?.ids.length ?? 0;

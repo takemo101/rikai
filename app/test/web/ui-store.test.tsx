@@ -3,7 +3,7 @@ import { beforeEach, expect, test } from 'vitest';
 import type { Anchor } from '../../src/shared/types';
 import { topicKey } from '../../src/web/api/queries';
 import { queryClient } from '../../src/web/api/queryClient';
-import { SEEN_KEY, UI_KEY } from '../../src/web/lib/storage';
+import { DEFAULT_SIDE_FOLD, SEEN_KEY, UI_KEY } from '../../src/web/lib/storage';
 import { initialUi, useUi } from '../../src/web/store/ui';
 import { meta, msg, resetAll, thread, topicState } from './helpers';
 
@@ -38,6 +38,8 @@ test('初期値：未解決のタブ・差分を表示・左の一覧は開い�
   expect(s.showChanges).toBe(true);
   expect(s.ui).toEqual({
     sideOpen: true,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 380,
     panelUser: false,
     links: true,
@@ -202,6 +204,8 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
   expect(ui().ui.sideOpen).toBe(false);
   expect(JSON.parse(localStorage.getItem(UI_KEY) ?? '{}')).toEqual({
     sideOpen: false,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 380,
     panelUser: false,
     links: true,
@@ -215,6 +219,8 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
   ui().persistUi();
   expect(JSON.parse(localStorage.getItem(UI_KEY) ?? '{}')).toEqual({
     sideOpen: false,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 500,
     panelUser: true, // 取っ手で決めた幅：印が付く
     links: true,
@@ -226,6 +232,8 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
   ui().setPanelW(410);
   expect(initialUi().ui).toEqual({
     sideOpen: false,
+    sideW: 230,
+    sideFold: DEFAULT_SIDE_FOLD,
     panelW: 410,
     panelUser: true,
     links: true,

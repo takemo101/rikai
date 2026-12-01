@@ -8,7 +8,7 @@ rikai の補助文書の入口。製品要件・受け入れ条件・対象外�
 |---|---|---|
 | [README](../README.md) | どんなツールか、いま何ができるか、どう使うか | 詳細な要件・検証の記録 |
 | [SPEC](../SPEC.md) | 何を満たすか・何を対象にしないか（位置づけ・用語・機能の一覧・非機能要件 N1〜N7・対象外・未決事項）。索引 | 機能の要件の本文・検証の成功証拠 |
-| [機能の文書](features/)（`docs/features/<group>.md`。12 個） | 機能グループ別の要件の本文（`### F43 …` の F-ID の見出し。受け入れ条件）。入口は SPEC.md §3 の一覧 | 実装の状態・検証の成功証拠 |
+| [機能の文書](features/)（`docs/features/<group>.md`。13 個） | 機能グループ別の要件の本文（`### F43 …` の F-ID の見出し。受け入れ条件）。入口は SPEC.md §3 の一覧 | 実装の状態・検証の成功証拠 |
 | [実装の状態](status.md) | 行ごとの状態（確認済み・未確認）と、確認した範囲・未確認の範囲（SPEC §6） | 新しい要件 |
 | [決定の記録](decisions/README.md)（`docs/decisions/`） | 利用者の決定（日付つきの表：[user-decisions.md](decisions/user-decisions.md)＝SPEC §8）と、AI の設計の判断（ADR：`NNNN-<題>.md`。理由・採らなかった案） | 要件の本文・検証の記録 |
 | [開発規約](../AGENTS.md) | どう調査・変更・検証・文書更新するか、守る不変条件 | 製品仕様の複製・作業履歴 |
@@ -72,7 +72,7 @@ docs/
   refactoring.md       リファクタリングの観点と進め方
   verification.md      検証の手順・記録・人間の確認待ち
   status.md            実装の状態（行ごとの状態・確認した範囲。SPEC §6）
-  features/            機能の要件の本文（機能グループ別の 12 文書。F-ID の見出し）：ai-commands・doc-format・comments・region-element・zoom・versions・threads・topics-pages・turn-notify・appearance・html-app・ui-cleanup
+  features/            機能の要件の本文（機能グループ別の 13 文書。F-ID の見出し）：ai-commands・doc-format・comments・region-element・zoom・versions・threads・topics-pages・turn-notify・appearance・html-app・ui-cleanup・html-page（F72。設計中・F-ID は実装が進んでから割り当て）
   decisions/           決定の記録（SPEC §8）：README.md（ADR の一覧と足し方）・user-decisions.md（利用者の決定）・`NNNN-<題>.md`（AI の設計の判断。ADR）
   images/              README のスクリーンショット（PNG 9 枚。作り物のトピック「注文 API の設計」で撮った。個人の情報・URL・合言葉は写さない。画面を変えたら、撮り直す）
 ```

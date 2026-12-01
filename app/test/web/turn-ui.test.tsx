@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 「いま、誰の番か」（F39）の表示：上のバーの `#turn`（4 状態・押したときの移動・読み上げ）・左の一覧の印・カードの札
-import { act, fireEvent, render, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, test } from 'vitest';
 import type { Message, Thread } from '../../src/shared/types';
 import { SideNav } from '../../src/web/layout/SideNav';
@@ -174,7 +174,10 @@ test('左の一覧の印：開いていないトピックは、要約だけ（�
   expect(li('待ちの資料').querySelector('.chip.wait')).toHaveTextContent('待ち');
   expect(li('済んだ資料').querySelector('.chip.ok[aria-label="すべて解決"]')).toBeTruthy();
   expect(li('コメントなし').querySelector('.turn-mark, .chip.wait')).toBeNull();
-  expect(li('終わった資料')).toHaveTextContent('終了');
+  // 終了したトピックは、既定で畳んである：見出しを押して開くと、行に「終了」の印（いまのトピックでなければ、見えない）
+  expect(document.body).not.toHaveTextContent('終わった資料');
+  fireEvent.click(screen.getByRole('button', { name: /終了したトピック/ }));
+  expect(li('終わった資料')).not.toHaveTextContent('終了'); // 開いたグループの見出しが「終了したトピック」と言う：行には、印を重ねない
   expect(li('終わった資料').querySelector('.turn-mark')).toBeNull();
 });
 

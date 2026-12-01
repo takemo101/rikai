@@ -19,7 +19,7 @@ function resetWidth(): void {
 }
 
 export function Resizer() {
-  const { w, min, max } = usePanelGeometry();
+  const { w, min, max, side } = usePanelGeometry();
   const [drag, setDrag] = useState(false);
 
   // ドラッグの間、全体を、選択できない・左右リサイズのカーソルにする（body.resizing）
@@ -51,7 +51,7 @@ export function Resizer() {
       onPointerMove={(e) => {
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
         const width = window.innerWidth;
-        const limit = panelMax(sideShown(useUi.getState().ui.sideOpen, width), width);
+        const limit = panelMax(sideShown(useUi.getState().ui.sideOpen, width), width, side);
         setWidth(Math.round(Math.min(Math.max(width - e.clientX, panelMin(width)), limit)), false);
       }}
       // ドラッグの終わり（離す・取り消し・取り込みを失う、のどれでも）。ここで、必ず、元に戻して、保存する

@@ -63,3 +63,7 @@
 - **`auditExport` の CSP meta の検査を強化**：ホストの CSP meta が 0 個・2 個以上・`<head>` の外・内容が `HOST_CSP` と完全に一致しない・`charset` と一緒に `http-equiv=refresh` などを持つ meta は、書き出さない。**枠の `srcdoc` の中の CSP も検査する**（`<head>` の中・中身のスクリプトより前・`connect-src 'none'` を持つこと）。これまで検査がなかった。書き出す経路は、固定の `HOST_CSP` を渡すので、通常の出力は変わらない。
 - **目次ドロワーの Esc は、IME の変換中には効かない**：`HOST_SCRIPT` に、同じ規則（`!e.isComposing && e.keyCode !== 229`）を直接書いた（約 36 文字増。`auditExport` は、定数との完全一致のまま）。
 - **見送り**：CSS の外部参照の検査の強化。
+
+## 変更の記録（2026-12-02：0.1.15）
+
+- **書き出した HTML に「Markdown をダウンロード」を足した**（利用者の依頼：2026-12-02。画像を含むので zip：利用者の選択）。**このため、この ADR の「書き出した HTML は、画像の元の名前は入れない」の記述を置き換える**：トピック名が、ファイル名（`.md`・`.zip`）に入る・画像の元の `assets/` のファイル名（`c-…` のハッシュ名）が、`img` の `data-rk-asset` に入る。元の Markdown は、`<template id="rk-md">` に base64 で入れる（エスケープした文字は採らない：HTML の字句解析が、CR を LF に・NUL を除去するため、バイト一致を保証できない）。`HOST_SCRIPT` は、zip を作る部品（`ZIP_SOURCE`）とダウンロードの動きが増えた（**ADR の「固定の 1 つだけ」は保つ：定数との完全一致のまま**）。`auditExport` は、`template`・ボタン・`data-rk-asset`・`data-zipname` を検査する。`HOST_CSP` は変更なし。詳細は [F71 (8a)](../features/versions.md)。

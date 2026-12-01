@@ -80,6 +80,7 @@ test.describe('バージョンの表示', () => {
     const u = ui(page);
     for (let i = 0; i < 14; i++) await app.addTopic(`t${i}`, `資料 ${i}`, `# 資料 ${i}\n\n本文\n`);
     await page.setViewportSize({ width: 1360, height: 480 });
+    await u.side.getByRole('button', { name: /^ほか \d+ 件を表示$/ }).click();
     await expect(u.side.locator('.topics li')).toHaveCount(15);
     await u.side.evaluate((e) => {
       e.scrollTop = e.scrollHeight;
@@ -87,8 +88,8 @@ test.describe('バージョンの表示', () => {
     const ver = u.side.locator('.side-ver');
     await expect(ver).toBeVisible();
     const v = await box(ver);
-    // トピックの一覧は、7 行半までで、中だけでスクロールする（最後の行は、一覧の中に隠れる）：一覧の箱の下端と比べる
-    const lastTopic = await box(u.side.locator('.topics'));
+    // トピックは、グループごとの先頭の数件だけ（残りは「ほか n 件を表示」）。開いて、すべて出してから、いちばん下の行の下に、版が出ることを確かめる（一覧の中の入れ子のスクロールは、ない）
+    const lastTopic = await box(u.side.locator('.topics').last());
     const lastTree = await box(u.side.locator('.tree a').last());
     expect(v.y).toBeGreaterThanOrEqual(lastTopic.y + lastTopic.height);
     expect(v.y).toBeGreaterThanOrEqual(lastTree.y + lastTree.height);

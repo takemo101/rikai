@@ -29,7 +29,7 @@ const READ_ONLY = 'このトピックはレビューを終了しています（�
 /** 書く入口の名前（見えていて、押せるボタンの名前に、これが入ってはいけない）。タブ・状態の切り替えの名前（「解決済み」）は、読む操作なので、別に除く。
  *  「コメントの印を隠す」（0.1.7。印の表示の切り替え）も、読む操作：「コメント」を含むが、何も書かない（閲覧専用でも、使えるのが正しい：hide-marks.spec.ts） */
 const WRITE_NAME =
-  /(?!コメントの印を隠す)(?:コメント|追加|解決|再開|返信|編集|削除|回答を保存|取り消す|答える|範囲を選ぶ|要素を選ぶ|画像を付ける|添付|AI に送る|終了|はい|いいえ)/;
+  /(?!コメントの印を隠す|終了したトピック)(?:コメント|追加|解決|再開|返信|編集|削除|回答を保存|取り消す|答える|範囲を選ぶ|要素を選ぶ|画像を付ける|添付|AI に送る|終了|はい|いいえ)/;
 
 async function seed(page: Page, app: RikaiApp): Promise<{ tid: string }> {
   await page.setViewportSize({ width: 1360, height: 900 });
@@ -251,9 +251,12 @@ test.describe('終了したトピックの閲覧（F54）', () => {
     await expect(u.top.locator('#top-title')).toHaveText('別の資料');
     await expect(u.closedbar).toHaveCount(0);
     await expect(u.end).toBeVisible(); // 開いているトピックは、ふつうの画面
-    const closedLi = u.side.locator('.topics li', { hasText: '閲覧の確認' });
-    await expect(closedLi).toContainText('終了');
-    await expect(u.side.locator('.topics li', { hasText: '別の資料' })).not.toContainText('終了');
+    // 終了したトピックは、「終了したトピック」の見出しの下（既定で畳む）：開くと、ある。ほかの（開いている）トピックは、そこにない
+    await expect(u.side.locator('.topics li', { hasText: '閲覧の確認' })).toHaveCount(0);
+    await u.side.getByRole('button', { name: /終了したトピック/ }).click();
+    const closedLi = u.side.locator('.tgrp-closed .topics li', { hasText: '閲覧の確認' });
+    await expect(closedLi).toHaveCount(1);
+    await expect(u.side.locator('.tgrp-closed .topics li', { hasText: '別の資料' })).toHaveCount(0);
     await closedLi.locator('a').click();
     await expect(u.closedbar).toBeVisible();
     await expect(u.article).toContainText('猫は朝によく鳴きます');

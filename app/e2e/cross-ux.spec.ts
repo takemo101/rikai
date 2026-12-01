@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 import { DOC_BASIC } from './samples';
 
 test.describe('左の一覧：トピックが多くても、目次が見える', () => {
-  test('トピックが 15 個あっても、トピックの一覧は 7 行半まで（中だけでスクロール）・目次は、最初の画面に見える。いまのトピックの行は、見える所にある', async ({
+  test('トピックが 15 個あっても、一覧の中でスクロールしない（左の一覧全体が、1 つのスクロール）：グループごとの先頭の数件＋「ほか n 件」で収まり、目次は、最初の画面に見える。いまのトピックの行は、見える所にある', async ({
     page,
     app,
   }) => {
@@ -16,23 +16,29 @@ test.describe('左の一覧：トピックが多くても、目次が見える',
     const toc = page.getByRole('navigation', { name: 'この資料の見出し' });
     await expect(toc).toBeVisible();
     const m = await page.evaluate(() => {
-      const list = document.querySelector<HTMLElement>('#side .topics');
+      const side = document.querySelector<HTMLElement>('#side');
       const nav = document.querySelector<HTMLElement>('#side .toc');
-      const cur = list?.querySelector<HTMLElement>('li.cur');
-      if (!list || !nav || !cur) throw new Error('一覧がありません');
-      const l = list.getBoundingClientRect();
+      const cur = side?.querySelector<HTMLElement>('li.cur');
+      if (!side || !nav || !cur) throw new Error('一覧がありません');
+      const s = side.getBoundingClientRect();
       const c = cur.getBoundingClientRect();
+      // 一覧の中の入れ子のスクロール：左の一覧（#side）以外に、縦にスクロールできる要素
+      const nested = [...side.querySelectorAll<HTMLElement>('*')].filter((e) => {
+        const oy = getComputedStyle(e).overflowY;
+        return (oy === 'auto' || oy === 'scroll') && e.scrollHeight > e.clientHeight + 1;
+      });
       return {
-        listH: l.height,
-        scrollable: list.scrollHeight > list.clientHeight + 1,
+        rows: side.querySelectorAll('.topics li').length,
+        nested: nested.length,
         tocTop: nav.getBoundingClientRect().top,
-        curInList: c.top >= l.top - 1 && c.bottom <= l.bottom + 1,
+        curInSide: c.top >= s.top - 1 && c.bottom <= s.bottom + 1,
       };
     });
-    expect(m.scrollable, 'トピックの一覧が、中でスクロールする').toBe(true);
-    expect(m.listH, 'トピックの一覧は、7 行半まで').toBeLessThanOrEqual(250);
+    expect(m.nested, '入れ子のスクロールが、ない').toBe(0);
+    expect(m.rows, '先頭の数件だけ（15 件を全部出さない）').toBeLessThan(15);
     expect(m.tocTop, '目次は、画面の下半分へ押し出されない（15 行を全部出すと、650px 付近になる）').toBeLessThan(450);
-    expect(m.curInList, 'いまのトピックの行が、一覧の見える所にある').toBe(true);
+    expect(m.curInSide, 'いまのトピックの行が、見える所にある').toBe(true);
+    await expect(page.getByRole('button', { name: /^ほか \d+ 件を表示$/ })).toBeVisible();
   });
 
   test('トピックが少ないときは、これまでと同じ（一覧は縮めず・スクロールもしない）', async ({ page, app }) => {
