@@ -5,7 +5,15 @@
 // **土台のスタイル・画面の外観への追従は、中身が、対応を示したときだけ**（`shared/htmlapp-theme.ts` の `followsTheme`：オプトイン）。
 // 示さない資料（従来の、自分で全部書いたもの）には、**橋のスクリプトだけ**を足す（土台なし・`data-theme` なし・`color-scheme` なし：常に、従来のライトの見た目）。
 // 隔離（`APP_CSP`）は、変えない：インラインのスクリプト・スタイルは、すでに許されている。外への通信を足さない。
-import { SNAPSHOT_MAX_SIDE, STATE_MAX_BYTES, STYLE_KEYS, STYLE_VALUE_MAX } from '../shared/htmlapp-bridge';
+import {
+  SELECTOR_MAX,
+  SNAPSHOT_MAX_SIDE,
+  STATE_MAX_BYTES,
+  STYLE_KEYS,
+  STYLE_VALUE_MAX,
+  TEXT_MAX,
+} from '../shared/htmlapp-bridge';
+import { MAX_HEIGHT } from '../shared/htmlapp-resize';
 import { bridgeColorDecls, followsTheme } from '../shared/htmlapp-theme';
 
 export type FrameMode = 'light' | 'dark';
@@ -46,7 +54,7 @@ ${bridgeColorDecls()};
 //   - 1 秒以内の往復（A → B → A → B …）が、**私たちが枠の高さを変えた直後**（`innerHeight` が、前の測りから変わった）に、2 回続いたら、**大きい方（B）に留まる**
 //     （小さい方 A へ戻る報告を、10 秒間、しない。A 以外の値への変化は、ふつうに知らせる）。1 回だけ戻る（利用者が、開いて、すぐ閉じた）のは、ふつうに知らせる。
 //   - 枠の高さを変えると、中身が、同じだけ（`100vh` + 余白）伸びる循環は、増えかたが同じ（2 回）続いたら、**最後に測った高さ（大きい側）を、1 回報告して、止める**。
-//     止めたあと、**超える分が小さい**（枠の高さに追従する余白だけ：SLACK=64px 以下・報告する高さが上限 MAXH=2400 〔画面の上限と同じ〕以下）ときだけ、枠の中の縦のスクロールバーが出ないよう、
+//     止めたあと、**超える分が小さい**（枠の高さに追従する余白だけ：SLACK=64px 以下・報告する高さが上限 MAXH 以下。MAXH は、画面の上限 `MAX_HEIGHT`〔`shared/htmlapp-resize.ts`〕を、そのまま埋め込む）ときだけ、枠の中の縦のスクロールバーが出ないよう、
 //     `overflow-y: hidden` にする。**それより大きい**（`100vh` のヒーローの下に、本物の節が続く）ときは、`auto`（枠の中を、スクロールして、全部読める）。止めたあとの、同じ増えかたは、無視する。
 // Esc の転送（F43）：枠の中にフォーカスがあるとき、Esc は、枠の文書が受けて、親（個別表示）に届かない：親へ `{ __rikai: 1, type: 'esc' }` を送る（150ms に 1 回まで。形は、これだけ）。
 // 親が、送り元の窓・形・頻度を検査し、**個別表示の枠だけ**が使う。選択モード（pick）の Esc は、`block` が処理して `pick-cancel` を送る：二重にならないよう、`block` より先に登録して、選択モードのときは、送らない。
@@ -55,7 +63,7 @@ ${bridgeColorDecls()};
 // 効くときは、`<html data-theme>` と `color-scheme` を更新する（再読み込みしない。枠の中の状態は、保たれる）。
 // 枠の中の資料は、`data-theme` の変化（`MutationObserver`）や、`color-scheme` で、色を合わせられる
 export const BRIDGE_SOURCE = `(function(){
-var GAP=250,STEP=50,FLIP=1000,HOLD=10000,ECHO=2,SLACK=64,MAXH=2400;
+var GAP=250,STEP=50,FLIP=1000,HOLD=10000,ECHO=2,SLACK=64,MAXH=${MAX_HEIGHT};
 var root=document.documentElement;
 // 選択モードで、イベントを止める関数は、**このスクリプトが動いた時点の本物**を、退避して使う（中身のコードが、あとから Event.prototype の関数を置き換えても、止められる）。
 // 呼ぶのも、退避した Reflect.apply で（Function.prototype.call・apply を、中身のコードが置き換えても、すり抜けられない。この橋は、head の先頭＝中身より前に動く）。橋の中で、call・apply・bind は、使わない
@@ -153,13 +161,13 @@ cur=cur.parentElement;
 if(!cur||cur===document.documentElement)break;
 sel=part(cur)+' > '+sel;
 }
-return sel.slice(0,200);
+return sel.slice(0,${SELECTOR_MAX});
 }
 function describe(el){
 var r=el.getBoundingClientRect(),cs=getComputedStyle(el),st={};
 for(var i=0;i<STYLES.length;i++){var v=cs.getPropertyValue(STYLES[i]);if(v)st[STYLES[i]]=String(v).slice(0,${STYLE_VALUE_MAX});}
 return{__rikai:1,type:'pick',selector:selectorOf(el),tag:el.tagName.toLowerCase(),
-text:(el.textContent||'').replace(/\\s+/g,' ').trim().slice(0,80),
+text:(el.textContent||'').replace(/\\s+/g,' ').trim().slice(0,${TEXT_MAX}),
 rect:{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)},
 styles:st,frame:{w:Math.round(innerWidth),h:Math.round(innerHeight)}};
 }

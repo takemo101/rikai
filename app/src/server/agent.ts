@@ -332,6 +332,7 @@ export function createAgent(store: Store): Agent {
   // ---------------------------------------------------------------- 出力するコマンド（CLI の poll / pull / status）
 
   async function cmdPoll(slug: string, flags: PollFlags): Promise<void> {
+    // `--timeout`：0・数でない値・値なし（`Number()` が 0・NaN）は、エラーにせず、既定（12 時間）に戻る。`watch` は、逆に、拒む（`cli/watch.ts` の `timeoutSec`）。意図した差：poll は、昔からの寛容な入力
     const deadline = Date.now() + (Number(flags.timeout) || WAIT_TIMEOUT_SEC) * 1000;
     for (;;) {
       const r = peek(slug);

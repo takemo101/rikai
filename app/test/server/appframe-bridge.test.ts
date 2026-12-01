@@ -6,6 +6,8 @@ import vm from 'node:vm';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createApp } from '../../src/server/app';
 import { BASE_STYLE, BRIDGE_SOURCE, frameDocument, parseMode } from '../../src/server/appframe-bridge';
+import { parsePick, SELECTOR_MAX, TEXT_MAX } from '../../src/shared/htmlapp-bridge';
+import { MAX_HEIGHT, parseResize } from '../../src/shared/htmlapp-resize';
 import { BRIDGE_COLORS } from '../../src/shared/htmlapp-theme';
 import { makeTopic, type Project, removeProject, tempProject } from './helpers';
 import { PUBLIC_DIR } from './http-helpers';
@@ -432,6 +434,22 @@ test('橋：超える分が小さくても（余白だけ）、報告する高�
   assert.equal(b.rootStyle.overflowY, 'auto');
 });
 
+test('橋と画面の境界（高さ）：橋が、枠の中の縦スクロールを隠す（hidden）のは、画面が、その高さを丸めずに使うときだけ（上限は、画面の MAX_HEIGHT と同じ値）', () => {
+  // 100vh + 32px の循環は、初期の高さ + 96px（3 回め）で止まる。最後に報告する高さを、上限ぴったり・上限 + 1 にする
+  for (const [initial, overflow] of [
+    [MAX_HEIGHT - 96, 'hidden'],
+    [MAX_HEIGHT - 95, 'auto'],
+  ] as const) {
+    const b = runBridge((h) => h + 32, { initial });
+    b.advance(5000);
+    const last = b.heights().at(-1) as number;
+    expect(last, `initial ${initial}`).toBe(initial + 96);
+    expect(b.rootStyle.overflowY, `最後に報告した高さ ${last}`).toBe(overflow);
+    const applied = parseResize({ __rikai: 1, type: 'resize', height: last });
+    expect(applied === last, `画面が、${last} を、丸めずに使うか`).toBe(overflow === 'hidden');
+  }
+});
+
 test('橋：止めたあとでも、増えかたが違う（ほんとうの変化）測りは、ふつうに知らせて、止めを解く（overflow も戻す）', () => {
   let coupled = true;
   const b = runBridge((h) => (coupled ? h + 32 : 800));
@@ -649,6 +667,20 @@ test('橋：選択モードの間、クリック・マウス・ポインタ・�
   const after = ev('click', { target: button() });
   b.fire('click', after);
   expect(after.calls.prevented).toBe(0); // モードが終わった：要素に届く
+});
+
+test('橋と画面の境界（pick）：橋が送る selector・text の最大の長さは、画面の検査（parsePick）が受け入れる上限と同じ（切って送る：捨てられない）', () => {
+  const b = runBridge(() => 300);
+  b.fire('message', { source: b.parentWin, data: { __rikai: 1, type: 'pick-start' } });
+  // 長い id（selector が、上限を超える）・長い文字（text が、上限を超える）の要素
+  b.fire('click', ev('click', { target: { ...button(), id: 'i'.repeat(500), textContent: 'あ'.repeat(500) } }));
+  const sent = b.posts.find((p) => p.data.type === 'pick')?.data;
+  const m = JSON.parse(JSON.stringify(sent)) as Record<string, unknown>; // postMessage と同じ：窓の外へ、値のコピー
+  expect((m.selector as string).length).toBe(SELECTOR_MAX);
+  expect((m.text as string).length).toBe(TEXT_MAX);
+  expect(parsePick(m), '送り側の最大の値が、受け側に捨てられない').not.toBeNull();
+  expect(parsePick({ ...m, selector: `${m.selector}x` })).toBeNull();
+  expect(parsePick({ ...m, text: `${m.text}x` })).toBeNull();
 });
 
 test('橋：選ぶと、pick を 1 つ送る：セレクタ・タグ・文字（80 字・空白を整える）・位置（整数）・見た目（許可リストだけ）・枠の大きさ', () => {

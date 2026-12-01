@@ -1,6 +1,7 @@
 // CLI（バンドルした 1 ファイル）を、子プロセスで動かして確かめる。実際にサーバーを起こす（127.0.0.1 の空きポートだけ）。
 // 旧 server.test.js のうち、CLI を使う 2 つ。HTTP だけを試すものは、server.test.ts にある。
 import assert from 'node:assert/strict';
+import cp from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -421,6 +422,64 @@ test('poll は、時間内に Submit がなければ timeout を出す', () => {
     assert.equal(r.status, 0);
     assert.deepEqual(JSON.parse(r.stdout), { status: 'timeout' });
   } finally {
+    removeProject(p);
+  }
+});
+
+// `--timeout` の不正値（0・数でない値・値なし）：poll は、エラーにせず、既定（12 時間）に戻して待つ。watch は、拒む（終了コード 1）。意図した差（help.ts に明記）
+test('poll の --timeout が、0・数でない値・値なしのときは、既定に戻して待つ（すぐ timeout にならない）。watch は、同じ値を拒む', {
+  timeout: 30_000,
+}, async () => {
+  const p = tempProject();
+  const children: cp.ChildProcess[] = [];
+  try {
+    makeTopic(p);
+    const cases = [['--timeout', '0'], ['--timeout', 'abc'], ['--timeout']];
+    const runs = cases.map((flags) => {
+      const child = cp.spawn(
+        process.execPath,
+        [process.env.RIKAI_CLI as string, 'poll', 'demo', '--root', p.dir, ...flags],
+        {
+          env: { ...process.env, NO_OPEN: '1' },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      children.push(child);
+      let out = '';
+      child.stdout?.setEncoding('utf8');
+      child.stdout?.on('data', (d: string) => {
+        out += d;
+      });
+      const exited = new Promise<{ code: number | null; out: string }>((resolve) =>
+        child.on('close', (code) => resolve({ code, out })),
+      );
+      return { flags, child, exited };
+    });
+    await new Promise((r) => setTimeout(r, 1500)); // 0 秒の期限（すぐ timeout）なら、ここまでに終わっている
+    for (const r of runs) assert.equal(r.child.exitCode, null, `poll ${r.flags.join(' ')}：既定の期限で、待っている`);
+    addComment(p);
+    submit(p);
+    for (const r of runs) {
+      const done = await r.exited;
+      assert.equal(done.code, 0, r.flags.join(' '));
+      assert.equal(JSON.parse(done.out).status, 'feedback', r.flags.join(' '));
+    }
+    for (const flags of cases) {
+      const w = cp.spawnSync(
+        process.execPath,
+        [process.env.RIKAI_CLI as string, 'watch', 'demo', '--root', p.dir, ...flags],
+        {
+          encoding: 'utf8',
+          env: { ...process.env, NO_OPEN: '1' },
+        },
+      ); // 値なしは、最後に置く（後ろの `--root` を、値として取らない）
+      assert.equal(w.status, 1, `watch ${flags.join(' ')}`);
+      const ev = JSON.parse(w.stdout.trim());
+      assert.equal(ev.event, 'error');
+      assert.match(ev.errors.join('\n'), /--timeout は、0 より大きい秒数/);
+    }
+  } finally {
+    for (const c of children) c.kill('SIGKILL');
     removeProject(p);
   }
 });

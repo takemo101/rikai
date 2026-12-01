@@ -16,7 +16,7 @@ import { Marked, type Token } from 'marked';
 import { encSrc, h } from '../../lib/dom';
 import { decorateCallouts, taskRenderer } from './callouts';
 import { render as renderFmt } from './fmt';
-import { dropBackslashBeforeMath, mathBlockHtml, mathExtensions, noteSource } from './mathSyntax';
+import { createMathExtensions, dropBackslashBeforeMath, mathBlockHtml } from './mathSyntax';
 
 export const PURIFY: Config = {
   USE_PROFILES: { html: true, svg: true },
@@ -54,11 +54,12 @@ export function appHeight(info: string): number | 'auto' {
   return m ? Math.min(1200, Math.max(120, Number(m[1]))) : 'auto';
 }
 
+const math = createMathExtensions(); // 解析器（この `marked`）ごとの、数式の拡張と状態
 const marked = new Marked({
   gfm: true,
-  extensions: mathExtensions, // 数式：`$…$`・`` $`…`$ ``・`$$…$$`（別行）。GitHub と同じ記法（mathSyntax.ts）
+  extensions: math.extensions, // 数式：`$…$`・`` $`…`$ ``・`$$…$$`（別行）。GitHub と同じ記法（`shared/mathLex.ts`・`mathSyntax.ts`）
   hooks: {
-    preprocess: noteSource,
+    preprocess: math.noteSource,
     processAllTokens(tokens) {
       dropBackslashBeforeMath(tokens as Token[]);
       return tokens;

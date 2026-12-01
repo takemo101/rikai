@@ -60,12 +60,16 @@ const VIEW_OPT: Opt = {
 };
 const TIMEOUT_OPT: Opt = {
   flag: '--timeout <秒>',
-  text: '待つ最長の秒数（既定: 43200 ＝ 12 時間）',
+  text: '待つ最長の秒数（既定: 43200 ＝ 12 時間）。0・数でない値・値なしは、poll は、既定に戻し、watch は、エラーにする',
   only: 'poll・watch',
+};
+const POLL_TIMEOUT_OPT: Opt = {
+  flag: '--timeout <秒>',
+  text: '待つ最長の秒数（既定: 43200 ＝ 12 時間）。0・数でない値・値なしは、エラーにせず、既定に戻す（watch は、エラーにする）',
 };
 const WATCH_TIMEOUT_OPT: Opt = {
   flag: '--timeout <秒>',
-  text: '起動から、この秒数がたつと、timeout を出して終わる（0 より大きい数。既定: 43200 ＝ 12 時間）',
+  text: '起動から、この秒数がたつと、timeout を出して終わる（0 より大きい数。既定: 43200 ＝ 12 時間）。0 以下・数でない値・値なしは、既定に戻さず、エラーにする（poll は、既定に戻す）',
 };
 const HELP_OPT: Opt = {
   flag: '-h, --help',
@@ -171,7 +175,7 @@ const COMMANDS: CommandDoc[] = [
       'すでに届いているコメントがあれば、待たずに、すぐ出す。出したあと、返信は `rikai apply` で反映する。',
       '待てないエージェントは、`rikai pull` を使う。',
     ],
-    options: [TIMEOUT_OPT, ROOT_OPT],
+    options: [POLL_TIMEOUT_OPT, ROOT_OPT],
     output: [
       '1 つの JSON。status で、次の 3 つに分かれる：',
       '  "feedback" … コメントが届いた。round・items（コメントごとの、スレッド・文脈・新しい発言。anchor.where は、コメントを付けた版の vN.md の行などの、位置の手がかり）・pages・overallNote（全体への伝言）などを含む',

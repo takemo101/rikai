@@ -30,7 +30,7 @@ const PAD = 12;
 /** aria-label の長さの上限 */
 const ARIA_MAX = 300;
 
-export interface SvgOptions {
+interface SvgOptions {
   theme: 'light' | 'dark';
   measure: Measure;
 }
