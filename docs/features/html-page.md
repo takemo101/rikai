@@ -2,33 +2,45 @@
 
 この文書は、[SPEC.md](../../SPEC.md) の「機能要件」のうち、**html-page（ページ全体が HTML の資料。`show-me` 型）**を扱う。[SPEC.md の機能一覧へ戻る](../../SPEC.md#3-機能要件)。実装の状態・確認は [docs/status.md](../status.md)。
 
-**F72（実装中：S0・S0b・S1・S1B・S5a（`where`）・S6（比べる・書き出し）・S7（AI への指示・eval）は入った。S2（要素のコメント）・S3（文字列のコメント）・S4（範囲）・S5b（版の追従・目次）は未）**。F-ID は **F72 を予約**している。`### F72 …` の見出しと SPEC.md の機能一覧の行は、S3 のあとに作る（いまは作らない）。方式の決定は ADR：[0079 HTML ページは隔離した枠に入れる](../decisions/0079-html-page-isolated-frame.md)・[0080 SCHEMA 2](../decisions/0080-schema-2.md)。
+**F72（実装済み：S0〜S7 のすべて。確認済み〔e2e は全体 2 回・独立レビューなし・利用者の承認はまだ〕）**。見出しは下の「[F72 完全に HTML のページ](#f72-完全に-html-のページ)」で、SPEC.md の機能一覧（§3）に 1 行ある。ブランチ `feat/html-page`・未マージ・未リリース。方式の決定は ADR：[0079 HTML ページは隔離した枠に入れる](../decisions/0079-html-page-isolated-frame.md)・[0080 SCHEMA 2](../decisions/0080-schema-2.md)・[0081 ページのコメントは、枠の文字の索引（文字列）の上に置く](../decisions/0081-html-page-comments-on-text-model.md)・[0082 枠の中の選択の信頼](../decisions/0082-page-selection-trust.md)。
 
-この文書は、**設計の要点**と、**入った段階の実装（設計書からの変更点・実測・既知の制約）**を残す（担当の設計書〔基準：`main` 0.1.14〕は、リポジトリの外にあり、消えうるため）。設計と実装が違う所は、「実装では」と書いて、設計を直してある（同じことを 2 か所に書かない）。**確認していないことは、「未確認」と書く。** 件数は「確認中」。
+この文書は、**設計の要点**と、**各段階の実装（設計書からの変更点・実測・未確認・既知の制約）**を残す（担当の設計書〔基準：`main` 0.1.14〕は、リポジトリの外にあり、消えうるため）。設計と実装が違う所は、「実装では」と書いて、設計を直してある（同じことを 2 か所に書かない）。**確認していないことは、「未確認」と書く。** 最終の件数（Vitest 2007・e2e 807 通過）は [verification.md](../verification.md) の「親による全体の再確認（F72。2026-12-02）」。
 
 本文中の「§6」「§7」「§8」は、[SPEC.md](../../SPEC.md) の同じ番号の節を指す。
 
+この文書の機能：
+
+- [F72 完全に HTML のページ](#f72-完全に-html-のページ)
+
 関連の機能（本文が参照するもの）：[F28・F40・F42・F45](html-app.md)（html-app の枠・橋・要素を選ぶ・枠から取った情報）・[F36](appearance.md#f36-外観のモードを選べる)・[F37](zoom.md#f37-本文の画像と図を拡大表示できる)・[F43](zoom.md#f43-個別表示でコメントする)・[F44](versions.md#f44-版を並べて比べる)・[F50](versions.md#f50-markdown-を保存)・[F56](region-element.md#f56-コメントの印を隠せる)・[F61](topics-pages.md#f61-見出しの目次)・[F70](versions.md#f70-コメントの位置を近い文へ付け替える自動の付け替え要確認孤児手動の付け直し)・[F71](versions.md#f71-html-を保存)。
 
-## 状態
+### F72 完全に HTML のページ
 
-**実装中**（ブランチ `feat/html-page`。未マージ・未リリース。版は 0.1.15 のまま：S3 まで入れたあとに上げる）。段階ごとの状態は、下の表。実装の状態の正本は [status.md](../status.md)。
+**ページ全体が HTML の資料**（図解・インフォグラフィック・スライド・比較表。`rikai new <topic> --html`）を、**隔離した枠**で見せ、**文字列・範囲・要素**にコメントを付けられる。版が残り、「AI に送る」で AI が返信・新しい版を作る（利用者の依頼：2026-12-02。下の「1. 利用者の意図」）。方式は「2. 方式」（ADR：0079・0081・0082）、契約は「5. 契約」、段階ごとの実装は「実装の段階」。
+
+**状態**：**実装済み（S0〜S7 のすべて：確認済み。e2e は全体 2 回・独立レビューなし・利用者の承認はまだ）**（ブランチ `feat/html-page`。未マージ・未リリース。版は 0.2.0）。実装の状態の正本は [status.md](../status.md)。段階ごとの状態は、下の表。
 
 | 段階 | 状態 |
 |---|---|
-| S0 契約 | **入った**（コミット済み） |
+| S0 契約 | **入った** |
 | S0b 位置の整理 | **入った** |
-| S1 データ・表示 | **入った**（コメントは、まだ付けられない） |
-| S1B 枠の文字の索引 | **入った**（橋だけ。画面の受け口は S3） |
-| S2 要素のコメント | **未** |
-| S3 文字列のコメント | **未** |
-| S4 範囲のコメント | **未** |
+| S1 データ・表示 | **入った** |
+| S1B 枠の文字の索引 | **入った**（橋。画面の受け口は S3） |
+| S2 要素のコメント | **入った**（S2b を含む） |
+| S3 文字列のコメント | **入った** |
+| S4 範囲のコメント | **入った** |
 | S5a `where` | **入った**（`where-html`） |
-| S5b 版の追従・目次 | **未** |
+| S5b 版の追従・目次 | **入った** |
 | S6 比べる・書き出し | **入った** |
-| S7 AI への指示・eval | **入った**（草稿。確定は S3 のあと） |
+| S7 AI への指示・eval | **入った**（`where` の読み方を足した：コミット 3d9f9c1） |
 
-**いまの利用者の見え方**：`rikai new <topic> --html` で作り、枠で表示し、版を切り替え、並べて比べ、HTML のソースと、隔離したままの HTML を保存できる。**コメントは、まだ付けられない**（要素・文字列・範囲とも、S2〜S4）。`poll` の `where`（`vN.html` の行）は、`sel`・`quote` を持つコメントが来れば出せる状態（画面の入口は未）。
+**いまの利用者の見え方**：`rikai new <topic> --html` で作り、枠で表示し、版を切り替え、並べて比べ、HTML のソースと、隔離したままの HTML を保存できる。**コメントは 3 種類**付けられる：
+
+- **文字列**（S3）：枠の中の文を選ぶと「コメント」が出る。
+- **要素**（S2）：ページの上のバー（`.pagebar`）の「要素を選ぶ」で、枠の中の要素を選ぶ。
+- **範囲**（S4）：右下の「範囲を選ぶ」で、矩形をドラッグする。範囲の画像が付く。
+
+付けたコメントは、枠の中の強調（要素は外枠）・番号の丸・右のカード・関連の線・密度ストリップに出て、「AI に送る」で `poll` に `quote`・`prefix`・`suffix` か `sel`、そして `where`（`vN.html` の行）が届く。版を進めると、移った文は付け替わり、確信が低いものは「要確認」になり、見つからないものは位置なしになる（S5b）。左の目次に、ページの見出し（`h1`〜`h3`）が出る（S5b）。見送ったものは「見送るもの」。
 
 ## 1. 利用者の意図
 
@@ -58,15 +70,15 @@
 - 枠（橋）は、受け取った文字の範囲から `Range` を作り、**`CSS.highlights` で強調し、範囲の矩形を返すだけ**。**枠の DOM は書き換えない**（`mark` を挟まない）。強調の名前は、**実装では `rk-live`・`rk-resolved`・`rk-active`・`rk-pending`・`rk-cand`**（設計の `rikai-*` ではない）。
 - 親は、矩形を、枠の座標から画面の座標へ変換して、番号の丸・線・密度ストリップに使う。
 
-**橋と親の分担（実装の状態）**：**枠の側（`PAGE_BRIDGE_SOURCE`）は、S1B で入った**（`page-doc`・`selection`・`hit`・`located`・`probed` を送り、`hl`・`locate`・`probe` を受ける）。**親（画面）の側の受け口と、下の 3 種類の画面は未**（S2〜S4）。下の表は、その**設計**。
+**橋と親の分担（実装の状態）**：**枠の側（`PAGE_BRIDGE_SOURCE`）は S1B で入り、S3 で、信頼できる操作の印と `moved`・`over` を足した**。**親（画面）の側は、S2〜S5b で入った**（`htmlpage/*`）：枠 1 つぶんの状態は、ストアに置かず、`pageComments`（React の外のクロージャ。枠の寿命と同じ）に持つ。位置は `useDoc` の `DocModel` に `ThreadLoc` の `'frame'` として書き、選んだ文は `pageSel`（Zustand）に、目次の見出しは `pageOutline`（Zustand）に書く（ADR：[0081](../decisions/0081-html-page-comments-on-text-model.md)）。下の表は、3 種類の実現。
 
 **3 種類のコメントの実現**：
 
-| 種類 | 設計（実装の状態） |
+| 種類 | 実装 |
 |---|---|
-| 文字列（S3：未） | 橋が、枠の中の選択（`selectionchange`・`mouseup`・`keyup`）を、text model のオフセットにして `selection`（`quote`〔2000 字まで〕・`prefix`・`suffix`〔32 字〕・`blockId`・`blockHash`・矩形）で送る（**橋の側は入った**）。親は、検査して `Anchor` を作り、`ActionBar` を選択の近くに出す（親の `document` は、枠の中の選択を見られない。**親の側は未**） |
-| 範囲（矩形。S4：未） | ドラッグは既存の `RegionSelect`（枠の上のオーバーレイ）のまま。基準は、親が `probe` を送り、橋が `probed { base }`（矩形の左上を含むブロック。画像・`svg`・`canvas` があれば、その最初のもの）を返す（**橋の側は入った**）。比率は、既存の `ratioRect`（基準のブロックに対する比率なので、ページの高さが版で変わってもずれにくい）。範囲の画像は、`snapshot-req` に `rect` を足して、**枠自身に撮らせる**（範囲と重なる要素だけを複製。失敗・2 秒の時間切れは、いまと同じく位置だけのコメント。**`rect` は未**） |
-| 要素（S2：未） | 既存の `pick-start`（選択モード）を使い、`pick` に省略できる `block` を足す（**橋の側は入った**：`describe()` が `window.__rikaiBlockOf` から `block` を足し、親の検査は `parsePagePick`）。**選択モードのときだけ**親が `pick` を受ける（F42）。`Anchor.sel`（要素の selector）を足す（**型・検査は入った**）。入口は、ページの上のバー（`.pagebar`）に置く `AppToolbar`（幅・外観・要素を選ぶ）（**未**） |
+| 文字列（S3） | 橋が、枠の中の選択（`selectionchange`・`mouseup`・`keyup`）を、text model のオフセットにして `selection`（`quote`〔2000 字まで〕・`prefix`・`suffix`〔32 字〕・`blockId`・`blockHash`・矩形）で送る。**利用者が選んだ選択だけ**を送る（信頼の 3 段：S3 の節。ADR：[0082](../decisions/0082-page-selection-trust.md)）。親は、検査して `Anchor` を作り、`pageSel` に入れ、`ActionBar` を選択の近く（矩形の右端 +24・上端 −38）に出す（親の `document` は、枠の中の選択を見られない）。強調は `hl`（`CSS.highlights`）。`CSS.highlights` がない枠は、矩形を枠の上に半透明で重ねる（押せない層） |
+| 範囲（矩形。S4） | ドラッグは既存の `RegionSelect`（枠の上のオーバーレイ）。基準は、親が `probe` を送り、橋が `probed { base }`（矩形の左上を含むブロック。画像・`svg`・`canvas` があれば、その最初のもの）を返す。比率は、既存の `ratioRect`（基準のブロックに対する比率なので、ページの高さが版で変わってもずれにくい）。範囲の画像は、`snapshot-req` に `rect` を足して、**枠自身に撮らせる**（範囲と重なる要素だけを複製。撮れないとき〔要素が多すぎる・時間切れ・検査に通らない〕はトーストで知らせ、位置だけのコメント）。`rect` は、ページの橋ではなく **`BRIDGE_SOURCE` の `snapshot` に足した**（S4 の節） |
+| 要素（S2） | 既存の `pick-start`（選択モード）を使い、`pick` に省略できる `block` を足す（`describe()` が `window.__rikaiBlockOf` から `block` を足し、親の検査は `parsePagePick`）。**選択モードのときだけ**親が `pick` を受ける（F42）。`Anchor.sel`（要素の selector）を持つ。入口は、ページの上のバー（`.pagebar`）に置く `AppToolbar`（幅・外観・要素を選ぶ）。外枠（`pgblk`）・番号の丸・入力中の強調は、選んだ要素に重なる |
 
 **ブロックの決め方（橋）**：**実装では**、① `h1〜h6`・`p`・`li`・`dt`・`dd`・`pre`・`blockquote`・`figcaption`・`caption`・`summary`・`td`・`th` ② `img`・`canvas`・`video`・`table`・`figure`・最も外側の `svg` ③ `display` が `inline`・`contents` でない要素で、直接の子に空白でない文字を持つもの（①②の中にあるものは、別にしない） ④ 明示の `[data-rikai-block]`。①②④は入れ子にできる。`blockId` は `f0`・`f1`…（画面の `b<n>` と見分ける）。`blockHash` は**橋が計算**し、親は再計算せず比べるだけ（実装を 2 つにしない）。文字は、空白を畳んだ文字の djb2（`web/lib/dom.ts` の `hash`）。メディアは `tag|alt|aria-label|<title>|viewBox|子の数`。
 
@@ -80,7 +92,7 @@
 - 対象外：`::before`・`::after` の `content`・`<input>` の値・Shadow DOM（開いたものも閉じたものも）・`iframe` の中・`contenteditable` の編集・`text-transform`（元の文字のまま）。
 - text model は「選択と強調のための索引」で、既存の `contentText`（ハッシュ・差分用）とは別の契約。
 
-**版をまたぐ追従**（S5b：未）：文字列は、既存どおり `locateQuote`（moved〔確信 0.9 以上〕・review〔0.6〜0.9〕・orphan。[F70](versions.md#f70-コメントの位置を近い文へ付け替える自動の付け替え要確認孤児手動の付け直し) の画面は、そのまま使える）。要素・範囲は、①`sel` が 1 つに決まり、タグが同じで文字が近い（類似度 0.5 以上）→そのまま ②だめなら `locateBlock`（`blockHash` → 近い内容 → 同じ位置） ③どれもだめなら位置なし。
+**版をまたぐ追従**（S5b：入った）：文字列は、既存どおり `locateQuote`（moved〔確信 0.9 以上〕・review〔0.6〜0.9〕・orphan。[F70](versions.md#f70-コメントの位置を近い文へ付け替える自動の付け替え要確認孤児手動の付け直し) の画面は、そのまま使える）。S3 の `layoutFrameThreads` が出し、S5b が画面（「本文で見る」「ここに付ける」）を足した。要素は、①`locateBlock`（`blockHash` → 近い内容〔0.5 以上〕→ 同じ位置）で見つかれば、そのブロック（`sel` と付けたときのタグも枠に渡す） ②見つからなくても、`sel` の最後の要素が `id` を持つ（`section#flow` など）なら、枠に探させる ③どれもだめなら位置なし。範囲は、基準のブロックに付いてくる（S4）。**設計の「`sel` が 1 つに決まり、タグが同じで文字が近い」は、実装では違う**（親は枠の要素の文字を知らず、文字が近いかを確かめられないため。S5b の節）。
 
 ## 3. 利用者の判断（2026-12-02）
 
@@ -105,13 +117,13 @@
 |---|---|
 | [F28](html-app.md#f28-資料に実行できる枠-html-app-を書ける)（html-app の枠） | **残す**。ページ全体の枠は、`appFrameDom`（`sandbox="allow-scripts"`・`allow=""`）・`APP_CSP`・「枠の中身は、サーバーが資料から取り出す」を、そのまま使う。**画面の CSP（`frame-src http://<host>/appframe/`）も変えない**（ページは同じ接頭辞の下：`/appframe/<topic>/<page>/<版>/page`） |
 | [F40](html-app.md#f40-html-app-の枠と画面をつなぐ橋)（橋・高さ・外観） | 橋（`BRIDGE_SOURCE`）に、ページ用の橋（`PAGE_BRIDGE_SOURCE`）を足した（別の `<script>`）。自動の高さの上限は、ページだけ **2400 → 30000px**（html-app は 2400 のまま。`parseResize(data, max)`）。外観は、既存のオプトイン（`followsTheme`）に従う |
-| [F42・F45](html-app.md)（要素を選ぶ・枠から取った情報） | `pick`（選択モードのときだけ）・`snapshot`・`frameMeta`（`pick`・`state`・`imageFromFrame`）を使う（**画面の受け口は S2・S4**）。`rikai.state(obj)` は、ページでも使え、`frameMeta.state` は 3 種類のコメントのすべてに添える。枠の自己申告は、指示ではない（SKILL の規則のまま） |
+| [F42・F45](html-app.md)（要素を選ぶ・枠から取った情報） | `pick`（選択モードのときだけ）・`snapshot`・`frameMeta`（`pick`・`state`・`imageFromFrame`）を使う（画面の受け口は **S2・S4 で入った**）。`rikai.state(obj)` は、ページでも使え、`frameMeta.state` は 3 種類のコメントのすべてに添える。枠の自己申告は、指示ではない（SKILL の規則のまま） |
 | [F44](versions.md#f44-版を並べて比べる)（並べて比べる） | **入った（S6）**。枠を左右に並べる（読み取り専用・幅と外観をそろえる）。左右のブロック単位の対応づけは作らない |
 | [F71](versions.md#f71-html-を保存) | **入った（S6）**。隔離したまま書き出す（`srcdoc` ＋ CSP の `<meta>`・書き出した文字列の再検査）。ページの HTML を、ホストの文書に直接入れない（`file://` で AI の JS が隔離なしで動くため） |
 | [F50](versions.md#f50-markdown-を保存) | **入った（S1）**。HTML のページでは「HTML のソースを保存」（`<トピック>-<ページ>-v<版>.html`。AI が書いた元のまま・橋は入れない） |
-| F56・F61・F37・F43・F36 | F56：枠の強調は `hl` を空にして隠す（新しい印を、hide-marks の判定に足す。**S3**）。F61：目次に、枠の見出し（`h1〜h3`）を出す（**S5b**）。F37・F43（拡大表示・個別表示）：ページの枠は対象にしない。F36：枠は `<html data-theme>` に従う（`prefers-color-scheme` は反映しない。**実測**：画面でライトを選んでも、OS がダークなら、枠の `prefers-color-scheme` はダークのままだった〔S7〕） |
+| F56・F61・F37・F43・F36 | F56：枠の強調は `hl` を空にして隠す（**S3 で入った**：印を隠すと、枠の中の強調と、要素の外枠が消え、戻すと戻る）。F61：目次に、枠の見出し（`h1〜h3`）を出す（**S5b で入った**）。F37・F43（拡大表示・個別表示）：ページの枠は対象にしない。F36：枠は `<html data-theme>` に従う（`prefers-color-scheme` は反映しない。**実測**：画面でライトを選んでも、OS がダークなら、枠の `prefers-color-scheme` はダークのままだった〔S7〕） |
 | N1 | 外の画像・フォント・スクリプトは、CSP が止める（`img-src data:`・`connect-src 'none'`）。通信は 127.0.0.1 だけのまま。**実測**：枠から外へ出ようとした画像・スタイルシート・fetch・XHR は、すべて止まった（S1・S6） |
-| N3 | `sandbox`・`APP_CSP`・サーバーが資料から中身を取り出す、の 3 つを緩めない。**N3 と F40〜F45 の「橋のメッセージの一覧」を、種類を足した形に更新する**（SPEC・[html-app](html-app.md)。実装と同じ変更で） |
+| N3 | `sandbox`・`APP_CSP`・サーバーが資料から中身を取り出す、の 3 つを緩めなかった。橋のメッセージの一覧は、下の「契約」が正本。**SPEC N3 と [html-app](html-app.md) の「橋のメッセージの一覧」へ、種類を足す作業は、この文書を直した時点で確認できていない**（`grep` で `page-doc` が SPEC.md にない） |
 | N4 | `apply` は、すべて検証してから書く（種類の不一致・サイズ超過・両方指定は 400 で、何も書かない。**入った**） |
 | N5 | 依存を足さない（`where-html` の字句解析・`revealWithMap` は自作。**入った**） |
 
@@ -119,13 +131,13 @@
 
 - **型**（`shared/types.ts`）：`PageKind = 'md' | 'html'`・`PageInfo.kind?`（なければ `md`。**版をまたいで変えない**。`md` ⇄ `html` の変換はしない。`md` のページの子に `html` のページも作れる）・`RoundPage.kind?`・`Anchor.sel?: string`（200 字まで。省略できる＝既存のデータは変わらない）・`RoundAnchor.sel?`（S5a。`FeedbackAnchor` は継承）。
 - **検査**（`shared/htmlpage-bridge.ts`・新。手書き・DOM に触れない・厳密で余分なキーを拒否・新しいオブジェクトを返す）：`PAGE_TEXT_MAX = 512K`・`PAGE_BLOCKS_MAX = 4000`・`PAGE_HEADINGS_MAX = 300`・`PAGE_HTML_MAX = 2MB`・`PAGE_MAX_HEIGHT = 30000`。`parsePageDoc`・`parsePageSel`・`parseLocated`・`parseProbed`・`parseHit`・`parsePagePick`（S1B で足した）・`revealWithMap`（`reveal` と同じ置き換えを行い、元 ⇄ 置き換え後のオフセットの対応表を返す）。`reveal` の規則は `htmlapp-bridge.ts` の `revealEdits`（置き換え箇所の一覧）に一本化した。
-- **橋のメッセージ**（すべて `{ __rikai: 1, type, … }`）：枠 → 親は `page-doc`・`selection`・`hit`・`located`・`probed`（新）と、`resize`・`pick`（`block` を足した）・`state`・`esc`・`snapshot`（既存）。親 → 枠は `hl { rev, marks }`・`locate { id, rev, targets }`・`probe { id, x, y, w, h }`（新）と、`snapshot-req { id }`・`theme`・`pick-start`・`pick-cancel`（既存。**`snapshot-req` の `rect` は S4：未**）。
-- **入力の検査（枠から来る値は、非信頼）**：`rev` が古い値は捨てる。`selection.quote` が text model の `[s,e)` と一致すること。`located`・`probed` は、親が出した `id` の、その枠からの、1 回だけ。頻度の上限は、定数（`PAGE_DOC_RATE` 4 回/秒・`PAGE_SELECTION_RATE`・`PAGE_HIT_RATE` 8 回/秒）を決めてあり、**数えて捨てる受け口は S3：未**（橋の側は、350ms・130ms 以上の間隔で送る）。**見えない文字**：`page-doc.text` に `revealWithMap` をかけ、引用・前後の文脈・アンカーは置き換え後の文字で持つ（利用者に見えないタグ文字〔U+E0000〜〕の指示を、偽の `selection` で AI へ渡せないようにする。F42・F45 の不変条件）。**既知の制約**：枠のコードは、偽の `selection` で `ActionBar` を出せる（コメントになるのは、利用者が「コメント」を押して文を書いて送ったときだけ。入力欄に引用が見える）。
+- **橋のメッセージ**（すべて `{ __rikai: 1, type, … }`）：枠 → 親は `page-doc`・`selection`・`hit`・`located`・`probed`（新）と、`moved`・`over`（新。内容なし：S3）と、`resize`・`pick`（`block` を足した）・`state`・`esc`・`snapshot`（既存）。親 → 枠は `hl { rev, marks }`（印の状態は `live`・`resolved`・`active`・`pending`・`cand`）・`locate { id, rev, targets }`（S5b で、見出し〔`h<n>`〕と候補〔`cand`〕の目標を足した）・`probe { id, x, y, w, h }`（新）と、`snapshot-req { id }`（S4 で、省略できる `rect` を足した）・`theme`・`pick-start`・`pick-cancel`（既存）。
+- **入力の検査（枠から来る値は、非信頼）**：`rev` が古い値は捨てる。`selection.quote` が text model の `[s,e)` と一致すること。`located`・`probed` は、親が出した `id` の、その枠からの、1 回だけ。頻度の上限は、定数（`PAGE_DOC_RATE` 4 回/秒・`PAGE_SELECTION_RATE`・`PAGE_HIT_RATE` 8 回/秒）を決めてあり、**親の受け口（`pageComments`）が、`page-doc`・`selection`・`hit`・`moved` を、この定数で数えて捨てる**（S3。`moved` は `PAGE_SELECTION_RATE` と同じ上限。橋の側は、350ms・130ms 以上の間隔で送る）。**見えない文字**：`page-doc.text` に `revealWithMap` をかけ、引用・前後の文脈・アンカーは置き換え後の文字で持つ（利用者に見えないタグ文字〔U+E0000〜〕の指示を、偽の `selection` で AI へ渡せないようにする。F42・F45 の不変条件）。**既知の制約**：S3 で、利用者の操作の信頼の 3 段（S3 の節）に絞ったが、利用者が枠を操作したあとに、資料の JS が偽造した選択は、通って `ActionBar` を出せる（コメントになるのは、利用者が「コメント」を押して文を書いて送ったときだけ。入力欄に引用が見える）。
 - **`SCHEMA`**（ADR：[0080](../decisions/0080-schema-2.md)）：`SCHEMA = 2`。`saveMeta` は `schemaFor`（いまの schema と「html ページがあれば 2、なければ 1」の大きい方）を書く。**html ページのないトピックは、1 バイトも変わらない**（golden で確認）。古い rikai が html ページのあるトピックを開くと、既存の 409（「新しい rikai に更新してください」）になる。
 - **ファイル・API・CLI**：版のファイルは `pages/<id>/vN.html`（`pageFileOf(meta, page, v)`。旧 `pageFile` は削除し、`where`・`appframe`・`peek`・`round`・`status`・`submit`・`/api/page`・`new` の呼び出しを移した）。`rikai new <topic> --html`（標準入力が HTML）。`apply` の `pages[]` は `markdown` か `html` の**どちらか 1 つ**・`revisions[]` は種類の合う方だけ（不一致・両方・どちらもなし・2MB 超は、他の誤りと一緒に集めて 400）。`GET /api/page/:slug/:page/:v` は `html` のとき `{ kind: 'html', html }`。**`GET /appframe/:slug/:page/:v/page`（新）**：既存と同じ検査（合言葉・`Host`・`Origin`）で、サーバーが `vN.html` を読み、`APP_CSP` つきで配る（種類違いは 404。2MB 超は 413）。`pull`・`poll`・`status` の出力は、HTML のページのときだけ `file` が `.html` で `kind: 'html'` が付く。`replies[]`・`threads[]`・`watch`・`peek` は変えない。
 - **`where`**（S5a。下の節）：`shared/where-html.ts`（新。自作の字句解析）が、`quote` か `sel` から、`vN.html` の行と見出しの階層を求める（手がかりだけ。**見つからなければ出さない**。正本は画面）。
 - **AI が版を直すとき**：全文を `revisions[].html` に渡す。コメントが付いた箇所の文字・`id` を、理由なく変えない（変えると orphan になる）。
-- **画面**（S1）：`<article id="article" class="htmlpage">` に、隔離した枠（`.appview > .appscale > iframe`、`loading="eager"`）だけを置く（`#article` の ID は残す。`htmlpage/PageFrame.tsx`）。幅は `#article.htmlpage { max-width: 1320px }`（左 40px の余白を含めて、枠は 1280px。読む幅の設定は効かせない）。`docbar` は版の選択だけを出し、「変更を重ねる」は出さない。画像は `data:` だけ（`assets/` の参照は枠の中で読めない）。**`.pagebar` と `AppToolbar` は未**（S2）。
+- **画面**（S1）：`<article id="article" class="htmlpage">` に、隔離した枠（`.appview > .appscale > iframe`、`loading="eager"`）だけを置く（`#article` の ID は残す。`htmlpage/PageFrame.tsx`）。幅は `#article.htmlpage { max-width: 1320px }`（左 40px の余白を含めて、枠は 1280px。読む幅の設定は効かせない）。`docbar` は版の選択だけを出し、「変更を重ねる」は出さない。画像は `data:` だけ（`assets/` の参照は枠の中で読めない）。ページの上のバー（`.pagebar`：既存の `AppToolbar`）は S2 で入った。
 
 ## 実装の段階
 
@@ -133,17 +145,17 @@
 |---|---|---|---|---|---|---|
 | **S0 契約** | **入った** | なし（型・検査・擬似の窓の試験の枠組み） | `pnpm test`：`parsePageDoc`・`parsePageSel`・`revealWithMap`・`parseResize(max)` の敵意のある入力 | — | S | 契約の取り違え（以降が、全部依存） |
 | **S0b 位置の整理** | **入った** | **なし（見た目は 1px も変えない）** | 既存の e2e と、番号の丸・範囲の枠・線の位置の実測が**差 0** | — | M | 既存の描画を壊す。差 0 の実測で守る |
-| **S1 データ・表示** | **入った** | `rikai new --html` で作れて、枠で表示。`apply` の `revisions[].html` で版が増え、`docbar` で切り替わる。**コメントは、まだ付けない** | `new --html` → 画面。`apply` の排他・サイズ・種類の不一致の 400。`md` のトピックの `meta.json` が 1 バイトも変わらない（golden）。html を持つトピックは `schema: 2` | S0 | M〜L | `pageFile` の呼び出しの取り違え。`SCHEMA` の移行 |
+| **S1 データ・表示** | **入った** | `rikai new --html` で作れて、枠で表示。`apply` の `revisions[].html` で版が増え、`docbar` で切り替わる（コメントは S2〜S4） | `new --html` → 画面。`apply` の排他・サイズ・種類の不一致の 400。`md` のトピックの `meta.json` が 1 バイトも変わらない（golden）。html を持つトピックは `schema: 2` | S0 | M〜L | `pageFile` の呼び出しの取り違え。`SCHEMA` の移行 |
 | **S1B 枠の文字の索引** | **入った** | なし（橋だけ） | 擬似の窓で text model の規則。実際の Chrome で、HTML 3 種（見出し・段落・SVG・スライド）の `page-doc` | S0 | M | 規則の抜け。巨大な HTML |
-| **S2 要素のコメント** | **未** | ページの上のバー。要素を選ぶと入力欄が開き、送るとカードが出る | e2e：`poll` に `anchor.sel`・`frameMeta.pick`。選択モード外の偽の `pick` で、下書きができない | S1・S0b | S | `pick` の `block` の追加（`parsePick` の厳密さを保つ） |
-| **S3 文字列のコメント** | **未** | 文を選ぶと「コメント」が出る。強調・番号の丸・線・右のパネル。「AI に送る」で届く | e2e：選択 → `ActionBar` の位置 → 送信 → `poll` の `quote`・`prefix`・`suffix`。強調：`CSS.highlights`。非対応：矩形の重ね | S1B・S0b・S1 | **L** | 座標の変換・`rev` の競合・隠れた文字・Highlight の対応 |
-| **S4 範囲のコメント** | **未** | 矩形をドラッグして、ページの一部にコメント。範囲の画像が付く | e2e：枠の画像（PNG）・`imageFromFrame`・位置だけのコメント | S3 | M | `snapshot` の範囲切り出し（性能） |
+| **S2 要素のコメント** | **入った**（S2b を含む） | ページの上のバー。要素を選ぶと入力欄が開き、送るとカードが出る。外枠・丸・入力中の強調が、選んだ要素に重なる | e2e `htmlpage-pick.spec.ts`：`poll` に `anchor.sel`・`frameMeta.pick`・`where`。選択モード外の偽の `pick` で、下書きができない。外枠・丸が要素の 2px 以内 | S1・S0b | S | `pick` の `block` の追加（`parsePick` の厳密さを保つ） |
+| **S3 文字列のコメント** | **入った** | 文を選ぶと「コメント」が出る。強調・番号の丸・線・右のパネル。「AI に送る」で届く | e2e `page-comments.spec.ts`：選択 → `ActionBar` の位置 → 送信 → `poll` の `quote`・`prefix`・`suffix`。強調：`CSS.highlights`（画素）。非対応：矩形の重ね | S1B・S0b・S1 | **L** | 座標の変換・`rev` の競合・隠れた文字・Highlight の対応 |
+| **S4 範囲のコメント** | **入った** | 矩形をドラッグして、ページの一部にコメント。範囲の画像が付く | e2e `page-region.spec.ts`：枠の画像（PNG の画素）・`imageFromFrame`・位置だけのコメント・枠の位置（2px 以内） | S3 | M | `snapshot` の範囲切り出し（性能） |
 | **S5a `where`** | **入った** | `poll` に `where`（`vN.html` の行・見出しの階層） | 単体の精度の実測（下の節）。`where` の行が `vN.html` と一致 | S1 | M | `where-html` の誤り（嘘の位置を出さない） |
-| **S5b 版の追従・目次** | **未** | 版を進めても強調が残る（移った文は付け替わる／要確認）。目次にページの見出し | e2e：新しい版で強調が残る・文を変えた版で要確認／見つからない | S3 | M | `sel` の揺れ |
+| **S5b 版の追従・目次** | **入った** | 版を進めても強調が残る（移った文は付け替わる／要確認）。目次にページの見出し | e2e `page-follow.spec.ts`：新しい版で強調が残る・文を変えた版で要確認／見つからない・目次の位置 | S3 | M | `sel` の揺れ |
 | **S6 差分・並べて比べる・書き出し** | **入った** | 枠 2 つ＋ソースの差分。「HTML のソースを保存」「HTML を保存」 | e2e：幅・外観の連動。書き出した文書が既存の再検査に通り、`srcdoc`・`sandbox`・CSP の `<meta>` がある | S1 | M | 巨大なページの `measureFrameHeight`。書き出しの検査 |
-| **S7 AI・文書・eval** | **入った**（草稿） | AI が、指示だけで、使える HTML ページを作る | `references/html-page.md`・`SKILL.md`・`pnpm run eval:dry`・SPEC の F-ID・ADR・README | S0（草稿）・S3（確定） | M | AI の品質のばらつき |
+| **S7 AI・文書・eval** | **入った** | AI が、指示だけで、使える HTML ページを作る | `references/html-page.md`・`SKILL.md`・`pnpm run eval:dry`・SPEC の F-ID・ADR・README。実際の AI での確認は未 | S0（草稿）・S3（確定） | M | AI の品質のばらつき |
 
-**並行**：S0 が最初。S0b ∥ S1 ∥ S1B。S2 ∥ S3（S2 は S0b・S1 が済めば S3 を待たない）。S4 ∥ S5b。S6 は S1 のあと、いつでも。S7 の確定は S3 のあと。共通のファイル（`doc/Article.tsx`・`store/doc.ts`・`overlay/*`・`server/appframe-bridge.ts`・`app.css`・`SKILL.md`・`help.ts`・`cli/main.ts`）は、所有者をファイルごとに 1 人にする。**リリース**：S1＋S2＋S3 を 1 つ（コメントのない HTML ページは価値が半分）。S4・S5b・S6 は続けて。
+**並行**（実装の順の記録）：S0 が最初。S0b ∥ S1 ∥ S1B。S2 ∥ S3（S2 は S0b・S1 が済めば S3 を待たない）。S4 ∥ S5b。S6 は S1 のあと、いつでも。S7 の確定は S3 のあと。共通のファイル（`doc/Article.tsx`・`store/doc.ts`・`overlay/*`・`server/appframe-bridge.ts`・`app.css`・`SKILL.md`・`help.ts`・`cli/main.ts`）は、所有者をファイルごとに 1 人にした。**全段階が `feat/html-page` に入った。リリース（未）**は、S1＋S2＋S3 を 1 つにする案だった（コメントのない HTML ページは価値が半分）。
 
 ### S0 契約（入った）
 
@@ -161,7 +173,7 @@
   8. **ブロックの `id`・`hash`・`tag` の形**：`id` は `/^f[0-9]{1,6}$/` で重複なし、`hash` は `/^[0-9a-z]{1,16}$/`、`tag` は標準名か `custom`。橋は、この形で出す。
   9. **未知のキー**：`parsePick` と同じく、余分なキーのあるメッセージは**全体を捨てる**（キーだけ落とす形ではない）。そのほか `parsePick` が持たない点を足した：自分の持つキーだけを読む（継承したキーでは通らない）・配列は要素を読む前に長さで断る・`rev` は文書と一致すること。
 - **実測**：新しい試験 34 件。39 通りの変異のうち、38 通りで試験が落ちた（残り 1 通り〔`s >= e` の判定〕は、別の検査が同じことを保証する等価な変異で、判定は明示のため残した）。`reveal` を一本化したあとの出力は、20 万個の乱数入力で旧実装と一致した（使い捨ての比較で、試験には残していない）。基準と変更後の `rikai.js` で同じ操作列を流して、21 ファイルがすべて一致した。
-- **未確認・既知の制約**：橋のスクリプトとの往復は S1B 以降。枠が再読み込みされて `rev` が 1 に戻ったときの扱いは、S3 の受け口で決める（`rev` が前より新しいかは、検査しない：呼ぶ側の責任）。実際の Chrome では試していない。
+- **未確認・既知の制約**：橋のスクリプトとの往復は S1B 以降。枠が再読み込みされて `rev` が 1 に戻ったときの扱いは、S3 の受け口が決めた（`rev` が戻ったら、矩形と選択を捨てる）。`rev` が前より新しいかは、この検査ではしない（呼ぶ側の責任）。S0 の単独では、実際の Chrome で試していない。
 
 ### S0b 位置の整理（入った）
 
@@ -172,17 +184,17 @@
 - **規則**：`DocModel.locs` の中身は、窓口の外から読まない。種類（`ThreadLoc` の `kind: 'frame'`）を足す場所は、窓口の `switch` だけ（どの `switch` にも `default` を置かず、足し忘れは型エラーになる）。
 - **`locTop` と `badgeTop` の 2 本立て**：もとのコードで、範囲の高さの定義が 2 通りあった（密度ストリップはブロックの上下に収める・丸は html-app の比率の収めだけ）。1 つにすると、極端な比率で 1px 以上変わるため、そのまま 2 本にした。
 - **実測（差 0）**：見本（コメント 30 件：文 22・範囲 5・ブロック 3）で、幅 1360・1100・760、ライト・ダーク。各スクロール位置と操作のあとの `getBoundingClientRect` 607,400 値が、変更の前後で差 0。窓口を壊したビルド 2 種では差が出た（測る道具の確認）。特性テスト 20 件を足した。
-- **未確認・残り**：`locEl` が 4 か所に残る（`focusBlock.threadsInBlock`・`Outline.tsx`・`ThreadsPanel` の `composerSlot`・`docOrder`）。どれも DOM の順序・包含を使う処理で、`'frame'` を足すときは順序の窓口が別に要る。`pending`（入力中の対象）は `ThreadLoc` ではなく `DocModel.pending` の要素で、いまも要素を直接測っている。ブロックの位置を直接見る e2e は薄い（実測と Vitest で捕まえる）。
+- **未確認・残り**：`locEl` が 4 か所に残る（`focusBlock.threadsInBlock`・`Outline.tsx`・`ThreadsPanel` の `composerSlot`・`docOrder`）。どれも DOM の順序・包含を使う処理で、`'frame'` を足すときは順序の窓口が別に要る（**S3 で対応した**：`docOrder` は枠どうしを文字の位置の順にし、`composerSlot` は `composerSlotAt`・`DocModel.pendingAt`、`focusBlock` は枠を対象外にした。`Outline` は S5b で、枠の見出しを `sectionCountsAt` で数える）。ブロックの位置を直接見る e2e は薄い（実測と Vitest で捕まえる）。
 
 ### S1 データ・表示（入った）
 
 「契約」の SCHEMA・ファイル・API・CLI・画面の項のとおり。段階の固有の点：
 
 - **`SCHEMA` 2 と枠の配信**：`SCHEMA = 2`・`schemaFor`。古い rikai で実測すると、版 2 のトピックは `status`・`apply`・`pull` のどれも、既存の 409「新しい rikai に更新してください」になった。`GET /appframe/…/page` は、`frameDocument(html, mode, { page: true })` で包む（`APP_CSP`・nosniff・no-store・Referrer・DNS 先読み off・合言葉・`Host`・`Origin` の検査は、html-app の枠と同じ。ヘッダーの一致は試験で確認）。`frameDocument` は `opts.page` で橋の `MAXH` を 30000 にし、`PAGE_BRIDGE_SOURCE` を別の `<script>` で後ろに足す（`BRIDGE_SOURCE` の html-app 用の出力は、1 バイトも変えない）。
-- **設計書からの変更・追加**：①**下の余白の測り（`tail`）**：`body{margin:0}` の下で、最後の要素の下の余白が body の外へ抜けると、枠の中に縦のスクロールバーが出た（e2e で再現）。ページ用の測りにだけ、その余白を高さに足す。②`describe()` に、`window.__rikaiBlockOf` が関数なら `m.block` を足す 3 行を入れた（S1B の頼み。html-app の枠には関数がなく、送る値は同じ）。③「変更を重ねる」は、無効（`title` で理由）ではなく、**出さない**。④読み込みの失敗は、`load` から 4 秒たっても高さの知らせが来ないとき、説明と「もう一度読み込む」を出す。⑤HTML ページの分岐は、`Article.tsx` ではなく `App.tsx` に最小の行で足した（S0b の所有ファイルと衝突させないため）。⑥コメントの入口（`Interact`）は、HTML ページでは出さない。
+- **設計書からの変更・追加**：①**下の余白の測り（`tail`）**：`body{margin:0}` の下で、最後の要素の下の余白が body の外へ抜けると、枠の中に縦のスクロールバーが出た（e2e で再現）。ページ用の測りにだけ、その余白を高さに足す。②`describe()` に、`window.__rikaiBlockOf` が関数なら `m.block` を足す 3 行を入れた（S1B の頼み。html-app の枠には関数がなく、送る値は同じ）。③「変更を重ねる」は、無効（`title` で理由）ではなく、**出さない**。④読み込みの失敗は、`load` から 4 秒たっても高さの知らせが来ないとき、説明と「もう一度読み込む」を出す。⑤HTML ページの分岐は、`Article.tsx` ではなく `App.tsx` に最小の行で足した（S0b の所有ファイルと衝突させないため）。⑥コメントの入口（`Interact`）は、S1 の時点では HTML ページに出さなかった（S3 で渡すようにし、範囲は S4 で有効にした）。
 - **golden**：同じ操作（`new`・コメント・`submit`・`pull`・`apply`・`status`）を、基準と新しい `rikai.js` で流し、時刻とルートを正規化して比べた。`meta.json`・`threads.json`・ページ・round・出力・ファイル一覧が、すべて同じ。
 - **実測（実際の Chrome・e2e）**：表示・高さの追従（2400 超）・幅 1920／1360／760・余白 5 パターン・版の切り替え・ダーク・読み込み失敗・2MB ちょうどと +1 バイト。**安全**：親・top・localStorage・cookie・nav・`window.open`・origin・fetch・XHR・画像、`</body>` 後の script・CSP の `<meta>`・`<base>` がある細工ページ。外へ出ようとした画像・スタイルシートは、すべて CSP が止め、応答は 0 件。壊して確認：排他とサイズの検査を外す・`sandbox` に `allow-same-origin` を足す・`schemaFor` の max を外す、を同時に入れて、14 件が落ちた。
-- **未確認・既知の制約**：S1B の本物の橋との結合は、S1 の単独では未確認（合成は親が行った）。Chrome 以外のブラウザ、ズーム 110%・125% は未確認。右パネルの案内文「本文の文を選ぶと『コメント』が出ます」は、HTML ページでも出る（コメントの入口は S2 以降）。
+- **未確認・既知の制約**：S1B の本物の橋との結合は、S1 の単独では未確認（合成は親が行った）。Chrome 以外のブラウザ、ズーム 110%・125% は未確認。右パネルの案内文「本文の文を選ぶと『コメント』が出ます」は、S1 の時点では、コメントの入口がないのに HTML ページでも出た（入口は S2〜S4 で入った）。
 
 ### S1B 枠の文字の索引（入った）
 
@@ -205,7 +217,57 @@
   - **性能**：要素約 11000 で、読み込みから `page-doc` まで約 130ms。**洪水**：rAF で 240 フレーム書き換え続けて、`page-doc` は 4.2 秒で 13 回（どの 1 秒でも 3 回以下）、最後の状態は届いた。
   - **資料の JS の破壊**：`call`/`apply`/`bind`・`Array`/`String`/`JSON` の組み込み・`Object.prototype` の汚染・`postMessage` と `parent` の差し替え・`body` の削除を受けても、`hl`・`locate`・`probe`・`selection` が動き、差し替えた先には何も漏れない。
   - 橋の壊して確認：7 種の改変（`script` の除外・間引き・`event.source` の検査・`hl` の `rev` の検査・空白の畳み・`postMessage`/`charCodeAt` の呼び方）で、試験が落ちた。e2e の不安定さは、橋ではなく試験の待ち方（途中の `selection` に当たる）と、ブラウザがドラッグの入力を 1〜3% 落とすことだった。待ち方を最終の引用との一致にし、ドラッグを最大 3 回までやり直す形に直して、320 回中 0 失敗。
-- **未確認・既知の制約**：実際の画面（S3）に組み込んだ状態は未確認。Shadow DOM・`iframe` の中・`contenteditable`・`::before`/`::after` の文字・`text-transform`・`<input>` の値は、text model に入らない。畳んだ空白の途中は、最初の 1 文字に当たる。作り直しの契機は `childList`/`characterData` で、**属性だけの変更**（class で `display` が変わるなど）は、次の `load`・`resize`・700ms/2s の再計算か次の DOM 変更まで反映されない。資料が `data-theme` に従わないのに、ユーザー操作でダークにされると、強調はダークの配色になり、ライトの資料の上では薄く見える。`selection` の `rect` は選択全体の囲む矩形（`ActionBar` の位置の決め方は S3）。親が `page-doc` より先に `hl` を送る競合は、`rev` が違う `hl` を枠が無視し、親が再送する設計に任せている（未確認）。
+- **未確認・既知の制約**：実際の画面に組み込んだ状態は S3 で確かめた（S3 の節）。Shadow DOM・`iframe` の中・`contenteditable`・`::before`/`::after` の文字・`text-transform`・`<input>` の値は、text model に入らない。畳んだ空白の途中は、最初の 1 文字に当たる。作り直しの契機は `childList`/`characterData` で、**属性だけの変更**（class で `display` が変わるなど）は、次の `load`・`resize`・700ms/2s の再計算か次の DOM 変更まで反映されない（S3 で、class・style・hidden・open の変更は、内容のない `moved` で親に知らせて、矩形を取り直す形にした：S3 の節）。資料が `data-theme` に従わないのに、ユーザー操作でダークにされると、強調はダークの配色になり、ライトの資料の上では薄く見える。`selection` の `rect` は選択全体の囲む矩形（`ActionBar` の位置の決め方は S3：矩形の右端 +24・上端 −38）。親が `page-doc` より先に `hl` を送る競合は、`rev` が違う `hl` を枠が無視し、親が再送する設計に任せている（未確認）。
+
+### S2 要素のコメント（入った）
+
+ページの上のバー（`.pagebar`）の「要素を選ぶ」で枠の中の要素を選び、入力欄でコメントを書いて送る。S2 は、まず S3 より前に作り（バーと入力欄まで）、S3 が入ったあと（S2b）に、丸・外枠・入力中の強調を、S3 の `'block'` の上に載せ直した。
+
+- **作ったもの**：
+  - `htmlpage/PageBar.tsx`：既存の `AppToolbar`（幅 375・768・1280・1920・自動／外観／要素を選ぶ）を置く（選択モードの案内文もバーの中）。終了したトピック〔`readOnly`〕では「要素を選ぶ」を出さない。バーは sticky にしない（`scrollToLoc` で要素を寄せるとき、バーに隠れないため）。見た目は `htmlapp.css` の `.htmlpage .pagebar`（押す場所は 24×24px 以上）。
+  - `htmlpage/pagePick.ts`：`pageAnchor`（`blockId`・`blockHash`・`blockTag`・`sel`〔`normSel` 済み〕・ラベル `枠から：<tag>`・引用なし。`block` がない要素は、ブロック項目を空にして、`pick.text` を `blockText` に入れる）。`openPagePick`（`frameMetaOf` を通して `openComposer` で入力欄を開く。入力欄は空のままで、自動では送らない）。
+  - `htmlapp/frameBridge.ts`：`FrameHandlers` に `pagePick`（`block` つきの `pick` の検査）と、`onPick` の第 3 引数 `block`（選んだ要素に最も近いブロック）を足した。html-app の枠は、これらを渡さず、従来どおり（`onPick` は 2 引数）。
+  - `PageComments.model()`：`parsePagePick` に渡す、枠の文字の索引（`pagePickParser` が読む）。
+- **設計書からの変更点**：
+  1. **外枠のクラス名を `pgblk` に改名した**（S3 の不具合の直し）：要素の外枠のクラス `blk` が、本文の `#article .blk { position: relative }` に負け、2 つ目の外枠が、流れの中に置かれて 1 つ目の下へずれた（実測：28px 下の要素に付いた）。S3 の e2e は外枠が 1 つだけで、気付けなかった。`pageComments.ts`・`htmlpage.css`・`pageMarks.ts` の 3 か所。
+  2. 丸・外枠・入力中の強調・線は、S3 が `'block'`（要素）まで実装していたため、S2 は別に作らず、その上に載せた。
+  3. 最初に作った、文字の索引を持つ最小の状態（`pageDocState.ts`）は、S3 の `pageComments` に統合して**削除した**（`onOther` の形も S3 に統一）。
+- **実測**（実際の Chrome）：説明ページ・スライド（760px・ダーク）・タブに要素のコメントを付けた。外枠は選んだ要素そのものに重なり（2px 以内）、番号の丸はその高さで枠の左の余白に出る。`e2e/htmlpage-pick.spec.ts`：バー（幅・外観・1360／760・ライト／ダーク・Markdown のページにバーが出ない）・要素を選んで送信（`poll` に `anchor.sel`・`frameMeta.pick`・`where`）・偽の `pick`（選択モード外・偽の `block`・Esc）・外枠と丸の位置（入力中・追加後・SVG の図の中・幅 768／375／1920・別のタブへ切り替え・同じ要素に 2 件・隣り合う別の要素で取り違えない・要素が消えたとき位置なし）。
+- **壊して確認**：外枠のクラスを `blk` に戻す（同じ要素に 2 件の e2e と、隣り合う要素の e2e が落ちた）・`pick` の照合用の索引を渡さない（要素を選んで送信する e2e が落ちた）・`canPick` を常に真にする（終了したトピックの単体テストが落ちた）。
+- **未確認・既知の制約**：要素が消えた（`sel` も `block` もない）場合は、外枠も丸も出ず、カードだけが残る。ブロックに入らない要素（`block` が null：空の装飾 `div` など）は、入力欄までは開くが、外枠・丸は確認していない。**S3 の `onDoc` は、頻度の上限（1 秒に 4 つ）を超えた `page-doc` を捨てるだけで、最後の 1 つを覚えない**ため、洪水のあと、`pick` の照合用の索引が古いまま残る可能性がある（実機では再現していない：未確認）。保存された錨の `blockId` は、確認していない（`poll` には出ない）。
+
+### S3 文字列のコメント（入った）
+
+枠の中の文を、本物のマウスで選ぶと「コメント」が選択の近くに出る。書いて追加すると、枠の中の強調・番号の丸・右のカード・関連の線・密度ストリップに出て、「AI に送る」で `poll` に `quote`・`prefix`・`suffix`・`where` が届く。**カード・強調の操作**：カードを押すと枠の中の文へスクロールし、カードに触れると文が光る。枠の中の強調を押すと、そのカードが選ばれる。F56（印を隠す）で枠の中の強調が消え、戻すと戻る。**隠れた文字**（タブの切り替え）は、丸も強調も出さず、「見つからない」とは区別する（タブを切り替えると、丸が出入りする）。
+
+- **設計の判断**（ADR：[0081](../decisions/0081-html-page-comments-on-text-model.md)・[0082](../decisions/0082-page-selection-trust.md)）：
+  1. **状態の置き場**：枠 1 つぶんの状態は、ストアに置かず、`htmlpage/pageComments.ts`（React の外のクロージャ）の中に持つ（枠の寿命と同じで、作り直しのたびに古い値の始末が要るため）。画面の部品が読むのは 2 か所だけ：**位置**は `useDoc` の `DocModel` に、`ThreadLoc` の `'frame'` として書く。**選んだ文**は、新しい `htmlpage/pageSel.ts`（Zustand）に書き、`ActionBar` が購読する。
+  2. **窓口の `'frame'`**（S0b の窓口に足した）：`store/doc.ts` に `PageFrameRef`（`toScreen`：枠の左上＋座標×縮小率）・`locShape`・`locOrder` を足した。`locEl` 系は `'frame'` で空を返す。`overlay/locs.ts` の `locBoxes`・`locLines`・`locTop`・`badgeTop`・`scrollToLoc` に `'frame'` を足した（矩形は枠の座標のまま持ち、読むときに画面の座標へ直す）。`Connectors.tsx` は `locShape` で端点を決める。番号は、矩形のある位置にだけ付ける。
+  3. **`rev` の競合**：古い `located` と `selection` は捨てる。`located` は出した `id` の 1 回だけ受ける。再読み込み（`rev` が戻る）では、矩形と選択を捨てる。
+- **利用者の操作の信頼の 3 段**（設計書にない追加。ADR 0082）：
+  1. **橋**（`appframe-page-bridge.ts`）：信頼できる（`isTrusted`）`pointerup`・`keyup` の時点と同じ選択のときだけ `selection` を送る。資料の JS が作った選択・クリックのあとに資料の JS が作った選択・ドラッグの途中の選択は、送らない。
+  2. **親**：偽の `selection` を `postMessage` で直接送られても、枠にフォーカスがなければ、バーを出さない。
+  3. **既知の制約**：利用者が枠を操作した（フォーカスが枠に移った）あとに、資料の JS が偽造した選択は通る（e2e の対照ケースで示した）。コメントになるのは、利用者が押して書いて送ったときだけで、入力欄には引用が見える。
+- **橋への追加**（`appframe-page-bridge.ts`。S1B の所有物）：信頼できる操作の印（上記）。内容のない **`moved`**（親が `hl`・`locate` を送ったあとだけ、150ms に 1 回まで。スクロール・`transitionend`・`animationend`・class・style・hidden・open の変更・文字が変わらない作り直しで送る）。内容のない **`over`**（ポインターが枠の中の要素に入るたび、130ms に 1 回まで。カードから枠へ移っても、親には `mouseout` が届かないため）。
+- **そのほか**：`Interact` / `App.tsx`：HTML ページでも `Interact` を渡すようにした（S3 の時点で範囲だけ無効。S4 で有効）。`locEl` を使う 4 か所（S0b の「未確認・残り」）に対応した（`docOrder`・`composerSlotAt`・`DocModel.pendingAt`。`Outline` は S5b・`focusBlock` は枠を対象外）。
+- **実測**（実際の Chrome。`e2e/page-comments.spec.ts` の 9 件。説明ページ・スライド・タブの 3 種類の資料で、本物のマウスのドラッグ）：バーの位置は、選択の矩形の右端 +24・上端 −38 に対し ±4px。番号の丸は、強調の行との縦の隙間が 2px 以内。強調の画素：ライト・ダークとも、未解決・選んだ状態で画素に出て、文字との AA（4.5）も満たす。そのほか：`poll` の中身・保存したアンカー・カードの操作・密度ストリップ・関連の線・F56・幅 1360 と 760・`CSS.highlights` なしの矩形（2px 以内）・タブ・`apply` の v2/v3・偽の選択でバーが出ない。**Vitest**：新設 6 ファイル（`pageModel`・`pageComments`〔偽の `rev`・偽の `tid`・巨大な入力・洪水・古い `located`・`__proto__`〕・`doc-frame`・`locs-frame`・`page-sel`・`htmlpage-comments`）と、橋の試験への追記（信頼ゲート・`moved`・`over`）・`logic.test.ts`（`composerSlotAt`）。既存の試験 2 ファイル（`appframe-page-bridge.test.ts`・`where-html-harness.ts`）の選択の擬似を、利用者の操作つき（新しい道具：`test/support/trusted-event.ts`）に変えた。
+- **壊して確認**：12 通りのうち 11 通りで、対応する試験が落ちた（`rev` 検査の除去・応答済みの `located` を再度受ける・知らない `tid` の受け入れ・フォーカスゲートの除去・再読み込みの処理の除去・F56 の無視・生のオフセットへの変換の除去・同じブロックを決め手にする処理の除去・縮小率の無視・`docOrder` の枠の順の除去・枠が外れたときの判定の除去）。残り 1 通り（`hit` の既知 `tid` の検査）は、スレッド検索が重ねて防ぐので、片方を壊しても試験は落ちない。
+- **未確認・既知の制約**：**性能は測っていない**（設計上は、`hl`・`locate` を 100ms でまとめ、矩形が同じなら `setModel` しない）。**縮小した枠の実機確認**は、S3 の時点ではできなかった（`toScreen` の縮小は Vitest で確認。幅の切り替えの e2e は S2b・S4 の節）。コメントを追加しても、枠の中の選択は残る（解除の合図が契約にない）。入力中の対象の「新」の丸と線は、枠では出さない（強調だけ）。本物のマウスで枠へ入るときに `over` が正しく届くかは、Playwright 上でだけ確認した。Safari・Firefox は未確認。
+
+### S4 範囲のコメント（入った）
+
+HTML ページでも右下の「範囲を選ぶ」が出て、ドラッグした矩形にコメントが付く。基準のブロックは、枠の橋に `probe` で問い、`parseProbed` で検査した答えを使う。範囲の画像は、枠に `snapshot-req { id, rect }` を送り、その範囲だけを PNG にして添付する（`frameMeta.imageFromFrame`。`rikai.state` があれば `frameMeta.state` も付く）。撮れないとき（要素が多すぎる・時間切れ・検査に通らない）は、トーストで知らせ、位置だけのコメントになる。範囲の枠・番号の丸・関連の線・密度ストリップは、基準の箱 × 比率で、Markdown の範囲と同じ描画に入り、版を進めても基準のブロックに付いてくる。入力中の範囲も、枠と「新」の丸が出て、枠のハンドルのドラッグで調整すると、基準を問い直し、比率と画像を作り直す（`htmlpage/pageRegion.ts`）。
+
+- **設計書からの変更点**：
+  1. **`rect` を `BRIDGE_SOURCE` の `snapshot(id, rect)` に足した**：ページの橋に足すと、`snapshot-req` に 2 つの橋が答えて、二重応答になるため。`rect` なしは従来と同じ処理で、html-app のメッセージに `rect` のキーは出ない。ただし、`BRIDGE_SOURCE` の**文字列自体は変わる**（設計書は「`PAGE_BRIDGE_SOURCE` だけ」の想定）。
+  2. **範囲と重なる要素だけを複製する**：重ならない表示ボックスは、中身を空にして残す（サイズ・余白・並びのスタイルだけを写し、別枠の 2 万まで数える。残さないと、後ろの要素が上へずれるため）。重なる要素は 3000 まで数える。重ならないインライン要素は丸ごと残し、`display: contents` は子を 1 つずつ処理する。`canvas` は `<img>` に置き換える。画像は 2 倍で、長辺は 2400px まで。
+  3. **危険側の扱い**：枠の外へ出た矩形は切る。偽の `probed` は、検査（ブロックの `id`・目印の一致・整数・長さ）・出した `id`・`rev` で捨てる。問い合わせは同時に 1 つで、2 秒で時間切れ。
+  4. **`body.reg-drag`**（既存の不具合の直し）：枠の上でハンドルをドラッグすると、移動イベントが枠の文書に取られて、枠が動かなかった（別オリジンの `iframe` では、`pointer capture` が効かない）。ドラッグ中だけ、ページの枠が `pointer-events` を受けないようにした（`Overlays.tsx`・`htmlpage.css`。html-app の枠は対象にしない）。
+  5. **Esc の直し**：枠の中を押したあとだと、フォーカスが枠にあって、「範囲を選ぶ」を Esc でやめられなかった。`RegionSelect.start` で、枠のフォーカスを外すようにした。
+  6. S5b が「入力中の対象としては、『見つからない』扱い」と報告した、`rect` つきの範囲の入力中の扱いを直した（上記）。既存の `htmlpage.test.tsx` の「`regbtn` は hidden」を「出る」に更新した。
+- **実測**（実際の Chrome。`e2e/page-region.spec.ts` の 13 件）：赤と青の帯・canvas（緑）・SVG・スライド（ダーク・760px）・幅 1920 の縮小枠で、画素・比率・枠の位置を確認した（位置は 2px 以内）。**性能**：要素 6000 個のページで、ドラッグから画像の添付まで約 730〜750ms（枠の高さの上限 30000px）。
+- **壊して確認**：7 通り（古い `rev` の捨て・比率の基準をページ全体にする・枠への切り取り・範囲の位置で比率を落とす・`locTop` の clamp 外し・重なり判定を常に真にする・`body.reg-drag` の CSS 削除）で、対応する Vitest／e2e が落ちた。`snapshot-req` の `rect` の検査（`sane`）は、擬似の窓の試験では、不正な入力でも結果が null になるため、検査を外しても試験は落ちない（「例外を出さず、同じ `id` に 1 回だけ null で答える」ことの試験にとどまり、画像の振る舞いは e2e で確認）。
+- **未確認・既知の制約**：**枠の中でのホバー・クリックでカードへ飛ぶ操作は未実装**（親は枠の中のマウスを見られず、橋の `hit` が文字の強調にしか対応しない。Markdown の範囲にある「範囲の枠をホバーしてカードが光る」「範囲を押してカードを選ぶ」が、HTML では出ない。番号の丸・線・カードからのホバーは働く）。ブラウザのズーム 110〜125% は未実測（縮小率の計算は幅 1920 の縮小枠でだけ確認）。範囲の画像は、固定配置・外部の画像・埋め込みフォントが多いページでは、見た目がずれることがある（元の `snapshot` と同じ限界）。S4 の複製で関連する既存 e2e（245 件）のうち 3 件が落ちた（`htmlpage-pick:256` と `page-follow:354` は、変更前の基準でも落ちる。`htmlapp-writeback:200` は 1 回目に落ち、単独の再実行で通った）。全体の e2e は確認中。
 
 ### S5a `where`（入った）
 
@@ -228,7 +290,28 @@
   | 要素（`sel`） | 169 | 169（100%） | 0 | **0** |
 
   null の 6 件は、辞書にない実体参照（`&bigstar;`）を含む引用だけ。**性能**：1MB で解析と `where` が約 20〜35ms。60,000 段の入れ子を含む入力でも合計 2 秒未満（最初は O(n²) で 5 秒かかり、探す深さの上限 128 を入れて直した）。壊して確認：17 種の改変で試験が落ちた。
-- **未確認・既知の制約**：e2e と実際の Chrome は未確認。ブラウザの木とサーバーの木の差は、jsdom との比較でしか測っていない。辞書にない実体参照は `null`。行は `\n` だけで数える（単独の `\r` 区切りは未対応）。橋が `reveal` した引用（見えない文字を `\uXXXX` にしたもの）は、ソースの生の文字と合わず `null`。見本 20 種は自作で、実際の AI が書いた HTML ではない。
+- **未確認・既知の制約**：e2e と実際の Chrome は S5a の単独では未確認（のちの段階の e2e は、`where` が出ることまでは確かめた：S2）。ブラウザの木とサーバーの木の差は、jsdom との比較でしか測っていない。辞書にない実体参照は `null`。行は `\n` だけで数える（単独の `\r` 区切りは未対応）。橋が `reveal` した引用（見えない文字を `\uXXXX` にしたもの）は、ソースの生の文字と合わず `null`。見本 20 種は自作で、実際の AI が書いた HTML ではない。
+
+### S5b 版の追従・目次（入った）
+
+要素コメントの探し直しと、要確認の画面（文字列のコメントの追従は、S3 の `layoutFrameThreads` が、Markdown と同じ関数・同じ値で出していて、画面が足りなかった）と、左の目次。
+
+- **文字列の追従の画面**：**「本文で見る」**は、枠の中の候補へ動いて、4 秒だけ薄く塗る（`hl` の `st: 'cand'`。印を隠している間〔F56〕は塗らず、動かすだけ）。**「ここに付ける」**は、枠の文字の索引から文のアンカーを作って付け直す。**入力中に版が変わったとき**は、Markdown と同じ流儀で、新しい版に対象が見つかれば入力欄は残り、見つからなければ、書きかけが「対象を失った下書き」に残る。
+- **要素のコメントの追従の規則**：①`locateBlock`（`blockHash` → 近い内容 → 同じ位置）で見つかれば、そのブロック（`sel` と、付けたときのタグも枠に渡す）。②見つからなくても、`sel` の最後の要素が `id` を持つ（`section#flow` など）なら、枠に探させる（`id` は空にして `probe` を付ける。枠が見つければ位置、見つけられなければ「見つからない」）。③どれもだめなら位置なし。**設計書の「文字が近い」は、親が枠の要素の文字を知らないため、確かめられない**。そこで `id` を要素の名前として信用する（**`id` のない `sel` は、別の要素に当たりうるので使わない**）（`htmlpage/pageReanchor.ts`）。
+- **目次**：
+  - **`Heading` の型**：`Heading` は `{ level, text, top() }`（見出しの位置を、呼ぶたびに測る関数を持つ）にした。DOM 側は `DomHeading`（`el` つき）で、既存の `sectionCounts` は据え置き。枠側に `sectionCountsAt` を足した。見出しは橋の上限 300 までで、400 個あっても目次は 300 行。
+  - **見出しの位置の測り**：`locate` の `h<n>` の矩形で測る。見出しの始まりと同じ始まりのブロックがあれば、その要素の矩形（余白なし）で測る（文字の範囲で測ると、行の余白で約 5px ずれたため）。
+  - **読んでいる見出しの判定**：HTML のページでは、先頭の見出しを下限にした（`floor=0`）。ページの余白で、最初の見出しが線より下になり、先頭で何も強調されなかったため。
+- **状態の置き場**：枠 1 つぶんの追従・目次の土台は `htmlpage/pageAids.ts`、目次の見出しは Zustand の `pageOutline.ts`、`FollowNote` への入口は `pageHost()`。`pageComments.ts` には、8 か所に数行ずつ足しただけ。`pageModel.ts` の `FrameSpot` に `tag`・`probe` を足し、要素の位置を `elementSpot` に出した。`locate` に、見出し（`h<n>`）と候補（`cand`）の目標を足した。
+- **実測**（実際の Chrome。`e2e/page-follow.spec.ts` の 10 件）：文（残す → moved → 要確認〔候補を見る・付ける・4 秒で消える〕→ 見つからない）・入力中に版が変わる／枠の読み込み中に 2 版続けて届く・要素（`id` 同じ・`id` を変えて `hash` 同じ・どちらもない。外枠と要素の差は 2px 以内）・目次（見出しを押したときの位置は 2px 以内〔最後の節で、それ以上上がらないときは、容器内にあることだけ確認〕・節の件数・見出しなし・300 超・1360／760）。既存の page-comments／htmlpage／page-bridge／outline／reanchor／versions／density／hide-marks／html-page-compare／html-page-export／anchor-duplicates の e2e（関係する 12 ファイル）も通った。Vitest の新規：`pageReanchor.test.ts`・`htmlpage-follow.test.tsx`（敵意のある入力：見出しが 301 の `page-doc`・古い `rev` の `located`・未知の `tid` の `located`）。
+- **壊して確認**：10 通り（`aids.rects` を呼ばない・`probe` をやめる・`stableSel` を常に真にする・見つからない入力欄を下書きにしない・`>` を `>=` にする・`FollowNote` が枠の土台を使わない・F56 を無視する・`probe` を位置なしにしない・見出しをブロックで測らない・`relayout` で入力欄を確かめない）で、対応する試験が落ちた。
+- **未確認・既知の制約**：`rk-cand` の強調は、画素・AA の確認をしていない（ライト／ダークとも）。`sel` だけを枠に探させる要素が `display:none` のタブ内にあるときは、`rects` が空になるため「見つからない」と表示される（タブを切り替えると位置に戻る：橋の `ok` が「見つけたが隠れている」と区別できないため、橋の契約を変えずに残した）。サーバーの `follow`（`apply` の出力）は、HTML のページでは出さないまま。
+
+### S5c 退行の修正：`locate` の目標に `tag` を入れない（入った）
+
+- **原因**：S5b が、枠へ送る `locate` の目標に `tag: blockTag` を入れていた。`blockTag` は**ブロックの**種類（SVG の中の `text` を選んでも、ブロックは `svg`）なので、枠が `sel` の要素の種類と合わず `sel` を捨て、要素でなくブロック全体（SVG 602×168）に外枠が出た（e2e `htmlpage-pick:256` で発見）。
+- **直し**：`FrameSpot` と `locateTargetsOf`・`elementSpot` から `tag` を外した（`pageModel.ts`・`pageReanchor.ts`）。枠は先に `sel` を探す。
+- **確認**：先に失敗する Vitest を書いた（`pageReanchor.test.ts`：「`blockTag` は、**ブロックの**種類…」）。e2e `htmlpage-pick:256` は、2 回目の全体の実行で通った。
 
 ### S6 並べて比べる・書き出し（入った）
 
@@ -249,15 +332,15 @@
 - **`skills/rikai/references/html-page.md`**（新）：いつ使うか（文章が主役なら Markdown・文章に図を足すなら show-me・途中に触れる部品が 1 つなら `html-app`・ページ全体が見た目なら HTML のページ。迷ったら Markdown。ページごとに種類が決まり、混ぜず、変えない）・作る・直す・足す（`new --html`・`apply` の `revisions[].html`/`pages[].html`・種類が合わないときのエラー文・1 版 2MB）・書き方（構造・本物のテキスト・外へ出ない・幅と高さ〔`100vh` 禁止〕・ダーク〔橋の色変数／`color-scheme`＋`data-theme`。`prefers-color-scheme` は使わない〕・スライドの作法）・書いたあとの確認。`html-page-examples.md`（新）に、スライド・比較表・タブの例。`SKILL.md` に、補助ファイルの 1 行・「どの形にするか」・`--html`・`apply` の `html` を足した。
 - **eval の新しい軸 `htmlPage`**：`expect.htmlPage` は `create`・`revise`・`none` の 3 つ。新ケース `html-revise`・`html-create`・`html-keep-md`。採点は `eval/html-page.ts`（完全な文書・骨組み・`id` が 3 つ以上・canvas や `::before` の文字がない・見える文字 40 字以上・外部資源がない・500KB 以内・`100vh` がない・`prefers-color-scheme` がない、など）。
 - **実測**：`pnpm run eval:dry` は全 12 ケースが満点で、悪い見本（22 通り）が、狙った軸で落ちる。例の HTML 3 つは、実際の Chrome で、幅 375・768・1280（ライト）と 375・1280（ダーク）で横にはみ出さず、CSP の違反 0 件。`page-doc` の `text` に、見出し・段落・カード・SVG の `<text>`・隠れたタブの文字が入り、`::before`・canvas の文字は入らない。
-- **未確認・既知の制約**：**実際の AI が、この指示だけで使える HTML を作るか**は未確認（`pnpm run eval` を流していない）。`new --html` の標準入力は JSON ではないので、eval では採点できず、同じ規則を `apply` の `html` で見る。eval の大きさ目安（500KB）は実装側の仮の値。`apply` の助言の警告（外部参照・`100vh`）は、実装にまだなく、案内もしていない。**要素を選ぶ・幅の切り替え・文字／範囲のコメントの案内、`where` の読み方（HTML 版）は、S2〜S5 のあと**（確定は S3 のあと）に足す。
+- **未確認・既知の制約**：**実際の AI が、この指示だけで使える HTML を作るか**は未確認（`pnpm run eval` を流していない）。`new --html` の標準入力は JSON ではないので、eval では採点できず、同じ規則を `apply` の `html` で見る。eval の大きさ目安（500KB）は実装側の仮の値。`apply` の助言の警告（外部参照・`100vh`）は、実装にまだなく、案内もしていない。**`where` の読み方（HTML 版）は、後のコミット 3d9f9c1 で足した**（`references/html-page.md` の「コメントの位置：`where`」・`SKILL.md`）。それ以外の案内（要素を選ぶ・幅の切り替えなど）が指示に足りているかは、この文書では確かめていない。
 
 ## 最大のリスク
 
-1. **枠の座標の変換**：スクロール・縮小（`transform: scale`）・ブラウザのズーム・`resize` の遅れ・枠の中のアニメーション・`100vh` の循環で `overflow-y: auto` になった枠。対策：枠の座標で持って描くときに変換・`locate` を 100ms でまとめて取り直す・幅 375〜1920 とズームの実測（目標 ±1px）。**S1B で実測済み**：`devicePixelRatio` 1.25・2、枠の中のスクロール後、幅 375px で、`locate` の矩形が文字に重なる（x・y は 1px 未満の差）。**画面に組み込んだ状態（親の座標変換）は S3：未確認**。アニメーション中の矩形はずれうる（既知の制約）。
-2. **文字の索引のずれ**：描画（強調・矩形）と選択（`quote`）が、同じ文字の並びを使うことが前提。**S1B で実測済み**：実ドラッグ 5 通りで `quote`・`s`/`e` が一致。隠れた文字・`br`・ブロックの境・`<ruby>`・`<bdi>`・`white-space: pre` の一部と、`contenteditable` は、**未確認**。
+1. **枠の座標の変換**：スクロール・縮小（`transform: scale`）・ブラウザのズーム・`resize` の遅れ・枠の中のアニメーション・`100vh` の循環で `overflow-y: auto` になった枠。対策：枠の座標で持って描くときに変換・`locate` を 100ms でまとめて取り直す・幅 375〜1920 とズームの実測（目標 ±1px）。**S1B で実測済み**：`devicePixelRatio` 1.25・2、枠の中のスクロール後、幅 375px で、`locate` の矩形が文字に重なる（x・y は 1px 未満の差）。**画面に組み込んだ状態（親の座標変換）は、S2〜S5b の e2e で実測済み**（実際の Chrome：バー ±4px・丸と外枠と範囲の枠と目次の位置は 2px 以内。幅 1360・760・1920 の縮小枠・ライト／ダーク）。**ブラウザのズーム 110〜125% は未実測**。アニメーション中の矩形はずれうる（既知の制約。S3 の `moved` で取り直す）。
+2. **文字の索引のずれ**：描画（強調・矩形）と選択（`quote`）が、同じ文字の並びを使うことが前提。**S1B・S3 で実測済み**：実ドラッグ 5 通りで `quote`・`s`/`e` が一致（S1B）・本物のマウスで 3 種類の資料の選択（S3）・隠れた文字（タブ・閉じた `details`）・ブロックをまたぐ選択。`br`・`<ruby>`・`<bdi>`・`white-space: pre` の一部と、`contenteditable` は、**未確認**。
 3. **AI が書く HTML の品質**：`100vh`・外部参照・`prefers-color-scheme`・`::before` の文字・`id` なし・巨大な `base64`。対策：`references/html-page.md` と `SKILL.md`・eval のケース（**S7 で入った**）。`apply` の助言の警告（`http(s)://` の `src`・`href`・`url()`・`@import`・`<link rel=stylesheet>`・`<form>`・`100vh`。警告だけで断らない）は**未**。確認方法：その指示だけを読んだ AI に作らせて、枠で開く（**未確認**）。
 
-そのほか：巨大な HTML の性能（再構築のまとめ・上限・1 回の `locate` で返す矩形は 1 スレッド 8 まで・`snapshot` は重なる要素だけを複製）・Highlight API の挙動（`::highlight()` は背景色だけ。名前は `rk-*`）。
+そのほか：巨大な HTML の性能（再構築のまとめ・上限・1 回の `locate` で返す矩形は 1 スレッド 8 まで・`snapshot` は重なる要素だけを複製。**実測**：S1B は要素約 11000 で `page-doc` まで約 130ms、S4 は要素 6000 個で範囲のドラッグから画像の添付まで約 730〜750ms。**S3 の画面への組み込みの性能は測っていない**）・Highlight API の挙動（`::highlight()` は背景色だけ。名前は `rk-*`）。
 
 ## 見送るもの
 
@@ -271,9 +354,11 @@
 - `md` ⇄ `html` の変換・1 つの資料への混在
 - キーボードショートカットの新設
 - サーバー側の `follow[]`（HTML）
+- 枠の中の範囲の枠のホバー・押してカードを選ぶ操作（S4。橋の `hit` が文字の強調にしか対応しない）
+- 入力中の文字列の対象の「新」の丸と線（S3。強調だけ出す）
 
 ## 確認の方針と未確認
 
-- 自動テスト（`pnpm test`）：橋の検査の敵意のある入力・`revealWithMap`・擬似の窓での橋のスクリプト・座標の変換・`normApply`・既存 `md` トピックの `meta.json` が変わらないこと（golden）・`where-html`・書き出しの再検査。足した試験は、実装を壊して落ちることを確かめる。`applyFrameHighlights`（Markdown と同じ結果）は S3 で足す。
-- e2e（実際の Chrome）：入った段階の分は、表示・橋（text model・選択・`hl`・`locate`）・**安全**（`allow-same-origin` がない・`APP_CSP`・敵意のある枠で画面が壊れない）・並べて比べる・書き出し・退行（既存の spec が通る。S0b は差 0）。**未**：文字列／要素／範囲のコメントの端から端まで（`poll` → `apply` → 強調が残る）・F56（S2〜S5b）。
-- **未確認**：S1B 以外の実ブラウザ（Safari・Firefox）での Highlight API・`caretPositionFromPoint` の挙動・実際の画面に組み込んだ座標の変換・`shared/reanchor.ts` の本体の細部・`web/panel/*` の全体・実際の AI による HTML ページの作成。各段階の「未確認」は、上の節のとおり。実装の状態・確認の結果は [status.md](../status.md)・[verification.md](../verification.md)。
+- 自動テスト（`pnpm test`）：橋の検査の敵意のある入力・`revealWithMap`・擬似の窓での橋のスクリプト・座標の変換・`normApply`・既存 `md` トピックの `meta.json` が変わらないこと（golden）・`where-html`・書き出しの再検査・枠 1 つぶんの状態（`pageComments`：偽の `rev`・偽の `tid`・洪水）・`'frame'` の窓口・追従（`pageReanchor`）。足した試験は、実装を壊して落ちることを確かめた（各段階の節）。設計にあった `applyFrameHighlights` という関数は、実装にない（枠の強調は `hl` の印で出し、`CSS.highlights` がない枠だけ `pageMarks.ts` の矩形の層）。
+- e2e（実際の Chrome）：表示・橋（text model・選択・`hl`・`locate`）・**安全**（`allow-same-origin` がない・`APP_CSP`・敵意のある枠で画面が壊れない）・並べて比べる・書き出し・3 種類のコメントの端から端まで（`htmlpage-pick`・`page-comments`・`page-region`・`page-follow`：`poll` に `anchor`・`where` が届く・強調と外枠と丸の位置・版を進めたあと・F56）・退行（既存の spec が通る。S0b は差 0）。**全体の e2e の件数は、確認中**。**未確認**：実際の AI が版を直す経路（`apply` を AI が組み立てる部分）。
+- **未確認**：Safari・Firefox での Highlight API・`caretPositionFromPoint` の挙動（実測は Chrome だけ）・ブラウザのズーム 110〜125%・S3 の画面への組み込みの性能・`rk-cand` の画素・本物のマウスでの `over`（Playwright 上でだけ確認）・`shared/reanchor.ts` の本体の細部・`web/panel/*` の全体・実際の AI による HTML ページの作成。各段階の「未確認」は、上の節のとおり。実装の状態・確認の結果は [status.md](../status.md)・[verification.md](../verification.md)。

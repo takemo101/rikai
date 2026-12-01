@@ -10,7 +10,7 @@
 ## 決めたこと
 
 - **ページ全体が HTML の資料（`kind: 'html'`）は、既存の `html-app` の枠と同じ隔離に入れる**：`appFrameDom`（`sandbox="allow-scripts"`・`allow=""`。**`allow-same-origin` を足さない**）・`APP_CSP`・**枠の中身は、サーバーが資料から取り出す**（`GET /appframe/<topic>/<page>/<版>/page`。サーバーが `vN.html` を読み、リクエストの中身は使わない）。画面の CSP（`frame-src http://<host>/appframe/`）は変えない（ページは同じ接頭辞の下）。N3 の 3 つの柱（`sandbox`・`APP_CSP`・サーバーが中身を取り出す）は、どれも緩めていない。
-- **親が枠の DOM を読めない難所は、橋を細くしたまま解く**（設計の方式。text model〔S1B〕は実装済み。強調と矩形〔S3〕・要素〔S2〕・範囲〔S4〕は未実装）：
+- **親が枠の DOM を読めない難所は、橋を細くしたまま解く**（設計の方式。**S0〜S7 のすべてが実装済み**：text model〔S1B〕・強調と矩形〔S3〕・要素〔S2〕・範囲〔S4〕・版の追従と目次〔S5b〕。文字列としてのコメントの決定は [ADR-0081](0081-html-page-comments-on-text-model.md)）：
   - 枠の橋（`PAGE_BRIDGE_SOURCE`。`BRIDGE_SOURCE` のあとに、別の `<script>` として足す）が、枠の中の文字を **1 本の文字列（text model）**にして親へ送る（`page-doc`：`text`・`blocks`・`headings`・`rev`・`caps`）。
   - **位置づけの計算は、親が、既存の shared の関数（`findQuote`・`locateQuote`・`locateBlock`）のまま行う**。枠は、受け取った文字の範囲から `Range` を作り、`CSS.highlights` で強調して、矩形を返すだけ。**枠の DOM は書き換えない**（`mark` を挟まない）。
   - 枠から来る値は非信頼：親が、手書きの厳密な検査（`shared/htmlpage-bridge.ts`：余分なキーを拒否・整数・長さ・`rev`・`id` の突き合わせ）を通し、見えない文字は `revealWithMap` で置き換える。
@@ -34,7 +34,7 @@
 
 ## 影響
 
-- **画面の位置の持ち方を変える**：`ThreadLoc` は DOM の要素を持ち、番号の丸・線・密度ストリップ・目次が測る。枠の中は DOM を持てないので、位置を画面の座標に直す関数（`locBoxes`・`locTop`・`scrollToLoc`）の後ろに隠す（S0b：見た目は変えない。実測差 0）。`kind: 'frame'` は S3。枠の座標は枠の座標で持ち、描くときに `scale` で変換する。
+- **画面の位置の持ち方を変える**：`ThreadLoc` は DOM の要素を持ち、番号の丸・線・密度ストリップ・目次が測る。枠の中は DOM を持てないので、位置を画面の座標に直す関数（`locBoxes`・`locTop`・`scrollToLoc`）の後ろに隠す（S0b：見た目は変えない。実測差 0）。`kind: 'frame'` は S3 で実装した。枠の座標は枠の座標で持ち、描くときに `scale` で変換する。
 - **橋のメッセージの種類が増える**（`page-doc`・`selection`・`hit`・`located`・`probed`・`hl`・`locate`・`probe` ほか）。SPEC N3 と html-app の「橋のメッセージの一覧」を、実装と同じ変更で更新する必要がある（設計書の注記）。
 - **データ・API**：`pages[id].kind`・`pages/<id>/vN.html`・`rikai new --html`・`apply` の `markdown` と `html` の排他・1 版 2MB。データの版は 2 になる（[ADR-0080](0080-schema-2.md)）。
 - **ページ単位で `md` か `html`**（混在しない・変換しない）。「変更を重ねる」は無効。「並べて比べる」は枠 2 つ ＋ ソースの差分（S6）。「Markdown を保存」は、HTML のページでは「HTML のソースを保存」に替わる。
@@ -46,7 +46,7 @@
 
 ## 既知の点（残る課題）
 
-- **枠のコードは、偽の `selection` で `ActionBar` を出せる**（コメントになるのは、利用者が「コメント」を押して文を書いて送ったときだけ）。
+- **枠のコードは、偽の `selection` を送れる**（コメントになるのは、利用者が「コメント」を押して文を書いて送ったときだけ）。**橋が `isTrusted` の操作のあとだけ `selection` を送り、親がフォーカスのない `selection` を捨てるので、出せる範囲は狭まった**（[ADR-0082](0082-page-selection-trust.md)。残る限界：利用者が枠を操作したあとに、資料の JS が偽造した選択）。
 - **WebRTC・DNS の先読み・無限ループ・移動（`location=`）は、CSP では止められない**（既存の html-app の枠と同じ既知の限界）。
 - 実際の Chrome での Highlight API・`caretPositionFromPoint`・枠の座標の変換（スクロール・縮小・ズーム）の実測は、S3 の範囲で、いまは未確認。アニメーション中の矩形はずれうる（設計書の既知の制約）。
 - Chrome 以外のブラウザは、未確認。
