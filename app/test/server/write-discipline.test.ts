@@ -61,9 +61,9 @@ const WRITE_CALLS = [
  */
 const ALLOWED: Record<string, Partial<Record<(typeof WRITE_CALLS)[number], number>>> = {
   'server/store.ts': { mkdirSync: 3, writeFileSync: 2, rmdirSync: 2, writeJSON: 2 },
-  'server/util.ts': { writeFileSync: 1, renameSync: 1 },
+  'server/util.ts': { writeFileSync: 1, renameSync: 1, rmSync: 1 },
   'server/actions.ts': { mkdirSync: 2, writeFileSync: 1, renameSync: 1, writeJSON: 1 },
-  'server/agent.ts': { mkdirSync: 1, writeFileSync: 2, writeJSON: 1 },
+  'server/agent.ts': { mkdirSync: 1, writeFileSync: 2, rmSync: 2, writeJSON: 1 },
   'server/serve.ts': { unlinkSync: 1 },
   'cli/main.ts': { writeJSON: 1, unlinkSync: 2, openSync: 1 },
 };

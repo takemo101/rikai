@@ -1547,136 +1547,6 @@ var Bn = x.parseInline;
 var qn = P.parse;
 var vn = w.lex;
 
-// src/web/lib/dom.ts
-var encSrc = (s) => encodeURIComponent(String(s));
-
-// src/web/doc/render/mathSyntax.ts
-var isSpace = (c) => c !== void 0 && /\s/.test(c);
-var DIGIT = /^\d$/;
-var hasBlankLine = (s) => /\n[ \t]*\n/.test(s);
-function codeSpanEnd(src, i) {
-  let n = 0;
-  while (src[i + n] === "`") n++;
-  for (let j = src.indexOf("`", i + n); j >= 0; ) {
-    let m = 0;
-    while (src[j + m] === "`") m++;
-    if (m === n) return j + m;
-    j = src.indexOf("`", j + m);
-  }
-  return i + n;
-}
-function findUnescaped(src, needle, from) {
-  for (let i = from; i < src.length; i++) {
-    const c = src[i];
-    if (c === "\\") i++;
-    else if (c === "`") i = codeSpanEnd(src, i) - 1;
-    else if (c === needle[0] && src.startsWith(needle, i)) return i;
-  }
-  return -1;
-}
-function matchInlineMath(src) {
-  if (src[0] !== "$") return null;
-  if (src[1] === "`") {
-    const end2 = src.indexOf("`$", 2);
-    if (end2 < 0) return null;
-    const tex2 = src.slice(2, end2);
-    if (!tex2.trim() || hasBlankLine(tex2)) return null;
-    return { raw: src.slice(0, end2 + 2), tex: tex2 };
-  }
-  if (src[1] === "$") {
-    const end2 = findUnescaped(src, "$$", 2);
-    if (end2 < 0) return null;
-    const tex2 = src.slice(2, end2);
-    if (!tex2.trim() || hasBlankLine(tex2)) return null;
-    return { raw: src.slice(0, end2 + 2), tex: tex2 };
-  }
-  if (src.length < 3 || isSpace(src[1])) return null;
-  const end = findUnescaped(src, "$", 1);
-  if (end < 0) return null;
-  if (isSpace(src[end - 1]) || DIGIT.test(src[end + 1] ?? "")) return null;
-  const tex = src.slice(1, end);
-  if (hasBlankLine(tex)) return null;
-  return { raw: src.slice(0, end + 1), tex };
-}
-var trimEnd = (s) => s.replace(/[ \t\r]+$/, "");
-function matchBlockMath(src) {
-  const open2 = /^ {0,3}\$\$/.exec(src);
-  if (!open2) return null;
-  const nl = src.indexOf("\n");
-  const firstEnd = nl < 0 ? src.length : nl;
-  const first = trimEnd(src.slice(open2[0].length, firstEnd));
-  if (first.endsWith("$$") && first.length >= 2) {
-    const tex = first.slice(0, -2);
-    if (tex.trim() && findUnescaped(tex, "$$", 0) < 0) {
-      return { raw: src.slice(0, nl < 0 ? src.length : nl + 1), tex };
-    }
-    return null;
-  }
-  const parts = [first];
-  let pos = nl < 0 ? src.length : nl + 1;
-  while (pos < src.length) {
-    const e = src.indexOf("\n", pos);
-    const lineEnd = e < 0 ? src.length : e;
-    const line = trimEnd(src.slice(pos, lineEnd));
-    const next = e < 0 ? src.length : e + 1;
-    if (!line.trim()) return null;
-    if (line.endsWith("$$")) {
-      parts.push(line.slice(0, -2));
-      const tex = parts.join("\n");
-      if (!tex.trim()) return null;
-      return { raw: src.slice(0, next), tex };
-    }
-    parts.push(line);
-    pos = next;
-  }
-  return null;
-}
-var HTML_ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
-var mathBlockHtml = (tex) => `<div class="math-block" data-math="${encSrc(tex)}"></div>
-`;
-var mathInlineHtml = (m) => `<span class="math-inline" data-math="${encSrc(m.tex)}"><span class="math-src">${m.raw.replace(/[&<>"]/g, (c) => HTML_ESC[c] ?? c)}</span></span>`;
-var docHasDisplay = false;
-var noteSource = (md) => {
-  docHasDisplay = md.includes("$$");
-  return md;
-};
-var blockExt = {
-  name: "mathBlock",
-  level: "block",
-  // 段落の途中の行が `$$` で始まるとき、段落を、そこで切る（GitHub の例：`**題**\` の直後の行の `$$ … $$`）。数式として読めるときだけ
-  start(src) {
-    if (!docHasDisplay) return void 0;
-    for (let i = src.indexOf("\n"); i >= 0; i = src.indexOf("\n", i + 1)) {
-      if (/^ {0,3}\$\$/.test(src.slice(i + 1, i + 6)) && matchBlockMath(src.slice(i + 1))) return i;
-    }
-    return void 0;
-  },
-  tokenizer(src) {
-    const m = matchBlockMath(src);
-    return m ? { type: "mathBlock", raw: m.raw, text: m.tex } : void 0;
-  },
-  renderer(token) {
-    return mathBlockHtml(token.text);
-  }
-};
-var inlineExt = {
-  name: "mathInline",
-  level: "inline",
-  start(src) {
-    const i = src.indexOf("$");
-    return i < 0 ? void 0 : i;
-  },
-  tokenizer(src) {
-    const m = matchInlineMath(src);
-    return m ? { type: "mathInline", raw: m.raw, text: m.tex } : void 0;
-  },
-  renderer(token) {
-    const t = token;
-    return mathInlineHtml({ raw: t.raw, tex: t.text });
-  }
-};
-var mathExtensions = [blockExt, inlineExt];
-
 // src/shared/anchor.ts
 function occurrences(text, quote) {
   const found = [];
@@ -1790,6 +1660,125 @@ function similarity(a, b) {
 }
 var EXCERPT = 200;
 
+// src/shared/mathLex.ts
+var isSpace = (c) => c !== void 0 && /\s/.test(c);
+var DIGIT = /^\d$/;
+var hasBlankLine = (s) => /\n[ \t]*\n/.test(s);
+function codeSpanEnd(src, i) {
+  let n = 0;
+  while (src[i + n] === "`") n++;
+  for (let j = src.indexOf("`", i + n); j >= 0; ) {
+    let m = 0;
+    while (src[j + m] === "`") m++;
+    if (m === n) return j + m;
+    j = src.indexOf("`", j + m);
+  }
+  return i + n;
+}
+function findUnescaped(src, needle, from) {
+  for (let i = from; i < src.length; i++) {
+    const c = src[i];
+    if (c === "\\") i++;
+    else if (c === "`") i = codeSpanEnd(src, i) - 1;
+    else if (c === needle[0] && src.startsWith(needle, i)) return i;
+  }
+  return -1;
+}
+function matchInlineMath(src) {
+  if (src[0] !== "$") return null;
+  if (src[1] === "`") {
+    const end2 = src.indexOf("`$", 2);
+    if (end2 < 0) return null;
+    const tex2 = src.slice(2, end2);
+    if (!tex2.trim() || hasBlankLine(tex2)) return null;
+    return { raw: src.slice(0, end2 + 2), tex: tex2 };
+  }
+  if (src[1] === "$") {
+    const end2 = findUnescaped(src, "$$", 2);
+    if (end2 < 0) return null;
+    const tex2 = src.slice(2, end2);
+    if (!tex2.trim() || hasBlankLine(tex2)) return null;
+    return { raw: src.slice(0, end2 + 2), tex: tex2 };
+  }
+  if (src.length < 3 || isSpace(src[1])) return null;
+  const end = findUnescaped(src, "$", 1);
+  if (end < 0) return null;
+  if (isSpace(src[end - 1]) || DIGIT.test(src[end + 1] ?? "")) return null;
+  const tex = src.slice(1, end);
+  if (hasBlankLine(tex)) return null;
+  return { raw: src.slice(0, end + 1), tex };
+}
+var trimEnd = (s) => s.replace(/[ \t\r]+$/, "");
+function matchBlockMath(src) {
+  const open2 = /^ {0,3}\$\$/.exec(src);
+  if (!open2) return null;
+  const nl = src.indexOf("\n");
+  const firstEnd = nl < 0 ? src.length : nl;
+  const first = trimEnd(src.slice(open2[0].length, firstEnd));
+  if (first.endsWith("$$") && first.length >= 2) {
+    const tex = first.slice(0, -2);
+    if (tex.trim() && findUnescaped(tex, "$$", 0) < 0) {
+      return { raw: src.slice(0, nl < 0 ? src.length : nl + 1), tex };
+    }
+    return null;
+  }
+  const parts = [first];
+  let pos = nl < 0 ? src.length : nl + 1;
+  while (pos < src.length) {
+    const e = src.indexOf("\n", pos);
+    const lineEnd = e < 0 ? src.length : e;
+    const line = trimEnd(src.slice(pos, lineEnd));
+    const next = e < 0 ? src.length : e + 1;
+    if (!line.trim()) return null;
+    if (line.endsWith("$$")) {
+      parts.push(line.slice(0, -2));
+      const tex = parts.join("\n");
+      if (!tex.trim()) return null;
+      return { raw: src.slice(0, next), tex };
+    }
+    parts.push(line);
+    pos = next;
+  }
+  return null;
+}
+function createMathLexer() {
+  let docHasDisplay = false;
+  return {
+    noteSource(md) {
+      docHasDisplay = md.includes("$$");
+      return md;
+    },
+    block: {
+      name: "mathBlock",
+      level: "block",
+      // 段落の途中の行が `$$` で始まるとき、段落を、そこで切る（GitHub の例：`**題**\` の直後の行の `$$ … $$`）。数式として読めるときだけ
+      start(src) {
+        if (!docHasDisplay) return void 0;
+        for (let i = src.indexOf("\n"); i >= 0; i = src.indexOf("\n", i + 1)) {
+          if (/^ {0,3}\$\$/.test(src.slice(i + 1, i + 6)) && matchBlockMath(src.slice(i + 1))) return i;
+        }
+        return void 0;
+      },
+      tokenizer(src) {
+        const m = matchBlockMath(src);
+        return m ? { type: "mathBlock", raw: m.raw, text: m.tex } : void 0;
+      }
+    },
+    inline: {
+      name: "mathInline",
+      level: "inline",
+      start(src) {
+        const i = src.indexOf("$");
+        return i < 0 ? void 0 : i;
+      },
+      tokenizer(src) {
+        const m = matchInlineMath(src);
+        return m ? { type: "mathInline", raw: m.raw, text: m.tex } : void 0;
+      }
+    }
+  };
+}
+
 // src/shared/where.ts
 var WHERE_MAX_CHARS = 1024 * 1024;
 var HEADING_MAX = 100;
@@ -1802,7 +1791,8 @@ var TAGS = {
   hr: ["HR"],
   mathBlock: ["DIV"]
 };
-var marked = new ne({ gfm: true, extensions: mathExtensions });
+var math = createMathLexer();
+var marked = new ne({ gfm: true, extensions: [math.block, math.inline] });
 function frontMatterEnd(text) {
   if (!/^---[ \t]*(?:\n|$)/.test(text)) return 0;
   let pos = text.indexOf("\n") + 1;
@@ -1867,7 +1857,7 @@ function parseDoc(markdown) {
   if (markdown.length > WHERE_MAX_CHARS) return null;
   const text = markdown.replace(/\r\n|\r/g, "\n");
   try {
-    noteSource(text);
+    math.noteSource(text);
     const lexer = new w(marked.defaults);
     const tokens = lexer.blockTokens(text, []);
     if (tokens.reduce((n, t) => n + t.raw.length, 0) !== text.length) return null;
@@ -2054,8 +2044,13 @@ function readJSON(p, fallback) {
 }
 function writeJSON(p, v2, mode) {
   const tmp = `${p}.${process.pid}.tmp`;
-  import_node_fs.default.writeFileSync(tmp, JSON.stringify(v2, null, 2), mode ? { mode } : void 0);
-  import_node_fs.default.renameSync(tmp, p);
+  try {
+    import_node_fs.default.writeFileSync(tmp, JSON.stringify(v2, null, 2), mode ? { mode } : void 0);
+    import_node_fs.default.renameSync(tmp, p);
+  } catch (e) {
+    import_node_fs.default.rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 var str = (v2, max = 2e4) => String(v2 == null ? "" : v2).slice(0, max);
 
@@ -2794,7 +2789,72 @@ function createStore(root) {
 var WAIT_TIMEOUT_SEC = 43200;
 var POLL_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\u3002Claude Code \u306F\u3001\u305D\u306E\u3042\u3068\u3001\u3082\u3046\u4E00\u5EA6 rikai poll \u3092\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u3067\u8D77\u52D5\u3059\u308B";
 var WATCH_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\uFF08\u5165\u529B\u306E round \u306B\u3001\u3053\u306E round \u306E\u756A\u53F7\u3092\u6307\u5B9A\u3059\u308B\uFF09\u3002rikai watch \u306F\u52D5\u3044\u305F\u307E\u307E\u6B21\u3092\u5F85\u3064\u306E\u3067\u3001\u8D77\u52D5\u3057\u76F4\u3055\u306A\u3044";
-var asArr = (v2) => Array.isArray(v2) ? v2 : [];
+var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+function itemsOf(v2, key, errs) {
+  if (v2 == null) return [];
+  if (!Array.isArray(v2)) {
+    errs.push(`${key} \u306F\u914D\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return [];
+  }
+  return v2.map((x2, i) => {
+    if (isObj(x2)) return x2;
+    errs.push(`${key}[${i}] \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return null;
+  });
+}
+function textOf(o, key, w2, errs) {
+  const v2 = o[key];
+  if (v2 == null) return "";
+  if (typeof v2 === "string") return v2;
+  errs.push(`${w2}.${key} \u306F\u6587\u5B57\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+  return void 0;
+}
+function trackWrites() {
+  const undo = [];
+  const remember = (file2) => {
+    let prior = null;
+    try {
+      prior = import_node_fs3.default.readFileSync(file2);
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
+    }
+    undo.push(() => {
+      if (prior === null) return import_node_fs3.default.rmSync(file2, { force: true });
+      let current = null;
+      try {
+        current = import_node_fs3.default.readFileSync(file2);
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+      if (current === null || !current.equals(prior)) import_node_fs3.default.writeFileSync(file2, prior);
+    });
+  };
+  return {
+    makeDir(dir) {
+      const first = import_node_fs3.default.mkdirSync(dir, { recursive: true });
+      if (first) undo.push(() => import_node_fs3.default.rmSync(first, { recursive: true, force: true }));
+    },
+    save(file2, data) {
+      remember(file2);
+      import_node_fs3.default.writeFileSync(file2, data);
+    },
+    saveJson(file2, v2) {
+      remember(file2);
+      writeJSON(file2, v2);
+    },
+    rollback() {
+      const failed = [];
+      for (const u of undo.reverse()) {
+        try {
+          u();
+        } catch (e) {
+          failed.push(e.message);
+        }
+      }
+      return failed;
+    }
+  };
+}
 function createAgent(store) {
   const { tdir, pageFile, mutate, nextId: nextId2, loadMeta, loadThreads, listTopics, countUnsent: countUnsent2 } = store;
   function listRounds(slug) {
@@ -2803,7 +2863,8 @@ function createAgent(store) {
     return import_node_fs3.default.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => readJSON(import_node_path2.default.join(dir, f), null)).filter((r) => !!r);
   }
   function withWhere(slug, items) {
-    const threads = loadThreads(slug).threads;
+    const threadById = /* @__PURE__ */ new Map();
+    for (const t of loadThreads(slug).threads) if (!threadById.has(t.id)) threadById.set(t.id, t);
     const docs = /* @__PURE__ */ new Map();
     const docOf = (page, version2) => {
       const key = `${page}@${version2}`;
@@ -2822,7 +2883,7 @@ function createAgent(store) {
     const budget = newBudget();
     return items.map((it2) => {
       if (!it2.anchor) return { ...it2, anchor: null };
-      const thread2 = threads.find((t) => t.id === it2.thread);
+      const thread2 = threadById.get(it2.thread);
       const current = !thread2 || thread2.version === it2.createdOnVersion;
       const full = thread2?.anchor ?? it2.anchor;
       const doc = current ? docOf(it2.page, it2.createdOnVersion) : null;
@@ -2862,158 +2923,193 @@ function createAgent(store) {
     };
   }
   function cmdApply(slug, payload) {
-    const P2 = payload || {};
     return mutate(slug, (meta3, th) => {
-      const errs = [];
-      const newPages = asArr(P2.pages);
-      const revisions = asArr(P2.revisions);
-      const replies = asArr(P2.replies);
-      const newThreads = asArr(P2.threads);
-      const known = new Set(Object.keys(meta3.pages));
-      const created = /* @__PURE__ */ new Set();
-      const hasPage = (id) => known.has(id) || created.has(id);
-      newPages.forEach((p, i) => {
-        const w2 = `pages[${i}]`;
-        if (!SLUG_RE.test(String(p.id || ""))) errs.push(`${w2}.id \u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3`);
-        else if (hasPage(p.id)) errs.push(`${w2}.id \u304C\u65E2\u5B58: ${p.id}`);
-        if (!String(p.title || "").trim()) errs.push(`${w2}.title \u304C\u7A7A`);
-        if (!String(p.markdown || "").trim()) errs.push(`${w2}.markdown \u304C\u7A7A`);
-        const parent = p.parent || "root";
-        if (!hasPage(parent)) errs.push(`${w2}.parent \u304C\u5B58\u5728\u3057\u306A\u3044: ${parent}`);
-        if (SLUG_RE.test(String(p.id || ""))) created.add(p.id);
-      });
-      const revised = {};
-      revisions.forEach((r, i) => {
-        const w2 = `revisions[${i}]`;
-        const page = r.page;
-        if (!known.has(page)) errs.push(`${w2}.page \u304C\u65E2\u5B58\u30DA\u30FC\u30B8\u3067\u306F\u306A\u3044: ${r.page}`);
-        else if (revised[page]) errs.push(`${w2}.page \u30921\u56DE\u306E apply \u30672\u56DE\u76F4\u305B\u306A\u3044: ${r.page}`);
-        else revised[page] = meta3.pages[page]?.versions + 1;
-        if (!String(r.markdown || "").trim()) errs.push(`${w2}.markdown \u304C\u7A7A`);
-      });
-      const normReplies = replies.map((r, i) => {
-        const w2 = `replies[${i}]`;
-        if (!th.threads.some((t) => t.id === r.thread)) errs.push(`${w2}.thread \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.thread}`);
-        if (!String(r.body || "").trim()) errs.push(`${w2}.body \u304C\u7A7A`);
-        if (r.page != null && !hasPage(r.page)) errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
-        return { ...r, ask: normAsk(r.ask, w2, errs) };
-      });
-      const normNew = newThreads.map((r, i) => {
-        const w2 = `threads[${i}]`;
-        if (!hasPage(r.page)) errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
-        if (!String(r.body || "").trim()) errs.push(`${w2}.body \u304C\u7A7A`);
-        if (r.link != null && !hasPage(r.link)) errs.push(`${w2}.link \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.link}`);
-        return { ...r, ask: normAsk(r.ask, w2, errs) };
-      });
-      const pendingRounds = listRounds(slug).filter((r) => r.status === "pending");
-      let handle = pendingRounds;
-      if (P2.round != null) {
-        handle = pendingRounds.filter((r) => r.round === Number(P2.round));
-        if (!handle.length) errs.push(`round ${P2.round} \u306F\u672A\u51E6\u7406\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-      } else if (pendingRounds.length > 1) {
-        errs.push(
-          `\u672A\u51E6\u7406\u306E round \u304C\u8907\u6570\u3042\u308A\u307E\u3059\uFF08${pendingRounds.map((r) => r.round).join("\u30FB")}\uFF09\u3002poll\u30FBpull \u304C\u51FA\u3059\u306E\u306F\u3001\u3044\u3061\u3070\u3093\u53E4\u3044 round \u3060\u3051\u3067\u3059\u3002\u8AAD\u3093\u3060 round \u3092\u3001round \u306B\u6307\u5B9A\u3057\u3066\u30011 \u3064\u305A\u3064\u51E6\u7406\u3057\u3066\u304F\u3060\u3055\u3044`
-        );
+      const written = trackWrites();
+      try {
+        return applyChanges(slug, payload, meta3, th, written);
+      } catch (e) {
+        const failed = written.rollback();
+        if (!failed.length) throw e;
+        throw new Error(`${e.message}
+\u5143\u306B\u623B\u305B\u306A\u304B\u3063\u305F\u3082\u306E\uFF1A${failed.join("\u3001")}`);
       }
-      if (errs.length) throw new HttpError(400, errs.join("\n"));
-      for (const p of newPages) {
-        const id = p.id;
-        import_node_fs3.default.mkdirSync(import_node_path2.default.join(tdir(slug), "pages", id), { recursive: true });
-        import_node_fs3.default.writeFileSync(pageFile(slug, id, 1), p.markdown);
-        meta3.pages[id] = {
-          title: String(p.title).trim(),
-          parent: p.parent || "root",
-          versions: 1,
-          createdAt: now()
-        };
-      }
-      for (const r of revisions) {
-        const pg = meta3.pages[r.page];
-        if (!pg) continue;
-        pg.versions += 1;
-        if (r.title) pg.title = String(r.title).trim();
-        import_node_fs3.default.writeFileSync(pageFile(slug, r.page, pg.versions), r.markdown);
-      }
-      const replied = [];
-      for (const r of normReplies) {
-        const t = th.threads.find((x2) => x2.id === r.thread);
-        const msg2 = {
-          id: nextId2(th, "m"),
-          author: "ai",
-          kind: "reply",
-          at: now(),
-          text: String(r.body),
-          sent: true,
-          ...r.ask ? { ask: r.ask } : {},
-          ...r.page ? { page: r.page } : {},
-          ...revised[t.page] ? { revision: revised[t.page] } : {}
-        };
-        t.messages.push(msg2);
-        replied.push(t.id);
-      }
-      const started = [];
-      for (const r of normNew) {
-        const pg = meta3.pages[r.page] || { versions: 1 };
-        const t = {
-          id: nextId2(th, "t"),
-          page: r.page,
-          version: pg.versions,
-          anchor: normAnchor(r.anchor),
-          resolved: false,
-          resolveSent: true,
-          createdAt: now(),
-          origin: "ai",
-          messages: [
-            {
-              id: nextId2(th, "m"),
-              author: "ai",
-              kind: "reply",
-              at: now(),
-              text: String(r.body),
-              sent: true,
-              ...r.ask ? { ask: r.ask } : {},
-              ...r.link ? { page: r.link } : {}
-            }
-          ]
-        };
-        th.threads.push(t);
-        started.push(t.id);
-      }
-      const handledNos = handle.map((r) => r.round);
-      const unanswered = [];
-      for (const r of handle) {
-        r.status = "handled";
-        r.handledAt = now();
-        writeJSON(import_node_path2.default.join(tdir(slug), "rounds", `${String(r.round).padStart(3, "0")}.json`), r);
-        for (const it2 of r.items)
-          if (!replied.includes(it2.thread) && (it2.new.length || it2.userMarked === "reopened"))
-            unanswered.push(it2.thread);
-      }
-      meta3.pending = (meta3.pending || []).filter((n) => !handledNos.includes(n));
-      const followed = [];
-      const budget = newBudget();
-      for (const r of revisions) {
-        const page = r.page;
-        const pg = meta3.pages[page];
-        const doc = pg ? plainDocOf(r.markdown) : null;
-        if (!pg || !doc) continue;
-        for (const t of th.threads) {
-          if (t.page !== page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
-          const f = followOut(doc, t.anchor, budget);
-          if (f) followed.push({ thread: t.id, page, state: f.state, reason: f.reason, score: f.score });
-        }
-      }
-      return {
-        ok: true,
-        handledRounds: handledNos,
-        newPages: [...created],
-        revised,
-        repliedThreads: replied,
-        newThreads: started,
-        ...followed.length ? { follow: followed } : {},
-        ...unanswered.length ? { unansweredThreads: unanswered, warning: "\u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308A\u307E\u3059" } : {}
-      };
     });
+  }
+  function applyChanges(slug, payload, meta3, th, written) {
+    if (payload != null && !isObj(payload)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
+    const P2 = payload ?? {};
+    const errs = [];
+    const known = new Set(Object.keys(meta3.pages));
+    const created = /* @__PURE__ */ new Set();
+    const hasPage = (id) => known.has(id) || created.has(id);
+    const newPages = [];
+    itemsOf(P2.pages, "pages", errs).forEach((p, i) => {
+      if (!p) return;
+      const w2 = `pages[${i}]`;
+      const id = typeof p.id === "string" ? p.id : "";
+      if (!SLUG_RE.test(id)) errs.push(`${w2}.id \u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3`);
+      else if (hasPage(id)) errs.push(`${w2}.id \u304C\u65E2\u5B58: ${id}`);
+      const title = textOf(p, "title", w2, errs);
+      if (title !== void 0 && !title.trim()) errs.push(`${w2}.title \u304C\u7A7A`);
+      const markdown = textOf(p, "markdown", w2, errs);
+      if (markdown !== void 0 && !markdown.trim()) errs.push(`${w2}.markdown \u304C\u7A7A`);
+      const rawParent = p.parent || "root";
+      const parent = typeof rawParent === "string" ? rawParent : null;
+      if (parent === null || !hasPage(parent)) errs.push(`${w2}.parent \u304C\u5B58\u5728\u3057\u306A\u3044: ${rawParent}`);
+      if (SLUG_RE.test(id)) created.add(id);
+      newPages.push({ id, title: (title ?? "").trim(), markdown: markdown ?? "", parent: parent ?? "root" });
+    });
+    const revised = {};
+    const revisions = [];
+    itemsOf(P2.revisions, "revisions", errs).forEach((r, i) => {
+      if (!r) return;
+      const w2 = `revisions[${i}]`;
+      const page = typeof r.page === "string" ? r.page : "";
+      if (!known.has(page)) errs.push(`${w2}.page \u304C\u65E2\u5B58\u30DA\u30FC\u30B8\u3067\u306F\u306A\u3044: ${r.page}`);
+      else if (revised[page]) errs.push(`${w2}.page \u30921\u56DE\u306E apply \u30672\u56DE\u76F4\u305B\u306A\u3044: ${r.page}`);
+      else revised[page] = (meta3.pages[page]?.versions ?? 0) + 1;
+      const markdown = textOf(r, "markdown", w2, errs);
+      if (markdown !== void 0 && !markdown.trim()) errs.push(`${w2}.markdown \u304C\u7A7A`);
+      const title = textOf(r, "title", w2, errs);
+      revisions.push({ page, markdown: markdown ?? "", title: title ? title.trim() : null });
+    });
+    const replies = [];
+    itemsOf(P2.replies, "replies", errs).forEach((r, i) => {
+      if (!r) return;
+      const w2 = `replies[${i}]`;
+      const thread2 = typeof r.thread === "string" ? r.thread : "";
+      if (!th.threads.some((t) => t.id === thread2)) errs.push(`${w2}.thread \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.thread}`);
+      const body = textOf(r, "body", w2, errs);
+      if (body !== void 0 && !body.trim()) errs.push(`${w2}.body \u304C\u7A7A`);
+      if (r.page != null && !(typeof r.page === "string" && hasPage(r.page)))
+        errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
+      replies.push({
+        thread: thread2,
+        body: body ?? "",
+        page: typeof r.page === "string" && r.page ? r.page : null,
+        ask: normAsk(r.ask, w2, errs)
+      });
+    });
+    const newThreads = [];
+    itemsOf(P2.threads, "threads", errs).forEach((r, i) => {
+      if (!r) return;
+      const w2 = `threads[${i}]`;
+      const page = typeof r.page === "string" ? r.page : "";
+      if (!hasPage(page)) errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
+      const body = textOf(r, "body", w2, errs);
+      if (body !== void 0 && !body.trim()) errs.push(`${w2}.body \u304C\u7A7A`);
+      if (r.link != null && !(typeof r.link === "string" && hasPage(r.link)))
+        errs.push(`${w2}.link \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.link}`);
+      if (r.anchor != null && !isObj(r.anchor)) errs.push(`${w2}.anchor \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      newThreads.push({
+        page,
+        body: body ?? "",
+        link: typeof r.link === "string" && r.link ? r.link : null,
+        anchor: normAnchor(r.anchor),
+        ask: normAsk(r.ask, w2, errs)
+      });
+    });
+    const pendingRounds = listRounds(slug).filter((r) => r.status === "pending");
+    let handle = pendingRounds;
+    if (P2.round != null) {
+      handle = pendingRounds.filter((r) => r.round === Number(P2.round));
+      if (!handle.length) errs.push(`round ${P2.round} \u306F\u672A\u51E6\u7406\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+    } else if (pendingRounds.length > 1) {
+      errs.push(
+        `\u672A\u51E6\u7406\u306E round \u304C\u8907\u6570\u3042\u308A\u307E\u3059\uFF08${pendingRounds.map((r) => r.round).join("\u30FB")}\uFF09\u3002poll\u30FBpull \u304C\u51FA\u3059\u306E\u306F\u3001\u3044\u3061\u3070\u3093\u53E4\u3044 round \u3060\u3051\u3067\u3059\u3002\u8AAD\u3093\u3060 round \u3092\u3001round \u306B\u6307\u5B9A\u3057\u3066\u30011 \u3064\u305A\u3064\u51E6\u7406\u3057\u3066\u304F\u3060\u3055\u3044`
+      );
+    }
+    if (errs.length) throw new HttpError(400, errs.join("\n"));
+    for (const p of newPages) {
+      written.makeDir(import_node_path2.default.join(tdir(slug), "pages", p.id));
+      written.save(pageFile(slug, p.id, 1), p.markdown);
+      meta3.pages[p.id] = { title: p.title, parent: p.parent, versions: 1, createdAt: now() };
+    }
+    for (const r of revisions) {
+      const pg = meta3.pages[r.page];
+      if (!pg) continue;
+      pg.versions += 1;
+      if (r.title) pg.title = r.title;
+      written.save(pageFile(slug, r.page, pg.versions), r.markdown);
+    }
+    const replied = [];
+    for (const r of replies) {
+      const t = th.threads.find((x2) => x2.id === r.thread);
+      if (!t) continue;
+      const msg2 = {
+        id: nextId2(th, "m"),
+        author: "ai",
+        kind: "reply",
+        at: now(),
+        text: r.body,
+        sent: true,
+        ...r.ask ? { ask: r.ask } : {},
+        ...r.page ? { page: r.page } : {},
+        ...revised[t.page] ? { revision: revised[t.page] } : {}
+      };
+      t.messages.push(msg2);
+      replied.push(t.id);
+    }
+    const started = [];
+    for (const r of newThreads) {
+      const pg = meta3.pages[r.page] || { versions: 1 };
+      const t = {
+        id: nextId2(th, "t"),
+        page: r.page,
+        version: pg.versions,
+        anchor: r.anchor,
+        resolved: false,
+        resolveSent: true,
+        createdAt: now(),
+        origin: "ai",
+        messages: [
+          {
+            id: nextId2(th, "m"),
+            author: "ai",
+            kind: "reply",
+            at: now(),
+            text: r.body,
+            sent: true,
+            ...r.ask ? { ask: r.ask } : {},
+            ...r.link ? { page: r.link } : {}
+          }
+        ]
+      };
+      th.threads.push(t);
+      started.push(t.id);
+    }
+    const handledNos = handle.map((r) => r.round);
+    const unanswered = [];
+    for (const r of handle) {
+      r.status = "handled";
+      r.handledAt = now();
+      written.saveJson(import_node_path2.default.join(tdir(slug), "rounds", `${String(r.round).padStart(3, "0")}.json`), r);
+      for (const it2 of r.items)
+        if (!replied.includes(it2.thread) && (it2.new.length || it2.userMarked === "reopened")) unanswered.push(it2.thread);
+    }
+    meta3.pending = (meta3.pending || []).filter((n) => !handledNos.includes(n));
+    const followed = [];
+    const budget = newBudget();
+    for (const r of revisions) {
+      const pg = meta3.pages[r.page];
+      const doc = pg ? plainDocOf(r.markdown) : null;
+      if (!pg || !doc) continue;
+      for (const t of th.threads) {
+        if (t.page !== r.page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
+        const f = followOut(doc, t.anchor, budget);
+        if (f) followed.push({ thread: t.id, page: r.page, state: f.state, reason: f.reason, score: f.score });
+      }
+    }
+    return {
+      ok: true,
+      handledRounds: handledNos,
+      newPages: [...created],
+      revised,
+      repliedThreads: replied,
+      newThreads: started,
+      ...followed.length ? { follow: followed } : {},
+      ...unanswered.length ? { unansweredThreads: unanswered, warning: "\u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308A\u307E\u3059" } : {}
+    };
   }
   async function cmdPoll(slug, flags) {
     const deadline = Date.now() + (Number(flags.timeout) || WAIT_TIMEOUT_SEC) * 1e3;
@@ -4386,7 +4482,7 @@ var STYLE_VALUE_MAX = 300;
 var SELECTOR_MAX = 200;
 var TEXT_MAX = 80;
 var COORD_MAX = 1e5;
-var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
 var int = (v2, min, max) => typeof v2 === "number" && Number.isFinite(v2) && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
 var flat = (s) => s.replace(/\s+/g, " ").trim();
@@ -4416,7 +4512,7 @@ var reveal = (s) => {
 function revealDeep(v2) {
   if (typeof v2 === "string") return reveal(v2);
   if (Array.isArray(v2)) return v2.map(revealDeep);
-  if (isObj(v2)) {
+  if (isObj2(v2)) {
     const o = /* @__PURE__ */ Object.create(null);
     for (const k of Object.keys(v2)) o[reveal(k)] = revealDeep(v2[k]);
     return o;
@@ -4430,7 +4526,7 @@ function pickFields(data, len) {
   if (typeof selector !== "string" || !selector || len(selector) > SELECTOR_MAX) return null;
   if (typeof tag !== "string" || !TAG.test(tag)) return null;
   if (typeof text !== "string" || len(text) > TEXT_MAX) return null;
-  if (!isObj(rect) || !onlyKeys(rect, ["x", "y", "w", "h"])) return null;
+  if (!isObj2(rect) || !onlyKeys(rect, ["x", "y", "w", "h"])) return null;
   const [x2, y2, w2, h] = [
     int(rect.x, -COORD_MAX, COORD_MAX),
     int(rect.y, -COORD_MAX, COORD_MAX),
@@ -4438,14 +4534,14 @@ function pickFields(data, len) {
     int(rect.h, 0, COORD_MAX)
   ];
   if (x2 === null || y2 === null || w2 === null || h === null) return null;
-  if (!isObj(styles) || Object.keys(styles).length > STYLE_KEYS.length) return null;
+  if (!isObj2(styles) || Object.keys(styles).length > STYLE_KEYS.length) return null;
   const outStyles = {};
   for (const k of Object.keys(styles)) {
     const v2 = styles[k];
     if (!STYLE_SET.has(k) || typeof v2 !== "string" || len(v2) > STYLE_VALUE_MAX) return null;
     outStyles[k] = reveal(v2);
   }
-  if (!isObj(frame) || !onlyKeys(frame, ["w", "h"])) return null;
+  if (!isObj2(frame) || !onlyKeys(frame, ["w", "h"])) return null;
   const [fw, fh] = [int(frame.w, 0, COORD_MAX), int(frame.h, 0, COORD_MAX)];
   if (fw === null || fh === null) return null;
   return {
@@ -4464,7 +4560,7 @@ function withinLimits(v2, len) {
     if (++nodes > STATE_MAX_NODES || depth > STATE_MAX_DEPTH) return false;
     if (typeof x2 === "string") return len(x2) <= STATE_MAX_STRING;
     if (Array.isArray(x2)) return x2.every((y2) => walk(y2, depth + 1));
-    if (isObj(x2)) return Object.keys(x2).every((k) => len(k) <= STATE_MAX_KEY && walk(x2[k], depth + 1));
+    if (isObj2(x2)) return Object.keys(x2).every((k) => len(k) <= STATE_MAX_KEY && walk(x2[k], depth + 1));
     return true;
   };
   return walk(v2, 1);
@@ -4487,11 +4583,11 @@ function stateText(json3, len) {
 var FRAME_META_MAX_BYTES = 16384;
 var rejected = (reason) => ({ ok: false, reason });
 function parseFrameMeta(data) {
-  if (!isObj(data)) return rejected("frameMeta \u306F\u3001\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u9001\u3063\u3066\u304F\u3060\u3055\u3044");
+  if (!isObj2(data)) return rejected("frameMeta \u306F\u3001\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u9001\u3063\u3066\u304F\u3060\u3055\u3044");
   if (!onlyKeys(data, ["pick", "state", "imageFromFrame"])) return rejected("frameMeta \u306B\u3001\u4F7F\u3048\u306A\u3044\u30AD\u30FC\u304C\u3042\u308A\u307E\u3059");
   const meta3 = {};
   if (data.pick !== void 0) {
-    const pick2 = isObj(data.pick) && onlyKeys(data.pick, PICK_FIELDS) ? pickFields(data.pick, shownLength) : null;
+    const pick2 = isObj2(data.pick) && onlyKeys(data.pick, PICK_FIELDS) ? pickFields(data.pick, shownLength) : null;
     if (!pick2)
       return rejected(
         "frameMeta.pick \u306E\u5F62\u304C\u4E0D\u6B63\u3067\u3059\uFF08selector\u30FBtag\u30FBtext\u30FBrect\u30FBstyles\u30FBframe\u3002\u9577\u3055\u30FB\u5024\u306E\u7BC4\u56F2\u306B\u53CE\u3081\u308B\uFF09"
@@ -6452,7 +6548,7 @@ function compareKey(a, b) {
   else if (b === "[^/]+") return -1;
   return a.length === b.length ? a < b ? -1 : 1 : b.length - a.length;
 }
-var Node2 = class Node3 {
+var Node = class Node2 {
   #index;
   #varIndex;
   #children = createNullObject();
@@ -6489,7 +6585,7 @@ var Node2 = class Node3 {
           if (regexpStr !== "[^]*" && regexpStr !== "(?:|/[^]*)") {
             for (const k in node2.#children) if ((regexpStr.length > 1 || k.length > 1) && k !== "[^]*" && k !== "(?:|/[^]*)") throw PATH_ERROR;
           }
-          nextNode = node2.#children[regexpStr] = new Node3();
+          nextNode = node2.#children[regexpStr] = new Node2();
         }
         if (name !== "") {
           nextNode.#varIndex ??= context.varIndex++;
@@ -6500,7 +6596,7 @@ var Node2 = class Node3 {
         nextNode = node2.#children[token];
         if (!nextNode) {
           for (const k in node2.#children) if (k.length > 1 && k !== "[^]*" && k !== "(?:|/[^]*)") throw PATH_ERROR;
-          nextNode = node2.#children[token] = new Node3();
+          nextNode = node2.#children[token] = new Node2();
         }
       }
       node2 = nextNode;
@@ -6524,7 +6620,7 @@ var Node2 = class Node3 {
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/router/reg-exp-router/trie.js
 var Trie = class {
   #context = { varIndex: 0 };
-  #root = new Node2();
+  #root = new Node();
   #index = 0;
   paths = createNullObject();
   insert(path10, isStatic) {
@@ -6728,7 +6824,7 @@ var SmartRouter = class {
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/router/trie-router/node.js
 var emptyParams = createNullObject();
 var order = 0;
-var Node4 = class Node5 {
+var Node3 = class Node4 {
   #methods = [];
   #children = createNullObject();
   #patterns = [];
@@ -6744,7 +6840,7 @@ var Node4 = class Node5 {
       const pattern = getPattern(p, nextP) || (nextP === void 0 && p && p.indexOf("*") === p.length - 1 ? p : null);
       const isParam = Array.isArray(pattern);
       const key = isParam ? pattern[0] : pattern || p;
-      const child = curNode.#children[key] ||= new Node5();
+      const child = curNode.#children[key] ||= new Node4();
       if (pattern && !child.#pattern) {
         child.#pattern = pattern;
         curNode.#patterns.push(child);
@@ -6858,7 +6954,7 @@ var Node4 = class Node5 {
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/router/trie-router/router.js
 var TrieRouter = class {
   name = "TrieRouter";
-  #node = new Node4();
+  #node = new Node3();
   add(method, path10, handler) {
     for (const result of checkOptionalParameter(path10) || [path10]) this.#node.insert(method, result, handler);
   }
@@ -26913,6 +27009,9 @@ function createAppFrames(store) {
   return { appsOfPage };
 }
 
+// src/shared/htmlapp-resize.ts
+var MAX_HEIGHT = 2400;
+
 // src/shared/htmlapp-theme.ts
 var BRIDGE_COLORS = {
   bg: ["#fff", "#09090b"],
@@ -26956,7 +27055,7 @@ ${bridgeColorDecls()};
 :where(input[type="checkbox"],input[type="radio"],input[type="range"]){accent-color:var(--color-accent)}
 `.trim().replace(/\n/g, "");
 var BRIDGE_SOURCE = `(function(){
-var GAP=250,STEP=50,FLIP=1000,HOLD=10000,ECHO=2,SLACK=64,MAXH=2400;
+var GAP=250,STEP=50,FLIP=1000,HOLD=10000,ECHO=2,SLACK=64,MAXH=${MAX_HEIGHT};
 var root=document.documentElement;
 // \u9078\u629E\u30E2\u30FC\u30C9\u3067\u3001\u30A4\u30D9\u30F3\u30C8\u3092\u6B62\u3081\u308B\u95A2\u6570\u306F\u3001**\u3053\u306E\u30B9\u30AF\u30EA\u30D7\u30C8\u304C\u52D5\u3044\u305F\u6642\u70B9\u306E\u672C\u7269**\u3092\u3001\u9000\u907F\u3057\u3066\u4F7F\u3046\uFF08\u4E2D\u8EAB\u306E\u30B3\u30FC\u30C9\u304C\u3001\u3042\u3068\u304B\u3089 Event.prototype \u306E\u95A2\u6570\u3092\u7F6E\u304D\u63DB\u3048\u3066\u3082\u3001\u6B62\u3081\u3089\u308C\u308B\uFF09\u3002
 // \u547C\u3076\u306E\u3082\u3001\u9000\u907F\u3057\u305F Reflect.apply \u3067\uFF08Function.prototype.call\u30FBapply \u3092\u3001\u4E2D\u8EAB\u306E\u30B3\u30FC\u30C9\u304C\u7F6E\u304D\u63DB\u3048\u3066\u3082\u3001\u3059\u308A\u629C\u3051\u3089\u308C\u306A\u3044\u3002\u3053\u306E\u6A4B\u306F\u3001head \u306E\u5148\u982D\uFF1D\u4E2D\u8EAB\u3088\u308A\u524D\u306B\u52D5\u304F\uFF09\u3002\u6A4B\u306E\u4E2D\u3067\u3001call\u30FBapply\u30FBbind \u306F\u3001\u4F7F\u308F\u306A\u3044
@@ -27054,13 +27153,13 @@ cur=cur.parentElement;
 if(!cur||cur===document.documentElement)break;
 sel=part(cur)+' > '+sel;
 }
-return sel.slice(0,200);
+return sel.slice(0,${SELECTOR_MAX});
 }
 function describe(el){
 var r=el.getBoundingClientRect(),cs=getComputedStyle(el),st={};
 for(var i=0;i<STYLES.length;i++){var v=cs.getPropertyValue(STYLES[i]);if(v)st[STYLES[i]]=String(v).slice(0,${STYLE_VALUE_MAX});}
 return{__rikai:1,type:'pick',selector:selectorOf(el),tag:el.tagName.toLowerCase(),
-text:(el.textContent||'').replace(/\\s+/g,' ').trim().slice(0,80),
+text:(el.textContent||'').replace(/\\s+/g,' ').trim().slice(0,${TEXT_MAX}),
 rect:{x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)},
 styles:st,frame:{w:Math.round(innerWidth),h:Math.round(innerHeight)}};
 }
@@ -27814,12 +27913,16 @@ var VIEW_OPT = {
 };
 var TIMEOUT_OPT = {
   flag: "--timeout <\u79D2>",
-  text: "\u5F85\u3064\u6700\u9577\u306E\u79D2\u6570\uFF08\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09",
+  text: "\u5F85\u3064\u6700\u9577\u306E\u79D2\u6570\uFF08\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09\u30020\u30FB\u6570\u3067\u306A\u3044\u5024\u30FB\u5024\u306A\u3057\u306F\u3001poll \u306F\u3001\u65E2\u5B9A\u306B\u623B\u3057\u3001watch \u306F\u3001\u30A8\u30E9\u30FC\u306B\u3059\u308B",
   only: "poll\u30FBwatch"
+};
+var POLL_TIMEOUT_OPT = {
+  flag: "--timeout <\u79D2>",
+  text: "\u5F85\u3064\u6700\u9577\u306E\u79D2\u6570\uFF08\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09\u30020\u30FB\u6570\u3067\u306A\u3044\u5024\u30FB\u5024\u306A\u3057\u306F\u3001\u30A8\u30E9\u30FC\u306B\u305B\u305A\u3001\u65E2\u5B9A\u306B\u623B\u3059\uFF08watch \u306F\u3001\u30A8\u30E9\u30FC\u306B\u3059\u308B\uFF09"
 };
 var WATCH_TIMEOUT_OPT = {
   flag: "--timeout <\u79D2>",
-  text: "\u8D77\u52D5\u304B\u3089\u3001\u3053\u306E\u79D2\u6570\u304C\u305F\u3064\u3068\u3001timeout \u3092\u51FA\u3057\u3066\u7D42\u308F\u308B\uFF080 \u3088\u308A\u5927\u304D\u3044\u6570\u3002\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09"
+  text: "\u8D77\u52D5\u304B\u3089\u3001\u3053\u306E\u79D2\u6570\u304C\u305F\u3064\u3068\u3001timeout \u3092\u51FA\u3057\u3066\u7D42\u308F\u308B\uFF080 \u3088\u308A\u5927\u304D\u3044\u6570\u3002\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09\u30020 \u4EE5\u4E0B\u30FB\u6570\u3067\u306A\u3044\u5024\u30FB\u5024\u306A\u3057\u306F\u3001\u65E2\u5B9A\u306B\u623B\u3055\u305A\u3001\u30A8\u30E9\u30FC\u306B\u3059\u308B\uFF08poll \u306F\u3001\u65E2\u5B9A\u306B\u623B\u3059\uFF09"
 };
 var HELP_OPT = {
   flag: "-h, --help",
@@ -27922,7 +28025,7 @@ var COMMANDS = [
       "\u3059\u3067\u306B\u5C4A\u3044\u3066\u3044\u308B\u30B3\u30E1\u30F3\u30C8\u304C\u3042\u308C\u3070\u3001\u5F85\u305F\u305A\u306B\u3001\u3059\u3050\u51FA\u3059\u3002\u51FA\u3057\u305F\u3042\u3068\u3001\u8FD4\u4FE1\u306F `rikai apply` \u3067\u53CD\u6620\u3059\u308B\u3002",
       "\u5F85\u3066\u306A\u3044\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\u306F\u3001`rikai pull` \u3092\u4F7F\u3046\u3002"
     ],
-    options: [TIMEOUT_OPT, ROOT_OPT],
+    options: [POLL_TIMEOUT_OPT, ROOT_OPT],
     output: [
       "1 \u3064\u306E JSON\u3002status \u3067\u3001\u6B21\u306E 3 \u3064\u306B\u5206\u304B\u308C\u308B\uFF1A",
       '  "feedback" \u2026 \u30B3\u30E1\u30F3\u30C8\u304C\u5C4A\u3044\u305F\u3002round\u30FBitems\uFF08\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306E\u3001\u30B9\u30EC\u30C3\u30C9\u30FB\u6587\u8108\u30FB\u65B0\u3057\u3044\u767A\u8A00\u3002anchor.where \u306F\u3001\u30B3\u30E1\u30F3\u30C8\u3092\u4ED8\u3051\u305F\u7248\u306E vN.md \u306E\u884C\u306A\u3069\u306E\u3001\u4F4D\u7F6E\u306E\u624B\u304C\u304B\u308A\uFF09\u30FBpages\u30FBoverallNote\uFF08\u5168\u4F53\u3078\u306E\u4F1D\u8A00\uFF09\u306A\u3069\u3092\u542B\u3080',

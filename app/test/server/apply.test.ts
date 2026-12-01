@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, beforeEach, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { HttpError } from '../../src/server/util';
 import type { Thread } from '../../src/shared/types';
 import {
@@ -181,4 +181,191 @@ test('返信が要るのは、新しい発言か再開があるスレッド。�
   p.actions.resolve({ topic: 'demo', thread: a, resolved: false });
   submit(p);
   assert.deepEqual(p.agent.cmdApply('demo', {}).unansweredThreads, [a], '再開されたのに、返信がない');
+});
+
+// ------------------------------------------------------------------------------------------------ 断ったときは、何も書かない（N4）
+
+/** `.rikai/demo/` の中を、すべて（ファイルとフォルダの一覧・ファイルの中身と更新時刻）。ロックのフォルダは、含めない（apply の間だけある） */
+function tree(dir = path.join(p.dir, '.rikai', 'demo'), rel = ''): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === '.lock') continue;
+    const file = path.join(dir, e.name);
+    const key = path.posix.join(rel, e.name);
+    if (e.isDirectory()) {
+      out[`${key}/`] = 'dir';
+      Object.assign(out, tree(file, key));
+    } else out[key] = `${fs.statSync(file).mtimeMs}:${fs.readFileSync(file, 'utf8')}`;
+  }
+  return out;
+}
+
+test('2 つめのページが文字列でない markdown なら、1 つめのページも作らず、断る（呼ぶ前と、フォルダ全体が同じ）', () => {
+  const id = addComment(p);
+  submit(p);
+  const before = tree();
+  const beforeRounds = JSON.stringify(p.agent.listRounds('demo'));
+  assert.throws(
+    () =>
+      p.agent.cmdApply('demo', {
+        replies: [{ thread: id, body: '返信' }],
+        pages: [
+          { id: 'first', title: 'First', markdown: 'valid' },
+          { id: 'second', title: 'Second', markdown: 42 },
+        ],
+      }),
+    httpError(400, /pages\[1\]\.markdown は文字列/),
+  );
+  assert.deepEqual(tree(), before);
+  assert.equal(JSON.stringify(p.agent.listRounds('demo')), beforeRounds);
+  assert.deepEqual(p.store.loadMeta('demo').pending, [1], 'round は pending のまま');
+});
+
+// 書き込みの失敗（ディスク容量・rename の失敗）を、n 回目の書き込みに差し込む。どこで失敗しても、作ったフォルダ・ファイルを残さない
+const WRITE_FAULTS = [
+  { fn: 'writeFileSync', calls: 4, note: '版のファイル 3 つ（子ページ 2 つ・新版）と、round の一時ファイル' },
+  { fn: 'mkdirSync', calls: 2, note: '子ページのフォルダ 2 つ' },
+  { fn: 'renameSync', calls: 1, note: 'round の記録を置く rename' },
+] as const;
+for (const { fn, calls, note } of WRITE_FAULTS)
+  test(`apply の途中で ${fn} が失敗しても、何も残さない（${note}。1〜${calls} 回目のどれで失敗しても、呼ぶ前と同じ）`, () => {
+    const target = fs as unknown as Record<string, (...a: unknown[]) => unknown>;
+    const orig = target[fn] as (...a: unknown[]) => unknown;
+    let thrown = 0;
+    for (let n = 1; n <= calls + 1; n++) {
+      removeProject(p);
+      p = tempProject();
+      makeTopic(p);
+      const id = addComment(p);
+      submit(p);
+      const before = tree();
+      let seen = 0;
+      const spy = vi.spyOn(target, fn).mockImplementation(function (this: unknown, ...args: unknown[]) {
+        const file = typeof args[0] === 'string' ? args[0] : '';
+        if (!/[\\/](pages|rounds)[\\/]/.test(file)) return orig.apply(this, args);
+        if (++seen !== n) return orig.apply(this, args);
+        if (fn === 'writeFileSync') orig.apply(this, args); // 書いてから、失敗する（容量が足りず、途中で止まった）
+        throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+      });
+      try {
+        p.agent.cmdApply('demo', {
+          replies: [{ thread: id, body: '返信' }],
+          revisions: [{ page: 'root', markdown: '# 題\n\n直した。\n' }],
+          pages: [
+            { id: 'first', title: 'First', markdown: 'one' },
+            { id: 'second', title: 'Second', markdown: 'two' },
+          ],
+        });
+        assert.ok(n > calls, `${n} 回目の ${fn} で失敗するはずが、成功した`);
+      } catch (e) {
+        thrown++;
+        assert.match((e as Error).message, /ENOSPC/);
+        spy.mockRestore();
+        assert.deepEqual(tree(), before, `${n} 回目の ${fn} の失敗のあと、フォルダ全体が、呼ぶ前と同じ`);
+        assert.deepEqual(p.store.loadMeta('demo').pending, [1]);
+      } finally {
+        spy.mockRestore();
+      }
+    }
+    assert.equal(thrown, calls, `${fn} の差し込みが、すべて届いた`);
+  });
+
+test('すでにある（前の失敗で残った）版のファイルを上書きしたあとで失敗したら、元の中身に戻す。消さない', () => {
+  const id = addComment(p);
+  submit(p);
+  const orphan = path.join(p.dir, '.rikai', 'demo', 'pages', 'root', 'v2.md');
+  fs.writeFileSync(orphan, '前から、あったファイル');
+  const before = tree();
+  const target = fs as unknown as Record<string, (...a: unknown[]) => unknown>;
+  const orig = target.renameSync as (...a: unknown[]) => unknown;
+  const spy = vi.spyOn(target, 'renameSync').mockImplementation(function (this: unknown, ...args: unknown[]) {
+    if (typeof args[1] === 'string' && args[1].includes(`${path.sep}rounds${path.sep}`)) throw new Error('rename 失敗');
+    return orig.apply(this, args);
+  });
+  try {
+    assert.throws(
+      () =>
+        p.agent.cmdApply('demo', {
+          replies: [{ thread: id, body: '返信' }],
+          revisions: [{ page: 'root', markdown: '# 題\n\n新しい版。\n' }],
+        }),
+      /rename 失敗/,
+    ); // 新版の書き込みは済んでいる：そのあと、round の記録で失敗する
+  } finally {
+    spy.mockRestore();
+  }
+  // 上書きして戻したファイルは、更新時刻が変わる：中身を別に確かめ、ほかは、すべて同じ
+  const after = tree();
+  delete after['pages/root/v2.md'];
+  delete before['pages/root/v2.md'];
+  assert.deepEqual(after, before);
+  assert.equal(fs.readFileSync(orphan, 'utf8'), '前から、あったファイル');
+});
+
+// 配列の項目に、配列でない値を渡す・項目の型が違う：黙って「なし」にして round を処理済みにしない（返信が、失われる）。null・省略は、「なし」
+const BAD_SHAPES: [string, (id: string) => unknown, RegExp][] = [
+  ['pages がオブジェクト', () => ({ pages: { id: 'x', title: 't', markdown: 'm' } }), /pages は配列/],
+  ['pages が文字列', () => ({ pages: 'abc' }), /pages は配列/],
+  ['pages が数', () => ({ pages: 5 }), /pages は配列/],
+  ['pages が false', () => ({ pages: false }), /pages は配列/],
+  ['revisions がオブジェクト', () => ({ revisions: { page: 'root', markdown: 'm' } }), /revisions は配列/],
+  ['threads がオブジェクト', () => ({ threads: { page: 'root', body: 'b' } }), /threads は配列/],
+  ['replies がオブジェクト', (id) => ({ replies: { thread: id, body: '返信' } }), /replies は配列/],
+  ['replies が文字列', () => ({ replies: '返信' }), /replies は配列/],
+  ['入力が配列', (id) => [{ thread: id, body: '返信' }], /入力は.*オブジェクト/],
+  ['入力が文字列', () => 'x', /入力は.*オブジェクト/],
+  ['pages の項目が null', () => ({ pages: [null] }), /pages\[0\] はオブジェクト/],
+  ['pages の項目が数', () => ({ pages: [5] }), /pages\[0\] はオブジェクト/],
+  ['replies の項目が null', () => ({ replies: [null] }), /replies\[0\] はオブジェクト/],
+  ['revisions の項目が配列', () => ({ revisions: [[]] }), /revisions\[0\] はオブジェクト/],
+  ['threads の項目が文字列', () => ({ threads: ['s'] }), /threads\[0\] はオブジェクト/],
+  ['返信の body が数', (id) => ({ replies: [{ thread: id, body: 42 }] }), /replies\[0\]\.body は文字列/],
+  [
+    '返信の body がオブジェクト',
+    (id) => ({ replies: [{ thread: id, body: { a: 1 } }] }),
+    /replies\[0\]\.body は文字列/,
+  ],
+  ['返信の thread が数', () => ({ replies: [{ thread: 5, body: 'b' }] }), /replies\[0\]\.thread が存在しない: 5/],
+  ['ページの id が数', () => ({ pages: [{ id: 5, title: 't', markdown: 'm' }] }), /pages\[0\]\.id は英小文字/],
+  ['ページの title が数', () => ({ pages: [{ id: 'x', title: 5, markdown: 'm' }] }), /pages\[0\]\.title は文字列/],
+  [
+    'ページの markdown が数',
+    () => ({ pages: [{ id: 'x', title: 't', markdown: 5 }] }),
+    /pages\[0\]\.markdown は文字列/,
+  ],
+  ['新版の markdown が数', () => ({ revisions: [{ page: 'root', markdown: 5 }] }), /revisions\[0\]\.markdown は文字列/],
+  [
+    '新版の title が数',
+    () => ({ revisions: [{ page: 'root', markdown: 'm', title: 5 }] }),
+    /revisions\[0\]\.title は文字列/,
+  ],
+  ['新スレッドの body が数', () => ({ threads: [{ page: 'root', body: 5 }] }), /threads\[0\]\.body は文字列/],
+  [
+    '新スレッドの anchor が文字列',
+    () => ({ threads: [{ page: 'root', body: 'b', anchor: 'x' }] }),
+    /threads\[0\]\.anchor はオブジェクト/,
+  ],
+];
+for (const [name, make, message] of BAD_SHAPES)
+  test(`断る：${name}（round は pending のまま・何も書かない）`, () => {
+    const id = addComment(p);
+    submit(p);
+    const before = tree();
+    assert.throws(() => p.agent.cmdApply('demo', make(id)), httpError(400, message));
+    assert.deepEqual(tree(), before);
+    assert.deepEqual(p.store.loadMeta('demo').pending, [1]);
+  });
+
+test('null・省略は、いままでどおり「なし」として受ける', () => {
+  const id = addComment(p);
+  submit(p);
+  const r = p.agent.cmdApply('demo', {
+    pages: null,
+    revisions: null,
+    threads: undefined,
+    replies: [{ thread: id, body: '返信', page: null, ask: null }],
+  });
+  assert.deepEqual(r.handledRounds, [1]);
+  assert.deepEqual(r.repliedThreads, [id]);
+  expect(p.agent.cmdApply('demo', null).handledRounds).toEqual([]);
 });

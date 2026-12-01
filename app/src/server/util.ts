@@ -28,8 +28,13 @@ export function readJSON<T>(p: string, fallback: T): T {
 }
 export function writeJSON(p: string, v: unknown, mode?: number): void {
   const tmp = `${p}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(v, null, 2), mode ? { mode } : undefined);
-  fs.renameSync(tmp, p);
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(v, null, 2), mode ? { mode } : undefined);
+    fs.renameSync(tmp, p);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true }); // 失敗した一時ファイルを残さない（元のファイルは、そのまま）
+    throw e;
+  }
 }
 
 export const str = (v: unknown, max = 20000): string => String(v == null ? '' : v).slice(0, max);
