@@ -334,9 +334,9 @@ test.describe('版をまたぐ追従（要素）', () => {
     expect(r.status, r.body).toBe(200);
   }
 
-  /** `.pgmk.blk`（要素の外枠。親が枠の上に重ねる）と、枠の中の要素の矩形（画面の座標）の差（px） */
+  /** `.pgmk.pgblk`（要素の外枠。親が枠の上に重ねる）と、枠の中の要素の矩形（画面の座標）の差（px） */
   async function boxGap(page: Page, selector: string): Promise<number> {
-    const mk = await page.locator('#article .pgmarks .pgmk.blk').first().boundingBox();
+    const mk = await page.locator('#article .pgmarks .pgmk.pgblk').first().boundingBox();
     const inner = await innerFrame(page).evaluate((s) => {
       const r = document.querySelector(s)?.getBoundingClientRect();
       return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
@@ -361,7 +361,7 @@ test.describe('版をまたぐ追従（要素）', () => {
     await elementComment(page, app, 'section#expiry', '有効期限', 'section');
     await expect(u.threads).toHaveCount(1);
     await expect(u.bno).toHaveCount(1);
-    await expect(page.locator('#article .pgmarks .pgmk.blk')).toHaveCount(1);
+    await expect(page.locator('#article .pgmarks .pgmk.pgblk')).toHaveCount(1);
     expect(await boxGap(page, 'section#expiry')).toBeLessThanOrEqual(2);
 
     // v2：`id` はそのまま・見出しの文字も内容も変え、前に節を足す（ブロックの番号が、ずれる）
@@ -373,7 +373,7 @@ test.describe('版をまたぐ追従（要素）', () => {
       ).replace('<h2>有効期限</h2>', '<h2>トークンの寿命</h2>'),
     );
     await version(page, 2);
-    await expect(page.locator('#article .pgmarks .pgmk.blk')).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator('#article .pgmarks .pgmk.pgblk')).toHaveCount(1, { timeout: 15_000 });
     await expect(u.bno).toHaveCount(1);
     expect(await boxGap(page, 'section#expiry')).toBeLessThanOrEqual(2); // `sel` で、`section#expiry` の全体に付く
     await expect(page.locator('.follow-note.orphan')).toHaveCount(0);
@@ -381,7 +381,7 @@ test.describe('版をまたぐ追従（要素）', () => {
     // v3：`id` を変えた・見出しの文字は v1 のまま → `blockHash`（見出し）で付く。外枠は、見出しの要素
     await bump(app, EXPLAINER.replace('id="expiry"', 'id="expiry-2"'));
     await version(page, 3);
-    await expect(page.locator('#article .pgmarks .pgmk.blk')).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator('#article .pgmarks .pgmk.pgblk')).toHaveCount(1, { timeout: 15_000 });
     await expect(u.bno).toHaveCount(1);
     await expect(page.locator('.follow-note.orphan')).toHaveCount(0);
 
@@ -393,7 +393,7 @@ test.describe('版をまたぐ追従（要素）', () => {
     await version(page, 4);
     await expect(page.locator('.follow-note.orphan')).toBeVisible({ timeout: 15_000 });
     await expect(u.bno).toHaveCount(0);
-    await expect(page.locator('#article .pgmarks .pgmk.blk')).toHaveCount(0);
+    await expect(page.locator('#article .pgmarks .pgmk.pgblk')).toHaveCount(0);
   });
 });
 

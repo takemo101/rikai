@@ -29512,7 +29512,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.1.15";
+var VERSION = "0.2.0";
 
 // src/cli/help.ts
 var ROOT_OPT = {

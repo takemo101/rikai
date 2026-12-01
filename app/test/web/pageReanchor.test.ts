@@ -29,10 +29,10 @@ describe('elementSpot：要素のコメントの探し直し', () => {
   ]);
   const infos = blockInfos(doc);
 
-  test('同じ内容のブロックがあれば、そのブロック（approx なし）。`sel`・`tag` は、枠に渡す手がかりとして添える', () => {
+  test('同じ内容のブロックがあれば、そのブロック（approx なし）。`sel` は、枠に渡す手がかりとして添える', () => {
     const r = elementSpot(doc, infos, { ...blank, blockId: 'f9', blockHash: 'hbody', blockTag: 'p', sel: 'p#body' });
     expect(r).toEqual({
-      spot: { shape: 'block', id: 'f1', sel: 'p#body', tag: 'p', s: doc.blocks[1]?.s },
+      spot: { shape: 'block', id: 'f1', sel: 'p#body', s: doc.blocks[1]?.s },
       approx: null,
     });
   });
@@ -63,7 +63,6 @@ describe('elementSpot：要素のコメントの探し直し', () => {
       shape: 'block',
       id: '',
       sel: 'section#flow',
-      tag: 'section',
       probe: true,
       s: doc.blocks[2]?.s,
     });
@@ -85,9 +84,19 @@ describe('elementSpot：要素のコメントの探し直し', () => {
     expect(elementSpot(doc, infos, { ...a, sel: undefined })).toEqual({ spot: null, approx: null });
   });
 
-  test('`custom`（枠が、標準でない要素名を丸めたもの）は、枠の実際の名前と合わない：`tag` を渡さない', () => {
-    const r = elementSpot(doc, infos, { ...blank, blockHash: 'hbody', blockTag: 'custom', sel: 'x-card#a' });
-    expect(r.spot).not.toHaveProperty('tag');
+  test('`blockTag` は、**ブロックの**種類（要素を選んだとき、選んだ要素は `text`・ブロックは `svg`）：`sel` の要素の種類と照らさない。枠へ送る目標に `tag` を入れない（入れると、枠が `sel` を捨て、ブロック全体に付く）', () => {
+    const d = pageDoc([{ text: '図', tag: 'svg', hash: 'svgh' }]);
+    const a = {
+      ...blank,
+      blockId: 'f0',
+      blockHash: 'svgh',
+      blockTag: 'svg',
+      sel: '#flow-diagram svg text:nth-of-type(3)',
+    };
+    const layout = layoutFrameThreads(d, [thread({ id: 't1', anchor: a, messages: [] })], 1);
+    expect(locateTargetsOf(d, layout, null, 10)).toEqual([
+      { tid: 't1', k: 'blk', id: 'f0', sel: '#flow-diagram svg text:nth-of-type(3)' },
+    ]);
   });
 
   test('stableSel：最後の要素だけを見る（祖先に `#` があっても、要素自身が `id` を持たなければ、安定でない）', () => {
@@ -143,9 +152,9 @@ describe('layoutFrameThreads：版を進めたあと（moved・review・orphan�
     expect(spots.get('t1')).toMatchObject({ shape: 'block', id: '', sel: 'section#flow', probe: true });
     expect(spots.get('t2')).toBeNull();
     expect(approx.size).toBe(0);
-    // 枠へ送る目標：probe は、`id` が空・`sel`・`tag` を持つ
+    // 枠へ送る目標：probe は、`id` が空・`sel` を持つ
     expect(locateTargetsOf(doc, layoutFrameThreads(doc, [th('t1', el('section#flow'))], 2), null, 100)).toEqual([
-      { tid: 't1', k: 'blk', id: '', sel: 'section#flow', tag: 'section' },
+      { tid: 't1', k: 'blk', id: '', sel: 'section#flow' },
     ]);
   });
 

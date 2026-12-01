@@ -40,14 +40,14 @@ describe('位置づけ：範囲＝基準のブロック＋比率', () => {
   ]);
   const region = (over: Partial<Anchor>): Anchor => ({ ...blank, rect: ratio, ...over });
 
-  test('基準のブロックが見つかれば、範囲の位置（比率つき）。`sel`・`tag` は、枠への手がかり。範囲でないものは、ブロックのまま', () => {
+  test('基準のブロックが見つかれば、範囲の位置（比率つき）。`sel` は、枠への手がかり。範囲でないものは、ブロックのまま', () => {
     const t1 = thread({
       id: 't1',
       anchor: region({ blockId: 'f9', blockHash: 'hbody', blockTag: 'p', sel: 'p#body' }),
     });
     const t2 = thread({ id: 't2', anchor: { ...blank, blockId: 'f9', blockHash: 'hbody', blockTag: 'p' } });
     const { spots } = layoutFrameThreads(doc, [t1, t2], 1);
-    expect(spots.get('t1')).toEqual({ shape: 'region', id: 'f1', sel: 'p#body', tag: 'p', s: doc.blocks[1]?.s, ratio });
+    expect(spots.get('t1')).toEqual({ shape: 'region', id: 'f1', sel: 'p#body', s: doc.blocks[1]?.s, ratio });
     expect(spots.get('t2')).toMatchObject({ shape: 'block', id: 'f1' });
   });
 
@@ -65,9 +65,7 @@ describe('位置づけ：範囲＝基準のブロック＋比率', () => {
     const spot = pendingSpot(doc, a);
     expect(spot).toMatchObject({ shape: 'region', id: 'f1', ratio });
     const layout = layoutFrameThreads(doc, [], 1);
-    expect(locateTargetsOf(doc, layout, spot, 10)).toEqual([
-      { tid: 'pending', k: 'blk', id: 'f1', sel: 'p#body', tag: 'p' },
-    ]);
+    expect(locateTargetsOf(doc, layout, spot, 10)).toEqual([{ tid: 'pending', k: 'blk', id: 'f1', sel: 'p#body' }]);
     expect(pendingSpot(doc, region({ blockId: 'f1', blockHash: 'zzz', blockTag: 'ul' }))).toBeNull();
   });
 });

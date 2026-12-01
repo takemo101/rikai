@@ -9,11 +9,11 @@ import type { Anchor, Rect, Thread } from '../../shared/types';
 import type { Approx, FollowView } from '../store/doc';
 import { elementSpot } from './pageReanchor';
 
-/** 位置：文＝見える形の文字の索引の [s, e)／ブロック＝枠のブロックの `id`（`sel`：要素の selector。付けたときのもの。`tag`：付けたときの要素の種類）と、その始まり。`probe`：ブロックが見つからず、`sel` だけを枠に探させる（`id` は空：`pageReanchor.ts`）／範囲＝ブロックと同じ（基準のブロック）に、その箱に対する比率（`Anchor.rect`）を添えたもの */
+/** 位置：文＝見える形の文字の索引の [s, e)／ブロック＝枠のブロックの `id`（`sel`：要素の selector。付けたときのもの）と、その始まり。`probe`：ブロックが見つからず、`sel` だけを枠に探させる（`id` は空：`pageReanchor.ts`）／範囲＝ブロックと同じ（基準のブロック）に、その箱に対する比率（`Anchor.rect`）を添えたもの */
 export type FrameSpot =
   | { shape: 'text'; s: number; e: number }
-  | { shape: 'block'; id: string; sel?: string; tag?: string; probe?: true; s: number }
-  | { shape: 'region'; id: string; sel?: string; tag?: string; probe?: true; s: number; ratio: Rect };
+  | { shape: 'block'; id: string; sel?: string; probe?: true; s: number }
+  | { shape: 'region'; id: string; sel?: string; probe?: true; s: number; ratio: Rect };
 
 /** 各スレッドの位置づけ。`spots` が null のスレッドは、位置なし（見つからない） */
 export interface FrameLayout {
@@ -198,7 +198,6 @@ export function locateTargetsOf(
         k: 'blk',
         id: spot.id,
         ...(spot.sel ? { sel: spot.sel } : {}),
-        ...(spot.tag ? { tag: spot.tag } : {}),
       });
   };
   for (const [tid, spot] of layout.spots) {

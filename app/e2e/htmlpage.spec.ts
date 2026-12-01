@@ -133,9 +133,9 @@ test.describe('完全な HTML のページ：表示', () => {
     await expect.poll(async () => (await heightOf(f)) - (await measure()).real).toBeGreaterThanOrEqual(0);
     await expect.poll(async () => (await heightOf(f)) - (await measure()).real).toBeLessThanOrEqual(20);
     await expect.poll(async () => (await measure()).overflow).toBeLessThanOrEqual(1);
-    // 左の一覧に出る・コメントの入口（範囲を選ぶ）は出ない
+    // 左の一覧に出る・コメントの入口（範囲を選ぶ）も出る（S4：範囲のコメント）
     await expect(page.locator('#side')).toContainText('図解');
-    await expect(u.regbtn).toBeHidden();
+    await expect(u.regbtn).toBeVisible();
   });
 
   test('中身が変わると、高さが追従する（ボタンで、500px の行が増える）', async ({ page, app }) => {

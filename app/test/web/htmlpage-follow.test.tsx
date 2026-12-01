@@ -228,7 +228,7 @@ test('要素のコメント：ブロックが見つからず `id` つきの `sel
   fromFrame(pageDocMessage(['まったく違う、新しい段落。']));
   await waitFor(() => expect(sent.some((m) => m.type === 'locate')).toBe(true));
   const targets = lastLocate(sent).targets;
-  expect(targets).toEqual([{ tid: 't1', k: 'blk', id: '', sel: 'section#flow', tag: 'section' }]);
+  expect(targets).toEqual([{ tid: 't1', k: 'blk', id: '', sel: 'section#flow' }]);
   await answer(sent, [{ tid: 't1', rects: [rect(120)] }]);
   expect(useDoc.getState().model?.locs.get('t1')).toMatchObject({ kind: 'frame', shape: 'block' });
   sent.length = 0;
