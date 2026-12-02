@@ -11,18 +11,10 @@
 //   ファイル名は UTF-8（汎用ビット 11）。**更新日時は、固定（1980-01-01 00:00:00：MS-DOS 日時の最小）**：書き出した日時を入れない（N6）。ZIP64 は使わない（ファイル数 65535・各 4GB 未満：書き出しの上限 50MB で収まる）。
 //   「ファイル名」は、zip の中のパス。**zip slip（展開で、外へ書かれる）を、作る側で守る**：`isSafeAssetName` を通らない画像は、入れない。
 //
-// ## 画像のファイル名（`assets/` の名前）の規則：`isSafeAssetName`
-//   英数字で始まり、英数字・`.`・`_`・`-` だけ（128 文字まで）。`..` を含まない・`.` で終わらない・Windows の予約名（CON・PRN・AUX・NUL・COM0〜9・LPT0〜9：拡張子つきも）でない。
-//   `/`・`\`・`:`・制御文字・空白・非 ASCII・空は、通らない（サブディレクトリの画像〔`assets/a/b.png`〕は、入れない：名前を 1 つの部品に限る）。`rikai` が付ける名前（`c-<ハッシュ>.png`）は、通る。
-//   この規則は、書き出し側（TypeScript の `isSafeAssetName`）と、スクリプト（`ZIP_SOURCE` の同名の関数）に、同じものがある：単体テストで、同じ結果になることを確かめる。
+// ## 画像のファイル名（`assets/` の名前）の規則：`shared/assetName.ts` の `isSafeAssetName`（許可リストは、そこだけ。スクリプトの同名の関数も、そこから入る）
+//   日本語・空白を含む、ふつうの名前は、通る。`..`・区切り・制御文字・Windows の予約名などは、通らない。
 
-/** 画像のファイル名として、安全か（書き出し側の規則：`ZIP_SOURCE` の `isSafeAssetName` と同じ） */
-export function isSafeAssetName(name: unknown): name is string {
-  if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)) return false;
-  if (name.includes('..') || name.endsWith('.')) return false;
-  const stem = (name.split('.')[0] ?? '').toUpperCase();
-  return !/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$/.test(stem);
-}
+import { ASSET_NAME_SCRIPT } from '../../../shared/assetName';
 
 /** 画像の `src`（`data:image/<種類>;base64,<本体>`）の形 */
 export const IMAGE_DATA_URL = /^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]*={0,2}$/i;
@@ -111,11 +103,7 @@ export const ZIP_SOURCE = `var CRC_TABLE = null;
     view.setUint16(at + 20, 0, true);
     return out;
   }
-  function isSafeAssetName(name) {
-    if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)) return false;
-    if (name.indexOf('..') >= 0 || name.charAt(name.length - 1) === '.') return false;
-    return !/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$/.test(name.split('.')[0].toUpperCase());
-  }
+  ${ASSET_NAME_SCRIPT}
   function dataUrlBytes(src) {
     var head = /^data:image\\/[a-z0-9.+-]+;base64,/i.exec(src || '');
     if (!head) return null;

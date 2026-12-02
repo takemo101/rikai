@@ -104,6 +104,41 @@ test('画像：assets/ のものだけ、サーバーの /asset/ から。外部
   expect(html('<img src="https://evil.example/x.png">')).not.toContain('evil.example/x.png"');
 });
 
+test('画像：日本語・空白・記号の名前は、marked が付けた %XX を、二重にエンコードしない（<> ・%20・%XX・生の文字の参照は、同じ src）', () => {
+  const out = dom(
+    [
+      '![a](<assets/設計 図.png>)',
+      '![b](assets/設計%20図.png)',
+      '![c](assets/%E8%A8%AD%E8%A8%88%20%E5%9B%B3.png)',
+      '![d](assets/設計.png)',
+      '![e](assets/😀.png)',
+      "![f](<assets/図 %231 (最終) 'v2'.png>)",
+      '![g](assets/100%25.png)',
+      '![h](assets/q%3F.png)',
+      '<img src="assets/設計 図.png" alt="i">',
+    ].join('\n\n'),
+  );
+  const srcs = [...out.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+  expect(srcs).toEqual([
+    '/asset/demo/%E8%A8%AD%E8%A8%88%20%E5%9B%B3.png',
+    '/asset/demo/%E8%A8%AD%E8%A8%88%20%E5%9B%B3.png',
+    '/asset/demo/%E8%A8%AD%E8%A8%88%20%E5%9B%B3.png',
+    '/asset/demo/%E8%A8%AD%E8%A8%88.png',
+    '/asset/demo/%F0%9F%98%80.png',
+    "/asset/demo/%E5%9B%B3%20%231%20(%E6%9C%80%E7%B5%82)%20'v2'.png",
+    '/asset/demo/100%25.png',
+    '/asset/demo/q%3F.png',
+    '/asset/demo/%E8%A8%AD%E8%A8%88%20%E5%9B%B3.png',
+  ]);
+  expect(srcs.some((s) => s?.includes('%25E') || s?.includes('%2520'))).toBe(false);
+});
+
+test('画像：空白を含む名前の裸の参照（<> も %20 もない）は、Markdown の規則どおり画像にならず、文字のまま', () => {
+  const out = dom('![裸](assets/設計 図.png)');
+  expect(out.querySelector('img')).toBeNull();
+  expect(out.textContent).toContain('![裸](assets/設計 図.png)');
+});
+
 test('Mermaid：ソースは、URI エンコードして、data-mermaid に持つ（`-->` や `</style` を含んでも、属性が落ちない）', () => {
   const src = 'graph TD\n  A --> B\n  B --> C["</style><script>x</script>"]';
   const el = dom(`\`\`\`mermaid\n${src}\n\`\`\``).querySelector<HTMLElement>('.mermaid-block');

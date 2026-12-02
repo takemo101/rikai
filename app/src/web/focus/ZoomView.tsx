@@ -172,7 +172,7 @@ export function ZoomView({
 
   // ドラッグで移動。押した位置から、ほとんど動かなかったときは「押す」：画像・図の外（背景）なら、閉じる
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>): void => {
-    if (e.button !== 0 || (e.target as Element).closest('.lb-tools, .fv-tools')) return;
+    if (e.button !== 0) return;
     drag.current = {
       x: e.clientX,
       y: e.clientY,
@@ -237,6 +237,60 @@ export function ZoomView({
   const tx = nat ? `translate(-50%, -50%) translate(${pose.x}px, ${pose.y}px) scale(${pose.scale})` : undefined;
   return (
     <>
+      {/* 上の帯：操作部品（範囲を選ぶ・ズーム・閉じる）は、ステージ（`.lb-view`）の外：図・画像は、帯の下から始まる（部品の下に潜らない） */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: 帯の空いた所（部品の外）を押すと、閉じる（背景と同じ。キーボードは、Esc と、閉じるボタン） */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: 同上 */}
+      <div className="lb-bar" onClick={(e) => e.target === e.currentTarget && tool !== 'region' && onClose()}>
+        {focus && !ctx?.view?.readOnly ? (
+          <div className="fv-tools" role="toolbar" aria-label="コメントの道具">
+            <RangeTool
+              enabled={canSelect}
+              reason={
+                ctx?.canComment === false
+                  ? '最新版にだけ、コメントを付けられます'
+                  : focus.base
+                    ? '画像・図の読み込みが終わってから、選べます'
+                    : 'このブロックの、2 つ目以降の画像・図では、範囲を選べません（ブロック全体には、コメントできます）'
+              }
+            />
+          </div>
+        ) : null}
+        <div className="lb-tools" role="toolbar" aria-label="拡大表示の操作">
+          <button
+            type="button"
+            aria-label="ズームアウト"
+            title="ズームアウト（−）"
+            disabled={atFit}
+            onClick={() => zoomTo(pose.scale / ZOOM_STEP)}
+          >
+            <ZoomOut aria-hidden="true" focusable="false" />
+          </button>
+          <span className="lb-pct" title="ズーム倍率（等倍が 100%）">
+            {pct}%
+          </span>
+          <button
+            type="button"
+            aria-label="ズームイン"
+            title="ズームイン（＋）"
+            disabled={atMax}
+            onClick={() => zoomTo(pose.scale * ZOOM_STEP)}
+          >
+            <ZoomIn aria-hidden="true" focusable="false" />
+          </button>
+          <button
+            type="button"
+            aria-label="全体に合わせる"
+            title="全体に合わせる（0）"
+            disabled={atFit}
+            onClick={toFit}
+          >
+            <Maximize2 aria-hidden="true" focusable="false" />
+          </button>
+          <button type="button" className="close" aria-label="閉じる" title="閉じる（Esc）" onClick={onClose}>
+            <X aria-hidden="true" focusable="false" />
+          </button>
+        </div>
+      </div>
       <div
         ref={viewRef}
         className={`lb-view${panning ? ' panning' : ''}${atFit ? '' : ' zoomed'}`}
@@ -297,49 +351,6 @@ export function ZoomView({
           </div>
         ) : null}
         {tool === 'region' && canSelect ? <DragOverlay getBox={viewportBox} onSelect={onSelect} /> : null}
-      </div>
-      {focus && !ctx?.view?.readOnly ? (
-        <div className="fv-tools" role="toolbar" aria-label="コメントの道具">
-          <RangeTool
-            enabled={canSelect}
-            reason={
-              ctx?.canComment === false
-                ? '最新版にだけ、コメントを付けられます'
-                : focus.base
-                  ? '画像・図の読み込みが終わってから、選べます'
-                  : 'このブロックの、2 つ目以降の画像・図では、範囲を選べません（ブロック全体には、コメントできます）'
-            }
-          />
-        </div>
-      ) : null}
-      <div className="lb-tools" role="toolbar" aria-label="拡大表示の操作">
-        <button
-          type="button"
-          aria-label="ズームアウト"
-          title="ズームアウト（−）"
-          disabled={atFit}
-          onClick={() => zoomTo(pose.scale / ZOOM_STEP)}
-        >
-          <ZoomOut aria-hidden="true" focusable="false" />
-        </button>
-        <span className="lb-pct" title="ズーム倍率（等倍が 100%）">
-          {pct}%
-        </span>
-        <button
-          type="button"
-          aria-label="ズームイン"
-          title="ズームイン（＋）"
-          disabled={atMax}
-          onClick={() => zoomTo(pose.scale * ZOOM_STEP)}
-        >
-          <ZoomIn aria-hidden="true" focusable="false" />
-        </button>
-        <button type="button" aria-label="全体に合わせる" title="全体に合わせる（0）" disabled={atFit} onClick={toFit}>
-          <Maximize2 aria-hidden="true" focusable="false" />
-        </button>
-        <button type="button" className="close" aria-label="閉じる" title="閉じる（Esc）" onClick={onClose}>
-          <X aria-hidden="true" focusable="false" />
-        </button>
       </div>
     </>
   );

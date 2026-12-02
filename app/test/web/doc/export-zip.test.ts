@@ -6,11 +6,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, expect, test, vi } from 'vitest';
+import { isSafeAssetName } from '../../../src/shared/assetName';
 import { HOST_CSP } from '../../../src/web/doc/export/exportFrames';
 import { auditExport, type ExportDeps, finishBody } from '../../../src/web/doc/export/exportHtml';
 import { exportHtml } from '../../../src/web/doc/export/exportPage';
 import { HOST_SCRIPT, MD_BUTTON_ID, MD_TEMPLATE_ID } from '../../../src/web/doc/export/exportScript';
-import { isSafeAssetName, ZIP_SOURCE } from '../../../src/web/doc/export/exportZip';
+import { ZIP_SOURCE } from '../../../src/web/doc/export/exportZip';
 import { mdToFragment } from '../../../src/web/doc/render/markdown';
 import type { View } from '../../../src/web/lib/view';
 
@@ -32,6 +33,16 @@ const zip = new Function(
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-zip-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 afterEach(() => vi.unstubAllGlobals());
+
+/** zip のファイル名の一覧（Python の zipfile：UTF-8 の名前を、そのまま読む） */
+const pyNames = (file: string): string[] =>
+  JSON.parse(
+    execFileSync(
+      'python3',
+      ['-c', 'import zipfile,sys,json\nprint(json.dumps(zipfile.ZipFile(sys.argv[1]).namelist()))', file],
+      { encoding: 'utf8' },
+    ),
+  ) as string[];
 
 const u8 = (s: string): Uint8Array => new TextEncoder().encode(s);
 const rand = (n: number, seed = 1): Uint8Array => {
@@ -130,67 +141,27 @@ test('CRC を壊した zip は、unzip -t が失敗する（検査の道具が�
   expect(unzip(z).test.status).toBe(0);
 });
 
-// ---- 名前の規則 ----
+// ---- 名前の規則（許可リストは shared/assetName.ts：test/shared/assetName.test.ts が、一覧で試す） ----
 
-const SAFE = [
-  'c-49c8b5dc9b3edfc5.png',
-  'a.png',
-  'A1.JPG',
-  'image_1-2.webp',
-  'x',
-  'a.b.c.gif',
-  `${'c-4b66'.padEnd(120, 'a')}.png`,
-];
-const UNSAFE: unknown[] = [
-  '',
-  '.',
-  '..',
-  '../x',
-  '..png',
-  'a/b.png',
-  'a\\b.png',
-  '/etc/passwd',
-  'assets/a.png',
-  'a..b.png',
-  'a.',
-  '.hidden',
-  '-a.png',
-  '_a.png',
-  'a b.png',
-  'a\u0000b.png',
-  'a\nb.png',
-  'a\u007f.png',
-  '日本語.png',
-  '😀.png',
-  'a:b.png',
-  'a?b.png',
-  'a%2e%2e.png',
-  'a<b>.png',
-  'CON',
-  'con.png',
-  'PRN.txt',
-  'AUX',
-  'NUL.png',
-  'COM1',
-  'com9.png',
-  'LPT0.png',
-  'x'.repeat(129),
-  null,
-  undefined,
-  42,
-  {},
-  ['a.png'],
-];
-
-test('画像の名前：安全な名前だけ通る（パスの区切り・..・制御文字・予約名・長すぎ・非 ASCII・空は、通らない）。TS と スクリプトの関数が、同じ結果', () => {
-  for (const n of SAFE) {
+test('画像の名前：zip のスクリプトの関数は、shared の許可リストと同じ結果（日本語・空白は通る。区切り・..・予約名・制御文字は、通らない）', () => {
+  for (const n of ['a.png', '設計 図.png', '😀 絵文字.png', "図 #1 (最終) 'v2'.png"]) {
     expect(isSafeAssetName(n), n).toBe(true);
     expect(zip.isSafeAssetName(n), `script ${n}`).toBe(true);
   }
-  for (const n of UNSAFE) {
-    expect(isSafeAssetName(n), String(n)).toBe(false);
+  for (const n of [
+    '',
+    '..',
+    '../x.png',
+    'a/b.png',
+    'a\\b.png',
+    'CON.png',
+    'a\u0000b.png',
+    '設計/図.png',
+    'a.',
+    '.hidden',
+    null,
+  ])
     expect(zip.isSafeAssetName(n), `script ${String(n)}`).toBe(false);
-  }
 });
 
 test('dataUrlBytes：data:image/…;base64 だけ。バイト列が、元と一致する。ほかの形・壊れた base64 は、null', () => {
@@ -350,7 +321,7 @@ test('ボタン：画像がある資料は、<名前>.zip（application/zip）�
   const b64 = (b: Uint8Array): string => `data:image/png;base64,${Buffer.from(b).toString('base64')}`;
   document.body.innerHTML = `<button id="${MD_BUTTON_ID}"></button><template id="rk-md" data-filename="demo-v3.md" data-zipname="demo-v3.zip">${Buffer.from(md).toString('base64')}</template><main>
     <img src="${b64(imgA)}" data-rk-asset="c-1.png"><img src="${b64(imgA)}" data-rk-asset="c-1.png">
-    <img src="${b64(imgB)}" data-rk-asset="c-2.png">
+    <img src="${b64(imgB)}" data-rk-asset="c-2.png"><img src="${b64(imgA)}" data-rk-asset="設計 図.png">
     <img src="${b64(imgB)}" data-rk-asset="../evil.png"><img src="${b64(imgB)}" data-rk-asset="a/b.png"><img src="${b64(imgB)}" data-rk-asset="NUL.png">
     <img src="https://example.com/x.png" data-rk-asset="remote.png"><img src="${b64(imgB)}"></main>`;
   const blobs: Blob[] = [];
@@ -378,12 +349,67 @@ test('ボタン：画像がある資料は、<名前>.zip（application/zip）�
   const r = unzip(bytes);
   expect(r.test.status).toBe(0);
   const list = execFileSync('/usr/bin/unzip', ['-Z1', r.file], { encoding: 'utf8' }).trim().split('\n');
-  expect(list).toEqual(['demo-v3.md', 'assets/c-1.png', 'assets/c-2.png']);
+  expect(pyNames(r.file)).toEqual(['demo-v3.md', 'assets/c-1.png', 'assets/c-2.png', 'assets/設計 図.png']);
+  expect(list).toHaveLength(4);
   expect(fs.readFileSync(path.join(r.dir, 'demo-v3.md')).equals(Buffer.from(md))).toBe(true);
   expect(fs.readFileSync(path.join(r.dir, 'assets/c-1.png')).equals(Buffer.from(imgA))).toBe(true);
   expect(fs.readFileSync(path.join(r.dir, 'assets/c-2.png')).equals(Buffer.from(imgB))).toBe(true);
+  // 日本語・空白の名前：実際の展開（Apple の ditto）で、そのままの名前のファイルになる
+  const dd = `${r.file}.ditto`;
+  expect(spawnSync('/usr/bin/ditto', ['-x', '-k', r.file, dd]).status).toBe(0);
+  expect(fs.readFileSync(path.join(dd, 'assets', '設計 図.png')).equals(Buffer.from(imgA))).toBe(true);
   // 外へ書かれていない（zip slip）
   expect(fs.existsSync(path.join(r.dir, '..', 'evil.png'))).toBe(false);
   expect(fs.existsSync(path.join(r.dir, 'evil.png'))).toBe(false);
   vi.restoreAllMocks();
+});
+
+// ---- 日本語・空白を含む画像名（0.2.3）：参照 → 取得の URL → 名前（zip の中のファイル名） ----
+
+test('日本語・空白の名前：zip のファイル名は UTF-8（Python の zipfile・unzip -t・ditto が、そのままの名前で読む）', () => {
+  const names = ['設計 図.png', '😀 絵文字.png', "図 #1 (最終) 'v2'.png", '100%.png', 'か\u3099.png'];
+  const entries: Entry[] = [
+    { name: 'demo-v1.md', data: u8('# 題\n') },
+    ...names.map((n, i) => ({ name: `assets/${n}`, data: rand(100 + i, i + 1) })),
+  ];
+  const r = unzip(zip.buildZip(entries), 'j.zip');
+  expect(r.test.status, String(r.test.stdout) + String(r.test.stderr)).toBe(0);
+  expect(pyNames(r.file)).toEqual(entries.map((e) => e.name));
+  const dd = `${r.file}.ditto`;
+  expect(spawnSync('/usr/bin/ditto', ['-x', '-k', r.file, dd]).status).toBe(0);
+  for (const e of entries.slice(1))
+    expect(fs.readFileSync(path.join(dd, e.name)).equals(Buffer.from(e.data)), e.name).toBe(true);
+});
+
+test('書き出し：日本語・空白の名前の画像（<> ・%20・%XX・生の文字の参照）を、1 回だけデコードした名前で取得し、data-rk-asset に、元の名前を付ける。zip になる', async () => {
+  const fetched: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      fetched.push(String(url));
+      const name = decodeURIComponent(String(url).split('/').slice(3).join('/'));
+      return name === '設計 図.png' || name === '設計.png'
+        ? { ok: true, status: 200, blob: async () => new Blob([rand(40, 3) as BlobPart], { type: 'image/png' }) }
+        : { ok: false, status: 404 };
+    }),
+  );
+  const md = [
+    '![a](<assets/設計 図.png>)',
+    '![b](assets/設計%20図.png)',
+    '![c](assets/%E8%A8%AD%E8%A8%88.png)',
+    '![d](assets/設計.png)',
+  ].join('\n\n');
+  const out = await exportHtml(view(), md);
+  expect(out.failed).toEqual({ images: [], frames: [] });
+  const html = await textOf(out.blob);
+  expect(tplOf(html).getAttribute('data-zipname')).toBe('demo-v3.zip');
+  expect(auditExport(html)).toEqual([]);
+  const d = new DOMParser().parseFromString(html, 'text/html');
+  expect([...d.querySelectorAll('img')].map((i) => i.getAttribute('data-rk-asset'))).toEqual([
+    '設計 図.png',
+    '設計 図.png',
+    '設計.png',
+    '設計.png',
+  ]);
+  expect(fetched.every((u) => !u.includes('%25'))).toBe(true); // 二重にエンコードしない
 });

@@ -197,3 +197,127 @@ test.describe('画像がある資料：zip でダウンロード', () => {
     await o.close();
   });
 });
+
+// ---- 日本語・空白・記号を含む画像名（0.2.3）：本文・書き出した HTML・zip の 3 か所とも、同じ画像が出る ----
+// 以前は、marked が `%XX` に直した URL を、`mdToFragment` がもう一度エンコードして（`%` → `%25`）、`/asset/…` が 404 になった（本文も、HTML も、zip も、画像が入らなかった）。
+// 画像は作り物。幅を、名前ごとに変えて、「その名前の画像」が、取り違えなく出ていることも確かめる
+
+interface NameCase {
+  /** `alt`（本文で、どの参照かを見分ける） */
+  alt: string;
+  /** `assets/` に置く、ファイルの名前 */
+  file: string;
+  /** Markdown の、画像の参照（`![alt](…)` の `…`） */
+  ref: string;
+  /** PNG の幅（`naturalWidth` で、取り違えを見つける） */
+  width: number;
+  /** zip に入る名前（安全な名前だけ。`?` など Windows で使えない文字を含む名前は、入らない） */
+  inZip: boolean;
+}
+
+const NAME_CASES: NameCase[] = [
+  { alt: 'c1', file: '設計 図.png', ref: '<assets/設計 図.png>', width: 101, inZip: true },
+  { alt: 'c2', file: '設計 図.png', ref: 'assets/設計%20図.png', width: 101, inZip: true },
+  { alt: 'c3', file: '設計.png', ref: 'assets/%E8%A8%AD%E8%A8%88.png', width: 102, inZip: true },
+  { alt: 'c4', file: '設計.png', ref: 'assets/設計.png', width: 102, inZip: true },
+  { alt: 'c5', file: '😀 絵文字.png', ref: '<assets/😀 絵文字.png>', width: 103, inZip: true },
+  { alt: 'c6', file: "図 #1 (最終) 'v2'.png", ref: "<assets/図 %231 (最終) 'v2'.png>", width: 104, inZip: true },
+  { alt: 'c7', file: '100%.png', ref: 'assets/100%25.png', width: 105, inZip: true },
+  { alt: 'c8', file: 'q?.png', ref: 'assets/q%3F.png', width: 106, inZip: false },
+  {
+    alt: 'c9',
+    file: `${'長い名前'.repeat(12)}.png`,
+    ref: `assets/${'長い名前'.repeat(12)}.png`,
+    width: 107,
+    inZip: true,
+  },
+  { alt: 'c10', file: 'plain-name.png', ref: 'assets/plain-name.png', width: 108, inZip: true },
+];
+
+const nameMd = (): string => `# 画像名\n\n${NAME_CASES.map((c) => `![${c.alt}](${c.ref})`).join('\n\n')}\n`;
+const nameAssets = (): Record<string, Buffer> =>
+  Object.fromEntries(NAME_CASES.map((c) => [c.file, makePng(c.width, 40)]));
+
+/** `#article img` の、alt ごとの状態（表示できたか・取り違えていないか） */
+async function imgStates(p: Page): Promise<Record<string, { w: number; data: boolean }>> {
+  const out: Record<string, { w: number; data: boolean }> = {};
+  for (const c of NAME_CASES) {
+    const img = p.locator(`#article img[alt="${c.alt}"]`);
+    if ((await img.count()) !== 1) continue;
+    await img.scrollIntoViewIfNeeded();
+    out[c.alt] = await img.evaluate((i: HTMLImageElement) => ({
+      w: i.naturalWidth,
+      data: i.src.startsWith('data:image/png;base64,'),
+    }));
+  }
+  return out;
+}
+
+test.describe('日本語・空白・記号を含む画像名', () => {
+  test('本文：どの書き方でも、その名前の画像が表示される', async ({ page, app }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await app.switchTopic(page, 'zn-a', '画像名', nameMd(), nameAssets());
+    await expect(page.locator('#article img')).toHaveCount(NAME_CASES.length);
+    await expect
+      .poll(async () => Object.fromEntries(Object.entries(await imgStates(page)).map(([k, v]) => [k, v.w])))
+      .toEqual(Object.fromEntries(NAME_CASES.map((c) => [c.alt, c.width])));
+  });
+
+  test('空白を含む名前の、裸の参照（<> も %20 もない）は、Markdown の規則どおり画像にならない（文字のまま）', async ({
+    page,
+    app,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await app.switchTopic(page, 'zn-b', '裸', '# 裸\n\n![裸](assets/設計 図.png)\n', {
+      '設計 図.png': makePng(50, 50),
+    });
+    await expect(page.locator('#article p', { hasText: '![裸](assets/設計 図.png)' })).toBeVisible();
+    await expect(page.locator('#article img')).toHaveCount(0);
+  });
+
+  test('書き出した HTML：画像が、data: で入る（取り違えず・file:// で表示）。zip：安全な名前は、assets/<名前> で入り、Markdown の参照が、展開後に効く', async ({
+    page,
+    app,
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await app.switchTopic(page, 'zn-c', '画像名', nameMd(), nameAssets());
+    await expect(page.locator('#article img')).toHaveCount(NAME_CASES.length);
+    const saved = await download(page);
+    const o = await openFile(browser, saved.file);
+    await expect(o.page.locator('#article img')).toHaveCount(NAME_CASES.length);
+    await expect
+      .poll(async () => Object.fromEntries(Object.entries(await imgStates(o.page)).map(([k, v]) => [k, v.w])))
+      .toEqual(Object.fromEntries(NAME_CASES.map((c) => [c.alt, c.width])));
+    expect(Object.values(await imgStates(o.page)).every((s) => s.data)).toBe(true);
+    expect(o.requests).toEqual([]);
+
+    const r = await press(o.page);
+    expect(r.name).toBe('zn-c-v1.zip');
+    const z = unzip(r.file);
+    expect(z.ok, z.out).toBe(true);
+    // 名前を、実際の展開（Apple の ditto）の結果で見る：日本語・空白・絵文字が、そのまま、ファイル名になる
+    const ditto = `${r.file}.ditto`;
+    expect(spawnSync('/usr/bin/ditto', ['-x', '-k', r.file, ditto]).status).toBe(0);
+    const onDisk = fs
+      .readdirSync(path.join(ditto, 'assets'))
+      .map((n) => n.normalize('NFC'))
+      .sort();
+    const want = [...new Set(NAME_CASES.filter((c) => c.inZip).map((c) => c.file))].sort();
+    expect(onDisk).toEqual(want);
+    for (const c of NAME_CASES.filter((x) => x.inZip))
+      expect(fs.readFileSync(path.join(ditto, 'assets', c.file)).equals(makePng(c.width, 40)), c.file).toBe(true);
+    // Markdown の参照：展開した md の `![…](…)` を、Markdown の規則（`<>` を外す・`%XX` を戻す）で読み、展開した画像に当たる
+    const md = fs.readFileSync(path.join(ditto, 'zn-c-v1.md'), 'utf8');
+    for (const c of NAME_CASES.filter((x) => x.inZip)) {
+      const m = new RegExp(`!\\[${c.alt}\\]\\((.+)\\)`).exec(md);
+      const target = decodeURIComponent((m?.[1] ?? '').replace(/^<|>$/g, ''));
+      expect(fs.existsSync(path.join(ditto, target.normalize('NFC'))), `${c.alt}: ${target}`).toBe(true);
+    }
+    // 入らない名前（`?`）は、HTML には data: で入っているが、zip には入らない
+    expect(z.list.some((n) => n.includes('q'))).toBe(false);
+    await o.close();
+  });
+});

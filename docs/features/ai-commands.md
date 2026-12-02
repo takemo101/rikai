@@ -56,6 +56,18 @@
 
 **補助ファイルの追加（0.1.15。新しい F-ID なし）**：`skills/rikai/references/show-me.md`（81 行）を足した。視覚優先（「図で見せて」「show me」）を頼まれたときに読む、AI への指示（参考：humanlayer/skills の show-me）。いちばん小さい見せ方を選ぶ・前置きを省く・文章は短く・各ビジュアルは短い文の隣・必要なものだけ。見せ方の選び方の表（疑似コード・呼び出しの木・浅いファイルの木は `text`、コンポーネントの木は `tsx`、Mermaid・`diff`・全体のコード・`drawio`・`html-app`）を、rikai の書式に対応づけた。rikai ならではの追加：`ask` を 1〜2 個・図へのコメントで深掘り・`html-app` の幅は幅の切り替えで確かめる（480px 前後）・`new` の直後の確認クイズは `threads[]` を `round` なしで流す。`SKILL.md`（216 → 217 行。安全の記述は不変）に、補助を読む場面の 1 行と、`$ARGUMENTS` の先頭が `show-me` のときの扱い（`/rikai show-me <対象>`：残りが対象）を足した。補助ファイルの数は、6 つ。eval にケース `show-me`（9 ケース目）と軸 `visual`・`brief` を足した（[開発手順](../development.md#evalskillmd-の評価開発側のみ)：リンクを `#evalskillmd-の評価開発側のみ` に直した〔2026-12-02。GitHub の見出しの規則〔記号を除く〕からの推測で、**画面でのジャンプは未確認**〕）。**未確認**：実際の Claude Code が、この指示で動くこと（`/rikai show-me …` を含む）・**実際の AI を呼ぶ `eval` の得点**（流していない。確かめたのは、AI を呼ばない `eval:dry` の 9 ケース OK だけ）。
 
+**`SKILL.md` の変更と、実際の AI を呼ぶ `eval` の結果（0.2.3。新しい F-ID なし。利用者の依頼：2026-12-03「これは試して」。設計：[ADR-0070](../decisions/0070-skill-eval.md) の変更の記録）**：実際の AI（`claude -p`）で `pnpm run eval` を流した（前：36 回）。満点にならなかったものを、応答を読んで分類した：`explain`・`html-keep-md`・`multi-threads` は**指示の弱さ**（質問に答えるだけでよいのに資料を直した・コメントの付いた文を書き換えて `quote` が消えた）・`frame-range` の 2 回は**採点が厳しすぎる**（依頼は「青系に変えたい」だけなのに、`docMust` が `37, 99, 235` の固定値だった）・`check` は**ばらつき**。**変えたもの**：(1) `SKILL.md` の 139〜140 行目を、次の 2 項目に置き換えた：**質問・確認のコメントには返信だけで答え、資料は直さない**（直すのは、ユーザーが直すことを頼んだとき〔確認を挟まず直す〕と、資料の誤り・不足を AI が見つけたときだけ。「版を増やさないで」への対応は元のまま）・**資料を直すときは、コメントが付いた文（`anchor.quote`）をそのまま残す**。(2) `app/eval/cases/frame-range.ts` の `docMust` を、固定の `37, 99, 235` から、青系（R が 2 桁以下・B が 150 以上の rgb、または青の強い `#rrggbb`）を受ける形にした（`docMustNot` はそのまま）。製品の意図は変えていない。**結果**（各 3 回の満点の数。直した後は実 AI 15 回を **1 回だけ**流した）：
+
+| ケース | 前 | 後 |
+|---|---|---|
+| `explain` | 0/3 | 3/3 |
+| `html-keep-md` | 0/3 | 3/3 |
+| `frame-range` | 0/3 | 3/3 |
+| `multi-threads` | 2/3 | 3/3 |
+| `check` | 2/3 | 2/3 |
+
+**`check` は直していない**：クイズの返信に `single_choice` を付けたうえで、`free_text` の質問を別のスレッドに 1 回出した。SKILL は `free_text` を「自分の言葉で言い直してほしい」ときに許しており、採点（`types`）はクイズを選択式と見るので、食い違いがある。**クイズの依頼で `free_text` を足してよいかは、利用者の判断待ち**（許すなら `types` に足す・許さないなら SKILL に「選択式だけ」と足す）。`pnpm run eval:dry` は OK（12 ケース）。**未確認**：直した後は 1 回だけで、**ばらつきの幅は見ていない**（3 回以上の安定は未確認）・`claude -p` 以外のアダプタ（opencode など）は流していない。
+
 ### F19 待ち方をエージェントに合わせる
 
 **待ち方を、エージェントに合わせる**：**Claude Code と opencode** は、`rikai poll` を、バックグラウンドで起動して、ターンを終える（コマンドの終了で、自動で再開する）。**Claude Code** は、Bash の `run_in_background: true` で起動する。**opencode**（0.1.3）は、そのまま実行する（`run_in_background` はない：opencode の bash ツールが、長いコマンドを、自動でバックグラウンドへ移し〔`Command moved to the background`〕、終わると、エージェントが自動で再開する。実際に確かめた：opencode v2.4.1・`opencode run` と TUI）。**それ以外のエージェント**は、`poll` を使わず、ユーザーが「送りました」と伝えたら `rikai pull` で読む（画面に、その文をコピーするボタンがある）。**未確認**：opencode の他のバージョン・別のモデル（モデルが、`pull` の手順を選ぶことがある）・Windows。SKILL.md は、見出しを「Claude Code・opencode の場合」にして、`run_in_background` の有無を分けて書く（[ADR-0057](../decisions/0057-opencode-support.md)）。

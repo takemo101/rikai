@@ -322,6 +322,41 @@ test('添付の画像も、同じ拡大表示：ズーム・移動の道具が�
   expect(lb().hidden).toBe(true);
 });
 
+test('操作部品は、上の帯（ステージの外）にある。帯の空いた所を押すと閉じる（部品の上・範囲を選んでいる間は、閉じない）', () => {
+  render(<ZoomModal />);
+  const openImg = () => act(() => useUi.getState().openZoom({ kind: 'img', src: '/asset/demo/a.png', alt: '図' }));
+  openImg();
+  const bar = q('.lb-bar') as HTMLElement;
+  const view = q('.lb-view') as HTMLElement;
+  const tools = q('.lb-tools') as HTMLElement;
+  expect(bar.contains(tools)).toBe(true);
+  expect(view.contains(tools)).toBe(false); // 部品は、図・画像のステージ（の領域）の中にない
+  expect(bar.compareDocumentPosition(view) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // 帯が先（Tab の順）
+  fireEvent.click(q('.lb-pct') as Element); // 部品の上：閉じない
+  expect(lb().hidden).toBe(false);
+  act(() => useUi.getState().setFocusTool('region')); // 範囲を選んでいる間：空いた所を押しても、閉じない
+  fireEvent.click(bar);
+  expect(lb().hidden).toBe(false);
+  act(() => useUi.getState().setFocusTool('idle'));
+  fireEvent.click(bar); // 空いた所：閉じる（背景と同じ）
+  expect(lb().hidden).toBe(true);
+});
+
+test('ステージの寸法は、帯を除いた領域（`.lb-view`）で決まる：全体表示の倍率は、窓ではなく、その領域の高さに収まる', async () => {
+  const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const [w, h] = this.classList.contains('lb-view') ? [1000, 300] : [0, 0]; // 窓は 1024×768：領域は、帯の分以上に低い
+    return { x: 0, y: 44, left: 0, top: 44, right: w, bottom: 44 + h, width: w, height: h, toJSON: () => ({}) };
+  });
+  try {
+    const { art } = mountArticle();
+    await settle();
+    press(q('.mermaid-block svg', art) as Element); // 図は 1000×500：領域の高さ 300 の 9 割（270）に収まる → 54%（窓の高さなら 94%）
+    expect(pct()).toBe(54);
+  } finally {
+    rect.mockRestore();
+  }
+});
+
 test('フォーカス：開いたとき、拡大表示へ。閉じたとき、開く前の要素へ戻す（フォーカスできる要素だったとき）', () => {
   render(<ZoomModal />);
   const btn = document.createElement('button');

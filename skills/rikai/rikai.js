@@ -29559,7 +29559,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.2.2";
+var VERSION = "0.2.3";
 
 // src/cli/help.ts
 var ROOT_OPT = {
