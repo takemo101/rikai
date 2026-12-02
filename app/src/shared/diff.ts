@@ -8,8 +8,51 @@ export function tokenize(s: unknown): string[] {
   return String(s).match(/[A-Za-z0-9_]+|\s+|[^\s]/gu) || [];
 }
 
-/** 動的計画法の表の上限（トークン数の積）。超えたら、丸ごとの置き換えにして、固まらないようにする */
-export const MAX_CELLS = 1_000_000;
+/** 動的計画法の表の上限（トークン数の積）。超えたら、丸ごとの置き換えにして、固まらないようにする。行の差分（`web/compare/sourceDiff.ts`：`MAX_LINE_CELLS`）・ブロックの対応づけ（`MAX_BLOCK_CELLS`）は、それぞれ別の上限 */
+export const MAX_TOKEN_CELLS = 1_000_000;
+
+/** `lcsWalk` の通知：`x[i]` と `y[j]` が同じ（共通の部分列）／`x[i]` だけにある（削除）／`y[j]` だけにある（追加）。`del`・`ins` は、要らなければ省く */
+export interface LcsSink {
+  eq(i: number, j: number): void;
+  del?(i: number): void;
+  ins?(j: number): void;
+}
+
+/**
+ * 2 つの列の最長共通部分列を、前から順に辿って通知する（動的計画法の表：右下から埋めて、左上から辿る。表の大きさ＝ `x.length * y.length` は、呼ぶ側が上限を見る）。
+ * 同点のときは、`x` 側を先に進める（削除を先に出す）。diffText・行の差分・ブロックの対応づけが、同じ辿り方を使う（どれかだけ変えると、版の比べ方が食い違う）
+ */
+export function lcsWalk(x: readonly string[], y: readonly string[], on: LcsSink): void {
+  const n = x.length;
+  const m = y.length;
+  const w = m + 1;
+  const dp = new Uint32Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i * w + j] =
+        x[i] === y[j]
+          ? (dp[(i + 1) * w + j + 1] as number) + 1
+          : Math.max(dp[(i + 1) * w + j] as number, dp[i * w + j + 1] as number);
+    }
+  }
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (x[i] === y[j]) {
+      on.eq(i, j);
+      i++;
+      j++;
+    } else if ((dp[(i + 1) * w + j] as number) >= (dp[i * w + j + 1] as number)) {
+      on.del?.(i);
+      i++;
+    } else {
+      on.ins?.(j);
+      j++;
+    }
+  }
+  for (; i < n; i++) on.del?.(i);
+  for (; j < m; j++) on.ins?.(j);
+}
 
 /** eq と del をつなぐと a、eq と ins をつなぐと b になる */
 export interface DiffOp {
@@ -38,39 +81,15 @@ export function diffText(a: unknown, b: unknown): DiffOp[] {
   const ym = y.slice(pre, y.length - suf);
   const ops: DiffOp[] = [];
   pushOp(ops, 'eq', x.slice(0, pre).join(''));
-  if (xm.length * ym.length > MAX_CELLS) {
+  if (xm.length * ym.length > MAX_TOKEN_CELLS) {
     pushOp(ops, 'del', xm.join(''));
     pushOp(ops, 'ins', ym.join(''));
   } else {
-    const n = xm.length;
-    const m = ym.length;
-    const w = m + 1;
-    const dp = new Uint32Array((n + 1) * w);
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        dp[i * w + j] =
-          xm[i] === ym[j]
-            ? (dp[(i + 1) * w + j + 1] as number) + 1
-            : Math.max(dp[(i + 1) * w + j] as number, dp[i * w + j + 1] as number);
-      }
-    }
-    let i = 0;
-    let j = 0;
-    while (i < n && j < m) {
-      if (xm[i] === ym[j]) {
-        pushOp(ops, 'eq', xm[i] as string);
-        i++;
-        j++;
-      } else if ((dp[(i + 1) * w + j] as number) >= (dp[i * w + j + 1] as number)) {
-        pushOp(ops, 'del', xm[i] as string);
-        i++;
-      } else {
-        pushOp(ops, 'ins', ym[j] as string);
-        j++;
-      }
-    }
-    while (i < n) pushOp(ops, 'del', xm[i++] as string);
-    while (j < m) pushOp(ops, 'ins', ym[j++] as string);
+    lcsWalk(xm, ym, {
+      eq: (i) => pushOp(ops, 'eq', xm[i] as string),
+      del: (i) => pushOp(ops, 'del', xm[i] as string),
+      ins: (j) => pushOp(ops, 'ins', ym[j] as string),
+    });
   }
   pushOp(ops, 'eq', x.slice(x.length - suf).join(''));
   return ops;
@@ -122,26 +141,11 @@ export function matchBlocks(prev: BlockSig[], cur: BlockSig[]): BlockMatches {
   const anchors: [number, number][] = []; // 順序を保った [prev 添字, cur 添字]
 
   if (n * m <= MAX_BLOCK_CELLS) {
-    const w = m + 1;
-    const dp = new Uint32Array((n + 1) * w);
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        dp[i * w + j] =
-          (prev[i] as BlockSig).hash === (cur[j] as BlockSig).hash
-            ? (dp[(i + 1) * w + j + 1] as number) + 1
-            : Math.max(dp[(i + 1) * w + j] as number, dp[i * w + j + 1] as number);
-      }
-    }
-    let i = 0;
-    let j = 0;
-    while (i < n && j < m) {
-      if ((prev[i] as BlockSig).hash === (cur[j] as BlockSig).hash) {
-        anchors.push([i, j]);
-        i++;
-        j++;
-      } else if ((dp[(i + 1) * w + j] as number) >= (dp[i * w + j + 1] as number)) i++;
-      else j++;
-    }
+    lcsWalk(
+      prev.map((p) => p.hash),
+      cur.map((c) => c.hash),
+      { eq: (i, j) => void anchors.push([i, j]) },
+    );
   } else {
     // 大きすぎるときは、順序を見ずに、同じ内容を先頭から対応づける
     const free = new Map<string, number[]>();

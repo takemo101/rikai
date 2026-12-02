@@ -1861,6 +1861,89 @@ HTML のページの「HTML を保存」に、**枠で包まない「ページ�
 
 - **承認の記録（0.2.1。2026-12-02）**：利用者が PR #88・#89 のマージを依頼した（「いい感じです、マージしてください」）。実際の操作として、利用者が見本（長い資料・`100vh` のスライド・保存ボタン・バーの固定）を見た。何を観測したかの細かい報告はない（「見た」ことだけを記録する）。
 
+### リファクタリングと修正（2026-12-02：0.2.1 のあと）（2 回目の見直し。ブランチ `refactor/cleanup-0202`・未コミット）
+
+利用者の依頼（2026-12-02）：「`docs/` 配下の設計実装原則の観点からリファクタリングポイントを分析してリファクタリングを進めてください」（[user-decisions.md](decisions/user-decisions.md)）。5 担当が分析（読むだけ）→ 親が統合 → 6 担当が実施（RfiWeb・RfiBridge・RfiServer・RfiExport・RfiTests・RfiGlue。複製で作業し、パッチを親が作業ツリーへ当てる）。**以下は、各担当の報告**。**件数：確認中**（担当の報告による。親が全体〔合成した作業ツリーの Vitest・e2e〕を確認している最中：確認中。担当ごとの数は、各項に書く）。**独立レビューは、受けていない**。**利用者の承認は、まだ**。**動作を変えない整理（リファクタリング）と、動作を変える修正を、分けて書く**。
+
+- **分析**（`/tmp/refactor-0202/Rf{HtmlPageWeb,BridgeShared,ServerCli,ExportCompareOverlay,DocsTestsSkill}.md`。**リポジトリの外：消えうる**）：5 担当が、コード・テスト・文書を、根拠つき（ファイルと行）で指摘した。指摘の ID：HtmlPageWeb の H1〜H16（実施担当は RfiWeb）・BridgeShared の BS-1〜BS-10（RfiBridge。BS-1 は RfiWeb）・ServerCli の S1〜S12（RfiServer）・ExportCompareOverlay の XC-1〜XC-15（RfiExport・RfiWeb）・DocsTestsSkill の DT1〜DT22（RfiTests と文書の担当）。ID ごとの件数の数え直しは、していない。
+
+#### 整理（動作を変えない）
+
+- **RfiWeb**（H4・H6・H8〜H15・XC-3・XC-4・XC-5・XC-7）
+  - `lib/view.ts` に `isHtmlPage(view)`（H10・XC-7）。`pageSel` を `store/pageSel.ts`・目次の置き場を `store/pageOutline.ts` へ（H4：`layout ⇄ htmlpage` の循環と `htmlpage → layout` が消えた。`interact → htmlpage` が 1 本残る）。`htmlpage/` のテスト 7 本を `test/web/htmlpage/` へ。`lib/followView.ts`（`followViewOf`・`excerptOf`）と `interact/geometry.ts` の `selBarSpot`（H8）。`pageModel.ts` に `locsOf`・`hlStateOf`・`locSigOf`（H6・H15）。`htmlpage/pageFrameRef.ts` の `makeFrameRef`（縮小率・固定中か・`scrollBy`・`scrollToCenter`。H9）。`pageLoad.ts` の `createPageLoad`（読み込み失敗の帯・4 秒タイマー・`createPageFit`。H11・H14・XC-4）。`PageToFrame` に `scroll`・`theme`・`pick-start`・`pick-cancel`（H12）。`locRegion`・`scrollToLoc` を `switch` に（XC-5）。`renderPageCompare` を同期関数に・`CompareView` を判別型に（XC-3）。
+  - **前後の同一性**：`FollowView`・spots・approx（Markdown 側とページ側）の出力の sha256 が一致。ビルドした CSS の規則集合は、統合した `#article.htmlpage` 以外は同一。**差**：縮小率の式を 4 か所で統一したため、`toScreen` だけは、枠の幅が 0 のとき k=0 → k=1 になった（幅 0 の枠の矩形は表示側で捨てられるので、見える変化はないと見ている：[INFERENCE]）。
+  - **特性テスト**：`htmlpage-state.test.tsx` に 10 件・`pageFrameRef.test.ts` に 4 件。**壊して確認**：`hlStateOf` を固定値に・`dispose` の `setModel(null)` を外す・`hit` の上限を外す・`order.sort` を外す・再読み込みの `rects`／`pageSel` のクリアを外す・probe の規則を外す・`scrollToCenter` の式を壊す → それぞれ落ちた。`ThreadLoc` に種類を足すと、`locRegion`・`scrollToLoc` で `tsc` が落ちる（実験）。
+  - **e2e**：整理後に関連 206 件・修正後に 226 件（htmlpage 系・page 系・compare・outline・hide-*・region・closed-view）が全部通過（担当の複製）。
+- **RfiBridge**（BS-3 の流儀の統一・BS-4〜BS-9）
+  - `shared/frame-check.ts`（`isObj`・`exactKeys`・`int`・`flat`・`parseBare`。BS-3）。`shared/reveal.ts` に `reveal`・`revealEdits`・`normSel`・`SELECTOR_MAX` などを移した（本体は 1 文字も変えていない。BS-7）。橋の生成を `APP_LOOP`・`PAGE_LOOP`（`HeightLoop`）に分けた（BS-4）。橋の通信の一覧のコメントを実態に（BS-5）。`</script`・`<!--`・`.call`／`.apply`／`.bind` を使わない試験を 3 つの橋にかけ、`sane()` などの数値を定数から埋め込んだ（BS-6）。`normAnchor` の出力の長さと `PAGE_*_MAX` の一致の試験（BS-8）。`FRAME_SANDBOX = 'allow-scripts'` を `htmlapp-csp.ts` に（BS-9）。`apps.ts` の古いサーバー用の分岐の削除（BS-10）。
+  - **前後の同一性**：`BRIDGE_SOURCE`・`PAGE_FRAME_BRIDGE`・`PAGE_BRIDGE_SOURCE`・`APP_CSP`・`frameDocument` の 18 通りを JSON にして `cmp`：一致。`reveal`・`revealEdits`・`normSel`：乱数 20 万件で移動の前後の sha256 が一致（`3f92724c…d464`）。`parsePick`・`parseState`・`parseEsc`・`parseSnapshot`・`parseFrameMeta`：キーの足し引き・値の破壊を含む 10 万件で `exactKeys` に寄せる前後の sha256 が一致（`e98d2d5c…72ad`）。
+  - **壊して確認**：`parseBare` から `exactKeys` を外すと、`frame-check`・`parseEsc`・`parsePin`・`pick-cancel`・`esc` の 5 件が落ちた（戻して通る）。
+  - **実測：BS-10「古いサーバーでは到達しない」**：HTML ページ（SCHEMA 2）のトピックは、0.1.14（`24b5c86`）と html-app 導入前の `8f81820^`（0.9.0 より前）の 2 つを `git archive` で作ると、どちらも `open` が「新しい rikai に更新してください」で失敗する。すでに動いている古いサーバーへの `GET /api/topic/<slug>` は 409 でトピックの JSON を返さない。Markdown のトピックは、0.9.0 より前のサーバーに新しい `public/` を重ねても、`/assets/index.js`・`/assets/index.css` が 404 で、新しい画面は起動しない。→ `appframe` の古いサーバー用の分岐 5 か所は、到達しない。
+  - **テスト**：担当の複製で、最後の `pnpm test`（`--testTimeout=120000`）が 183 ファイル・2066 件全通過。既定のタイムアウトでは、負荷（平均 65 前後）で重い 6 件が落ちた（長いタイムアウトで 6 ファイル 153 件全通過）。e2e は 5 本（`htmlapp-bridge`・`page-bridge`・`page-vh-loop`・`save-html-host`・`htmlapp-writeback`）95 件通過。
+- **RfiServer**（S8・S9・S11）
+  - `Agent` の `cmdPoll`・`cmdPull`・`cmdStatus` をやめ、値を返す `poll(slug, timeoutSec)`・`status(slug?)` に（`cmdPull` は `peek` と同じなので `main.ts` が `peek` を直接出す）。標準出力に書く `out` を `util.ts` から `cli/main.ts` へ。`nextId`・`countUnsent` を `Store` から外し、関数にした（S9）。`Where` の JSDoc の位置を直した（S11）。
+  - **前後の同一性**：基準と整理後の `rikai.js` で、新規作成・pull・poll・status・apply など 17 の出力（時刻を除く）の sha256 が同じ（修正後も同じ）。先に `cli.test.ts` へ特性テスト（pull・status・poll closed・出力が 2 字下げ 1 文書）を足した。
+  - **テスト**：担当の複製で `pnpm test` 2075 件中 3 件が落ちた（`htmlpage-bridge`・`export-standalone` のタイムアウト：混んでいる機械。単独で 75 件通過）。整理後の全件 2 回目は 2061 件全通過。e2e は 4 spec 45 件通過。
+- **RfiExport**（XC-1・XC-2・XC-9・XC-10・XC-11）
+  - `exportCommon.ts`（`metaCsp`・`isCspMeta`・`icon`・`iconButton`・`themeButton`・`metaTag`・`serialize`・`THEME_*`）と、`exportPage.ts` の `checkedBlob`（XC-1）。`auditExport` を `auditHead`・`auditMarkdown`・`auditBody` に分割（XC-11）。`SaveSource.markdown` → `text`（XC-9）。**`shared/diff.ts` の `lcsWalk(x, y, {eq, del?, ins?})`**：`diffText`・`matchBlocks`・`diffLines` の最長共通部分列の辿りを 1 か所に。上限は `MAX_TOKEN_CELLS`（100 万）・`MAX_LINE_CELLS`（400 万）・`MAX_BLOCK_CELLS`（400 万）の 3 つ（XC-2）。テスト `compare-page.test.tsx` に、2100 行がすべて変わる差分で描く行が 4000・`.srcskip` に省略の文が出ることを足した（XC-10）。
+  - **前後の同一性**：Markdown 9 種類と標準ページ 5 種類の出力の sha256・約 23 件の細工した文書の `auditExport`／`auditStandaloneExport` の問題の一覧：基準と整理後で完全に一致。`lcsWalk`：実際の `docs/*.md` を変更 0〜400 か所に変えたもの・上限の前後の大きさ・同点の入力で、3 つの出力の sha256 を比べた 213 件が全部一致。一時の特性テストは、整理後に外した（パッチにない）。
+  - **壊して確認**：XC-10 のテストは `shown >= LINES_SHOW_MAX` の分岐を無効にすると落ちる。同点の（削除を先に出す順を固定する）テストは、`lcsWalk` の `>=` を `>` にすると 7 件落ちる。途中、任意引数の `on.del?.(i++)` が `matchBlocks` の walk を止めなくなる不具合を、自分で作り、検出して直した。
+  - **テスト**：担当の複製で全体 1560 件中 1558 件通過。落ちた 2 件は負荷による 5 秒の時間切れ（単独で通る。`export-standalone.test.ts`・`htmlpage-bridge.test.ts`）。
+- **RfiTests**（DT8・DT9・DT11・DT12・DT13・DT16・DT21）
+  - DT11：`export-standalone.test.ts` の巨大入力・`math.test.ts` の巨大な式に `{ timeout: 30_000 }`（単独で通る）。DT9：`test/eval/skill-examples.test.ts` を新設し、`SKILL.md` の `rikai apply` の JSON と `html-page.md` の `apply` 例を本物の `cmdApply` に流す（`SKILL.md` の `replies` を `reply` に壊すと落ちる）。DT8：流すと、`html-page.md` の例は `t5` に返信しておらず警告が付いたので、例と出力例に `t5` への返信を足した。DT16：`html-page-standalone` の「止められないもの」を Chrome 150 の実測で `expect` に固定（`prerender`・`file://` の `localStorage`・`location` 移動の要求が届く。`GET /nav-locationX` に書き換えると落ちる）・`setTimeout(180_000)` を 60 秒に。DT12：`e2e/ui.ts` に `clickAtUntilPicked`。DT13：`events.spec` の固定の待ち 3 か所を `readyRefetched(px)` に置き換え、1 件目以外の `{ timeout: 500 }` を外した。DT21：`maxLineWidth` が未使用であることの報告（削除は RfiGlue）。
+  - **前後の失敗率**：`htmlapp-writeback:200`（DT12）は、自然な負荷では再現せず（直す前：4 並列 0/20・0/100・`workers 1` で 0/120〔CPU 負荷下〕・1/40 が 1 回）、「枠が `pick-start` を 500ms 遅れて受ける」状態を `addInitScript` で作る一時の spec で、直す前は 10/10 失敗・直した後は 10/10 通過（spec は削除済み）。`events.spec`（DT13。`--repeat-each 20`・4 並列・CPU 負荷下・160 件）：直す前 21/160 失敗（13%）・直した後 0/160。途中の版（`/api/topic/<slug>` も待つ条件）は 2/160 で失敗したので、一覧の GET だけを待つ条件に直した。別の負荷下の 1 回は 12/160（うち 8 件は `#article .blk` が出ない読み込み失敗：他の担当の e2e と並走の時間帯：環境要因と見ている）。1 件目（`500ms` が試す内容そのもの）は残した。既知の不安定は直す前後で変わらない。
+  - **壊して確認**：`SKILL.md` の `replies` を壊す・`GET /nav-locationX` に書き換える、は上のとおり。
+- **RfiGlue**（項目 1〜7）
+  - `pageComments.ts` の `isBare` を削除し `parseBare(data, 'moved' | 'over')` に。`appframe` の古いサーバー用の分岐（`server/app.ts` の `appframe: true`・`queries.ts` の型・`PageFrame.tsx` の `live`・`PAGE_STALE_SERVER`・`comparePage.ts`・`CompareView.tsx`・`zoomOpen.ts`・テストの `helpers.tsx`・`htmlpage.test.tsx` の「古いサーバー」の 1 件ほか）を、RfiBridge の「到達しない」の確認に基づいて削除。`exportFrames.ts` の `'allow-scripts'` 2 か所を `FRAME_SANDBOX` に。`app.ts` の CSP の注釈を案内 1 行に。`exportPage.ts` の先頭コメントを実態に。未使用の `maxLineWidth` を削除。`appframe` の残りは、`/appframe/…` の経路・`iframe.appframe` のクラス名・`server/appframe*.ts` のファイル名だけ（別物）。
+  - **テスト**：担当の複製で format・lint 通過・build 成功・typecheck は `eval/fixture.ts` の 1 件（`cmdStatus`）だけ失敗（RfiTests の `fixture-status.patch` が直す分）。`pnpm test` 2098 件中 2074 件通過・24 件失敗：16 件は `eval/fixture.ts` の `cmdStatus` に起因（担当の推測。確認していない）・8 件は負荷（平均 111）によるタイムアウトとみられ、タイムアウトを延ばした再実行で通った。関係する e2e 291 件全通過（`page-comments`・`page-vh-loop` を含む）。
+
+#### 修正（動作を変える）：先に失敗するテスト → 直して通す
+
+- **RfiWeb**
+  - **H1**：上限を超えた `page-doc` の最後の 1 つを覚え、窓が空いたあとに処理する。**H2**：`onLocated` で矩形が前と同じでも `aids.rects` を呼び、「本文で見る」の押し直しで本文が動く。**H3**：枠を作り直さず、`mountPageBar` が `setCanPick` を返し、`readOnly` の変化でバーだけ描き直す（`readOnly` を枠の効果の依存に足すと、枠が読み込み直しになり、枠の中の状態を失うため）。H1〜H3 の直しを外すと落ちる（直す前の失敗も確認済み）。
+  - **BS-1（実測）**：実機の Chrome で、100vh のスライド・枠の中のホイール連打・ポインターの揺らしで、**12 回中 3 回は最後の `moved` が落ち、番号の丸が文より 9.8px ずれたまま**だった。`moved` と `over` に別々の `limiter` を使う（既存の `PAGE_SELECTION_RATE`。契約定数は足していない）。**修正後は 12 回中 0 回**。負荷平均は約 45 のマシン。測定用の e2e は `/tmp/RfiWeb-notes/zz-bs1b.spec.ts`（リポジトリの外：消えうる。複製には残していない）。
+- **RfiBridge（BS-3）**：`parseResize` を 3 キーちょうど（余分なキーは `null`）に・`parsePin` を `parseBare(data, 'pin')` に・枠の `pick-cancel` を `frameBridge.ts` で `parseBare` に通し、余分なキーのあるものは選択モードを終えない。橋が送る形は固定で、正常な枠への影響がないことを e2e で確認（余分なキー付き resize を送る偽の枠の試験を含む）。直す前は 3 件失敗。
+- **RfiServer**
+  - **S1（再現：rename 失敗の差し込み）**：`mutate(slug, fn)` の `fn` に第 3 引数 `written` を渡し、`fn` の失敗も `threads.json`・`meta.json` の保存の失敗もまとめて元に戻す（保存済みの `threads.json` も戻す）。追跡の部品 `trackWrites` は新しい `server/written.ts` へ。`apply`・`submit` それぞれで、`threads.json`・`meta.json` の rename を失敗させて、フォルダ全体が呼ぶ前と同じこと・同じ操作をやり直せることを見るテスト 4 件（`apply.test.ts`）。分析の A・B・C は、同じ手で再現した。2.2MB の `threads.json` で 1 回の `mutate` が 13〜14ms（前後差は計測の揺れの範囲）。**壊して確認**：`rollback` を外すと 8 件、`threads.json` を追跡しない形にすると `meta.json` 側の 2 件が落ちた。`write-discipline.test.ts` の許可表を更新した。
+  - **S4**：壊れた % は 404 の `decode`・`Object.hasOwn` の `pageOf`（`/api/page`・`/appframe`）・本文が `null` のとき 400 の `run`。テスト 1 件（`constructor`・`__proto__`・不正な %・`null` の POST）。`decode`・`pageOf`・`run` を 1 つずつ外すと、それぞれ落ちた。
+  - **S3**：`cmdOpen` が先に `loadMeta` するので、存在しないトピックでサーバーを起動せず `.rikai/` も作らない。**S6**：値を取るオプションの直後が `--名前` なら、それを値として食わず「値なし」（`new h --title --html` は HTML ページ・題はトピック名／`poll --timeout --root x` は `--root` が効く）。**S7**：`poll --timeout` が負の値なら 400（0・数でない値・値なしは既定へ）。**S2**：`newTopic` を、フォルダを作ってからロックの下で「存在していれば 409」に。**実測**：同名の `new` を 2 つ同時に流す試験を 10 組走らせると、基準では 3 組目で両方成功した・修正後は 1 つだけ。**S5**：ロック待ち切れを `HttpError(503, …)` に。**S12**：help に `--html`・`apply` の `follow[]`・`--timeout` の負の値を足した。S3・S6・S7・S12 は直しを外すと該当の試験が落ちた。**S5 は、先に落ちることだけ確認し、直しを外した再確認はしていない**。
+  - **分析と違う判断**：S6 は、分析は「値がなければ 400」だったが、help の「`poll` は値なしを既定に戻す」・末尾の値なし・`watch` の「1 行の `{"event":"error"}`」が壊れるので、「値なし」にした。S7 は、分析は「負も既定へ」だったが、既定に戻すと 12 時間待つため、依頼の文面（負の値はエラー）に合わせて 400 にした。
+- **RfiExport（XC-8）**：HTML のページの「HTML のソースを保存」が失敗しても「Markdown を保存」を押すよう案内しない（`messages.ts` の `SAVE_FAILED` → `saveFailed(label)`：押したボタンの名前で案内する）。テストは直す前に失敗することを確認した。
+- **RfiTests（DT10）**：`SANDBOX_RULES` を `html-page.ts` の 1 表（`surface: 'document' | 'code'`）にし、`score.ts` の `APP_RULES` はそれから作る（違いは `https?://` を 1 行足すだけ）。規則は、`src` なしの `<script>` の中身・開始タグ内の `on*=` 属性値・`javascript:` の URL だけに当てる（`<form>`・パスワード欄は文書全体のまま。`100vh`・`height:100%` は `<style>`・`style=` の中だけ）。**分析と違う判断**：`prefers-color-scheme` は `<script>` 内（`matchMedia`）にも当てる。先に、説明として `fetch`・`prompt(`・`localStorage`・`eval(`・`window.open`・`100vh`・`prefers-color-scheme` などを書いた正しい HTML が通るテストを赤にした（直す前は (a) だけが落ち、(b) の悪い見本は通っていた）。本当に `<script>` の `fetch`・`eval`・`location=`、`onclick` の `alert`、`javascript:` の `localStorage` は落ちる。`html-app` の既存テストは通り、`eval:dry` は OK（12 ケース）。「範囲を全体に戻す」の壊し確認は、直す前の赤で代えた。
+
+#### 見送りと理由（担当の報告）
+
+- **RfiWeb**：H5（コードで直す理由が弱く、規則の例外を文書に書くのが先）・H7・H16（効果が小さい。H7 は H8(c) の元でもある）・H6(c)（`onSelection` はバーの位置の数字だけ出し、関数の分割はしていない）。
+- **RfiBridge**：分析の見送り表の項目（ファイル分割・`registerFrame`・`parsePick` の統合・改名・旧い形の札）・BS-5 の `frameDocument` の別ファイル化と定数名の変更・BS-6 の `BLOCK_OF_HOOK` と各 `*_GAP` の定数化（割り当ての範囲外か BS-1 と絡む）・BS-8 の `PAGE_HTML_MAX` の置き場・BS-1・BS-2（割り当て外）。
+- **RfiServer**：S10（効果が小さく、優先度が低い）・`round` に `Number.isInteger` を使う件（分析で「任意」）。
+- **RfiExport**：XC-13・14・15（疑いで、分析の方針どおり手をつけていない。XC-15 の到達しない分岐は RfiWeb・RfiGlue が扱った）・XC-12（割り当て外）。
+- **RfiTests**：DT14・DT15（`html-page-compare` の 3 版選択と安全・`save-html-host`：`--trace retain-on-failure` で 40/40・168/168〔16 本の CPU 負荷〕・80/80〔8 並列・24 本の CPU 負荷〕、失敗が一度も出ず、原因を確定できなかったので、推測では直していない。`e2e/fixtures.ts` は触っていない。分析が挙げた「3 つの `waitForTimeout`」は `save-html-host.spec.ts:311` に見つからず、`:134`・`:426`・`:478` に別々にある）・DT17（次の段階）・DT1〜5・6・22（文書の直しは、この担当では触れていない）・`events.spec` の `waitForTimeout(400)`・`(300)`・`(500)`（何も起きないことの確認）と `137*i` の位置ずらし（設計上の待ち）。
+
+#### 未確認（担当の報告）
+
+- **RfiWeb**：H1 の実機の到達条件（jsdom の合成メッセージのみ・実機では再現していない）・BS-1 の測定は負荷平均が約 45 のマシン・コメント付きで枠を再読み込みした場合の e2e の操作（H3 を含む：単体テストとシナリオの範囲）・CSS の見た目（e2e の通過と規則集合の比較まで：1360・760・375px × ライト・ダークの `getComputedStyle` の比較はしていない）。
+- **RfiBridge**：実機の Chrome でのホイールを使った操作は、e2e 以外では確かめていない・古い `rikai.js` との組み合わせの実行はしていない（RfiGlue も、RfiBridge の「到達しない」の確認に頼っている）。
+- **RfiServer**：実際の Claude Code が `poll` を使う場面。
+- **RfiExport**：e2e は流していない（担当の複製）・`exportPage.ts` の先頭コメントは、担当の時点では文言を直していない（RfiGlue が実態に合わせた）。
+- **RfiTests**：`agent.status` の出力が従来の `cmdStatus` と同一かは確認していない（`/tmp/RfiTests-fixture-status.patch` が `eval/fixture.ts` の `captureLog` を消して `statusJson` を `JSON.stringify(agent.status(TOPIC), null, 2)` にする。RfiServer の S8 のあとに当てる）・`pnpm test` の失敗はすべて時間切れ（負荷平均 78：他の担当の e2e と並走）。`htmlpage-bridge`（revealWithMap）・`reanchor`（budget）・`export-html`（50MB）・`cli-stdin`（2MB の標準入力）・`export-standalone` の別のテスト（上限超え：12.8 秒）・`where-html` の性能テスト（1 回目だけ落ち、単独の再実行で通った）。`docs/development.md` の不安定な e2e の記録を書き換えるかは未決。
+- **RfiGlue**：`pnpm test` 全体は、負荷のない状態では再実行していない。
+- **全体**：件数（Vitest・e2e）は、親の全体の確認：**確認中**。独立レビューなし・利用者の承認はまだ。実際の Claude Code が通しで使うことは、していない。
+
+#### 担当の報告と、統合の注意
+
+- パッチは担当ごとに `/tmp/Rfi*-refactor.patch`・`-fix.patch`（リポジトリの外：消えうる）。統合で要る作業（担当の指摘）：`App.tsx` の `markdown:` → `text:`（XC-9）・`SaveHtml.tsx`・`SaveMarkdown.tsx` の `isHtmlPage(view)` への置換・`comparePage.ts` の `reveal` の import（`shared/reveal`）の競合 1 か所・`exportFrames.ts` の `FRAME_SANDBOX`。**これらが統合されたかは、この節では確認していない**。
+
+#### 最終の件数と、コミット（この追記が最終。上の「件数：確認中」の記述より、こちらを優先する）
+
+- **件数（親が合成した作業ツリーで確認：2026-12-02）**：**版は 0.2.2**（`package.json`・`plugin.json`：修正が利用者に見えるため）・`rikai --version` は `rikai 0.2.2`。**Vitest 2104 件（186 ファイル）全通過**（負荷の低いとき。各担当の複製では、機械の負荷が 40〜110 のとき、重いテストが 5 秒の時間切れで落ちた：再実行で通った）・lint エラー 0・typecheck・build 成功・**e2e 全体 1 回（`workers: 4`・約 6.4 分）：850 件通過・1 件失敗**（`focus:558`：既知の不安定。単独で 12 回中 12 回通る）。**e2e は 1 回のみ**。**独立レビューは、受けていない**。**利用者の承認は、まだ**。
+- **コミット**：1 つの PR（#90）にまとまる。**整理（動作を変えない）と修正（動作を変える）は、同じファイルに重なって適用したので、コミットを分けられなかった**（0.1.13 の見直しと違う点）。分けて確かめたのは、担当ごとのパッチ（整理だけ → 修正）での確認までで、最終のコミットは分かれていない。
+- **この節で「修正（動作を変える）」に分類したもの**（上の節の分類と同じ。それ以外は整理）：
+  - **RfiWeb**：H1・H2・H3・BS-1（`moved`／`over` の限度器を別々に）。
+  - **RfiBridge**：BS-3（余分なキーの拒否：`parseResize`・`parsePin`・枠の `pick-cancel`）。
+  - **RfiServer**：S1〜S7（S1＝`mutate` の `written`・S2＝同名の `new`・S3＝`open`・S4＝HTTP の状態〔404・400〕・S5＝503・S6＝`--title --html`・S7＝`poll --timeout`）。上の節のとおり、S12（help の文言）も、あわせて直した。
+  - **RfiExport**：XC-8（保存の失敗の案内）。
+  - **RfiTests**：DT10（eval の規則）。
+
 ### 人間の確認待ち
 
 AI は、これらを合格にしない。

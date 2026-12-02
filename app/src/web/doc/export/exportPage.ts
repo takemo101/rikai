@@ -1,5 +1,7 @@
-// 「HTML を保存」（F71）の本体：いま見ているページ・版の Markdown から、1 つで完結する HTML（Blob）を作る。ブラウザの中で完結する（新しい経路・API・`.rikai/` の変更はない）。
-// 同じオリジンへの GET だけ：画像（`/asset/…`）・枠の文書（`/appframe/…`。画面の枠が、いつも読むもの）・KaTeX のフォント（woff2）。
+// 「HTML を保存」（F71・F72）の入口：いま見ているページ・版から、1 つで完結する HTML（Blob）を作る。ブラウザの中で完結する（新しい経路・API・`.rikai/` の変更はない）。
+// 入口は 2 つ：**Markdown の資料**（`exportHtml`：下の手順）と、**完全な HTML のページ**（`exportStandaloneHtml`：枠なしの「ページそのもの」。文書の組み立ては `exportStandaloneDoc.ts`）。
+// 両方が使う部品（CSP の `<meta>`・外観のボタン・文書の文字列化）は `exportCommon.ts`、検査と大きさの上限を通る終端（`checkedBlob`）は、ここ。
+// 同じオリジンへの GET だけ（Markdown の書き出し）：画像（`/asset/…`）・枠の文書（`/appframe/…`。画面の枠が、いつも読むもの）・KaTeX のフォント（woff2）。
 //
 // 手順：本文を、画面と同じ `mdToFragment`（`PURIFY` を通った DOM）で作る → 見えない置き場（画面の外）に置いて、図・数式を描く（Mermaid・draw.io は、ライトとダークの両方：配色が図に焼き付くので、
 // OS の設定で、書き出した文書が、どちらかを出す）→ 画像を `data:` に・枠を隔離したまま入れる（`finishBody`）→ 文書にして、画面の CSS から、当たる規則だけを入れる（`exportCss.ts`）・KaTeX のフォントを `data:` で入れる →
@@ -16,17 +18,10 @@ import { fillDrawio } from '../render/drawio';
 import { mdToFragment } from '../render/markdown';
 import { fillMath } from '../render/math';
 import { fillMermaid } from '../render/mermaid';
+import { serialize } from './exportCommon';
 import { ARTICLE_WIDTH, EXPORT_CSS, pageRules, pruneCss, TOC_CSS } from './exportCss';
 import { FALLBACK_HEIGHT, fetchFrameDoc, HOST_CSP, measureFrameHeight } from './exportFrames';
-import {
-  auditExport,
-  buildDocument,
-  type ExportDeps,
-  type Failed,
-  finishBody,
-  pairThemes,
-  serialize,
-} from './exportHtml';
+import { auditExport, buildDocument, type ExportDeps, type Failed, finishBody, pairThemes } from './exportHtml';
 import { auditStandaloneExport, buildStandaloneDocument } from './exportStandaloneDoc';
 import { prepareToc } from './exportToc';
 
@@ -42,6 +37,17 @@ export interface ExportResult {
   blob: Blob;
   /** 書き出せなかったもの（画像・枠）。文書では、代わりの文字になっている */
   failed: Failed;
+}
+
+/** 検査（`problems`：空なら安全）を通り、`MAX_BYTES` を超えない書き出しだけを、`Blob` にする。どちらの書き出しも、この終端を通る。通らなければ、`ExportError`（保存しない） */
+function checkedBlob(html: string, problems: readonly string[]): Blob {
+  if (problems.length) throw new ExportError('書き出した HTML の安全の検査に通らなかったため、保存できませんでした');
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  if (blob.size > MAX_BYTES)
+    throw new ExportError(
+      `HTML が大きすぎます（${MAX_BYTES / 1024 / 1024} MB の上限）。画像を減らすか、小さくしてください`,
+    );
+  return blob;
 }
 
 /** 同じオリジンの画像を、`data:` の URL に（同じ画像は、1 度だけ読む）。画像でなければ、投げる */
@@ -144,14 +150,7 @@ export async function exportHtml(view: View, markdown: string): Promise<ExportRe
     doc.head.append(style);
 
     const html = serialize(doc);
-    if (auditExport(html).length)
-      throw new ExportError('書き出した HTML の安全の検査に通らなかったため、保存できませんでした');
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    if (blob.size > MAX_BYTES)
-      throw new ExportError(
-        `HTML が大きすぎます（${MAX_BYTES / 1024 / 1024} MB の上限）。画像を減らすか、小さくしてください`,
-      );
-    return { blob, failed };
+    return { blob: checkedBlob(html, auditExport(html)), failed };
   } finally {
     light.remove();
     dark.remove();
@@ -171,14 +170,7 @@ export function exportStandaloneHtml(view: View, source: string): ExportResult {
     follows,
   });
   const html = serialize(doc);
-  if (auditStandaloneExport(html, follows).length)
-    throw new ExportError('書き出した HTML の安全の検査に通らなかったため、保存できませんでした');
-  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-  if (blob.size > MAX_BYTES)
-    throw new ExportError(
-      `HTML が大きすぎます（${MAX_BYTES / 1024 / 1024} MB の上限）。画像を減らすか、小さくしてください`,
-    );
-  return { blob, failed: { images: [], frames: [] } };
+  return { blob: checkedBlob(html, auditStandaloneExport(html, follows)), failed: { images: [], frames: [] } };
 }
 
 /** 保存したファイルの大きさの表示（`12.3 MB`・1 MB 未満は `640 KB`） */

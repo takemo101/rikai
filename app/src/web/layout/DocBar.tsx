@@ -8,7 +8,7 @@
 import { ArrowRight, ChevronRight, History } from 'lucide-react';
 import { Fragment, useEffect, useRef } from 'react';
 import { hrefOf, navigate } from '../lib/route';
-import type { View } from '../lib/view';
+import { isHtmlPage, type View } from '../lib/view';
 import { useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
 
@@ -36,7 +36,7 @@ export function DocBar({ view }: { view: View | null }) {
   // 並べて比べるときは、切り替えがある。そうでなく、パンくずも・版の選択も・過去の版の警告もなければ、空
   const empty = !compare && crumbs.length <= 1 && latest <= 1 && view.isLatest;
   // 完全な HTML のページ：「変更を重ねる」は出さない（前の版の本文を、重ねられない）。「並べて比べる」は、出す（枠 2 つ＋ソースの差分）。版の選択は、そのまま
-  const isHtml = pages[page]?.kind === 'html';
+  const isHtml = isHtmlPage(view);
   const overlay = !isHtml && showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
   const mode: ChangeMode = compare ? 'side' : overlay ? 'overlay' : 'normal';
 

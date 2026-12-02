@@ -5,29 +5,15 @@
 // （`sandbox`・`frame-ancestors` は、`<meta>` では効かない：除く。`sandbox` は、`<iframe>` の属性が持つ）。ヘッダの CSP は、サーバーの値を、そのまま使う（ここに、二重に書かない）。読めない・通信を止めていないときは、入れない（隔離を保てない）。
 // 書き出した文書（ホスト）には、CSP の `<meta>` も入れる（`HOST_CSP`：通信・画像・フォント・フレームを、`data:`・`about:` だけにする）。`srcdoc` の枠は、親の CSP も受け継ぐので、`script-src`・`default-src` は、親に書かない（書くと、枠の中のスクリプトが止まる）。
 // 実際の Chrome で、この構成（親：HOST_CSP・枠：`<meta>` の CSP＋`sandbox="allow-scripts"`）を試した：枠のスクリプトは動き、`fetch`・XHR・画像・`window.parent.document`・`top.location`・`window.open` は、外へ出られない。
+import { FRAME_SANDBOX } from '../../../shared/htmlapp-csp';
 import { parseResize } from '../../../shared/htmlapp-resize';
 import { appName } from '../../htmlapp/appName';
 import { h } from '../../lib/dom';
+import { metaCsp } from './exportCommon';
 
 /** 書き出した文書（ホスト）の CSP。スクリプトの指定（`script-src`・`default-src`）は、書かない：`srcdoc` の枠が、受け継いで、止まる */
 export const HOST_CSP =
   "base-uri 'none'; object-src 'none'; form-action 'none'; connect-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; frame-src about:";
-
-/** `<meta>` の CSP では効かない指示（`sandbox`・`frame-ancestors`・報告先）を除く */
-const META_INEFFECTIVE = /^(?:sandbox|frame-ancestors|report-uri|report-to)\b/i;
-
-/**
- * 枠の応答の CSP（HTTP ヘッダ）から、`<meta>` で効く指示だけを取る。通信を止めていない（`connect-src 'none'` がない）CSP は、拒む（隔離を保てない）
- */
-export function metaCsp(header: string): string {
-  const directives = header
-    .split(';')
-    .map((d) => d.trim())
-    .filter((d) => d && !META_INEFFECTIVE.test(d));
-  if (!directives.some((d) => /^connect-src\s+'none'$/i.test(d)))
-    throw new Error('枠の CSP が、通信を止める設定ではありません');
-  return directives.join('; ');
-}
 
 const CHARSET = '<meta charset="utf-8">';
 const escAttr = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -62,7 +48,7 @@ export const FALLBACK_HEIGHT = 200;
  */
 export function measureFrameHeight(url: string, width: number): Promise<number | null> {
   const iframe = h('iframe', {
-    sandbox: 'allow-scripts',
+    sandbox: FRAME_SANDBOX,
     referrerpolicy: 'no-referrer',
     allow: '',
     src: url,
@@ -100,7 +86,7 @@ export function frameBlock(n: number, srcdoc: string, height: number, follows: b
   const iframe = h('iframe', {
     class: 'appframe',
     title: appName(n),
-    sandbox: 'allow-scripts',
+    sandbox: FRAME_SANDBOX,
     referrerpolicy: 'no-referrer',
     allow: '',
     height: String(height),

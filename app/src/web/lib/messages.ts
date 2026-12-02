@@ -11,8 +11,8 @@ export const RANGE_UNMEASURABLE = '範囲が小さすぎるか、本文の枠の
 export const COPY_FAILED = 'コピーできませんでした。文を選んで、コピーしてください';
 /** 画像のアップロード中は、コメント・返信を追加できない */
 export const UPLOADING_NOW = '画像のアップロード中です。終わってから、追加してください';
-/** Markdown を、ファイルとして保存できない（ブラウザが、ファイルを作れなかった） */
-export const SAVE_FAILED = '保存できませんでした。もう一度、「Markdown を保存」を押してください';
+/** 本文（Markdown・HTML のソース）を、ファイルとして保存できない（ブラウザが、ファイルを作れなかった）。`label`：押したボタンの名前（「Markdown を保存」・「HTML のソースを保存」：もう一度押すボタンを、案内する） */
+export const saveFailed = (label: string): string => `保存できませんでした。もう一度、「${label}」を押してください`;
 /** HTML を、ファイルとして保存できない（作る途中の失敗・ブラウザがファイルを作れなかった） */
 export const HTML_SAVE_FAILED = 'HTML を保存できませんでした。もう一度、「HTML を保存」を押してください';
 

@@ -129,6 +129,60 @@ describe('htmlPageChecks：悪い見本は、規則ごとに、その理由で�
   });
 });
 
+describe('htmlPageChecks：規則を当てるのは、実行される面だけ（見える文に書いた語は、動かない）', () => {
+  /** 正しい HTML の本文に、段落を 1 つ足しただけ */
+  const withProse = (prose: string): string => GOOD.replace('</main>', `<p>${prose}</p></main>`);
+
+  test('本文・<code> に、禁止の語を「説明として」書いても、落ちない', () => {
+    const prose = [
+      '値を fetch で取り直す',
+      'git fetch origin で取り込む',
+      'ブラウザは prompt(…) で尋ねる',
+      'alert(1) は使えない',
+      '<code>localStorage</code> に置かない',
+      '<code>sessionStorage</code> と document.cookie も同じ',
+      'eval( ) と new Function は使わない',
+      '<code>window.open</code> は使わない',
+      '<code>location = "/x"</code> で移らない',
+      'XMLHttpRequest・WebSocket・navigator.sendBeacon も使えない',
+      '高さを 100vh や height: 100% にしない',
+      '<code>@media (prefers-color-scheme: dark)</code> は反映されない',
+      '<code>onclick="fetch(1)"</code> と書いてはいけない',
+    ];
+    for (const p of prose) assert.deepEqual(failed(withProse(p)), [], p);
+  });
+
+  test('本当に実行される面（<script>・on*= 属性・javascript: の URL）に書くと、落ちる', () => {
+    const cases: [string, string, RegExp][] = [
+      ['<script> の fetch', '<script>fetch("/x")</script>', /外への通信/],
+      ['<script> の eval', '<script>eval("1")</script>', /eval/],
+      ['<script> の location への代入', '<script>location = "/x"</script>', /別のページ/],
+      ['on*= の alert', '<button id="b" onclick="alert(1)">押す</button>', /alert/],
+      ['on*= の fetch（単一引用符）', "<button id='b' onmouseover='fetch(1)'>押す</button>", /外への通信/],
+      ['javascript: の URL', '<a href="javascript:localStorage.x=1">x</a>', /localStorage/],
+    ];
+    for (const [name, tag, expected] of cases) {
+      const bad = failed(GOOD.replace('</main>', `${tag}</main>`));
+      assert.ok(
+        bad.some((n) => expected.test(n)),
+        `${name}：落ちるはずの理由が出ない: ${expected}（出た理由: ${bad.join(' / ') || 'なし'}）`,
+      );
+    }
+  });
+
+  test('<form>・パスワード欄は、書けない形そのもの：文書のどこにあっても落ちる', () => {
+    assert.ok(failed(withProse('<form action="#"></form>')).some((n) => /<form>/.test(n)));
+    assert.ok(failed(withProse('<input type="password">')).some((n) => /秘密の入力欄/.test(n)));
+  });
+
+  test('100vh・prefers-color-scheme は、<style>・style=・<script> の中にあれば落ちる', () => {
+    const vh = failed(GOOD.replace('</main>', '<div id="v" style="min-height: 100vh">x</div></main>'));
+    assert.ok(vh.some((n) => /100vh/.test(n)));
+    const mq = failed(GOOD.replace('</main>', '<script>matchMedia("(prefers-color-scheme: dark)")</script></main>'));
+    assert.ok(mq.some((n) => /prefers-color-scheme/.test(n)));
+  });
+});
+
 describe('visibleText：タグを外した、見える文字（SVG の text は選べる文字・script/style/title は除く）', () => {
   test('要素の境は改行・SVG の text は残る・title・script・style・コメントは除く', () => {
     const t = visibleText(

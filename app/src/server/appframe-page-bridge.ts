@@ -35,7 +35,7 @@
 // （`capture` で、最初に登録：中身が `stopImmediatePropagation` しても、先に届く）。名前空間は、汚さない（`window.rikai` は、公開しない。`__rikaiBlockOf` だけ、`defineProperty`〔書き換え不可〕）。
 // **ページを妨げない**：リスナーは、受動的（`passive`）・観察だけ（`preventDefault`・`stopPropagation` をしない）・`pointer-events`・`user-select` に触れない・DOM を書き換えない
 // （強調は `CSS.highlights`・スタイルは `adoptedStyleSheets`〔なければ `<style>` を 1 つ〕）。外へ送るのは、親への `postMessage`（宛先 `'*'`：枠は、オリジンのない文書）だけ。
-import { SELECTOR_MAX, TEXT_MAX } from '../shared/htmlapp-bridge';
+import { TEXT_MAX } from '../shared/htmlapp-bridge';
 import {
   PAGE_BLOCKS_MAX,
   PAGE_CONTEXT_MAX,
@@ -48,6 +48,7 @@ import {
   PAGE_RECTS_MAX,
   PAGE_TEXT_MAX,
 } from '../shared/htmlpage-bridge';
+import { SELECTOR_MAX } from '../shared/reveal';
 
 /** `page-doc` を作り直す間隔の下限（ms）。画面は 1 秒に 4 回まで受ける（`PAGE_DOC_RATE`）：その下に収める */
 const DOC_GAP = 350;

@@ -2,8 +2,9 @@
 // 受け口は、橋（`htmlapp/frameBridge.ts`）が、**選択モードのときだけ**開く（枠のコードが、利用者の操作なしに、下書きを作れない）。検査は `parsePagePick`（`shared/htmlpage-bridge.ts`）：
 // `block`（選んだ要素に最も近いブロック）が、枠が送った文字の索引（`page-doc`）のブロックと合わないものは、捨てる。値は、枠から来た文字（非信頼）：下書き・UI では、文字として扱う。
 import { EXCERPT } from '../../shared/anchor';
-import { normSel, type PickInfo, pickLabel } from '../../shared/htmlapp-bridge';
+import { type PickInfo, pickLabel } from '../../shared/htmlapp-bridge';
 import { type PageDoc, type PickBlock, parsePagePick } from '../../shared/htmlpage-bridge';
+import { normSel } from '../../shared/reveal';
 import type { Anchor } from '../../shared/types';
 import { frameMetaOf } from '../htmlapp/frameMeta';
 import { openComposer } from '../interact/compose';
@@ -14,7 +15,7 @@ import { toast } from '../store/ui';
  * `label`：`枠から：<tag>`（標準の要素名か `custom`。selector・文字は、入れない）。引用・前後の文脈は、持たない（文字列のコメントではない）。
  * ブロックがない要素（`block` が null：どのブロックにも入らない `body` など）は、ブロックの項目を空にして、選んだ要素の文字を `blockText` に持つ
  */
-export function pageAnchor(pick: PickInfo, block: PickBlock | null): Anchor {
+function pageAnchor(pick: PickInfo, block: PickBlock | null): Anchor {
   const sel = normSel(pick.selector);
   return {
     blockId: block?.id ?? '',

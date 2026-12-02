@@ -1,5 +1,6 @@
 // 枠の中で、利用者が文を選んだ（検査済み）：入口のバー（`interact/ActionBar.tsx`）が、これを見て、「コメント」を出す。
 // 本文（Markdown）の選択は、画面の `mouseup`・`getSelection()` で読める。枠の中の選択は、別の文書なので読めない：枠の橋が送る `selection`（`htmlpage/pageComments.ts` が検査して、ここへ入れる）。
+// 置き場の理由：書くのは `htmlpage/pageComments.ts` だけ・読むのは `interact/ActionBar.tsx` だけ（ブラウザの状態は `store/` に置く：機能フォルダを import しない向きにするため）。
 import { create } from 'zustand';
 import type { Anchor } from '../../shared/types';
 

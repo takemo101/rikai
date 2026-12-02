@@ -8,12 +8,12 @@ import type { Anchor } from '../../shared/types';
 import { useMutations } from '../api/mutations';
 import { blockAnchor } from '../doc/render/blocks';
 import { openFocusOf, zoomTargetOfBlock } from '../focus/zoomOpen';
-import { usePageSel } from '../htmlpage/pageSel';
 import { $ } from '../lib/dom';
 import { REANCHOR_DONE } from '../lib/messages';
+import { usePageSel } from '../store/pageSel';
 import { toast, useUi } from '../store/ui';
 import { openComposer } from './compose';
-import { barPosition, blockBarSpot, inBand, probeX } from './geometry';
+import { barPosition, blockBarSpot, inBand, probeX, selBarSpot } from './geometry';
 import { anchorFromSelection } from './selection';
 
 /** ブロックのバーが、ポインターが帯を出てから、消えるまでの遅れ（ms） */
@@ -146,8 +146,8 @@ export function ActionBar({ scroller, latest, readOnly = false, target = null }:
           return;
         }
         c.anchor = a;
-        const rect = sel.getRangeAt(0).getBoundingClientRect();
-        show('sel', rect.right + 24, rect.top - 38);
+        const spot = selBarSpot(sel.getRangeAt(0).getBoundingClientRect());
+        show('sel', spot.right, spot.top);
       }, 0);
     };
     const onMouseDown = (e: MouseEvent): void => {

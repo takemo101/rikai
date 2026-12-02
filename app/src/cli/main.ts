@@ -11,10 +11,10 @@ import { createAgent } from '../server/agent';
 import { PROGRESS_TTL_MS } from '../server/progressBoard';
 import { createIdleWatch, IDLE_EXIT_MS, shutdown, startServer } from '../server/serve';
 import { allTopicsClosed, createStore, type Store } from '../server/store';
-import { HttpError, now, out, readJSON, sleep, writeJSON } from '../server/util';
+import { HttpError, now, readJSON, sleep, writeJSON } from '../server/util';
 import { createChangeFeed } from '../server/watch';
 import { normProgress } from '../shared/progressMsg';
-import { type Flags, parseArgs, projectRoot } from './args';
+import { type Flags, parseArgs, pollTimeoutSec, projectRoot } from './args';
 import { infoReply } from './help';
 import { readStdin } from './stdin';
 import { cmdWatch } from './watch';
@@ -28,6 +28,11 @@ interface ServerInfo {
 
 // 自分自身（バンドルした 1 ファイル）。サーバーは、これを子プロセスで起こす
 const SELF = process.argv[1] as string;
+
+/** 結果を、1 つの JSON 文書（2 字下げ）で標準出力へ出す（`server/` は値を返すだけで、出さない） */
+function out(obj: unknown): void {
+  console.log(JSON.stringify(obj, null, 2));
+}
 
 // ---------------------------------------------------------------- 起動まわり
 
@@ -165,7 +170,8 @@ function openBrowser(url: string): void {
 }
 
 async function cmdOpen(store: Store, slug: string, flags: Flags): Promise<void> {
-  const view = !!flags.view && store.loadMeta(slug).closed; // --view：終了したトピックを、開き直さず（`closed` を変えず）、閲覧専用で見る
+  const meta = store.loadMeta(slug); // 存在しない・読めない形のトピックは、サーバーを起動する前に断る（失敗した open が、サーバーも .rikai/ も残さない）
+  const view = !!flags.view && meta.closed; // --view：終了したトピックを、開き直さず（`closed` を変えず）、閲覧専用で見る
   const info = await ensureServer(store);
   if (!view)
     store.mutate(slug, (m) => {
@@ -277,11 +283,11 @@ async function main(): Promise<void> {
       case 'open':
         return await cmdOpen(store, slug, flags);
       case 'poll':
-        return await agent.cmdPoll(slug, flags);
+        return out(await agent.poll(slug, pollTimeoutSec(flags)));
       case 'watch':
         return await cmdWatch(agent, slug, flags);
       case 'pull':
-        return agent.cmdPull(slug);
+        return out(agent.peek(slug)); // 待たない版。poll を使えないエージェントが、ユーザーに「送った」と言われたあとに読みに行く
       case 'apply': {
         let payload: unknown;
         try {
@@ -297,7 +303,7 @@ async function main(): Promise<void> {
       case 'progress':
         return await cmdProgress(store, slug, pos.slice(2));
       case 'status':
-        return agent.cmdStatus(slug);
+        return out(agent.status(slug));
       case 'stop':
         return cmdStop(store);
     }

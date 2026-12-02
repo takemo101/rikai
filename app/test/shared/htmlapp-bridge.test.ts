@@ -4,7 +4,6 @@ import {
   frameMetaSummary,
   isLegacyFromFrame,
   isTagName,
-  normSel,
   type PickInfo,
   parseEsc,
   parseFrameMeta,
@@ -12,8 +11,6 @@ import {
   parseSnapshot,
   parseState,
   pickLabel,
-  reveal,
-  SELECTOR_MAX,
   SNAPSHOT_MAX_CHARS,
   STATE_MAX_BYTES,
   STYLE_KEYS,
@@ -21,6 +18,7 @@ import {
   snapshotId,
   TEXT_MAX,
 } from '../../src/shared/htmlapp-bridge';
+import { normSel, reveal, SELECTOR_MAX } from '../../src/shared/reveal';
 import type { FrameMeta } from '../../src/shared/types';
 
 const pick = (over: Record<string, unknown> = {}) => ({

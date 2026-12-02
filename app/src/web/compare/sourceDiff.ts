@@ -1,6 +1,7 @@
 // 完全な HTML のページを並べて比べる画面（F44）の、「ソースの差分」の、純粋な部分：HTML のソース（テキスト）の**行ごとの差分**と、表示する行の選び方（変更のない続きは、前後の数行を残して畳む）。DOM に触れない。
 // 行の差分にする理由：HTML のソースは、1 行がタグ・属性・文を持ち、AI が版を直すとき、行の単位でまとまって変わる（`where.lines` も、`vN.html` の行）。文字単位（`diffText`）は、巨大な HTML で重く、読みにくい。
-// 計算の上限：変更のある部分（前後の同じ行を除いた真ん中）の、行数の積が `MAX_CELLS` を超えたら、丸ごと「削除してから追加」にして、固まらない（`limited`）。ミニファイされた 1 行の HTML は、1 行の置き換えになる。
+// 計算の上限：変更のある部分（前後の同じ行を除いた真ん中）の、行数の積が `MAX_LINE_CELLS` を超えたら、丸ごと「削除してから追加」にして、固まらない（`limited`）。ミニファイされた 1 行の HTML は、1 行の置き換えになる。
+import { lcsWalk } from '../../shared/diff';
 
 /** 1 行の操作。`a`・`b`：左・右のソースの行番号（1 から。ない側は null） */
 export interface LineOp {
@@ -10,8 +11,8 @@ export interface LineOp {
   b: number | null;
 }
 
-/** 動的計画法の表の上限（行数の積）。超えたら、丸ごとの置き換え */
-export const MAX_CELLS = 4_000_000;
+/** 動的計画法の表の上限（行数の積）。超えたら、丸ごとの置き換え。文字（トークン）の差分は、別の上限（`shared/diff.ts`：`MAX_TOKEN_CELLS`） */
+export const MAX_LINE_CELLS = 4_000_000;
 
 export interface SourceDiff {
   ops: LineOp[];
@@ -45,32 +46,16 @@ export function diffLines(left: string, right: string): SourceDiff {
   const del = (i: number): void => void ops.push({ t: 'del', s: xm[i] as string, a: pre + i + 1, b: null });
   const ins = (j: number): void => void ops.push({ t: 'ins', s: ym[j] as string, a: null, b: pre + j + 1 });
   for (let i = 0; i < pre; i++) ops.push({ t: 'eq', s: x[i] as string, a: i + 1, b: i + 1 });
-  const limited = n > 0 && m > 0 && n * m > MAX_CELLS;
-  if (limited || n === 0 || m === 0) {
+  const limited = n > 0 && m > 0 && n * m > MAX_LINE_CELLS;
+  if (limited) {
     for (let i = 0; i < n; i++) del(i);
     for (let j = 0; j < m; j++) ins(j);
   } else {
-    // 共通の部分列（行）の長さの表。右下から埋めて、左上から辿る
-    const w = m + 1;
-    const dp = new Uint32Array((n + 1) * w);
-    for (let i = n - 1; i >= 0; i--)
-      for (let j = m - 1; j >= 0; j--)
-        dp[i * w + j] =
-          xm[i] === ym[j]
-            ? (dp[(i + 1) * w + j + 1] as number) + 1
-            : Math.max(dp[(i + 1) * w + j] as number, dp[i * w + j + 1] as number);
-    let i = 0;
-    let j = 0;
-    while (i < n && j < m) {
-      if (xm[i] === ym[j]) {
-        ops.push({ t: 'eq', s: xm[i] as string, a: pre + i + 1, b: pre + j + 1 });
-        i++;
-        j++;
-      } else if ((dp[(i + 1) * w + j] as number) >= (dp[i * w + j + 1] as number)) del(i++);
-      else ins(j++);
-    }
-    while (i < n) del(i++);
-    while (j < m) ins(j++);
+    lcsWalk(xm, ym, {
+      eq: (i, j) => void ops.push({ t: 'eq', s: xm[i] as string, a: pre + i + 1, b: pre + j + 1 }),
+      del,
+      ins,
+    });
   }
   for (let k = 0; k < suf; k++) {
     const i = x.length - suf + k;

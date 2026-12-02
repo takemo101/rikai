@@ -7,7 +7,7 @@ import { PAGE_MAX_HEIGHT } from '../../../src/shared/htmlpage-bridge';
 import { App } from '../../../src/web/App';
 import { registeredFrames } from '../../../src/web/htmlapp/frameRegistry';
 import { memory } from '../../../src/web/htmlapp/frameState';
-import { PAGE_LOAD_FAILED, PAGE_LOAD_GRACE_MS } from '../../../src/web/htmlpage/PageFrame';
+import { PAGE_LOAD_FAILED, PAGE_LOAD_GRACE_MS } from '../../../src/web/htmlpage/pageLoad';
 import {
   installDialog,
   installPointerCapture,
@@ -164,7 +164,7 @@ test('ソースの差分：件数の札・折りたたみ（開いたとき、�
   expect(d.textContent).toContain('onerror=alert(1)');
 });
 
-test('ソースの差分：巨大な 1 行（ミニファイ）・巨大な差分は、描く量に上限がある（行の文字数・行の数）。固まらない', async () => {
+test('ソースの差分：巨大な 1 行（ミニファイ）は、描く文字数に上限がある。固まらない', async () => {
   const long = 'x'.repeat(5000);
   server((v) => `<p>${long}${v}</p>`);
   await openCompare();
@@ -174,6 +174,15 @@ test('ソースの差分：巨大な 1 行（ミニファイ）・巨大な差�
   expect(text.length).toBeLessThan(2200);
   expect(text).toContain('以降');
   expect(text).toContain('文字は省略');
+});
+
+test('ソースの差分：巨大な差分（全部の行が変わる）は、描く行数に上限がある。超えた分は、省略の知らせ', async () => {
+  const rows = (v: number): string => Array.from({ length: 2100 }, (_, i) => `<p>行 ${i} 版 ${v}</p>`).join('\n');
+  server(rows);
+  await openCompare();
+  openSource();
+  expect(document.querySelectorAll('#compare .srcline')).toHaveLength(4000); // 削除 2100 + 追加 2100 = 4200 行のうち、4000 行だけ
+  expect(document.querySelector('#compare .srcskip')).toHaveTextContent('以降の行は、省略しました');
 });
 
 test('枠の読み込みの失敗：中身の知らせ（resize）が来ないまま 4 秒たつと、その枠に説明と「もう一度読み込む」。知らせが来れば、消える。もう一方の枠は、そのまま', async () => {

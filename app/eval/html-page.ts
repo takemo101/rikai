@@ -35,16 +35,51 @@ export function visibleText(html: string): string {
 /** Markdown の欄に、HTML のページ全体を書いていないか（ページの種類は、ページごとに決まり、混ぜない） */
 export const looksLikeHtmlPage = (s: string): boolean => /<!doctype\s+html|<html[\s>]/i.test(s);
 
-// 隔離した枠の中でできないこと（SKILL.md の「守ること」）。`<script>` の中だけでなく、文書全体を見る
-const SANDBOX_RULES: [string, RegExp][] = [
-  ['<form>', /<form\b/i],
-  ['alert・confirm・prompt', /\b(?:alert|confirm|prompt)\s*\(/],
-  ['localStorage・Cookie', /\b(?:localStorage|sessionStorage)\b|document\.cookie/],
-  ['eval', /\beval\s*\(|new\s+Function\b/],
-  ['外への通信の API', /\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon)\b/],
-  ['別のページへの移動・ポップアップ', /window\.open\b|\blocation\s*(?:\.\s*(?:href|assign|replace)\s*)?=[^=]/],
-  ['秘密の入力欄', /type\s*=\s*["']?password/i],
+/** 外への通信の規則の名前：`html-app` の採点は、この規則に、URL を足す */
+export const NETWORK_RULE = '外への通信の API';
+
+/**
+ * 隔離した枠の中でできないこと（SKILL.md の「守ること」）。`html-app` の採点（`score.ts`）も、この表を使う。
+ * `surface`：`document`＝書けない**形**（タグ・属性：文書のどこにあっても落ちる）／`code`＝**実行される面**だけに当てる（見える文に「fetch は使わない」と書くのは、動かない）
+ */
+export const SANDBOX_RULES: { name: string; re: RegExp; surface: 'document' | 'code' }[] = [
+  { name: '<form>', re: /<form\b/i, surface: 'document' },
+  { name: 'alert・confirm・prompt', re: /\b(?:alert|confirm|prompt)\s*\(/, surface: 'code' },
+  { name: 'localStorage・Cookie', re: /\b(?:localStorage|sessionStorage)\b|document\.cookie/, surface: 'code' },
+  { name: 'eval', re: /\beval\s*\(|new\s+Function\b/, surface: 'code' },
+  { name: NETWORK_RULE, re: /\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon)\b/, surface: 'code' },
+  {
+    name: '別のページへの移動・ポップアップ',
+    re: /window\.open\b|\blocation\s*(?:\.\s*(?:href|assign|replace)\s*)?=[^=]/,
+    surface: 'code',
+  },
+  { name: '秘密の入力欄', re: /type\s*=\s*["']?password/i, surface: 'document' },
 ];
+
+/** 開始タグ（属性の値の中の `>` を、飛ばす）。見える文に書かれた `onclick="…"` は、タグではないので、拾わない */
+const START_TAG = /<[a-z][\w:-]*(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+const EVENT_ATTR = /\son[a-z]+\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+const JS_URL_ATTR = /\b(?:href|src|action|formaction|xlink:href)\s*=\s*["']?\s*javascript:([^"'>]*)/gi;
+const STYLE_ATTR = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+const firstGroup = (m: RegExpMatchArray): string => (m[1] ?? m[2] ?? m[3] ?? '') as string;
+
+/** 文書の、実行される面：`src` のない `<script>` の中身・`on*=` 属性の値・`javascript:` の URL（見える文は、実行されない） */
+export function executedCode(html: string): string {
+  const scripts = [...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(
+    (m) => m[1] as string,
+  );
+  const tags = [...html.matchAll(START_TAG)].map((m) => m[0]);
+  const handlers = tags.flatMap((t) => [...t.matchAll(EVENT_ATTR)].map(firstGroup));
+  const urls = tags.flatMap((t) => [...t.matchAll(JS_URL_ATTR)].map((m) => m[1] as string));
+  return [...scripts, ...handlers, ...urls].join('\n');
+}
+
+/** 文書の、スタイルの面：`<style>` の中身と `style=` 属性の値 */
+function styleText(html: string): string {
+  const sheets = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map((m) => m[1] as string);
+  const inline = [...html.matchAll(START_TAG)].flatMap((m) => [...m[0].matchAll(STYLE_ATTR)].map(firstGroup));
+  return [...sheets, ...inline].join('\n');
+}
 
 /**
  * HTML 1 つの、規則の検査。`[通ったか, 落ちた理由]` の一覧（理由は、作り物の資料についての短い文）。
@@ -54,7 +89,8 @@ export function htmlPageChecks(html: string): [boolean, string][] {
   // 外の資源：`xmlns` の URL は、読み込みではない
   const bare = html.replace(/xmlns(?::\w+)?\s*=\s*(["'])[^"']*\1/gi, '');
   const text = visibleText(html);
-  const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map((m) => m[1] as string).join('\n');
+  const css = styleText(html);
+  const code = executedCode(html);
   const ids = new Set([...html.matchAll(/\sid\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1] as string));
   const checks: [boolean, string][] = [
     // 完全な文書
@@ -72,7 +108,7 @@ export function htmlPageChecks(html: string): [boolean, string][] {
     // 文字は、本物のテキスト
     [!/\b(?:fillText|strokeText)\b/.test(html), '文字を <canvas> に描いている（選べず、コメントが付かない）'],
     [
-      !/::?(?:before|after)[^{}]*\{[^}]*\bcontent\s*:\s*(["'])[^"']{2,}\1/i.test(styles),
+      !/::?(?:before|after)[^{}]*\{[^}]*\bcontent\s*:\s*(["'])[^"']{2,}\1/i.test(css),
       '文字を CSS の ::before／::after の content で出している（選べず、コメントが付かない）',
     ],
     [text.length >= MIN_TEXT, `見える文字が少ない（${MIN_TEXT} 字未満：文字を画像などに逃がしていないか）`],
@@ -100,17 +136,17 @@ export function htmlPageChecks(html: string): [boolean, string][] {
       Buffer.byteLength(html, 'utf8') <= HTML_BUDGET,
       `大きすぎる（${HTML_BUDGET / 1024}KB 以内を目安：巨大な base64 を埋めていないか）`,
     ],
-    ...SANDBOX_RULES.map(([name, re]): [boolean, string] => [
-      !re.test(html),
+    ...SANDBOX_RULES.map(({ name, re, surface }): [boolean, string] => [
+      !re.test(surface === 'code' ? code : html),
       `隔離した枠で使えないものがある: ${name}`,
     ]),
     // 高さ・外観
     [
-      !/\b(?:100d?vh|100svh|100lvh)\b|\bheight\s*:\s*100%/i.test(html),
+      !/\b(?:100d?vh|100svh|100lvh)\b|\bheight\s*:\s*100%/i.test(css),
       '100vh・100dvh・height:100% で、枠いっぱいに広げている（高さは中身で決まる）',
     ],
     [
-      !/prefers-color-scheme/i.test(html),
+      !/prefers-color-scheme/i.test(`${css}\n${code}`),
       'prefers-color-scheme を使っている（画面で選んだライト／ダークは、反映されない：橋の色変数・data-theme・light-dark() を使う）',
     ],
   ];

@@ -690,6 +690,16 @@ test('要素を選ぶ：中止（枠の pick-cancel・もう一度ボタン・�
   expect(b.frame.get().picking).toBe(false);
 });
 
+test('要素を選ぶ：枠の pick-cancel は、内容のない知らせだけ（余分なキーのあるものは、選択モードを終えない）', () => {
+  const a = addFrame({ n: 0 });
+  a.frame.startPick();
+  post(a.win, { __rikai: 1, type: 'pick-cancel', extra: 1 });
+  post(a.win, { __rikai: 1, type: 'pick-cancel', x: { y: 1 }, z: 'a' });
+  expect(a.frame.get().picking).toBe(true);
+  post(a.win, { __rikai: 1, type: 'pick-cancel' });
+  expect(a.frame.get().picking).toBe(false);
+});
+
 test('要素を選ぶ：Esc の受け口は、選んでいる枠があるあいだだけ。終われば外れる（枠が消えても）', () => {
   docAdd.mockClear();
   docDel.mockClear();

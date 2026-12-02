@@ -6,7 +6,7 @@
 //   - ボタン（`#rk-theme`：右上に固定の小さなアイコン）を押すと、`data-theme` を切り替えて、`localStorage` に保存する（`try/catch`：使えなくても動く）。保存先のキーは、Markdown の書き出しと同じ（1 度選べば、ほかの書き出しにも効く）。
 //   - ボタンは、このスクリプトが `data-theme` を付けたあと（＝スクリプトが動くとき）だけ出る（CSS：`exportStandaloneDoc.ts`）。
 // ここは、**定数の文字列 1 か所**：単体テスト（`test/web/doc/export-standalone.test.ts`）が、同じ文字列を実行して検証する。
-import { THEME_BUTTON_ID, THEME_KEY } from './exportScript';
+import { THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
 
 export const STANDALONE_HOST_SCRIPT = `(function () {
   'use strict';

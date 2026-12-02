@@ -65,12 +65,12 @@ const VIEW_OPT: Opt = {
 };
 const TIMEOUT_OPT: Opt = {
   flag: '--timeout <秒>',
-  text: '待つ最長の秒数（既定: 43200 ＝ 12 時間）。0・数でない値・値なしは、poll は、既定に戻し、watch は、エラーにする',
+  text: '待つ最長の秒数（既定: 43200 ＝ 12 時間）。0・数でない値・値なしは、poll は、既定に戻し、watch は、エラーにする。負の値は、どちらもエラー',
   only: 'poll・watch',
 };
 const POLL_TIMEOUT_OPT: Opt = {
   flag: '--timeout <秒>',
-  text: '待つ最長の秒数（既定: 43200 ＝ 12 時間）。0・数でない値・値なしは、エラーにせず、既定に戻す（watch は、エラーにする）',
+  text: '待つ最長の秒数（既定: 43200 ＝ 12 時間）。0・数でない値・値なしは、エラーにせず、既定に戻す（watch は、エラーにする）。負の値は、エラー',
 };
 const WATCH_TIMEOUT_OPT: Opt = {
   flag: '--timeout <秒>',
@@ -266,6 +266,7 @@ const COMMANDS: CommandDoc[] = [
     output: [
       '{"ok": true, "handledRounds", "newPages", "revised", "repliedThreads", "newThreads"}',
       '  返信していないスレッドがあるときは、unansweredThreads と warning も付く',
+      '  資料を直した（revisions）ページで、コメントの位置が、新しい版でそのまま見つからなくなったスレッドがあるときは、follow[]（{thread, page, state, reason, score}）も付く',
       '検査に失敗したときは、何も書かずに {"ok": false, "errors": [理由…]} を出して、終了コード 1 で終わる。',
     ],
     examples: [
@@ -368,7 +369,7 @@ export function topHelp(color: boolean): string {
   lines.push(p.bold('オプション'));
   lines.push(
     ...table(
-      [ROOT_OPT, TITLE_OPT, SOURCE_OPT, NO_OPEN_OPT, VIEW_OPT, TIMEOUT_OPT, HELP_OPT, VERSION_OPT].map(
+      [ROOT_OPT, TITLE_OPT, SOURCE_OPT, HTML_OPT, NO_OPEN_OPT, VIEW_OPT, TIMEOUT_OPT, HELP_OPT, VERSION_OPT].map(
         (o): [string, string] => [o.flag, o.only ? `${o.only}: ${o.text}` : o.text],
       ),
       (s) => s,

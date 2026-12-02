@@ -8,13 +8,30 @@ import { AppToolbar } from '../htmlapp/AppToolbar';
 import type { AppFrame } from '../htmlapp/frameRegistry';
 
 /** バーの名前（読み上げ）：幅・外観・要素を選ぶ、の組 */
-export const PAGEBAR_LABEL = 'ページの表示（幅・外観・要素を選ぶ）';
+const PAGEBAR_LABEL = 'ページの表示（幅・外観・要素を選ぶ）';
+
+/** 載せたバー。`setCanPick`：「要素を選ぶ」を出すか、あとから変える（枠は、作り直さない：枠の中の状態を失わない） */
+export interface PageBarHandle {
+  setCanPick(canPick: boolean): void;
+}
 
 /** `host`（`.pagebar`：空の要素）に、ツールバーを載せる。`canPick`：「要素を選ぶ」を出すか（コメントを付けられないとき〔終了したトピック：F54〕は出さない） */
-export function mountPageBar(host: HTMLElement, frame: AppFrame, canPick: boolean): void {
+export function mountPageBar(host: HTMLElement, frame: AppFrame, canPick: boolean): PageBarHandle {
   host.setAttribute('role', 'group');
   host.setAttribute('aria-label', PAGEBAR_LABEL);
   const root = createRoot(host);
-  root.render(<AppToolbar frame={frame} canPick={canPick} />);
-  frame.onRelease(() => queueMicrotask(() => root.unmount())); // React の描画の最中に、外さないよう、あとで
+  let mounted = true;
+  const render = (can: boolean): void => root.render(<AppToolbar frame={frame} canPick={can} />);
+  render(canPick);
+  frame.onRelease(() =>
+    queueMicrotask(() => {
+      mounted = false;
+      root.unmount();
+    }),
+  ); // React の描画の最中に、外さないよう、あとで
+  return {
+    setCanPick(can) {
+      if (mounted) render(can);
+    },
+  };
 }

@@ -6,7 +6,7 @@ import { type Agent, WAIT_TIMEOUT_SEC } from '../server/agent';
 import { HttpError } from '../server/util';
 import type { Flags } from './args';
 
-/** `--timeout <秒>`：0 より大きい数だけ（poll〔`server/agent.ts` の `cmdPoll`〕と違い、0・数でない値・値なしを、黙って既定に戻さず、400 で拒む）。指定がなければ、既定（12 時間） */
+/** `--timeout <秒>`：0 より大きい数だけ（poll〔`cli/args.ts` の `pollTimeoutSec`〕と違い、0・数でない値・値なしを、黙って既定に戻さず、400 で拒む）。指定がなければ、既定（12 時間） */
 export function timeoutSec(flags: Flags): number {
   if (!Object.hasOwn(flags, 'timeout')) return WAIT_TIMEOUT_SEC;
   const v = flags.timeout;

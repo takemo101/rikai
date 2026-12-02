@@ -120,7 +120,7 @@ export const thread = (over: Partial<Thread> = {}): Thread => ({
 
 export function topicState(over: Partial<TopicState> & { meta?: Partial<Meta> } = {}): TopicState {
   const { meta: m, ...rest } = over;
-  return { rev: 1, meta: meta({ rev: over.rev ?? 1, ...m }), threads: [], unsent: 0, appframe: true, ...rest };
+  return { rev: 1, meta: meta({ rev: over.rev ?? 1, ...m }), threads: [], unsent: 0, ...rest };
 }
 
 /** 一覧の 1 件（読める形式） */

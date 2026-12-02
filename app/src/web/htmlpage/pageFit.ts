@@ -8,6 +8,7 @@
 // 余白が残ると、枠の下 60px が、容器の下に隠れたまま、容器のスクロールが、枠の中のスクロールと、二重になる）。
 import { MIN_HEIGHT } from '../../shared/htmlapp-resize';
 import { PAGE_MAX_HEIGHT } from '../../shared/htmlpage-bridge';
+import { FIT_ATTR, frameScale } from './pageFrameRef';
 
 /** 固定の高さを、測り直す間隔（ms） */
 export const FIT_DEBOUNCE_MS = 100;
@@ -40,9 +41,6 @@ export interface PageFit {
   dispose(): void;
 }
 
-/** 固定している間、枠に付ける印（`data-fit`）。目次・カード・候補へのスクロールが、枠の中で動くか（`scrollFrame`）を決める */
-export const FIT_ATTR = 'data-fit';
-
 export function createPageFit(iframe: HTMLIFrameElement, opts: PageFitOptions): PageFit {
   let push: ((height: number) => void) | null = null;
   let timer = 0;
@@ -68,7 +66,7 @@ export function createPageFit(iframe: HTMLIFrameElement, opts: PageFitOptions): 
     flush(true);
     const visible = opts.visible();
     if (visible === null || visible <= 0) return;
-    push(fitHeight(visible, iframe.offsetWidth ? iframe.getBoundingClientRect().width / iframe.offsetWidth : 1));
+    push(fitHeight(visible, frameScale(iframe)));
   };
   const schedule = (): void => {
     if (!timer) timer = window.setTimeout(apply, FIT_DEBOUNCE_MS);
@@ -111,15 +109,4 @@ export function createPageFit(iframe: HTMLIFrameElement, opts: PageFitOptions): 
       flush(false);
     },
   };
-}
-
-/**
- * 枠が窓の高さに固定されているとき、枠の中の文書を、`dy`（画面の px。正：下へ）だけスクロールさせる（枠の橋へ `scroll` を送る）。固定していなければ false（呼ぶ側が、本文をスクロールする）。
- * 枠の中の座標は、縮小しているとき、画面の座標の 1 / 縮小率
- */
-export function scrollFrame(iframe: HTMLIFrameElement, dy: number, smooth: boolean): boolean {
-  if (!iframe.hasAttribute(FIT_ATTR) || !Number.isFinite(dy)) return false;
-  const k = iframe.offsetWidth ? iframe.getBoundingClientRect().width / iframe.offsetWidth : 1;
-  iframe.contentWindow?.postMessage({ __rikai: 1, type: 'scroll', dy: dy / (k || 1), smooth }, '*'); // オリジンは、指定できない（null）。中身は、数と真偽だけ
-  return true;
 }

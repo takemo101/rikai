@@ -2,9 +2,10 @@
 // 完全な HTML のページの、範囲のコメント（S4）：位置づけ（`pageModel.ts`：範囲＝基準のブロック＋比率）・基準の問い合わせ（`pageRegion.ts` の `createPageRegion`：`probe` → `probed`。非信頼な応答の検査）・
 // 範囲を選び終えたあと（`finishPageRegion`：枠の座標・基準の箱に対する比率・アンカー・範囲の画像の作り方・失敗の知らせ）。枠・DOM の測りは、試験が決める（jsdom は、レイアウトを測れない）。
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { probeId } from '../../src/shared/htmlpage-bridge';
-import type { Anchor, Rect } from '../../src/shared/types';
-import { layoutFrameThreads, locateTargetsOf, pendingSpot } from '../../src/web/htmlpage/pageModel';
+import { probeId } from '../../../src/shared/htmlpage-bridge';
+import type { Anchor, Rect } from '../../../src/shared/types';
+import { makeFrameRef } from '../../../src/web/htmlpage/pageFrameRef';
+import { layoutFrameThreads, locateTargetsOf, pendingSpot } from '../../../src/web/htmlpage/pageModel';
 import {
   createPageRegion,
   finishPageRegion,
@@ -12,20 +13,20 @@ import {
   PAGE_REGION_NO_IMAGE,
   PAGE_REGION_NOT_READY,
   PROBE_TIMEOUT_MS,
-} from '../../src/web/htmlpage/pageRegion';
-import type * as RegionModule from '../../src/web/interact/region';
-import { commentOnRegion } from '../../src/web/interact/region';
-import type { PageFrameRef } from '../../src/web/store/doc';
-import { useUi } from '../../src/web/store/ui';
-import { pageDoc, wire } from '../support/page-frame';
-import { thread } from './helpers';
+} from '../../../src/web/htmlpage/pageRegion';
+import type * as RegionModule from '../../../src/web/interact/region';
+import { commentOnRegion } from '../../../src/web/interact/region';
+import type { PageFrameRef } from '../../../src/web/store/doc';
+import { useUi } from '../../../src/web/store/ui';
+import { pageDoc, wire } from '../../support/page-frame';
+import { thread } from '../helpers';
 
-vi.mock('../../src/web/interact/region', async (orig) => ({
+vi.mock('../../../src/web/interact/region', async (orig) => ({
   ...(await orig<typeof RegionModule>()),
   commentOnRegion: vi.fn(),
 }));
 const snapshot = vi.fn<(iframe: HTMLIFrameElement, rect?: Rect) => Promise<string | null>>();
-vi.mock('../../src/web/htmlapp/frameRegistry', () => ({
+vi.mock('../../../src/web/htmlapp/frameRegistry', () => ({
   requestFrameSnapshot: (iframe: HTMLIFrameElement, rect?: Rect) => snapshot(iframe, rect),
   latestStateOf: () => '{"view":"band"}',
 }));
@@ -81,11 +82,7 @@ beforeEach(() => {
   Object.defineProperty(iframe, 'offsetWidth', { value: 1000, configurable: true });
   Object.defineProperty(iframe, 'offsetHeight', { value: 2000, configurable: true });
   iframe.getBoundingClientRect = () => new DOMRect(40, 60, 500, 1000);
-  frame = {
-    iframe,
-    toScreen: (r) => new DOMRect(40 + r.x * 0.5, 60 + r.y * 0.5, r.w * 0.5, r.h * 0.5),
-    toFrame: (b) => ({ x: (b.left - 40) / 0.5, y: (b.top - 60) / 0.5, w: b.width / 0.5, h: b.height / 0.5 }),
-  };
+  frame = makeFrameRef(iframe);
   useUi.setState({ toast: null });
   vi.mocked(commentOnRegion).mockReset();
   snapshot.mockReset();

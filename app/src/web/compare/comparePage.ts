@@ -4,15 +4,13 @@
 // 下：HTML のソースの差分（`sourceDiff.ts`：行ごと）。折りたたみ（開いたとき、はじめて組み立てる：変更の行が多くても、開くまで、重い描画をしない）。左右の版の本文（HTML のソース）は、通常の表示と同じ取得（`usePage`）。
 // 描き直しのたびに、いまの枠を、橋から外す（`releaseApps`）。読み込みの失敗（枠の橋の知らせが来ない）は、その枠に説明と「もう一度読み込む」を出す（本文の枠と同じ）。
 
-import { reveal } from '../../shared/htmlapp-bridge';
 import { followsTheme } from '../../shared/htmlapp-theme';
-import { PAGE_MAX_HEIGHT } from '../../shared/htmlpage-bridge';
+import { reveal } from '../../shared/reveal';
 import { appFrameDom } from '../htmlapp/apps';
 import { registerFrame } from '../htmlapp/frameBridge';
 import { type AppFrame, framesIn, releaseApps } from '../htmlapp/frameRegistry';
 import { compareFrameState } from '../htmlapp/frameState';
-import { PAGE_LOAD_FAILED, PAGE_LOAD_GRACE_MS, PAGE_STALE_SERVER } from '../htmlpage/PageFrame';
-import { createPageFit } from '../htmlpage/pageFit';
+import { createPageLoad } from '../htmlpage/pageLoad';
 import { h } from '../lib/dom';
 import { resolvedTheme } from '../lib/theme';
 import { type CompareInput, sideView } from './compare';
@@ -105,18 +103,9 @@ function cellEl(side: 'l' | 'r', version: number, available: boolean): HTMLEleme
   );
 }
 
-export async function renderPageCompare(
-  el: HTMLElement,
-  input: CompareInput,
-  isCurrent: () => boolean,
-): Promise<PageCompareResult | null> {
+export function renderPageCompare(el: HTMLElement, input: CompareInput): PageCompareResult {
   const { view, left, right } = input;
   releaseApps(el); // いまの枠（描き直しで消える）を、橋から外す
-  if (view.topic.appframe !== true) {
-    // 古いサーバー（0.8 以前）は、/appframe を持たない：枠は、灰色の四角になるので、説明を出す
-    el.replaceChildren(h('div', { class: 'mm-err', text: PAGE_STALE_SERVER }));
-    return { frames: [], source: null };
-  }
   const sides = [
     { side: 'l' as const, ...left, label: '左' },
     { side: 'r' as const, ...right, label: '右' },
@@ -138,53 +127,23 @@ export async function renderPageCompare(
       eager: true,
       page: true,
     });
-    const note = h(
-      'div',
-      { class: 'mm-err pageerr', role: 'alert', hidden: true },
-      h('span', { text: PAGE_LOAD_FAILED }),
-      ' ',
-      h('button', {
-        class: 'link',
-        type: 'button',
-        text: 'もう一度読み込む',
-        onclick: () => {
-          note.hidden = true;
-          iframe.setAttribute('src', iframe.getAttribute('src') ?? ''); // 同じ URL で、読み込み直す（枠の中の文書には、触れない）
+    const load = createPageLoad(iframe, {
+      // `100vh` の循環：橋が検出したら、枠を、本文の見える高さ（比べる画面の見出しの下）に固定する。左右の枠が、別々に固定する（枠の中でスクロールする：`htmlpage/pageFit.ts`）
+      fit: {
+        visible: () => {
+          const sc = el.closest<HTMLElement>('#docscroll');
+          return sc ? sc.clientHeight - (sc.querySelector<HTMLElement>('.cmphead')?.offsetHeight ?? 0) : null;
         },
-      }),
-    );
-    cell.append(wrap, note);
-    let timer = 0;
-    let arrived = false;
-    iframe.addEventListener('load', () => {
-      clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (!arrived) note.hidden = false;
-      }, PAGE_LOAD_GRACE_MS);
-    });
-    // `100vh` の循環：橋が検出したら、枠を、本文の見える高さ（比べる画面の見出しの下）に固定する。左右の枠が、別々に固定する（枠の中でスクロールする：`htmlpage/pageFit.ts`）
-    const fit = createPageFit(iframe, {
-      visible: () => {
-        const sc = el.closest<HTMLElement>('#docscroll');
-        return sc ? sc.clientHeight - (sc.querySelector<HTMLElement>('.cmphead')?.offsetHeight ?? 0) : null;
       },
+      onRetry: () => iframe.setAttribute('src', iframe.getAttribute('src') ?? ''), // 同じ URL で、読み込み直す（枠の中の文書には、触れない）
     });
+    cell.append(wrap, load.note);
     const frame = registerFrame(iframe, i, true, follows, state, {
       remember: false,
       onEsc: input.onEsc,
-      maxHeight: PAGE_MAX_HEIGHT,
-      onResize: () => {
-        arrived = true;
-        note.hidden = true;
-        fit.release();
-      },
-      onPin: fit.pin,
+      ...load.handlers,
     });
-    frame.onRelease(() => {
-      clearTimeout(timer);
-      fit.dispose();
-    });
+    frame.onRelease(load.dispose);
   });
-  if (!isCurrent()) return null;
   return { frames: framesIn(el), source: source?.summary ?? null };
 }

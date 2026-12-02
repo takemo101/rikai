@@ -10,6 +10,7 @@
 
 import { appName } from '../../htmlapp/appName';
 import { appSpecOf } from '../../htmlapp/apps';
+import { icon, iconButton, isCspMeta, metaTag, themeButton } from './exportCommon';
 import { frameBlock, HOST_CSP } from './exportFrames';
 import {
   ASSET_ATTR,
@@ -18,7 +19,6 @@ import {
   MAIN_ID,
   MD_BUTTON_ID,
   MD_TEMPLATE_ID,
-  THEME_BUTTON_ID,
   TOC_BUTTON_ID,
   TOC_ID,
 } from './exportScript';
@@ -172,71 +172,6 @@ export interface DocumentParts {
   toc: readonly TocItem[];
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-type Shape = [tag: 'path' | 'circle' | 'rect', attrs: Record<string, string>];
-
-/** 線のアイコン（lucide）。`cls`：CSS が、出す・隠すに使う。`fill`：月だけ、塗る */
-function icon(doc: Document, cls: string, shapes: Shape[], fill = 'none'): SVGSVGElement {
-  const svg = doc.createElementNS(SVG_NS, 'svg');
-  for (const [k, v] of Object.entries({
-    class: cls,
-    viewBox: '0 0 24 24',
-    width: '18',
-    height: '18',
-    fill,
-    stroke: 'currentColor',
-    'stroke-width': '2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-    focusable: 'false',
-  }))
-    svg.setAttribute(k, v);
-  for (const [tag, attrs] of shapes) {
-    const el = doc.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-    svg.append(el);
-  }
-  return svg;
-}
-
-/** アイコンだけのボタン（名前は `aria-label`・`title`）。見た目・位置は、CSS（`exportCss.ts`） */
-function iconButton(
-  doc: Document,
-  id: string,
-  cls: string,
-  label: string,
-  ...icons: SVGSVGElement[]
-): HTMLButtonElement {
-  const b = doc.createElement('button');
-  b.type = 'button';
-  b.id = id;
-  b.className = cls;
-  b.setAttribute('aria-label', label);
-  b.title = label;
-  b.append(...icons);
-  return b;
-}
-
-/** ライト／ダークの切り替えのボタン（右上に固定）。太陽・月（画面の外観のボタンと同じ絵）：どちらを出すかは、CSS が、いまの外観で決める。動作は、ホストのスクリプト（`exportScript.ts`） */
-export const themeButton = (doc: Document): HTMLButtonElement =>
-  iconButton(
-    doc,
-    THEME_BUTTON_ID,
-    'rk-theme',
-    'ライトとダークを切り替える',
-    icon(doc, 'rk-sun', [
-      ['circle', { cx: '12', cy: '12', r: '4' }],
-      [
-        'path',
-        {
-          d: 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41',
-        },
-      ],
-    ]),
-    icon(doc, 'rk-moon', [['path', { d: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z' }]], 'currentColor'),
-  );
-
 /** ダウンロード（lucide の `Download`）。Markdown を保存する画面のボタンと同じ絵 */
 const downloadIcon = (doc: Document): SVGSVGElement =>
   icon(doc, 'rk-dl', [
@@ -341,16 +276,11 @@ export function buildDocument(article: HTMLElement, parts: DocumentParts): Docum
   const doc = document.implementation.createHTMLDocument('');
   doc.documentElement.lang = 'ja';
   doc.title = parts.title;
-  const meta = (attrs: Record<string, string>): HTMLMetaElement => {
-    const m = doc.createElement('meta');
-    for (const [k, v] of Object.entries(attrs)) m.setAttribute(k, v);
-    return m;
-  };
   doc.head.prepend(
-    meta({ charset: 'utf-8' }),
-    meta({ 'http-equiv': 'Content-Security-Policy', content: parts.csp }),
-    meta({ name: 'viewport', content: 'width=device-width, initial-scale=1' }),
-    meta({ name: 'generator', content: parts.generator }),
+    metaTag(doc, { charset: 'utf-8' }),
+    metaTag(doc, { 'http-equiv': 'Content-Security-Policy', content: parts.csp }),
+    metaTag(doc, { name: 'viewport', content: 'width=device-width, initial-scale=1' }),
+    metaTag(doc, { name: 'generator', content: parts.generator }),
   );
   // ホストのスクリプト：ただ 1 つ。`<head>` の、CSS より前（保存した外観を、描く前に付ける）。定数の文字を、`textContent` で入れる
   const script = doc.createElement('script');
@@ -374,9 +304,6 @@ export function buildDocument(article: HTMLElement, parts: DocumentParts): Docum
   return doc;
 }
 
-/** 文書を、文字列にする（`<style>` を入れたあとに呼ぶ） */
-export const serialize = (doc: Document): string => `<!doctype html>\n${doc.documentElement.outerHTML}\n`;
-
 // ---- 検査（書き出した文字列を、読む側と同じ読み方で、もう一度解釈して調べる） ----
 
 const FORBIDDEN_TAGS = ['link', 'base', 'object', 'embed', 'form', 'applet', 'frame', 'frameset', 'portal'];
@@ -386,8 +313,6 @@ const INTERNAL_REF = /^(?:#|data:)/i;
 const URL_IN_CSS = /@import|url\(\s*(?!["']?(?:data:|#))/i;
 /** 枠の CSP の中の、通信を止める指示（`connect-src 'none'`）。`;` で区切った指示の 1 つとして */
 const CONNECT_NONE = /(?:^|;)\s*connect-src\s+'none'\s*(?:;|$)/i;
-export const isCspMeta = (m: Element): boolean =>
-  m.getAttribute('http-equiv')?.toLowerCase() === 'content-security-policy';
 
 /** 枠の `srcdoc`（文字列）の、CSP の `<meta>` の検査：`<head>` の中・中身のスクリプトより前・`connect-src 'none'` を持つものが、あること */
 function frameCspOk(srcdoc: string): boolean {
@@ -410,6 +335,14 @@ function frameCspOk(srcdoc: string): boolean {
 export function auditExport(html: string): string[] {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const problems = new Set<string>();
+  auditHead(doc, problems);
+  auditMarkdown(doc, problems);
+  auditBody(doc, problems);
+  return [...problems];
+}
+
+/** スクリプト・外を読む要素・`<meta>`（CSP を含む）：文書の骨組み */
+function auditHead(doc: Document, problems: Set<string>): void {
   // スクリプト：定数（`HOST_SCRIPT`）と完全に一致する 1 つだけ（`<head>` の中・属性なし：`src`・`type="module"`・`defer` などを許さない）
   const scripts = doc.querySelectorAll('script');
   if (scripts.length !== 1) problems.add('スクリプトが、1 つではありません');
@@ -433,23 +366,29 @@ export function auditExport(html: string): string[] {
       : m.hasAttribute('charset') || ['viewport', 'generator'].includes(m.getAttribute('name') ?? '');
     if (!ok) problems.add('想定外の <meta> があります');
   }
-  // Markdown：固定の `<template>` が 1 つだけ（`body` の直下・属性は id と data-filename だけ・中身は base64 の文字だけ）。ボタンと対（どちらかだけ、は拒む）
+}
+
+/**
+ * 「Markdown をダウンロード」の一群：固定の `<template>`・画像の印（`data-rk-asset`）・zip の名前・ボタン。互いに参照する（zip の名前は、画像の有無と Markdown の名前と対：ボタンは、`<template>` と対）ので、まとめて見る
+ */
+function auditMarkdown(doc: Document, problems: Set<string>): void {
+  // `<template>` が 1 つだけ（`body` の直下・属性は id と data-filename（と data-zipname）だけ・中身は base64 の文字だけ）
   const tpls = doc.querySelectorAll('template');
-  const md = doc.getElementById(MD_TEMPLATE_ID);
-  if (tpls.length !== 1 || !md || md.tagName !== 'TEMPLATE')
+  const tpl = doc.getElementById(MD_TEMPLATE_ID);
+  if (tpls.length !== 1 || !tpl || tpl.tagName !== 'TEMPLATE')
     problems.add('Markdown の <template> が、1 つではありません');
   else {
-    const tpl = md as HTMLTemplateElement;
-    const attrs = tpl.getAttributeNames().sort().join(',');
+    const t = tpl as HTMLTemplateElement;
+    const attrs = t.getAttributeNames().sort().join(',');
     if (
       !['data-filename,id', 'data-filename,data-zipname,id'].includes(attrs) ||
-      tpl.parentElement !== doc.body ||
-      tpl.childNodes.length
+      t.parentElement !== doc.body ||
+      t.childNodes.length
     )
       problems.add('Markdown の <template> の形が、想定と違います');
-    if (!MD_NAME.test(tpl.getAttribute('data-filename') ?? '')) problems.add('Markdown のファイル名が、想定と違います');
-    const kids = [...tpl.content.childNodes];
-    if (kids.some((n) => n.nodeType !== 3) || !isBase64(tpl.content.textContent ?? ''))
+    if (!MD_NAME.test(t.getAttribute('data-filename') ?? '')) problems.add('Markdown のファイル名が、想定と違います');
+    const kids = [...t.content.childNodes];
+    if (kids.some((n) => n.nodeType !== 3) || !isBase64(t.content.textContent ?? ''))
       problems.add('Markdown の中身が、base64 の文字だけではありません');
   }
   // 画像（zip に入る）：`data-rk-asset` は、`<img>` だけ・src は `data:image/…;base64,…`・名前は安全（英数字・`.`・`_`・`-`）。zip の名前は、画像があるときだけ（Markdown の名前の `.zip`）
@@ -464,12 +403,15 @@ export function auditExport(html: string): string[] {
     if (ok) assets++;
     else problems.add('画像の名前の印（data-rk-asset）が、想定と違います');
   }
-  const mdTpl = doc.getElementById(MD_TEMPLATE_ID);
-  const fileName = mdTpl?.getAttribute('data-filename') ?? '';
-  const zipName = mdTpl?.getAttribute('data-zipname');
+  const fileName = tpl?.getAttribute('data-filename') ?? '';
+  const zipName = tpl?.getAttribute('data-zipname');
   if (zipName !== undefined && zipName !== null ? !assets || zipName !== fileName.replace(/\.md$/, '.zip') : assets > 0)
     problems.add('zip の名前が、画像の有無・Markdown の名前と合いません');
   if (doc.querySelectorAll(`#${MD_BUTTON_ID}`).length !== 1) problems.add('Markdown のボタンが、1 つではありません');
+}
+
+/** 本文：枠（`iframe`）の隔離・属性（イベント・外を読む参照・リンク）・CSS */
+function auditBody(doc: Document, problems: Set<string>): void {
   for (const f of doc.querySelectorAll('iframe')) {
     const tokens = new Set((f.getAttribute('sandbox') ?? '').split(/\s+/).filter(Boolean));
     if (tokens.size !== 1 || !tokens.has('allow-scripts'))
@@ -501,5 +443,4 @@ export function auditExport(html: string): string[] {
   }
   for (const s of doc.querySelectorAll('style'))
     if (URL_IN_CSS.test(s.textContent ?? '')) problems.add('CSS が、外を読みに行きます');
-  return [...problems];
 }

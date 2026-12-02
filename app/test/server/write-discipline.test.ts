@@ -54,17 +54,18 @@ const WRITE_CALLS = [
 
 /**
  * 書き込みの呼び出しの数：ファイル → 呼び出し → 回数。理由（どれも、`mutate()` の外へ書き込みを広げない）：
- * - store.ts：書き込みの部品。`saveMeta`・`saveThreads`（mutate が呼ぶ）・`withLock`（ロックのフォルダ）・`ensureBase`（.rikai と .gitignore。起動・作成のとき）・`newTopic`（`rikai new`）
+ * - store.ts：書き込みの部品。`saveMeta`・`saveThreads`（mutate が呼ぶ）・`withLock`（ロックのフォルダ）・`ensureBase`（.rikai と .gitignore。起動・作成のとき）・`newTopic`（`rikai new`：ロックの下）
  * - util.ts：`writeJSON`（一時ファイル + rename）
- * - actions.ts・agent.ts：すべて `mutate()` の中（添付の画像・送った記録 `rounds/`・apply の版と記録）。下の (2) が、ロックを持っているか確かめる
+ * - written.ts：`mutate()` が操作に渡す書き込みの記録（送った記録 `rounds/`・apply の版と記録。失敗したら、mutate が戻す）。下の (2) が、ロックを持っているか確かめる
+ * - actions.ts：添付の画像（`mutate()` の中）
  * - serve.ts・cli/main.ts：サーバーの起動情報（`.server.json`・`.server.log`）。トピックの中身ではない
  * - app.ts・appframe.ts・watch.ts など、ここにないファイル：0（HTTP の入口は、`actions` を呼ぶだけ。読み取りは、何も書かない）
  */
 const ALLOWED: Record<string, Partial<Record<(typeof WRITE_CALLS)[number], number>>> = {
-  'server/store.ts': { mkdirSync: 3, writeFileSync: 2, rmdirSync: 2, writeJSON: 2 },
+  'server/store.ts': { mkdirSync: 4, writeFileSync: 2, rmdirSync: 2, writeJSON: 2 },
   'server/util.ts': { writeFileSync: 1, renameSync: 1, rmSync: 1 },
-  'server/actions.ts': { mkdirSync: 2, writeFileSync: 1, renameSync: 1, writeJSON: 1 },
-  'server/agent.ts': { mkdirSync: 1, writeFileSync: 2, rmSync: 2, writeJSON: 1 },
+  'server/written.ts': { mkdirSync: 1, writeFileSync: 2, rmSync: 2, writeJSON: 1 },
+  'server/actions.ts': { mkdirSync: 1, writeFileSync: 1, renameSync: 1 },
   'server/serve.ts': { unlinkSync: 1 },
   'cli/main.ts': { writeJSON: 1, unlinkSync: 2, openSync: 1 },
 };
@@ -207,7 +208,7 @@ test('(2a) 閲覧は、何も書かない：HTTP の GET（トピック一覧・
 
 test('(2b) 書く操作は、すべて、ロックを持っている間にだけ書く（mutate の外で、トピックのフォルダへ書かない）', () => {
   const watch = watchWrites();
-  makeTopic(p); // トピックの作成：ロックの外で書いてよい（まだ、誰も読めない）。数えない
+  makeTopic(p); // トピックの作成：ロックの下で書く（同じ名前の同時の作成が、重ならない：store.test.ts）。ここでは、数えない
   const created = watch.writes.length;
   const topic = 'demo';
   const id = addComment(p);

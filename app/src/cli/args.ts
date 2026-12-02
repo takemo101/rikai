@@ -1,6 +1,8 @@
 // CLI の引数とプロジェクトのルート。
 import cp from 'node:child_process';
 import path from 'node:path';
+import { WAIT_TIMEOUT_SEC } from '../server/agent';
+import { HttpError } from '../server/util';
 
 export interface Flags {
   [name: string]: string | boolean | undefined;
@@ -11,7 +13,7 @@ export interface ParsedArgs {
   flags: Flags;
 }
 
-/** 値を取らないオプション（`--名前` だけ）。それ以外の `--名前` は、次の引数を値として取る */
+/** 値を取らないオプション（`--名前` だけ）。それ以外の `--名前` は、次の引数を値として取る（次が `--名前` なら、値なし） */
 const BOOLEAN_FLAGS = new Set(['no-open', 'view', 'html', 'help', 'version']);
 /** 短い形（値を取らない）：`-h` ＝ `--help`・`-v` ＝ `--version` */
 const SHORT_FLAGS: Record<string, string> = { '-h': 'help', '-v': 'version' };
@@ -26,10 +28,21 @@ export function parseArgs(argv: string[]): ParsedArgs {
     else if (a.startsWith('--')) {
       const k = a.slice(2);
       if (BOOLEAN_FLAGS.has(k)) flags[k] = true;
-      else flags[k] = argv[++i];
+      // 値を取る名前の直後が、別の `--名前` なら、そのオプションを値として飲み込まない（値なし：`undefined`。末尾の値なしと同じ）。`--title --html` の `--html` は、オプションのまま
+      else flags[k] = argv[i + 1]?.startsWith('--') ? undefined : argv[++i];
     } else pos.push(a);
   }
   return { pos, flags };
+}
+
+/**
+ * poll の `--timeout <秒>`：0 より大きい数。0・数でない値・値なしは、エラーにせず、既定（12 時間）に戻る。**負の値は、400**（既定に戻すと、12 時間待ってしまう）。
+ * `watch` は、0・数でない値・値なしも拒む（`cli/watch.ts` の `timeoutSec`）。意図した差：poll は、昔からの寛容な入力
+ */
+export function pollTimeoutSec(flags: Flags): number {
+  const n = Number(flags.timeout);
+  if (n < 0) throw new HttpError(400, `--timeout に、負の値は指定できません（例: --timeout 600）: ${flags.timeout}`);
+  return n || WAIT_TIMEOUT_SEC;
 }
 
 export function projectRoot(flags: Flags): string {

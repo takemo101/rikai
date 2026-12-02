@@ -37,7 +37,8 @@ HTML
   "round": 1,
   "replies": [
     {"thread": "t1", "body": "認証ミドルウェアは、最初にトークンを検証します。失敗すると、その場で 401 を返し、ハンドラーを呼びません。"},
-    {"thread": "t3", "body": "期限切れのカードに、401 の応答を足しました。全体は、子ページにまとめています。", "page": "expired-detail"}
+    {"thread": "t3", "body": "期限切れのカードに、401 の応答を足しました。全体は、子ページにまとめています。", "page": "expired-detail"},
+    {"thread": "t5", "body": "「トークン」は、ここでは、リクエストの Authorization ヘッダーに載せる文字列のことです。"}
   ],
   "revisions": [{"page": "root", "html": "<!doctype html>\n<html lang=\"ja\">…（直した HTML の全文）"}],
   "pages": [{"id": "expired-detail", "title": "期限切れのときの応答", "parent": "root", "html": "<!doctype html>…"}]
@@ -45,7 +46,7 @@ HTML
 ```
 
 ```text
-{"ok": true, "handledRounds": [1], "newPages": ["expired-detail"], "revised": {"root": 2}, "repliedThreads": ["t1", "t3"], "newThreads": []}
+{"ok": true, "handledRounds": [1], "newPages": ["expired-detail"], "revised": {"root": 2}, "repliedThreads": ["t1", "t3", "t5"], "newThreads": []}
 ```
 
 誤りの例（どちらも `ok: false`・終了コード 1）：

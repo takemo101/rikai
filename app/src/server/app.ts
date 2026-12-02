@@ -15,7 +15,7 @@ import { APP_CSP } from '../shared/htmlapp-csp';
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge';
 import { IMG_MAX_BYTES } from '../shared/image';
 import { normProgress } from '../shared/progressMsg';
-import type { PageInfo } from '../shared/types';
+import type { Meta, PageInfo } from '../shared/types';
 import type { Actions } from './actions';
 import { createAppFrames } from './appframe';
 import { frameDocument, parseMode } from './appframe-bridge';
@@ -73,17 +73,7 @@ const ASSETS_PREFIX = '/assets/';
 const indexCsp = (host: string): string =>
   `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src http://${host}/appframe/; object-src 'none'; base-uri 'none'; form-action 'none'`;
 
-// 実行できる枠（html-app）：AI が書いた JavaScript を、**隔離して**動かす。画面（indexCsp）とは、別の文書として配る。
-// - `sandbox allow-scripts`（allow-same-origin なし）：オリジンのない文書になり、画面の DOM・Cookie・合言葉・localStorage に、触れない。
-//   ポップアップ・上の画面の移動・フォームの送信・ダウンロード・ポインタのロックも、できない（枠の iframe 属性にも、同じ sandbox を付ける）
-// - `default-src 'none'`・`connect-src 'none'`：外への通信（fetch・XHR・WebSocket・画像・フォント・外のスクリプト）を、すべて止める。
-//   読めるのは、文書の中のものだけ（インラインのスクリプト・スタイル・data: の画像・フォント）。eval は、使えない
-// - `frame-src 'none'`・`object-src 'none'`・`base-uri 'none'`・`form-action 'none'`・`frame-ancestors 'self'`（この画面の枠としてだけ、入れられる）
-// - `X-DNS-Prefetch-Control: off`：DNS の先読みを止める（枠の中の `<link rel=dns-prefetch>` など）
-// 止められないもの（既知の限界）：**WebRTC**（STUN・TURN への通信。CSP の `connect-src` の対象でなく、`webrtc` ディレクティブも、Chrome 150 では効かない〔実測〕。枠の中に、`srcdoc` の iframe を作ると、
-// 子の文書は、新しい realm で、元の RTCPeerConnection を持つ。`frame-src` は、`about:srcdoc`・`about:blank` を止めない。直接呼ぶ道だけを塞ぐ補助は、迂回できるので、置かない）・（DNS の先読みの、一部）。
-// 枠の中には、画面の秘密は渡らない（上のとおり、触れない）。枠の中で、利用者が入力した文字は、外へ出せる（枠の見出しで、秘密を入れないよう伝える）
-// 定数は `shared/htmlapp-csp.ts`（HTML の書き出しも、同じ文字から、`<meta>` の CSP を作る：二重に持たない）
+// 実行できる枠（html-app）は、画面（indexCsp）とは別の文書として、隔離する CSP つきで配る。各指示の理由・既知の限界は `shared/htmlapp-csp.ts`（HTML の書き出しも、同じ文字を使う：二重に持たない）
 
 // ---- 応答（`send`・`serveFile`）。どの応答も、Cache-Control: no-store・nosniff を付ける ----
 const BASE_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } as const;
@@ -130,8 +120,18 @@ function parseCookies(header: string | undefined): Map<string, string> {
   return o;
 }
 
-// URL のパスの部分の、%XX の符号を戻す。壊れた符号は、URIError（呼ぶ側が、404 にするか、内部エラーにする）
-const decode = (s: string): string => decodeURIComponent(s);
+// URL のパスの部分の、%XX の符号を戻す。壊れた符号は、その名前のものがない、と同じ（404）
+function decode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    throw new HttpError(404, 'not found');
+  }
+}
+
+// ページの情報。ページ名は、URL から来る：`constructor`・`__proto__` のような、Object の名前は、ページではない
+const pageOf = (meta: Meta, page: string): PageInfo | null =>
+  Object.hasOwn(meta.pages, page) ? (meta.pages[page] ?? null) : null;
 
 // 本文の読み込み：上限を、読みながら数える（Content-Length を信用しない）。超えたら 413。空の本文は `{}`。
 // zValidator('json') は、JSON の Content-Type の要求しか読まない（本文の Content-Type は見ない）ので、読んだ文字列を、
@@ -165,10 +165,10 @@ function jsonBody(max: number): MiddlewareHandler {
   };
 }
 
-/** 操作を実行する。トピック名の検査（checkSlug）が先。形（Zod）は、型のためで、意味の検査は、操作が行う */
-function run<B extends { topic: string }, R extends object>(fn: (b: B) => R, b: B): R {
-  checkSlug(b.topic);
-  return fn(b);
+/** 操作を実行する。トピック名の検査（checkSlug）が先。形（Zod）は、型のためで、意味の検査は、操作が行う。本文が、オブジェクトでない（null など）ときも、トピック名がない誤りとして、400 にする */
+function run<B extends { topic: string }, R extends object>(fn: (b: B) => R, b: B | null): R {
+  checkSlug(b?.topic);
+  return fn(b as B); // トピック名の検査を通った：オブジェクト
 }
 
 /**
@@ -179,7 +179,7 @@ function run<B extends { topic: string }, R extends object>(fn: (b: B) => R, b: 
 const lenient =
   <B extends { topic: string }, R extends object>(fn: (b: B) => R) =>
   (r: { success: boolean; data: unknown }): Response | undefined =>
-    r.success ? undefined : jsonResponse(200, { ok: true, ...run(fn, r.data as B) });
+    r.success ? undefined : jsonResponse(200, { ok: true, ...run(fn, r.data as B | null) });
 
 export function createApp(opts: AppOptions) {
   const { store, token, port, actions } = opts;
@@ -277,8 +277,7 @@ export function createApp(opts: AppOptions) {
         const since = Number(new URL(c.req.url).searchParams.get('since'));
         const meta = store.loadMeta(slug);
         if (since && since === meta.rev) return c.json({ unchanged: true as const, rev: meta.rev }, 200, JSON_HEADERS);
-        // appframe：この画面のサーバーが、実行できる枠（/appframe）を配れる（画面が、古いサーバーを見分ける）
-        return c.json({ ...store.topicState(slug), appframe: true as const }, 200, JSON_HEADERS);
+        return c.json(store.topicState(slug), 200, JSON_HEADERS);
       },
     )
     // 変更の通知（SSE）：「変わった」という通知だけを送る（データは送らない。画面は、既存の取得をすぐ実行する）。
@@ -315,7 +314,7 @@ export function createApp(opts: AppOptions) {
       if (parts.length !== 3 || !/^\d+$/.test(parts[2] as string)) throw new HttpError(404, 'not found'); // 版は、数字だけ
       const [slug, page, v] = [decode(parts[0] as string), decode(parts[1] as string), Number(parts[2])];
       const meta = store.loadMeta(slug);
-      const pg = meta.pages[page] as PageInfo | undefined;
+      const pg = pageOf(meta, page);
       if (!pg || v < 1 || v > pg.versions) throw new HttpError(404, 'ページがありません');
       const text = fs.readFileSync(store.pageFileOf(meta, page, v), 'utf8');
       // Markdown のページは、従来のまま（`{ markdown }`）。完全な HTML のページは、`{ kind: 'html', html }`（保存・ソースの差分が使う。枠の表示は、`/appframe/…/page`）
@@ -486,7 +485,7 @@ export function createApp(opts: AppOptions) {
     const v = Number(m[3]);
     checkSlug(slug);
     const meta = store.loadMeta(slug);
-    const pg = Object.hasOwn(meta.pages, page) ? meta.pages[page] : null;
+    const pg = pageOf(meta, page);
     if (!pg || v < 1 || v > pg.versions) return notFoundText();
     const mode = parseMode(c.req.queries('mode'));
     if (m[4] === 'page') {

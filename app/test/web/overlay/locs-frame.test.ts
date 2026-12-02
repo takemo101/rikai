@@ -2,6 +2,7 @@
 // 位置（ThreadLoc）を測る窓口（`overlay/locs.ts`）の、枠の中の位置（`'frame'`）：枠の座標の矩形を、読むときに画面の座標へ（縮小率・枠の位置）。枠の箱の外へ出た矩形・枠が本文から外れたものは、見えない。
 // 番号の丸（`badgeTop`）・密度ストリップ（`locTop`）・関連の線（`locLines`・`locBoxes`）・カードの選択のスクロール（`scrollToLoc`）が、これを通す。jsdom は、レイアウトを測れない：枠の矩形を、テストが決める。
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { makeFrameRef } from '../../../src/web/htmlpage/pageFrameRef';
 import { badgeTop, locBoxes, locLines, locRegion, locTop, scrollToLoc } from '../../../src/web/overlay/locs';
 import type { PageFrameRef, ThreadLoc } from '../../../src/web/store/doc';
 
@@ -11,19 +12,7 @@ let iframe: HTMLIFrameElement;
 const setBox = (left = 40, top = 60, width = 500, height = 300): void => {
   iframe.getBoundingClientRect = () => new DOMRect(left, top, width, height);
 };
-const ref = (): PageFrameRef => ({
-  iframe,
-  toScreen(r) {
-    const b = iframe.getBoundingClientRect();
-    const k = iframe.offsetWidth ? b.width / iframe.offsetWidth : 1;
-    return new DOMRect(b.left + r.x * k, b.top + r.y * k, r.w * k, r.h * k);
-  },
-  toFrame(b) {
-    const ib = iframe.getBoundingClientRect();
-    const k = iframe.offsetWidth ? ib.width / iframe.offsetWidth : 1;
-    return { x: (b.left - ib.left) / k, y: (b.top - ib.top) / k, w: b.width / k, h: b.height / k };
-  },
-});
+const ref = (): PageFrameRef => makeFrameRef(iframe);
 const loc = (rects: { x: number; y: number; w: number; h: number }[], shape: 'text' | 'block' = 'text'): ThreadLoc => ({
   kind: 'frame',
   frame: ref(),

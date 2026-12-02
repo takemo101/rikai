@@ -5,8 +5,8 @@ import {
   type DiffOp,
   diffText,
   MAX_BLOCK_CELLS,
-  MAX_CELLS,
   MAX_PAIRS,
+  MAX_TOKEN_CELLS,
   matchBlocks,
   tokenize,
 } from '../../src/shared/diff';
@@ -58,7 +58,7 @@ test('diffText：大きな入力（上限を超える）は、丸ごとの置き
   const head = '共通の頭';
   const tail = '共通の尾';
   const big = [`${head}${'あい'.repeat(750)}${tail}`, `${head}${'いあ'.repeat(750)}${tail}`] as const;
-  assert.ok(1500 * 1500 > MAX_CELLS);
+  assert.ok(1500 * 1500 > MAX_TOKEN_CELLS);
   const t0 = Date.now();
   const ops = diffText(big[0], big[1]);
   assert.ok(Date.now() - t0 < 1000, '1 秒以内');
@@ -235,4 +235,34 @@ test('matchBlocks：近さを調べる組の予算（MAX_PAIRS）を超えた区
   assert.ok(m.cur.every((c) => c.status === 'added'));
   assert.equal(m.removed.length, n);
   assert.equal(matchBlocks([sig(1), sig(2)], [sig(1), sig(3)]).limited, false);
+});
+
+// 3 つの比べ方（文字の差分・行の差分〔web/compare/sourceDiff〕・ブロックの対応づけ）は、同じ最長共通部分列の辿り方を使う：同点のとき、前の版の側を先に進める（削除を先に出す）。保存される対応づけ・画面の差分の基礎
+test('同点（同じ長さの共通部分列が複数）：文字の差分は、前の版の先頭側を削除し、後ろに追加する', () => {
+  assert.deepEqual(diffText('x a b a b y', 'x b a b a y'), [
+    { t: 'eq', s: 'x ' },
+    { t: 'del', s: 'a ' },
+    { t: 'eq', s: 'b a b' },
+    { t: 'ins', s: ' a' },
+    { t: 'eq', s: ' y' },
+  ]);
+  assert.deepEqual(diffText('あいうえお', 'あうえいお'), [
+    { t: 'eq', s: 'あ' },
+    { t: 'del', s: 'い' },
+    { t: 'eq', s: 'うえ' },
+    { t: 'ins', s: 'い' },
+    { t: 'eq', s: 'お' },
+  ]);
+});
+
+test('同点：ブロックの対応づけも、前の版の先頭側が「削除」・今の版の末尾側が「追加」', () => {
+  const sig = (s: string): BlockSig[] => [...s].map((c) => ({ hash: c, tag: 'p', text: c }));
+  const m = matchBlocks(sig('abab'), sig('baba'));
+  assert.deepEqual(m.cur, [
+    { status: 'same', prev: 1 },
+    { status: 'same', prev: 2 },
+    { status: 'same', prev: 3 },
+    { status: 'added', prev: null },
+  ]);
+  assert.deepEqual(m.removed, [0]);
 });

@@ -508,12 +508,12 @@ test.describe('ページそのものの書き出し：外へ出られない（�
     });
   }
 
-  test('止められないもの（実測・Chrome 150）：prerender の要求・事前接続・フレーム／フォームの接続・location／window.open／リンクでの移動・file:// の localStorage の共有。説明文に明記する', async ({
+  test('止められないもの（実測・Chrome 150）：prerender の要求・事前接続・フレーム／フォームの接続・location での移動・file:// の localStorage の共有。現状を固定する（直ったら落ちる：説明文に明記している）', async ({
     page,
     app,
     browser,
   }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(60_000);
     const evil = await startEvil();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-limits-'));
     try {
@@ -523,11 +523,11 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       const saved = await download(page);
       const o = await openRaw(browser, saved.file);
       await readRes(o.page);
-      await o.page.waitForTimeout(1000);
-      const got = evil.requests.slice(base.requests);
-      console.log(
-        `[実測] prerender・preconnect・dns-prefetch・フレーム・フォーム：要求 ${JSON.stringify(got)}・接続 ${evil.connections() - base.connections}`,
-      );
+      // 実測（Chrome 150）：CSP で止められない：prerender（`<link rel=prerender>`）の要求が、外へ届く（直ったら、この検査が落ちる：説明文の「止められないもの」も直す）
+      await expect
+        .poll(() => evil.requests.slice(base.requests), { message: 'prerender の要求' })
+        .toContain('GET /limit-prerender');
+      expect(evil.connections() - base.connections, 'prerender・事前接続・フレーム・フォームの接続').toBeGreaterThan(0);
       // 同じコンテキストで、別のファイル（CSP のない、ふつうの HTML）が、書き出したファイルの localStorage を読めるか
       const reader = path.join(dir, 'reader.html');
       fs.writeFileSync(
@@ -536,7 +536,8 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       );
       const p2 = await o.ctx.newPage();
       await p2.goto(`file://${reader}`);
-      console.log(`[実測] file:// の localStorage：別のファイルから読めた値 ${await p2.locator('#v').textContent()}`);
+      // file:// の localStorage は、同じコンテキストの別のファイルと共有される（書き出したファイルの値が、別のファイルから読める）
+      await expect(p2.locator('#v')).toHaveText('from-export');
       await o.ctx.close();
       // 移動：location・window.open・リンクは、外のサーバーへ届く（CSP の対象でない）
       const evil2Start = evil.requests.length;
@@ -544,8 +545,9 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       await openHtmlTopic(page, app, navSrc, 'nav');
       const saved2 = await download(page);
       const o2 = await openRaw(browser, saved2.file);
-      await o2.page.waitForTimeout(1500);
-      console.log(`[実測] location での移動：要求 ${JSON.stringify(evil.requests.slice(evil2Start))}`);
+      await expect
+        .poll(() => evil.requests.slice(evil2Start), { message: 'location での移動の要求' })
+        .toContain('GET /nav-location');
       await o2.ctx.close();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

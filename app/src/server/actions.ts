@@ -34,8 +34,8 @@ import { UNDO_GRACE_MS, UNDO_WINDOW_MS } from '../shared/undo';
 import { normAnchor } from './anchor';
 import { normAnswer } from './ask';
 import { decodeImage, IMG_NAME_RE } from './image';
-import { allTopicsClosed, type Store } from './store';
-import { HttpError, now, str, writeJSON } from './util';
+import { allTopicsClosed, nextId, type Store } from './store';
+import { HttpError, now, str } from './util';
 
 /** 全トピックが閉じたときの動き。既定は何もしない。サーバーのプロセス（rikai serve）が、「いつ終わるか」の待ちを始める処理を入れる（すぐには終わらない：閲覧が続く）。テストでも差し替える */
 export interface ActionHooks {
@@ -107,7 +107,7 @@ function compactMessage(m: Message, assetsDir: string): RoundMessage {
 }
 
 export function createActions(store: Store, hooks: ActionHooks = {}) {
-  const { tdir, pageFileOf, mutate, nextId } = store;
+  const { tdir, pageFileOf, mutate } = store;
 
   // 添付の画像の名前の一覧を検査する（形式・枚数・assets/ にあること）。名前は、サーバーが決めたもの（attach の返り値）だけを受ける
   function normImages(slug: string, list: unknown): string[] {
@@ -337,7 +337,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
       });
     },
     submit(b: SubmitBody): { round: number } {
-      return mutate(b.topic, (meta, th) => {
+      return mutate(b.topic, (meta, th, written) => {
         assertOpen(meta);
         const compact = (m: Message): RoundMessage => compactMessage(m, path.join(tdir(meta.slug), 'assets'));
         const items: RoundItem[] = [];
@@ -394,8 +394,9 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
           pages: files,
           items,
         };
-        fs.mkdirSync(path.join(tdir(meta.slug), 'rounds'), { recursive: true });
-        writeJSON(path.join(tdir(meta.slug), 'rounds', `${String(round).padStart(3, '0')}.json`), rec);
+        const rounds = path.join(tdir(meta.slug), 'rounds');
+        written.makeDir(rounds); // 失敗したら、mutate が、作ったフォルダ・記録を消す
+        written.saveJson(path.join(rounds, `${String(round).padStart(3, '0')}.json`), rec);
         return { round };
       });
     },

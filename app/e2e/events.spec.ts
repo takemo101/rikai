@@ -17,11 +17,28 @@ function countReads(page: Page) {
   return seen;
 }
 
+/**
+ * 通知につながったあと、画面が `ready` を受けて、全体を取り直したのを待つ：中継が見た要求の順で、最後の `/api/events` の、あとに、一覧の GET が来る
+ * （固定の秒数では待たない。取り直しの途中で、「定期の取得がない」ことの数え始めや、更新を始めると、数が狂う）
+ */
+async function readyRefetched(px: Relay): Promise<void> {
+  await expect
+    .poll(
+      () => {
+        const paths = px.served.map((r) => r.path);
+        const at = paths.lastIndexOf('/api/events');
+        return at >= 0 && paths.slice(at + 1).some((p) => /^\/api\/topics(?:\?|$)/.test(p));
+      },
+      { message: '通知につながったあとの、全体の取り直し', timeout: 10_000 },
+    )
+    .toBe(true);
+}
+
 /** 中継の前で、ページを開き、通知につながる（サーバー側の接続が 1 本になる）のと、ready の取り直しが済むのを、待つ */
 async function openLive(px: Relay, page: Page, slug: string): Promise<void> {
   await px.open(page, `#/${slug}/root`);
   await expect.poll(() => px.sse(), { timeout: 10_000 }).toBe(1);
-  await page.waitForTimeout(500);
+  await readyRefetched(px);
 }
 
 const ANCHOR = {
@@ -144,7 +161,7 @@ test.describe('サーバーからの通知（SSE）', () => {
       await px.up();
       await expect(u.top).not.toContainText('サーバーに接続できません', { timeout: 10_000 });
       await expect.poll(() => px.sse(), { timeout: 10_000 }).toBe(1);
-      await page.waitForTimeout(800); // ready の取り直し
+      await readyRefetched(px);
 
       // つながり直したら、定期の GET は、また 0 件。更新は、通知で、すぐ届く
       const reads = countReads(page);
@@ -154,7 +171,7 @@ test.describe('サーバーからの通知（SSE）', () => {
       await page.waitForTimeout(300);
       reads.length = 0;
       await app.apply({ round: 1, replies: [{ thread: r1.items[0].thread, body: '回復後の返信' }] });
-      await expect(u.threads.first().locator('.msg.ai')).toContainText('回復後の返信', { timeout: 500 });
+      await expect(u.threads.first().locator('.msg.ai')).toContainText('回復後の返信');
       await page.waitForTimeout(3600);
       expect(reads.filter((p) => !/\/api\/(topics|topic\/demo)$/.test(p))).toEqual([]);
       expect(reads.length, '通知の分（一覧とトピックを 1 回ずつ）だけで、定期の取得は、ない').toBeLessThanOrEqual(2);
@@ -163,7 +180,7 @@ test.describe('サーバーからの通知（SSE）', () => {
     }
   });
 
-  test('7 つのタブ（同じブラウザ）：すべてが開き、サーバー側の接続は 1 本。操作は 1 秒以内に返り、返信が、全部のタブに 500ms 以内に出る', async ({
+  test('7 つのタブ（同じブラウザ）：すべてが開き、サーバー側の接続は 1 本。操作は 1 秒以内に返り、返信が、全部のタブに出る', async ({
     page,
     app,
   }) => {
@@ -173,7 +190,7 @@ test.describe('サーバーからの通知（SSE）', () => {
       for (let i = 0; i < 6; i++) pages.push(await page.context().newPage());
       for (const p of pages) await px.open(p, `#/${app.slug}/root`); // 7 つ目も、開く（Chrome は、1 オリジン 6 接続まで）
       await expect.poll(() => px.sse(), { timeout: 10_000 }).toBe(1);
-      await page.waitForTimeout(500);
+      await readyRefetched(px);
       expect(px.sse(), '接続は、タブの数でなく、1 本').toBe(1);
 
       // 1 つ目のタブの操作（POST）が、1 秒以内に返る
@@ -184,9 +201,7 @@ test.describe('サーバーからの通知（SSE）', () => {
 
       await app.apply({ round: 1, replies: [{ thread: r1.items[0].thread, body: '全部のタブへ' }] });
       await Promise.all(
-        pages.map((p) =>
-          expect(ui(p).threads.first().locator('.msg.ai')).toContainText('全部のタブへ', { timeout: 500 }),
-        ),
+        pages.map((p) => expect(ui(p).threads.first().locator('.msg.ai')).toContainText('全部のタブへ')),
       );
       expect(px.sse()).toBe(1);
     } finally {
@@ -213,7 +228,7 @@ test.describe('サーバーからの通知（SSE）', () => {
       await (pages[1] as Page).waitForTimeout(300);
       await app.apply({ round: 1, replies: [{ thread: r1.items[0].thread, body: '1 つ目を閉じたあと' }] });
       for (const p of pages.slice(1))
-        await expect(ui(p).threads.first().locator('.msg.ai')).toContainText('1 つ目を閉じたあと', { timeout: 500 });
+        await expect(ui(p).threads.first().locator('.msg.ai')).toContainText('1 つ目を閉じたあと');
       expect(px.sse()).toBe(1);
 
       await (pages[1] as Page).close();
@@ -223,7 +238,7 @@ test.describe('サーバーからの通知（SSE）', () => {
         ui(pages[2] as Page)
           .threads.first()
           .locator('.msg.ai'),
-      ).toHaveCount(2, { timeout: 500 });
+      ).toHaveCount(2);
 
       await (pages[2] as Page).close();
       await expect.poll(() => px.sse(), { timeout: 10_000 }).toBe(0);

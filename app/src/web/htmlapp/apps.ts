@@ -1,5 +1,6 @@
 // 実行できる枠（html-app）の置き場に、隔離した iframe を入れる。
 import type { PickInfo } from '../../shared/htmlapp-bridge';
+import { FRAME_SANDBOX } from '../../shared/htmlapp-csp';
 import { followsTheme } from '../../shared/htmlapp-theme';
 import { $$, h } from '../lib/dom';
 import type { FrameWidth } from '../lib/frameWidth';
@@ -64,7 +65,7 @@ export function appFrameDom(
     title: opts.title ?? appName(n),
     loading: opts.eager ? 'eager' : 'lazy',
     referrerpolicy: 'no-referrer',
-    sandbox: 'allow-scripts',
+    sandbox: FRAME_SANDBOX,
     allow: '',
     src: `/appframe/${encodeURIComponent(view.slug)}/${encodeURIComponent(view.page)}/${view.version}/${opts.page ? 'page' : n}?mode=${mode}`,
     height: String(ht),
@@ -78,8 +79,6 @@ export function appFrameDom(
  */
 export function fillApps(container: ParentNode, ctx: AppsContext): void {
   const { view } = ctx;
-  // 古いサーバー（0.8 以前）は、/appframe を持たず、画面の CSP も古い。枠は、灰色の四角になるので、説明を出す
-  const live = view.topic.appframe === true;
   for (const box of $$('.htmlapp', container)) {
     const spec = appSpecOf(box);
     if (!spec) continue;
@@ -87,47 +86,36 @@ export function fillApps(container: ParentNode, ctx: AppsContext): void {
     const auto = fixed === null;
     // 枠の中は、別の文書なので、枠の上では、入口のバーが出ない（マウスの動きが、画面に届かない）。見出しの行に、幅・外観のツールバーと、コメントのボタンを置く
     const cap = box.querySelector('.cap');
-    if (live) {
-      // 外観は、画面のいまの外観（`?mode=`）。同じ版の中で覚えている、枠だけの外観・幅があれば、それ
-      const cmp = ctx.compare;
-      const state = cmp
-        ? compareFrameState(cmp.width, cmp.mode, resolvedTheme(), follows)
-        : initialFrameState(view.key, n, resolvedTheme(), follows);
-      const { wrap, iframe } = appFrameDom(
-        view,
-        n,
-        fixed,
-        state.mode,
-        // 比べる画面の枠：見出しに道具がない（見出しは、空）ので、注意は、枠の名前（読み上げ）に持つ
-        cmp ? { title: `${cmp.label}の${appNotice(n)}` } : {},
-      );
-      box.append(wrap);
-      const frame = registerFrame(
-        iframe,
-        n,
-        auto,
-        follows,
-        state,
-        cmp
-          ? { remember: false, onEsc: cmp.onEsc }
-          : { onPick: (pick, stateJson) => ctx.onPick?.(box, pick, stateJson) },
-      );
-      if (cap && !cmp) {
-        // 安全の注意は、見える文字ではなく、見出しの行の `title`（ホバー）・`aria-label`（読み上げ：道具の組を含む `group`）に持つ（利用者の決定：2026-11-25）
-        cap.setAttribute('role', 'group');
-        cap.setAttribute('aria-label', appNotice(n));
-        cap.setAttribute('title', appNotice(n));
-        const tools = h('span', { class: 'apptools', role: 'group', 'aria-label': '枠の表示（幅・外観）' });
-        cap.append(' ', tools);
-        mountToolbar(tools, frame, ctx.onFocus ? () => ctx.onFocus?.(box) : undefined, !view.readOnly);
-      }
-    } else {
-      box.append(
-        h('div', {
-          class: 'mm-err',
-          text: 'この画面のサーバーが古いため、枠を動かせません。`rikai stop` のあと、`rikai open` で開き直してください。',
-        }),
-      );
+    // 外観は、画面のいまの外観（`?mode=`）。同じ版の中で覚えている、枠だけの外観・幅があれば、それ
+    const cmp = ctx.compare;
+    const state = cmp
+      ? compareFrameState(cmp.width, cmp.mode, resolvedTheme(), follows)
+      : initialFrameState(view.key, n, resolvedTheme(), follows);
+    const { wrap, iframe } = appFrameDom(
+      view,
+      n,
+      fixed,
+      state.mode,
+      // 比べる画面の枠：見出しに道具がない（見出しは、空）ので、注意は、枠の名前（読み上げ）に持つ
+      cmp ? { title: `${cmp.label}の${appNotice(n)}` } : {},
+    );
+    box.append(wrap);
+    const frame = registerFrame(
+      iframe,
+      n,
+      auto,
+      follows,
+      state,
+      cmp ? { remember: false, onEsc: cmp.onEsc } : { onPick: (pick, stateJson) => ctx.onPick?.(box, pick, stateJson) },
+    );
+    if (cap && !cmp) {
+      // 安全の注意は、見える文字ではなく、見出しの行の `title`（ホバー）・`aria-label`（読み上げ：道具の組を含む `group`）に持つ（利用者の決定：2026-11-25）
+      cap.setAttribute('role', 'group');
+      cap.setAttribute('aria-label', appNotice(n));
+      cap.setAttribute('title', appNotice(n));
+      const tools = h('span', { class: 'apptools', role: 'group', 'aria-label': '枠の表示（幅・外観）' });
+      cap.append(' ', tools);
+      mountToolbar(tools, frame, ctx.onFocus ? () => ctx.onFocus?.(box) : undefined, !view.readOnly);
     }
     const onComment = ctx.onComment;
     if (cap && view.isLatest && !view.readOnly && onComment && !ctx.compare)

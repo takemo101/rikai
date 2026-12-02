@@ -270,6 +270,57 @@ for (const { fn, calls, note } of WRITE_FAULTS)
     assert.equal(thrown, calls, `${fn} の差し込みが、すべて届いた`);
   });
 
+// 保存の段階（threads.json・meta.json を置く rename）の失敗：`mutate` は、書いたもの（版・round の記録・保存済みの threads.json）を戻す。
+// 戻したあとは、呼ぶ前と同じ中身（更新時刻は、戻したファイルだけ変わる）で、同じ操作をやり直せる
+const contentsOf = (): Record<string, string> =>
+  Object.fromEntries(Object.entries(tree()).map(([k, v]) => [k, v.replace(/^[\d.]+:/, '')]));
+function failRename(dest: 'threads.json' | 'meta.json'): { restore(): void } {
+  const target = fs as unknown as Record<string, (...a: unknown[]) => unknown>;
+  const orig = target.renameSync as (...a: unknown[]) => unknown;
+  const spy = vi.spyOn(target, 'renameSync').mockImplementation(function (this: unknown, ...args: unknown[]) {
+    if (typeof args[1] === 'string' && args[1].endsWith(`${path.sep}${dest}`))
+      throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+    return orig.apply(this, args);
+  });
+  return { restore: () => spy.mockRestore() };
+}
+for (const dest of ['threads.json', 'meta.json'] as const) {
+  test(`apply：${dest} の保存が失敗したら、返信・新版・round の記録を、すべて戻す（呼ぶ前と同じ。やり直せる）`, () => {
+    const id = addComment(p);
+    submit(p);
+    const before = contentsOf();
+    const payload = {
+      replies: [{ thread: id, body: '返信' }],
+      revisions: [{ page: 'root', markdown: '# 題\n\n直した。\n' }],
+      pages: [{ id: 'first', title: 'First', markdown: 'one' }],
+    };
+    const fault = failRename(dest);
+    try {
+      assert.throws(() => p.agent.cmdApply('demo', payload), /ENOSPC/);
+    } finally {
+      fault.restore();
+    }
+    assert.deepEqual(contentsOf(), before, 'フォルダ全体が、呼ぶ前と同じ');
+    assert.deepEqual(p.store.loadMeta('demo').pending, [1], 'round は、処理されないまま');
+    assert.equal(p.agent.peek('demo').status, 'feedback');
+    assert.deepEqual(p.agent.cmdApply('demo', payload).handledRounds, [1], 'やり直せる（断られない）');
+  });
+
+  test(`Submit：${dest} の保存が失敗したら、round の記録も、送った印も残さない（呼ぶ前と同じ。やり直せる）`, () => {
+    addComment(p);
+    const before = contentsOf();
+    const fault = failRename(dest);
+    try {
+      assert.throws(() => p.actions.submit({ topic: 'demo' }), /ENOSPC/);
+    } finally {
+      fault.restore();
+    }
+    assert.deepEqual(contentsOf(), before, 'フォルダ全体が、呼ぶ前と同じ（rounds/ の記録も、送った印もない）');
+    assert.equal(p.agent.peek('demo').status, 'none', 'AI には、届いていない');
+    assert.equal(p.actions.submit({ topic: 'demo' }).round, 1, 'やり直せる');
+  });
+}
+
 test('すでにある（前の失敗で残った）版のファイルを上書きしたあとで失敗したら、元の中身に戻す。消さない', () => {
   const id = addComment(p);
   submit(p);

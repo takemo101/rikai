@@ -235,7 +235,17 @@ test('--help・-h・help・引数なしは、全体のヘルプを標準出力�
       /^rikai — 資料にコメントして AI と理解を深めるツール\n\n使い方: rikai <コマンド> \[オプション\]\n/,
     );
     for (const name of COMMAND_NAMES.filter((n) => n !== 'serve')) assert.match(text, new RegExp(`^  ${name}\\b`, 'm'));
-    for (const flag of ['--root', '--title', '--source', '--no-open', '--view', '--timeout', '--help', '--version'])
+    for (const flag of [
+      '--root',
+      '--title',
+      '--source',
+      '--html',
+      '--no-open',
+      '--view',
+      '--timeout',
+      '--help',
+      '--version',
+    ])
       assert.ok(text.includes(flag), `${flag} が、オプションの一覧にない`);
     assert.ok(text.includes('43200'), '--timeout の既定（43200 秒＝12 時間）');
     assert.match(text, /rikai <コマンド> --help/);
@@ -425,6 +435,47 @@ test('poll は、時間内に Submit がなければ timeout を出す', () => {
   }
 });
 
+// 出力の形（AI が読む）：1 つの JSON 文書（2 字下げ）。poll・pull・status が、届いた・終了・まだ・全トピックの状態で、何を出すか
+test('poll・pull・status の出力：1 つの JSON（2 字下げ）で、closed・none・全トピックの状態を出す', () => {
+  const p = tempProject();
+  try {
+    makeTopic(p);
+    makeTopic(p, 'other');
+    const raw = runCli(p.dir, ['pull', 'demo']);
+    assert.equal(raw, `${JSON.stringify(JSON.parse(raw), null, 2)}\n`, '1 つの JSON 文書・2 字下げ・末尾の改行');
+    assert.deepEqual(JSON.parse(raw), {
+      status: 'none',
+      message: 'まだ Submit されたコメントはありません',
+      unsent: 0,
+    });
+
+    const statusAll = JSON.parse(runCli(p.dir, ['status'])) as { topic: string }[];
+    assert.deepEqual(statusAll.map((s) => s.topic).sort(), ['demo', 'other']);
+    const meta = p.store.loadMeta('demo');
+    assert.deepEqual(JSON.parse(runCli(p.dir, ['status', 'demo'])), [
+      {
+        topic: 'demo',
+        title: '題',
+        closed: false,
+        pendingRounds: [],
+        unsentInBrowser: 0,
+        progress: { threads: { total: 0, resolved: 0, open: 0 }, asks: { total: 0, answered: 0 } },
+        pages: { root: { title: '題', parent: null, versions: 1, file: p.store.pageFileOf(meta, 'root', 1) } },
+      },
+    ]);
+
+    addComment(p);
+    p.hooks.allClosed = () => {};
+    p.actions.end({ topic: 'demo' });
+    assert.deepEqual(JSON.parse(runCli(p.dir, ['poll', 'demo', '--timeout', '5'])), { status: 'closed', unsent: 1 });
+    assert.deepEqual(JSON.parse(runCli(p.dir, ['pull', 'demo'])), { status: 'closed', unsent: 1 });
+    const [closed] = JSON.parse(runCli(p.dir, ['status', 'demo'])) as { closed: boolean }[];
+    assert.equal(closed?.closed, true);
+  } finally {
+    removeProject(p);
+  }
+});
+
 // `--timeout` の不正値（0・数でない値・値なし）：poll は、エラーにせず、既定（12 時間）に戻して待つ。watch は、拒む（終了コード 1）。意図した差（help.ts に明記）
 test('poll の --timeout が、0・数でない値・値なしのときは、既定に戻して待つ（すぐ timeout にならない）。watch は、同じ値を拒む', {
   timeout: 30_000,
@@ -511,4 +562,88 @@ test('open は、--no-open がなければ、ブラウザを開くコマンド�
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(bin, { recursive: true, force: true });
   }
+});
+
+test('存在しないトピックへの open は、404 で失敗し、サーバーを起動せず、.rikai/ も作らない', () => {
+  inEmptyProject((root) => {
+    try {
+      const r = cliResult(root, ['open', 'nosuch', '--no-open']);
+      assert.equal(r.status, 1);
+      assert.deepEqual(JSON.parse(r.stdout), { ok: false, errors: ['トピックがありません: nosuch'] });
+    } finally {
+      cliResult(root, ['stop']); // 起動してしまったら、止める（このあと、プロジェクトに何も作っていないことを、inEmptyProject が確かめる）
+    }
+  });
+});
+
+// 値を取るオプションの直後に、別のオプションがあるとき：次のオプションを値として飲み込まない（`--title` の値なし。`--html` は、オプションのまま）
+test('new --title --html は、HTML のページを作る（--html を、題の値として飲み込み、Markdown のページにしない）', () => {
+  const p = tempProject();
+  try {
+    const r = cliResult(p.dir, ['new', 'h1', '--title', '--html'], '<!doctype html><h1>題</h1>');
+    assert.equal(r.status, 0);
+    const made = JSON.parse(r.stdout) as { ok: boolean; kind?: string; rootPage: string };
+    assert.equal(made.ok, true);
+    assert.equal(made.kind, 'html');
+    assert.match(made.rootPage, /v1\.html$/);
+    assert.equal(p.store.loadMeta('h1').pages.root?.kind, 'html');
+  } finally {
+    removeProject(p);
+  }
+});
+
+test('poll の --timeout が負なら、400 で断る（すぐ timeout にも、12 時間待ちにもしない）。watch も、同じ', () => {
+  const p = tempProject();
+  try {
+    makeTopic(p);
+    const poll = cliResult(p.dir, ['poll', 'demo', '--timeout', '-5']);
+    assert.equal(poll.status, 1);
+    assert.match((JSON.parse(poll.stdout) as { errors: string[] }).errors.join('\n'), /負の値は指定できません/);
+    const watch = cliResult(p.dir, ['watch', 'demo', '--timeout', '-5']);
+    assert.equal(watch.status, 1);
+    assert.match(watch.stdout, /--timeout は、0 より大きい秒数/);
+  } finally {
+    removeProject(p);
+  }
+});
+
+test('同じ名前の new を同時に流すと、成功は 1 つだけ（あとの方が、先の資料を上書きしない）', {
+  timeout: 60_000,
+}, async () => {
+  const p = tempProject();
+  const runNew = (slug: string, body: string): Promise<boolean> => {
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const child = cp.spawn(
+      process.execPath,
+      [process.env.RIKAI_CLI as string, 'new', slug, '--title', '題', '--root', p.dir],
+      { env: { ...process.env, NO_OPEN: '1' }, stdio: ['pipe', 'pipe', 'ignore'] },
+    );
+    let out = '';
+    child.stdout?.setEncoding('utf8');
+    child.stdout?.on('data', (d: string) => {
+      out += d;
+    });
+    child.on('close', () => resolve(JSON.parse(out).ok === true));
+    child.stdin?.end(body);
+    return promise;
+  };
+  try {
+    for (let i = 0; i < 10; i++) {
+      const slug = `race${i}`;
+      const results = await Promise.all([runNew(slug, '# A\n'), runNew(slug, '# B\n')]);
+      assert.equal(results.filter(Boolean).length, 1, `${slug}：成功は、ちょうど 1 つ（${results.join('・')}）`);
+      const root = fs.readFileSync(p.store.pageFileOf(p.store.loadMeta(slug), 'root', 1), 'utf8');
+      assert.equal(root, results[0] ? '# A\n' : '# B\n', '残った資料は、成功した方のもの');
+    }
+  } finally {
+    removeProject(p);
+  }
+});
+
+test('rikai --help のオプションに --html（new）がある。apply の出力の説明に、follow[] がある', () => {
+  inEmptyProject((root) => {
+    const top = cliResult(root, ['--help']).stdout;
+    assert.match(top, /^ {2}--html\b.*new:/m);
+    assert.match(cliResult(root, ['apply', '--help']).stdout, /follow\[\]/);
+  });
 });

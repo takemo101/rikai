@@ -9,6 +9,8 @@
 // （枠のコードが、利用者の操作なしに、下書きを作れない）。値は、`shared/htmlapp-bridge.ts` の検査を通ったものだけ。枠ごとの最新の `state` は、メモリだけに持つ（保存しない）。
 // 枠の画像（`snapshot-req` → `snapshot`）：範囲選択の画像（F25）に枠が入るとき、枠自身に、自分の見た目を画像にさせる。応答は、**こちらが出した id の、その枠からの、1 回だけ**を受ける
 // 以下、状態は `frameState.ts`・登録簿は `frameRegistry.ts`・選択モードの Esc は `framePick.ts`・画像の検査は `frameSnapshot.ts`。
+
+import { parseBare } from '../../shared/frame-check';
 import { type PickInfo, parseEsc, parsePick, parseSnapshot, parseState, snapshotId } from '../../shared/htmlapp-bridge';
 import { parsePin, parseResize } from '../../shared/htmlapp-resize';
 import type { PickBlock } from '../../shared/htmlpage-bridge';
@@ -290,7 +292,7 @@ export function registerFrame(
         escTimes.push(now);
         handlers.onEsc();
       } else if (type === 'pick-cancel') {
-        setPicking(false);
+        if (parseBare(data, 'pick-cancel')) setPicking(false); // 内容なしの知らせだけ（形の検査）
       } else if (type === 'snapshot') {
         const r = parseSnapshot(data);
         const waiting = r ? snapshots.get(r.id) : undefined;

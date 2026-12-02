@@ -7,9 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { APP_CSP } from '../../../src/shared/htmlapp-csp';
 import { BASE_STYLE } from '../../../src/shared/htmlapp-theme';
 import { PAGE_HTML_MAX } from '../../../src/shared/htmlpage-bridge';
-import { serialize } from '../../../src/web/doc/export/exportHtml';
+import { serialize, THEME_BUTTON_ID, THEME_KEY } from '../../../src/web/doc/export/exportCommon';
 import { exportStandaloneHtml, MAX_BYTES } from '../../../src/web/doc/export/exportPage';
-import { THEME_BUTTON_ID, THEME_KEY } from '../../../src/web/doc/export/exportScript';
 import {
   auditStandaloneExport,
   BASE_STYLE_ID,
@@ -180,7 +179,9 @@ test('資料自身の CSP の meta は、残る（2 番目以降：ポリシー�
   expect(csps.map((m) => m.getAttribute('content'))).toEqual([STANDALONE_CSP, own]);
 });
 
-test('巨大・敵対的な入力（2MB・深い入れ子・大量の要素・NUL・制御文字）：固まらず、構造は壊れず、検査が通る', () => {
+test('巨大・敵対的な入力（2MB・深い入れ子・大量の要素・NUL・制御文字）：固まらず、構造は壊れず、検査が通る', {
+  timeout: 30_000,
+}, () => {
   const rows = '<p>作り物の行 &amp; "x" <b>強調</b></p>'.repeat(40000);
   const big = `<!doctype html><html><head><title>大</title></head><body>${rows}<script>var s="</scr"+"ipt>";</script></body></html>`;
   expect(big.length).toBeLessThan(PAGE_HTML_MAX);

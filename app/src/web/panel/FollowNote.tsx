@@ -8,7 +8,7 @@ import { pageHost } from '../htmlpage/pageAids';
 import { anchorFromOffsets } from '../interact/selection';
 import { $, trunc } from '../lib/dom';
 import { REANCHOR_DONE, REANCHOR_UNDONE } from '../lib/messages';
-import type { View } from '../lib/view';
+import { isHtmlPage, type View } from '../lib/view';
 import type { FollowCand, FollowView } from '../store/doc';
 import { toast, useUi } from '../store/ui';
 import { type FollowKind, percent, REVIEW_REASON } from './follow';
@@ -30,7 +30,7 @@ export function FollowNote({ view, thread: t, kind, follow, dock }: Props) {
   const re = t.reanchor;
   if (!kind && !re) return null;
   // 完全な HTML のページ：本文は枠の中（DOM を読めない）。候補を見せる・アンカーにするのは、枠の土台（`htmlpage/pageAids.ts`）に頼む
-  const host = view.pages[view.page]?.kind === 'html' ? pageHost() : null;
+  const host = isHtmlPage(view) ? pageHost() : null;
 
   const attach = async (c: FollowCand): Promise<void> => {
     const art = $('#article');

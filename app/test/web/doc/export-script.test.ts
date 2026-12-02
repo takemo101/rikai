@@ -6,14 +6,8 @@
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { MAX_HEIGHT, MIN_HEIGHT } from '../../../src/shared/htmlapp-resize';
-import {
-  HOST_SCRIPT,
-  READ_LINE,
-  THEME_BUTTON_ID,
-  THEME_KEY,
-  TOC_KEY,
-  WIDE_MIN,
-} from '../../../src/web/doc/export/exportScript';
+import { THEME_BUTTON_ID, THEME_KEY } from '../../../src/web/doc/export/exportCommon';
+import { HOST_SCRIPT, READ_LINE, TOC_KEY, WIDE_MIN } from '../../../src/web/doc/export/exportScript';
 import { activeHeading } from '../../../src/web/layout/outlineHeadings';
 
 type Listener = [EventTarget, string, EventListenerOrEventListenerObject];

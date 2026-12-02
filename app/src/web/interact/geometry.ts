@@ -115,3 +115,8 @@ export function probeX(x: number, art: Box): number {
 export function blockBarSpot(blk: Box, art: Box, scrollBoxTop: number): { right: number; top: number } {
   return { right: right(art) - 8, top: Math.max(blk.top - 30, scrollBoxTop + 4) };
 }
+
+/** 文を選んだときの、入口のバーを出す位置（バーの右端・上端）：選んだ範囲の右端の右 24px・上端の上 38px。本文（Markdown）の選択（`ActionBar.tsx`）と、枠の中の選択（`htmlpage/pageComments.ts`）で同じ */
+export function selBarSpot(sel: Pick<DOMRect, 'right' | 'top'>): { right: number; top: number } {
+  return { right: sel.right + 24, top: sel.top - 38 };
+}

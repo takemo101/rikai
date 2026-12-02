@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 枠の中で、利用者が文を選んだ（`htmlpage/pageSel.ts`：検査済み）→ 入口のバー（`#actbar`）が、その位置に「コメント」を出す。選びが外れたら、隠す。押すと、枠の選択のアンカーで、入力欄が開く。
+// 枠の中で、利用者が文を選んだ（`store/pageSel.ts`：検査済み）→ 入口のバー（`#actbar`）が、その位置に「コメント」を出す。選びが外れたら、隠す。押すと、枠の選択のアンカーで、入力欄が開く。
 // 出さない：最新版でない・範囲を選んでいる間。HTML のページでは、範囲の入口（#regbtn）は、まだ出さない。Markdown のページの本文の選択は、変わらない（reanchor-bar.test.tsx・interact.test.tsx）。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent } from '@testing-library/react';
@@ -7,10 +7,10 @@ import { type RefObject, useRef } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { topicKey } from '../../../src/web/api/queries';
 import { queryClient } from '../../../src/web/api/queryClient';
-import { usePageSel } from '../../../src/web/htmlpage/pageSel';
 import { Interact } from '../../../src/web/interact/Interact';
 import { parseHash } from '../../../src/web/lib/route';
 import { buildView } from '../../../src/web/lib/view';
+import { usePageSel } from '../../../src/web/store/pageSel';
 import { useUi } from '../../../src/web/store/ui';
 import { installPointerCapture, meta, mockFetch, renderWithClient, resetAll, topicState } from '../helpers';
 

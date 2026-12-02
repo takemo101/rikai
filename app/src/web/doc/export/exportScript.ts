@@ -28,6 +28,7 @@
 //   項目を押す：**履歴を積まず**（`history.replaceState`）見出しへ移る（項目を押すたびに「戻る」が増えない。ハッシュは更新される：リロード・共有で、同じ見出しへ）。見出しへ焦点を移す（次の Tab が、その先から始まる）。
 //   ハッシュつきで開いたとき：画像・枠の高さが落ち着いたあと（`load`・枠の高さの変化）に、利用者が操作するまで、見出しへ合わせ直す（読み込みで、位置がずれない）。
 import { MAX_HEIGHT, MIN_HEIGHT } from '../../../shared/htmlapp-resize';
+import { THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
 import { ZIP_SOURCE } from './exportZip';
 
 /** 目次の開閉の保存先（`localStorage` のキー）：広い窓のサイドバーの、閉じた／開いた */
@@ -46,11 +47,6 @@ export const MAIN_ID = 'rk-main';
 export const WIDE_MIN = 1100;
 /** 読んでいる位置の線（窓の上端からの距離 px）。見出しへ移ったとき、見出しは、`scroll-margin-top`（CSS）で、この線の少し上に着く */
 export const READ_LINE = 80;
-
-/** 保存先（`localStorage` のキー）。どの書き出しでも同じ：1 度選べば、ほかの書き出しにも効く */
-export const THEME_KEY = 'rikai-html-theme';
-/** ボタンの `id` */
-export const THEME_BUTTON_ID = 'rk-theme';
 
 export const HOST_SCRIPT = `(function () {
   'use strict';

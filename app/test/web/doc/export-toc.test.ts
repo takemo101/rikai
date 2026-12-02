@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // 「HTML を保存」の左サイドバーの目次（F71）：見出しの集め方（画面の目次〔F61〕と同じ規則）・`id`・サイドバーを出す条件・題と同じ H1 を省く・HTML の組み立て（文字のエスケープ・リンクが `id` を指す）・CSS の形。
 import { expect, test } from 'vitest';
+import { serialize } from '../../../src/web/doc/export/exportCommon';
 import { TOC_CSS } from '../../../src/web/doc/export/exportCss';
 import { HOST_CSP } from '../../../src/web/doc/export/exportFrames';
-import { buildDocument, serialize } from '../../../src/web/doc/export/exportHtml';
+import { buildDocument } from '../../../src/web/doc/export/exportHtml';
 import { WIDE_MIN } from '../../../src/web/doc/export/exportScript';
 import { prepareToc, type TocItem } from '../../../src/web/doc/export/exportToc';
 import { mdToFragment } from '../../../src/web/doc/render/markdown';

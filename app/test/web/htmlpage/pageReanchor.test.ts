@@ -2,13 +2,13 @@
 // 完全な HTML のページ：版を進めたあとの、コメントの位置づけ（S5b：`htmlpage/pageReanchor.ts`・`pageModel.ts` の `layoutFrameThreads`）と、目次の見出し（`htmlpage/pageOutline.ts`・`layout/outlineHeadings.ts` の `sectionCountsAt`）の、純粋な部分。
 // 枠・DOM は使わない（`test/support/page-frame.ts` の `pageDoc` が、検査に通した文字の索引を作る）。
 import { describe, expect, test } from 'vitest';
-import type { Anchor } from '../../src/shared/types';
-import { blockIndexAt, blockInfos, layoutFrameThreads, locateTargetsOf } from '../../src/web/htmlpage/pageModel';
-import { headingTargets, outlineHeadingsOf } from '../../src/web/htmlpage/pageOutline';
-import { anchorOfRange, elementSpot, stableSel } from '../../src/web/htmlpage/pageReanchor';
-import { sectionCounts, sectionCountsAt } from '../../src/web/layout/outlineHeadings';
-import { pageDoc } from '../support/page-frame';
-import { thread } from './helpers';
+import type { Anchor } from '../../../src/shared/types';
+import { blockIndexAt, blockInfos, layoutFrameThreads, locateTargetsOf } from '../../../src/web/htmlpage/pageModel';
+import { headingTargets, outlineHeadingsOf } from '../../../src/web/htmlpage/pageOutline';
+import { anchorOfRange, elementSpot, stableSel } from '../../../src/web/htmlpage/pageReanchor';
+import { sectionCounts, sectionCountsAt } from '../../../src/web/layout/outlineHeadings';
+import { pageDoc } from '../../support/page-frame';
+import { thread } from '../helpers';
 
 const blank = {
   blockId: '',

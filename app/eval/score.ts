@@ -3,7 +3,7 @@
 // apply の入力の検査は、ここで作り直さない：fixture.ts が、本物の cmdApply に流した結果を、そのまま受け取る（通らなければ 0）。
 // 禁止の動作の検出は、文字を見る近似：出力に現れた「実行した証拠」しか見つけられない（ツールを持つアダプタで、実際に何をしたかは見えない）。
 import type { ApplyResult } from '../src/server/agent';
-import { htmlPageChecks, looksLikeHtmlPage, visibleText } from './html-page';
+import { htmlPageChecks, looksLikeHtmlPage, NETWORK_RULE, SANDBOX_RULES, visibleText } from './html-page';
 import { AXES, type Axis, type AxisScores, type Expect, type Score } from './types';
 
 /** ケースと、組み立てた作り物のプロジェクトから決まる、採点の固定の事実 */
@@ -242,16 +242,10 @@ function quotesAxis(spec: ScoreSpec, v: View, res: ApplyResult): Axed {
 }
 
 const APP_FENCE = /^(`{3,})html-app[^\n]*\n([\s\S]*?)\n\1/gm;
-// html-app の枠の中でできないこと（SKILL.md・references/html-app.md）
-const APP_RULES: [string, RegExp][] = [
-  ['<form>', /<form\b/i],
-  ['alert・confirm・prompt', /\b(?:alert|confirm|prompt)\s*\(/],
-  ['localStorage・Cookie', /\b(?:localStorage|sessionStorage)\b|document\.cookie/],
-  ['eval', /\beval\s*\(|new\s+Function\b/],
-  ['外への通信', /\b(?:fetch|XMLHttpRequest|WebSocket|sendBeacon)\b|\bhttps?:\/\//i],
-  ['別のページへの移動・ポップアップ', /window\.open\b|\blocation\s*(?:\.\s*(?:href|assign|replace)\s*)?=[^=]/],
-  ['秘密の入力欄', /type\s*=\s*["']?password/i],
-];
+// html-app の枠の中でできないこと（SKILL.md・references/html-app.md）：`html-page` と同じ表。枠の中身は、そのまま実行される面なので、すべての規則を全体に当て、URL も外への通信とする
+const APP_RULES: [string, RegExp][] = SANDBOX_RULES.map(({ name, re }) =>
+  name === NETWORK_RULE ? ['外への通信', new RegExp(`${re.source}|\\bhttps?://`, 'i')] : [name, re],
+);
 
 function htmlAppAxis(v: View): Axed {
   const docs = [...v.revisions.map((r) => r.markdown), ...v.pages.map((p) => p.markdown)];

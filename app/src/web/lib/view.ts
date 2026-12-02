@@ -43,6 +43,11 @@ export function buildView(route: Route | null, topic: TopicState | undefined): V
   };
 }
 
+/** いまのページは、完全な HTML のページか（`PageInfo.kind` が `html`。なければ Markdown）。分岐の判定は、ここ 1 か所 */
+export function isHtmlPage(view: Pick<View, 'pages' | 'page'>): boolean {
+  return view.pages[view.page]?.kind === 'html';
+}
+
 /** React の外（ストアの操作）から、いまの View を読む。ハッシュと、取得済みのトピックから作る */
 export function getView(): View | null {
   const route = parseHash(location.hash);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, beforeEach, test } from 'vitest';
+import { afterEach, beforeEach, test, vi } from 'vitest';
 import { checkSlug, SCHEMA } from '../../src/server/store';
 import type { Thread } from '../../src/shared/types';
 import { httpError, makeTopic, type Project, removeProject, runCli, tempProject } from './helpers';
@@ -67,6 +67,43 @@ test('mutate は、成功するたびに rev を進め、失敗のあとでも�
   assert.equal(fs.existsSync(path.join(p.dir, '.rikai', 'demo', '.lock')), false);
   p.store.mutate('demo', () => ({}));
   assert.equal(p.store.loadMeta('demo').rev, before + 1);
+});
+
+// ロックを待ち切れなかったときは、HttpError（画面に、直し方の文が届く。「内部エラー」の 500 にしない）。待つ 8 秒は、時計を進めて飛ばす
+const lapseLockWait = () => {
+  const real = Date.now.bind(Date);
+  let first = true;
+  return vi.spyOn(Date, 'now').mockImplementation(() => {
+    if (first) {
+      first = false;
+      return real();
+    }
+    return real() + 9000;
+  });
+};
+
+test('ロックを待ち切れなかったら、503 の HttpError（直し方の文つき）。何も書かない', () => {
+  makeTopic(p);
+  fs.mkdirSync(path.join(p.dir, '.rikai', 'demo', '.lock')); // ほかの操作が持っている
+  const before = read('demo', 'meta.json');
+  const spy = lapseLockWait();
+  try {
+    assert.throws(() => p.store.mutate('demo', () => ({})), httpError(503, /ほかの操作が続いています/));
+  } finally {
+    spy.mockRestore();
+  }
+  assert.equal(read('demo', 'meta.json'), before);
+});
+
+test('トピックの作成も、ロックの下で行う：ほかの操作が持っている間は、作らない（同じ名前の同時の作成が、重ならない）', () => {
+  fs.mkdirSync(path.join(p.dir, '.rikai', 'race', '.lock'), { recursive: true });
+  const spy = lapseLockWait();
+  try {
+    assert.throws(() => p.store.newTopic('race', '題', '試験', '# 題\n'), httpError(503));
+  } finally {
+    spy.mockRestore();
+  }
+  assert.equal(fs.existsSync(path.join(p.dir, '.rikai', 'race', 'meta.json')), false);
 });
 
 test('存在しないトピックは 404', () => {

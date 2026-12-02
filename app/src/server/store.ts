@@ -7,6 +7,7 @@ import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページ�
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import type { Meta, PageInfo, PageKind, Thread, ThreadsFile } from '../shared/types';
 import { HttpError, now, readJSON, sleepSync, writeJSON } from './util';
+import { trackWrites, type Written } from './written';
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
@@ -59,10 +60,9 @@ export interface Store {
   saveThreads(slug: string, t: ThreadsFile): void;
   /** ページの、ある版のファイル：Markdown のページは `vN.md`・HTML のページは `vN.html`（`meta.pages[page].kind`） */
   pageFileOf(meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string;
-  mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile) => T): T;
-  nextId(th: ThreadsFile, prefix: string): string;
+  /** 変更の入口：ロックの下で、`fn` と、`threads.json`・`meta.json` の保存が、すべて成功するか、何も書かない。`fn` が、ファイルを書くときは、`written` を通す（失敗したら、戻す） */
+  mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile, written: Written) => T): T;
   listTopics(): Meta[];
-  countUnsent(th: ThreadsFile): number;
   topicState(slug: string): { rev: number; meta: Meta; threads: Thread[]; unsent: number };
   /** 新しいトピックを作る。`kind`：ルートページの種類（既定 `md`。`html` なら、`body` は HTML：`vN.html`・データの版 2） */
   newTopic(slug: string, title: string, source: string, body: string, kind?: PageKind): Meta;
@@ -113,7 +113,8 @@ export function createStore(root: string): Store {
         try {
           if (Date.now() - fs.statSync(dir).mtimeMs > 15000) fs.rmdirSync(dir);
         } catch {}
-        if (Date.now() - start > 8000) throw new Error('ロックを取得できませんでした');
+        if (Date.now() - start > 8000)
+          throw new HttpError(503, 'ほかの操作が続いています。少し待って、もう一度試してください');
         sleepSync(30);
       }
     }
@@ -151,22 +152,30 @@ export function createStore(root: string): Store {
     m.rev = (m.rev || 0) + 1;
     writeJSON(path.join(tdir(m.slug), 'meta.json'), m);
   }
-  const loadThreads = (slug: string): ThreadsFile =>
-    readJSON<ThreadsFile>(path.join(tdir(slug), 'threads.json'), { seq: 0, threads: [] });
-  const saveThreads = (slug: string, t: ThreadsFile): void => writeJSON(path.join(tdir(slug), 'threads.json'), t);
+  const threadsFile = (slug: string): string => path.join(tdir(slug), 'threads.json');
+  const loadThreads = (slug: string): ThreadsFile => readJSON<ThreadsFile>(threadsFile(slug), { seq: 0, threads: [] });
+  const saveThreads = (slug: string, t: ThreadsFile): void => writeJSON(threadsFile(slug), t);
   const pageFileOf = (meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string =>
     path.join(tdir(meta.slug), 'pages', page, `v${v}.${meta.pages[page]?.kind === 'html' ? 'html' : 'md'}`);
 
-  // 変更はすべてここを通す。fn が投げたら何も書かない
-  function mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile) => T): T {
+  // 変更はすべてここを通す。fn が投げても、保存が失敗しても、書いたもの（`fn` が `written` で書いたファイル・保存済みの threads.json）を戻す：何も書かない。
+  // meta.json は、最後に置く（置けなければ、元のまま：writeJSON は、一時ファイルを rename する）
+  function mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile, written: Written) => T): T {
     loadMeta(slug); // 存在しないトピックは、ロックのフォルダを作る前に 404（作ろうとすると、内部エラーの 500 になる）
     return withLock(slug, () => {
       const meta = loadMeta(slug);
       const th = loadThreads(slug);
-      const res = fn(meta, th);
-      saveThreads(slug, th);
-      saveMeta(meta);
-      return res;
+      const written = trackWrites();
+      try {
+        const res = fn(meta, th, written);
+        written.saveJson(threadsFile(slug), th);
+        saveMeta(meta);
+        return res;
+      } catch (e) {
+        const failed = written.rollback();
+        if (!failed.length) throw e;
+        throw new Error(`${(e as Error).message}\n元に戻せなかったもの：${failed.join('、')}`);
+      }
     });
   }
 
@@ -188,6 +197,7 @@ export function createStore(root: string): Store {
     return { rev: meta.rev, meta, threads: th.threads, unsent: countUnsent(th) };
   }
 
+  // 作成も、ロックの下：同じ名前の `new` が同時に走っても、成功は 1 つ（あとの方は、409）。トピックのフォルダは、ロックを置くために、先に作る（meta.json ができるまで、トピックではない）
   function newTopic(slug: string, title: string, source: string, body: string, kind: PageKind = 'md'): Meta {
     checkSlug(slug);
     const html = kind === 'html';
@@ -198,33 +208,36 @@ export function createStore(root: string): Store {
       );
     if (html && Buffer.byteLength(body, 'utf8') > PAGE_HTML_MAX)
       throw new HttpError(400, `HTML が大きすぎます（1 つの版は ${PAGE_HTML_MAX / 1024 / 1024}MB まで）`);
-    if (fs.existsSync(path.join(tdir(slug), 'meta.json'))) {
-      throw new HttpError(409, `トピックは既にあります: ${slug}。版を進めるには apply の revisions を使ってください`);
-    }
     ensureBase();
-    for (const d of ['pages/root', 'assets', 'rounds']) fs.mkdirSync(path.join(tdir(slug), d), { recursive: true });
-    const rootPage: PageInfo = {
-      title: String(title || slug),
-      parent: null,
-      versions: 1,
-      createdAt: now(),
-      ...(html ? { kind: 'html' as const } : {}),
-    };
-    const meta: Meta = {
-      slug,
-      title: String(title || slug),
-      source: String(source || ''),
-      createdAt: now(),
-      rev: 0,
-      round: 0,
-      closed: false,
-      pending: [],
-      pages: { root: rootPage },
-    };
-    fs.writeFileSync(pageFileOf(meta, 'root', 1), body);
-    saveMeta(meta);
-    saveThreads(slug, { seq: 0, threads: [] });
-    return meta;
+    fs.mkdirSync(tdir(slug), { recursive: true });
+    return withLock(slug, () => {
+      if (fs.existsSync(path.join(tdir(slug), 'meta.json'))) {
+        throw new HttpError(409, `トピックは既にあります: ${slug}。版を進めるには apply の revisions を使ってください`);
+      }
+      for (const d of ['pages/root', 'assets', 'rounds']) fs.mkdirSync(path.join(tdir(slug), d), { recursive: true });
+      const rootPage: PageInfo = {
+        title: String(title || slug),
+        parent: null,
+        versions: 1,
+        createdAt: now(),
+        ...(html ? { kind: 'html' as const } : {}),
+      };
+      const meta: Meta = {
+        slug,
+        title: String(title || slug),
+        source: String(source || ''),
+        createdAt: now(),
+        rev: 0,
+        round: 0,
+        closed: false,
+        pending: [],
+        pages: { root: rootPage },
+      };
+      fs.writeFileSync(pageFileOf(meta, 'root', 1), body);
+      saveMeta(meta);
+      saveThreads(slug, { seq: 0, threads: [] });
+      return meta;
+    });
   }
 
   // 一覧に付ける要約（理解の進み具合・新着の ID）。threads.json が壊れたトピックがあっても、一覧全体を 500 にしない（そのトピックは、要約なし）。
@@ -279,9 +292,7 @@ export function createStore(root: string): Store {
     saveThreads,
     pageFileOf,
     mutate,
-    nextId,
     listTopics,
-    countUnsent,
     topicState,
     newTopic,
     summaryOrNull,

@@ -5,10 +5,10 @@ import { PAGE_MAX_HEIGHT } from '../../src/shared/htmlpage-bridge';
 
 const resize = (height: unknown) => ({ __rikai: 1, type: 'resize', height });
 
-test('parseResize：厳密な形だけ。数は整数に丸め、上下限に収める。型の違う値・NaN・無限・負・0 は、捨てる。余分なキーは、無視', () => {
+test('parseResize：厳密な形だけ（{ __rikai, type, height } のちょうど 3 つのキー）。数は整数に丸め、上下限に収める。型の違う値・NaN・無限・負・0・余分なキーは、捨てる', () => {
   expect(parseResize(resize(300))).toBe(300);
   expect(parseResize(resize(300.6))).toBe(301);
-  expect(parseResize({ ...resize(300), extra: 'x', other: { a: 1 } })).toBe(300);
+  expect(parseResize({ __rikai: 1, type: 'resize', height: 300 })).toBe(300);
   expect(parseResize(resize(5))).toBe(MIN_HEIGHT);
   expect(parseResize(resize(MIN_HEIGHT - 0.4))).toBe(MIN_HEIGHT);
   expect(parseResize(resize(MAX_HEIGHT + 1))).toBe(MAX_HEIGHT);
@@ -26,6 +26,9 @@ test('parseResize：厳密な形だけ。数は整数に丸め、上下限に収
     resize(null),
     resize(undefined),
     { __rikai: 1, type: 'resize' },
+    { ...resize(300), extra: 'x' },
+    { ...resize(300), other: { a: 1 }, extra: 'x' },
+    { ...resize(300), __proto__x: 1 },
     { __rikai: 2, type: 'resize', height: 300 },
     { __rikai: '1', type: 'resize', height: 300 },
     { type: 'resize', height: 300 },

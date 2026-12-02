@@ -1,7 +1,7 @@
 # ADR-0079 HTML ページは、隔離した枠（`iframe sandbox="allow-scripts"` ＋ `APP_CSP`）に入れる：親の DOM には入れず、位置づけの計算は親、強調と矩形は枠の橋が担う
 
 - 日付：2026-12-02
-- 種別：AI の設計の判断（段階の実装中：ブランチ `feat/html-page`・未マージ・未リリース）
+- 種別：AI の設計の判断（段階の実装中：ブランチ `feat/html-page`・マージ済み〔PR #88・#89〕）
 - 関連の機能：[F72（完全に HTML のページ）](../features/html-page.md)・[F28](../features/html-app.md#f28-資料に実行できる枠-html-app-を書ける)・[F40・F42・F45](../features/html-app.md)・[F71](../features/versions.md#f71-html-を保存)・SPEC N3
 - 決定の元：[利用者の決定](user-decisions.md)（2026-12-02：「モードとして、`show-me` というスキルみたいに、マークダウンではなく完全に HTML で理解させるようなモード」→ 選択：両方作る・コメントは要素・範囲・文字列のすべてに付く。設計の 10 の質問への判断は、方式〔隔離した枠〕を含めて、推奨を採用した）。
 - 一覧：[ADR の一覧](README.md)

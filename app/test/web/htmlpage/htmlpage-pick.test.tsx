@@ -3,9 +3,9 @@
 // 安全（F42）：「要素を選ぶ」を押さずに枠が `pick` を送っても、下書きはできない・`block` の偽造・文字の索引がまだない・巨大・余分なキー・洪水は、捨てる。jsdom は iframe を読み込まない：枠の知らせは、テストが、枠の窓から送る。
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { App } from '../../src/web/App';
-import { useUi } from '../../src/web/store/ui';
-import { pageDocMessage } from '../support/page-frame';
+import { App } from '../../../src/web/App';
+import { useUi } from '../../../src/web/store/ui';
+import { pageDocMessage } from '../../support/page-frame';
 import {
   installDialog,
   installPointerCapture,
@@ -15,7 +15,7 @@ import {
   resetAll,
   summary,
   topicState,
-} from './helpers';
+} from '../helpers';
 
 beforeAll(() => {
   installDialog();
