@@ -8,8 +8,10 @@
 //   - 題・ページ名は、`textContent` で入れる（`innerHTML` に、検査していない文字を入れない）。`data-*`（図・数式・枠のソース）・`id` 以外の内部の印は、持ち出さない。
 //   - 外部の画像は、本文の描画の時点で、表示しない扱い（`.img-blocked`：CSP と同じ）。そのまま、文字として残る。
 
+import { isSafeAssetName } from '../../../shared/assetName';
 import { appName } from '../../htmlapp/appName';
 import { appSpecOf } from '../../htmlapp/apps';
+import { assetPathOfSrc } from '../../lib/assetUrl';
 import { icon, iconButton, isCspMeta, metaTag, themeButton } from './exportCommon';
 import { frameBlock, HOST_CSP } from './exportFrames';
 import {
@@ -23,7 +25,7 @@ import {
   TOC_ID,
 } from './exportScript';
 import type { TocItem } from './exportToc';
-import { IMAGE_DATA_URL, isSafeAssetName } from './exportZip';
+import { IMAGE_DATA_URL } from './exportZip';
 
 /** 画面を作り直さず、取得を差し替えられるように、注入する（試験・本番で、同じ組み立てを使う） */
 export interface ExportDeps {
@@ -41,19 +43,6 @@ export interface Failed {
 
 /** 残す `data-*`：`blockquote[data-alert]`（アラートの種類・CSS が使う）・枠の外観（`.appframe[data-mode]`）・自動の高さの枠の印（`iframe[data-auto]`：ホストのスクリプトが、この枠の高さだけを変える）・画像の元の `assets/` の名前（`img[data-rk-asset]`：zip の中の名前。**ここ（`finishBody`）だけが付ける**）。ほかは、画面の内部の印（図・数式・枠のソース）なので、持ち出さない */
 const KEEP_DATA = ['data-alert', 'data-mode', 'data-auto', ASSET_ATTR];
-
-/** `/asset/<トピック>/<パス>`（本文の描画が付けた URL）の、`<パス>`（`assets/` の下の名前。デコード済み）。読めなければ null */
-function assetPathOf(src: string): string | null {
-  try {
-    return (src.split('?')[0] ?? '')
-      .split('/')
-      .slice(3)
-      .map((part) => decodeURIComponent(part))
-      .join('/');
-  } catch {
-    return null;
-  }
-}
 
 const assetName = (src: string): string => {
   const last = src.split('?')[0]?.split('/').pop() ?? '';
@@ -95,7 +84,7 @@ export async function finishBody(root: HTMLElement, deps: ExportDeps): Promise<F
       img.setAttribute('src', await deps.imageData(src));
       img.removeAttribute('loading');
       // 元の `assets/` の名前（zip の中の名前）：安全な名前だけ（サブディレクトリ・`..`・予約名などは、付けない：その画像は zip に入らない）
-      const asset = assetPathOf(src);
+      const asset = assetPathOfSrc(src);
       if (isSafeAssetName(asset)) img.setAttribute(ASSET_ATTR, asset);
     } catch {
       failed.images.push(assetName(src));
@@ -391,7 +380,7 @@ function auditMarkdown(doc: Document, problems: Set<string>): void {
     if (kids.some((n) => n.nodeType !== 3) || !isBase64(t.content.textContent ?? ''))
       problems.add('Markdown の中身が、base64 の文字だけではありません');
   }
-  // 画像（zip に入る）：`data-rk-asset` は、`<img>` だけ・src は `data:image/…;base64,…`・名前は安全（英数字・`.`・`_`・`-`）。zip の名前は、画像があるときだけ（Markdown の名前の `.zip`）
+  // 画像（zip に入る）：`data-rk-asset` は、`<img>` だけ・src は `data:image/…;base64,…`・名前は安全（`shared/assetName.ts` の許可リスト）。zip の名前は、画像があるときだけ（Markdown の名前の `.zip`）
   let assets = 0;
   for (const el of doc.querySelectorAll(`[${ASSET_ATTR}]`)) {
     const src = el.getAttribute('src') ?? '';

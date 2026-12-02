@@ -13,6 +13,7 @@
 // - `fillApps`（枠に iframe を入れる）も、本文だけ。返信では呼ばない。
 import DOMPurify, { type Config } from 'dompurify';
 import { Marked, type Token } from 'marked';
+import { assetSrcOfRef } from '../../lib/assetUrl';
 import { encSrc, h } from '../../lib/dom';
 import { decorateCallouts, taskRenderer } from './callouts';
 import { render as renderFmt } from './fmt';
@@ -166,8 +167,7 @@ export function mdToFragment(md: string | null | undefined, { slug: topic, kind 
       img.replaceWith(h('span', { class: 'img-blocked', text: `[外部画像は表示しません: ${img.alt || src}]` }));
       continue;
     }
-    const p = src.replace(/^\.\//, '').replace(/^assets\//, '');
-    img.setAttribute('src', `/asset/${encodeURIComponent(topic)}/${p.split('/').map(encodeURIComponent).join('/')}`);
+    img.setAttribute('src', assetSrcOfRef(topic, src));
     img.loading = 'lazy';
   }
   decorateCallouts(root); // アラート（`> [!NOTE]`）・タスクリストの印。無害化のあとに付ける（callouts.ts）

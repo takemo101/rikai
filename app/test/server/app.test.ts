@@ -181,6 +181,27 @@ test('静的ファイル・画像：パスの外へ出ない。画像は sandbox
   assert.equal((await call('/asset/nope/dot.png', { headers: authed() })).status, 404);
 });
 
+test('画像：日本語・空白・記号の名前は、URL を 1 回だけ戻して、その名前のファイルを配る。..・NUL・二重にエンコードした名前は、配らない', async () => {
+  const dir = path.join(p.dir, '.rikai', 'demo', 'assets');
+  const names = ['設計 図.png', '😀 絵文字.png', "図 #1 (最終) 'v2'.png", 'q?.png'];
+  for (const n of names) fs.writeFileSync(path.join(dir, n), Buffer.from(`PNG:${n}`));
+  for (const n of names) {
+    const r = await call(`/asset/demo/${encodeURIComponent(n)}`, { headers: authed() });
+    assert.equal(r.status, 200, n);
+    assert.equal(await r.text(), `PNG:${n}`, n);
+    // 二重にエンコードした URL（`%` が `%25`）は、別の名前（`%E8…` の文字そのもの）：ない
+    assert.equal(
+      (await call(`/asset/demo/${encodeURIComponent(encodeURIComponent(n))}`, { headers: authed() })).status,
+      404,
+      `二重 ${n}`,
+    );
+  }
+  // 戻した名前が、assets の外・NUL：配らない（検査は、緩めない）
+  assert.equal((await call('/asset/demo/%2E%2E%2Fmeta.json', { headers: authed() })).status, 403);
+  assert.equal((await call('/asset/demo/a%00b.png', { headers: authed() })).status, 404);
+  assert.equal((await call('/asset/demo/%E3%81%82%2F..%2F..%2Fmeta.json', { headers: authed() })).status, 403);
+});
+
 test('POST：本文の上限（2MB。attach は画像の base64）・JSON・Content-Type なしでも読む', async () => {
   const comment = { topic: 'demo', page: 'root', version: 1, text: '質問' };
   assert.equal(
