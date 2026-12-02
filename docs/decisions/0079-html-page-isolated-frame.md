@@ -14,7 +14,7 @@
   - 枠の橋（`PAGE_BRIDGE_SOURCE`。`BRIDGE_SOURCE` のあとに、別の `<script>` として足す）が、枠の中の文字を **1 本の文字列（text model）**にして親へ送る（`page-doc`：`text`・`blocks`・`headings`・`rev`・`caps`）。
   - **位置づけの計算は、親が、既存の shared の関数（`findQuote`・`locateQuote`・`locateBlock`）のまま行う**。枠は、受け取った文字の範囲から `Range` を作り、`CSS.highlights` で強調して、矩形を返すだけ。**枠の DOM は書き換えない**（`mark` を挟まない）。
   - 枠から来る値は非信頼：親が、手書きの厳密な検査（`shared/htmlpage-bridge.ts`：余分なキーを拒否・整数・長さ・`rev`・`id` の突き合わせ）を通し、見えない文字は `revealWithMap` で置き換える。
-- **ページ用の変更は、html-app に及ぼさない**：自動の高さの上限は、ページだけ 2400 → 30000px（`parseResize(data, max)`。html-app は 2400 のまま）。S1 の担当の報告：html-app の枠の文書の出力は変えていない（`BRIDGE_SOURCE` の `describe()` に、ページの橋が定義したときだけ働く 3 行を足したが、html-app の枠が送る値は同じ）。
+- **ページ用の変更は、html-app に及ぼさない**：自動の高さの上限は、ページだけ 2400 → 30000px（`parseResize(data, max)`。html-app は 2400 のまま）。S1 の担当の報告：html-app の枠の文書の出力は変えていない（`BRIDGE_SOURCE` の `describe()` に、ページの橋が定義したときだけ働く 3 行を足したが、html-app の枠が送る値は同じ）。**変更の記録（2026-12-02。0.2.1）**：`100vh` の循環の固定（`pin`・`scroll`）を、ページの橋だけに足した。html-app の橋は、バイト単位で同一（担当が確認）：[html-page.md](../features/html-page.md#100vh-の循環の固定021入った)。
 - **書き出し（F71）も、隔離した `iframe` のまま**：ページの HTML を、ホストの文書に直接入れない（S6。`srcdoc` ＋ CSP の `<meta>`・書き出した文字列の再検査）。**→ 廃止した（2026-12-02。0.2.1）**：利用者の決定「隔離でのダウンロード必要ない」で、HTML のページの書き出しは、「ページそのもの」（隔離なし。CSP の `<meta>` で通信を止める）だけになった：[ADR-0083](0083-html-page-standalone-export.md)。
 
 ## 理由
