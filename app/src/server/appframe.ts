@@ -42,7 +42,7 @@ export function createAppFrames(store: Store): AppFrames {
   }
 
   async function appsOfPage(slug: string, page: string, v: number): Promise<string[]> {
-    const file = store.pageFile(slug, page, v);
+    const file = store.pageFileOf(store.loadMeta(slug), page, v);
     const st = fs.statSync(file);
     if (st.size > DOC_MAX) throw new HttpError(413, '資料が大きすぎて、枠を取り出せません');
     const key = `${slug}/${page}/${v}`;

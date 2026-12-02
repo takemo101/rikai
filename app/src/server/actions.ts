@@ -107,7 +107,7 @@ function compactMessage(m: Message, assetsDir: string): RoundMessage {
 }
 
 export function createActions(store: Store, hooks: ActionHooks = {}) {
-  const { tdir, pageFile, mutate, nextId } = store;
+  const { tdir, pageFileOf, mutate, nextId } = store;
 
   // 添付の画像の名前の一覧を検査する（形式・枚数・assets/ にあること）。名前は、サーバーが決めたもの（attach の返り値）だけを受ける
   function normImages(slug: string, list: unknown): string[] {
@@ -347,7 +347,12 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
           const resolveChange = t.resolveSent === false;
           if (!fresh.length && !resolveChange) continue;
           const pg = meta.pages[t.page];
-          files[t.page] = { title: pg.title, version: pg.versions, file: pageFile(meta.slug, t.page, pg.versions) };
+          files[t.page] = {
+            title: pg.title,
+            version: pg.versions,
+            file: pageFileOf(meta, t.page, pg.versions),
+            ...(pg.kind === 'html' ? { kind: 'html' as const } : {}),
+          };
           items.push({
             thread: t.id,
             page: t.page,
@@ -360,6 +365,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
                   prefix: t.anchor.prefix,
                   suffix: t.anchor.suffix,
                   ...(t.anchor.rect ? { region: t.anchor.rect } : {}),
+                  ...(t.anchor.sel ? { sel: t.anchor.sel } : {}),
                 }
               : null,
             ...(resolveChange ? { userMarked: t.resolved ? ('resolved' as const) : ('reopened' as const) } : {}),

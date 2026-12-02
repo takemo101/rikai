@@ -7,6 +7,7 @@ import {
   addQuickLabel,
   askDraftValid,
   composerSlot,
+  composerSlotAt,
   foldMessages,
   hasQuickLabel,
   imgUrl,
@@ -255,6 +256,18 @@ test('composerSlot：入力欄がなければ -1・対象が本文にないと�
   const after = el();
   expect(composerSlot(live, true, after, locOf)).toBe(3); // 位置のあるもの（a・b・c）のあと、位置のない none の前
   art.remove();
+});
+
+test('composerSlotAt（枠の中の対象）：入力欄がなければ -1・対象の位置がないときは 0・対象より後ろの最初のスレッドの前・後ろがなければ、位置のあるものの数（位置のないものの前）', () => {
+  const order: Record<string, number | null> = { a: 10, b: 30, c: 50, none: null };
+  const orderOf = (tid: string) => order[tid] ?? null;
+  const live = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'none' }];
+  expect(composerSlotAt(live, false, 20, orderOf)).toBe(-1);
+  expect(composerSlotAt(live, true, null, orderOf)).toBe(0);
+  expect(composerSlotAt(live, true, 20, orderOf)).toBe(1); // a の後ろ・b の前
+  expect(composerSlotAt(live, true, 30, orderOf)).toBe(2); // 自分と同じ位置は、「後ろ」ではない
+  expect(composerSlotAt(live, true, 0, orderOf)).toBe(0);
+  expect(composerSlotAt(live, true, 99, orderOf)).toBe(3); // 位置のあるもの（a・b・c）のあと、位置のない none の前
 });
 
 // ---- F33：解決済みの 1 行 ----

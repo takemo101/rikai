@@ -1,0 +1,209 @@
+// 完全な HTML のページ（枠の中の文）の、コメントの位置づけ：**DOM にも、枠にも触れない純粋な関数だけ**（画面の側の計算）。
+// 枠は、文字の索引（`PageDoc`：`text`・`blocks`。`shared/htmlpage-bridge.ts` が検査したもの）を送る。位置づけ（`findQuote`・`locateQuote`・`locateBlock`）は、Markdown の本文（`doc/render/highlights.ts` の `applyHighlights`）と
+// **同じ関数・同じ規則**で、ここで行う：文＝引用・前後の文脈（同じ引用が複数あるときは、付けたときと同じブロックを決め手に〔`prefer`〕）／ブロック＝`blockHash`・近い内容・同じ位置。
+// オフセットは、**見える形**（`PageDoc.text`。`reveal` 済み）。枠へ送る（`hl`・`locate`）ときだけ、生のオフセットに直す（`PageDoc.map.toRaw`）。
+import { type BlockInfo, findQuote } from '../../shared/anchor';
+import type { HlMark, HlState, LocateTarget, PageDoc } from '../../shared/htmlpage-bridge';
+import { type Budget, locateQuote, newBudget, type Prepared, prepare } from '../../shared/reanchor';
+import type { Anchor, Rect, Thread } from '../../shared/types';
+import type { Approx, FollowView } from '../store/doc';
+import { elementSpot } from './pageReanchor';
+
+/** 位置：文＝見える形の文字の索引の [s, e)／ブロック＝枠のブロックの `id`（`sel`：要素の selector。付けたときのもの）と、その始まり。`probe`：ブロックが見つからず、`sel` だけを枠に探させる（`id` は空：`pageReanchor.ts`）／範囲＝ブロックと同じ（基準のブロック）に、その箱に対する比率（`Anchor.rect`）を添えたもの */
+export type FrameSpot =
+  | { shape: 'text'; s: number; e: number }
+  | { shape: 'block'; id: string; sel?: string; probe?: true; s: number }
+  | { shape: 'region'; id: string; sel?: string; probe?: true; s: number; ratio: Rect };
+
+/** 各スレッドの位置づけ。`spots` が null のスレッドは、位置なし（見つからない） */
+export interface FrameLayout {
+  spots: Map<string, FrameSpot | null>;
+  approx: Map<string, Approx>;
+  follow: Map<string, FollowView>;
+}
+
+/** 候補・付け替えた先の文の長さの上限（カードに出す抜粋。`doc/render/highlights.ts` と同じ） */
+const NOW_MAX = 200;
+const excerptOf = (text: string, start: number, end: number): string => {
+  const flat = text.slice(start, end).replace(/\s+/g, ' ').trim();
+  return flat.length > NOW_MAX ? `${flat.slice(0, NOW_MAX - 1)}…` : flat;
+};
+
+const infoCache = new WeakMap<PageDoc, BlockInfo[]>();
+/** `locateBlock` の入力（`BlockInfo`）。ブロックの `text` は、親が `text.slice(s, e)` で作ったもの（`PageDoc.blocks[].text`） */
+export function blockInfos(doc: PageDoc): BlockInfo[] {
+  let list = infoCache.get(doc);
+  if (!list) {
+    list = doc.blocks.map((b) => ({ id: b.id, hash: b.hash, tag: b.tag, text: b.text }));
+    infoCache.set(doc, list);
+  }
+  return list;
+}
+
+/**
+ * 文字の位置（見える形）を含むブロックの番号（`doc.blocks` の添字）。入れ子のブロックは、いちばん内側（橋の `blockIdxAt` と同じ規則：始まりが `c` 以下で最後のもののうち、`c` を含むもの）。なければ -1
+ */
+export function blockIndexAt(doc: PageDoc, c: number): number {
+  const bs = doc.blocks;
+  let lo = 0;
+  let hi = bs.length - 1;
+  let k = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if ((bs[mid]?.s ?? 0) <= c) {
+      k = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  for (; k >= 0; k--) if ((bs[k]?.e ?? 0) > c) return k;
+  return -1;
+}
+
+/**
+ * 同じ引用が、前後の文脈まで同じ文で、複数あるとき（`findQuote` の同点）の決め手：始まりの位置が、**付けたときと同じブロック**（`blockId`・`blockHash` の両方）か。
+ * 付けた版でなければ、使わない（番号がずれる）。決められなければ、別の箇所に付けない（近い文の探し直しで、要確認になる）
+ */
+function sameBlockAs(doc: PageDoc, a: Pick<Anchor, 'blockId' | 'blockHash'>): (start: number) => boolean {
+  return (start) => {
+    const b = doc.blocks[blockIndexAt(doc, start)];
+    return !!a.blockId && !!b && b.id === a.blockId && b.hash === a.blockHash;
+  };
+}
+
+/**
+ * 各スレッドの位置を決める（`applyHighlights` の、枠の中の文字版）。
+ * @param threads このページのスレッド
+ * @param version 見ている版（これより新しい版で作ったスレッドは、位置なし）
+ * 範囲（`anchor.rect`）は、基準のブロック（`blockId`・`blockHash`）の位置：ブロックと同じ探し方（`locateBlock`）で、枠の中の範囲の枠は、その箱 × 比率
+ */
+export function layoutFrameThreads(doc: PageDoc, threads: readonly Thread[], version: number): FrameLayout {
+  const spots = new Map<string, FrameSpot | null>();
+  const approx = new Map<string, Approx>();
+  const follow = new Map<string, FollowView>();
+  // 引用がそのままでは見つからないものだけ、近い文を探す（F70）。`prepare` は、本文の長さに比例：使うときだけ、1 回
+  const budget: Budget = newBudget();
+  let prepared: Prepared | undefined;
+  const preparedText = (): Prepared => {
+    prepared ??= prepare(doc.text);
+    return prepared;
+  };
+  const infos = blockInfos(doc);
+  for (const t of threads) {
+    const a = t.anchor;
+    if (t.version > version || !a) {
+      spots.set(t.id, null);
+      continue;
+    }
+    if (a.quote) {
+      // 付けた版を見ているときだけ、ブロックの番号を決め手にする（版が違えば、番号は、ずれている）
+      const prefer = t.version === version ? sameBlockAs(doc, a) : undefined;
+      const r = locateQuote(doc.text, preparedText, a, budget, prefer);
+      if (r.state === 'exact') {
+        spots.set(t.id, { shape: 'text', s: r.hit.start, e: r.hit.end });
+        continue;
+      }
+      // 付け替えた（moved）：高い確信で、1 か所に決まったときだけ。付けられなければ、孤児と同じ（位置なし）
+      const moved = r.state === 'moved' ? r.hit : null;
+      follow.set(t.id, {
+        state: moved ? 'moved' : r.state === 'moved' ? 'orphan' : r.state,
+        reason: r.reason,
+        score: r.score,
+        now: moved ? excerptOf(doc.text, moved.start, moved.end) : null,
+        candidates:
+          r.state === 'review'
+            ? r.candidates.map((c) => ({
+                start: c.start,
+                end: c.end,
+                score: c.score,
+                text: excerptOf(doc.text, c.start, c.end),
+              }))
+            : [],
+      });
+      spots.set(t.id, moved ? { shape: 'text', s: moved.start, e: moved.end } : null);
+    } else {
+      const place = elementSpot(doc, infos, a); // 要素・範囲：基準のブロック（`blockHash`・近い内容・同じ位置）→ `sel` の `id`（`pageReanchor.ts`）
+      if (place.approx) approx.set(t.id, place.approx);
+      spots.set(t.id, a.rect ? asRegion(place.spot, a.rect) : place.spot);
+    }
+  }
+  return { spots, approx, follow };
+}
+
+/** 入力中の対象（`composer.anchor`）の位置。文：`findQuote`（付けたときと同じブロックを決め手に）／ブロック・範囲：`elementSpot`。見つからなければ null */
+export function pendingSpot(doc: PageDoc, anchor: Anchor | null): FrameSpot | null {
+  if (!anchor) return null;
+  if (anchor.quote) {
+    const hit = findQuote(doc.text, anchor, sameBlockAs(doc, anchor));
+    return hit ? { shape: 'text', s: hit.start, e: hit.end } : null;
+  }
+  const spot = elementSpot(doc, blockInfos(doc), anchor).spot;
+  return anchor.rect ? asRegion(spot, anchor.rect) : spot;
+}
+
+/** ブロックの位置を、範囲（基準のブロックに、比率を添える）にする。位置がなければ null */
+function asRegion(spot: FrameSpot | null, ratio: Rect): FrameSpot | null {
+  return spot?.shape === 'block' ? { ...spot, shape: 'region', ratio } : null;
+}
+
+/** 強調の状態を決める入力 */
+export interface HlInput {
+  /** 解決済みのスレッド ID */
+  resolved: ReadonlySet<string>;
+  /** 選んでいる・マウスを置いているスレッド（強く光らせる） */
+  lit: ReadonlySet<string>;
+  /** コメントの印を出すか（`ui.marks`）。false の間は、入力中の対象（pending）以外は、強調しない（F56） */
+  marks: boolean;
+  /** 入力中の対象 */
+  pending: FrameSpot | null;
+}
+
+/** 枠へ送る `hl` の `marks`：文の位置だけ（ブロックは、強調しない）。オフセットは、生に直す（`PageDoc.map.toRaw`）。数は、橋の上限（`PAGE_LOCATE_MAX`）の内側にそろえる */
+export function hlMarksOf(doc: PageDoc, layout: FrameLayout, input: HlInput, limit: number): HlMark[] {
+  const out: HlMark[] = [];
+  const add = (tid: string, s: number, e: number, st: HlState): void => {
+    const rs = doc.map.toRaw(s);
+    const re = doc.map.toRaw(e);
+    if (re > rs) out.push({ tid, s: rs, e: re, st });
+  };
+  if (input.marks) {
+    for (const [tid, spot] of layout.spots) {
+      if (out.length >= limit - 1) break;
+      if (spot?.shape !== 'text') continue;
+      add(tid, spot.s, spot.e, input.lit.has(tid) ? 'active' : input.resolved.has(tid) ? 'resolved' : 'live');
+    }
+  }
+  if (input.pending?.shape === 'text') add(PENDING_TID, input.pending.s, input.pending.e, 'pending');
+  return out;
+}
+
+/** 入力中の対象の、`hl`・`locate` の `tid`（スレッド ID は `t…` なので、重ならない） */
+export const PENDING_TID = 'pending';
+
+/** 枠へ送る `locate` の目標：位置のあるスレッドと、入力中の対象（`tid` は `PENDING_TID`） */
+export function locateTargetsOf(
+  doc: PageDoc,
+  layout: FrameLayout,
+  pending: FrameSpot | null,
+  limit: number,
+): LocateTarget[] {
+  const out: LocateTarget[] = [];
+  const add = (tid: string, spot: FrameSpot): void => {
+    if (spot.shape === 'text') {
+      const s = doc.map.toRaw(spot.s);
+      const e = doc.map.toRaw(spot.e);
+      if (e > s) out.push({ tid, k: 'text', s, e });
+    } else
+      out.push({
+        tid,
+        k: 'blk',
+        id: spot.id,
+        ...(spot.sel ? { sel: spot.sel } : {}),
+      });
+  };
+  for (const [tid, spot] of layout.spots) {
+    if (out.length >= limit - 1) break;
+    if (spot) add(tid, spot);
+  }
+  if (pending) add(PENDING_TID, pending);
+  return out;
+}

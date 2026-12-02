@@ -170,6 +170,25 @@ export function composerSlot(
   return i >= 0 ? i : live.filter((t) => locOf(t.id)).length;
 }
 
+/**
+ * 入力欄を入れる位置：枠の中（完全な HTML のページ）の対象版。位置は、要素ではなく、文書の中の順（`at`：対象の位置。`orderOf`：スレッドの位置。位置のないものは null）。
+ * 対象の位置がない（`at` が null）ときは、先頭 0・入力欄がなければ -1・対象より後ろにスレッドがなければ、位置のあるスレッドの数
+ */
+export function composerSlotAt(
+  live: readonly Pick<Thread, 'id'>[],
+  hasComposer: boolean,
+  at: number | null,
+  orderOf: (tid: string) => number | null,
+): number {
+  if (!hasComposer) return -1;
+  if (at === null) return 0;
+  const i = live.findIndex((t) => {
+    const o = orderOf(t.id);
+    return o !== null && o > at;
+  });
+  return i >= 0 ? i : live.filter((t) => orderOf(t.id) !== null).length;
+}
+
 // ---- 解決済みの 1 行（F33） ----
 
 /** AI の発言は Markdown：コード・図を略し、記号を外した文字にする */

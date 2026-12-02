@@ -2,6 +2,7 @@
 // プロジェクトは、createAgent(store) の引数で渡す（モジュールの状態を持たない）。
 import fs from 'node:fs';
 import path from 'node:path';
+import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページの、1 版の大きさの上限（UTF-8 のバイト数）
 import { progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import type {
   Anchor,
@@ -10,12 +11,15 @@ import type {
   FollowOut,
   Message,
   Meta,
+  PageKind,
   Round,
   RoundItem,
   Thread,
   ThreadsFile,
+  Where,
 } from '../shared/types';
 import { type DocIndex, parseDoc, whereOf } from '../shared/where';
+import { type HtmlIndex, indexHtml, whereOfHtml } from '../shared/where-html';
 import { normAnchor } from './anchor';
 import { normAsk } from './ask';
 import { followOut, newBudget, type PlainDoc, plainDocFrom, plainDocOf } from './follow';
@@ -79,12 +83,16 @@ type Loose = Record<string, unknown>;
 interface NewPage {
   id: string;
   title: string;
-  markdown: string;
+  /** ページの種類（`html` を渡したときだけ `html`。`markdown` と排他） */
+  kind: PageKind;
+  /** 資料の本文：`kind` が `md` なら Markdown・`html` なら HTML */
+  body: string;
   parent: string;
 }
 interface Revision {
   page: string;
-  markdown: string;
+  /** 資料の新しい版の全文：ページの種類（`meta.pages[page].kind`）に合う形（Markdown か HTML） */
+  body: string;
   title: string | null;
 }
 interface Reply {
@@ -124,6 +132,34 @@ function textOf(o: Loose, key: string, w: string, errs: string[]): string | unde
   if (typeof v === 'string') return v;
   errs.push(`${w}.${key} は文字列で指定してください`);
   return undefined;
+}
+
+/**
+ * 資料の本文の項目：`markdown`（Markdown）か `html`（完全な HTML のページ）の、**どちらか 1 つ**（両方は断る）。
+ * `want`：渡す先のページの種類（既存のページの新しい版。種類は、作ったときに決まり、変えない：合わないものは断る）。新しいページ（null）は、渡した項目で決まる（どちらもなければ Markdown：従来の「markdown が空」）。
+ * HTML は、1 版 `PAGE_HTML_MAX`（UTF-8 のバイト数）まで。誤りは `errs` に集める（呼ぶ側が、まとめて 400）
+ */
+function bodyOf(o: Loose, w: string, want: PageKind | null, errs: string[]): { kind: PageKind; body: string } {
+  const hasMd = o.markdown != null;
+  const hasHtml = o.html != null;
+  const kind: PageKind = want ?? (hasHtml ? 'html' : 'md');
+  if (hasMd && hasHtml) {
+    errs.push(`${w} は、markdown と html の、どちらか 1 つだけ指定してください`);
+    return { kind, body: '' };
+  }
+  const key = kind === 'html' ? 'html' : 'markdown';
+  const wrong = kind === 'html' ? 'markdown' : 'html';
+  if (o[wrong] != null) {
+    errs.push(
+      `${w}.${wrong} は渡せません。このページは ${kind === 'html' ? 'HTML' : 'Markdown'} のページです。${key} で渡してください`,
+    );
+    return { kind, body: '' };
+  }
+  const body = textOf(o, key, w, errs);
+  if (body !== undefined && !body.trim()) errs.push(`${w}.${key} が空`);
+  else if (kind === 'html' && body !== undefined && Buffer.byteLength(body, 'utf8') > PAGE_HTML_MAX)
+    errs.push(`${w}.html が大きすぎます（1 つの版は ${PAGE_HTML_MAX / 1024 / 1024}MB まで）`);
+  return { kind, body: body ?? '' };
 }
 
 /**
@@ -199,7 +235,7 @@ export interface Agent {
 }
 
 export function createAgent(store: Store): Agent {
-  const { tdir, pageFile, mutate, nextId, loadMeta, loadThreads, listTopics, countUnsent } = store;
+  const { tdir, pageFileOf, mutate, nextId, loadMeta, loadThreads, listTopics, countUnsent } = store;
 
   function listRounds(slug: string): Round[] {
     const dir = path.join(tdir(slug), 'rounds');
@@ -213,39 +249,71 @@ export function createAgent(store: Store): Agent {
   }
 
   // 出力にだけ付ける位置の手がかり（`where`）と、近い文の探し直しの結果（`follow`。F70）。保存した round・threads.json は、変えない。
-  // `where`：コメントを付けた版の vN.md を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
+  // `where`：コメントを付けた版の vN.md（HTML のページは vN.html。`shared/where-html.ts`）を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
+  // HTML のページ：引用（`quote`）か要素（`sel`）に当たる、`vN.html` の行。見つからない・決められなければ、出さない（嘘の位置を出さない）。`frameMeta.pick.text`（枠の自己申告）は、
+  // `sel` が決めた要素を確かめる手がかりにだけ使う。**HTML のページには `follow` を出さない**（サーバーが読む文字は、ブラウザが描く文字と一致しない）。
   // `follow`：最新版の資料で、引用がそのままでは見つからないものだけ（見つかるものには、付けない）。コメントを付けた版が最新版なら、探さない（付けた版の本文には、必ずある）。
   // `reanchored`：利用者が、別の文に付け直したコメント（付け直す前の引用と版）。
-  function withWhere(slug: string, items: RoundItem[]): FeedbackItem[] {
+  function withWhere(slug: string, items: RoundItem[], pages: Round['pages']): FeedbackItem[] {
+    const meta = loadMeta(slug);
     // ID → スレッド（1 度だけ作る）。壊れたデータで ID が重複していれば、先頭を使う
     const threadById = new Map<string, Thread>();
     for (const t of loadThreads(slug).threads) if (!threadById.has(t.id)) threadById.set(t.id, t);
+    const sources = new Map<string, string | null>();
+    const sourceOf = (page: string, version: number): string | null => {
+      const key = `${page}@${version}`;
+      if (!sources.has(key)) {
+        let text: string | null = null;
+        try {
+          text = fs.readFileSync(pageFileOf(meta, page, version), 'utf8');
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // 版のファイルがない：where を出さない（ほかの失敗は、握り潰さない）
+        }
+        sources.set(key, text);
+      }
+      return sources.get(key) ?? null;
+    };
     const docs = new Map<string, DocIndex | null>();
     const docOf = (page: string, version: number): DocIndex | null => {
       const key = `${page}@${version}`;
       if (!docs.has(key)) {
-        let md: string | null = null;
-        try {
-          md = fs.readFileSync(pageFile(slug, page, version), 'utf8');
-        } catch (e) {
-          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // 版のファイルがない：where を出さない（ほかの失敗は、握り潰さない）
-        }
+        const md = sourceOf(page, version);
         docs.set(key, md === null ? null : parseDoc(md));
       }
       return docs.get(key) ?? null;
+    };
+    const htmls = new Map<string, HtmlIndex | null>();
+    const htmlOf = (page: string, version: number): HtmlIndex | null => {
+      const key = `${page}@${version}`;
+      if (!htmls.has(key)) {
+        const src = sourceOf(page, version);
+        htmls.set(key, src === null ? null : indexHtml(src));
+      }
+      return htmls.get(key) ?? null;
     };
     const plains = new Map<DocIndex, PlainDoc>();
     const budget = newBudget();
     return items.map((it): FeedbackItem => {
       if (!it.anchor) return { ...it, anchor: null };
       const thread = threadById.get(it.thread);
+      const html = pages[it.page]?.kind === 'html';
       // 送ったあとに、付け直された（位置を付けた版が、round の記録と違う）：記録の位置は、いまの位置ではない。where・follow は、出さない（嘘の位置を出さない）
       const current = !thread || thread.version === it.createdOnVersion;
       const full: Partial<Anchor> = thread?.anchor ?? it.anchor;
-      const doc = current ? docOf(it.page, it.createdOnVersion) : null;
-      const where = doc ? whereOf(doc, full, it.createdOnVersion) : null;
+      let where: Where | null = null;
+      if (current && html) {
+        const idx = htmlOf(it.page, it.createdOnVersion);
+        // 枠が申告した、選んだ要素の文字：`sel` が決めた要素の確かめにだけ使う
+        const picks = [...it.history, ...it.new].flatMap((m) =>
+          m.frameMeta?.pick && m.frameMeta.pick.selector === full.sel ? [m.frameMeta.pick.text] : [],
+        );
+        where = idx ? whereOfHtml(idx, full, it.createdOnVersion, picks) : null;
+      } else if (current) {
+        const doc = docOf(it.page, it.createdOnVersion);
+        where = doc ? whereOf(doc, full, it.createdOnVersion) : null;
+      }
       let follow: FollowOut | null = null;
-      if (current && full.quote && it.latestVersion > it.createdOnVersion) {
+      if (current && !html && full.quote && it.latestVersion > it.createdOnVersion) {
         const latest = docOf(it.page, it.latestVersion);
         if (latest) {
           if (!plains.has(latest)) plains.set(latest, plainDocFrom(latest));
@@ -267,7 +335,7 @@ export function createAgent(store: Store): Agent {
 
   // 届いた round を、出す形にする。poll・pull・watch が共有する（nextStep だけ、待ち方で違う）
   function feedbackOf(slug: string, r: Round, nextStep: string): Feedback {
-    return { ...r, items: withWhere(slug, r.items), status: 'feedback', nextStep };
+    return { ...r, items: withWhere(slug, r.items, r.pages), status: 'feedback', nextStep };
   }
 
   // Submit されたものがあるか。poll（待つ）と pull（待たない）が共有する。
@@ -315,13 +383,12 @@ export function createAgent(store: Store): Agent {
       else if (hasPage(id)) errs.push(`${w}.id が既存: ${id}`);
       const title = textOf(p, 'title', w, errs);
       if (title !== undefined && !title.trim()) errs.push(`${w}.title が空`);
-      const markdown = textOf(p, 'markdown', w, errs);
-      if (markdown !== undefined && !markdown.trim()) errs.push(`${w}.markdown が空`);
+      const { kind, body } = bodyOf(p, w, null, errs);
       const rawParent = p.parent || 'root';
       const parent = typeof rawParent === 'string' ? rawParent : null;
       if (parent === null || !hasPage(parent)) errs.push(`${w}.parent が存在しない: ${rawParent}`);
       if (SLUG_RE.test(id)) created.add(id);
-      newPages.push({ id, title: (title ?? '').trim(), markdown: markdown ?? '', parent: parent ?? 'root' });
+      newPages.push({ id, title: (title ?? '').trim(), kind, body, parent: parent ?? 'root' });
     });
 
     const revised: Record<string, number> = {};
@@ -333,10 +400,9 @@ export function createAgent(store: Store): Agent {
       if (!known.has(page)) errs.push(`${w}.page が既存ページではない: ${r.page}`);
       else if (revised[page]) errs.push(`${w}.page を1回の apply で2回直せない: ${r.page}`);
       else revised[page] = (meta.pages[page]?.versions ?? 0) + 1;
-      const markdown = textOf(r, 'markdown', w, errs);
-      if (markdown !== undefined && !markdown.trim()) errs.push(`${w}.markdown が空`);
+      const { body } = bodyOf(r, w, known.has(page) ? (meta.pages[page]?.kind ?? 'md') : null, errs);
       const title = textOf(r, 'title', w, errs);
-      revisions.push({ page, markdown: markdown ?? '', title: title ? title.trim() : null });
+      revisions.push({ page, body, title: title ? title.trim() : null });
     });
 
     const replies: Reply[] = [];
@@ -392,15 +458,21 @@ export function createAgent(store: Store): Agent {
     // ここから書き込み
     for (const p of newPages) {
       written.makeDir(path.join(tdir(slug), 'pages', p.id));
-      written.save(pageFile(slug, p.id, 1), p.markdown);
-      meta.pages[p.id] = { title: p.title, parent: p.parent, versions: 1, createdAt: now() };
+      meta.pages[p.id] = {
+        title: p.title,
+        parent: p.parent,
+        versions: 1,
+        createdAt: now(),
+        ...(p.kind === 'html' ? { kind: 'html' as const } : {}),
+      };
+      written.save(pageFileOf(meta, p.id, 1), p.body);
     }
     for (const r of revisions) {
       const pg = meta.pages[r.page];
       if (!pg) continue; // 検証済み（known にある）ので、ここには来ない
       pg.versions += 1;
       if (r.title) pg.title = r.title;
-      written.save(pageFile(slug, r.page, pg.versions), r.markdown);
+      written.save(pageFileOf(meta, r.page, pg.versions), r.body);
     }
     const replied: string[] = [];
     for (const r of replies) {
@@ -464,7 +536,7 @@ export function createAgent(store: Store): Agent {
     const budget = newBudget();
     for (const r of revisions) {
       const pg = meta.pages[r.page];
-      const doc = pg ? plainDocOf(r.markdown) : null;
+      const doc = pg && pg.kind !== 'html' ? plainDocOf(r.body) : null; // HTML のページの `follow` は、出さない（サーバーの文字は、ブラウザが描く文字と一致しない。画面で見る）
       if (!pg || !doc) continue;
       for (const t of th.threads) {
         if (t.page !== r.page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
@@ -552,7 +624,13 @@ export function createAgent(store: Store): Agent {
           pages: Object.fromEntries(
             Object.entries(m.pages).map(([id, p]) => [
               id,
-              { title: p.title, parent: p.parent, versions: p.versions, file: pageFile(m.slug, id, p.versions) },
+              {
+                title: p.title,
+                parent: p.parent,
+                versions: p.versions,
+                file: pageFileOf(m, id, p.versions),
+                ...(p.kind === 'html' ? { kind: 'html' as const } : {}),
+              },
             ]),
           ),
         };

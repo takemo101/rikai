@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import type { Rect, Thread } from '../../shared/types';
 import type { BlockEl } from '../doc/render/blocks';
 import { useView, type View } from '../lib/view';
-import { type DocModel, docOrder, useDoc } from '../store/doc';
+import { type DocModel, docOrder, locBlockEl, locRatio, useDoc } from '../store/doc';
 import { type FocusRef, useUi } from '../store/ui';
 import { resolveFocusBlock, threadsInBlock } from './focusBlock';
 
@@ -68,9 +68,10 @@ export function useFocusCtx(ref: FocusRef): FocusCtx {
     const regions: RegionMark[] = [];
     for (const t of inBlock) {
       const loc = model.locs.get(t.id);
+      const ratio = locRatio(loc);
       const n = model.nums.get(t.id);
-      if (marks && loc?.kind === 'region' && loc.el === block && n !== undefined)
-        regions.push({ tid: t.id, n, rect: loc.rect, resolved: t.resolved });
+      if (marks && ratio && locBlockEl(loc) === block && n !== undefined)
+        regions.push({ tid: t.id, n, rect: ratio, resolved: t.resolved });
     }
     if (pendingRect) regions.push({ tid: 'pending', n: '新', rect: pendingRect, resolved: false });
     return {

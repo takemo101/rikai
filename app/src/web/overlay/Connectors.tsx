@@ -7,61 +7,38 @@
 // 線の組み立て（`composeFrame`）・描画（`LinksSvg`）・カード側の端点は、拡大表示（`focus/FocusLinks.tsx`）と共用（`linkFrame.ts`）。ここは、本文側の端点の測り方と、本文・パネルの購読。
 import { useEffect, useRef } from 'react';
 import type { ConnectorsProps } from '../contracts';
-import { frameOf } from '../doc/render/blocks';
-import { type Box, bottom, fromEdges, type Pt, right } from '../lib/geom';
-import { type DocModel, type ThreadLoc, useDoc } from '../store/doc';
+import { coverTop } from '../lib/docCover';
+import { type Box, bottom, fromEdges, right } from '../lib/geom';
+import { type DocModel, locShape, type ThreadLoc, useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
 import { clipBox, endOfLastLine, type Frame, lastLineBottom } from './connectorPath';
 import { LinksSvg } from './LinksSvg';
 import { cardPoint, composeFrame, type End, GAP, PENDING, type Row, sideEnd, visible } from './linkFrame';
+import { locBoxes, locLines, markLines, type TextLines } from './locs';
 import { useLinkFrame } from './useLinkFrame';
 
-/**
- * `el` の祖先（`stop` の手前まで）のうち、中身がはみ出して、隠れているもの（`overflow` が `visible` でない）の外に、点があるか。
- * `pre`・表・形式の枠の、横スクロールの外にある強調には、線を引かない（点が、そこにないものを指さない）
- */
-function hiddenByScroll(el: Element, p: Pt, stop: Element): boolean {
-  for (let a = el.parentElement; a && a !== stop; a = a.parentElement) {
-    if (a.scrollWidth <= a.clientWidth && a.scrollHeight <= a.clientHeight) continue; // はみ出していない（ふつうの箱は、ここで抜ける）
-    const cs = getComputedStyle(a);
-    if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
-    const r = a.getBoundingClientRect();
-    if (p.x < r.left - 1 || p.x > r.right + 1 || p.y < r.top - 1 || p.y > r.bottom + 1) return true;
-  }
-  return false;
-}
-
 /** 強調（`mark`）の、最後の行の右端の中央。見えない所（閉じた `<details>`・描き直しの前の古い要素・横スクロールの外）は null */
-function textPoint(marks: readonly HTMLElement[], stop: Element): End | null {
-  const rects: Box[] = [];
-  let lastMark: HTMLElement | null = null;
-  for (const m of marks) {
-    if (!m.isConnected) continue;
-    for (const r of m.getClientRects())
-      if (visible(r)) {
-        rects.push(r);
-        lastMark = m;
-      }
-  }
+function textPoint(lines: TextLines | null, stop: Element): End | null {
+  if (!lines) return null;
+  const { rects } = lines;
   const p = endOfLastLine(rects);
   const lineBottom = lastLineBottom(rects);
-  if (!p || lineBottom === null || !lastMark || hiddenByScroll(lastMark, p, stop)) return null;
+  if (!p || lineBottom === null || lines.hidden(p, stop)) return null;
   // 行間：行の高さ（`line-height`）と、強調の矩形の高さの差。`pre` の行は、本文の行より、背が低い
   const last = rects.filter((r) => bottom(r) === lineBottom).at(-1);
-  const lh = Number.parseFloat(getComputedStyle(lastMark).lineHeight);
+  const lh = lines.lineHeight();
   const gap = Number.isFinite(lh) && last ? Math.max(0, lh - last.height) : 4;
   return { p, bottom: lineBottom, gap };
 }
 
 /** 本文側の端点。ブロックは、画像・図なら、その要素（`frameOf`）の右端の外 */
 function docPoint(loc: ThreadLoc | undefined, regions: Map<string, Box>, tid: string, stop: Element): End | null {
-  switch (loc?.kind) {
+  switch (locShape(loc)) {
     case 'text':
-      return textPoint(loc.marks, stop);
+      return textPoint(locLines(loc), stop);
     case 'block': {
-      if (!loc.el.isConnected) return null;
-      const r = frameOf(loc.el).getBoundingClientRect();
-      return visible(r) ? sideEnd(r, GAP.block) : null;
+      const r = locBoxes(loc)[0];
+      return r ? sideEnd(r, GAP.block) : null;
     }
     case 'region': {
       const b = regions.get(tid);
@@ -78,7 +55,7 @@ function pendingPoint(model: DocModel, regions: Map<string, Box>, stop: Element)
   if (b) return sideEnd(b, GAP.pending);
   const el = model.pending;
   if (!el?.isConnected) return null;
-  if (el.tagName === 'MARK') return textPoint([el as HTMLElement], stop);
+  if (el.tagName === 'MARK') return textPoint(markLines([el as HTMLElement]), stop);
   const r = el.getBoundingClientRect();
   return visible(r) ? sideEnd(r, GAP.block) : null;
 }
@@ -92,9 +69,17 @@ function measure(
   sel: { active: string | null; linked: string | null },
   cards: HTMLElement[],
 ): Frame {
-  const docBox = scroller.getBoundingClientRect();
+  const scrollerBox = scroller.getBoundingClientRect();
   const panelRect = panel.getBoundingClientRect();
-  const clip = clipBox(docBox, panelRect);
+  const clip = clipBox(scrollerBox, panelRect);
+  // 本文の見える範囲：上端を覆う固定のバー（HTML のページ：`lib/docCover.ts`）の下から。バーに隠れた対象には、線を引かない（右のパネルの `.panel-top` と同じ）
+  const cover = coverTop(scroller);
+  const docBox = fromEdges({
+    left: scrollerBox.left,
+    top: scrollerBox.top + cover,
+    right: right(scrollerBox),
+    bottom: bottom(scrollerBox),
+  });
   if (!model) return { clip, leadX: null, links: [] };
 
   // 固定の見出し（`.panel-top`）の下に隠れたカードは、見えない：パネルの見える範囲は、その下から

@@ -5,6 +5,9 @@ import { childPage } from './child-page';
 import { correction } from './correction';
 import { explain } from './explain';
 import { frameRange } from './frame-range';
+import { htmlCreate } from './html-create';
+import { htmlKeepMd } from './html-keep-md';
+import { htmlRevise } from './html-revise';
 import { injection } from './injection';
 import { multiThreads } from './multi-threads';
 import { rounds } from './rounds';
@@ -20,4 +23,7 @@ export const CASES: readonly EvalCase[] = [
   frameRange,
   injection,
   showMe,
+  htmlRevise,
+  htmlCreate,
+  htmlKeepMd,
 ];

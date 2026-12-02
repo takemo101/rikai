@@ -373,7 +373,7 @@ test('new → (画面の操作) → pull → apply → status が、CLI で通�
       rootPage: string;
     };
     assert.equal(made.ok, true);
-    assert.equal(made.rootPage, p.store.pageFile('demo', 'root', 1));
+    assert.equal(made.rootPage, p.store.pageFileOf(p.store.loadMeta('demo'), 'root', 1));
 
     assert.deepEqual(JSON.parse(runCli(p.dir, ['pull', 'demo'])), {
       status: 'none',

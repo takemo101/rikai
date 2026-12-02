@@ -31,6 +31,28 @@ export const bridgeColorDecls = (): string =>
     .map(([name, v]) => `--color-${name}:${v.length === 2 ? `light-dark(${v[0]},${v[1]})` : v[0]}`)
     .join(';');
 
+// 土台のスタイル（オプトインした資料だけ）。**すべて `:where()`（詳細度 0）**：AI の CSS が、いつも勝つ。AI が自分で全部書いた従来の資料は、見た目を変えない
+// （従来は、背景が透明〔白〕・文字は黒。ライトの土台も、白地・ほぼ黒の文字）。配色は、画面の app.css のトークンと、同じ意味・近い値。
+// `--color-accent-ink` は、リンクなど「文字に使う」アクセント。白い文字を載せる塗りは `--color-accent-fill`（どちらの外観でも、白で読める）
+export const BASE_STYLE = `
+:where(:root){color-scheme:light dark;
+${bridgeColorDecls()};
+--font-sans:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Segoe UI",sans-serif;--font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--radius:6px}
+:where(:root[data-theme="light"]){color-scheme:light}
+:where(:root[data-theme="dark"]){color-scheme:dark}
+:where(body){margin:0;padding:12px;box-sizing:border-box;background:var(--color-bg);color:var(--color-ink);font:14px/1.6 var(--font-sans)}
+:where(a){color:var(--color-accent-ink)}
+:where(code,pre,kbd,samp){font-family:var(--font-mono)}
+:where(button,select,textarea,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"])){font:inherit;color:var(--color-ink);background:var(--color-surface);border:1px solid light-dark(#d4d4d8,#52525b);border-radius:var(--radius);padding:4px 10px;box-sizing:border-box}
+:where(select,textarea,input:not([type="button"],[type="submit"],[type="reset"],[type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"])){background:var(--color-bg)}
+:where(button){cursor:pointer}
+:where(button:hover:not(:disabled)){background:var(--color-line)}
+:where(button:disabled){cursor:default;opacity:.5}
+:where(input[type="checkbox"],input[type="radio"],input[type="range"]){accent-color:var(--color-accent)}
+`
+  .trim()
+  .replace(/\n/g, '');
+
 const META_SCHEME = /<meta\s[^>]*name\s*=\s*["']?color-scheme/i;
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
 // 名前ごとの、使っている・定義している、の検査（前方一致を避ける：`--color-ink` は、`--color-ink-2` に当たらない）

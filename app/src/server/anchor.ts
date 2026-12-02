@@ -1,4 +1,5 @@
 // アンカー（コメントの範囲）の整形：外から来た値を、境界で一度だけ、型のある形にする（文字数を切る・範囲を丸める）。
+import { normSel } from '../shared/htmlapp-bridge';
 import type { Anchor, Rect } from '../shared/types';
 import { str } from './util';
 
@@ -22,6 +23,7 @@ export function normAnchor(a: unknown): Anchor | null {
   if (!a || typeof a !== 'object') return null;
   const o = a as Loose;
   const rect = normRect(o.rect);
+  const sel = normSel(o.sel);
   return {
     blockId: str(o.blockId, 40),
     blockHash: str(o.blockHash, 40),
@@ -32,5 +34,6 @@ export function normAnchor(a: unknown): Anchor | null {
     suffix: str(o.suffix, 64),
     label: str(o.label, 120),
     ...(rect ? { rect } : {}),
+    ...(sel ? { sel } : {}),
   };
 }

@@ -25,11 +25,12 @@ import { ZoomModal } from '../focus/ZoomModal';
 import { noteMouseDown, zoomOnCardClick } from '../focus/zoomOpen';
 import { trunc } from '../lib/dom';
 import type { View } from '../lib/view';
-import { type DocModel, docOrder, locEl, useDoc } from '../store/doc';
+import { scrollToLoc } from '../overlay/locs';
+import { type DocModel, docOrder, locEl, locOrder, useDoc } from '../store/doc';
 import { type Tab, useUi } from '../store/ui';
 import { Composer } from './Composer';
 import { LinksToggle } from './LinksToggle';
-import { composerSlot, lastSpeech, quoteOf } from './logic';
+import { composerSlot, composerSlotAt, lastSpeech, quoteOf } from './logic';
 import { MarksToggle } from './MarksToggle';
 import { type PanelActions, PanelContext, usePanel } from './panelContext';
 import { ThreadCard } from './ThreadCard';
@@ -84,8 +85,7 @@ export function ThreadsPanel({ view }: ThreadsPanelProps) {
       if (scrollDoc) docFocus.current = { tid, at: Date.now() };
       if (t) ui.focusThread(t);
       else ui.setActive(tid);
-      if (scrollDoc)
-        locEl(useDoc.getState().model?.locs.get(tid))?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (scrollDoc) scrollToLoc(useDoc.getState().model?.locs.get(tid));
       else setScrollReq({ tid, until: Date.now() + 3000 });
     },
     [slug],
@@ -275,7 +275,10 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
     const showLive = tab !== 'done';
     const showDone = tab !== 'live';
     // 入力欄は、対象の位置の順に、スレッドの間へ入れる（いつも一番上、にしない）。進行中を出さない切り替えのときは、一番上
-    const slot = composerSlot(live, !!composerNode, pending, (tid) => locEl(model?.locs.get(tid)));
+    const slot =
+      model?.pendingAt === undefined
+        ? composerSlot(live, !!composerNode, pending, (tid) => locEl(model?.locs.get(tid)))
+        : composerSlotAt(live, !!composerNode, model.pendingAt, (tid) => locOrder(model?.locs.get(tid)));
     if (showLive) {
       live.forEach((t, i) => {
         if (i === slot && composerNode) body.push(composerNode);

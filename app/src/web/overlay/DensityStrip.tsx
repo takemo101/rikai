@@ -17,13 +17,12 @@ import {
   useState,
 } from 'react';
 import type { OverlaysProps } from '../contracts';
-import { frameOf } from '../doc/render/blocks';
 import { $, trunc } from '../lib/dom';
-import { clamp } from '../lib/geom';
 import { quoteOf } from '../panel/logic';
-import { type DocModel, type ThreadLoc, useDoc } from '../store/doc';
+import { type DocModel, useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
 import { chooseThread } from './chooseThread';
+import { locTop } from './locs';
 import {
   docRatio,
   hitExtents,
@@ -57,22 +56,6 @@ interface Placed {
   ticks: Tick[];
 }
 
-/** 対象の上端（ビューポート）。見えない所（閉じた `<details>` の中・本文から外れた古い要素）は null */
-function topOf(loc: ThreadLoc | undefined): number | null {
-  if (!loc || loc.kind === 'none') return null;
-  if (loc.kind === 'text') {
-    const first = loc.marks[0];
-    return first?.isConnected ? (first.getClientRects()[0]?.top ?? null) : null; // 文：最初の強調の、最初の行（番号の丸と同じ）
-  }
-  if (!loc.el.isConnected) return null;
-  const r = loc.el.getBoundingClientRect();
-  if (!r.width && !r.height) return null;
-  if (loc.kind === 'block') return r.top;
-  // 画像・図の中の範囲：範囲の上端（番号の丸と同じ）。極端な比率でも、ブロックの外へは出さない
-  const m = (loc.frame.isConnected ? loc.frame : frameOf(loc.el)).getBoundingClientRect();
-  return m.height ? clamp(m.top + loc.rect.y * m.height, r.top, r.bottom) : r.top;
-}
-
 /** 目盛りの位置を測る。出さないときは null */
 function measure(
   scroller: HTMLElement,
@@ -88,7 +71,7 @@ function measure(
   const ticks: Tick[] = [];
   for (const [tid, n] of model.nums) {
     if (!threadIds.has(tid)) continue;
-    const top = topOf(model.locs.get(tid));
+    const top = locTop(model.locs.get(tid)); // 見えない所（閉じた `<details>` の中・本文から外れた古い要素）は null
     if (top !== null) ticks.push({ tid, n, ratio: docRatio(top, sr.top, scroller.scrollTop, scroller.scrollHeight) });
   }
   if (

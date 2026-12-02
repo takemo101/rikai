@@ -11,6 +11,8 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import { apiBodies, type EndBody, type ProgressBody, type ProgressClearBody, topicQuery } from '../shared/api';
 import { FRESH_TOPICS_MAX, freshWindow } from '../shared/fresh';
+import { APP_CSP } from '../shared/htmlapp-csp';
+import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge';
 import { IMG_MAX_BYTES } from '../shared/image';
 import { normProgress } from '../shared/progressMsg';
 import type { PageInfo } from '../shared/types';
@@ -81,8 +83,7 @@ const indexCsp = (host: string): string =>
 // 止められないもの（既知の限界）：**WebRTC**（STUN・TURN への通信。CSP の `connect-src` の対象でなく、`webrtc` ディレクティブも、Chrome 150 では効かない〔実測〕。枠の中に、`srcdoc` の iframe を作ると、
 // 子の文書は、新しい realm で、元の RTCPeerConnection を持つ。`frame-src` は、`about:srcdoc`・`about:blank` を止めない。直接呼ぶ道だけを塞ぐ補助は、迂回できるので、置かない）・（DNS の先読みの、一部）。
 // 枠の中には、画面の秘密は渡らない（上のとおり、触れない）。枠の中で、利用者が入力した文字は、外へ出せる（枠の見出しで、秘密を入れないよう伝える）
-const APP_CSP =
-  "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+// 定数は `shared/htmlapp-csp.ts`（HTML の書き出しも、同じ文字から、`<meta>` の CSP を作る：二重に持たない）
 
 // ---- 応答（`send`・`serveFile`）。どの応答も、Cache-Control: no-store・nosniff を付ける ----
 const BASE_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } as const;
@@ -316,7 +317,11 @@ export function createApp(opts: AppOptions) {
       const meta = store.loadMeta(slug);
       const pg = meta.pages[page] as PageInfo | undefined;
       if (!pg || v < 1 || v > pg.versions) throw new HttpError(404, 'ページがありません');
-      return c.json({ markdown: fs.readFileSync(store.pageFile(slug, page, v), 'utf8') }, 200, JSON_HEADERS);
+      const text = fs.readFileSync(store.pageFileOf(meta, page, v), 'utf8');
+      // Markdown のページは、従来のまま（`{ markdown }`）。完全な HTML のページは、`{ kind: 'html', html }`（保存・ソースの差分が使う。枠の表示は、`/appframe/…/page`）
+      return pg.kind === 'html'
+        ? c.json({ kind: 'html' as const, html: text }, 200, JSON_HEADERS)
+        : c.json({ markdown: text }, 200, JSON_HEADERS);
     })
     // 操作の本文：上限（attach は、画像の base64 の大きさ）→ JSON の形（Zod：型のため。合わなくても、`lenient` が、受け取ったままの本文を操作へ流す）→ トピック名 → 操作
     .post('/attach', jsonBody(MAX_ATTACH_BODY), zValidator('json', apiBodies.attach, lenient(actions.attach)), (c) =>
@@ -454,27 +459,10 @@ export function createApp(opts: AppOptions) {
 
   // 実行できる枠の中身：同じ版の資料から、n 番目の html-app フェンスを取り出して、隔離する CSP つきで配る（クライアントが送った中身は、使わない）。
   // 中身の前に、橋と土台のスタイルを差し込む（appframe-bridge.ts）。`?mode=light|dark` は、検査して、その外観で始める（それ以外は、無視）
-  app.get('/appframe/*', async (c) => {
-    const m = /^\/appframe\/([^/]+)\/([^/]+)\/(\d+)\/(\d+)$/.exec(c.req.path);
-    if (!m) return notFoundText();
-    let slug: string;
-    let page: string;
-    try {
-      slug = decode(m[1] as string);
-      page = decode(m[2] as string);
-    } catch {
-      return notFoundText();
-    }
-    const [v, n] = [Number(m[3]), Number(m[4])];
-    checkSlug(slug);
-    const meta = store.loadMeta(slug);
-    const pg = Object.hasOwn(meta.pages, page) ? meta.pages[page] : null;
-    if (!pg || v < 1 || v > pg.versions) return notFoundText();
-    const apps = await frames.appsOfPage(slug, page, v);
-    const frame = apps[n];
-    if (frame === undefined) return notFoundText();
-    if (frame.length > APP_MAX) return textResponse(413, '枠の中身が大きすぎます');
-    return new Response(frameDocument(frame, parseMode(c.req.queries('mode'))), {
+  // `/appframe/<トピック>/<ページ>/<版>/page`：**完全な HTML のページ**（`kind` が `html`）の全体。サーバーが `vN.html` を読み（リクエストの中身は使わない。解析しない）、同じ橋・同じ CSP・同じ防御で配る。
+  // Markdown のページの `/n`・HTML のページの `/page` は、互いに 404（種類が違うものを、別の経路で配らない）
+  const frameResponse = (doc: string): Response =>
+    new Response(doc, {
       status: 200,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
@@ -484,6 +472,42 @@ export function createApp(opts: AppOptions) {
         'Content-Security-Policy': APP_CSP,
       },
     });
+  app.get('/appframe/*', async (c) => {
+    const m = /^\/appframe\/([^/]+)\/([^/]+)\/(\d+)\/(\d+|page)$/.exec(c.req.path);
+    if (!m) return notFoundText();
+    let slug: string;
+    let page: string;
+    try {
+      slug = decode(m[1] as string);
+      page = decode(m[2] as string);
+    } catch {
+      return notFoundText();
+    }
+    const v = Number(m[3]);
+    checkSlug(slug);
+    const meta = store.loadMeta(slug);
+    const pg = Object.hasOwn(meta.pages, page) ? meta.pages[page] : null;
+    if (!pg || v < 1 || v > pg.versions) return notFoundText();
+    const mode = parseMode(c.req.queries('mode'));
+    if (m[4] === 'page') {
+      if (pg.kind !== 'html') return notFoundText();
+      const file = store.pageFileOf(meta, page, v);
+      let html: string;
+      try {
+        if (fs.statSync(file).size > PAGE_HTML_MAX) return textResponse(413, 'ページが大きすぎます');
+        html = fs.readFileSync(file, 'utf8');
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return notFoundText();
+        throw e;
+      }
+      return frameResponse(frameDocument(html, mode, { page: true }));
+    }
+    if (pg.kind === 'html') return notFoundText();
+    const apps = await frames.appsOfPage(slug, page, v);
+    const frame = apps[Number(m[4])];
+    if (frame === undefined) return notFoundText();
+    if (frame.length > APP_MAX) return textResponse(413, '枠の中身が大きすぎます');
+    return frameResponse(frameDocument(frame, mode));
   });
 
   return app.route('/api', api);

@@ -1,5 +1,5 @@
 // 実行できる枠（html-app）の「橋」の、画面の側（F28）。枠と画面の、狭い通信路：
-//   枠 → 画面（検査は `shared/htmlapp-bridge.ts`・`htmlapp-resize.ts`）：`{ __rikai: 1, type: 'resize', height }`（自動の高さ）・`pick`・`pick-cancel`・`state`・`esc`・`snapshot`（下の「書き戻し」「枠の画像」）。
+//   枠 → 画面（検査は `shared/htmlapp-bridge.ts`・`htmlapp-resize.ts`）：`{ __rikai: 1, type: 'resize', height }`（自動の高さ）・`pin`（完全な HTML のページだけ：窓の高さへの固定の依頼）・`pick`・`pick-cancel`・`state`・`esc`・`snapshot`（下の「書き戻し」「枠の画像」）。
 //   画面 → 枠：`{ __rikai: 1, type: 'theme', mode, by }`（ライト／ダーク）・`pick-start`・`pick-cancel`（選択モードの開始・中止）・`snapshot-req`（枠の画像の依頼）。
 // 枠は、オリジンのない文書（sandbox に allow-same-origin がない）なので、`e.origin` は `"null"` で、枠を特定できない。**検査は、送り元の窓で行う**：
 // `e.source` が、**この画面が置いた枠の `contentWindow` のどれか**でなければ、捨てる（ほかの窓・別のタブ・添付画像のプレビューなどの iframe は、受けない）。
@@ -10,7 +10,8 @@
 // 枠の画像（`snapshot-req` → `snapshot`）：範囲選択の画像（F25）に枠が入るとき、枠自身に、自分の見た目を画像にさせる。応答は、**こちらが出した id の、その枠からの、1 回だけ**を受ける
 // 以下、状態は `frameState.ts`・登録簿は `frameRegistry.ts`・選択モードの Esc は `framePick.ts`・画像の検査は `frameSnapshot.ts`。
 import { type PickInfo, parseEsc, parsePick, parseSnapshot, parseState, snapshotId } from '../../shared/htmlapp-bridge';
-import { parseResize } from '../../shared/htmlapp-resize';
+import { parsePin, parseResize } from '../../shared/htmlapp-resize';
+import type { PickBlock } from '../../shared/htmlpage-bridge';
 import { onPickKey, pickingFrames } from './framePick';
 import { type AppFrame, type Entry, frames } from './frameRegistry';
 import { decodesWithinLimit, SNAPSHOT_TIMEOUT_MS } from './frameSnapshot';
@@ -27,14 +28,36 @@ export interface FrameHandlers {
    * 本文の枠の覚えを、上書きしない。比較用ツールバーの選びは、`ui.compare` が持つ（`compareFrameState`）
    */
   remember?: boolean;
-  /** 利用者が、枠の中の要素を選んだ（検査済み）。`stateJson`：その枠の、最新の状態 */
-  onPick?: (pick: PickInfo, stateJson: string | null) => void;
+  /**
+   * 利用者が、枠の中の要素を選んだ（検査済み）。`stateJson`：その枠の、最新の状態。`block`：完全な HTML のページ（`pagePick` を渡した枠）だけ：選んだ要素に最も近いブロック（なければ null）
+   */
+  onPick?: (pick: PickInfo, stateJson: string | null, block?: PickBlock | null) => void;
+  /**
+   * `pick` の検査（`parsePick` の代わり）。**完全な HTML のページの枠だけが渡す**（`block` つきの形：`parsePagePick`。ページの文字の索引と照らし合わせる）。null なら、`pick` を捨てる。
+   * 選択モードのときだけ受ける・1 つ選べば終わる、の規則は、ここで変わらない
+   */
+  pagePick?: (data: unknown) => { pick: PickInfo; block: PickBlock | null } | null;
   /**
    * 枠の中の Esc（検査済み。頻度の上限つき）。**個別表示の枠（F43）と、版を並べて比べる画面の枠（F44）だけが渡す**：本文の枠は、渡さない（枠の Esc は、何もしない）。
    * 枠のコードが、偽の `esc` を送れば、その画面が閉じる（閉じるだけ：データには触れない。個別表示と同じ）
    * 選択モードの Esc は、橋が `pick-cancel` で知らせる（ここへは、来ない）
    */
   onEsc?: () => void;
+  /** 自動の高さの上限（px）。既定は html-app の枠の上限（`MAX_HEIGHT`）。完全な HTML のページは、`PAGE_MAX_HEIGHT`（縦長のインフォグラフィックが、2400 を超える） */
+  maxHeight?: number;
+  /** 高さの知らせ（検査済み）が、1 つ届いた：枠の橋が動いている（読み込めた）しるし。完全な HTML のページが、読み込みの失敗に気づくのに使う */
+  onResize?: () => void;
+  /**
+   * 枠の橋が、`100vh` の循環を検出して、窓の高さへの固定を頼んだ（`pin`：検査済み。自動の高さの枠だけ）。完全な HTML のページが、枠の高さを、本文の見える高さにする（`htmlpage/pageFit.ts`）。
+   * 高さは、画面が決める（枠は、値を送らない）。`push`：この枠の高さを変える（`resize` と同じ反映の列：1 秒に `APPLY_LIMIT` 回まで）。次に `resize` が届くまで（中身が枠より低くなった）、固定のまま
+   */
+  onPin?: (push: (height: number) => void) => void;
+  /**
+   * 上の知らせのどれでもない `type` のメッセージ（`resize`・`state`・`pick`・`esc`・`pick-cancel`・`snapshot` 以外）を、**そのまま**（検査せずに）渡す。
+   * 完全な HTML のページの枠だけが渡す：`page-doc`・`selection`・`hit`・`located`・`probed`・`moved`（検査は、受け手：`htmlpage/`。`shared/htmlpage-bridge.ts`）。
+   * 送り元が、この枠の窓であることは、この受け口が確かめ済み
+   */
+  onOther?: (data: object) => void;
 }
 
 let snapshotSeq = 0;
@@ -205,7 +228,7 @@ export function registerFrame(
       cleanups.push(fn);
     },
     latestState: () => stateJson,
-    requestSnapshot() {
+    requestSnapshot(rect) {
       const id = snapshotId(++snapshotSeq);
       return new Promise<string | null>((resolve) => {
         const timer = window.setTimeout(() => {
@@ -213,7 +236,7 @@ export function registerFrame(
           resolve(null); // 時間切れ：枠は、応答しない
         }, SNAPSHOT_TIMEOUT_MS);
         snapshots.set(id, { resolve, timer });
-        iframe.contentWindow?.postMessage({ __rikai: 1, type: 'snapshot-req', id }, '*');
+        iframe.contentWindow?.postMessage({ __rikai: 1, type: 'snapshot-req', id, ...(rect ? { rect } : {}) }, '*');
       });
     },
     startPick() {
@@ -231,8 +254,13 @@ export function registerFrame(
       if (typeof data !== 'object' || data === null) return;
       const type = (data as { type?: unknown }).type;
       if (type === 'resize') {
-        const h = auto ? parseResize(data) : null;
-        if (h !== null) entry.push(h);
+        const h = auto ? parseResize(data, handlers.maxHeight) : null;
+        if (h !== null) {
+          entry.push(h);
+          handlers.onResize?.();
+        }
+      } else if (type === 'pin') {
+        if (auto && parsePin(data)) handlers.onPin?.(entry.push);
       } else if (type === 'state') {
         const now = Date.now();
         stateTimes = stateTimes.filter((t) => now - t < 1000);
@@ -242,7 +270,15 @@ export function registerFrame(
         if (json !== null) stateJson = json;
       } else if (type === 'pick') {
         if (!state.picking) return; // 利用者が、ボタンを押したときだけ。枠が、勝手に送っても、下書きは作らない
-        const pick = parsePick(data);
+        if (handlers.pagePick) {
+          // 完全な HTML のページの枠：`pagePick`（`block` つき。文字の索引と照らす）
+          const page = handlers.pagePick(data);
+          if (!page) return;
+          setPicking(false);
+          handlers.onPick?.(page.pick, stateJson, page.block);
+          return;
+        }
+        const pick = parsePick(data); // html-app の枠：`block` を持たない
         if (!pick) return;
         setPicking(false); // 1 つ選ぶと、終わる（続けて届いても、受けない：洪水で、下書きが増えない）
         handlers.onPick?.(pick, stateJson);
@@ -266,6 +302,8 @@ export function registerFrame(
           const png = r.png;
           void decodesWithinLimit(png).then((ok) => waiting.resolve(ok ? png : null));
         }
+      } else {
+        handlers.onOther?.(data);
       }
     },
     release() {

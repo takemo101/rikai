@@ -5,7 +5,7 @@
 //   - 番号・範囲の枠（`#badges`）にマウスを置く → `overlay/` が `setLinked` する
 //   - `linkedTid` が変わる・本文が描き直される・層（番号・カード）が置き直される → `.linked` を付け直す（置き直されても、光ったまま）
 import { articleTid } from '../doc/hit';
-import { locEl, type ThreadLoc, useDoc } from '../store/doc';
+import { locEls, locKind, type ThreadLoc, useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
 
 /** 拡大表示の関連の線（`svg.fv-links`。`FocusLinks`）：クラスは、React が持つ（`linkedTid` から描く）。ここで外すと、React の持つ値と食い違って、あとの描き直しで、戻らない（SVG の要素は、付ける側〔`HTMLElement` だけ〕にも入らない） */
@@ -16,10 +16,7 @@ export function linkedTargets(root: ParentNode, tid: string, locs: ReadonlyMap<s
   const out = new Set<Element>();
   for (const e of root.querySelectorAll('[data-tid]'))
     if (e instanceof HTMLElement && e.dataset.tid === tid) out.add(e);
-  const loc = locs?.get(tid);
-  const el = locEl(loc);
-  if (el) out.add(el);
-  if (loc?.kind === 'text') for (const m of loc.marks) out.add(m);
+  for (const e of locEls(locs?.get(tid))) out.add(e);
   return [...out];
 }
 
@@ -33,7 +30,7 @@ export function applyLinked(root: ParentNode, tid: string | null, locs: Readonly
 const regionExists = (): boolean => {
   const locs = useDoc.getState().model?.locs;
   if (!locs) return false;
-  for (const l of locs.values()) if (l.kind === 'region') return true;
+  for (const l of locs.values()) if (locKind(l) === 'region') return true;
   return false;
 };
 

@@ -1,4 +1,4 @@
-// 「HTML を保存」の e2e の道具（save-html.spec.ts・save-html-host.spec.ts が使う）：ボタンを押して、落ちたファイルを受け取る・`file://` で別のコンテキストに開く（OS の外観・幅・外への要求の記録）・見本の資料を開く・コントラスト。
+// 「HTML を保存」の e2e の道具（save-html*.spec.ts・html-page-standalone.spec.ts が使う）：ボタンを押して、落ちたファイルを受け取る・`file://` で別のコンテキストに開く（OS の外観・幅・外への要求の記録）・見本の資料を開く・コントラスト。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,7 +24,7 @@ export interface Saved {
   html: string;
 }
 
-/** ボタンを押して、落ちたファイルを受け取る（拡張子つきの名前で保存し直す） */
+/** ボタンを押して、落ちたファイルを受け取る（拡張子つきの名前で保存し直す）。Markdown のページ・HTML のページとも、押すだけ */
 export async function download(page: Page): Promise<Saved> {
   const btn = saveBtn(page);
   await expect(btn).toBeEnabled();
@@ -67,6 +67,8 @@ export async function openFile(
     /** false：JavaScript を止める（スクリプトなしの見え方） */
     js?: boolean;
     reducedMotion?: 'reduce' | 'no-preference';
+    /** 読み込みを待つ要素（既定 `#article`：枠なしの「ページそのもの」の書き出しは、`#article` がない：`body` を使う） */
+    ready?: string;
   } = {},
 ): Promise<Opened> {
   const ctx = await browser.newContext({
@@ -90,7 +92,7 @@ export async function openFile(
   });
   page.on('pageerror', (e) => pageErrors.push(e.message.slice(0, 200)));
   await page.goto(`file://${file}${o.hash ?? ''}`);
-  await page.locator('#article').waitFor({ state: 'attached' }); // 空の資料でも（見えない：0 の大きさ）
+  await page.locator(o.ready ?? '#article').waitFor({ state: 'attached' }); // 空の資料でも（見えない：0 の大きさ）
   return { page, requests, errors, pageErrors, close: () => ctx.close() };
 }
 

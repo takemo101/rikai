@@ -219,7 +219,7 @@ function iconButton(
 }
 
 /** ライト／ダークの切り替えのボタン（右上に固定）。太陽・月（画面の外観のボタンと同じ絵）：どちらを出すかは、CSS が、いまの外観で決める。動作は、ホストのスクリプト（`exportScript.ts`） */
-const themeButton = (doc: Document): HTMLButtonElement =>
+export const themeButton = (doc: Document): HTMLButtonElement =>
   iconButton(
     doc,
     THEME_BUTTON_ID,
@@ -386,7 +386,8 @@ const INTERNAL_REF = /^(?:#|data:)/i;
 const URL_IN_CSS = /@import|url\(\s*(?!["']?(?:data:|#))/i;
 /** 枠の CSP の中の、通信を止める指示（`connect-src 'none'`）。`;` で区切った指示の 1 つとして */
 const CONNECT_NONE = /(?:^|;)\s*connect-src\s+'none'\s*(?:;|$)/i;
-const isCspMeta = (m: Element): boolean => m.getAttribute('http-equiv')?.toLowerCase() === 'content-security-policy';
+export const isCspMeta = (m: Element): boolean =>
+  m.getAttribute('http-equiv')?.toLowerCase() === 'content-security-policy';
 
 /** 枠の `srcdoc`（文字列）の、CSP の `<meta>` の検査：`<head>` の中・中身のスクリプトより前・`connect-src 'none'` を持つものが、あること */
 function frameCspOk(srcdoc: string): boolean {

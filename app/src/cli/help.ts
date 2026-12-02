@@ -52,6 +52,11 @@ const ROOT_OPT: Opt = {
 };
 const TITLE_OPT: Opt = { flag: '--title <題名>', text: 'トピックの題名（既定: topic の名前）', only: 'new' };
 const SOURCE_OPT: Opt = { flag: '--source <対象>', text: '資料の対象の説明（既定: なし）', only: 'new' };
+const HTML_OPT: Opt = {
+  flag: '--html',
+  text: '標準入力を、完全な HTML のページとして読む（図解・スライドなど、見た目で理解させる資料。1 つの版は 2MB まで。既定: Markdown）',
+  only: 'new',
+};
 const NO_OPEN_OPT: Opt = { flag: '--no-open', text: 'ブラウザを自動で開かない（URL だけ出す）', only: 'open' };
 const VIEW_OPT: Opt = {
   flag: '--view',
@@ -85,17 +90,18 @@ const COMMANDS: CommandDoc[] = [
     name: 'new',
     group: 'make',
     synopsis: 'new <topic>',
-    summary: '標準入力の Markdown から、新しいトピック（資料）を作る',
-    usage: 'new <topic> [--title <題名>] [--source <対象>]',
+    summary: '標準入力の Markdown（--html なら HTML）から、新しいトピック（資料）を作る',
+    usage: 'new <topic> [--title <題名>] [--source <対象>] [--html] [--root <dir>]',
     detail: [
       'topic は、トピックの名前（英小文字・数字・ハイフン、48 字以内）。同じ名前が、すでにあるとき・資料が空のときは、失敗する。',
+      '`--html` を付けると、標準入力は、完全な HTML（`<!doctype html>` から）のページとして読む。画面では、隔離した枠に、ページ全体が出る（枠の中の JavaScript は動くが、外へ通信できず、画面にも触れない）。ページの種類は、作ったときに決まり、変えられない（直すときは、`apply` の `revisions[].html` に全文を渡す）。',
       '作ったあと、`rikai open <topic>` で、ブラウザに出す。',
     ],
-    options: [TITLE_OPT, SOURCE_OPT, ROOT_OPT],
-    input: ['標準入力：資料の Markdown（必須。ヒアドキュメントか、リダイレクトで渡す）'],
+    options: [TITLE_OPT, SOURCE_OPT, HTML_OPT, ROOT_OPT],
+    input: ['標準入力：資料の Markdown（`--html` なら HTML）（必須。ヒアドキュメントか、リダイレクトで渡す）'],
     output: [
-      '{"ok": true, "topic", "dir", "rootPage", "assets"}',
-      '  dir … トピックの保存先（.rikai/<topic>/）  rootPage … 最初のページ（v1.md）  assets … 画像などを置く場所',
+      '{"ok": true, "topic", "dir", "rootPage", "assets"}   --html のときは "kind": "html" も付く',
+      '  dir … トピックの保存先（.rikai/<topic>/）  rootPage … 最初のページ（v1.md。--html なら v1.html）  assets … 画像などを置く場所',
       FAIL,
     ],
     examples: [
@@ -104,6 +110,7 @@ const COMMANDS: CommandDoc[] = [
         cmd: ['rikai new auth-flow --title "認証の流れ" --source "PR #12" <<\'MD\'', '# 認証の流れ', '…', 'MD'],
       },
       { note: 'ファイルから渡す', cmd: ['rikai new auth-flow --title "認証の流れ" < doc.md'] },
+      { note: '完全な HTML のページとして渡す', cmd: ['rikai new auth-flow --title "認証の流れ" --html < page.html'] },
     ],
     see: 'open',
   },
@@ -142,7 +149,7 @@ const COMMANDS: CommandDoc[] = [
     options: [ROOT_OPT],
     output: [
       'JSON の配列（トピックが 1 つでも、配列）。トピックごとに：',
-      '  topic・title・closed（終了したか）・pendingRounds（未処理の round の番号）・unsentInBrowser（まだ送っていないコメントの数）・progress（解決・回答の数）・pages（ページごとの題・版・最新版のファイル）',
+      '  topic・title・closed（終了したか）・pendingRounds（未処理の round の番号）・unsentInBrowser（まだ送っていないコメントの数）・progress（解決・回答の数）・pages（ページごとの題・版・最新版のファイル。HTML のページは、ファイルが vN.html で、kind: "html" が付く）',
       FAIL,
     ],
     examples: [
@@ -178,7 +185,7 @@ const COMMANDS: CommandDoc[] = [
     options: [POLL_TIMEOUT_OPT, ROOT_OPT],
     output: [
       '1 つの JSON。status で、次の 3 つに分かれる：',
-      '  "feedback" … コメントが届いた。round・items（コメントごとの、スレッド・文脈・新しい発言。anchor.where は、コメントを付けた版の vN.md の行などの、位置の手がかり）・pages・overallNote（全体への伝言）などを含む',
+      '  "feedback" … コメントが届いた。round・items（コメントごとの、スレッド・文脈・新しい発言。anchor.where は、コメントを付けた版の vN.md の行などの、位置の手がかり。HTML のページは vN.html の行〔block は付かない。見つからなければ付かない〕）・pages（ページごとの題・版・ファイル。HTML のページは、ファイルが vN.html で、kind: "html" が付く）・overallNote（全体への伝言）などを含む',
       '  "closed"   … ユーザーが「終了」を押した',
       '  "timeout"  … --timeout の間に、届かなかった。もう一度 poll する',
       FAIL,
@@ -252,8 +259,8 @@ const COMMANDS: CommandDoc[] = [
       '標準入力：JSON（キーは、すべて省略できる）',
       '  round        処理する round の番号（未処理の round が複数あるときは、必須）',
       '  replies[]    スレッドへの返信：{thread, body, page?, ask?}',
-      '  revisions[]  資料の新しい版（全文）：{page, markdown, title?}',
-      '  pages[]      子ページ：{id, title, markdown, parent?}',
+      '  revisions[]  資料の新しい版（全文）：{page, markdown, title?}（HTML のページは {page, html, title?}）',
+      '  pages[]      子ページ：{id, title, markdown, parent?}（HTML のページは {id, title, html, parent?}）',
       '  threads[]    AI から始めるスレッド（確認の質問など）：{page, body, anchor?, ask?, link?}',
     ],
     output: [

@@ -95,19 +95,22 @@ export function useTopic(slug: string | null): UseQueryResult<TopicState> {
   });
 }
 
-/** ページの、ある版の Markdown。slug が null か、版が 1 未満なら、取らない */
+/**
+ * ページの、ある版のソース：Markdown のページは Markdown・完全な HTML のページ（`PageInfo.kind` が `html`）は HTML（保存が使う。枠の表示は、`/appframe/…/page`）。
+ * ページの種類は、`view.pages[page].kind`（トピックの状態）が持つ。slug が null か、版が 1 未満なら、取らない
+ */
 export function usePage(slug: string | null, page: string, version: number): UseQueryResult<string> {
   return useQuery({
     queryKey: pageKey(slug ?? '', page, version),
     enabled: slug !== null && version >= 1,
     staleTime: Number.POSITIVE_INFINITY,
     queryFn: async () => {
-      const r = await read<{ markdown: string }>(
+      const r = await read<{ markdown: string } | { kind: 'html'; html: string }>(
         await api.api.page[':slug'][':page'][':v'].$get({
           param: { slug: slug ?? '', page, v: String(version) },
         }),
       );
-      return r.markdown;
+      return 'html' in r ? r.html : r.markdown;
     },
   });
 }

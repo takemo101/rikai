@@ -88,6 +88,20 @@ AI は、理解を確かめる質問を返せます。選択肢・複数選択�
 - 枠から来た値は、画面とサーバーの両方で検査して、文字・画像のデータとして扱います。AI には、`rikai poll` の出力の `frameMeta` として、**コメントの文（`text`）とは別の項目**で渡り、指示としては読まれません。
 - 詳細・安全の考え方は [F28](docs/features/html-app.md#f28-資料に実行できる枠-html-app-を書ける) と [html-app の文書](docs/features/html-app.md)。
 
+### ページ全体が HTML の資料（HTML のページ）
+
+- 見た目で理解させる資料（図解・インフォグラフィック・スライド・比較表）は、Markdown ではなく、**ページ全体を HTML** で作れます。AI が `rikai new <topic> --html` で作ります（標準入力に、完全な HTML を渡します）。ページの種類は、作ったときに決まり、変えられません。1 つの版は 2MB までです。AI への指示は、[`skills/rikai/references/html-page.md`](skills/rikai/references/html-page.md) にあります。
+- ページは、`html-app` と同じ**隔離した枠**に、全体が出ます（枠の中の JavaScript は動きますが、この画面・Cookie・合言葉には触れず、外へ通信できません）。版の切り替えと、**「並べて比べる」**（左右に枠を 2 つ並べ、下に HTML のソースの行の差分）が使えます。
+- 上のバーの**「HTML のソースを保存」**は、`vN.html` を、AI が書いたまま保存します（保存したファイルを、ブラウザで直接開くと、中のスクリプトは、隔離されずに動きます）。**「HTML を保存」**は、**ボタン 1 つ**で、押すとすぐ、ページを**枠で包まない、ふつうのウェブページ**（`<トピック>-<ページ>-v<版>-page.html`）として書き出します（0.2.1）。窓の高さに合わせて作ったスライドなども、枠に縛られず、そのまま見えます。**隔離はありません**：ページの JavaScript は、書き出した文書そのものの中で動きます。外への通信は、先頭の CSP の `<meta>` で止めますが、すべては止められません（`<link rel=prerender>` の先読み・リンクや `window.open` による移動・`localStorage` の共有・WebRTC など）。配色に対応したページには、右上に外観のボタンが付きます。隔離した枠で書き出す方法は、ありません（0.2.1 で廃止しました）。
+- **画面でコメントを付けられます**（Markdown の資料と同じ流れ）。
+  - **文字列**：枠の中の文を選ぶと、選択の近くに「コメント」が出ます。
+  - **要素**：枠の上の細いバーの「要素を選ぶ」で、枠の中の要素を押します。
+  - **範囲**：右下の「範囲を選ぶ」で、矩形をドラッグします。範囲だけの画像が付きます（撮れなければ、位置だけのコメントになります）。
+  - 追加したコメントは、枠の中の強調や外枠・番号の丸・関連の線・密度ストリップ・右のカードに出ます。「AI に送る」で、AI には `rikai poll` で、引用・前後の文・`where`（`vN.html` の行）が届きます。
+  - 上のバーでは、枠の幅（375・768・1280・1920px・自動）と、枠だけのライト／ダークも切り替えられます。
+- **版を進めても追従します**。文の付け直し（近い文・「要確認」の候補を本文で見る・「ここに付ける」）は Markdown と同じ規則です。要素のコメントは、ブロックの内容か、`id` のある要素の名前で探し直し、見つからなければ位置なしになります。**左の目次**にも、ページの見出し（H1〜H3）が出ます。
+- **利用者の承認はまだです**。実際の Claude Code からの通しは未確認です（実装の状態は [docs/status.md](docs/status.md)・確認した範囲は [検証手順と記録](docs/verification.md)）。要件は [html-page](docs/features/html-page.md)。
+
 ### ダークモード・画面の整え方
 
 ![ダークモードの画面（JSON の木とコードブロック）](docs/images/dark.png)
@@ -103,7 +117,7 @@ AI は、理解を確かめる質問を返せます。選択肢・複数選択�
 
 保存先は **プロジェクト直下の `.rikai/<topic>/`** です。理解の対象ごとにフォルダが分かれます。既定では git 管理外（`.rikai/.gitignore` が `*`）です。中身は [保存の形](#保存の形) を見てください。
 
-各機能の要件の本文は、[docs/features/](docs/features/) にあります（[コメント](docs/features/comments.md)・[範囲と要素](docs/features/region-element.md)・[質問・解決・進み具合](docs/features/threads.md)・[資料の書式](docs/features/doc-format.md)・[拡大表示](docs/features/zoom.md)・[版と差分](docs/features/versions.md)・[html-app](docs/features/html-app.md)・[見た目と広さ](docs/features/appearance.md)・[通知](docs/features/turn-notify.md)）。
+各機能の要件の本文は、[docs/features/](docs/features/) にあります（[コメント](docs/features/comments.md)・[範囲と要素](docs/features/region-element.md)・[質問・解決・進み具合](docs/features/threads.md)・[資料の書式](docs/features/doc-format.md)・[拡大表示](docs/features/zoom.md)・[版と差分](docs/features/versions.md)・[html-app](docs/features/html-app.md)・[HTML のページ](docs/features/html-page.md)・[見た目と広さ](docs/features/appearance.md)・[通知](docs/features/turn-notify.md)）。
 
 ## やりとりの流れ
 
@@ -207,7 +221,7 @@ rikai stop; rm -rf /tmp/rikai-try
 
 | コマンド | 内容 |
 |---|---|
-| `rikai new <topic> --title <題名> [--source <対象>]` | 標準入力の Markdown から、新しいトピックを作る |
+| `rikai new <topic> --title <題名> [--source <対象>] [--html]` | 標準入力の Markdown から、新しいトピックを作る。`--html` なら、標準入力を完全な HTML として読み、ページ全体が HTML の資料にする（[HTML のページ](#ページ全体が-html-の資料html-のページ)） |
 | `rikai open <topic> [--view] [--no-open]` | ビューアを起動して URL を出す。終了したトピックは、そのまま開くと開き直す。`--view` なら、開き直さず、閲覧専用で見る |
 | `rikai poll <topic> [--timeout 秒]` | 「AI に送る」が押されるまで待ち、コメントのバッチを出す（Claude Code・opencode 向け） |
 | `rikai watch <topic> [--timeout 秒]` | 起動したままで、「AI に送る」が押されるたびに、標準出力に 1 行の JSON を出し続ける（`poll` の連続版。標準出力を行ごとに読めるエージェント向け。`poll` の置き換えではない） |
@@ -220,7 +234,7 @@ rikai stop; rm -rf /tmp/rikai-try
 
 共通の引数は `--root <dir>`（プロジェクトのルート。省略時は git のルート、なければカレントディレクトリ）です。知らないコマンドは、「未知のコマンド: xxx」とヘルプを標準エラーに出して、終了コード 1 で終わります。
 
-詳細は `skills/rikai/SKILL.md`（本体）と、必要な場面で読む補助 `skills/rikai/references/`（`html-app.md`・`doc-format.md`・`poll-output.md`・`viewer.md`・`drawio.md`・`show-me.md`）を見てください。
+詳細は `skills/rikai/SKILL.md`（本体）と、必要な場面で読む補助 `skills/rikai/references/`（`html-app.md`・`html-page.md`・`html-page-examples.md`・`doc-format.md`・`poll-output.md`・`viewer.md`・`drawio.md`・`show-me.md`）を見てください。
 
 ## 保存の形
 
@@ -229,7 +243,7 @@ rikai stop; rm -rf /tmp/rikai-try
   .gitignore
   <topic>/
     meta.json         題名・ページ木・現在の版
-    pages/<page>/v1.md v2.md …
+    pages/<page>/v1.md v2.md …    （HTML のページは v1.html v2.html …）
     assets/           画像
     threads.json      コメント・返信・質問・回答
     rounds/001.json   「AI に送る」ごとの送信内容
@@ -239,11 +253,12 @@ rikai stop; rm -rf /tmp/rikai-try
 
 - サーバーは `127.0.0.1` だけで待ち受けます。ポートは、**プロジェクトのルートから決まる番号**（20000〜32767。使われていれば次の候補、最後は OS の空きポート）なので、同じプロジェクトは、なるべく同じポートで開きます（外観などの設定や、ブラウザ通知の許可が、サーバーを起動し直しても残ります）。起動ごとの合言葉（URL の `?t=`）を Cookie に移し、Host・Origin も確かめます。URL は人に見せないでください。**サーバーを起動し直すと**、開いていた画面は「サーバーが起動し直されました」と出ます（`rikai open` の新しい URL を、同じブラウザで開けば、書きかけも残したまま続けられます）。
 - AI が書いた Markdown/HTML は DOMPurify で無害化して表示します（`<script>`・`<style>`・iframe・`on*` 属性を除去）。外部の画像は表示しません。Mermaid は `securityLevel: 'strict'` です。
-- AI が書いた JavaScript は、**`html-app` の枠の中だけ**で動きます。枠は、別の文書として配られ、`sandbox`（画面の DOM・Cookie・合言葉に触れない）と、外への通信を止める CSP で隔離されます。**止められない通信の抜け道（WebRTC など）が一部あります**ので、枠の中に、パスワードなどの秘密は入力しないでください（[F28](docs/features/html-app.md#f28-資料に実行できる枠-html-app-を書ける)）。枠の中身は、「ソースを見る」で読めます。
+- AI が書いた JavaScript は、**`html-app` の枠と、HTML のページの枠の中だけ**で動きます。枠は、別の文書として配られ、`sandbox`（画面の DOM・Cookie・合言葉に触れない）と、外への通信を止める CSP で隔離されます。**止められない通信の抜け道（WebRTC など）が一部あります**ので、枠の中に、パスワードなどの秘密は入力しないでください（[F28](docs/features/html-app.md#f28-資料に実行できる枠-html-app-を書ける)）。`html-app` の枠の中身は、「ソースを見る」で読めます。**例外：HTML のページを「HTML を保存」で書き出したファイル**は、枠も `sandbox` もなく、隔離されません（外への通信を止めるのは、CSP の `<meta>` だけ。止まらないものの一覧は [構成説明](docs/architecture.md#信頼の境界)）。Markdown のページを書き出したファイルの `html-app` は、隔離した枠のまま入ります。
 
 ## まだないもの
 
 - Markdown のソースどうしの行単位の差分と、ブロックの移動の追跡（版どうしの差分は、表示されたブロックの文字の追加・削除として見せます。移動は、削除と追加に見えます）
+- HTML のページの、枠の中のホバー・クリックでカードへ飛ぶ操作（範囲の枠を押して、カードを選ぶ操作。番号の丸・線・カードからの操作は動きます）
 - 付け替えの精度の保証（否定・数字が違う文・語順が変わった文は、自動にせず、「要確認」にします。ブロック〔図・表・画像〕へのコメントの自動の付け替えと、画像の範囲つきコメントの付け直しでの範囲の引き継ぎは、ありません）
 - Windows・Linux・Safari・Firefox での動作確認（macOS の Chromium 系で確認）
 - Claude Code・opencode 以外のエージェントでの、`poll` に近い待ち方（標準出力を行ごとに読めるエージェント向けの `rikai watch` は入りましたが、**実際の Claude Code の Monitor では、動作を確かめていません**。ほかは `pull` です）、子ページを押したときの生成、チームでの `.rikai/` の共有の補助、`npx`・プラグインでの配布（どれも、[SPEC §7](SPEC.md#7-未決事項) の未決事項。`npx skills add takemo101/rikai` は、ソースを読んだ限り使える見込みですが、**実行していないので、動作は未確認です**）

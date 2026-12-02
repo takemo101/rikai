@@ -74,8 +74,8 @@ test('返信・新版・子ページ・質問を 1 回で反映し、round を h
   assert.equal(meta.pages.detail?.parent, 'root');
   assert.deepEqual(meta.pending, []);
   assert.equal(p.agent.listRounds('demo')[0]?.status, 'handled');
-  assert.match(fs.readFileSync(p.store.pageFile('demo', 'root', 2), 'utf8'), /直した本文/);
-  assert.match(fs.readFileSync(p.store.pageFile('demo', 'root', 1), 'utf8'), /本文です/, '古い版は残る');
+  assert.match(fs.readFileSync(p.store.pageFileOf(meta, 'root', 2), 'utf8'), /直した本文/);
+  assert.match(fs.readFileSync(p.store.pageFileOf(meta, 'root', 1), 'utf8'), /本文です/, '古い版は残る');
 
   const [t1, t2] = readThreads(p).threads as [Thread, Thread];
   const reply = t1.messages.find((m) => m.author === 'ai');

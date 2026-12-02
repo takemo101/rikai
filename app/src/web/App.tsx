@@ -8,6 +8,7 @@ import { Article } from './doc/Article';
 import { fillDiagrams } from './doc/render';
 import { cancelAllPicks } from './htmlapp/framePick';
 import { followPageTheme } from './htmlapp/frameRegistry';
+import { PageFrame } from './htmlpage/PageFrame';
 import { Interact } from './interact/Interact';
 import { ClosedBar } from './layout/ClosedBar';
 import { DocBar } from './layout/DocBar';
@@ -49,9 +50,11 @@ export function App() {
   const status = serverStatus([topicsQ.error, topicQ.error]);
   const compare = useUi((s) => s.compare);
 
+  // 完全な HTML のページ（`kind: 'html'`）：前の版の本文は要らない（変更を重ねる・差分は出さない）。本文の取得（`usePage`）は、HTML のソース（保存が使う）
+  const isHtml = view?.pages[view.page]?.kind === 'html';
   const pageQ = usePage(view?.slug ?? null, view?.page ?? 'root', view?.version ?? 0);
-  const prevQ = usePage(view?.slug ?? null, view?.page ?? 'root', (view?.version ?? 0) - 1);
-  const ready = !!view && pageQ.data !== undefined && (view.version === 1 || prevQ.data !== undefined);
+  const prevQ = usePage(view?.slug ?? null, view?.page ?? 'root', isHtml ? 0 : (view?.version ?? 0) - 1);
+  const ready = !!view && pageQ.data !== undefined && (view.version === 1 || isHtml || prevQ.data !== undefined);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const { w, side, sideShown, drawer, autoHidden, narrow } = usePanelGeometry();
@@ -99,7 +102,11 @@ export function App() {
   const held = useRef<ArticleProps | null>(null);
   if (notice !== null) held.current = null;
   else if (ready)
-    held.current = { view, markdown: pageQ.data ?? '', prevMarkdown: view.version > 1 ? (prevQ.data ?? null) : null };
+    held.current = {
+      view,
+      markdown: pageQ.data ?? '',
+      prevMarkdown: view.version > 1 && !isHtml ? (prevQ.data ?? null) : null,
+    };
 
   // 本文がないあいだ（案内）、DocModel を残さない
   useEffect(() => {
@@ -121,7 +128,13 @@ export function App() {
   let body: ReactNode;
   if (notice !== null) body = <Notice text={notice} />;
   else if (compare && view) body = <CompareView view={view} compare={compare} />;
-  else if (held.current) body = <Article {...held.current} />;
+  else if (held.current)
+    body =
+      held.current.view.pages[held.current.view.page]?.kind === 'html' ? (
+        <PageFrame {...held.current} />
+      ) : (
+        <Article {...held.current} />
+      );
   else body = <Notice text="" />;
 
   return (

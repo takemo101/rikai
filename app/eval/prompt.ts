@@ -14,7 +14,7 @@ export function buildPrompt(c: EvalCase, fx: Fixture): string {
   const refs = c.references.map(
     (name) => `<reference file="references/${name}">\n${read('references', name)}\n</reference>`,
   );
-  const files = fx.files.map((f) => `### ${f.id}（${f.file}）\n\n\`\`\`\`md\n${f.markdown}\n\`\`\`\``);
+  const files = fx.files.map((f) => `### ${f.id}（${f.file}）\n\n\`\`\`\`${f.kind}\n${f.body}\n\`\`\`\``);
   return [
     'あなたは、次の SKILL.md（rikai の手順書）に従って動くエージェントです。',
     '',

@@ -12,6 +12,7 @@ import {
   type DocModel,
   docOrder,
   type FollowView,
+  locKind,
   type ThreadLoc,
 } from '../../store/doc';
 import { blockEls, blockText, frameOf, type TextIndex, textIndex } from './blocks';
@@ -156,7 +157,7 @@ export function applyHighlights(art: HTMLElement, threads: readonly Thread[], ve
   const model = { locs } as DocModel; // 並べ替えに必要なのは、locs だけ
   const nums = new Map<string, number>();
   threads
-    .filter((t) => locs.get(t.id)?.kind !== 'none')
+    .filter((t) => locKind(locs.get(t.id)) !== 'none')
     .sort((a, b) => docOrder(model, a.id, b.id))
     .forEach((t, i) => {
       nums.set(t.id, i + 1);

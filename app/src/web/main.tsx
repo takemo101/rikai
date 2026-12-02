@@ -10,6 +10,7 @@ import { applyViewPrefs } from './lib/viewPrefs';
 import { bindView } from './store/ui';
 import './styles/app.css';
 import './htmlapp/htmlapp.css';
+import './htmlpage/htmlpage.css';
 import './compare/compare.css';
 import './focus/focus.css';
 import './styles/connectors.css';
