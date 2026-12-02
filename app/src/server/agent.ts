@@ -1,9 +1,9 @@
-// AI 向け：Submit された round を読む（peek・cmdPoll・cmdPull）、返信・新版・子ページを反映する（cmdApply）、状態を出す（cmdStatus）。
+// AI 向け：Submit された round を読む（peek・poll）、返信・新版・子ページを反映する（cmdApply）、状態を返す（status）、待ち続ける（watch）。標準出力には書かない：値を返す（出すのは cli/main.ts）。
 // プロジェクトは、createAgent(store) の引数で渡す（モジュールの状態を持たない）。
 import fs from 'node:fs';
 import path from 'node:path';
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページの、1 版の大きさの上限（UTF-8 のバイト数）
-import { progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
+import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import type {
   Anchor,
   Ask,
@@ -23,8 +23,9 @@ import { type HtmlIndex, indexHtml, whereOfHtml } from '../shared/where-html';
 import { normAnchor } from './anchor';
 import { normAsk } from './ask';
 import { followOut, newBudget, type PlainDoc, plainDocFrom, plainDocOf } from './follow';
-import { isSupported, SLUG_RE, type Store, schemaOf, topicTitle } from './store';
-import { HttpError, now, out, readJSON, sleep, writeJSON } from './util';
+import { countUnsent, isSupported, nextId, SLUG_RE, type Store, schemaOf, topicTitle } from './store';
+import { HttpError, now, readJSON, sleep } from './util';
+import type { Written } from './written';
 
 /** peek の結果。status は、feedback（届いている）・closed（終了）・none（まだ）。round のレコードの status（pending / handled）とは別の語 */
 export type PeekResult =
@@ -42,6 +43,22 @@ export type WatchEvent =
   | (Omit<Feedback, 'status'> & { event: 'feedback' })
   | { event: 'closed'; unsent: number }
   | { event: 'timeout' };
+
+/** poll の結果：peek と同じ（届いた・終了・まだ）か、待ち切れた（timeout） */
+export type PollResult = PeekResult | { status: 'timeout' };
+
+/** status の 1 件（トピックごと）。読めない形のトピックは、題と版だけ */
+export type TopicStatus =
+  | { topic: string; title: string; unsupported: true; schema: unknown }
+  | {
+      topic: string;
+      title: string;
+      closed: boolean;
+      pendingRounds: number[];
+      unsentInBrowser: number;
+      progress: Progress;
+      pages: Record<string, { title: string; parent: string | null; versions: number; file: string; kind?: 'html' }>;
+    };
 
 /** poll・watch の、待つ最長の秒数の既定（12 時間） */
 export const WAIT_TIMEOUT_SEC = 43200;
@@ -71,11 +88,6 @@ export interface ApplyResult {
   /** 資料を直したページの、位置が変わったコメント（F70）：そのまま見つからないもの（解決済みは除く）。`state`＝moved（自動で付け替わる）・review（要確認）・orphan（見つからない）。なければ省く */
   follow?: { thread: string; page: string; state: FollowOut['state']; reason: string; score: number }[];
   warning?: string;
-}
-
-/** poll の引数（CLI の --timeout 秒） */
-export interface PollFlags {
-  timeout?: unknown;
 }
 
 // apply の入力は、AI が書く JSON。境界（applyChanges の検査）で、一度だけ型を確かめる：以降は、検査済みの形（下の 4 つ）だけを使う
@@ -162,80 +174,21 @@ function bodyOf(o: Loose, w: string, want: PageKind | null, errs: string[]): { k
   return { kind, body: body ?? '' };
 }
 
-/**
- * apply が作ったフォルダ・ファイルの記録。途中で失敗したら、`rollback` が、作ったものを消し、上書きしたものを元の中身に戻す（もとからあったものは、消さない）。
- * `mutate` は、失敗したら、メモリの meta・threads を保存しないだけで、すでに書いたファイルは戻さない：apply の書き込みは、ここを通す
- */
-interface Written {
-  makeDir(dir: string): void;
-  save(file: string, data: string): void;
-  saveJson(file: string, v: unknown): void;
-  /** 積んだ手順を、新しい順にやる。戻せなかったものの説明を返す（なければ空） */
-  rollback(): string[];
-}
-
-function trackWrites(): Written {
-  const undo: (() => void)[] = [];
-  // 書く前の中身を覚える。戻すのは、変わっているときだけ（writeJSON が、rename の前に失敗したなら、元のファイルは、そのまま）
-  const remember = (file: string): void => {
-    let prior: Buffer | null = null;
-    try {
-      prior = fs.readFileSync(file);
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    }
-    undo.push(() => {
-      if (prior === null) return fs.rmSync(file, { force: true });
-      let current: Buffer | null = null;
-      try {
-        current = fs.readFileSync(file);
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-      }
-      if (current === null || !current.equals(prior)) fs.writeFileSync(file, prior);
-    });
-  };
-  return {
-    makeDir(dir) {
-      const first = fs.mkdirSync(dir, { recursive: true }); // 作った、いちばん上のフォルダ（もとからあれば undefined）
-      if (first) undo.push(() => fs.rmSync(first, { recursive: true, force: true }));
-    },
-    save(file, data) {
-      remember(file);
-      fs.writeFileSync(file, data);
-    },
-    saveJson(file, v) {
-      remember(file);
-      writeJSON(file, v);
-    },
-    rollback() {
-      const failed: string[] = [];
-      for (const u of undo.reverse()) {
-        try {
-          u();
-        } catch (e) {
-          failed.push((e as Error).message);
-        }
-      }
-      return failed;
-    },
-  };
-}
-
 /** AI 向けの操作（createAgent が返す） */
 export interface Agent {
   listRounds(slug: string): Round[];
   peek(slug: string): PeekResult;
   cmdApply(slug: string, payload: unknown): ApplyResult;
-  cmdPoll(slug: string, flags: PollFlags): Promise<void>;
-  cmdPull(slug: string): void;
-  cmdStatus(slug?: string): void;
+  /** 待つ最長の秒数（`timeoutSec`）まで、Submit を待つ。届いた・終了なら、すぐ返す */
+  poll(slug: string, timeoutSec: number): Promise<PollResult>;
+  /** 指定したトピック（なければ全トピック）の状態 */
+  status(slug?: string): TopicStatus[];
   /** 存在しないトピックは、すぐ投げる（返す列を回し始める前に）。列は、closed か timeout で終わる */
   watch(slug: string, opts: WatchOptions): AsyncGenerator<WatchEvent>;
 }
 
 export function createAgent(store: Store): Agent {
-  const { tdir, pageFileOf, mutate, nextId, loadMeta, loadThreads, listTopics, countUnsent } = store;
+  const { tdir, pageFileOf, mutate, loadMeta, loadThreads, listTopics } = store;
 
   function listRounds(slug: string): Round[] {
     const dir = path.join(tdir(slug), 'rounds');
@@ -352,20 +305,12 @@ export function createAgent(store: Store): Agent {
     };
   }
 
+  // 書き込みは、mutate が渡す written を通す（保存の失敗も含め、失敗したら、mutate が、すべて戻す）
   function cmdApply(slug: string, payload: unknown): ApplyResult {
-    return mutate(slug, (meta, th) => {
-      const written = trackWrites();
-      try {
-        return applyChanges(slug, payload, meta, th, written);
-      } catch (e) {
-        const failed = written.rollback();
-        if (!failed.length) throw e;
-        throw new Error(`${(e as Error).message}\n元に戻せなかったもの：${failed.join('、')}`);
-      }
-    });
+    return mutate(slug, (meta, th, written) => applyChanges(slug, payload, meta, th, written));
   }
 
-  // 検査（すべての誤りを集めて、あれば、何も書かずに 400）→ 書き込み。書き込みは、written を通す（失敗したら、cmdApply が戻す）。ロックの下（mutate の中）で呼ぶ
+  // 検査（すべての誤りを集めて、あれば、何も書かずに 400）→ 書き込み。書き込みは、written を通す。ロックの下（mutate の中）で呼ぶ
   function applyChanges(slug: string, payload: unknown, meta: Meta, th: ThreadsFile, written: Written): ApplyResult {
     if (payload != null && !isObj(payload)) throw new HttpError(400, '入力は JSON のオブジェクトで指定してください');
     const P: Loose = payload ?? {};
@@ -556,15 +501,14 @@ export function createAgent(store: Store): Agent {
     };
   }
 
-  // ---------------------------------------------------------------- 出力するコマンド（CLI の poll / pull / status）
+  // ---------------------------------------------------------------- 待つ・状態を返す（CLI の poll / status が出す）
 
-  async function cmdPoll(slug: string, flags: PollFlags): Promise<void> {
-    // `--timeout`：0・数でない値・値なし（`Number()` が 0・NaN）は、エラーにせず、既定（12 時間）に戻る。`watch` は、逆に、拒む（`cli/watch.ts` の `timeoutSec`）。意図した差：poll は、昔からの寛容な入力
-    const deadline = Date.now() + (Number(flags.timeout) || WAIT_TIMEOUT_SEC) * 1000;
+  async function poll(slug: string, timeoutSec: number): Promise<PollResult> {
+    const deadline = Date.now() + timeoutSec * 1000;
     for (;;) {
       const r = peek(slug);
-      if (r.status !== 'none') return out(r);
-      if (Date.now() > deadline) return out({ status: 'timeout' });
+      if (r.status !== 'none') return r;
+      if (Date.now() > deadline) return { status: 'timeout' };
       await sleep(500);
     }
   }
@@ -603,40 +547,33 @@ export function createAgent(store: Store): Agent {
     }
   }
 
-  // 待機しない版。poll を使えないエージェントが、ユーザーに「送った」と言われたあとに読みに行く
-  function cmdPull(slug: string): void {
-    out(peek(slug));
-  }
-
-  function cmdStatus(slug?: string): void {
+  function status(slug?: string): TopicStatus[] {
     const topics = slug ? [loadMeta(slug)] : listTopics();
-    out(
-      topics.map((m) => {
-        if (!isSupported(m)) return { topic: m.slug, title: topicTitle(m), unsupported: true, schema: schemaOf(m) };
-        const th = loadThreads(m.slug);
-        return {
-          topic: m.slug,
-          title: m.title,
-          closed: !!m.closed,
-          pendingRounds: m.pending || [],
-          unsentInBrowser: countUnsent(th),
-          progress: progressOf(th.threads),
-          pages: Object.fromEntries(
-            Object.entries(m.pages).map(([id, p]) => [
-              id,
-              {
-                title: p.title,
-                parent: p.parent,
-                versions: p.versions,
-                file: pageFileOf(m, id, p.versions),
-                ...(p.kind === 'html' ? { kind: 'html' as const } : {}),
-              },
-            ]),
-          ),
-        };
-      }),
-    );
+    return topics.map((m): TopicStatus => {
+      if (!isSupported(m)) return { topic: m.slug, title: topicTitle(m), unsupported: true, schema: schemaOf(m) };
+      const th = loadThreads(m.slug);
+      return {
+        topic: m.slug,
+        title: m.title,
+        closed: !!m.closed,
+        pendingRounds: m.pending || [],
+        unsentInBrowser: countUnsent(th),
+        progress: progressOf(th.threads),
+        pages: Object.fromEntries(
+          Object.entries(m.pages).map(([id, p]) => [
+            id,
+            {
+              title: p.title,
+              parent: p.parent,
+              versions: p.versions,
+              file: pageFileOf(m, id, p.versions),
+              ...(p.kind === 'html' ? { kind: 'html' as const } : {}),
+            },
+          ]),
+        ),
+      };
+    });
   }
 
-  return { listRounds, peek, cmdPoll, cmdPull, cmdApply, cmdStatus, watch };
+  return { listRounds, peek, poll, cmdApply, status, watch };
 }

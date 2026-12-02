@@ -1,13 +1,15 @@
 // 実行できる枠（html-app）の文書に、AI の中身より前に差し込む「橋」と「土台のスタイル」（F28・F40）。文字列を作る、純粋な関数だけ（`appframe.ts` が使う）。
-// 橋は、枠と画面の、狭い通信路：枠 → 画面は `resize`（高さ）だけ・画面 → 枠は `theme`（ライト／ダーク）だけ。どちらも、`postMessage`。
-// 枠は、オリジンのない文書（sandbox に allow-same-origin がない）なので、送り先のオリジンは、指定できない（`'*'`）。送るのは、高さだけ（秘密ではない）。
+// 橋は、枠と画面の通信路（どれも `postMessage`）：枠 → 画面は `resize`（高さ）・`pin`・`pick`・`pick-cancel`・`state`・`esc`・`snapshot`、画面 → 枠は `theme`（ライト／ダーク）・`pick-start`・`pick-cancel`・`snapshot-req`・`scroll`（完全な HTML のページの枠だけ）。
+// 完全な HTML のページの枠は、続けて入る別の橋（`appframe-page-bridge.ts`）とも、やり取りする（形の正本は `shared/htmlpage-bridge.ts` の先頭と `docs/features/html-page.md`）。枠は、オリジンのない文書（sandbox に allow-same-origin がない）なので、送り先のオリジンは、指定できない（`'*'`）。送るのは、枠が自分で作った値（高さ・選んだ要素・状態・画像。画面の秘密は、渡らない）。
 // **受ける側（画面）が、送り元の窓（`contentWindow`）で、検査する**（画面の側の `web/htmlapp/frameBridge.ts`）。枠が受けるのも、`e.source === parent` と、値の形を確かめてから。
 // **土台のスタイル・画面の外観への追従は、中身が、対応を示したときだけ**（`shared/htmlapp-theme.ts` の `followsTheme`：オプトイン）。
 // 示さない資料（従来の、自分で全部書いたもの）には、**橋のスクリプトだけ**を足す（土台なし・`data-theme` なし・`color-scheme` なし：常に、従来のライトの見た目）。
 // 隔離（`APP_CSP`）は、変えない：インラインのスクリプト・スタイルは、すでに許されている。外への通信を足さない。
 import {
-  SELECTOR_MAX,
+  COORD_MAX,
+  REQ_ID,
   SNAPSHOT_MAX_SIDE,
+  SNAPSHOT_SEND_MAX_CHARS,
   STATE_MAX_BYTES,
   STYLE_KEYS,
   STYLE_VALUE_MAX,
@@ -16,6 +18,7 @@ import {
 import { MAX_HEIGHT } from '../shared/htmlapp-resize';
 import { BASE_STYLE, followsTheme } from '../shared/htmlapp-theme';
 import { PAGE_MAX_HEIGHT } from '../shared/htmlpage-bridge';
+import { SELECTOR_MAX } from '../shared/reveal';
 import { PAGE_BRIDGE_SOURCE } from './appframe-page-bridge'; // 完全な HTML のページの、文字の索引・強調・選択の橋（`frameDocument(…, { page: true })` だけが差し込む）
 
 export type FrameMode = 'light' | 'dark';
@@ -47,66 +50,32 @@ return m;
 `;
 // 橋のスクリプト（ブラウザで動く。`</script` を含めない。試験は、この本物のコードを、疑似の窓で動かす）。
 // 高さ：`ResizeObserver`（html・body）・読み込み・フォント・数回の遅延で、body の高さ（上の余白・下の余白を含める）を測り、`resize` を送る。
-// **揺れ防止**（スクロールバーの出入りで、幅が変わって、折り返しが変わる・`100vh` や `%` の高さで、枠の高さが、そのまま中身の高さになる、など）：
+// 高さの揺れ防止の、**循環の止め方だけが、html-app の枠（`APP_LOOP`）と、完全な HTML のページの枠（`PAGE_LOOP`）で違う**。違う所は、`HeightLoop` の 5 つの文字列に分けた（それ以外は、2 つの枠で、同じ橋）。
+interface HeightLoop {
+  /** 変数の宣言に足す（`,` から始める。なければ空） */
+  vars: string;
+  /** `measure` の前に置く関数（なければ空） */
+  helpers: string;
+  /** body の下の余白を測る式（`measure` が、高さに足す） */
+  bottom: string;
+  /** `update()` の、測ったあと〜循環の判定（往復の判定の前まで）。`return` で抜ける */
+  settle: string;
+  /** 画面 → 枠の振り分けに、`theme` より前に足す（なければ空。足すときは、末尾が改行） */
+  scroll: string;
+}
+
+// html-app の枠：**揺れ防止**（スクロールバーの出入りで、幅が変わって、折り返しが変わる・`100vh` や `%` の高さで、枠の高さが、そのまま中身の高さになる、など）：
 //   - 報告は、250ms に 1 回まで（測るのは、まとめて、遅らせる。測りも 50ms に 1 回まで）。1 秒に、数回を超えない。
 //   - 1 秒以内の往復（A → B → A → B …）が、**私たちが枠の高さを変えた直後**（`innerHeight` が、前の測りから変わった）に、2 回続いたら、**大きい方（B）に留まる**
 //     （小さい方 A へ戻る報告を、10 秒間、しない。A 以外の値への変化は、ふつうに知らせる）。1 回だけ戻る（利用者が、開いて、すぐ閉じた）のは、ふつうに知らせる。
-//   - 枠の高さを変えると、中身が、同じだけ（`100vh` + 余白）伸びる循環は、増えかたが同じ（2 回）続いたら、**最後に測った高さ（大きい側）を、1 回報告して、止める**。
+//   - 枠の高さを変えると、中身が、同じだけ（`100vh` + 余白）伸びる循環は、増えかたが同じ（2 回）続いたら、**最後に測った高さ（大きい側）を、1 回報告して、止める**（`frozen`）。
 //     止めたあと、**超える分が小さい**（枠の高さに追従する余白だけ：SLACK=64px 以下・報告する高さが上限 MAXH 以下。MAXH は、画面の上限 `MAX_HEIGHT`〔`shared/htmlapp-resize.ts`〕を、そのまま埋め込む）ときだけ、枠の中の縦のスクロールバーが出ないよう、
 //     `overflow-y: hidden` にする。**それより大きい**（`100vh` のヒーローの下に、本物の節が続く）ときは、`auto`（枠の中を、スクロールして、全部読める）。止めたあとの、同じ増えかたは、無視する。
-// **完全な HTML のページ（`page`）だけ、循環の止め方が違う**（`100vh`・`min-height: 100vh`・`height: 100%` の連鎖：枠の高さを増やすと、中身が、同じ（以上）だけ伸びる。節が 4 つなら、枠の 4 倍）：
-//   - 検出：**私たちが枠の高さを変えた直後**（`innerHeight` が変わった）に、中身の高さが、枠の増えた分の 90% 以上増えた（かつ、中身が枠より高い）測りが、2 回（`ECHO`）続いたら、循環。
-//     増え方が一定でなくてよい（上の html-app の枠の止め方は、「増える分が同じ」だけを見る：節が 2 つ以上だと、増える分が毎回大きくなり、検出されず、上限まで伸びた）。
-//   - 止め方：**最後の高さを知らせず、`{ __rikai: 1, type: 'pin' }`（内容なし）を 1 回送る**。画面が、枠の高さを、本文の見える高さに**固定**し（`web/htmlpage/pageFit.ts`）、`100vh` が、窓の高さに解決される。
-//     枠の文書の縦のスクロールは `overflow-y: auto`（`<html>` に付ける）：枠の中でスクロールして、全部読める（超える分が SLACK 以下なら `hidden`）。
-//   - 固定のあいだは、高さの知らせ（`resize`）を送らない（窓の大きさの変化は、画面が、固定の高さを更新する）。**中身が枠より低くなった**（`m < innerHeight - 1`：`100vh` の最小がなくなった）ときだけ、固定を解いて、ふつうに知らせる（画面は、`resize` が届くと固定を解く）。
-//   - 画面 → 枠の `{ __rikai: 1, type: 'scroll', dy, smooth }`（目次・カード・候補へ動かす：固定のあいだだけ、画面が送る）：枠の文書を `dy` だけスクロールする（|dy| が 100 万以下の有限の数のときだけ）。
-// Esc の転送（F43）：枠の中にフォーカスがあるとき、Esc は、枠の文書が受けて、親（個別表示）に届かない：親へ `{ __rikai: 1, type: 'esc' }` を送る（150ms に 1 回まで。形は、これだけ）。
-// 親が、送り元の窓・形・頻度を検査し、**個別表示の枠だけ**が使う。選択モード（pick）の Esc は、`block` が処理して `pick-cancel` を送る：二重にならないよう、`block` より先に登録して、選択モードのときは、送らない。
-// 画面からの `theme`：`e.source === parent`・`mode` が 2 つの値・`by` が 2 つの値のどちらか、のときだけ。`by: 'auto'`（画面の外観の変化）は、
-// 資料が対応を示した枠（サーバーが付けた `<html data-follow>`）だけ。`by: 'user'`（ツールバー：利用者の明示の操作）は、どの枠でも効く。
-// 効くときは、`<html data-theme>` と `color-scheme` を更新する（再読み込みしない。枠の中の状態は、保たれる）。
-// 枠の中の資料は、`data-theme` の変化（`MutationObserver`）や、`color-scheme` で、色を合わせられる
-// `maxHeight`：自動の高さの上限（html-app の枠は `MAX_HEIGHT`〔2400〕・完全な HTML のページは `PAGE_MAX_HEIGHT`〔30000〕：画面の側の上限〔`parseResize`〕と、同じ値を埋め込む）。
-// `page`：完全な HTML のページ（`body{margin:0}` の下に、最後の要素の下の余白が、body の外へ抜けることが多い：その分も、高さに入れる。入れないと、枠の中に、縦のスクロールバーが出る）。html-app の枠の橋は、1 バイトも変えない
-const bridgeSource = (maxHeight: number, page = false): string => `(function(){
-var GAP=250,STEP=50,FLIP=1000,HOLD=10000,ECHO=2,SLACK=64,MAXH=${maxHeight};
-var root=document.documentElement;
-// 選択モードで、イベントを止める関数は、**このスクリプトが動いた時点の本物**を、退避して使う（中身のコードが、あとから Event.prototype の関数を置き換えても、止められる）。
-// 呼ぶのも、退避した Reflect.apply で（Function.prototype.call・apply を、中身のコードが置き換えても、すり抜けられない。この橋は、head の先頭＝中身より前に動く）。橋の中で、call・apply・bind は、使わない
-var RA=Reflect.apply,SL=Array.prototype.slice;
-var PD=Event.prototype.preventDefault,SIP=Event.prototype.stopImmediatePropagation;
-var last=0,prev=0,prevAt=0,lastAt=-GAP,ranAt=0,timer=0,echo=0,seenH=innerHeight,lastExcess=-1,flipLow=0,flipUntil=0,flips=0,frozen=false,frozenExcess=0,excess=0${page ? ',pinned=false,pm=0,GROW=0.9' : ''};
-${page ? PAGE_TAIL : ''}function measure(){
-var b=document.body;
-if(!b)return 0;
-var top=Math.max(0,b.getBoundingClientRect().top+scrollY);
-return Math.ceil(top+b.scrollHeight+${page ? 'tail(b)' : '(parseFloat(getComputedStyle(b).marginBottom)||0)'});
-}
-function send(h,now){
-prev=last;prevAt=lastAt;last=h;lastAt=now;
-if(parent!==window)parent.postMessage({__rikai:1,type:'resize',height:h},'*');
-}
-function update(){
-timer=0;
-var now=Date.now();
-ranAt=now;
-var m=measure();
-if(m<=0)return;
-${
-  page
-    ? `var driven=innerHeight!==seenH,dI=innerHeight-seenH;
-seenH=innerHeight;
-if(pinned){
-if(m>=innerHeight-1){root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';pm=m;return;}
-pinned=false;root.style.overflowY='';echo=0;
-}
-if(m===pm)return;
-echo=driven&&dI>0&&m>pm&&m>innerHeight&&m-pm>=dI*GROW?echo+1:0;
-pm=m;
-if(echo>=ECHO){pinned=true;root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';if(parent!==window)parent.postMessage({__rikai:1,type:'pin'},'*');return;}
-if(m===last)return;`
-    : `var driven=innerHeight!==seenH;
+const APP_LOOP: HeightLoop = {
+  vars: '',
+  helpers: '',
+  bottom: '(parseFloat(getComputedStyle(b).marginBottom)||0)',
+  settle: `var driven=innerHeight!==seenH;
 seenH=innerHeight;
 if(m===last)return;
 if(frozen){
@@ -118,8 +87,69 @@ excess=m-innerHeight;
 echo=driven&&excess>0&&excess===lastExcess?echo+1:0;
 lastExcess=excess;
 }else echo=0;
-if(echo>=ECHO){frozen=true;frozenExcess=excess;root.style.overflowY=excess<=SLACK&&m<=MAXH?'hidden':'auto';send(m,now);return;}`
+if(echo>=ECHO){frozen=true;frozenExcess=excess;root.style.overflowY=excess<=SLACK&&m<=MAXH?'hidden':'auto';send(m,now);return;}`,
+  scroll: '',
+};
+
+// 完全な HTML のページの枠：循環の止め方が違う（`100vh`・`min-height: 100vh`・`height: 100%` の連鎖：枠の高さを増やすと、中身が、同じ（以上）だけ伸びる。節が 4 つなら、枠の 4 倍）。
+// 下の余白（`PAGE_TAIL`）：`body{margin:0}` の下に、最後の要素の下の余白が、body の外へ抜けることが多い：その分も、高さに入れる。入れないと、枠の中に、縦のスクロールバーが出る。
+//   - 検出：**私たちが枠の高さを変えた直後**（`innerHeight` が変わった）に、中身の高さが、枠の増えた分の 90% 以上増えた（かつ、中身が枠より高い）測りが、2 回（`ECHO`）続いたら、循環。
+//     増え方が一定でなくてよい（html-app の枠の止め方は、「増える分が同じ」だけを見る：節が 2 つ以上だと、増える分が毎回大きくなり、検出されず、上限まで伸びた）。
+//   - 止め方：**最後の高さを知らせず、`{ __rikai: 1, type: 'pin' }`（内容なし）を 1 回送る**。画面が、枠の高さを、本文の見える高さに**固定**し（`web/htmlpage/pageFit.ts`）、`100vh` が、窓の高さに解決される。
+//     枠の文書の縦のスクロールは `overflow-y: auto`（`<html>` に付ける）：枠の中でスクロールして、全部読める（超える分が SLACK 以下なら `hidden`）。
+//   - 固定のあいだは、高さの知らせ（`resize`）を送らない（窓の大きさの変化は、画面が、固定の高さを更新する）。**中身が枠より低くなった**（`m < innerHeight - 1`：`100vh` の最小がなくなった）ときだけ、固定を解いて、ふつうに知らせる（画面は、`resize` が届くと固定を解く）。
+//   - 画面 → 枠の `{ __rikai: 1, type: 'scroll', dy, smooth }`（目次・カード・候補へ動かす：固定のあいだだけ、画面が送る）：枠の文書を `dy` だけスクロールする（|dy| が 100 万以下の有限の数のときだけ）。
+const PAGE_LOOP: HeightLoop = {
+  vars: ',pinned=false,pm=0,GROW=0.9',
+  helpers: PAGE_TAIL,
+  bottom: 'tail(b)',
+  settle: `var driven=innerHeight!==seenH,dI=innerHeight-seenH;
+seenH=innerHeight;
+if(pinned){
+if(m>=innerHeight-1){root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';pm=m;return;}
+pinned=false;root.style.overflowY='';echo=0;
 }
+if(m===pm)return;
+echo=driven&&dI>0&&m>pm&&m>innerHeight&&m-pm>=dI*GROW?echo+1:0;
+pm=m;
+if(echo>=ECHO){pinned=true;root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';if(parent!==window)parent.postMessage({__rikai:1,type:'pin'},'*');return;}
+if(m===last)return;`,
+  scroll:
+    "if(d.type==='scroll'){if(typeof d.dy==='number'&&isFinite(d.dy)&&Math.abs(d.dy)<=1000000)scrollBy({top:d.dy,behavior:d.smooth===true?'smooth':'instant'});return;}\n",
+};
+
+// Esc の転送（F43）：枠の中にフォーカスがあるとき、Esc は、枠の文書が受けて、親（個別表示）に届かない：親へ `{ __rikai: 1, type: 'esc' }` を送る（150ms に 1 回まで。形は、これだけ）。
+// 親が、送り元の窓・形・頻度を検査し、**個別表示の枠だけ**が使う。選択モード（pick）の Esc は、`block` が処理して `pick-cancel` を送る：二重にならないよう、`block` より先に登録して、選択モードのときは、送らない。
+// 画面からの `theme`：`e.source === parent`・`mode` が 2 つの値・`by` が 2 つの値のどちらか、のときだけ。`by: 'auto'`（画面の外観の変化）は、
+// 資料が対応を示した枠（サーバーが付けた `<html data-follow>`）だけ。`by: 'user'`（ツールバー：利用者の明示の操作）は、どの枠でも効く。
+// 効くときは、`<html data-theme>` と `color-scheme` を更新する（再読み込みしない。枠の中の状態は、保たれる）。
+// 枠の中の資料は、`data-theme` の変化（`MutationObserver`）や、`color-scheme` で、色を合わせられる
+// `maxHeight`：自動の高さの上限（html-app の枠は `MAX_HEIGHT`〔2400〕・完全な HTML のページは `PAGE_MAX_HEIGHT`〔30000〕：画面の側の上限〔`parseResize`〕と、同じ値を埋め込む）。`loop`：高さの循環の止め方（上の 2 つ）。
+const bridgeSource = (maxHeight: number, loop: HeightLoop): string => `(function(){
+var GAP=250,STEP=50,FLIP=1000,HOLD=10000,ECHO=2,SLACK=64,MAXH=${maxHeight};
+var root=document.documentElement;
+// 選択モードで、イベントを止める関数は、**このスクリプトが動いた時点の本物**を、退避して使う（中身のコードが、あとから Event.prototype の関数を置き換えても、止められる）。
+// 呼ぶのも、退避した Reflect.apply で（Function.prototype.call・apply を、中身のコードが置き換えても、すり抜けられない。この橋は、head の先頭＝中身より前に動く）。橋の中で、call・apply・bind は、使わない
+var RA=Reflect.apply,SL=Array.prototype.slice;
+var PD=Event.prototype.preventDefault,SIP=Event.prototype.stopImmediatePropagation;
+var last=0,prev=0,prevAt=0,lastAt=-GAP,ranAt=0,timer=0,echo=0,seenH=innerHeight,lastExcess=-1,flipLow=0,flipUntil=0,flips=0,frozen=false,frozenExcess=0,excess=0${loop.vars};
+${loop.helpers}function measure(){
+var b=document.body;
+if(!b)return 0;
+var top=Math.max(0,b.getBoundingClientRect().top+scrollY);
+return Math.ceil(top+b.scrollHeight+${loop.bottom});
+}
+function send(h,now){
+prev=last;prevAt=lastAt;last=h;lastAt=now;
+if(parent!==window)parent.postMessage({__rikai:1,type:'resize',height:h},'*');
+}
+function update(){
+timer=0;
+var now=Date.now();
+ranAt=now;
+var m=measure();
+if(m<=0)return;
+${loop.settle}
 if(m<last&&m===flipLow&&now<flipUntil)return;
 flips=m===prev&&driven&&now-prevAt<FLIP?flips+1:0;
 if(flips>=2&&m<last){flipLow=m;flipUntil=now+HOLD;return;}
@@ -236,8 +266,8 @@ escAt=n;
 post({__rikai:1,type:'esc'});
 },true);
 ['click','dblclick','auxclick','mousedown','mouseup','pointerdown','pointerup','touchstart','touchend','contextmenu','submit','keydown','keypress','keyup','dragstart'].forEach(function(t){addEventListener(t,block,{capture:true,passive:false});});
-var SNAP_SIDE=${SNAPSHOT_MAX_SIDE},SNAP_CHARS=1500000,SNAP_NODES=3000,SNAP_SHELLS=20000;
-function sane(r){return !!r&&typeof r==='object'&&typeof r.x==='number'&&typeof r.y==='number'&&typeof r.w==='number'&&typeof r.h==='number'&&isFinite(r.x+r.y+r.w+r.h)&&r.w>=1&&r.h>=1&&r.w<=100000&&r.h<=100000;}
+var SNAP_SIDE=${SNAPSHOT_MAX_SIDE},SNAP_CHARS=${SNAPSHOT_SEND_MAX_CHARS},SNAP_NODES=3000,SNAP_SHELLS=20000;
+function sane(r){return !!r&&typeof r==='object'&&typeof r.x==='number'&&typeof r.y==='number'&&typeof r.w==='number'&&typeof r.h==='number'&&isFinite(r.x+r.y+r.w+r.h)&&r.w>=1&&r.h>=1&&r.w<=${COORD_MAX}&&r.h<=${COORD_MAX};}
 // 範囲の画像（rect：枠の座標の整数。完全な HTML のページの範囲のコメント）：範囲と重なる要素（とその祖先）は、写したスタイルごと複製する（数えるのは、この要素：3000 超は失敗）。
 // 重ならない要素のうち、表示される箱（インラインでない）は、**中身を空にした箱**で残す：複製の中は、箱の大きさを、写したスタイルの width・height で決める（箱ごと落とすと、あとの要素が、上へずれる）。
 // 箱に写すのは、大きさ・余白・並びに効くスタイルだけ（SHELL_PROPS：全部は写さない）。数は、別に数える（SNAP_SHELLS 超は失敗）：巨大なページ（要素が 6000 個の平らな列など）でも、範囲の画像が撮れる。
@@ -340,8 +370,8 @@ var d=e.data;
 if(e.source!==parent||!d||d.__rikai!==1)return;
 if(d.type==='pick-start'){pickStart();return;}
 if(d.type==='pick-cancel'){pickEnd();return;}
-if(d.type==='snapshot-req'){if(typeof d.id==='string'&&/^s[0-9]{1,9}$/.test(d.id)){if(d.rect===undefined)snapshot(d.id);else if(sane(d.rect))snapshot(d.id,d.rect);else post({__rikai:1,type:'snapshot',id:d.id,png:null});}return;}
-${page ? "if(d.type==='scroll'){if(typeof d.dy==='number'&&isFinite(d.dy)&&Math.abs(d.dy)<=1000000)scrollBy({top:d.dy,behavior:d.smooth===true?'smooth':'instant'});return;}\n" : ''}if(d.type!=='theme')return;
+if(d.type==='snapshot-req'){if(typeof d.id==='string'&&/${REQ_ID.source}/.test(d.id)){if(d.rect===undefined)snapshot(d.id);else if(sane(d.rect))snapshot(d.id,d.rect);else post({__rikai:1,type:'snapshot',id:d.id,png:null});}return;}
+${loop.scroll}if(d.type!=='theme')return;
 if(d.mode!=='light'&&d.mode!=='dark')return;
 if(d.by!=='auto'&&d.by!=='user')return;
 if(d.by==='auto'&&!root.hasAttribute('data-follow'))return;
@@ -350,9 +380,9 @@ root.style.colorScheme=d.mode;
 });
 })();`;
 
-export const BRIDGE_SOURCE = bridgeSource(MAX_HEIGHT);
-/** 完全な HTML のページの枠の橋（高さの上限だけが違う。それ以外は、html-app の枠と同じ） */
-export const PAGE_FRAME_BRIDGE = bridgeSource(PAGE_MAX_HEIGHT, true);
+export const BRIDGE_SOURCE = bridgeSource(MAX_HEIGHT, APP_LOOP);
+/** 完全な HTML のページの枠の橋（高さの上限と、高さの循環の止め方が違う。それ以外は、html-app の枠と同じ） */
+export const PAGE_FRAME_BRIDGE = bridgeSource(PAGE_MAX_HEIGHT, PAGE_LOOP);
 
 /**
  * 枠の文書。**対応を示した中身**（`followsTheme`）：doctype・`<html data-follow data-theme?>`（mode があるときだけ data-theme）・文字コード・土台のスタイル・橋・AI の中身（そのまま、最後）。
@@ -363,7 +393,7 @@ export const PAGE_FRAME_BRIDGE = bridgeSource(PAGE_MAX_HEIGHT, true);
  */
 export function frameDocument(content: string, mode: FrameMode | null, opts: { page?: boolean } = {}): string {
   const page = opts.page === true;
-  const bridge = `<script>${page ? PAGE_FRAME_BRIDGE : BRIDGE_SOURCE}</script>${page && PAGE_BRIDGE_SOURCE ? `\n<script>${PAGE_BRIDGE_SOURCE}</script>` : ''}`;
+  const bridge = `<script>${page ? PAGE_FRAME_BRIDGE : BRIDGE_SOURCE}</script>${page ? `\n<script>${PAGE_BRIDGE_SOURCE}</script>` : ''}`;
   if (!followsTheme(content)) return `<!doctype html>\n<meta charset="utf-8">\n${bridge}\n${content}`;
   return `<!doctype html>\n<html data-follow${mode ? ` data-theme="${mode}"` : ''}>\n<meta charset="utf-8">\n<style>${BASE_STYLE}</style>\n${bridge}\n${content}`;
 }

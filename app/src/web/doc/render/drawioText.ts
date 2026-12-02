@@ -174,13 +174,6 @@ export function wrapText(
   return lines.slice(0, LINES_MAX);
 }
 
-/** 行の幅の最大 */
-export function maxLineWidth(lines: readonly string[], fontSize: number, bold: boolean, measure: Measure): number {
-  let w = 0;
-  for (const l of lines) w = Math.max(w, measure(l, fontSize, bold));
-  return w;
-}
-
 /** canvas の `measureText` で測る関数（使えなければ近似）。同じ文字・大きさの結果は、覚える */
 export function canvasMeasure(family: string): Measure {
   let ctx: CanvasRenderingContext2D | null = null;

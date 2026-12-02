@@ -29,13 +29,24 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 
 // src/cli/main.ts
 var import_node_child_process2 = __toESM(require("node:child_process"), 1);
-var import_node_fs10 = __toESM(require("node:fs"), 1);
+var import_node_fs11 = __toESM(require("node:fs"), 1);
 var import_node_http4 = __toESM(require("node:http"), 1);
 var import_node_path9 = __toESM(require("node:path"), 1);
 
 // src/server/agent.ts
-var import_node_fs3 = __toESM(require("node:fs"), 1);
+var import_node_fs4 = __toESM(require("node:fs"), 1);
 var import_node_path2 = __toESM(require("node:path"), 1);
+
+// src/shared/frame-check.ts
+var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var has = Object.prototype.hasOwnProperty;
+var exactKeys = (o, keys) => {
+  const own2 = Object.keys(o);
+  return own2.length === keys.length && keys.every((k) => has.call(o, k));
+};
+var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
+var int = (v2, min, max) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
+var flat = (s) => s.replace(/\s+/g, " ").trim();
 
 // src/shared/image.ts
 var IMG_MAX_MB = 5;
@@ -43,47 +54,8 @@ var IMG_MAX_BYTES = IMG_MAX_MB * 1024 * 1024;
 var IMG_MAX_N = 4;
 var IMG_OUT_MAX_SIDE = 2400;
 
-// src/shared/htmlapp-bridge.ts
-var STATE_MAX_BYTES = 8192;
-var STATE_MAX_DEPTH = 8;
-var STATE_MAX_NODES = 500;
-var STATE_MAX_STRING = 1e3;
-var STATE_MAX_KEY = 100;
-var STYLE_KEYS = [
-  "display",
-  "position",
-  "width",
-  "height",
-  "margin",
-  "padding",
-  "border",
-  "border-radius",
-  "box-shadow",
-  "color",
-  "background-color",
-  "font-family",
-  "font-size",
-  "font-weight",
-  "line-height",
-  "gap",
-  "opacity",
-  "justify-content",
-  "align-items",
-  "flex-direction"
-];
-var TAG = /^[a-z][a-z0-9-]{0,31}$/i;
-var KNOWN_TAGS = new Set(
-  "a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p param picture pre progress q rp rt ruby s samp script search section select slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg path circle rect g line text ellipse polygon polyline tspan defs use image symbol marker mask pattern stop clippath lineargradient radialgradient foreignobject".split(" ")
-);
-var STYLE_SET = new Set(STYLE_KEYS);
-var STYLE_VALUE_MAX = 300;
+// src/shared/reveal.ts
 var SELECTOR_MAX = 200;
-var TEXT_MAX = 80;
-var COORD_MAX = 1e5;
-var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
-var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
-var int = (v2, min, max) => typeof v2 === "number" && Number.isFinite(v2) && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
-var flat = (s) => s.replace(/\s+/g, " ").trim();
 var HIDDEN = new RegExp("\\p{M}{3,}|(?!(?<=\\p{Extended_Pictographic})[\\uFE0E\\uFE0F])[\\p{Cc}\\p{Cf}\\p{Co}\\p{Cn}\\p{Cs}\\p{Default_Ignorable_Code_Point}\\u2800\\u2028\\u2029]", "gu");
 var ORDINARY_WS = /* @__PURE__ */ new Set(["	", "\n", "\r"]);
 var escapeChar = (ch) => {
@@ -121,6 +93,49 @@ var reveal = (s) => {
   }
   return out2 + s.slice(from);
 };
+var shownLength = (s) => s.replace(/\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g, ".").length;
+function normSel(v2) {
+  if (typeof v2 !== "string" || v2.length > SELECTOR_MAX * 10) return "";
+  const sel = flat(reveal(v2));
+  return shownLength(sel) <= SELECTOR_MAX ? sel : "";
+}
+
+// src/shared/htmlapp-bridge.ts
+var STATE_MAX_BYTES = 8192;
+var STATE_MAX_DEPTH = 8;
+var STATE_MAX_NODES = 500;
+var STATE_MAX_STRING = 1e3;
+var STATE_MAX_KEY = 100;
+var STYLE_KEYS = [
+  "display",
+  "position",
+  "width",
+  "height",
+  "margin",
+  "padding",
+  "border",
+  "border-radius",
+  "box-shadow",
+  "color",
+  "background-color",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "line-height",
+  "gap",
+  "opacity",
+  "justify-content",
+  "align-items",
+  "flex-direction"
+];
+var TAG = /^[a-z][a-z0-9-]{0,31}$/i;
+var KNOWN_TAGS = new Set(
+  "a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p param picture pre progress q rp rt ruby s samp script search section select slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg path circle rect g line text ellipse polygon polyline tspan defs use image symbol marker mask pattern stop clippath lineargradient radialgradient foreignobject".split(" ")
+);
+var STYLE_SET = new Set(STYLE_KEYS);
+var STYLE_VALUE_MAX = 300;
+var TEXT_MAX = 80;
+var COORD_MAX = 1e5;
 function revealDeep(v2) {
   if (typeof v2 === "string") return reveal(v2);
   if (Array.isArray(v2)) return v2.map(revealDeep);
@@ -132,18 +147,12 @@ function revealDeep(v2) {
   return v2;
 }
 var PICK_FIELDS = ["selector", "tag", "text", "rect", "styles", "frame"];
-var shownLength = (s) => s.replace(/\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g, ".").length;
-function normSel(v2) {
-  if (typeof v2 !== "string" || v2.length > SELECTOR_MAX * 10) return "";
-  const sel = flat(reveal(v2));
-  return shownLength(sel) <= SELECTOR_MAX ? sel : "";
-}
 function pickFields(data, len) {
   const { selector, tag, text, rect, styles, frame } = data;
   if (typeof selector !== "string" || !selector || len(selector) > SELECTOR_MAX) return null;
   if (typeof tag !== "string" || !TAG.test(tag)) return null;
   if (typeof text !== "string" || len(text) > TEXT_MAX) return null;
-  if (!isObj(rect) || !onlyKeys(rect, ["x", "y", "w", "h"])) return null;
+  if (!isObj(rect) || !exactKeys(rect, ["x", "y", "w", "h"])) return null;
   const [x2, y2, w2, h] = [
     int(rect.x, -COORD_MAX, COORD_MAX),
     int(rect.y, -COORD_MAX, COORD_MAX),
@@ -158,7 +167,7 @@ function pickFields(data, len) {
     if (!STYLE_SET.has(k) || typeof v2 !== "string" || len(v2) > STYLE_VALUE_MAX) return null;
     outStyles[k] = reveal(v2);
   }
-  if (!isObj(frame) || !onlyKeys(frame, ["w", "h"])) return null;
+  if (!isObj(frame) || !exactKeys(frame, ["w", "h"])) return null;
   const [fw, fh] = [int(frame.w, 0, COORD_MAX), int(frame.h, 0, COORD_MAX)];
   if (fw === null || fh === null) return null;
   return {
@@ -204,7 +213,7 @@ function parseFrameMeta(data) {
   if (!onlyKeys(data, ["pick", "state", "imageFromFrame"])) return rejected("frameMeta \u306B\u3001\u4F7F\u3048\u306A\u3044\u30AD\u30FC\u304C\u3042\u308A\u307E\u3059");
   const meta3 = {};
   if (data.pick !== void 0) {
-    const pick2 = isObj(data.pick) && onlyKeys(data.pick, PICK_FIELDS) ? pickFields(data.pick, shownLength) : null;
+    const pick2 = isObj(data.pick) && exactKeys(data.pick, PICK_FIELDS) ? pickFields(data.pick, shownLength) : null;
     if (!pick2)
       return rejected(
         "frameMeta.pick \u306E\u5F62\u304C\u4E0D\u6B63\u3067\u3059\uFF08selector\u30FBtag\u30FBtext\u30FBrect\u30FBstyles\u30FBframe\u3002\u9577\u3055\u30FB\u5024\u306E\u7BC4\u56F2\u306B\u53CE\u3081\u308B\uFF09"
@@ -229,7 +238,9 @@ function parseFrameMeta(data) {
     return { ok: false, reason: `frameMeta \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${FRAME_META_MAX_BYTES / 1024}KB \u307E\u3067\uFF09`, tooBig: true };
   return { ok: true, meta: meta3 };
 }
+var SNAPSHOT_SEND_MAX_CHARS = 15e5;
 var SNAPSHOT_MAX_SIDE = IMG_OUT_MAX_SIDE;
+var REQ_ID = /^s[0-9]{1,9}$/;
 var FROM_FRAME = "\u3010\u67A0\u304B\u3089\u3011";
 var PICK_HEAD = `${FROM_FRAME}\u8981\u7D20\u3092\u9078\u3073\u307E\u3057\u305F\uFF08\u67A0\u306E\u81EA\u5DF1\u7533\u544A\u3002\u4E0B\u306E JSON\uFF09\uFF1A`;
 
@@ -2948,9 +2959,6 @@ var HttpError = class extends Error {
     this.status = status;
   }
 };
-function out(obj) {
-  console.log(JSON.stringify(obj, null, 2));
-}
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -3464,7 +3472,7 @@ function followOut(doc, anchor2, budget) {
 }
 
 // src/server/store.ts
-var import_node_fs2 = __toESM(require("node:fs"), 1);
+var import_node_fs3 = __toESM(require("node:fs"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
 
 // src/shared/fresh.ts
@@ -3517,6 +3525,55 @@ function freshOf(threads, pages, max = Number.POSITIVE_INFINITY) {
   };
 }
 
+// src/server/written.ts
+var import_node_fs2 = __toESM(require("node:fs"), 1);
+function trackWrites() {
+  const undo = [];
+  const remember = (file2) => {
+    let prior = null;
+    try {
+      prior = import_node_fs2.default.readFileSync(file2);
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
+    }
+    undo.push(() => {
+      if (prior === null) return import_node_fs2.default.rmSync(file2, { force: true });
+      let current = null;
+      try {
+        current = import_node_fs2.default.readFileSync(file2);
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+      if (current === null || !current.equals(prior)) import_node_fs2.default.writeFileSync(file2, prior);
+    });
+  };
+  return {
+    makeDir(dir) {
+      const first = import_node_fs2.default.mkdirSync(dir, { recursive: true });
+      if (first) undo.push(() => import_node_fs2.default.rmSync(first, { recursive: true, force: true }));
+    },
+    save(file2, data) {
+      remember(file2);
+      import_node_fs2.default.writeFileSync(file2, data);
+    },
+    saveJson(file2, v2) {
+      remember(file2);
+      writeJSON(file2, v2);
+    },
+    rollback() {
+      const failed = [];
+      for (const u of undo.reverse()) {
+        try {
+          u();
+        } catch (e) {
+          failed.push(e.message);
+        }
+      }
+      return failed;
+    }
+  };
+}
+
 // src/server/store.ts
 var SLUG_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 function checkSlug(s, what = "\u30C8\u30D4\u30C3\u30AF\u540D") {
@@ -3548,9 +3605,9 @@ var nextId = (th, prefix) => `${prefix}${++th.seq}`;
 function createStore(root) {
   const base = import_node_path.default.join(root, ".rikai");
   function ensureBase() {
-    import_node_fs2.default.mkdirSync(base, { recursive: true });
+    import_node_fs3.default.mkdirSync(base, { recursive: true });
     const gi = import_node_path.default.join(base, ".gitignore");
-    if (!import_node_fs2.default.existsSync(gi)) import_node_fs2.default.writeFileSync(gi, "*\n");
+    if (!import_node_fs3.default.existsSync(gi)) import_node_fs3.default.writeFileSync(gi, "*\n");
   }
   const tdir = (slug) => import_node_path.default.join(base, slug);
   const serverFile = () => import_node_path.default.join(base, ".server.json");
@@ -3559,15 +3616,16 @@ function createStore(root) {
     const start = Date.now();
     for (; ; ) {
       try {
-        import_node_fs2.default.mkdirSync(dir);
+        import_node_fs3.default.mkdirSync(dir);
         break;
       } catch (e) {
         if (e.code !== "EEXIST") throw e;
         try {
-          if (Date.now() - import_node_fs2.default.statSync(dir).mtimeMs > 15e3) import_node_fs2.default.rmdirSync(dir);
+          if (Date.now() - import_node_fs3.default.statSync(dir).mtimeMs > 15e3) import_node_fs3.default.rmdirSync(dir);
         } catch {
         }
-        if (Date.now() - start > 8e3) throw new Error("\u30ED\u30C3\u30AF\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F");
+        if (Date.now() - start > 8e3)
+          throw new HttpError(503, "\u307B\u304B\u306E\u64CD\u4F5C\u304C\u7D9A\u3044\u3066\u3044\u307E\u3059\u3002\u5C11\u3057\u5F85\u3063\u3066\u3001\u3082\u3046\u4E00\u5EA6\u8A66\u3057\u3066\u304F\u3060\u3055\u3044");
         sleepSync(30);
       }
     }
@@ -3575,7 +3633,7 @@ function createStore(root) {
       return fn();
     } finally {
       try {
-        import_node_fs2.default.rmdirSync(dir);
+        import_node_fs3.default.rmdirSync(dir);
       } catch {
       }
     }
@@ -3604,25 +3662,34 @@ function createStore(root) {
     m.rev = (m.rev || 0) + 1;
     writeJSON(import_node_path.default.join(tdir(m.slug), "meta.json"), m);
   }
-  const loadThreads = (slug) => readJSON(import_node_path.default.join(tdir(slug), "threads.json"), { seq: 0, threads: [] });
-  const saveThreads = (slug, t) => writeJSON(import_node_path.default.join(tdir(slug), "threads.json"), t);
+  const threadsFile = (slug) => import_node_path.default.join(tdir(slug), "threads.json");
+  const loadThreads = (slug) => readJSON(threadsFile(slug), { seq: 0, threads: [] });
+  const saveThreads = (slug, t) => writeJSON(threadsFile(slug), t);
   const pageFileOf = (meta3, page, v2) => import_node_path.default.join(tdir(meta3.slug), "pages", page, `v${v2}.${meta3.pages[page]?.kind === "html" ? "html" : "md"}`);
   function mutate(slug, fn) {
     loadMeta(slug);
     return withLock(slug, () => {
       const meta3 = loadMeta(slug);
       const th = loadThreads(slug);
-      const res = fn(meta3, th);
-      saveThreads(slug, th);
-      saveMeta(meta3);
-      return res;
+      const written = trackWrites();
+      try {
+        const res = fn(meta3, th, written);
+        written.saveJson(threadsFile(slug), th);
+        saveMeta(meta3);
+        return res;
+      } catch (e) {
+        const failed = written.rollback();
+        if (!failed.length) throw e;
+        throw new Error(`${e.message}
+\u5143\u306B\u623B\u305B\u306A\u304B\u3063\u305F\u3082\u306E\uFF1A${failed.join("\u3001")}`);
+      }
     });
   }
   function listTopics() {
-    if (!import_node_fs2.default.existsSync(base)) return [];
+    if (!import_node_fs3.default.existsSync(base)) return [];
     const topics = [];
-    for (const d of import_node_fs2.default.readdirSync(base, { withFileTypes: true })) {
-      if (!(d.isDirectory() && SLUG_RE.test(d.name) && import_node_fs2.default.existsSync(import_node_path.default.join(base, d.name, "meta.json")))) continue;
+    for (const d of import_node_fs3.default.readdirSync(base, { withFileTypes: true })) {
+      if (!(d.isDirectory() && SLUG_RE.test(d.name) && import_node_fs3.default.existsSync(import_node_path.default.join(base, d.name, "meta.json")))) continue;
       const m = readJSON(import_node_path.default.join(base, d.name, "meta.json"), null);
       if (m) topics.push({ ...m, slug: d.name });
     }
@@ -3643,33 +3710,36 @@ function createStore(root) {
       );
     if (html && Buffer.byteLength(body, "utf8") > PAGE_HTML_MAX)
       throw new HttpError(400, `HTML \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF081 \u3064\u306E\u7248\u306F ${PAGE_HTML_MAX / 1024 / 1024}MB \u307E\u3067\uFF09`);
-    if (import_node_fs2.default.existsSync(import_node_path.default.join(tdir(slug), "meta.json"))) {
-      throw new HttpError(409, `\u30C8\u30D4\u30C3\u30AF\u306F\u65E2\u306B\u3042\u308A\u307E\u3059: ${slug}\u3002\u7248\u3092\u9032\u3081\u308B\u306B\u306F apply \u306E revisions \u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044`);
-    }
     ensureBase();
-    for (const d of ["pages/root", "assets", "rounds"]) import_node_fs2.default.mkdirSync(import_node_path.default.join(tdir(slug), d), { recursive: true });
-    const rootPage = {
-      title: String(title || slug),
-      parent: null,
-      versions: 1,
-      createdAt: now(),
-      ...html ? { kind: "html" } : {}
-    };
-    const meta3 = {
-      slug,
-      title: String(title || slug),
-      source: String(source || ""),
-      createdAt: now(),
-      rev: 0,
-      round: 0,
-      closed: false,
-      pending: [],
-      pages: { root: rootPage }
-    };
-    import_node_fs2.default.writeFileSync(pageFileOf(meta3, "root", 1), body);
-    saveMeta(meta3);
-    saveThreads(slug, { seq: 0, threads: [] });
-    return meta3;
+    import_node_fs3.default.mkdirSync(tdir(slug), { recursive: true });
+    return withLock(slug, () => {
+      if (import_node_fs3.default.existsSync(import_node_path.default.join(tdir(slug), "meta.json"))) {
+        throw new HttpError(409, `\u30C8\u30D4\u30C3\u30AF\u306F\u65E2\u306B\u3042\u308A\u307E\u3059: ${slug}\u3002\u7248\u3092\u9032\u3081\u308B\u306B\u306F apply \u306E revisions \u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044`);
+      }
+      for (const d of ["pages/root", "assets", "rounds"]) import_node_fs3.default.mkdirSync(import_node_path.default.join(tdir(slug), d), { recursive: true });
+      const rootPage = {
+        title: String(title || slug),
+        parent: null,
+        versions: 1,
+        createdAt: now(),
+        ...html ? { kind: "html" } : {}
+      };
+      const meta3 = {
+        slug,
+        title: String(title || slug),
+        source: String(source || ""),
+        createdAt: now(),
+        rev: 0,
+        round: 0,
+        closed: false,
+        pending: [],
+        pages: { root: rootPage }
+      };
+      import_node_fs3.default.writeFileSync(pageFileOf(meta3, "root", 1), body);
+      saveMeta(meta3);
+      saveThreads(slug, { seq: 0, threads: [] });
+      return meta3;
+    });
   }
   const warnedThreads = /* @__PURE__ */ new Set();
   const summaries = /* @__PURE__ */ new Map();
@@ -3677,7 +3747,7 @@ function createStore(root) {
     const file2 = import_node_path.default.join(tdir(m.slug), "threads.json");
     let key = `${m.rev}:${window}:none`;
     try {
-      const st2 = import_node_fs2.default.statSync(file2);
+      const st2 = import_node_fs3.default.statSync(file2);
       key = `${m.rev}:${window}:${st2.mtimeMs}:${st2.size}`;
     } catch {
     }
@@ -3698,7 +3768,7 @@ function createStore(root) {
   }
   function updatedAt(slug) {
     try {
-      return import_node_fs2.default.statSync(import_node_path.default.join(tdir(slug), "meta.json")).mtimeMs;
+      return import_node_fs3.default.statSync(import_node_path.default.join(tdir(slug), "meta.json")).mtimeMs;
     } catch {
       return 0;
     }
@@ -3716,9 +3786,7 @@ function createStore(root) {
     saveThreads,
     pageFileOf,
     mutate,
-    nextId,
     listTopics,
-    countUnsent,
     topicState,
     newTopic,
     summaryOrNull,
@@ -3772,58 +3840,12 @@ function bodyOf(o, w2, want, errs) {
     errs.push(`${w2}.html \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF081 \u3064\u306E\u7248\u306F ${PAGE_HTML_MAX / 1024 / 1024}MB \u307E\u3067\uFF09`);
   return { kind, body: body ?? "" };
 }
-function trackWrites() {
-  const undo = [];
-  const remember = (file2) => {
-    let prior = null;
-    try {
-      prior = import_node_fs3.default.readFileSync(file2);
-    } catch (e) {
-      if (e.code !== "ENOENT") throw e;
-    }
-    undo.push(() => {
-      if (prior === null) return import_node_fs3.default.rmSync(file2, { force: true });
-      let current = null;
-      try {
-        current = import_node_fs3.default.readFileSync(file2);
-      } catch (e) {
-        if (e.code !== "ENOENT") throw e;
-      }
-      if (current === null || !current.equals(prior)) import_node_fs3.default.writeFileSync(file2, prior);
-    });
-  };
-  return {
-    makeDir(dir) {
-      const first = import_node_fs3.default.mkdirSync(dir, { recursive: true });
-      if (first) undo.push(() => import_node_fs3.default.rmSync(first, { recursive: true, force: true }));
-    },
-    save(file2, data) {
-      remember(file2);
-      import_node_fs3.default.writeFileSync(file2, data);
-    },
-    saveJson(file2, v2) {
-      remember(file2);
-      writeJSON(file2, v2);
-    },
-    rollback() {
-      const failed = [];
-      for (const u of undo.reverse()) {
-        try {
-          u();
-        } catch (e) {
-          failed.push(e.message);
-        }
-      }
-      return failed;
-    }
-  };
-}
 function createAgent(store) {
-  const { tdir, pageFileOf, mutate, nextId: nextId2, loadMeta, loadThreads, listTopics, countUnsent: countUnsent2 } = store;
+  const { tdir, pageFileOf, mutate, loadMeta, loadThreads, listTopics } = store;
   function listRounds(slug) {
     const dir = import_node_path2.default.join(tdir(slug), "rounds");
-    if (!import_node_fs3.default.existsSync(dir)) return [];
-    return import_node_fs3.default.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => readJSON(import_node_path2.default.join(dir, f), null)).filter((r) => !!r);
+    if (!import_node_fs4.default.existsSync(dir)) return [];
+    return import_node_fs4.default.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => readJSON(import_node_path2.default.join(dir, f), null)).filter((r) => !!r);
   }
   function withWhere(slug, items, pages) {
     const meta3 = loadMeta(slug);
@@ -3835,7 +3857,7 @@ function createAgent(store) {
       if (!sources.has(key)) {
         let text = null;
         try {
-          text = import_node_fs3.default.readFileSync(pageFileOf(meta3, page, version2), "utf8");
+          text = import_node_fs4.default.readFileSync(pageFileOf(meta3, page, version2), "utf8");
         } catch (e) {
           if (e.code !== "ENOENT") throw e;
         }
@@ -3907,25 +3929,15 @@ function createAgent(store) {
     const meta3 = loadMeta(slug);
     const pend = listRounds(slug).find((r) => r.status === "pending");
     if (pend) return feedbackOf(slug, pend, POLL_NEXT_STEP);
-    if (meta3.closed) return { status: "closed", unsent: countUnsent2(loadThreads(slug)) };
+    if (meta3.closed) return { status: "closed", unsent: countUnsent(loadThreads(slug)) };
     return {
       status: "none",
       message: "\u307E\u3060 Submit \u3055\u308C\u305F\u30B3\u30E1\u30F3\u30C8\u306F\u3042\u308A\u307E\u305B\u3093",
-      unsent: countUnsent2(loadThreads(slug))
+      unsent: countUnsent(loadThreads(slug))
     };
   }
   function cmdApply(slug, payload) {
-    return mutate(slug, (meta3, th) => {
-      const written = trackWrites();
-      try {
-        return applyChanges(slug, payload, meta3, th, written);
-      } catch (e) {
-        const failed = written.rollback();
-        if (!failed.length) throw e;
-        throw new Error(`${e.message}
-\u5143\u306B\u623B\u305B\u306A\u304B\u3063\u305F\u3082\u306E\uFF1A${failed.join("\u3001")}`);
-      }
-    });
+    return mutate(slug, (meta3, th, written) => applyChanges(slug, payload, meta3, th, written));
   }
   function applyChanges(slug, payload, meta3, th, written) {
     if (payload != null && !isObj2(payload)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
@@ -4033,7 +4045,7 @@ function createAgent(store) {
       const t = th.threads.find((x2) => x2.id === r.thread);
       if (!t) continue;
       const msg2 = {
-        id: nextId2(th, "m"),
+        id: nextId(th, "m"),
         author: "ai",
         kind: "reply",
         at: now(),
@@ -4050,7 +4062,7 @@ function createAgent(store) {
     for (const r of newThreads) {
       const pg = meta3.pages[r.page] || { versions: 1 };
       const t = {
-        id: nextId2(th, "t"),
+        id: nextId(th, "t"),
         page: r.page,
         version: pg.versions,
         anchor: r.anchor,
@@ -4060,7 +4072,7 @@ function createAgent(store) {
         origin: "ai",
         messages: [
           {
-            id: nextId2(th, "m"),
+            id: nextId(th, "m"),
             author: "ai",
             kind: "reply",
             at: now(),
@@ -4107,12 +4119,12 @@ function createAgent(store) {
       ...unanswered.length ? { unansweredThreads: unanswered, warning: "\u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308A\u307E\u3059" } : {}
     };
   }
-  async function cmdPoll(slug, flags) {
-    const deadline = Date.now() + (Number(flags.timeout) || WAIT_TIMEOUT_SEC) * 1e3;
+  async function poll(slug, timeoutSec2) {
+    const deadline = Date.now() + timeoutSec2 * 1e3;
     for (; ; ) {
       const r = peek(slug);
-      if (r.status !== "none") return out(r);
-      if (Date.now() > deadline) return out({ status: "timeout" });
+      if (r.status !== "none") return r;
+      if (Date.now() > deadline) return { status: "timeout" };
       await sleep(500);
     }
   }
@@ -4133,7 +4145,7 @@ function createAgent(store) {
         yield { event: "feedback", ...rest };
       }
       if (!pending.length && meta3.closed) {
-        yield { event: "closed", unsent: countUnsent2(loadThreads(slug)) };
+        yield { event: "closed", unsent: countUnsent(loadThreads(slug)) };
         return;
       }
       if (Date.now() > deadline) {
@@ -4143,39 +4155,34 @@ function createAgent(store) {
       await sleep(opts.intervalMs ?? 500);
     }
   }
-  function cmdPull(slug) {
-    out(peek(slug));
-  }
-  function cmdStatus(slug) {
+  function status(slug) {
     const topics = slug ? [loadMeta(slug)] : listTopics();
-    out(
-      topics.map((m) => {
-        if (!isSupported(m)) return { topic: m.slug, title: topicTitle(m), unsupported: true, schema: schemaOf(m) };
-        const th = loadThreads(m.slug);
-        return {
-          topic: m.slug,
-          title: m.title,
-          closed: !!m.closed,
-          pendingRounds: m.pending || [],
-          unsentInBrowser: countUnsent2(th),
-          progress: progressOf(th.threads),
-          pages: Object.fromEntries(
-            Object.entries(m.pages).map(([id, p]) => [
-              id,
-              {
-                title: p.title,
-                parent: p.parent,
-                versions: p.versions,
-                file: pageFileOf(m, id, p.versions),
-                ...p.kind === "html" ? { kind: "html" } : {}
-              }
-            ])
-          )
-        };
-      })
-    );
+    return topics.map((m) => {
+      if (!isSupported(m)) return { topic: m.slug, title: topicTitle(m), unsupported: true, schema: schemaOf(m) };
+      const th = loadThreads(m.slug);
+      return {
+        topic: m.slug,
+        title: m.title,
+        closed: !!m.closed,
+        pendingRounds: m.pending || [],
+        unsentInBrowser: countUnsent(th),
+        progress: progressOf(th.threads),
+        pages: Object.fromEntries(
+          Object.entries(m.pages).map(([id, p]) => [
+            id,
+            {
+              title: p.title,
+              parent: p.parent,
+              versions: p.versions,
+              file: pageFileOf(m, id, p.versions),
+              ...p.kind === "html" ? { kind: "html" } : {}
+            }
+          ])
+        )
+      };
+    });
   }
-  return { listRounds, peek, cmdPoll, cmdPull, cmdApply, cmdStatus, watch };
+  return { listRounds, peek, poll, cmdApply, status, watch };
 }
 
 // src/server/progressBoard.ts
@@ -4205,7 +4212,7 @@ function createProgressBoard(onChange, ttlMs = PROGRESS_TTL_MS) {
 
 // src/server/serve.ts
 var import_node_crypto5 = __toESM(require("node:crypto"), 1);
-var import_node_fs8 = __toESM(require("node:fs"), 1);
+var import_node_fs9 = __toESM(require("node:fs"), 1);
 var import_node_http3 = __toESM(require("node:http"), 1);
 var import_node_path7 = __toESM(require("node:path"), 1);
 
@@ -5438,7 +5445,7 @@ var upgradeWebSocket = defineWebSocketHelper(async (c, events, options) => {
 
 // src/server/actions.ts
 var import_node_crypto2 = require("node:crypto");
-var import_node_fs4 = __toESM(require("node:fs"), 1);
+var import_node_fs5 = __toESM(require("node:fs"), 1);
 var import_node_path3 = __toESM(require("node:path"), 1);
 
 // src/shared/undo.ts
@@ -5511,14 +5518,14 @@ function compactMessage(m, assetsDir) {
   };
 }
 function createActions(store, hooks = {}) {
-  const { tdir, pageFileOf, mutate, nextId: nextId2 } = store;
+  const { tdir, pageFileOf, mutate } = store;
   function normImages(slug, list) {
     if (list == null) return [];
     if (!Array.isArray(list) || list.length > IMG_MAX_N) throw new HttpError(400, `\u753B\u50CF\u306F ${IMG_MAX_N} \u679A\u307E\u3067\u3067\u3059`);
     const names = [...new Set(list)];
     for (const n of names) {
       if (typeof n !== "string" || !IMG_NAME_RE.test(n)) throw new HttpError(400, "\u753B\u50CF\u306E\u540D\u524D\u304C\u4E0D\u6B63\u3067\u3059");
-      if (!import_node_fs4.default.existsSync(import_node_path3.default.join(tdir(slug), "assets", n))) throw new HttpError(400, "\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093");
+      if (!import_node_fs5.default.existsSync(import_node_path3.default.join(tdir(slug), "assets", n))) throw new HttpError(400, "\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093");
     }
     return names;
   }
@@ -5540,11 +5547,11 @@ function createActions(store, hooks = {}) {
       return mutate(b.topic, (meta3) => {
         assertOpen(meta3);
         const file2 = import_node_path3.default.join(tdir(meta3.slug), "assets", name);
-        if (!import_node_fs4.default.existsSync(file2)) {
-          import_node_fs4.default.mkdirSync(import_node_path3.default.dirname(file2), { recursive: true });
+        if (!import_node_fs5.default.existsSync(file2)) {
+          import_node_fs5.default.mkdirSync(import_node_path3.default.dirname(file2), { recursive: true });
           const tmp = `${file2}.${process.pid}.tmp`;
-          import_node_fs4.default.writeFileSync(tmp, buf);
-          import_node_fs4.default.renameSync(tmp, file2);
+          import_node_fs5.default.writeFileSync(tmp, buf);
+          import_node_fs5.default.renameSync(tmp, file2);
         }
         return { name };
       });
@@ -5560,7 +5567,7 @@ function createActions(store, hooks = {}) {
         if (!text && !images.length) throw new HttpError(400, "\u30B3\u30E1\u30F3\u30C8\u304C\u7A7A\u3067\u3059");
         const frameMeta = normFrameMeta(b.frameMeta);
         const t = {
-          id: nextId2(th, "t"),
+          id: nextId(th, "t"),
           page: b.page,
           version: pg.versions,
           anchor: normAnchor(b.anchor),
@@ -5570,7 +5577,7 @@ function createActions(store, hooks = {}) {
           origin: "user",
           messages: [
             {
-              id: nextId2(th, "m"),
+              id: nextId(th, "m"),
               author: "user",
               kind: "comment",
               at: now(),
@@ -5594,7 +5601,7 @@ function createActions(store, hooks = {}) {
         if (!text && !images.length) throw new HttpError(400, "\u8FD4\u4FE1\u304C\u7A7A\u3067\u3059");
         if (t.resolved) setResolved(t, false);
         t.messages.push({
-          id: nextId2(th, "m"),
+          id: nextId(th, "m"),
           author: "user",
           kind: "followup",
           at: now(),
@@ -5624,7 +5631,7 @@ function createActions(store, hooks = {}) {
           old.at = now();
         } else
           t.messages.push({
-            id: nextId2(th, "m"),
+            id: nextId(th, "m"),
             author: "user",
             kind: "answer",
             at: now(),
@@ -5734,7 +5741,7 @@ function createActions(store, hooks = {}) {
       });
     },
     submit(b) {
-      return mutate(b.topic, (meta3, th) => {
+      return mutate(b.topic, (meta3, th, written) => {
         assertOpen(meta3);
         const compact2 = (m) => compactMessage(m, import_node_path3.default.join(tdir(meta3.slug), "assets"));
         const items = [];
@@ -5789,8 +5796,9 @@ function createActions(store, hooks = {}) {
           pages: files,
           items
         };
-        import_node_fs4.default.mkdirSync(import_node_path3.default.join(tdir(meta3.slug), "rounds"), { recursive: true });
-        writeJSON(import_node_path3.default.join(tdir(meta3.slug), "rounds", `${String(round).padStart(3, "0")}.json`), rec);
+        const rounds = import_node_path3.default.join(tdir(meta3.slug), "rounds");
+        written.makeDir(rounds);
+        written.saveJson(import_node_path3.default.join(rounds, `${String(round).padStart(3, "0")}.json`), rec);
         return { round };
       });
     },
@@ -5807,7 +5815,7 @@ function createActions(store, hooks = {}) {
 
 // src/server/app.ts
 var import_node_crypto3 = __toESM(require("node:crypto"), 1);
-var import_node_fs7 = __toESM(require("node:fs"), 1);
+var import_node_fs8 = __toESM(require("node:fs"), 1);
 var import_node_path6 = __toESM(require("node:path"), 1);
 var import_node_stream2 = require("node:stream");
 
@@ -27723,7 +27731,8 @@ var apiBodies = {
 var topicQuery = external_exports.object({ since: external_exports.string().optional() });
 
 // src/shared/htmlapp-csp.ts
-var APP_CSP = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+var FRAME_SANDBOX = "allow-scripts";
+var APP_CSP = `sandbox ${FRAME_SANDBOX}; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
 
 // src/shared/progressMsg.ts
 var PROGRESS_MAX = 60;
@@ -27742,7 +27751,7 @@ function normProgress(raw2) {
 }
 
 // src/server/appframe.ts
-var import_node_fs5 = __toESM(require("node:fs"), 1);
+var import_node_fs6 = __toESM(require("node:fs"), 1);
 
 // src/server/htmlapp.ts
 var import_node_path4 = __toESM(require("node:path"), 1);
@@ -27806,7 +27815,7 @@ function createAppFrames(store) {
   }
   async function appsOfPage(slug, page, v2) {
     const file2 = store.pageFileOf(store.loadMeta(slug), page, v2);
-    const st2 = import_node_fs5.default.statSync(file2);
+    const st2 = import_node_fs6.default.statSync(file2);
     if (st2.size > DOC_MAX) throw new HttpError(413, "\u8CC7\u6599\u304C\u5927\u304D\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093");
     const key = `${slug}/${page}/${v2}`;
     const hit = cache.get(key);
@@ -27817,7 +27826,7 @@ function createAppFrames(store) {
     const pendingKey = `${key}#${st2.mtimeMs}/${st2.size}`;
     let job = pending.get(pendingKey);
     if (!job) {
-      job = withWorkerSlot(() => appsOfAsync(import_node_fs5.default.readFileSync(file2, "utf8"))).then(
+      job = withWorkerSlot(() => appsOfAsync(import_node_fs6.default.readFileSync(file2, "utf8"))).then(
         (apps) => ({ apps }),
         (e) => ({
           error: e instanceof AppsError && e.reason === "timeout" ? "\u8CC7\u6599\u304C\u8907\u96D1\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093\uFF08\u6642\u9593\u5207\u308C\uFF09" : "\u8CC7\u6599\u304C\u8907\u96D1\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093"
@@ -28604,41 +28613,11 @@ m=Math.max(m,mb);e=c;
 return m;
 }
 `;
-var bridgeSource = (maxHeight, page = false) => `(function(){
-var GAP=250,STEP=50,FLIP=1000,HOLD=10000,ECHO=2,SLACK=64,MAXH=${maxHeight};
-var root=document.documentElement;
-// \u9078\u629E\u30E2\u30FC\u30C9\u3067\u3001\u30A4\u30D9\u30F3\u30C8\u3092\u6B62\u3081\u308B\u95A2\u6570\u306F\u3001**\u3053\u306E\u30B9\u30AF\u30EA\u30D7\u30C8\u304C\u52D5\u3044\u305F\u6642\u70B9\u306E\u672C\u7269**\u3092\u3001\u9000\u907F\u3057\u3066\u4F7F\u3046\uFF08\u4E2D\u8EAB\u306E\u30B3\u30FC\u30C9\u304C\u3001\u3042\u3068\u304B\u3089 Event.prototype \u306E\u95A2\u6570\u3092\u7F6E\u304D\u63DB\u3048\u3066\u3082\u3001\u6B62\u3081\u3089\u308C\u308B\uFF09\u3002
-// \u547C\u3076\u306E\u3082\u3001\u9000\u907F\u3057\u305F Reflect.apply \u3067\uFF08Function.prototype.call\u30FBapply \u3092\u3001\u4E2D\u8EAB\u306E\u30B3\u30FC\u30C9\u304C\u7F6E\u304D\u63DB\u3048\u3066\u3082\u3001\u3059\u308A\u629C\u3051\u3089\u308C\u306A\u3044\u3002\u3053\u306E\u6A4B\u306F\u3001head \u306E\u5148\u982D\uFF1D\u4E2D\u8EAB\u3088\u308A\u524D\u306B\u52D5\u304F\uFF09\u3002\u6A4B\u306E\u4E2D\u3067\u3001call\u30FBapply\u30FBbind \u306F\u3001\u4F7F\u308F\u306A\u3044
-var RA=Reflect.apply,SL=Array.prototype.slice;
-var PD=Event.prototype.preventDefault,SIP=Event.prototype.stopImmediatePropagation;
-var last=0,prev=0,prevAt=0,lastAt=-GAP,ranAt=0,timer=0,echo=0,seenH=innerHeight,lastExcess=-1,flipLow=0,flipUntil=0,flips=0,frozen=false,frozenExcess=0,excess=0${page ? ",pinned=false,pm=0,GROW=0.9" : ""};
-${page ? PAGE_TAIL : ""}function measure(){
-var b=document.body;
-if(!b)return 0;
-var top=Math.max(0,b.getBoundingClientRect().top+scrollY);
-return Math.ceil(top+b.scrollHeight+${page ? "tail(b)" : "(parseFloat(getComputedStyle(b).marginBottom)||0)"});
-}
-function send(h,now){
-prev=last;prevAt=lastAt;last=h;lastAt=now;
-if(parent!==window)parent.postMessage({__rikai:1,type:'resize',height:h},'*');
-}
-function update(){
-timer=0;
-var now=Date.now();
-ranAt=now;
-var m=measure();
-if(m<=0)return;
-${page ? `var driven=innerHeight!==seenH,dI=innerHeight-seenH;
-seenH=innerHeight;
-if(pinned){
-if(m>=innerHeight-1){root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';pm=m;return;}
-pinned=false;root.style.overflowY='';echo=0;
-}
-if(m===pm)return;
-echo=driven&&dI>0&&m>pm&&m>innerHeight&&m-pm>=dI*GROW?echo+1:0;
-pm=m;
-if(echo>=ECHO){pinned=true;root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';if(parent!==window)parent.postMessage({__rikai:1,type:'pin'},'*');return;}
-if(m===last)return;` : `var driven=innerHeight!==seenH;
+var APP_LOOP = {
+  vars: "",
+  helpers: "",
+  bottom: "(parseFloat(getComputedStyle(b).marginBottom)||0)",
+  settle: `var driven=innerHeight!==seenH;
 seenH=innerHeight;
 if(m===last)return;
 if(frozen){
@@ -28650,7 +28629,51 @@ excess=m-innerHeight;
 echo=driven&&excess>0&&excess===lastExcess?echo+1:0;
 lastExcess=excess;
 }else echo=0;
-if(echo>=ECHO){frozen=true;frozenExcess=excess;root.style.overflowY=excess<=SLACK&&m<=MAXH?'hidden':'auto';send(m,now);return;}`}
+if(echo>=ECHO){frozen=true;frozenExcess=excess;root.style.overflowY=excess<=SLACK&&m<=MAXH?'hidden':'auto';send(m,now);return;}`,
+  scroll: ""
+};
+var PAGE_LOOP = {
+  vars: ",pinned=false,pm=0,GROW=0.9",
+  helpers: PAGE_TAIL,
+  bottom: "tail(b)",
+  settle: `var driven=innerHeight!==seenH,dI=innerHeight-seenH;
+seenH=innerHeight;
+if(pinned){
+if(m>=innerHeight-1){root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';pm=m;return;}
+pinned=false;root.style.overflowY='';echo=0;
+}
+if(m===pm)return;
+echo=driven&&dI>0&&m>pm&&m>innerHeight&&m-pm>=dI*GROW?echo+1:0;
+pm=m;
+if(echo>=ECHO){pinned=true;root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';if(parent!==window)parent.postMessage({__rikai:1,type:'pin'},'*');return;}
+if(m===last)return;`,
+  scroll: "if(d.type==='scroll'){if(typeof d.dy==='number'&&isFinite(d.dy)&&Math.abs(d.dy)<=1000000)scrollBy({top:d.dy,behavior:d.smooth===true?'smooth':'instant'});return;}\n"
+};
+var bridgeSource = (maxHeight, loop) => `(function(){
+var GAP=250,STEP=50,FLIP=1000,HOLD=10000,ECHO=2,SLACK=64,MAXH=${maxHeight};
+var root=document.documentElement;
+// \u9078\u629E\u30E2\u30FC\u30C9\u3067\u3001\u30A4\u30D9\u30F3\u30C8\u3092\u6B62\u3081\u308B\u95A2\u6570\u306F\u3001**\u3053\u306E\u30B9\u30AF\u30EA\u30D7\u30C8\u304C\u52D5\u3044\u305F\u6642\u70B9\u306E\u672C\u7269**\u3092\u3001\u9000\u907F\u3057\u3066\u4F7F\u3046\uFF08\u4E2D\u8EAB\u306E\u30B3\u30FC\u30C9\u304C\u3001\u3042\u3068\u304B\u3089 Event.prototype \u306E\u95A2\u6570\u3092\u7F6E\u304D\u63DB\u3048\u3066\u3082\u3001\u6B62\u3081\u3089\u308C\u308B\uFF09\u3002
+// \u547C\u3076\u306E\u3082\u3001\u9000\u907F\u3057\u305F Reflect.apply \u3067\uFF08Function.prototype.call\u30FBapply \u3092\u3001\u4E2D\u8EAB\u306E\u30B3\u30FC\u30C9\u304C\u7F6E\u304D\u63DB\u3048\u3066\u3082\u3001\u3059\u308A\u629C\u3051\u3089\u308C\u306A\u3044\u3002\u3053\u306E\u6A4B\u306F\u3001head \u306E\u5148\u982D\uFF1D\u4E2D\u8EAB\u3088\u308A\u524D\u306B\u52D5\u304F\uFF09\u3002\u6A4B\u306E\u4E2D\u3067\u3001call\u30FBapply\u30FBbind \u306F\u3001\u4F7F\u308F\u306A\u3044
+var RA=Reflect.apply,SL=Array.prototype.slice;
+var PD=Event.prototype.preventDefault,SIP=Event.prototype.stopImmediatePropagation;
+var last=0,prev=0,prevAt=0,lastAt=-GAP,ranAt=0,timer=0,echo=0,seenH=innerHeight,lastExcess=-1,flipLow=0,flipUntil=0,flips=0,frozen=false,frozenExcess=0,excess=0${loop.vars};
+${loop.helpers}function measure(){
+var b=document.body;
+if(!b)return 0;
+var top=Math.max(0,b.getBoundingClientRect().top+scrollY);
+return Math.ceil(top+b.scrollHeight+${loop.bottom});
+}
+function send(h,now){
+prev=last;prevAt=lastAt;last=h;lastAt=now;
+if(parent!==window)parent.postMessage({__rikai:1,type:'resize',height:h},'*');
+}
+function update(){
+timer=0;
+var now=Date.now();
+ranAt=now;
+var m=measure();
+if(m<=0)return;
+${loop.settle}
 if(m<last&&m===flipLow&&now<flipUntil)return;
 flips=m===prev&&driven&&now-prevAt<FLIP?flips+1:0;
 if(flips>=2&&m<last){flipLow=m;flipUntil=now+HOLD;return;}
@@ -28767,8 +28790,8 @@ escAt=n;
 post({__rikai:1,type:'esc'});
 },true);
 ['click','dblclick','auxclick','mousedown','mouseup','pointerdown','pointerup','touchstart','touchend','contextmenu','submit','keydown','keypress','keyup','dragstart'].forEach(function(t){addEventListener(t,block,{capture:true,passive:false});});
-var SNAP_SIDE=${SNAPSHOT_MAX_SIDE},SNAP_CHARS=1500000,SNAP_NODES=3000,SNAP_SHELLS=20000;
-function sane(r){return !!r&&typeof r==='object'&&typeof r.x==='number'&&typeof r.y==='number'&&typeof r.w==='number'&&typeof r.h==='number'&&isFinite(r.x+r.y+r.w+r.h)&&r.w>=1&&r.h>=1&&r.w<=100000&&r.h<=100000;}
+var SNAP_SIDE=${SNAPSHOT_MAX_SIDE},SNAP_CHARS=${SNAPSHOT_SEND_MAX_CHARS},SNAP_NODES=3000,SNAP_SHELLS=20000;
+function sane(r){return !!r&&typeof r==='object'&&typeof r.x==='number'&&typeof r.y==='number'&&typeof r.w==='number'&&typeof r.h==='number'&&isFinite(r.x+r.y+r.w+r.h)&&r.w>=1&&r.h>=1&&r.w<=${COORD_MAX}&&r.h<=${COORD_MAX};}
 // \u7BC4\u56F2\u306E\u753B\u50CF\uFF08rect\uFF1A\u67A0\u306E\u5EA7\u6A19\u306E\u6574\u6570\u3002\u5B8C\u5168\u306A HTML \u306E\u30DA\u30FC\u30B8\u306E\u7BC4\u56F2\u306E\u30B3\u30E1\u30F3\u30C8\uFF09\uFF1A\u7BC4\u56F2\u3068\u91CD\u306A\u308B\u8981\u7D20\uFF08\u3068\u305D\u306E\u7956\u5148\uFF09\u306F\u3001\u5199\u3057\u305F\u30B9\u30BF\u30A4\u30EB\u3054\u3068\u8907\u88FD\u3059\u308B\uFF08\u6570\u3048\u308B\u306E\u306F\u3001\u3053\u306E\u8981\u7D20\uFF1A3000 \u8D85\u306F\u5931\u6557\uFF09\u3002
 // \u91CD\u306A\u3089\u306A\u3044\u8981\u7D20\u306E\u3046\u3061\u3001\u8868\u793A\u3055\u308C\u308B\u7BB1\uFF08\u30A4\u30F3\u30E9\u30A4\u30F3\u3067\u306A\u3044\uFF09\u306F\u3001**\u4E2D\u8EAB\u3092\u7A7A\u306B\u3057\u305F\u7BB1**\u3067\u6B8B\u3059\uFF1A\u8907\u88FD\u306E\u4E2D\u306F\u3001\u7BB1\u306E\u5927\u304D\u3055\u3092\u3001\u5199\u3057\u305F\u30B9\u30BF\u30A4\u30EB\u306E width\u30FBheight \u3067\u6C7A\u3081\u308B\uFF08\u7BB1\u3054\u3068\u843D\u3068\u3059\u3068\u3001\u3042\u3068\u306E\u8981\u7D20\u304C\u3001\u4E0A\u3078\u305A\u308C\u308B\uFF09\u3002
 // \u7BB1\u306B\u5199\u3059\u306E\u306F\u3001\u5927\u304D\u3055\u30FB\u4F59\u767D\u30FB\u4E26\u3073\u306B\u52B9\u304F\u30B9\u30BF\u30A4\u30EB\u3060\u3051\uFF08SHELL_PROPS\uFF1A\u5168\u90E8\u306F\u5199\u3055\u306A\u3044\uFF09\u3002\u6570\u306F\u3001\u5225\u306B\u6570\u3048\u308B\uFF08SNAP_SHELLS \u8D85\u306F\u5931\u6557\uFF09\uFF1A\u5DE8\u5927\u306A\u30DA\u30FC\u30B8\uFF08\u8981\u7D20\u304C 6000 \u500B\u306E\u5E73\u3089\u306A\u5217\u306A\u3069\uFF09\u3067\u3082\u3001\u7BC4\u56F2\u306E\u753B\u50CF\u304C\u64AE\u308C\u308B\u3002
@@ -28871,8 +28894,8 @@ var d=e.data;
 if(e.source!==parent||!d||d.__rikai!==1)return;
 if(d.type==='pick-start'){pickStart();return;}
 if(d.type==='pick-cancel'){pickEnd();return;}
-if(d.type==='snapshot-req'){if(typeof d.id==='string'&&/^s[0-9]{1,9}$/.test(d.id)){if(d.rect===undefined)snapshot(d.id);else if(sane(d.rect))snapshot(d.id,d.rect);else post({__rikai:1,type:'snapshot',id:d.id,png:null});}return;}
-${page ? "if(d.type==='scroll'){if(typeof d.dy==='number'&&isFinite(d.dy)&&Math.abs(d.dy)<=1000000)scrollBy({top:d.dy,behavior:d.smooth===true?'smooth':'instant'});return;}\n" : ""}if(d.type!=='theme')return;
+if(d.type==='snapshot-req'){if(typeof d.id==='string'&&/${REQ_ID.source}/.test(d.id)){if(d.rect===undefined)snapshot(d.id);else if(sane(d.rect))snapshot(d.id,d.rect);else post({__rikai:1,type:'snapshot',id:d.id,png:null});}return;}
+${loop.scroll}if(d.type!=='theme')return;
 if(d.mode!=='light'&&d.mode!=='dark')return;
 if(d.by!=='auto'&&d.by!=='user')return;
 if(d.by==='auto'&&!root.hasAttribute('data-follow'))return;
@@ -28880,11 +28903,11 @@ root.setAttribute('data-theme',d.mode);
 root.style.colorScheme=d.mode;
 });
 })();`;
-var BRIDGE_SOURCE = bridgeSource(MAX_HEIGHT);
-var PAGE_FRAME_BRIDGE = bridgeSource(PAGE_MAX_HEIGHT, true);
+var BRIDGE_SOURCE = bridgeSource(MAX_HEIGHT, APP_LOOP);
+var PAGE_FRAME_BRIDGE = bridgeSource(PAGE_MAX_HEIGHT, PAGE_LOOP);
 function frameDocument(content, mode, opts = {}) {
   const page = opts.page === true;
-  const bridge = `<script>${page ? PAGE_FRAME_BRIDGE : BRIDGE_SOURCE}</script>${page && PAGE_BRIDGE_SOURCE ? `
+  const bridge = `<script>${page ? PAGE_FRAME_BRIDGE : BRIDGE_SOURCE}</script>${page ? `
 <script>${PAGE_BRIDGE_SOURCE}</script>` : ""}`;
   if (!followsTheme(content)) return `<!doctype html>
 <meta charset="utf-8">
@@ -28899,12 +28922,12 @@ ${content}`;
 }
 
 // src/server/watch.ts
-var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_fs7 = __toESM(require("node:fs"), 1);
 var import_node_path5 = __toESM(require("node:path"), 1);
 var POLL_MS = 300;
 var DEBOUNCE_MS = 30;
 function createChangeFeed(store, opts = {}) {
-  const watchFn = opts.watch === void 0 ? import_node_fs6.default.watch : opts.watch;
+  const watchFn = opts.watch === void 0 ? import_node_fs7.default.watch : opts.watch;
   const pollMs = opts.pollMs ?? POLL_MS;
   const debounceMs = opts.debounceMs ?? DEBOUNCE_MS;
   const subs = /* @__PURE__ */ new Set();
@@ -28916,7 +28939,7 @@ function createChangeFeed(store, opts = {}) {
     const now2 = /* @__PURE__ */ new Map();
     let dirs = [];
     try {
-      dirs = import_node_fs6.default.readdirSync(store.base, { withFileTypes: true });
+      dirs = import_node_fs7.default.readdirSync(store.base, { withFileTypes: true });
     } catch {
     }
     for (const d of dirs) {
@@ -28924,7 +28947,7 @@ function createChangeFeed(store, opts = {}) {
       const file2 = import_node_path5.default.join(store.base, d.name, "meta.json");
       const prev = known?.get(d.name);
       try {
-        const st2 = import_node_fs6.default.statSync(file2);
+        const st2 = import_node_fs7.default.statSync(file2);
         const sig = `${st2.mtimeMs}:${st2.size}:${st2.ino}`;
         if (prev && prev.sig === sig) {
           now2.set(d.name, prev);
@@ -29036,12 +29059,12 @@ var INDEX_DENIED_TEXT = [
 function serveFile(file2, extra = {}) {
   let st2;
   try {
-    st2 = import_node_fs7.default.statSync(file2);
+    st2 = import_node_fs8.default.statSync(file2);
   } catch {
     return notFoundText();
   }
   if (!st2.isFile()) return notFoundText();
-  const body = import_node_stream2.Readable.toWeb(import_node_fs7.default.createReadStream(file2));
+  const body = import_node_stream2.Readable.toWeb(import_node_fs8.default.createReadStream(file2));
   return new Response(body, {
     status: 200,
     headers: {
@@ -29060,7 +29083,14 @@ function parseCookies(header) {
   }
   return o;
 }
-var decode3 = (s) => decodeURIComponent(s);
+function decode3(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    throw new HttpError(404, "not found");
+  }
+}
+var pageOf = (meta3, page) => Object.hasOwn(meta3.pages, page) ? meta3.pages[page] ?? null : null;
 function jsonBody(max) {
   return async (c, next) => {
     const chunks = [];
@@ -29089,7 +29119,7 @@ function jsonBody(max) {
   };
 }
 function run2(fn, b) {
-  checkSlug(b.topic);
+  checkSlug(b?.topic);
   return fn(b);
 }
 var lenient = (fn) => (r) => r.success ? void 0 : jsonResponse(200, { ok: true, ...run2(fn, r.data) });
@@ -29170,7 +29200,7 @@ function createApp(opts) {
       const since = Number(new URL(c.req.url).searchParams.get("since"));
       const meta3 = store.loadMeta(slug);
       if (since && since === meta3.rev) return c.json({ unchanged: true, rev: meta3.rev }, 200, JSON_HEADERS);
-      return c.json({ ...store.topicState(slug), appframe: true }, 200, JSON_HEADERS);
+      return c.json(store.topicState(slug), 200, JSON_HEADERS);
     }
   ).get("/events", (c) => {
     if (feed.size >= maxEvents) return jsonResponse(503, { ok: false, error: "\u63A5\u7D9A\u304C\u591A\u3059\u304E\u307E\u3059" });
@@ -29200,9 +29230,9 @@ function createApp(opts) {
     if (parts.length !== 3 || !/^\d+$/.test(parts[2])) throw new HttpError(404, "not found");
     const [slug, page, v2] = [decode3(parts[0]), decode3(parts[1]), Number(parts[2])];
     const meta3 = store.loadMeta(slug);
-    const pg = meta3.pages[page];
+    const pg = pageOf(meta3, page);
     if (!pg || v2 < 1 || v2 > pg.versions) throw new HttpError(404, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
-    const text = import_node_fs7.default.readFileSync(store.pageFileOf(meta3, page, v2), "utf8");
+    const text = import_node_fs8.default.readFileSync(store.pageFileOf(meta3, page, v2), "utf8");
     return pg.kind === "html" ? c.json({ kind: "html", html: text }, 200, JSON_HEADERS) : c.json({ markdown: text }, 200, JSON_HEADERS);
   }).post(
     "/attach",
@@ -29367,7 +29397,7 @@ function createApp(opts) {
     const v2 = Number(m[3]);
     checkSlug(slug);
     const meta3 = store.loadMeta(slug);
-    const pg = Object.hasOwn(meta3.pages, page) ? meta3.pages[page] : null;
+    const pg = pageOf(meta3, page);
     if (!pg || v2 < 1 || v2 > pg.versions) return notFoundText();
     const mode = parseMode(c.req.queries("mode"));
     if (m[4] === "page") {
@@ -29375,8 +29405,8 @@ function createApp(opts) {
       const file2 = store.pageFileOf(meta3, page, v2);
       let html;
       try {
-        if (import_node_fs7.default.statSync(file2).size > PAGE_HTML_MAX) return textResponse(413, "\u30DA\u30FC\u30B8\u304C\u5927\u304D\u3059\u304E\u307E\u3059");
-        html = import_node_fs7.default.readFileSync(file2, "utf8");
+        if (import_node_fs8.default.statSync(file2).size > PAGE_HTML_MAX) return textResponse(413, "\u30DA\u30FC\u30B8\u304C\u5927\u304D\u3059\u304E\u307E\u3059");
+        html = import_node_fs8.default.readFileSync(file2, "utf8");
       } catch (e) {
         if (e.code === "ENOENT") return notFoundText();
         throw e;
@@ -29466,7 +29496,7 @@ async function startServer(store, hooks = {}, publicDir = import_node_path7.defa
   store.ensureBase();
   const token = import_node_crypto5.default.randomBytes(24).toString("hex");
   const server = import_node_http3.default.createServer();
-  const port = await listenFirstFree(server, portCandidates(import_node_fs8.default.realpathSync.native(store.root)));
+  const port = await listenFirstFree(server, portCandidates(import_node_fs9.default.realpathSync.native(store.root)));
   const app = createApp({ store, token, port, publicDir, actions: createActions(store, hooks), feed });
   const listener = getRequestListener((req, env) => app.fetch(req, env));
   server.on("request", (incoming, outgoing) => {
@@ -29485,7 +29515,7 @@ async function startServer(store, hooks = {}, publicDir = import_node_path7.defa
 function shutdown(store) {
   try {
     const info = readJSON(store.serverFile(), null);
-    if (info && info.pid === process.pid) import_node_fs8.default.unlinkSync(store.serverFile());
+    if (info && info.pid === process.pid) import_node_fs9.default.unlinkSync(store.serverFile());
   } catch {
   }
   process.exit(0);
@@ -29506,10 +29536,15 @@ function parseArgs(argv) {
     else if (a.startsWith("--")) {
       const k = a.slice(2);
       if (BOOLEAN_FLAGS.has(k)) flags[k] = true;
-      else flags[k] = argv[++i];
+      else flags[k] = argv[i + 1]?.startsWith("--") ? void 0 : argv[++i];
     } else pos.push(a);
   }
   return { pos, flags };
+}
+function pollTimeoutSec(flags) {
+  const n = Number(flags.timeout);
+  if (n < 0) throw new HttpError(400, `--timeout \u306B\u3001\u8CA0\u306E\u5024\u306F\u6307\u5B9A\u3067\u304D\u307E\u305B\u3093\uFF08\u4F8B: --timeout 600\uFF09: ${flags.timeout}`);
+  return n || WAIT_TIMEOUT_SEC;
 }
 function projectRoot(flags) {
   if (typeof flags.root === "string" && flags.root) return import_node_path8.default.resolve(flags.root);
@@ -29524,7 +29559,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.2.1";
+var VERSION = "0.2.2";
 
 // src/cli/help.ts
 var ROOT_OPT = {
@@ -29546,12 +29581,12 @@ var VIEW_OPT = {
 };
 var TIMEOUT_OPT = {
   flag: "--timeout <\u79D2>",
-  text: "\u5F85\u3064\u6700\u9577\u306E\u79D2\u6570\uFF08\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09\u30020\u30FB\u6570\u3067\u306A\u3044\u5024\u30FB\u5024\u306A\u3057\u306F\u3001poll \u306F\u3001\u65E2\u5B9A\u306B\u623B\u3057\u3001watch \u306F\u3001\u30A8\u30E9\u30FC\u306B\u3059\u308B",
+  text: "\u5F85\u3064\u6700\u9577\u306E\u79D2\u6570\uFF08\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09\u30020\u30FB\u6570\u3067\u306A\u3044\u5024\u30FB\u5024\u306A\u3057\u306F\u3001poll \u306F\u3001\u65E2\u5B9A\u306B\u623B\u3057\u3001watch \u306F\u3001\u30A8\u30E9\u30FC\u306B\u3059\u308B\u3002\u8CA0\u306E\u5024\u306F\u3001\u3069\u3061\u3089\u3082\u30A8\u30E9\u30FC",
   only: "poll\u30FBwatch"
 };
 var POLL_TIMEOUT_OPT = {
   flag: "--timeout <\u79D2>",
-  text: "\u5F85\u3064\u6700\u9577\u306E\u79D2\u6570\uFF08\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09\u30020\u30FB\u6570\u3067\u306A\u3044\u5024\u30FB\u5024\u306A\u3057\u306F\u3001\u30A8\u30E9\u30FC\u306B\u305B\u305A\u3001\u65E2\u5B9A\u306B\u623B\u3059\uFF08watch \u306F\u3001\u30A8\u30E9\u30FC\u306B\u3059\u308B\uFF09"
+  text: "\u5F85\u3064\u6700\u9577\u306E\u79D2\u6570\uFF08\u65E2\u5B9A: 43200 \uFF1D 12 \u6642\u9593\uFF09\u30020\u30FB\u6570\u3067\u306A\u3044\u5024\u30FB\u5024\u306A\u3057\u306F\u3001\u30A8\u30E9\u30FC\u306B\u305B\u305A\u3001\u65E2\u5B9A\u306B\u623B\u3059\uFF08watch \u306F\u3001\u30A8\u30E9\u30FC\u306B\u3059\u308B\uFF09\u3002\u8CA0\u306E\u5024\u306F\u3001\u30A8\u30E9\u30FC"
 };
 var WATCH_TIMEOUT_OPT = {
   flag: "--timeout <\u79D2>",
@@ -29744,6 +29779,7 @@ var COMMANDS = [
     output: [
       '{"ok": true, "handledRounds", "newPages", "revised", "repliedThreads", "newThreads"}',
       "  \u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308B\u3068\u304D\u306F\u3001unansweredThreads \u3068 warning \u3082\u4ED8\u304F",
+      "  \u8CC7\u6599\u3092\u76F4\u3057\u305F\uFF08revisions\uFF09\u30DA\u30FC\u30B8\u3067\u3001\u30B3\u30E1\u30F3\u30C8\u306E\u4F4D\u7F6E\u304C\u3001\u65B0\u3057\u3044\u7248\u3067\u305D\u306E\u307E\u307E\u898B\u3064\u304B\u3089\u306A\u304F\u306A\u3063\u305F\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308B\u3068\u304D\u306F\u3001follow[]\uFF08{thread, page, state, reason, score}\uFF09\u3082\u4ED8\u304F",
       '\u691C\u67FB\u306B\u5931\u6557\u3057\u305F\u3068\u304D\u306F\u3001\u4F55\u3082\u66F8\u304B\u305A\u306B {"ok": false, "errors": [\u7406\u7531\u2026]} \u3092\u51FA\u3057\u3066\u3001\u7D42\u4E86\u30B3\u30FC\u30C9 1 \u3067\u7D42\u308F\u308B\u3002'
     ],
     examples: [
@@ -29828,7 +29864,7 @@ function topHelp(color) {
   lines.push(p.bold("\u30AA\u30D7\u30B7\u30E7\u30F3"));
   lines.push(
     ...table(
-      [ROOT_OPT, TITLE_OPT, SOURCE_OPT, NO_OPEN_OPT, VIEW_OPT, TIMEOUT_OPT, HELP_OPT, VERSION_OPT].map(
+      [ROOT_OPT, TITLE_OPT, SOURCE_OPT, HTML_OPT, NO_OPEN_OPT, VIEW_OPT, TIMEOUT_OPT, HELP_OPT, VERSION_OPT].map(
         (o) => [o.flag, o.only ? `${o.only}: ${o.text}` : o.text]
       ),
       (s) => s
@@ -29915,7 +29951,7 @@ async function readStdin(input2 = process.stdin) {
 }
 
 // src/cli/watch.ts
-var import_node_fs9 = __toESM(require("node:fs"), 1);
+var import_node_fs10 = __toESM(require("node:fs"), 1);
 function timeoutSec(flags) {
   if (!Object.hasOwn(flags, "timeout")) return WAIT_TIMEOUT_SEC;
   const v2 = flags.timeout;
@@ -29945,7 +29981,7 @@ function diag(msg2) {
 }
 function stdoutIsPipe() {
   try {
-    const s = import_node_fs9.default.fstatSync(1);
+    const s = import_node_fs10.default.fstatSync(1);
     return s.isFIFO() || s.isSocket();
   } catch {
     return false;
@@ -29992,6 +30028,9 @@ async function cmdWatch(agent, slug, flags) {
 
 // src/cli/main.ts
 var SELF = process.argv[1];
+function out(obj) {
+  console.log(JSON.stringify(obj, null, 2));
+}
 function idleExitMs() {
   const n = Number(process.env.RIKAI_IDLE_MS);
   return Number.isInteger(n) && n > 0 ? n : IDLE_EXIT_MS;
@@ -30082,10 +30121,10 @@ async function ensureServer(store) {
   const cur = await runningServer(store);
   if (cur) return cur;
   try {
-    import_node_fs10.default.unlinkSync(store.serverFile());
+    import_node_fs11.default.unlinkSync(store.serverFile());
   } catch {
   }
-  const log = import_node_fs10.default.openSync(import_node_path9.default.join(store.base, ".server.log"), "a");
+  const log = import_node_fs11.default.openSync(import_node_path9.default.join(store.base, ".server.log"), "a");
   const child = import_node_child_process2.default.spawn(process.execPath, [SELF, "serve", "--root", store.root], {
     detached: true,
     stdio: ["ignore", log, log]
@@ -30108,7 +30147,8 @@ function openBrowser(url2) {
   }
 }
 async function cmdOpen(store, slug, flags) {
-  const view = !!flags.view && store.loadMeta(slug).closed;
+  const meta3 = store.loadMeta(slug);
+  const view = !!flags.view && meta3.closed;
   const info = await ensureServer(store);
   if (!view)
     store.mutate(slug, (m) => {
@@ -30163,7 +30203,7 @@ function cmdStop(store) {
   } catch {
   }
   try {
-    import_node_fs10.default.unlinkSync(store.serverFile());
+    import_node_fs11.default.unlinkSync(store.serverFile());
   } catch {
   }
   out({ ok: true, stopped: true });
@@ -30208,11 +30248,12 @@ async function main() {
       case "open":
         return await cmdOpen(store, slug, flags);
       case "poll":
-        return await agent.cmdPoll(slug, flags);
+        return out(await agent.poll(slug, pollTimeoutSec(flags)));
       case "watch":
         return await cmdWatch(agent, slug, flags);
       case "pull":
-        return agent.cmdPull(slug);
+        return out(agent.peek(slug));
+      // 待たない版。poll を使えないエージェントが、ユーザーに「送った」と言われたあとに読みに行く
       case "apply": {
         let payload;
         try {
@@ -30228,7 +30269,7 @@ async function main() {
       case "progress":
         return await cmdProgress(store, slug, pos.slice(2));
       case "status":
-        return agent.cmdStatus(slug);
+        return out(agent.status(slug));
       case "stop":
         return cmdStop(store);
     }

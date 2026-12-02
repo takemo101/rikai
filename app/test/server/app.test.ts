@@ -302,6 +302,26 @@ test('POST：形（Zod）に合わない本文も、旧と同じ道（checkSlug 
   }
 });
 
+// 同じ種類の不正入力は、どの経路でも、入力の誤りの 4xx（想定外の 500「内部エラー」にしない）
+test('不正な入力は、経路によらず 4xx：ページ名が Object の名前・壊れた % の符号・本文が null', async () => {
+  const get = async (pth: string) => (await call(pth, { headers: authed() })).status;
+  for (const page of ['constructor', '__proto__', 'toString'])
+    assert.equal(await get(`/api/page/demo/${page}/1`), 404, `/api/page/…/${page}`);
+  assert.equal(await get('/api/page/demo/root/1'), 200);
+  assert.equal(await get('/api/page/demo/%E0%A4%A/1'), 404, 'ページ名の壊れた符号');
+  assert.equal(await get('/api/page/%E0/root/1'), 404, 'トピック名の壊れた符号');
+  assert.equal(await get('/api/topic/%E0'), 404, '/api/topic');
+  assert.equal(await get('/asset/demo/%E0%A4%A'), 404, '画像のファイル名');
+  assert.equal(await get('/asset/%E0/dot.png'), 404, '画像のトピック名');
+  assert.equal(await get('/asset/demo/dot.png'), 200);
+  for (const route of ['comment', 'reply', 'submit', 'end', 'progress'])
+    assert.equal(
+      (await call(`/api/${route}`, { method: 'POST', headers: authed(), body: 'null' })).status,
+      400,
+      `POST /api/${route} の本文が null`,
+    );
+});
+
 test('枠（/appframe）：隔離する CSP の全文。ないものは 404。失敗は覚える（app ごと）', async () => {
   p.store.newTopic('frames', '枠', '試験', '# 題\n\n```html-app\n<b>1</b>\n```\n');
   const r = await call('/appframe/frames/root/1/0', { headers: authed() });

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-// 完全な HTML のページの枠を、本文の見える高さに固定する（`100vh` の循環：`htmlpage/pageFit.ts`）。枠の座標・縮小率・本文の容器の余白・窓の大きさの追従・固定の解除・枠の中へのスクロール。
+// 完全な HTML のページの枠を、本文の見える高さに固定する（`100vh` の循環：`htmlpage/pageFit.ts`）。枠の座標・縮小率・本文の容器の余白・窓の大きさの追従・固定の解除。枠の中へのスクロールは `pageFrameRef.test.ts`。
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { PAGE_MAX_HEIGHT } from '../../src/shared/htmlpage-bridge';
-import { createPageFit, FIT_ATTR, FIT_DEBOUNCE_MS, fitHeight, scrollFrame } from '../../src/web/htmlpage/pageFit';
+import { PAGE_MAX_HEIGHT } from '../../../src/shared/htmlpage-bridge';
+import { createPageFit, FIT_DEBOUNCE_MS, fitHeight } from '../../../src/web/htmlpage/pageFit';
+import { FIT_ATTR } from '../../../src/web/htmlpage/pageFrameRef';
 
 describe('fitHeight：固定の高さ（枠の座標）', () => {
   test('縮小していない：見える高さ（切り捨て）。縮小しているとき：枠の高さ × 縮小率が、見える高さに収まる', () => {
@@ -138,30 +139,5 @@ describe('createPageFit：固定する・追従する・解く', () => {
     expect(iframe.hasAttribute(FIT_ATTR)).toBe(false);
     expect(article.style.marginTop).toBe('');
     void scroller;
-  });
-});
-
-describe('scrollFrame：固定している枠の中の文書を、スクロールする', () => {
-  test('固定していない枠：false（呼ぶ側が、本文をスクロールする）。メッセージも送らない', () => {
-    document.body.innerHTML = '<iframe></iframe>';
-    const f = document.querySelector('iframe') as HTMLIFrameElement;
-    const post = vi.fn();
-    Object.defineProperty(f, 'contentWindow', { value: { postMessage: post } });
-    expect(scrollFrame(f, 100, true)).toBe(false);
-    expect(post).not.toHaveBeenCalled();
-  });
-
-  test('固定している枠：枠の座標（縮小率で割る）の dy・smooth だけを送る（宛先は *：枠はオリジンのない文書）。有限でない dy は、送らない', () => {
-    document.body.innerHTML = '<iframe></iframe>';
-    const f = document.querySelector('iframe') as HTMLIFrameElement;
-    const post = vi.fn();
-    Object.defineProperty(f, 'contentWindow', { value: { postMessage: post } });
-    Object.defineProperty(f, 'offsetWidth', { value: 1280 });
-    f.getBoundingClientRect = () => ({ width: 640 }) as DOMRect; // 縮小率 0.5
-    f.setAttribute(FIT_ATTR, 'window');
-    expect(scrollFrame(f, 100, true)).toBe(true);
-    expect(post).toHaveBeenCalledWith({ __rikai: 1, type: 'scroll', dy: 200, smooth: true }, '*');
-    expect(scrollFrame(f, Number.NaN, false)).toBe(false);
-    expect(post).toHaveBeenCalledTimes(1);
   });
 });

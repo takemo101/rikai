@@ -6,8 +6,7 @@
 import type { BlockEl } from '../doc/render/blocks';
 import { appSpecOf } from '../htmlapp/apps';
 import { cancelAllPicks } from '../htmlapp/framePick';
-import { getView } from '../lib/view';
-import { ATTACHED_ALT, toast, useUi } from '../store/ui';
+import { ATTACHED_ALT, useUi } from '../store/ui';
 import { focusRefOf } from './focusBlock';
 import { isClickGesture } from './zoom';
 import { cloneMathForZoom } from './zoomMath';
@@ -120,19 +119,12 @@ export function openZoomOf(el: ZoomEl): void {
 
 /**
  * html-app の枠（`.htmlapp`）を、個別表示で、大きく出す（F43）。**新しい iframe を作る**（本文の枠を動かすと、再読み込みで状態が消え、本文の枠が壊れる）。
- * 本文の枠の状態（スライダーなど）は、引き継がない。枠を配れない古いサーバーでは、開かない
+ * 本文の枠の状態（スライダーなど）は、引き継がない
  */
 export function openFocusApp(box: HTMLElement): void {
   const spec = appSpecOf(box);
   const focus = focusRefOf(box, null);
   if (!spec || !focus) return;
-  if (getView()?.topic.appframe !== true) {
-    toast(
-      'この画面のサーバーが古いため、枠を動かせません。`rikai stop` のあと、`rikai open` で開き直してください。',
-      true,
-    );
-    return;
-  }
   const ui = useUi.getState();
   ui.setRegMode('idle');
   cancelAllPicks();

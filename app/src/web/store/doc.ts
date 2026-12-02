@@ -1,5 +1,5 @@
 // DocModel：本文（命令的な島）を描いたあとの、「どこに何があるか」。
-// **書くのは Article（Markdown の本文）と `htmlpage/usePageComments`（完全な HTML のページ：枠の中の位置）だけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
+// **書くのは Article（Markdown の本文）と `htmlpage/pageComments.ts`（完全な HTML のページ：枠の中の位置）だけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
 // 本文の DOM は、React が差分更新しない島なので、要素への参照は、ここ経由で受け渡す（古いものは、epoch で見分ける）。枠の中の位置は、DOM を持てないので、枠の座標の矩形で持つ（`'frame'`）。
 import { create } from 'zustand';
 import type { FollowReason } from '../../shared/reanchor';
@@ -31,6 +31,12 @@ export interface PageFrameRef {
   toScreen(r: Rect): DOMRect;
   /** `toScreen` の逆：画面（ビューポート）の矩形 → 枠の座標（整数にはしない） */
   toFrame(b: Box): Rect;
+  /** 枠が、窓の高さに固定されているか（`100vh` の循環：`htmlpage/pageFit.ts`）。固定のあいだ、本文は、スクロールしない（枠の中の文書が、スクロールする） */
+  fitted(): boolean;
+  /** 枠の中の文書を、`dy`（画面の px。正：下へ）だけスクロールさせる（枠の橋へ `scroll` を送る）。固定していなければ false（呼ぶ側が、本文をスクロールする） */
+  scrollBy(dy: number, smooth: boolean): boolean;
+  /** 画面の矩形（上端・高さ）を、見える範囲の中央へ動かす（滑らかに）。固定中は枠の中の文書を・そうでなければ本文（`#docscroll`。上端を覆う固定のバーを除いた範囲）をスクロールする */
+  scrollToCenter(r: Pick<Box, 'top' | 'height'>): void;
 }
 
 /** スレッドが、本文のどこを指しているか */

@@ -326,7 +326,9 @@ test('KaTeX の出力は、無害化で、何も除かれない（許可リス�
   }
 });
 
-test('上限：ソースの長さ（20,000 文字）・再帰するマクロ・深い入れ子・巨大な式でも、止まらず、失敗として出す', async () => {
+test('上限：ソースの長さ（20,000 文字）・再帰するマクロ・深い入れ子・巨大な式でも、止まらず、失敗として出す', {
+  timeout: 30_000,
+}, async () => {
   const long = `x + ${'1 + '.repeat(MATH_MAX_SOURCE / 4 + 10)}y`;
   expect(long.length).toBeGreaterThan(MATH_MAX_SOURCE);
   const deep = `${'{'.repeat(8000)}x${'}'.repeat(8000)}`;

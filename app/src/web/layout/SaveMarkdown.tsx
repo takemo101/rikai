@@ -7,13 +7,13 @@
 // 版が 1 つの、子でないページでは、`#docbar` は出さない（0.28.0）ので、そこでも使える場所が、必要だった。
 import { Download } from 'lucide-react';
 import { htmlFileName, markdownFileName, saveBlob, saveText } from '../lib/download';
-import { SAVE_FAILED } from '../lib/messages';
-import type { View } from '../lib/view';
+import { saveFailed } from '../lib/messages';
+import { isHtmlPage, type View } from '../lib/view';
 import { toast, useUi } from '../store/ui';
 
 export interface SaveSource {
-  /** いま見ているページ・版の本文（届くまで undefined。空の本文は ''：空のファイルとして、保存できる） */
-  markdown: string | undefined;
+  /** いま見ているページ・版の本文：Markdown のページは Markdown、HTML のページは HTML のソース（届くまで undefined。空の本文は ''：空のファイルとして、保存できる） */
+  text: string | undefined;
   /** 本文の取得に失敗している */
   failed: boolean;
 }
@@ -22,12 +22,12 @@ export function SaveMarkdown({ view, source }: { view: View; source: SaveSource 
   const comparing = useUi((s) => s.compare !== null);
   if (comparing) return null;
   const { slug, page, version } = view;
-  const { markdown, failed } = source;
-  const html = view.pages[page]?.kind === 'html';
+  const { text, failed } = source;
+  const html = isHtmlPage(view);
   const name = html ? htmlFileName(slug, page, version) : markdownFileName(slug, page, version);
   const label = html ? 'HTML のソースを保存' : 'Markdown を保存';
   const title =
-    markdown !== undefined
+    text !== undefined
       ? html
         ? `${label}：このページの、いま見ている版（v${version}）を、${name} として保存します（コメントは含みません。スクリプトを含みます：ファイルを直接開くと、隔離されずに動きます）`
         : `${label}：このページの、いま見ている版（v${version}）を、${name} として保存します（コメントは含みません）`
@@ -41,14 +41,14 @@ export function SaveMarkdown({ view, source }: { view: View; source: SaveSource 
       className="iconbtn"
       title={title}
       aria-label={label}
-      disabled={markdown === undefined}
+      disabled={text === undefined}
       onClick={() => {
-        if (markdown === undefined) return;
+        if (text === undefined) return;
         try {
-          if (html) saveBlob(name, new Blob([markdown], { type: 'text/html;charset=utf-8' }));
-          else saveText(name, markdown);
+          if (html) saveBlob(name, new Blob([text], { type: 'text/html;charset=utf-8' }));
+          else saveText(name, text);
         } catch {
-          toast(SAVE_FAILED, true);
+          toast(saveFailed(label), true);
         }
       }}
     >

@@ -6,6 +6,7 @@ import {
   addTextComment,
   appFramesReady,
   box,
+  clickAtUntilPicked,
   clickUntilPicked,
   hoverBlock,
   openRow,
@@ -204,17 +205,20 @@ test.describe('要素を選んでコメント', () => {
     await capOf(page).locator('button[data-width="1280"]').click();
     await stableBox(page.locator('#article iframe.appframe').first()); // 幅の切り替えで、枠の大きさが決まるまで
     await capOf(page).locator('button[data-pick]').click();
-    // 縮小した枠の中の座標を、自分で変換して、本物のマウスで押す（Playwright の座標は、縮小を反映しない）
+    // 縮小した枠の中の座標を、自分で変換して、本物のマウスで押す（Playwright の座標は、縮小を反映しない）。選択モードが、枠に届く前の押下は、取りこぼす：届くまで押し直す
     const frame = page.locator('#article iframe.appframe').first();
-    const vb = await box(frame);
-    const scale = vb.width / (await frame.evaluate((e) => (e as HTMLElement).offsetWidth));
-    const r = await frameOf(page)
-      .locator('#go')
-      .evaluate((e) => {
-        const b = e.getBoundingClientRect();
-        return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-      });
-    await page.mouse.click(vb.x + r.x * scale, vb.y + r.y * scale);
+    const centerOfGo = async () => {
+      const vb = await box(frame);
+      const scale = vb.width / (await frame.evaluate((e) => (e as HTMLElement).offsetWidth));
+      const r = await frameOf(page)
+        .locator('#go')
+        .evaluate((e) => {
+          const b = e.getBoundingClientRect();
+          return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+        });
+      return { x: vb.x + r.x * scale, y: vb.y + r.y * scale };
+    };
+    await clickAtUntilPicked(page, centerOfGo, ui(page).composer);
     await expect(ui(page).composer).toBeVisible();
     const body = await openRow(rowOf(ui(page).composer));
     const text = (await body.textContent()) ?? '';

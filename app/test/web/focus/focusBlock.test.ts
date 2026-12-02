@@ -127,7 +127,7 @@ test('範囲の基準：html-app の枠のブロックは、枠の置き場（.a
   expect(frameOf(app as HTMLElement)).toBe(app?.querySelector('.appview'));
   expect(frameOf(img as HTMLElement)).toBe(img?.querySelector('img'));
   expect(frameOf(mm as HTMLElement)).toBe(mm?.querySelector('svg'));
-  // 枠を配れない（古いサーバー：.appview がない）ときは、ブロックそのもの
+  // 枠（.appview）がないときは、ブロックそのもの
   document.body.replaceChildren();
   const old = article('<div class="htmlapp"><div class="cap"><svg></svg></div><div class="mm-err">古い</div></div>');
   const el = old.blocks[0]?.el as HTMLElement;

@@ -1,7 +1,7 @@
 # ADR-0081 HTML ページのコメントは、枠の文字を 1 本の文字列にして、親が既存の `locateQuote`・`locateBlock` で位置を決める：強調は CSS Custom Highlight API で、枠の DOM は書き換えない
 
 - 日付：2026-12-02
-- 種別：AI の設計の判断（S1B・S2・S3・S4・S5b で実装：ブランチ `feat/html-page`・未マージ・未リリース）
+- 種別：AI の設計の判断（S1B・S2・S3・S4・S5b で実装：ブランチ `feat/html-page`・マージ済み〔PR #88・#89〕）
 - 関連の機能：[F72（完全に HTML のページ）](../features/html-page.md)・[F70](../features/versions.md#f70-コメントの位置を近い文へ付け替える自動の付け替え要確認孤児手動の付け直し)・[F61](../features/topics-pages.md#f61-見出しの目次)・[F56](../features/region-element.md#f56-コメントの印を隠せる)・SPEC N3
 - 決定の元：[利用者の決定](user-decisions.md)（2026-12-02：コメントは「要素・範囲・文字列のすべてに付く」の選択と、段階 S2〜S7 の実装の依頼。方式〔隔離した枠〕は [ADR-0079](0079-html-page-isolated-frame.md)）。
 - 一覧：[ADR の一覧](README.md)

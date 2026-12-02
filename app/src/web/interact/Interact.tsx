@@ -6,6 +6,7 @@ import type { InteractProps } from '../contracts';
 import { finishPageRegion } from '../htmlpage/pageRegion';
 import { escapeStep } from '../lib/escape';
 import type { Box } from '../lib/geom';
+import { isHtmlPage } from '../lib/view';
 import { regionAdjustTarget } from '../overlay/regionAdjust';
 import { ActionBar } from './ActionBar';
 import { subscribeRegionAdjust } from './adjust';
@@ -20,7 +21,7 @@ export function Interact({ view, scrollRef }: InteractProps) {
   useEffect(() => setScroller(scrollRef.current), [scrollRef]);
   const latest = !!view?.isLatest && !view.readOnly; // コメントの入口：最新版で、トピックが開いているとき
   const readOnly = !!view?.readOnly;
-  const isPage = view?.pages[view.page]?.kind === 'html'; // 完全な HTML のページ：文・要素を選ぶ入口は、枠の橋（`htmlpage/`）が出す。範囲は、本文と同じ入口（`#regbtn`）で、基準のブロックと画像を、枠に問う（`htmlpage/pageRegion.ts`）
+  const isPage = !!view && isHtmlPage(view); // 完全な HTML のページ：文・要素を選ぶ入口は、枠の橋（`htmlpage/`）が出す。範囲は、本文と同じ入口（`#regbtn`）で、基準のブロックと画像を、枠に問う（`htmlpage/pageRegion.ts`）
 
   const finish = (vr: Box): void => (isPage ? void finishPageRegion(vr, deps) : finishRegion(vr, deps));
 

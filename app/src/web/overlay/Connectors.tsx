@@ -44,7 +44,7 @@ function docPoint(loc: ThreadLoc | undefined, regions: Map<string, Box>, tid: st
       const b = regions.get(tid);
       return b ? sideEnd(b, GAP.region) : null;
     }
-    default:
+    case 'none':
       return null;
   }
 }

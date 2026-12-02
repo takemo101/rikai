@@ -28,7 +28,7 @@ import { isImeKey } from './lib/keys';
 import { navigate, type Route, useRoute } from './lib/route';
 import { useResolvedTheme } from './lib/theme';
 import { docTitle } from './lib/turn';
-import { buildView, type View } from './lib/view';
+import { buildView, isHtmlPage, type View } from './lib/view';
 import { Connectors } from './overlay/Connectors';
 import { DensityStrip } from './overlay/DensityStrip';
 import { Overlays } from './overlay/Overlays';
@@ -51,7 +51,7 @@ export function App() {
   const compare = useUi((s) => s.compare);
 
   // 完全な HTML のページ（`kind: 'html'`）：前の版の本文は要らない（変更を重ねる・差分は出さない）。本文の取得（`usePage`）は、HTML のソース（保存が使う）
-  const isHtml = view?.pages[view.page]?.kind === 'html';
+  const isHtml = !!view && isHtmlPage(view);
   const pageQ = usePage(view?.slug ?? null, view?.page ?? 'root', view?.version ?? 0);
   const prevQ = usePage(view?.slug ?? null, view?.page ?? 'root', isHtml ? 0 : (view?.version ?? 0) - 1);
   const ready = !!view && pageQ.data !== undefined && (view.version === 1 || isHtml || prevQ.data !== undefined);
@@ -129,12 +129,7 @@ export function App() {
   if (notice !== null) body = <Notice text={notice} />;
   else if (compare && view) body = <CompareView view={view} compare={compare} />;
   else if (held.current)
-    body =
-      held.current.view.pages[held.current.view.page]?.kind === 'html' ? (
-        <PageFrame {...held.current} />
-      ) : (
-        <Article {...held.current} />
-      );
+    body = isHtmlPage(held.current.view) ? <PageFrame {...held.current} /> : <Article {...held.current} />;
   else body = <Notice text="" />;
 
   return (
@@ -158,7 +153,7 @@ export function App() {
         <TopBar
           view={view}
           status={status}
-          save={{ markdown: pageQ.data, failed: pageQ.isError }}
+          save={{ text: pageQ.data, failed: pageQ.isError }}
           aiNote={(!unsupported && target?.aiNote) || null}
         />
         <SideNav topics={topics ?? []} currentSlug={target && !unsupported ? target.slug : null} view={view} />

@@ -201,13 +201,6 @@ export interface RoundAnchor {
 }
 
 /**
- * コメントの位置の手がかり（出力にだけ付ける。保存しない）：poll・pull の `items[].anchor.where`。サーバーが、コメントを付けた版の `vN.md` から求める（`shared/where.ts`）。
- * `headings`：見出しの階層（上位から。見出しより前なら空）。`block`：その見出しの下の、何番目の最上位ブロックか（1 始まり。**見出しそのものへのコメントは 0**）。
- * `lines`：`version` の `vN.md` の行番号（1 始まり。開始・終了）。`approx`：引用が元の文字で見つからない・決められないので、**ブロック全体の行**
- * HTML のページ（`kind: html`）：`vN.html` から求める（`shared/where-html.ts`）。`block` は付かない。`lines` は、引用の最初の文字から最後の文字まで（要素・範囲は、開始タグから終了タグまで）の、`vN.html` の行。
- * `approx` は、同じ引用が要素の中に複数あって決められないので、**要素全体の行**。見つからない・決められないものには、`where` を付けない（嘘の位置を出さない）
- */
-/**
  * 版が変わって、コメントの文が、そのままでは見つからないときの、近い文の探し直しの結果（F70。出力にだけ付ける。保存しない）：poll・pull の `items[].anchor.follow`・apply の `follow[]`。
  * `state`：`moved`（高い確信で付け替えた：画面も、自動で付け替えて見せる）・`review`（近い文はあるが、付け替えない。利用者が確かめる）・`orphan`（見つからない）。そのまま見つかるコメントには、付かない。
  * `reason`・`score`・`now`（moved の、いまの文）・`candidates`（review の、近い文）。サーバーは、Markdown から求める（画面は、描いた本文から）ので、境目の近いものは、画面と食い違うことがある
@@ -220,6 +213,13 @@ export interface FollowOut {
   candidates?: { text: string; score: number }[];
 }
 
+/**
+ * コメントの位置の手がかり（出力にだけ付ける。保存しない）：poll・pull の `items[].anchor.where`。サーバーが、コメントを付けた版の `vN.md` から求める（`shared/where.ts`）。
+ * `headings`：見出しの階層（上位から。見出しより前なら空）。`block`：その見出しの下の、何番目の最上位ブロックか（1 始まり。**見出しそのものへのコメントは 0**）。
+ * `lines`：`version` の `vN.md` の行番号（1 始まり。開始・終了）。`approx`：引用が元の文字で見つからない・決められないので、**ブロック全体の行**
+ * HTML のページ（`kind: html`）：`vN.html` から求める（`shared/where-html.ts`）。`block` は付かない。`lines` は、引用の最初の文字から最後の文字まで（要素・範囲は、開始タグから終了タグまで）の、`vN.html` の行。
+ * `approx` は、同じ引用が要素の中に複数あって決められないので、**要素全体の行**。見つからない・決められないものには、`where` を付けない（嘘の位置を出さない）
+ */
 export interface Where {
   headings: string[];
   /** 見出しの下の何番目のブロックか。**HTML のページ（`vN.html`）には付かない**（ブロックは CSS で決まり、サーバーには分からない） */

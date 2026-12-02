@@ -6,7 +6,8 @@ import { type BlockInfo, findQuote } from '../../shared/anchor';
 import type { HlMark, HlState, LocateTarget, PageDoc } from '../../shared/htmlpage-bridge';
 import { type Budget, locateQuote, newBudget, type Prepared, prepare } from '../../shared/reanchor';
 import type { Anchor, Rect, Thread } from '../../shared/types';
-import type { Approx, FollowView } from '../store/doc';
+import { followViewOf } from '../lib/followView';
+import type { Approx, FollowView, PageFrameRef, ThreadLoc } from '../store/doc';
 import { elementSpot } from './pageReanchor';
 
 /** 位置：文＝見える形の文字の索引の [s, e)／ブロック＝枠のブロックの `id`（`sel`：要素の selector。付けたときのもの）と、その始まり。`probe`：ブロックが見つからず、`sel` だけを枠に探させる（`id` は空：`pageReanchor.ts`）／範囲＝ブロックと同じ（基準のブロック）に、その箱に対する比率（`Anchor.rect`）を添えたもの */
@@ -21,13 +22,6 @@ export interface FrameLayout {
   approx: Map<string, Approx>;
   follow: Map<string, FollowView>;
 }
-
-/** 候補・付け替えた先の文の長さの上限（カードに出す抜粋。`doc/render/highlights.ts` と同じ） */
-const NOW_MAX = 200;
-const excerptOf = (text: string, start: number, end: number): string => {
-  const flat = text.slice(start, end).replace(/\s+/g, ' ').trim();
-  return flat.length > NOW_MAX ? `${flat.slice(0, NOW_MAX - 1)}…` : flat;
-};
 
 const infoCache = new WeakMap<PageDoc, BlockInfo[]>();
 /** `locateBlock` の入力（`BlockInfo`）。ブロックの `text` は、親が `text.slice(s, e)` で作ったもの（`PageDoc.blocks[].text`） */
@@ -104,21 +98,7 @@ export function layoutFrameThreads(doc: PageDoc, threads: readonly Thread[], ver
       }
       // 付け替えた（moved）：高い確信で、1 か所に決まったときだけ。付けられなければ、孤児と同じ（位置なし）
       const moved = r.state === 'moved' ? r.hit : null;
-      follow.set(t.id, {
-        state: moved ? 'moved' : r.state === 'moved' ? 'orphan' : r.state,
-        reason: r.reason,
-        score: r.score,
-        now: moved ? excerptOf(doc.text, moved.start, moved.end) : null,
-        candidates:
-          r.state === 'review'
-            ? r.candidates.map((c) => ({
-                start: c.start,
-                end: c.end,
-                score: c.score,
-                text: excerptOf(doc.text, c.start, c.end),
-              }))
-            : [],
-      });
+      follow.set(t.id, followViewOf(r, doc.text, !!moved));
       spots.set(t.id, moved ? { shape: 'text', s: moved.start, e: moved.end } : null);
     } else {
       const place = elementSpot(doc, infos, a); // 要素・範囲：基準のブロック（`blockHash`・近い内容・同じ位置）→ `sel` の `id`（`pageReanchor.ts`）
@@ -145,6 +125,14 @@ function asRegion(spot: FrameSpot | null, ratio: Rect): FrameSpot | null {
   return spot?.shape === 'block' ? { ...spot, shape: 'region', ratio } : null;
 }
 
+/** スレッドの強調の状態：選んでいる・マウスを置いている（`active`）・解決済み（`resolved`）・ほか（`live`）。枠へ送る `hl` と、枠の上に重ねる矩形（`pageComments.ts` の `paint`）が、同じ分類を使う */
+export function hlStateOf(
+  tid: string,
+  sets: { lit: ReadonlySet<string>; resolved: ReadonlySet<string> },
+): 'active' | 'resolved' | 'live' {
+  return sets.lit.has(tid) ? 'active' : sets.resolved.has(tid) ? 'resolved' : 'live';
+}
+
 /** 強調の状態を決める入力 */
 export interface HlInput {
   /** 解決済みのスレッド ID */
@@ -169,7 +157,7 @@ export function hlMarksOf(doc: PageDoc, layout: FrameLayout, input: HlInput, lim
     for (const [tid, spot] of layout.spots) {
       if (out.length >= limit - 1) break;
       if (spot?.shape !== 'text') continue;
-      add(tid, spot.s, spot.e, input.lit.has(tid) ? 'active' : input.resolved.has(tid) ? 'resolved' : 'live');
+      add(tid, spot.s, spot.e, hlStateOf(tid, input));
     }
   }
   if (input.pending?.shape === 'text') add(PENDING_TID, input.pending.s, input.pending.e, 'pending');
@@ -206,4 +194,55 @@ export function locateTargetsOf(
   }
   if (pending) add(PENDING_TID, pending);
   return out;
+}
+
+/** 位置づけの結果の、位置（`locsOf`）：枠の中の位置か、位置なしだけ */
+export type PageThreadLoc = Extract<ThreadLoc, { kind: 'frame' | 'none' }>;
+
+/**
+ * 各スレッドの、`DocModel.locs`（位置）と `nums`（番号）。`rects`：測れた矩形（`tid` → 枠の座標の矩形。まだ測れていないスレッドは、空）。
+ * ・位置なし：位置づけで見つからなかった・要素のコメントで、ブロックが見つからず `sel` だけを枠に探させた（`probe`）のに、枠が見つけられなかった（矩形が、空で返った）
+ * ・番号：矩形がある（文字が見えている）ものだけ、文書の中の位置（`FrameSpot.s`）の順（同じ位置は、渡された順）。隠れた文字（タブ・閉じた `<details>`）は、番号も丸も出さない（「見つからない」とは別：カードは、位置を持つ）
+ */
+export function locsOf(
+  layout: FrameLayout,
+  threads: readonly Thread[],
+  rects: ReadonlyMap<string, Rect[]>,
+  frame: PageFrameRef,
+): { locs: Map<string, PageThreadLoc>; nums: Map<string, number> } {
+  const locs = new Map<string, PageThreadLoc>();
+  const order: { tid: string; at: number }[] = [];
+  for (const t of threads) {
+    const spot = layout.spots.get(t.id);
+    if (!spot || (spot.shape !== 'text' && spot.probe && rects.get(t.id)?.length === 0)) {
+      locs.set(t.id, { kind: 'none' });
+      continue;
+    }
+    const rs = rects.get(t.id) ?? [];
+    locs.set(t.id, {
+      kind: 'frame',
+      frame,
+      shape: spot.shape,
+      order: spot.s,
+      rects: rs,
+      ...(spot.shape === 'region' ? { region: spot.ratio } : {}),
+    });
+    if (rs.length) order.push({ tid: t.id, at: spot.s });
+  }
+  order.sort((a, b) => a.at - b.at); // 同じ位置は、渡された順（安定）
+  const nums = new Map<string, number>();
+  order.forEach((o, i) => {
+    nums.set(o.tid, i + 1);
+  });
+  return { locs, nums };
+}
+
+/** 位置が変わったか見るための署名（`emit`：同じなら、モデルを作り直さない）。種類を足したら、ここが型の誤りになる */
+export function locSigOf(loc: PageThreadLoc): unknown {
+  switch (loc.kind) {
+    case 'frame':
+      return [loc.shape, loc.order, loc.rects, loc.region];
+    case 'none':
+      return loc.kind;
+  }
 }

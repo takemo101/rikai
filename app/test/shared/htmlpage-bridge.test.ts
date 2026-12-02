@@ -2,7 +2,7 @@
 // 上限の境界〔ちょうど・+1〕・`s > e`・範囲外・`rev` の不一致・循環・疎の配列）で、全体を捨てること・新しいオブジェクトを返すこと・見えない文字が見える形になることを確かめる。
 // `revealWithMap`：`reveal` と同じ規則・オフセットの対応の往復。
 import { expect, test } from 'vitest';
-import { reveal } from '../../src/shared/htmlapp-bridge';
+import { normAnchor } from '../../src/server/anchor';
 import {
   locateId,
   PAGE_BLOCKS_MAX,
@@ -24,6 +24,8 @@ import {
   probeId,
   revealWithMap,
 } from '../../src/shared/htmlpage-bridge';
+import { reveal } from '../../src/shared/reveal';
+import { QUOTE_MAX } from '../../src/web/interact/selection';
 import { pageDoc, pageDocMessage, selectionMessage, wire } from '../support/page-frame';
 
 type Obj = Record<string, unknown>;
@@ -1157,4 +1159,14 @@ test('probed：不正は、全体を捨てる（id・余分なキー・文書に
   for (const [name, bad, expectId] of cases) expect(parseProbed(bad, expectId ?? 'p1', DOC), name).toBeNull();
   expect(parseProbed(probed(base({ sel: 'a'.repeat(200) })), 'p1', DOC)).not.toBeNull();
   expect(parseProbed(probed(base({ label: 'a'.repeat(PAGE_LABEL_MAX) })), 'p1', DOC)).not.toBeNull();
+});
+
+test('上限の契約：橋の検査の引用・前後の文脈・ラベルの上限は、コメントの位置の検査（normAnchor）・選択（selection.ts）と同じ。片方だけ変えると、normAnchor が黙って切る', () => {
+  const long = 'あ'.repeat(5000);
+  const a = normAnchor({ quote: long, prefix: long, suffix: long, label: long });
+  expect(a?.quote.length).toBe(PAGE_QUOTE_MAX);
+  expect(a?.prefix.length).toBe(PAGE_CONTEXT_MAX);
+  expect(a?.suffix.length).toBe(PAGE_CONTEXT_MAX);
+  expect(a?.label.length).toBe(PAGE_LABEL_MAX);
+  expect(QUOTE_MAX).toBe(PAGE_QUOTE_MAX);
 });

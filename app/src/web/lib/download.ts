@@ -19,7 +19,7 @@ function fileName(slug: string, page: string, version: number, ext: 'md' | 'html
 export const markdownFileName = (slug: string, page: string, version: number): string =>
   fileName(slug, page, version, 'md');
 
-/** HTML の保存の名前：`<トピック>-<ページ>-v<版>.html`（規則は、`markdownFileName` と同じ） */
+/** `.html` の保存の名前：`<トピック>-<ページ>-v<版>.html`（規則は、`markdownFileName` と同じ）。使い道は 2 つ：Markdown のページを書き出した HTML（「HTML を保存」）と、HTML のページの元のソース（「HTML のソースを保存」） */
 export const htmlFileName = (slug: string, page: string, version: number): string =>
   fileName(slug, page, version, 'html');
 

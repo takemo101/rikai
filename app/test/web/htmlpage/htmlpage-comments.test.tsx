@@ -3,9 +3,9 @@
 // jsdom は iframe を読み込まず、レイアウトを測れない：枠からの知らせは、テストが、枠の窓から送る。強調・矩形・実際のドラッグは、実際の Chrome の e2e（`e2e/page-comments.spec.ts`）で確かめる。
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { App } from '../../src/web/App';
-import { useDoc } from '../../src/web/store/doc';
-import { useUi } from '../../src/web/store/ui';
+import { App } from '../../../src/web/App';
+import { useDoc } from '../../../src/web/store/doc';
+import { useUi } from '../../../src/web/store/ui';
 import {
   installDialog,
   installPointerCapture,
@@ -16,7 +16,7 @@ import {
   summary,
   thread,
   topicState,
-} from './helpers';
+} from '../helpers';
 
 beforeAll(() => {
   installDialog();

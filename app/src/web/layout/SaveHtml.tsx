@@ -10,7 +10,7 @@ import { useRef, useState } from 'react';
 import { ExportError, exportHtml, exportStandaloneHtml, formatSize } from '../doc/export/exportPage';
 import { htmlFileName, saveBlob, standaloneFileName } from '../lib/download';
 import { HTML_SAVE_FAILED } from '../lib/messages';
-import type { View } from '../lib/view';
+import { isHtmlPage, type View } from '../lib/view';
 import { useDoc } from '../store/doc';
 import { toast, useUi } from '../store/ui';
 import type { SaveSource } from './SaveMarkdown';
@@ -18,24 +18,24 @@ import type { SaveSource } from './SaveMarkdown';
 export function SaveHtml({ view, source }: { view: View; source: SaveSource }) {
   const comparing = useUi((s) => s.compare !== null);
   // 本文の描画（図・数式）が終わった：描き終えた DocModel が、いまのページ・版のもの（完全な HTML のページは、描く図・数式がない：いつも true）
-  const isPage = view.pages[view.page]?.kind === 'html';
+  const isPage = isHtmlPage(view);
   const rendered = useDoc((s) => isPage || s.model?.key === view.key);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   if (comparing) return null;
   const { slug, page, version } = view;
-  const { markdown, failed } = source;
+  const { text, failed } = source;
   const name = isPage ? standaloneFileName(slug, page, version) : htmlFileName(slug, page, version);
   const wait = busy
     ? 'HTML を作成しています'
-    : markdown === undefined
+    : text === undefined
       ? failed
         ? '本文を取得できないため、保存できません'
         : '本文を読み込み中です'
       : !rendered
         ? '本文を描画中です。終わると、押せます'
         : null;
-  const disabled = markdown === undefined || !rendered || busy;
+  const disabled = text === undefined || !rendered || busy;
   const title =
     wait ??
     (isPage
@@ -73,8 +73,8 @@ export function SaveHtml({ view, source }: { view: View; source: SaveSource }) {
       aria-busy={busy || undefined}
       disabled={disabled}
       onClick={() => {
-        if (markdown === undefined || running.current) return;
-        void save(markdown);
+        if (text === undefined || running.current) return;
+        void save(text);
       }}
     >
       <FileCode aria-hidden="true" focusable="false" />

@@ -32,20 +32,6 @@ export interface Fixture {
   dispose(): void;
 }
 
-function captureLog(fn: () => void): string {
-  const orig = console.log;
-  let buf = '';
-  console.log = (...a: unknown[]) => {
-    buf += `${a.join(' ')}\n`;
-  };
-  try {
-    fn();
-  } finally {
-    console.log = orig;
-  }
-  return buf.trim();
-}
-
 /** quote の前後の文脈（画面が付けるものと同じ考え方：資料の本文での、前後 64 字） */
 function anchorOf(root: string, c: CommentSpec, caseId: string): Record<string, unknown> | null {
   const a = c.anchor;
@@ -88,7 +74,7 @@ export function buildFixture(c: EvalCase): Fixture {
     }
     const feedback = agent.peek(TOPIC);
     if (feedback.status !== 'feedback') throw new Error(`${c.id}: 未処理の round がない`);
-    const statusJson = captureLog(() => agent.cmdStatus(TOPIC));
+    const statusJson = JSON.stringify(agent.status(TOPIC), null, 2);
     const files = Object.entries(feedback.pages).map(([id, p]) => ({
       id,
       file: p.file,

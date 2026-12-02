@@ -6,9 +6,9 @@
 //   枠から来た文字列（本文・見出し・ラベル・selector・引用）には `reveal` をかける（見えない文字で、利用者に見えない指示を、AI に渡させない。取り除かず `\uXXXX` にする）。
 //
 // 枠が送るのは `{ __rikai: 1, type, … }`：
-//   枠 → 画面：`page-doc`（文字の索引）・`selection`（選択）・`hit`（強調を押した）・`located`（`locate` への応答）・`probed`（`probe` への応答）
-//             ＋ 既存の `resize`（上限だけ違う：`parseResize(data, PAGE_MAX_HEIGHT)`）・`pick`・`state`・`esc`・`snapshot`（`htmlapp-bridge.ts`）
-//   画面 → 枠：`hl`・`locate`・`probe`（下の `PageToFrame`）＋ 既存の `theme`・`pick-start`・`pick-cancel`・`snapshot-req`
+//   枠 → 画面：`page-doc`（文字の索引）・`selection`（選択）・`hit`（強調を押した）・`located`（`locate` への応答）・`probed`（`probe` への応答）・`moved`・`over`（内容なしの知らせ：`parseBare`）
+//             ＋ 既存の `resize`（上限だけ違う：`parseResize(data, PAGE_MAX_HEIGHT)`）・`pin`（`htmlapp-resize.ts`）・`pick`・`state`・`esc`・`snapshot`（`htmlapp-bridge.ts`）・`pick-cancel`
+//   画面 → 枠：`hl`・`locate`・`probe`・`snapshot-req`・`scroll`・`theme`・`pick-start`・`pick-cancel`（下の `PageToFrame`。**画面 → 枠の和は、そこが正本**）
 //
 // **文字の座標（オフセット）は、2 種類**：
 //   ・生（raw）：枠が送った `text` の UTF-16 の位置。枠とやり取りする位置（`selection` の `s`・`e`、`hl`・`locate` の `s`・`e`）は、すべて生。
@@ -18,17 +18,9 @@
 //
 // 頻度の上限（受ける側が数える。1 秒あたり）は、ここの定数（`PAGE_DOC_RATE`・`PAGE_SELECTION_RATE`・`PAGE_HIT_RATE`）。`located`・`probed` は、**親が出した id の、その枠からの、1 回だけ**（受ける側が管理）。
 // `rev`（文字の索引の版）が前より新しいかは、検査しない（呼ぶ側が見る）：`selection`・`located` は、親が持つ `PageDoc.rev` と違えば、捨てる。
-import {
-  isTagName,
-  type PickInfo,
-  parsePick,
-  type RevealEdit,
-  reveal,
-  revealEdits,
-  SELECTOR_MAX,
-  shownTag,
-  TEXT_MAX,
-} from './htmlapp-bridge';
+import { exactKeys, flat, int, isObj } from './frame-check';
+import { isTagName, type PickInfo, parsePick, shownTag, TEXT_MAX } from './htmlapp-bridge';
+import { type RevealEdit, reveal, revealEdits, SELECTOR_MAX } from './reveal';
 import type { Rect } from './types';
 
 /** 文字の索引（`text`）の長さの上限（文字数）。超えるものは、枠が切って `truncated: true` にする */
@@ -171,21 +163,16 @@ export type PageToFrame =
   | { __rikai: 1; type: 'hl'; rev: number; marks: HlMark[] }
   | { __rikai: 1; type: 'locate'; id: string; rev: number; targets: LocateTarget[] }
   | { __rikai: 1; type: 'probe'; id: string; x: number; y: number; w: number; h: number }
-  | { __rikai: 1; type: 'snapshot-req'; id: string; rect?: Rect };
+  | { __rikai: 1; type: 'snapshot-req'; id: string; rect?: Rect }
+  /** 固定した枠（`pin`）の中の文書を、`dy`（枠の座標の px。正：下へ）スクロールする */
+  | { __rikai: 1; type: 'scroll'; dy: number; smooth: boolean }
+  | { __rikai: 1; type: 'theme'; mode: 'light' | 'dark'; by: 'auto' | 'user' }
+  | { __rikai: 1; type: 'pick-start' }
+  | { __rikai: 1; type: 'pick-cancel' };
 
 // ---- 検査の道具 ----
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const has = Object.prototype.hasOwnProperty;
-/** 自分の持つキーが、ちょうどこの一覧（過不足なし）。継承したキー・余分なキー・足りないキーは、不可 */
-const exactKeys = (o: Obj, keys: readonly string[]): boolean => {
-  const own = Object.keys(o);
-  return own.length === keys.length && keys.every((k) => has.call(o, k));
-};
-const int = (v: unknown, min: number, max: number): number | null =>
-  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;
-const flat = (s: string): string => s.replace(/\s+/g, ' ').trim();
 /** 枠の文字列（長さは、見える形にする前の長さで測る）。上限を超える・文字列でないものは null */
 const strMax = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length <= max ? v : null);
 
@@ -221,7 +208,7 @@ function lastAtOrBefore(pos: readonly number[], x: number): number {
 const clampOffset = (v: number, max: number): number => (v > 0 ? (v > max ? max : Math.trunc(v)) : 0);
 
 /**
- * `reveal`（`htmlapp-bridge.ts`。見えない・紛らわしい文字を `\uXXXX` にする）をかけた文字と、**元のオフセット ⇄ 置き換え後のオフセット**の対応表。
+ * `reveal`（`reveal.ts`。見えない・紛らわしい文字を `\uXXXX` にする）をかけた文字と、**元のオフセット ⇄ 置き換え後のオフセット**の対応表。
  * 規則は `reveal` と同じ（`revealEdits` が、置き換える所の一覧を作る：`shown === reveal(raw)`）。ふつうの文書（置き換えがない）では、`shown === raw`・恒等。
  * 対応は、単調（位置が増えれば、対応する位置は減らない）。**置き換えの境目**（置き換えの前・後ろ）では、往復する：`toRaw(toShown(i)) === i`・`toShown(toRaw(j)) === j`。
  * 置き換えた文字の**途中**（サロゲートペアの間・見える形の `\u200B` の途中）は、その置き換えの始まりに丸める（往復しない）。

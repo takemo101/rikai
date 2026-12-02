@@ -3,13 +3,14 @@
 //   ・枠の文字の索引（`PageDoc`）・測った矩形・送った `hl` の印…**この枠の寿命と同じ**で、枠の外は読まない：この関数の閉じ込め（クロージャ）に持つ。ストアに置かない
 //     （置くと、枠を作り直す・別のページへ移るたびに、古い値の始末が要る。読む側は、下の 2 つのストアだけ）。
 //   ・**位置（`DocModel.locs` の `'frame'`）**：画面の部品（番号の丸・線・密度ストリップ・右のパネル）が読む：`useDoc`（`store/doc.ts`。本文の島と同じ窓口）に、ここが書く。
-//   ・**選んだ文**：入口のバー（`ActionBar`）が読む：`pageSel.ts`（Zustand）に、ここが書く。
+//   ・**選んだ文**：入口のバー（`ActionBar`）が読む：`store/pageSel.ts`（Zustand）に、ここが書く。
 // 枠 → 画面（`onMessage`。非信頼：`shared/htmlpage-bridge.ts` が検査してから使う。頻度の上限つき）：`page-doc`・`selection`・`hit`・`located`・`moved`・`probed`（範囲の基準のブロック：`pageRegion.ts` が受ける）。
 // 画面 → 枠：`hl`（強調：100ms でまとめる。`rev` つき）・`locate`（矩形：100ms でまとめる。**1 回に 1 つだけ**待つ：応答は、出した `id` の、1 回だけ）・`probe`（範囲の基準を問う：`pageRegion.ts`）。
 // 競合：枠が `rev` を進めた（文字が変わった・再読み込み〔`rev` が 1 に戻る〕）あとの、古い `hl`・`selection`・`located` は、捨てる（`rev` が、いまの `PageDoc.rev` と同じものだけ受ける）。
 // **偽の選択を、利用者の操作なしに出さない**：枠の橋は、信頼できる（`isTrusted`）pointerup・keyup の時点と同じ選択だけを送る（`server/appframe-page-bridge.ts`）。それでも、資料の JS が、橋を使わず、
 // `selection` を偽造できる：ここでも、**枠にフォーカスがある（利用者が、枠の中を押した・Tab で入った）ときだけ**、バーを出す。残る余地（資料の JS が、利用者の操作のあとに、偽の選択を送る）は、既知の制約：
 // コメントになるのは、利用者が「コメント」を押し、文を書いて送ったときだけで、入力欄には、引用が見える（`reveal` 済み）。
+import { parseBare } from '../../shared/frame-check';
 import {
   locateId,
   PAGE_DOC_RATE,
@@ -23,24 +24,29 @@ import {
   parsePageSel,
 } from '../../shared/htmlpage-bridge';
 import type { Anchor, Rect, Thread } from '../../shared/types';
-import { type DocModel, nextEpoch, type PageFrameRef, type ThreadLoc, useDoc } from '../store/doc';
+import { selBarSpot } from '../interact/geometry';
+import { type DocModel, nextEpoch, useDoc } from '../store/doc';
+import { usePageSel } from '../store/pageSel';
 import { useUi } from '../store/ui';
 import { createPageAids, verifyComposer } from './pageAids';
+import { type FrameMessage, makeFrameRef, postToFrame } from './pageFrameRef';
 import { clearPageMarks, type MarkItem, paintPageMarks } from './pageMarks';
 import {
   type FrameLayout,
   type FrameSpot,
   hlMarksOf,
+  hlStateOf,
   layoutFrameThreads,
   locateTargetsOf,
+  locSigOf,
+  locsOf,
   PENDING_TID,
   pendingSpot,
 } from './pageModel';
 import { createPageRegion } from './pageRegion';
-import { usePageSel } from './pageSel';
 
 /** `hl`・`locate` を、まとめて送る間隔（ms） */
-export const BATCH_MS = 100;
+const BATCH_MS = 100;
 
 /** この枠のコメントの入力（画面が、毎回、最新を渡す） */
 export interface PageCommentsView {
@@ -62,45 +68,31 @@ export interface PageComments {
   dispose(): void;
 }
 
-/** 1 秒あたり `perSec` 回までを通す（超えた分は、捨てる） */
-function limiter(perSec: number): () => boolean {
+/** 1 秒あたり `perSec` 回までを通す（超えた分は、捨てる）。`retryIn`：次に通るまでの時間（ms） */
+interface Limiter {
+  allow(): boolean;
+  retryIn(): number;
+}
+function limiter(perSec: number): Limiter {
   let times: number[] = [];
-  return () => {
-    const now = Date.now();
-    times = times.filter((t) => now - t < 1000);
-    if (times.length >= perSec) return false;
-    times.push(now);
-    return true;
+  return {
+    allow() {
+      const now = Date.now();
+      times = times.filter((t) => now - t < 1000);
+      if (times.length >= perSec) return false;
+      times.push(now);
+      return true;
+    },
+    retryIn: () => Math.max(0, (times[0] ?? 0) + 1000 - Date.now()),
   };
 }
-
-/** 内容のない知らせ（`{ __rikai: 1, type }` だけ。余分なキーは捨てる）：`moved`・`over` */
-const isBare = (data: object, type: string): boolean => {
-  const keys = Object.keys(data);
-  return keys.length === 2 && 'type' in data && data.type === type && '__rikai' in data && data.__rikai === 1;
-};
 
 const sameRects = (a: readonly Rect[] | undefined, b: readonly Rect[] | undefined): boolean =>
   (a?.length ?? 0) === (b?.length ?? 0) &&
   (a ?? []).every((r, i) => r.x === b?.[i]?.x && r.y === b?.[i]?.y && r.w === b?.[i]?.w && r.h === b?.[i]?.h);
 
 export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement): PageComments {
-  // 枠の座標 ⇄ 画面の座標：枠の左上 ＋ 座標 × 縮小率（`getBoundingClientRect` の幅 ÷ `offsetWidth`：幅の切り替えの縮小・ブラウザのズームを吸収）
-  const scaleOf = (): number =>
-    (iframe.offsetWidth ? iframe.getBoundingClientRect().width / iframe.offsetWidth : 1) || 1;
-  const frame: PageFrameRef = {
-    iframe,
-    toScreen(r) {
-      const b = iframe.getBoundingClientRect();
-      const k = iframe.offsetWidth ? b.width / iframe.offsetWidth : 1;
-      return new DOMRect(b.left + r.x * k, b.top + r.y * k, r.w * k, r.h * k);
-    },
-    toFrame(b) {
-      const ib = iframe.getBoundingClientRect();
-      const k = scaleOf();
-      return { x: (b.left - ib.left) / k, y: (b.top - ib.top) / k, w: b.width / k, h: b.height / k };
-    },
-  };
+  const frame = makeFrameRef(iframe); // 枠の座標 ⇄ 画面の座標・固定中か・スクロール（`pageFrameRef.ts`）
 
   let view: PageCommentsView | null = null;
   let layoutSig = '';
@@ -126,11 +118,11 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
   const allowDoc = limiter(PAGE_DOC_RATE);
   const allowSel = limiter(PAGE_SELECTION_RATE);
   const allowHit = limiter(PAGE_HIT_RATE);
+  // `moved`（位置の測り直し）と `over` は、別々に数える：枠の中のスクロール中は、どちらも続けて届き、合わせると上限を超える。1 つで数えると、止まる直前の `moved` が落ち、位置が古いまま残る
   const allowMoved = limiter(PAGE_SELECTION_RATE);
+  const allowOver = limiter(PAGE_SELECTION_RATE);
 
-  const post = (msg: Record<string, unknown>): void => {
-    iframe.contentWindow?.postMessage({ __rikai: 1, ...msg }, '*'); // オリジンは、指定できない（null）。中身は、数・列挙値・親が決めた `tid` だけ
-  };
+  const post = (msg: FrameMessage): void => postToFrame(iframe, msg);
   const region = createPageRegion(frame, () => doc, post); // 範囲のコメントの、基準のブロックの問い合わせ（`probe`）
 
   // ---- 強調（hl） ----
@@ -201,43 +193,14 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
 
   const emit = (): void => {
     if (!doc || !layout || !view || disposed) return;
-    const locs = new Map<string, ThreadLoc>();
-    const order: { tid: string; at: number }[] = [];
-    for (const t of view.threads) {
-      const spot = layout.spots.get(t.id);
-      if (!spot) {
-        locs.set(t.id, { kind: 'none' });
-        continue;
-      }
-      // 要素のコメントで、ブロックが見つからず、`sel` だけを枠に探させた（`probe`）のに、枠が見つけられなかった：見つからない（位置なし）
-      if (spot.shape !== 'text' && spot.probe && rects.get(t.id)?.length === 0) {
-        locs.set(t.id, { kind: 'none' });
-        continue;
-      }
-      const rs = rects.get(t.id) ?? [];
-      locs.set(t.id, {
-        kind: 'frame',
-        frame,
-        shape: spot.shape,
-        order: spot.s,
-        rects: rs,
-        ...(spot.shape === 'region' ? { region: spot.ratio } : {}),
-      });
-      // 番号：文字が見えている（矩形がある）ものだけ。隠れた文字（タブ・閉じた `<details>`）は、番号も丸も出さない（「見つからない」とは別：カードは、位置を持つ）
-      if (rs.length) order.push({ tid: t.id, at: spot.s });
-    }
-    order.sort((a, b) => a.at - b.at); // 同じ位置は、渡された順（安定）
-    const nums = new Map<string, number>();
-    order.forEach((o, i) => {
-      nums.set(o.tid, i + 1);
-    });
+    const { locs, nums } = locsOf(layout, view.threads, rects, frame);
     const pendingAt = pending ? pending.s : null;
     // 入力中の対象が範囲のとき：その基準のブロックの箱（入力中の範囲の枠は、基準の箱 × 入力欄の比率で置く：`overlay/place.ts`）
     const pendingFrame = pending?.shape === 'region' ? { frame, rects: rects.get(PENDING_TID) ?? [] } : null;
     const sig = JSON.stringify([
       view.key,
       doc.rev,
-      [...locs].map(([tid, l]) => [tid, l.kind === 'frame' ? [l.shape, l.order, l.rects, l.region] : l.kind]),
+      [...locs].map(([tid, l]) => [tid, locSigOf(l)]),
       [...nums],
       pendingAt,
       pendingFrame?.rects,
@@ -267,16 +230,14 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
   /** 枠の上に重ねる矩形：CSS Custom Highlight API がない枠の、文の強調・ブロック（要素）の外枠 */
   const paint = (): void => {
     if (!doc || !layout || disposed) return;
-    const lit = litSet();
-    const resolved = resolvedSet();
+    const sets = { lit: litSet(), resolved: resolvedSet() };
     const items: MarkItem[] = [];
-    const stateOf = (tid: string): string => (lit.has(tid) ? 'active' : resolved.has(tid) ? 'resolved' : 'live');
     for (const [tid, spot] of layout.spots) {
       const rs = rects.get(tid);
       if (!spot || !rs?.length) continue;
       if (spot.shape === 'text') {
-        if (!doc.caps.highlight) items.push({ rects: rs, cls: stateOf(tid) });
-      } else if (spot.shape === 'block') items.push({ rects: rs, cls: `pgblk ${stateOf(tid)}` }); // 範囲の枠は、番号の層（`overlay/place.ts`）が描く
+        if (!doc.caps.highlight) items.push({ rects: rs, cls: hlStateOf(tid, sets) });
+      } else if (spot.shape === 'block') items.push({ rects: rs, cls: `pgblk ${hlStateOf(tid, sets)}` }); // 範囲の枠は、番号の層（`overlay/place.ts`）が描く
     }
     const prs = rects.get(PENDING_TID);
     if (pending && pending.shape !== 'region' && prs?.length && (pending.shape === 'block' || !doc.caps.highlight))
@@ -300,8 +261,24 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
 
   // ---- 枠 → 画面 ----
 
+  /** 上限を超えて届いた `page-doc`：最後の 1 つだけ覚えて、窓が空いたあとで処理する（捨てると、親が古い `rev` のまま止まり、選択・強調・矩形が、次の変更まで効かなくなる） */
+  let heldDoc: object | null = null;
+  let docTimer = 0;
+  const releaseDoc = (): void => {
+    docTimer = 0;
+    const held = heldDoc;
+    heldDoc = null;
+    if (held && !disposed) onDoc(held);
+  };
   const onDoc = (data: object): void => {
-    if (!allowDoc()) return;
+    if (!allowDoc.allow()) {
+      heldDoc = data;
+      if (!docTimer) docTimer = window.setTimeout(releaseDoc, allowDoc.retryIn());
+      return;
+    }
+    heldDoc = null; // より新しいものが、いま通った：覚えていたものは、古い
+    window.clearTimeout(docTimer);
+    docTimer = 0;
     const next = parsePageDoc(data);
     if (!next) return;
     // 再読み込み（`rev` が、前より大きくならない）：測った矩形・待っている応答は、古い文書のもの
@@ -317,7 +294,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
   };
 
   const onSelection = (data: object): void => {
-    if (!doc || !allowSel()) return;
+    if (!doc || !allowSel.allow()) return;
     const sel = parsePageSel(data, doc);
     if (!sel) return; // 検査に通らない（古い `rev`・引用が文字の索引と合わない・形の誤り）：捨てる。いまのバーは、そのまま
     if ('none' in sel) {
@@ -338,14 +315,14 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       label: '',
     };
     const box = frame.toScreen(sel.rect);
-    // 入口のバーは、選んだ文の上（38px）。そこが、上端の固定のバー（`.pagebar`）の下に潜るとき（選んだ文が、バーのすぐ下）は、文の下に出す：バーに重ならない・隠れない
+    const spot = selBarSpot(box);
+    // 入口のバーは、選んだ文の上。そこが、上端の固定のバー（`.pagebar`）の下に潜るとき（選んだ文が、バーのすぐ下）は、文の下に出す：バーに重ならない・隠れない
     const pagebar = art.querySelector(':scope > .pagebar')?.getBoundingClientRect().bottom ?? 0;
-    const above = box.top - 38;
-    usePageSel.getState().show({ anchor, right: box.right + 24, top: above >= pagebar ? above : box.bottom + 8 });
+    usePageSel.getState().show({ anchor, right: spot.right, top: spot.top >= pagebar ? spot.top : box.bottom + 8 });
   };
 
   const onHit = (data: object): void => {
-    if (!allowHit()) return;
+    if (!allowHit.allow()) return;
     const tid = parseHit(data, hlTids);
     const thread = tid ? view?.threads.find((t) => t.id === tid) : undefined;
     if (!thread) return;
@@ -369,7 +346,10 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       next.set(it.tid, it.rects);
       if (same && !sameRects(rects.get(it.tid), it.rects)) same = false;
     }
-    if (same) return;
+    if (same) {
+      aids.rects(rects); // 矩形が前と同じでも、候補へ動かす頼み（「本文で見る」の押し直し）は、1 回、消費する
+      return;
+    }
     rects = next;
     aids.rects(rects);
     emit();
@@ -383,11 +363,11 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     else if (type === 'hit') onHit(data);
     else if (type === 'located') onLocated(data);
     else if (type === 'probed') region.onProbed(data);
-    else if (isBare(data, 'moved')) {
-      if (allowMoved()) schedule('locate'); // 枠の中の、スクロール・transition・animation の終わり・見え方の変化（タブ・折りたたみ）
-    } else if (isBare(data, 'over')) {
+    else if (parseBare(data, 'moved')) {
+      if (allowMoved.allow()) schedule('locate'); // 枠の中の、スクロール・transition・animation の終わり・見え方の変化（タブ・折りたたみ）
+    } else if (parseBare(data, 'over')) {
       // 利用者のポインターが、枠の中へ入った：カードに触れて光らせていた文を、戻す（枠へ入るとき、この画面には、mouseout が届かない）
-      if (allowMoved() && useUi.getState().linkedTid) useUi.getState().setLinked(null);
+      if (allowOver.allow() && useUi.getState().linkedTid) useUi.getState().setLinked(null);
     }
   };
 
@@ -447,6 +427,8 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       disposed = true;
       aids.dispose();
       window.clearTimeout(timer);
+      window.clearTimeout(docTimer);
+      heldDoc = null;
       unsubUi();
       ro.disconnect();
       window.removeEventListener('resize', onWindowResize);

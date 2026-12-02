@@ -1,14 +1,38 @@
+/* 完全な HTML のページ（`#article.htmlpage`）：本文の幅いっぱい（上限 1280px：左の 40px は、番号の丸の置き場のまま）。読む幅・文字の大きさの設定（F66：`--aw`・`--fz`）は、ページの中身のものなので、効かない */
+#article.htmlpage { position: relative; max-width: calc(1280px + 40px); } /* border-box（`* { box-sizing }`）：左の余白 40px を含む */
+.htmlpage .pageerr { margin: 8px 0 0; }
+/* 完全な HTML のページの上のバー（`htmlpage/PageBar.tsx`）：html-app の枠の見出し（`.cap`）と同じ作り・同じ見た目（幅・外観・要素を選ぶ）。枠の上辺に続く帯（枠の上の角は、四角）。バーが狭いとき（〜640・〜460px）の詰め方も、`.cap` と同じ。
+   **固定**：スクロールしても、本文の容器（`#docscroll`）の上端に張りつく（長いページの下の方でも、要素を選べる）。`sticky` の止まる位置は、容器の上の余白の下（`--doc-pad-t`）なので、その分を引く（`compare.css` の `.cmphead` と同じ）。
+   **高さは `--pagebar-h` の 1 か所**（折り返さない：狭いときは、横にスクロールする。選択モードの案内文は、同じ行の中で、収まる分だけ。高さが変わると、本文〔枠〕の位置がずれる）。本文を動かす処理は、実際の高さを読んで、バーの下に合わせる（`lib/docCover.ts`）。
+   層：枠の上の印（`.pgmarks`：1）・番号の丸（`#badges`：2）・範囲を選ぶ重ね（`#regsel`：3）より上（4）：印・重ねは、バーの下に潜る。入口のバー（`#actbar`：20）・密度ストリップは、バーの外。地は不透明（`--surface`）：下を通る枠の中身が、バーの文字に重ならない */
+:root { --pagebar-h: 31px; } /* 枠線 1px ＋ 余白 3px × 2 ＋ ボタン 24px（押す場所の最小） */
+.htmlpage .pagebar { container-type: inline-size; position: sticky; top: calc(var(--doc-pad-t) * -1); z-index: 4; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 8px; height: var(--pagebar-h); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; font-size: var(--fs-s); color: var(--muted); padding: 3px 8px; background: var(--surface); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r) var(--r) 0 0; box-shadow: inset 0 -1px 0 var(--line-strong); user-select: none; } /* 下辺の線（inset の影）：枠との境の線を、バーの中に描く（バーが枠の上に重なっても、下を通る中身との境が分かる。高さは変えない） */
+.htmlpage .pagebar > * { flex: none; }
+.htmlpage .pagebar .grp { flex-wrap: nowrap; }
+.htmlpage .pagebar button.tbtn { min-height: 24px; min-width: 24px; } /* 押す場所は、24×24px 以上 */
+.htmlpage .pagebar button.tbtn:focus-visible { outline-offset: -2px; } /* バーは、はみ出しを切る（overflow）：焦点の輪は、内側に */
+.htmlpage .pagebar .apppick { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent-ink); font-size: var(--fs-s); margin-left: 6px; } /* 案内文は、残りの幅に収まる分だけ（狭ければ「…」で切る：バーを、伸ばさない） */
+.htmlpage .pagebar + .appview .appframe { border-top-left-radius: 0; border-top-right-radius: 0; }
+@container (max-width: 640px) {
+  .htmlpage .pagebar { gap: 2px 4px; }
+  .htmlpage .pagebar .grp-l { display: none; }
+  .htmlpage .pagebar button.tbtn[data-pick] { font-size: 0; gap: 0; padding: 0 6px; }
+  .htmlpage .pagebar button.tbtn svg.lucide { width: 14px; height: 14px; }
+}
+@container (max-width: 460px) {
+  .htmlpage .pagebar button.tbtn[data-frame-mode] { font-size: 0; gap: 0; padding: 0 6px; }
+  .htmlpage .pagebar button.tbtn[data-width] { padding: 0 4px; }
+}
 /* 完全な HTML のページ（`#article.htmlpage`）の、コメントの印：枠の上に重ねる矩形の層（`pageMarks.ts`）。
    使うのは、CSS Custom Highlight API がない枠の文の強調・ブロック（要素）に付けたコメントの外枠・入力中の対象。色は、本文（Markdown）の強調（`mark.hl`・`.blk-thread`：app.css）と同じ変数。押せない（`pointer-events: none`：枠の中の操作を、妨げない） */
-#article.htmlpage { position: relative; }
 /* 範囲の枠を、ドラッグしている間（`body.reg-drag`：`overlay/Overlays.tsx`）：枠は、ポインターを受けない（ポインターが枠の上へ出ても、移動・離すが、つかんでいる枠〔この画面〕へ届く） */
 body.reg-drag #article.htmlpage .appframe { pointer-events: none; }
-/* `pgblk`（ブロックの外枠）：`blk` にしない（本文の `#article .blk { position: relative }` が、`.pgmk` の absolute に勝ち、2 つ目から、流れの中に置かれて、ずれる） */
 .pgmarks { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
 .pgmk { position: absolute; background: var(--hl); border-radius: 2px; }
 .pgmk.resolved { background: transparent; box-shadow: inset 0 -1px 0 var(--done); }
 .pgmk.active { background: var(--hl-live); outline: 2px solid var(--accent); outline-offset: 1px; }
 .pgmk.pending { background: var(--accent-soft); outline: 1.5px dashed var(--accent); outline-offset: 1px; }
+/* `pgblk`（ブロックの外枠）：`blk` にしない（本文の `#article .blk { position: relative }` が、`.pgmk` の absolute に勝ち、2 つ目から、流れの中に置かれて、ずれる） */
 .pgmk.pgblk { background: transparent; outline: 2px solid var(--hl); outline-offset: 3px; }
 .pgmk.pgblk.resolved { outline: 1px solid var(--line-strong); box-shadow: none; }
 .pgmk.pgblk.active { outline: 2px solid var(--accent); background: var(--accent-a4); }

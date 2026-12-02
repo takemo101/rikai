@@ -1,5 +1,5 @@
 // アンカー（コメントの範囲）の整形：外から来た値を、境界で一度だけ、型のある形にする（文字数を切る・範囲を丸める）。
-import { normSel } from '../shared/htmlapp-bridge';
+import { normSel } from '../shared/reveal';
 import type { Anchor, Rect } from '../shared/types';
 import { str } from './util';
 

@@ -10,11 +10,14 @@ import { ModeButton, WidthButtons } from '../htmlapp/AppToolbar';
 import { releaseApps } from '../htmlapp/frameRegistry';
 import { versionTag } from '../lib/compare';
 import { escapeStep } from '../lib/escape';
-import type { View } from '../lib/view';
+import { isHtmlPage, type View } from '../lib/view';
 import { type CompareState, useUi } from '../store/ui';
 import { type CompareResult, renderCompare } from './compare';
 import { applyCompareMode, applyCompareWidth, publishCompareFrames, useCompareFrames } from './compareFrames';
 import { type PageCompareResult, renderPageCompare } from './comparePage';
+
+/** 描いた結果：Markdown の比較（行）か、HTML のページの比較（枠 2 つ＋ソースの差分）か */
+type ShownResult = ({ kind: 'md' } & CompareResult) | ({ kind: 'page' } & PageCompareResult);
 
 /** 比較用ツールバー：左右のすべての枠に、同じ幅・枠だけの外観を適用する（枠の状態は、共有しない） */
 function CompareToolbar() {
@@ -118,12 +121,11 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
   const token = useRef(0); // 古い非同期の完了を、捨てる
   const viewRef = useRef(view);
   viewRef.current = view;
-  const [result, setResult] = useState<CompareResult | PageCompareResult | null>(null);
+  const [result, setResult] = useState<ShownResult | null>(null);
   const [failed, setFailed] = useState(false);
-  const appframe = view.topic.appframe === true;
-  const isPage = view.pages[view.page]?.kind === 'html';
+  const isPage = isHtmlPage(view);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: view は毎回作り直されるので、ref で読む（新しい版が届いても、描き直さない）。依存は、見ている版・本文・折りたたみ・サーバーの対応
+  // biome-ignore lint/correctness/useExhaustiveDependencies: view は毎回作り直されるので、ref で読む（新しい版が届いても、描き直さない）。依存は、見ている版・本文・折りたたみ
   useEffect(() => {
     const el = gridRef.current;
     if (!el || !ready) return;
@@ -137,18 +139,29 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
       frames: { width: c?.width ?? 'auto', mode: c?.mode ?? null },
       onEsc: () => escapeStep(),
     };
-    const isCurrent = () => t === token.current;
-    (isPage ? renderPageCompare(el, input, isCurrent) : renderCompare(el, input, isCurrent))
+    const show = (res: ShownResult): void => {
+      if (t !== token.current) return;
+      setFailed(false);
+      setResult(res);
+      publishCompareFrames(res.frames);
+    };
+    if (isPage) {
+      // ページの比較は、同期で組み立てる（待つものがない：描き直しが重なっても、割り込まれない）。失敗は、Markdown の比較と同じく「比較を表示できませんでした」
+      try {
+        show({ kind: 'page', ...renderPageCompare(el, input) });
+      } catch {
+        setFailed(true);
+      }
+      return;
+    }
+    renderCompare(el, input, () => t === token.current)
       .then((res) => {
-        if (!res || t !== token.current) return;
-        setFailed(false);
-        setResult(res);
-        publishCompareFrames(res.frames);
+        if (res) show({ kind: 'md', ...res });
       })
       .catch(() => {
         if (t === token.current) setFailed(true);
       });
-  }, [ready, left, right, leftMd, rightMd, changesOnly, view.slug, view.page, appframe, isPage]);
+  }, [ready, left, right, leftMd, rightMd, changesOnly, view.slug, view.page, isPage]);
 
   // 閉じる・ページを移る：枠を、橋から外す（受け口も、枠が 0 になれば外れる）。比較用ツールバーの写しも、空にする
   useEffect(() => {
@@ -165,8 +178,10 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
     leftSelect.current?.focus({ preventScroll: true });
   }, []);
 
-  const sum = result && 'summary' in result && leftQ.isSuccess && rightQ.isSuccess ? result.summary : null;
-  const src = result && 'source' in result && leftQ.isSuccess && rightQ.isSuccess ? result.source : null;
+  const loaded = leftQ.isSuccess && rightQ.isSuccess;
+  const md = result?.kind === 'md' && loaded ? result : null;
+  const sum = md?.summary ?? null;
+  const src = result?.kind === 'page' && loaded ? result.source : null;
   const sameVersion = left === right;
   const newer = view.latest > Math.max(left, right);
 
@@ -227,7 +242,7 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
             </button>
           </span>
         ) : null}
-        {result && 'limited' in result && result.limited && sum ? (
+        {md?.limited ? (
           <span className="chip warn" role="status" data-limited>
             変更が多すぎて、対応づけていません（追加と削除として並べています）
           </span>

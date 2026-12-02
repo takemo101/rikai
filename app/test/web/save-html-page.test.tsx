@@ -138,3 +138,14 @@ test('Markdown のページは、変わらない：exportHtml で、`<トピッ�
   expect(vi.mocked(saveBlob).mock.calls[0]?.[0]).toBe('demo-plain-v1.html');
   expect(exportStandaloneHtml).not.toHaveBeenCalled();
 });
+
+test('「HTML のソースを保存」が失敗したら、そのボタンの名前で、もう一度を案内する（HTML のページに無い「Markdown を保存」を、押させない）', async () => {
+  await openPage();
+  vi.mocked(saveBlob).mockImplementationOnce(() => {
+    throw new Error('no blob');
+  });
+  fireEvent.click(byId('btn-save-md'));
+  await waitFor(() => expect(byId('toast')).toHaveClass('err'));
+  expect(byId('toast')).toHaveTextContent('「HTML のソースを保存」を押してください');
+  expect(byId('toast')).not.toHaveTextContent('Markdown を保存');
+});

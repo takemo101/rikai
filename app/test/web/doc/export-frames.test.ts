@@ -1,13 +1,8 @@
 // @vitest-environment jsdom
 // 「HTML を保存」の、実行できる枠（F71）：隔離のまま入れる。CSP（`<meta>`）の取り込み・隔離を保てないときは入れない・高さの測り・枠の置き場。
 import { afterEach, expect, test, vi } from 'vitest';
-import {
-  fetchFrameDoc,
-  frameBlock,
-  frameSrcdoc,
-  measureFrameHeight,
-  metaCsp,
-} from '../../../src/web/doc/export/exportFrames';
+import { metaCsp } from '../../../src/web/doc/export/exportCommon';
+import { fetchFrameDoc, frameBlock, frameSrcdoc, measureFrameHeight } from '../../../src/web/doc/export/exportFrames';
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -6,9 +6,11 @@ import vm from 'node:vm';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createApp } from '../../src/server/app';
 import { BRIDGE_SOURCE, frameDocument, PAGE_FRAME_BRIDGE, parseMode } from '../../src/server/appframe-bridge';
-import { parsePick, SELECTOR_MAX, TEXT_MAX } from '../../src/shared/htmlapp-bridge';
+import { PAGE_BRIDGE_SOURCE } from '../../src/server/appframe-page-bridge';
+import { parsePick, TEXT_MAX } from '../../src/shared/htmlapp-bridge';
 import { MAX_HEIGHT, parsePin, parseResize } from '../../src/shared/htmlapp-resize';
 import { BASE_STYLE, BRIDGE_COLORS } from '../../src/shared/htmlapp-theme';
+import { SELECTOR_MAX } from '../../src/shared/reveal';
 import { makeTopic, type Project, removeProject, tempProject } from './helpers';
 import { PUBLIC_DIR } from './http-helpers';
 
@@ -899,6 +901,19 @@ test('橋：スクリプトの中で、.call(・.apply(・.bind( を使わない
   expect(BRIDGE_SOURCE).toContain('var RA=Reflect.apply');
 });
 
+// 3 つの橋の文字列（html-app の枠・ページの枠・ページの文字の索引の橋）は、型・リント・`tsc` が効かない：書き方の規約を、ここで縛る
+for (const [name, source] of [
+  ['BRIDGE_SOURCE', BRIDGE_SOURCE],
+  ['PAGE_FRAME_BRIDGE', PAGE_FRAME_BRIDGE],
+  ['PAGE_BRIDGE_SOURCE', PAGE_BRIDGE_SOURCE],
+] as const) {
+  test(`${name}：<script> を閉じる文字列・HTML の注釈の始まりを含まない（文書の中の <script> に、そのまま入れる）。.call(・.apply(・.bind( を使わない`, () => {
+    expect(source).not.toMatch(/<\/script/i);
+    expect(source).not.toContain('<!--');
+    expect(source).not.toMatch(/\.(call|apply|bind)\(/);
+  });
+}
+
 // ---- 完全な HTML のページ：`100vh` の循環（枠の高さに、比例して中身が伸びる）→ 窓の高さへの固定（`pin`） ----
 
 /** ページの枠の橋を、疑似の窓で動かす。`resize` は、30ms 後に、枠の高さにする（画面の反映のまねごと）。`pin` を受けた画面の役は、各テストが、`b.viewport` を変える */
@@ -1012,9 +1027,10 @@ test('html-app の枠の橋は、変えない：pin を送らない（100vh の�
   assert.equal(b.pins().length, 0);
 });
 
-test('parsePin：{ __rikai: 1, type: "pin" } だけ（余分なキーは無視）', () => {
+test('parsePin：{ __rikai: 1, type: "pin" } だけ（余分なキーは捨てる）', () => {
   assert.equal(parsePin({ __rikai: 1, type: 'pin' }), true);
-  assert.equal(parsePin({ __rikai: 1, type: 'pin', height: 99999, x: {} }), true);
+  assert.equal(parsePin({ __rikai: 1, type: 'pin', height: 99999, x: {} }), false);
+  assert.equal(parsePin({ __rikai: 1, type: 'pin', x: 1 }), false);
   for (const bad of [
     null,
     undefined,

@@ -1,6 +1,6 @@
 // 完全な HTML のページを並べて比べる画面の「ソースの差分」（`compare/sourceDiff.ts`）：行ごとの差分・行番号・畳み方・計算の上限。DOM に触れない純粋な関数。資料は、作り物。
 import { expect, test } from 'vitest';
-import { diffLines, type LineOp, MAX_CELLS, sourceItems, splitLines } from '../../../src/web/compare/sourceDiff';
+import { diffLines, type LineOp, MAX_LINE_CELLS, sourceItems, splitLines } from '../../../src/web/compare/sourceDiff';
 
 const view = (ops: readonly LineOp[]): string[] => ops.map((o) => `${o.t}:${o.s}:${o.a ?? '-'}/${o.b ?? '-'}`);
 
@@ -53,8 +53,8 @@ test('ミニファイされた 1 行の HTML：その 1 行の、置き換え（
   expect([d.added, d.removed, d.limited]).toEqual([1, 1, false]);
 });
 
-test('計算の上限：変更のある部分の行数の積が MAX_CELLS を超えたら、丸ごと「削除 → 追加」（対応づけない）。前後の同じ行は、残る', () => {
-  const n = Math.ceil(Math.sqrt(MAX_CELLS)) + 10;
+test('計算の上限：変更のある部分の行数の積が MAX_LINE_CELLS を超えたら、丸ごと「削除 → 追加」（対応づけない）。前後の同じ行は、残る', () => {
+  const n = Math.ceil(Math.sqrt(MAX_LINE_CELLS)) + 10;
   const left = ['head', ...Array.from({ length: n }, (_, i) => `l${i}`), 'tail'].join('\n');
   const right = ['head', ...Array.from({ length: n }, (_, i) => `r${i}`), 'tail'].join('\n');
   const t0 = performance.now();
@@ -100,4 +100,17 @@ test('畳み方：変更の前後 3 行を残し、間の同じ行の続きは�
   expect(one).toHaveLength(d.ops.length);
   // 全部が同じ行なら、表示するものがない（畳んだ印だけにならない）
   expect(sourceItems(diffLines(lines.join('\n'), lines.join('\n')).ops)).toEqual([]);
+});
+
+test('同点（同じ長さの共通部分列が複数）：前の版の先頭側の行を削除し、今の版の末尾側に追加する（文字の差分・ブロックの対応づけと同じ辿り方）', () => {
+  const d = diffLines('p\na\nb\na\nb\nq', 'p\nb\na\nb\na\nq');
+  expect(d.ops.map((o) => `${o.t} ${o.a ?? '-'}:${o.b ?? '-'} ${o.s}`)).toEqual([
+    'eq 1:1 p',
+    'del 2:- a',
+    'eq 3:2 b',
+    'eq 4:3 a',
+    'eq 5:4 b',
+    'ins -:5 a',
+    'eq 6:6 q',
+  ]);
 });

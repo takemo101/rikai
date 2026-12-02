@@ -1,18 +1,18 @@
 // 見出しの目次：左の一覧の下に、この資料の見出し（H1〜H3）を出す。読んでいる見出しが強調され（スクロール連動）、押すとその見出しへ移り（キーボードの焦点も）、コメントのある節には、件数が付く。
 // 見出しは、本文（`#article`）の DOM から集める（`outlineHeadings.ts`。サーバーは関係しない）：本文を描き終えるたび（版の切り替え・更新・差分の表示・コメントの増減）に、集め直す。
-// **完全な HTML のページ**（`PageInfo.kind` が `html`）は、本文が枠の中：見出しは、枠が送る文字の索引（H1〜H3）から（`htmlpage/pageOutline.ts`）・位置は、枠の矩形を、画面の座標に直したもの（`Heading.top()`）。節の数え方・読んでいる見出しの判定・押したときのスクロールは、本文と同じ規則。
+// **完全な HTML のページ**（`PageInfo.kind` が `html`）は、本文が枠の中：見出しは、枠が送る文字の索引（H1〜H3）から（`htmlpage/pageOutline.ts`。置き場は `store/pageOutline.ts`）・位置は、枠の矩形を、画面の座標に直したもの（`Heading.top()`）。節の数え方・読んでいる見出しの判定・押したときのスクロールは、本文と同じ規則。
 // 件数は、節（その見出しから、次の同じ階層以上の見出しまで）の、未解決のコメントの数（左の「ページ」の件数と同じ数え方）。あなたの番のものがあれば、青で目立たせる。件数の札は、ボタン：押すと、その節のコメントを選ぶ（もう一度押すと、次のコメント）。
 // 先頭が、トピック・ページの題と同じ H1 なら、目次から省く（左の一覧で、同じ題が 3 行にならない）。H1 の件数は、「ページ」の件数と同じ数の重複。
 // **左の一覧の中だけに収まる**：本文・番号の層・範囲の枠・関連の線には、触れない（列を増やさない）。コメントの印を隠すモード（F56）でも、件数は出す（本文に重なる印ではなく、右のカードや「ページ」の件数と同じ、一覧の数）。
 import { CircleUser } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { type PageOutlineHeading, usePageOutline } from '../htmlpage/pageOutline';
 import { alignDelta, COVER_GAP, coverTop } from '../lib/docCover';
 import { isYourTurn } from '../lib/turn';
-import type { View } from '../lib/view';
+import { isHtmlPage, type View } from '../lib/view';
 import { chooseThread } from '../overlay/chooseThread';
 import { stepIndex } from '../overlay/strip';
 import { locEl, locOrder, useDoc } from '../store/doc';
+import { type PageOutlineHeading, usePageOutline } from '../store/pageOutline';
 import { useUi } from '../store/ui';
 import {
   activeHeading,
@@ -151,7 +151,7 @@ export function Outline({ view }: { view: View }) {
   const seen = useUi((s) => s.seen);
   const title = view.topic.meta.title;
   const pageTitle = view.pages[view.page]?.title;
-  const isPage = view.pages[view.page]?.kind === 'html';
+  const isPage = isHtmlPage(view);
   const pageKey = usePageOutline((s) => s.key);
   const pageHeadings = usePageOutline((s) => s.headings);
   const pageTick = usePageOutline((s) => s.tick);

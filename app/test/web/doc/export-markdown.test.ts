@@ -2,8 +2,9 @@
 // 「Markdown をダウンロード」（書き出した HTML に、元の Markdown を埋め込む：F71）：埋め込み（base64 の `<template>`）がバイト単位で元のとおり・悪性の入力で、HTML として解釈されない・
 // `auditExport` が固定の `<template>` を許し、悪性の形を拒む・ファイル名・ボタンの動作（HOST_SCRIPT を、そのまま実行して）。資料は作り物。
 import { afterEach, expect, test, vi } from 'vitest';
+import { serialize } from '../../../src/web/doc/export/exportCommon';
 import { HOST_CSP } from '../../../src/web/doc/export/exportFrames';
-import { auditExport, buildDocument, serialize } from '../../../src/web/doc/export/exportHtml';
+import { auditExport, buildDocument } from '../../../src/web/doc/export/exportHtml';
 import { exportHtml } from '../../../src/web/doc/export/exportPage';
 import { HOST_SCRIPT, MD_BUTTON_ID, MD_TEMPLATE_ID } from '../../../src/web/doc/export/exportScript';
 import type { View } from '../../../src/web/lib/view';

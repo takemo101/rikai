@@ -1,7 +1,7 @@
 # ADR-0082 枠の中の選択の信頼：橋は、利用者の操作（`isTrusted`）のあとの選択だけを送り、親は、枠にフォーカスがないときの `selection` を捨てる。資料の JS が、利用者の操作のあとに偽造した選択は、防げない
 
 - 日付：2026-12-02
-- 種別：AI の設計の判断（S3 で実装：ブランチ `feat/html-page`・未マージ・未リリース）
+- 種別：AI の設計の判断（S3 で実装：ブランチ `feat/html-page`・マージ済み〔PR #88・#89〕）
 - 関連の機能：[F72（完全に HTML のページ）](../features/html-page.md)・[F42](../features/html-app.md#f42-html-app-の枠から下書きのコメントを作れる)・SPEC N3
 - 決定の元：[利用者の決定](user-decisions.md)（2026-12-02：コメントは文字列にも付く、の選択と、段階 S2〜S7 の実装の依頼）。[ADR-0079](0079-html-page-isolated-frame.md) の「既知の点」（枠のコードは、偽の `selection` で `ActionBar` を出せる）に対する、S3 での対応。
 - 一覧：[ADR の一覧](README.md)

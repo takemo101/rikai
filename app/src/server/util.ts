@@ -1,4 +1,4 @@
-// 共通の小さな道具（エラー・時刻・JSON の読み書き・待つ・出力）。ほかのモジュールに依存しない。
+// 共通の小さな道具（エラー・時刻・JSON の読み書き・待つ）。ほかのモジュールに依存しない。
 import fs from 'node:fs';
 
 export class HttpError extends Error {
@@ -9,9 +9,6 @@ export class HttpError extends Error {
   }
 }
 
-export function out(obj: unknown): void {
-  console.log(JSON.stringify(obj, null, 2));
-}
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 export function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);

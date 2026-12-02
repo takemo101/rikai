@@ -5,6 +5,7 @@ import { findQuote, locateBlock } from '../../../shared/anchor';
 import { type Budget, locateQuote, newBudget, type Prepared, prepare } from '../../../shared/reanchor';
 import type { Anchor, Thread } from '../../../shared/types';
 import { $$, h } from '../../lib/dom';
+import { followViewOf } from '../../lib/followView';
 import {
   type Approx,
   type BlockEl,
@@ -56,15 +57,6 @@ function sameBlockAs(idx: TextIndex, a: Pick<Anchor, 'blockId' | 'blockHash'>): 
 
 export type DocLayout = Pick<DocModel, 'blocks' | 'locs' | 'nums' | 'approx' | 'follow'>;
 
-/** 候補・付け替えた先の文の長さの上限（カードに出す抜粋） */
-const NOW_MAX = 200;
-
-/** 本文の [start, end) の文字を、1 行にまとめて切る */
-const excerptOf = (text: string, start: number, end: number): string => {
-  const flat = text.slice(start, end).replace(/\s+/g, ' ').trim();
-  return flat.length > NOW_MAX ? `${flat.slice(0, NOW_MAX - 1)}…` : flat;
-};
-
 const blockRefs = (blocks: BlockEl[]): BlockRef[] =>
   blocks.map((b) => ({
     id: b.dataset.bid ?? '',
@@ -114,21 +106,7 @@ export function applyHighlights(art: HTMLElement, threads: readonly Thread[], ve
       }
       // 付け替えた（moved）：高い確信で、1 か所に決まったときだけ。付けられなければ、孤児と同じ（位置なし）
       const moved = r.state === 'moved' && r.hit && wrapRange(art, r.hit.start, r.hit.end, t.id, statusClass(t));
-      follow.set(t.id, {
-        state: moved ? 'moved' : r.state === 'moved' ? 'orphan' : r.state,
-        reason: r.reason,
-        score: r.score,
-        now: moved && r.hit ? excerptOf(text, r.hit.start, r.hit.end) : null,
-        candidates:
-          r.state === 'review'
-            ? r.candidates.map((c) => ({
-                start: c.start,
-                end: c.end,
-                score: c.score,
-                text: excerptOf(text, c.start, c.end),
-              }))
-            : [],
-      });
+      follow.set(t.id, followViewOf(r, text, !!moved));
       kinds.set(t.id, moved ? { text: true } : null);
     } else {
       // 内容が変わったブロックも、近い内容・同じ位置のブロックを、推定として探す（推定は、パネルに印を出す）

@@ -4,10 +4,10 @@
 // Markdown のページは変わらない。jsdom は iframe を読み込まない：枠から届く知らせは、テストが、枠の窓から送る。
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { PAGE_MAX_HEIGHT } from '../../src/shared/htmlpage-bridge';
-import { App } from '../../src/web/App';
-import { registeredFrames } from '../../src/web/htmlapp/frameRegistry';
-import { PAGE_LOAD_FAILED, PAGE_LOAD_GRACE_MS } from '../../src/web/htmlpage/PageFrame';
+import { PAGE_MAX_HEIGHT } from '../../../src/shared/htmlpage-bridge';
+import { App } from '../../../src/web/App';
+import { registeredFrames } from '../../../src/web/htmlapp/frameRegistry';
+import { PAGE_LOAD_FAILED, PAGE_LOAD_GRACE_MS } from '../../../src/web/htmlpage/pageLoad';
 import {
   installDialog,
   installPointerCapture,
@@ -17,7 +17,7 @@ import {
   resetAll,
   summary,
   topicState,
-} from './helpers';
+} from '../helpers';
 
 beforeAll(() => {
   installDialog();
@@ -254,20 +254,6 @@ test('枠が読み込まれて、すぐに高さが届けば、失敗の説明�
   } finally {
     vi.useRealTimers();
   }
-});
-
-test('古いサーバー（/appframe を配らない）：枠を作らず、開き直しの案内を出す', async () => {
-  mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path))
-      return { body: { ...topicState({ meta: meta(pagesMeta) }), appframe: undefined } };
-    if (/^\/api\/page\/demo\/root\/\d+$/.test(req.path)) return { body: { kind: 'html', html: SRC } };
-    return undefined;
-  });
-  location.hash = '#/demo/root';
-  renderWithClient(<App />);
-  await waitFor(() => expect(byId('article')).toHaveTextContent('サーバーが古い'));
-  expect(frame()).toBeNull();
 });
 
 test('ページを移ると、枠は橋から外れる（受け口を残さない）', async () => {

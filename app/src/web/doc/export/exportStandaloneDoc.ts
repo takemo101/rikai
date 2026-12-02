@@ -26,9 +26,7 @@
 //   `<base>`・`<link>`・`<script src>`・`<meta http-equiv="refresh">` がない。**資料自身の `<script>`・属性・CSS は、検査しない**（資料のもの：CSP が止める）。説明に、文書の中身を入れない（N6）。
 import { APP_CSP } from '../../../shared/htmlapp-csp';
 import { BASE_STYLE } from '../../../shared/htmlapp-theme';
-import { metaCsp } from './exportFrames';
-import { isCspMeta, themeButton } from './exportHtml';
-import { THEME_BUTTON_ID } from './exportScript';
+import { isCspMeta, metaCsp, metaTag, THEME_BUTTON_ID, themeButton } from './exportCommon';
 import { STANDALONE_HOST_SCRIPT } from './exportStandaloneScript';
 
 /** 書き出した文書の最初の子の CSP：サーバーが枠に付ける CSP（`APP_CSP`）から、`<meta>` で効く指示だけ（`sandbox`・`frame-ancestors`・報告先を除く） */
@@ -74,14 +72,9 @@ const DROPPED = 'base, link, script[src], meta[http-equiv="refresh" i]';
 export function buildStandaloneDocument(source: string, parts: StandaloneParts): Document {
   const doc = new DOMParser().parseFromString(source, 'text/html');
   for (const el of doc.querySelectorAll(DROPPED)) el.remove();
-  const meta = (attrs: Record<string, string>): HTMLMetaElement => {
-    const m = doc.createElement('meta');
-    for (const [k, v] of Object.entries(attrs)) m.setAttribute(k, v);
-    return m;
-  };
   const front: Element[] = [
-    meta({ 'http-equiv': 'Content-Security-Policy', content: STANDALONE_CSP }),
-    meta({ charset: 'utf-8' }),
+    metaTag(doc, { 'http-equiv': 'Content-Security-Policy', content: STANDALONE_CSP }),
+    metaTag(doc, { charset: 'utf-8' }),
   ];
   if (parts.follows) {
     const script = doc.createElement('script');
@@ -92,8 +85,8 @@ export function buildStandaloneDocument(source: string, parts: StandaloneParts):
     front.push(script, style);
   }
   if (!doc.querySelector('meta[name="viewport" i]'))
-    front.push(meta({ name: 'viewport', content: 'width=device-width, initial-scale=1' }));
-  front.push(meta({ name: 'generator', content: parts.generator }));
+    front.push(metaTag(doc, { name: 'viewport', content: 'width=device-width, initial-scale=1' }));
+  front.push(metaTag(doc, { name: 'generator', content: parts.generator }));
   doc.head.prepend(...front);
   if (!doc.title.trim()) doc.title = parts.title;
   if (parts.follows) doc.body.append(themeButton(doc));

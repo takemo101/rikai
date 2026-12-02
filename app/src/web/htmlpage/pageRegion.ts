@@ -19,6 +19,7 @@ import type { Box } from '../lib/geom';
 import { RANGE_TOO_SMALL } from '../lib/messages';
 import type { PageFrameRef } from '../store/doc';
 import { toast } from '../store/ui';
+import type { FrameMessage } from './pageFrameRef';
 
 /** `probe` の応答を待つ時間（ms）。枠が応答しない（読み込み中・重い）とき、範囲を選べないと知らせる */
 export const PROBE_TIMEOUT_MS = 2000;
@@ -58,7 +59,7 @@ let current: PageRegionHandle | null = null;
 export function createPageRegion(
   frame: PageFrameRef,
   getDoc: () => PageDoc | null,
-  post: (msg: Record<string, unknown>) => void,
+  post: (msg: FrameMessage) => void,
 ): PageRegion {
   let seq = 0;
   let waiting: { id: string; rev: number; done: (r: PageProbe | null) => void; timer: number } | null = null;

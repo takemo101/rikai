@@ -45,16 +45,17 @@ plugin.json            プラグインの宣言（codex・omp・agy。Agent Plug
 .claude-plugin/        Claude Code・grok のプラグインの宣言（plugin.json・marketplace.json）
 .agents/plugins/       codex のカタログ（marketplace.json）
 app/                   開発用のワークスペース（TypeScript）。依存・設定（`package.json`・`tsconfig.json`・`biome.json`・`vitest.config.ts`・`vitest.web.config.ts`・`vite.config.ts`・`playwright.config.ts`）はここ
-  src/cli/             コマンドの入口（main.ts）と引数の解釈（args.ts）
-  src/server/          util・store・ask・actions・agent・app（Hono）・appframe・serve・image・htmlapp・htmlapp-core・htmlapp-worker
-  src/shared/          共有の純粋な関数・型：anchor・diff・progress・types・api
-  src/web/             画面（React）：api/・store/・doc/（本文の島。render/）・overlay/・panel/・interact/・layout/・lib/・**機能フォルダ 3 つ（`compare/`〔版を並べて比べる〕・`focus/`〔拡大表示〕・`htmlapp/`〔html-app の枠と橋〕。それぞれ CSS も持つ。他は層のまま：[architecture](architecture.md)）**・styles/・public/（favicon・`assets/theme-init.js`：外観を、描く前に付ける）・index.html・main.tsx・App.tsx
-  scripts/             ビルド：build.ts（サーバー・CLI）・licenses-plugin.ts（画面のライセンス表。`vite.config.ts` が使う）
-  test/                自動テスト（Vitest）。server/・shared/・web/（jsdom）・build.test.ts・setup/
-  e2e/                 e2e（Playwright。実際の Chrome。`pnpm run test:e2e`）。*.spec.ts・fixtures.ts・env.ts
+  src/cli/             コマンドの入口（main.ts）・引数の解釈（args.ts）・help.ts・stdin.ts・watch.ts
+  src/server/          util・store・written・ask・actions・agent・anchor・follow・app（Hono）・appframe・appframe-bridge・appframe-page-bridge・serve・port・image・progressBoard・watch・htmlapp・htmlapp-core・htmlapp-worker
+  src/shared/          共有の純粋な関数・型：anchor・reanchor・diff・fresh・progress・progressMsg・types・api・version・undo・where・where-html・image・mathLex・reveal・frame-check・htmlapp-*（bridge・csp・note・resize・theme）・htmlpage-bridge
+  src/web/             画面（React）：api/・store/・doc/（本文の島。render/・export/）・overlay/・panel/・interact/・layout/・lib/・**機能フォルダ 4 つ（`compare/`〔版を並べて比べる〕・`focus/`〔拡大表示〕・`htmlapp/`〔html-app の枠と橋〕・`htmlpage/`〔完全な HTML のページ：F72〕。それぞれ CSS も持つ。他は層のまま：[architecture](architecture.md)）**・styles/・public/（favicon・`assets/theme-init.js`：外観を、描く前に付ける）・index.html・main.tsx・App.tsx・contracts.ts
+  scripts/             ビルド：build.ts（サーバー・CLI）・licenses-plugin.ts（画面のライセンス表。`vite.config.ts` が使う）・version.ts・katex-fonts-license.txt
+  eval/                SKILL.md の評価（開発側だけ。配布物に入れない）：README.md・run.ts・runner.ts・adapter.ts・fixture.ts・prompt.ts・score.ts・types.ts・html-page.ts・cases/（[開発手順](development.md#evalskillmd-の評価開発側のみ)）
+  test/                自動テスト（Vitest）。server/・shared/・web/（jsdom）・eval/・support/・build.test.ts・setup/
+  e2e/                 e2e（Playwright。実際の Chrome。`pnpm run test:e2e`）。*.spec.ts と、補助（fixtures.ts・env.ts・ui.ts・samples.ts など）
 skills/rikai/
   SKILL.md             エージェント向けの手順（/rikai）。本体（毎回読む）
-  references/          SKILL.md の補助（必要な場面で読む：html-app.md・doc-format.md・poll-output.md・viewer.md・drawio.md）
+  references/          SKILL.md の補助（必要な場面で読む：html-app.md・html-page.md・html-page-examples.md・doc-format.md・poll-output.md・viewer.md・drawio.md・show-me.md）
   rikai.js             ビルドしたバンドル（コマンドの入口と、サーバー。依存を含めて 1 ファイル。`app/src/` から生成。コミットする）
   rikai-htmlapp-worker.js  ビルドした worker（html-app の取り出し。rikai.js の横に置く）
   THIRD-PARTY-LICENSES.txt  サーバー・CLI のバンドルに入った依存のライセンス（ビルドで生成）
@@ -72,7 +73,7 @@ docs/
   refactoring.md       リファクタリングの観点と進め方
   verification.md      検証の手順・記録・人間の確認待ち
   status.md            実装の状態（行ごとの状態・確認した範囲。SPEC §6）
-  features/            機能の要件の本文（機能グループ別の 13 文書。F-ID の見出し）：ai-commands・doc-format・comments・region-element・zoom・versions・threads・topics-pages・turn-notify・appearance・html-app・ui-cleanup・html-page（F72。設計中・F-ID は実装が進んでから割り当て）
+  features/            機能の要件の本文（機能グループ別の 13 文書。F-ID の見出し）：ai-commands・doc-format・comments・region-element・zoom・versions・threads・topics-pages・turn-notify・appearance・html-app・ui-cleanup・html-page（F72）
   decisions/           決定の記録（SPEC §8）：README.md（ADR の一覧と足し方）・user-decisions.md（利用者の決定）・`NNNN-<題>.md`（AI の設計の判断。ADR）
   images/              README のスクリーンショット（PNG 9 枚。作り物のトピック「注文 API の設計」で撮った。個人の情報・URL・合言葉は写さない。画面を変えたら、撮り直す）
 ```

@@ -1,6 +1,6 @@
 // 枠の上に重ねる、コメントの印の層（`<div class="pgmarks">`）：矩形を、半透明で、枠の上に置く（`pointer-events: none`。見た目は `htmlpage.css`）。
 // 使うのは、次の 2 つだけ：
-//   ・**CSS Custom Highlight API がない枠**（`caps.highlight === false`）：文の強調の代わり（設計書 §2.3）
+//   ・**CSS Custom Highlight API がない枠**（`caps.highlight === false`）：文の強調の代わり（F72）
 //   ・ブロック（要素）に付けたコメントの外枠（枠の中の要素は、DOM に印を付けられない）
 // 矩形は、枠の座標で持ち、置くときに、画面の座標へ（`PageFrameRef.toScreen`）→ 本文（`#article`）の左上からの位置にする。DOM を書き換えるのは、この層だけ（枠の中は、触れない）。
 import type { Rect } from '../../shared/types';

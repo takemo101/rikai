@@ -14,7 +14,6 @@ type TopicResponse = InferResponseType<(typeof api.api.topic)[':slug']['$get'], 
 
 /** 一覧の 1 件：読める形式（unsupported: false）か、読めない新しい形式（unsupported: true） */
 export type TopicSummary = TopicsResponse[number];
-/** トピックの状態。appframe は、このサーバーが、実行できる枠（/appframe）を配れること（古いサーバーを見分ける） */
 export type TopicState = Extract<TopicResponse, { meta: Meta }> & { meta: Meta; threads: Thread[] };
 
 export const topicsKey = ['topics'] as const;
