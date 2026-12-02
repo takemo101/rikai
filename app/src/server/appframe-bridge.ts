@@ -54,6 +54,13 @@ return m;
 //   - 枠の高さを変えると、中身が、同じだけ（`100vh` + 余白）伸びる循環は、増えかたが同じ（2 回）続いたら、**最後に測った高さ（大きい側）を、1 回報告して、止める**。
 //     止めたあと、**超える分が小さい**（枠の高さに追従する余白だけ：SLACK=64px 以下・報告する高さが上限 MAXH 以下。MAXH は、画面の上限 `MAX_HEIGHT`〔`shared/htmlapp-resize.ts`〕を、そのまま埋め込む）ときだけ、枠の中の縦のスクロールバーが出ないよう、
 //     `overflow-y: hidden` にする。**それより大きい**（`100vh` のヒーローの下に、本物の節が続く）ときは、`auto`（枠の中を、スクロールして、全部読める）。止めたあとの、同じ増えかたは、無視する。
+// **完全な HTML のページ（`page`）だけ、循環の止め方が違う**（`100vh`・`min-height: 100vh`・`height: 100%` の連鎖：枠の高さを増やすと、中身が、同じ（以上）だけ伸びる。節が 4 つなら、枠の 4 倍）：
+//   - 検出：**私たちが枠の高さを変えた直後**（`innerHeight` が変わった）に、中身の高さが、枠の増えた分の 90% 以上増えた（かつ、中身が枠より高い）測りが、2 回（`ECHO`）続いたら、循環。
+//     増え方が一定でなくてよい（上の html-app の枠の止め方は、「増える分が同じ」だけを見る：節が 2 つ以上だと、増える分が毎回大きくなり、検出されず、上限まで伸びた）。
+//   - 止め方：**最後の高さを知らせず、`{ __rikai: 1, type: 'pin' }`（内容なし）を 1 回送る**。画面が、枠の高さを、本文の見える高さに**固定**し（`web/htmlpage/pageFit.ts`）、`100vh` が、窓の高さに解決される。
+//     枠の文書の縦のスクロールは `overflow-y: auto`（`<html>` に付ける）：枠の中でスクロールして、全部読める（超える分が SLACK 以下なら `hidden`）。
+//   - 固定のあいだは、高さの知らせ（`resize`）を送らない（窓の大きさの変化は、画面が、固定の高さを更新する）。**中身が枠より低くなった**（`m < innerHeight - 1`：`100vh` の最小がなくなった）ときだけ、固定を解いて、ふつうに知らせる（画面は、`resize` が届くと固定を解く）。
+//   - 画面 → 枠の `{ __rikai: 1, type: 'scroll', dy, smooth }`（目次・カード・候補へ動かす：固定のあいだだけ、画面が送る）：枠の文書を `dy` だけスクロールする（|dy| が 100 万以下の有限の数のときだけ）。
 // Esc の転送（F43）：枠の中にフォーカスがあるとき、Esc は、枠の文書が受けて、親（個別表示）に届かない：親へ `{ __rikai: 1, type: 'esc' }` を送る（150ms に 1 回まで。形は、これだけ）。
 // 親が、送り元の窓・形・頻度を検査し、**個別表示の枠だけ**が使う。選択モード（pick）の Esc は、`block` が処理して `pick-cancel` を送る：二重にならないよう、`block` より先に登録して、選択モードのときは、送らない。
 // 画面からの `theme`：`e.source === parent`・`mode` が 2 つの値・`by` が 2 つの値のどちらか、のときだけ。`by: 'auto'`（画面の外観の変化）は、
@@ -69,7 +76,7 @@ var root=document.documentElement;
 // 呼ぶのも、退避した Reflect.apply で（Function.prototype.call・apply を、中身のコードが置き換えても、すり抜けられない。この橋は、head の先頭＝中身より前に動く）。橋の中で、call・apply・bind は、使わない
 var RA=Reflect.apply,SL=Array.prototype.slice;
 var PD=Event.prototype.preventDefault,SIP=Event.prototype.stopImmediatePropagation;
-var last=0,prev=0,prevAt=0,lastAt=-GAP,ranAt=0,timer=0,echo=0,seenH=innerHeight,lastExcess=-1,flipLow=0,flipUntil=0,flips=0,frozen=false,frozenExcess=0,excess=0;
+var last=0,prev=0,prevAt=0,lastAt=-GAP,ranAt=0,timer=0,echo=0,seenH=innerHeight,lastExcess=-1,flipLow=0,flipUntil=0,flips=0,frozen=false,frozenExcess=0,excess=0${page ? ',pinned=false,pm=0,GROW=0.9' : ''};
 ${page ? PAGE_TAIL : ''}function measure(){
 var b=document.body;
 if(!b)return 0;
@@ -86,7 +93,20 @@ var now=Date.now();
 ranAt=now;
 var m=measure();
 if(m<=0)return;
-var driven=innerHeight!==seenH;
+${
+  page
+    ? `var driven=innerHeight!==seenH,dI=innerHeight-seenH;
+seenH=innerHeight;
+if(pinned){
+if(m>=innerHeight-1){root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';pm=m;return;}
+pinned=false;root.style.overflowY='';echo=0;
+}
+if(m===pm)return;
+echo=driven&&dI>0&&m>pm&&m>innerHeight&&m-pm>=dI*GROW?echo+1:0;
+pm=m;
+if(echo>=ECHO){pinned=true;root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';if(parent!==window)parent.postMessage({__rikai:1,type:'pin'},'*');return;}
+if(m===last)return;`
+    : `var driven=innerHeight!==seenH;
 seenH=innerHeight;
 if(m===last)return;
 if(frozen){
@@ -98,7 +118,8 @@ excess=m-innerHeight;
 echo=driven&&excess>0&&excess===lastExcess?echo+1:0;
 lastExcess=excess;
 }else echo=0;
-if(echo>=ECHO){frozen=true;frozenExcess=excess;root.style.overflowY=excess<=SLACK&&m<=MAXH?'hidden':'auto';send(m,now);return;}
+if(echo>=ECHO){frozen=true;frozenExcess=excess;root.style.overflowY=excess<=SLACK&&m<=MAXH?'hidden':'auto';send(m,now);return;}`
+}
 if(m<last&&m===flipLow&&now<flipUntil)return;
 flips=m===prev&&driven&&now-prevAt<FLIP?flips+1:0;
 if(flips>=2&&m<last){flipLow=m;flipUntil=now+HOLD;return;}
@@ -320,7 +341,7 @@ if(e.source!==parent||!d||d.__rikai!==1)return;
 if(d.type==='pick-start'){pickStart();return;}
 if(d.type==='pick-cancel'){pickEnd();return;}
 if(d.type==='snapshot-req'){if(typeof d.id==='string'&&/^s[0-9]{1,9}$/.test(d.id)){if(d.rect===undefined)snapshot(d.id);else if(sane(d.rect))snapshot(d.id,d.rect);else post({__rikai:1,type:'snapshot',id:d.id,png:null});}return;}
-if(d.type!=='theme')return;
+${page ? "if(d.type==='scroll'){if(typeof d.dy==='number'&&isFinite(d.dy)&&Math.abs(d.dy)<=1000000)scrollBy({top:d.dy,behavior:d.smooth===true?'smooth':'instant'});return;}\n" : ''}if(d.type!=='theme')return;
 if(d.mode!=='light'&&d.mode!=='dark')return;
 if(d.by!=='auto'&&d.by!=='user')return;
 if(d.by==='auto'&&!root.hasAttribute('data-follow'))return;
@@ -331,7 +352,7 @@ root.style.colorScheme=d.mode;
 
 export const BRIDGE_SOURCE = bridgeSource(MAX_HEIGHT);
 /** 完全な HTML のページの枠の橋（高さの上限だけが違う。それ以外は、html-app の枠と同じ） */
-const PAGE_FRAME_BRIDGE = bridgeSource(PAGE_MAX_HEIGHT, true);
+export const PAGE_FRAME_BRIDGE = bridgeSource(PAGE_MAX_HEIGHT, true);
 
 /**
  * 枠の文書。**対応を示した中身**（`followsTheme`）：doctype・`<html data-follow data-theme?>`（mode があるときだけ data-theme）・文字コード・土台のスタイル・橋・AI の中身（そのまま、最後）。

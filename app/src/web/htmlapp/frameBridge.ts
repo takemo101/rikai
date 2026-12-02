@@ -1,5 +1,5 @@
 // 実行できる枠（html-app）の「橋」の、画面の側（F28）。枠と画面の、狭い通信路：
-//   枠 → 画面（検査は `shared/htmlapp-bridge.ts`・`htmlapp-resize.ts`）：`{ __rikai: 1, type: 'resize', height }`（自動の高さ）・`pick`・`pick-cancel`・`state`・`esc`・`snapshot`（下の「書き戻し」「枠の画像」）。
+//   枠 → 画面（検査は `shared/htmlapp-bridge.ts`・`htmlapp-resize.ts`）：`{ __rikai: 1, type: 'resize', height }`（自動の高さ）・`pin`（完全な HTML のページだけ：窓の高さへの固定の依頼）・`pick`・`pick-cancel`・`state`・`esc`・`snapshot`（下の「書き戻し」「枠の画像」）。
 //   画面 → 枠：`{ __rikai: 1, type: 'theme', mode, by }`（ライト／ダーク）・`pick-start`・`pick-cancel`（選択モードの開始・中止）・`snapshot-req`（枠の画像の依頼）。
 // 枠は、オリジンのない文書（sandbox に allow-same-origin がない）なので、`e.origin` は `"null"` で、枠を特定できない。**検査は、送り元の窓で行う**：
 // `e.source` が、**この画面が置いた枠の `contentWindow` のどれか**でなければ、捨てる（ほかの窓・別のタブ・添付画像のプレビューなどの iframe は、受けない）。
@@ -10,7 +10,7 @@
 // 枠の画像（`snapshot-req` → `snapshot`）：範囲選択の画像（F25）に枠が入るとき、枠自身に、自分の見た目を画像にさせる。応答は、**こちらが出した id の、その枠からの、1 回だけ**を受ける
 // 以下、状態は `frameState.ts`・登録簿は `frameRegistry.ts`・選択モードの Esc は `framePick.ts`・画像の検査は `frameSnapshot.ts`。
 import { type PickInfo, parseEsc, parsePick, parseSnapshot, parseState, snapshotId } from '../../shared/htmlapp-bridge';
-import { parseResize } from '../../shared/htmlapp-resize';
+import { parsePin, parseResize } from '../../shared/htmlapp-resize';
 import type { PickBlock } from '../../shared/htmlpage-bridge';
 import { onPickKey, pickingFrames } from './framePick';
 import { type AppFrame, type Entry, frames } from './frameRegistry';
@@ -47,6 +47,11 @@ export interface FrameHandlers {
   maxHeight?: number;
   /** 高さの知らせ（検査済み）が、1 つ届いた：枠の橋が動いている（読み込めた）しるし。完全な HTML のページが、読み込みの失敗に気づくのに使う */
   onResize?: () => void;
+  /**
+   * 枠の橋が、`100vh` の循環を検出して、窓の高さへの固定を頼んだ（`pin`：検査済み。自動の高さの枠だけ）。完全な HTML のページが、枠の高さを、本文の見える高さにする（`htmlpage/pageFit.ts`）。
+   * 高さは、画面が決める（枠は、値を送らない）。`push`：この枠の高さを変える（`resize` と同じ反映の列：1 秒に `APPLY_LIMIT` 回まで）。次に `resize` が届くまで（中身が枠より低くなった）、固定のまま
+   */
+  onPin?: (push: (height: number) => void) => void;
   /**
    * 上の知らせのどれでもない `type` のメッセージ（`resize`・`state`・`pick`・`esc`・`pick-cancel`・`snapshot` 以外）を、**そのまま**（検査せずに）渡す。
    * 完全な HTML のページの枠だけが渡す：`page-doc`・`selection`・`hit`・`located`・`probed`・`moved`（検査は、受け手：`htmlpage/`。`shared/htmlpage-bridge.ts`）。
@@ -254,6 +259,8 @@ export function registerFrame(
           entry.push(h);
           handlers.onResize?.();
         }
+      } else if (type === 'pin') {
+        if (auto && parsePin(data)) handlers.onPin?.(entry.push);
       } else if (type === 'state') {
         const now = Date.now();
         stateTimes = stateTimes.filter((t) => now - t < 1000);

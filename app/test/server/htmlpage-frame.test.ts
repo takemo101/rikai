@@ -143,7 +143,22 @@ test('/appframe/…/page：資料が何を書いても、応答の CSP は同じ
   );
 });
 
-test('frameDocument：page は、橋の高さの上限と、下の余白の測り（tail）だけを変える（html-app の枠と、橋の残りは同じ）。page なしは、従来と同じ文書', () => {
+/** html-app の枠の橋の、`update()` のうち、ページだけが違う所（循環の検出と、止め方） */
+const LEGACY_UPDATE = `var driven=innerHeight!==seenH;
+seenH=innerHeight;
+if(m===last)return;
+if(frozen){
+if(m>last&&m-innerHeight===frozenExcess)return;
+frozen=false;root.style.overflowY='';echo=0;lastExcess=-1;
+}
+if(m>last){
+excess=m-innerHeight;
+echo=driven&&excess>0&&excess===lastExcess?echo+1:0;
+lastExcess=excess;
+}else echo=0;
+if(echo>=ECHO){frozen=true;frozenExcess=excess;root.style.overflowY=excess<=SLACK&&m<=MAXH?'hidden':'auto';send(m,now);return;}`;
+
+test('frameDocument：page は、橋の高さの上限と、下の余白の測り（tail）・`100vh` の循環の止め方（pin・scroll）だけを変える（html-app の枠と、橋の残りは同じ）。page なしは、従来と同じ文書', () => {
   const content = '<p>x</p>';
   const legacy = frameDocument(content, null);
   assert.equal(frameDocument(content, null, {}), legacy);
@@ -157,8 +172,12 @@ test('frameDocument：page は、橋の高さの上限と、下の余白の測�
       .replace(`\n<script>${PAGE_BRIDGE_SOURCE}</script>`, '')
       .replace(`MAXH=${PAGE_MAX_HEIGHT}`, `MAXH=${MAX_HEIGHT}`)
       .replace(/function tail\(b\)\{[\s\S]*?\nreturn m;\n\}\n/, '')
-      .replace('+tail(b)', '+(parseFloat(getComputedStyle(b).marginBottom)||0)');
-  assert.equal(undo(page), legacy, '違うのは、高さの上限・tail・測りの式だけ');
+      .replace('+tail(b)', '+(parseFloat(getComputedStyle(b).marginBottom)||0)')
+      // `100vh` の循環の止め方（`pin`・`scroll`）：ページだけ（html-app の枠は、従来の止め方）
+      .replace(',pinned=false,pm=0,GROW=0.9;', ';')
+      .replace(/var driven=innerHeight!==seenH,dI=[\s\S]*?\nif\(m===last\)return;/, LEGACY_UPDATE)
+      .replace(/if\(d\.type==='scroll'\)\{[^\n]*\n/, '');
+  assert.equal(undo(page), legacy, '違うのは、高さの上限・tail・測りの式・100vh の循環の止め方（pin・scroll）だけ');
   // 外観に対応を示す中身でも、同じ
   const follows = '<p style="color:var(--color-ink)">x</p>';
   assert.equal(undo(frameDocument(follows, 'dark', { page: true })), frameDocument(follows, 'dark'));

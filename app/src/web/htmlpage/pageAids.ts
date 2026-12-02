@@ -9,6 +9,7 @@ import type { Anchor, Rect } from '../../shared/types';
 import { centerDelta, coverTop } from '../lib/docCover';
 import type { PageFrameRef } from '../store/doc';
 import { useUi } from '../store/ui';
+import { FIT_ATTR, scrollFrame } from './pageFit';
 import { blockIndexAt } from './pageModel';
 import { headingTargets, headingTid, outlineHeadingsOf, usePageOutline } from './pageOutline';
 import { anchorOfRange } from './pageReanchor';
@@ -92,6 +93,12 @@ export function createPageAids({ frame, key, schedule }: PageAidsDeps): PageAids
     const scroller = frame.iframe.closest<HTMLElement>('#docscroll');
     if (!scroller) return;
     const b = frame.toScreen(r);
+    if (frame.iframe.hasAttribute(FIT_ATTR)) {
+      // 枠が、窓の高さに固定されている（`pageFit.ts`）：本文は、スクロールしない。枠の中の文書を、枠の見える範囲の真ん中へ
+      const ib = frame.iframe.getBoundingClientRect();
+      scrollFrame(frame.iframe, b.top + b.height / 2 - (ib.top + ib.height / 2), true);
+      return;
+    }
     const box = scroller.getBoundingClientRect();
     scroller.scrollBy({
       top: centerDelta(b, { top: box.top, height: scroller.clientHeight }, coverTop(scroller)),
@@ -115,7 +122,15 @@ export function createPageAids({ frame, key, schedule }: PageAidsDeps): PageAids
       if (sig !== headSig || published !== k) {
         headSig = sig;
         published = k;
-        usePageOutline.getState().publish(k, outlineHeadingsOf(next, topOf));
+        usePageOutline.getState().publish(
+          k,
+          outlineHeadingsOf(
+            next,
+            topOf,
+            (dy) => scrollFrame(frame.iframe, dy, false),
+            () => frame.iframe.hasAttribute(FIT_ATTR),
+          ),
+        );
       }
     },
     marks() {

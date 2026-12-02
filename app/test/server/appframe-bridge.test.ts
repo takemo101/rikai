@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createApp } from '../../src/server/app';
-import { BRIDGE_SOURCE, frameDocument, parseMode } from '../../src/server/appframe-bridge';
+import { BRIDGE_SOURCE, frameDocument, PAGE_FRAME_BRIDGE, parseMode } from '../../src/server/appframe-bridge';
 import { parsePick, SELECTOR_MAX, TEXT_MAX } from '../../src/shared/htmlapp-bridge';
-import { MAX_HEIGHT, parseResize } from '../../src/shared/htmlapp-resize';
+import { MAX_HEIGHT, parsePin, parseResize } from '../../src/shared/htmlapp-resize';
 import { BASE_STYLE, BRIDGE_COLORS } from '../../src/shared/htmlapp-theme';
 import { makeTopic, type Project, removeProject, tempProject } from './helpers';
 import { PUBLIC_DIR } from './http-helpers';
@@ -187,12 +187,13 @@ type Fake = { style: Record<string, string>; [k: string]: unknown };
  */
 function runBridge(
   layout: (iframeHeight: number) => number,
-  opts: { initial?: number; reflect?: boolean; follow?: boolean; preScript?: string } = {},
+  opts: { initial?: number; reflect?: boolean; follow?: boolean; preScript?: string; source?: string } = {},
 ) {
   const rootStyle: Record<string, string> = {};
   const computed: Record<string, string> = {};
   const listenerOptions: Record<string, unknown> = {};
   const appended: Fake[] = [];
+  const scrolled: unknown[] = [];
   let nodeCount = 10;
   let now = 100_000;
   let viewport = opts.initial ?? 360;
@@ -208,7 +209,7 @@ function runBridge(
   const parentWin = {
     postMessage(data: Record<string, unknown>, origin: string) {
       posts.push({ data, origin, at: now });
-      if (opts.reflect !== false) setT(() => resize(data.height as number), 30);
+      if (opts.reflect !== false && data.type === 'resize') setT(() => resize(data.height as number), 30);
     },
   };
   const setT = (fn: () => void, ms: number): number => {
@@ -236,6 +237,7 @@ function runBridge(
     String,
     Object,
     scrollY: 0,
+    scrollBy: (o: unknown) => void scrolled.push(o),
     addEventListener: (t: string, fn: (e: unknown) => void, o?: unknown) => {
       listenerOptions[t] = o;
       on(t, fn);
@@ -281,7 +283,7 @@ function runBridge(
     for (const fn of listeners[t] ?? []) fn(e);
   };
   if (opts.preScript) vm.runInContext(opts.preScript, sandbox); // 橋より前に、その窓の中で動かす（窓の中の関数・prototype を、用意する）
-  vm.runInContext(BRIDGE_SOURCE, sandbox);
+  vm.runInContext(opts.source ?? BRIDGE_SOURCE, sandbox);
   // 最初の ResizeObserver の通知（observe した直後に来る）。DOMContentLoaded・load も
   for (const cb of roCallbacks) cb();
   fire('doc:DOMContentLoaded');
@@ -309,6 +311,7 @@ function runBridge(
     rikai: () => (sandbox.window as { rikai: { state: (o: unknown) => boolean } }).rikai,
     rootStyle,
     parentWin,
+    scrolled,
     posts,
     attrs,
     advance,
@@ -323,7 +326,8 @@ function runBridge(
     set viewport(v: number) {
       viewport = v;
     },
-    heights: () => posts.map((m) => m.data.height),
+    heights: () => posts.filter((m) => m.data.type === 'resize').map((m) => m.data.height),
+    pins: () => posts.filter((m) => m.data.type === 'pin'),
     now: () => now,
   };
 }
@@ -893,4 +897,133 @@ test('橋：選択モードで、中身のコードが Function.prototype の ca
 test('橋：スクリプトの中で、.call(・.apply(・.bind( を使わない（中身のコードに置き換えられる）。Reflect.apply を、先頭で退避する', () => {
   expect(BRIDGE_SOURCE).not.toMatch(/\.(call|apply|bind)\(/);
   expect(BRIDGE_SOURCE).toContain('var RA=Reflect.apply');
+});
+
+// ---- 完全な HTML のページ：`100vh` の循環（枠の高さに、比例して中身が伸びる）→ 窓の高さへの固定（`pin`） ----
+
+/** ページの枠の橋を、疑似の窓で動かす。`resize` は、30ms 後に、枠の高さにする（画面の反映のまねごと）。`pin` を受けた画面の役は、各テストが、`b.viewport` を変える */
+const pageBridge = (layout: (h: number) => number, opts: { initial?: number } = {}) =>
+  runBridge(layout, { source: PAGE_FRAME_BRIDGE, ...opts });
+
+test('ページの橋：100vh の節が 4 つ（枠の高さの 4 倍）：増え方が一定でなくても、循環を検出して、窓の高さに固定を頼む（pin を 1 回・最後の高さを resize で知らせない）', () => {
+  const b = pageBridge((h) => 4 * h, { initial: 200 });
+  b.advance(5000);
+  assert.equal(b.pins().length, 1, 'pin は、1 回');
+  assert.ok(b.heights().length <= 3, `上限（30000）まで、伸ばさない：${b.heights().join(',')}`);
+  assert.ok(Math.max(...(b.heights() as number[])) < 30000);
+  assert.deepEqual(
+    { ...(b.pins()[0]?.data as object) },
+    { __rikai: 1, type: 'pin' },
+    '値を送らない（高さは、画面が決める）',
+  );
+  assert.equal(b.pins()[0]?.origin, '*');
+  // 画面が、窓の高さ（825）に固定した：中身は 4 倍。以後、resize も pin も、送らない（窓の大きさが変わっても）
+  const before = b.posts.length;
+  for (const vh of [825, 700, 500, 1200]) {
+    b.viewport = vh;
+    b.pokeObserver();
+    b.advance(2000);
+    assert.equal(b.rootStyle.overflowY, 'auto', `窓の高さ ${vh}：枠の中でスクロールする`);
+  }
+  assert.equal(b.posts.length, before, '固定のあいだは、何も送らない');
+});
+
+test('ページの橋：100vh 1 つ分 + 余白（増え方が、枠の高さと同じ）も、固定を頼む。超える分が余白だけなら、hidden（枠の中に、縦のスクロールバーを出さない）', () => {
+  const b = pageBridge((h) => h + 24);
+  b.advance(5000);
+  assert.equal(b.pins().length, 1);
+  b.viewport = 820; // 画面が固定した
+  b.pokeObserver();
+  b.advance(1000);
+  assert.equal(b.rootStyle.overflowY, 'hidden', '余白の 24px は、SLACK（64）以下');
+  assert.equal(b.pins().length, 1);
+});
+
+test('ページの橋：循環でないページは、固定しない（ふつうに高さを知らせる）：長いページ・枠より低い・枠の高さに比例しない増え方・ゆっくり増える', () => {
+  for (const layout of [
+    () => 3000,
+    () => 200,
+    (h: number) => 500 + Math.floor(h * 0.5), // 比例するが、増える分が、枠の増えた分の 90% 未満（収束する）
+    (h: number) => 600 + Math.min(h, 600) * 0.1,
+  ]) {
+    const b = pageBridge(layout, { initial: 200 });
+    b.advance(8000);
+    assert.equal(b.pins().length, 0, `${layout.toString()}：pin しない`);
+    assert.equal(b.rootStyle.overflowY ?? '', '');
+  }
+});
+
+test('ページの橋：固定中に、中身が枠より低くなったら、固定を解いて、ふつうに知らせる（画面は、resize で固定を解く）。もう一度循環になれば、また pin', () => {
+  let loop = true;
+  const b = pageBridge((h) => (loop ? 4 * h : 300), { initial: 200 });
+  b.advance(4000);
+  assert.equal(b.pins().length, 1);
+  b.viewport = 825;
+  b.pokeObserver();
+  b.advance(1000);
+  loop = false;
+  b.pokeObserver();
+  b.advance(1000);
+  assert.equal(b.rootStyle.overflowY, '', '固定を解く：overflow を戻す');
+  assert.equal(b.heights().at(-1), 300, '中身の高さを知らせる（画面の側の `resize` が、固定を解く）');
+  loop = true;
+  b.pokeObserver();
+  b.advance(300);
+  b.viewport = 300; // 画面が、300 に合わせた
+  b.pokeObserver();
+  b.advance(5000);
+  assert.equal(b.pins().length, 2, '循環に戻った：また、固定を頼む');
+});
+
+test('ページの橋：scroll（画面 → 枠）：親からの、有限で 100 万以下の数だけ、枠の文書をスクロールする。親以外・型違い・NaN・巨大な値は、無視', () => {
+  const b = pageBridge(() => 500);
+  const fromParent = (data: unknown) => b.fire('message', { source: b.parentWin, data });
+  fromParent({ __rikai: 1, type: 'scroll', dy: 300, smooth: true });
+  fromParent({ __rikai: 1, type: 'scroll', dy: -40 });
+  assert.deepEqual(
+    b.scrolled.map((o) => ({ ...(o as object) })),
+    [
+      { top: 300, behavior: 'smooth' },
+      { top: -40, behavior: 'instant' },
+    ],
+  );
+  for (const bad of [
+    { __rikai: 1, type: 'scroll', dy: Number.NaN },
+    { __rikai: 1, type: 'scroll', dy: Number.POSITIVE_INFINITY },
+    { __rikai: 1, type: 'scroll', dy: '10' },
+    { __rikai: 1, type: 'scroll', dy: 1_000_001 },
+    { __rikai: 1, type: 'scroll' },
+    { __rikai: 2, type: 'scroll', dy: 5 },
+  ])
+    fromParent(bad);
+  b.fire('message', { source: {}, data: { __rikai: 1, type: 'scroll', dy: 5 } }); // 親ではない窓
+  assert.equal(b.scrolled.length, 2);
+  // html-app の枠の橋は、scroll を受けない（ページだけ）
+  const app = runBridge(() => 500);
+  app.fire('message', { source: app.parentWin, data: { __rikai: 1, type: 'scroll', dy: 5 } });
+  assert.equal(app.scrolled.length, 0);
+});
+
+test('html-app の枠の橋は、変えない：pin を送らない（100vh の循環は、従来どおり、止める）', () => {
+  assert.ok(!BRIDGE_SOURCE.includes("'pin'"));
+  assert.ok(!BRIDGE_SOURCE.includes('scrollBy'));
+  const b = runBridge((h) => 4 * h, { initial: 200 });
+  b.advance(5000);
+  assert.equal(b.pins().length, 0);
+});
+
+test('parsePin：{ __rikai: 1, type: "pin" } だけ（余分なキーは無視）', () => {
+  assert.equal(parsePin({ __rikai: 1, type: 'pin' }), true);
+  assert.equal(parsePin({ __rikai: 1, type: 'pin', height: 99999, x: {} }), true);
+  for (const bad of [
+    null,
+    undefined,
+    'pin',
+    1,
+    {},
+    { __rikai: 1 },
+    { __rikai: 2, type: 'pin' },
+    { __rikai: 1, type: 'resize' },
+  ])
+    assert.equal(parsePin(bad), false);
 });

@@ -12,6 +12,7 @@ import { registerFrame } from '../htmlapp/frameBridge';
 import { type AppFrame, framesIn, releaseApps } from '../htmlapp/frameRegistry';
 import { compareFrameState } from '../htmlapp/frameState';
 import { PAGE_LOAD_FAILED, PAGE_LOAD_GRACE_MS, PAGE_STALE_SERVER } from '../htmlpage/PageFrame';
+import { createPageFit } from '../htmlpage/pageFit';
 import { h } from '../lib/dom';
 import { resolvedTheme } from '../lib/theme';
 import { type CompareInput, sideView } from './compare';
@@ -161,6 +162,13 @@ export async function renderPageCompare(
         if (!arrived) note.hidden = false;
       }, PAGE_LOAD_GRACE_MS);
     });
+    // `100vh` の循環：橋が検出したら、枠を、本文の見える高さ（比べる画面の見出しの下）に固定する。左右の枠が、別々に固定する（枠の中でスクロールする：`htmlpage/pageFit.ts`）
+    const fit = createPageFit(iframe, {
+      visible: () => {
+        const sc = el.closest<HTMLElement>('#docscroll');
+        return sc ? sc.clientHeight - (sc.querySelector<HTMLElement>('.cmphead')?.offsetHeight ?? 0) : null;
+      },
+    });
     const frame = registerFrame(iframe, i, true, follows, state, {
       remember: false,
       onEsc: input.onEsc,
@@ -168,9 +176,14 @@ export async function renderPageCompare(
       onResize: () => {
         arrived = true;
         note.hidden = true;
+        fit.release();
       },
+      onPin: fit.pin,
     });
-    frame.onRelease(() => clearTimeout(timer));
+    frame.onRelease(() => {
+      clearTimeout(timer);
+      fit.dispose();
+    });
   });
   if (!isCurrent()) return null;
   return { frames: framesIn(el), source: source?.summary ?? null };

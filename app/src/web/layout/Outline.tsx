@@ -70,7 +70,11 @@ function useActiveHeading(
     const measure = (): void => {
       raf = 0;
       const box = scroller.getBoundingClientRect();
-      const line = box.top + topInsetOf(scroller) + LINE_BELOW_PAD;
+      // 枠が窓の高さに固定されている（`100vh` のスライド：`htmlpage/pageFit.ts`）：見出しは、節の中ほどにある。読んでいる見出しは、枠の見える範囲の真ん中の線で決める
+      const inset = topInsetOf(scroller);
+      const line = headings.some((h) => h.fitted?.())
+        ? box.top + inset + (scroller.clientHeight - inset) / 2
+        : box.top + inset + LINE_BELOW_PAD;
       const atBottom =
         scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
       let i = activeHeading(
@@ -111,13 +115,18 @@ function useActiveHeading(
   return { active, pin };
 }
 
-/** 見出しへ移る：容器の上の余白の下に、見出しの上端をそろえる。キーボードの焦点も、見出しへ移す（見出しは、もともと、焦点を受けない：押した間だけ `tabindex="-1"`）。移したあとの、容器のスクロール位置（移せなければ null） */
-function goTo(h: Heading): number | null {
+/**
+ * 見出しへ移る：容器の上の余白の下に、見出しの上端をそろえる。キーボードの焦点も、見出しへ移す（見出しは、もともと、焦点を受けない：押した間だけ `tabindex="-1"`）。移したあとの、容器のスクロール位置（移せなければ null）。
+ * 枠が窓の高さに固定されている（`100vh` の循環：`htmlpage/pageFit.ts`）ときは、枠の中の文書をスクロールする：容器は動かないので、位置は返さず（'frame'）、押した見出しを「読んでいる見出し」に留めない（枠が、スクロール後の位置を知らせて、測り直す）
+ */
+function goTo(h: Heading): number | 'frame' | null {
   const scroller = scrollerOf();
   const top = h.top();
   const el = (h as Partial<DomHeading>).el; // 枠の中の見出しは、要素を持たない（焦点は、移さない）
   if (!scroller || !Number.isFinite(top) || (el && !el.isConnected)) return null;
-  scroller.scrollTop += alignDelta(top, scroller.getBoundingClientRect().top, topInsetOf(scroller));
+  const delta = alignDelta(top, scroller.getBoundingClientRect().top, topInsetOf(scroller));
+  if (h.scrollBy?.(delta)) return 'frame';
+  scroller.scrollTop += delta;
   if (el) {
     el.tabIndex = -1;
     el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
@@ -271,7 +280,7 @@ export function Outline({ view }: { view: View }) {
                 onClick={() => {
                   const top = goTo(h);
                   if (top === null) return;
-                  pin(i, top);
+                  if (top !== 'frame') pin(i, top);
                   useUi.getState().closeSideDrawer(); // 重ねて出している一覧（ドロワー）は、見出しを選んだら、しまう
                 }}
               >

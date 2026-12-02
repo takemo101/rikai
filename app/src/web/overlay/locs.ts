@@ -4,6 +4,7 @@
 // 新しい種類（枠の中の位置など）は、`ThreadLoc` に足し、ここの `switch` に `case` を足す（`default` を置かない：足し忘れは、型の誤りになる）。枠の位置は、枠の座標で持ち、ここで画面の座標へ直す。
 import type { Rect } from '../../shared/types';
 import { frameOf } from '../doc/render/blocks';
+import { FIT_ATTR, scrollFrame } from '../htmlpage/pageFit';
 import { centerDelta, coverTop } from '../lib/docCover';
 import { type Box, clamp, type Pt } from '../lib/geom';
 import { type BlockEl, locBlockEl, locEl, locRatio, type ThreadLoc } from '../store/doc';
@@ -216,6 +217,20 @@ export function locRegion(loc: ThreadLoc | undefined): RegionGeom | null {
 /** 本文をスクロールして、その位置を、画面の中央に見せる（滑らかに）。位置がない・見つからなければ、何もしない。HTML のページでは、上端を覆う固定のバー（`lib/docCover.ts`）を除いた、見える範囲の中央 */
 export function scrollToLoc(loc: ThreadLoc | undefined): void {
   if (loc?.kind === 'frame') {
+    // 枠が、窓の高さに固定されているとき（`100vh` の循環：`htmlpage/pageFit.ts`）：本文は、スクロールしない。枠の中の文書を、スクロールする。
+    // 枠の外へ出た矩形も使う（`frameRects` は、見える矩形だけ）：枠の中の、いま見えていない所へ動かす
+    const { iframe } = loc.frame;
+    if (iframe.hasAttribute(FIT_ATTR)) {
+      const first = loc.rects[0];
+      if (!first) return;
+      const b = loc.frame.toScreen(first);
+      const g = loc.shape === 'region' && loc.region ? loc.region : null;
+      const top = g ? b.top + g.y * b.height : b.top;
+      const height = g ? g.h * b.height : b.height;
+      const ib = iframe.getBoundingClientRect();
+      scrollFrame(iframe, top + height / 2 - (ib.top + ib.height / 2), true);
+      return;
+    }
     // 枠の中の位置：枠は、本文（`#docscroll`）の中の 1 つの箱。矩形（範囲は、基準の箱 × 比率）の中央が、本文の見える範囲（バーの下〜下端）の中央に来るように、本文をスクロールする
     const g = locRegion(loc);
     const base = g?.base;

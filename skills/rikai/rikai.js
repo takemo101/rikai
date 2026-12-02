@@ -28611,7 +28611,7 @@ var root=document.documentElement;
 // \u547C\u3076\u306E\u3082\u3001\u9000\u907F\u3057\u305F Reflect.apply \u3067\uFF08Function.prototype.call\u30FBapply \u3092\u3001\u4E2D\u8EAB\u306E\u30B3\u30FC\u30C9\u304C\u7F6E\u304D\u63DB\u3048\u3066\u3082\u3001\u3059\u308A\u629C\u3051\u3089\u308C\u306A\u3044\u3002\u3053\u306E\u6A4B\u306F\u3001head \u306E\u5148\u982D\uFF1D\u4E2D\u8EAB\u3088\u308A\u524D\u306B\u52D5\u304F\uFF09\u3002\u6A4B\u306E\u4E2D\u3067\u3001call\u30FBapply\u30FBbind \u306F\u3001\u4F7F\u308F\u306A\u3044
 var RA=Reflect.apply,SL=Array.prototype.slice;
 var PD=Event.prototype.preventDefault,SIP=Event.prototype.stopImmediatePropagation;
-var last=0,prev=0,prevAt=0,lastAt=-GAP,ranAt=0,timer=0,echo=0,seenH=innerHeight,lastExcess=-1,flipLow=0,flipUntil=0,flips=0,frozen=false,frozenExcess=0,excess=0;
+var last=0,prev=0,prevAt=0,lastAt=-GAP,ranAt=0,timer=0,echo=0,seenH=innerHeight,lastExcess=-1,flipLow=0,flipUntil=0,flips=0,frozen=false,frozenExcess=0,excess=0${page ? ",pinned=false,pm=0,GROW=0.9" : ""};
 ${page ? PAGE_TAIL : ""}function measure(){
 var b=document.body;
 if(!b)return 0;
@@ -28628,7 +28628,17 @@ var now=Date.now();
 ranAt=now;
 var m=measure();
 if(m<=0)return;
-var driven=innerHeight!==seenH;
+${page ? `var driven=innerHeight!==seenH,dI=innerHeight-seenH;
+seenH=innerHeight;
+if(pinned){
+if(m>=innerHeight-1){root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';pm=m;return;}
+pinned=false;root.style.overflowY='';echo=0;
+}
+if(m===pm)return;
+echo=driven&&dI>0&&m>pm&&m>innerHeight&&m-pm>=dI*GROW?echo+1:0;
+pm=m;
+if(echo>=ECHO){pinned=true;root.style.overflowY=m-innerHeight<=SLACK?'hidden':'auto';if(parent!==window)parent.postMessage({__rikai:1,type:'pin'},'*');return;}
+if(m===last)return;` : `var driven=innerHeight!==seenH;
 seenH=innerHeight;
 if(m===last)return;
 if(frozen){
@@ -28640,7 +28650,7 @@ excess=m-innerHeight;
 echo=driven&&excess>0&&excess===lastExcess?echo+1:0;
 lastExcess=excess;
 }else echo=0;
-if(echo>=ECHO){frozen=true;frozenExcess=excess;root.style.overflowY=excess<=SLACK&&m<=MAXH?'hidden':'auto';send(m,now);return;}
+if(echo>=ECHO){frozen=true;frozenExcess=excess;root.style.overflowY=excess<=SLACK&&m<=MAXH?'hidden':'auto';send(m,now);return;}`}
 if(m<last&&m===flipLow&&now<flipUntil)return;
 flips=m===prev&&driven&&now-prevAt<FLIP?flips+1:0;
 if(flips>=2&&m<last){flipLow=m;flipUntil=now+HOLD;return;}
@@ -28862,7 +28872,7 @@ if(e.source!==parent||!d||d.__rikai!==1)return;
 if(d.type==='pick-start'){pickStart();return;}
 if(d.type==='pick-cancel'){pickEnd();return;}
 if(d.type==='snapshot-req'){if(typeof d.id==='string'&&/^s[0-9]{1,9}$/.test(d.id)){if(d.rect===undefined)snapshot(d.id);else if(sane(d.rect))snapshot(d.id,d.rect);else post({__rikai:1,type:'snapshot',id:d.id,png:null});}return;}
-if(d.type!=='theme')return;
+${page ? "if(d.type==='scroll'){if(typeof d.dy==='number'&&isFinite(d.dy)&&Math.abs(d.dy)<=1000000)scrollBy({top:d.dy,behavior:d.smooth===true?'smooth':'instant'});return;}\n" : ""}if(d.type!=='theme')return;
 if(d.mode!=='light'&&d.mode!=='dark')return;
 if(d.by!=='auto'&&d.by!=='user')return;
 if(d.by==='auto'&&!root.hasAttribute('data-follow'))return;

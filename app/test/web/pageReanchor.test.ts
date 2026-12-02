@@ -239,7 +239,12 @@ describe('目次の見出し（枠の中）', () => {
       { text: '節', heading: 2 },
     ]);
     const tops = new Map([[2, 120]]);
-    const hs = outlineHeadingsOf(doc, (i) => tops.get(i) ?? Number.NaN);
+    const hs = outlineHeadingsOf(
+      doc,
+      (i) => tops.get(i) ?? Number.NaN,
+      () => false,
+      () => false,
+    );
     expect(hs.map((h) => [h.level, h.text])).toEqual([
       [1, '章'],
       [2, '節'],

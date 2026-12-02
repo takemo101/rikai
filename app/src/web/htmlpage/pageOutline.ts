@@ -36,13 +36,18 @@ export function headingTargets(doc: PageDoc): LocateTarget[] {
 
 /**
  * 目次に出す見出し。`topOf(i)`：`PageDoc.headings[i]` の上端（画面の座標。測れなければ NaN）。文字のない見出しは出さない（本文の目次〔`collectHeadings`〕と同じ）。
- * 順は、文書の順（`PageDoc.headings` の順）
+ * 順は、文書の順（`PageDoc.headings` の順）。`scrollBy`：枠が窓の高さに固定されているとき、枠の中の文書をスクロールする（固定していなければ false：目次は、本文をスクロールする）・`fitted`：枠が固定されているか
  */
-export function outlineHeadingsOf(doc: PageDoc, topOf: (i: number) => number): PageOutlineHeading[] {
+export function outlineHeadingsOf(
+  doc: PageDoc,
+  topOf: (i: number) => number,
+  scrollBy: (dy: number) => boolean,
+  fitted: () => boolean,
+): PageOutlineHeading[] {
   const out: PageOutlineHeading[] = [];
   doc.headings.forEach((h, i) => {
     if (!h.text) return;
-    out.push({ level: h.level, text: h.text, at: h.s, top: () => topOf(i) });
+    out.push({ level: h.level, text: h.text, at: h.s, top: () => topOf(i), scrollBy, fitted });
   });
   return out;
 }
