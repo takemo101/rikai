@@ -1,8 +1,9 @@
 /* ---- 拡大表示（画像・図・html-app の枠。添付の画像も） ---- */
-#lightbox { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: var(--scrim-image); cursor: zoom-out; outline: 0; }
+#lightbox { --lb-bar: 44px; position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: var(--scrim-image); cursor: zoom-out; outline: 0; } /* --lb-bar：上の帯（操作部品の行）の高さ。ステージは、その下から始まる */
 #lightbox[hidden] { display: none; }
 /* 画像・図の拡大表示（F37）：ズーム・移動。舞台は、自然な大きさで、窓の中心に置き、transform で、拡大・移動する */
-#lightbox .lb-view { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; }
+#lightbox .lb-view { position: absolute; inset: var(--lb-bar) 0 0 0; overflow: hidden; touch-action: none; user-select: none; }
+#lightbox .lb-bar { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: var(--lb-bar); display: flex; align-items: center; gap: 8px; padding: 0 12px; cursor: default; } /* 上の帯：ステージの外（部品は、図・画像に重ならない） */
 #lightbox .lb-stage { position: absolute; left: 50%; top: 50%; transform-origin: center; border-radius: var(--r); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4); cursor: default; }
 #lightbox .lb-view.zoomed .lb-stage { cursor: grab; }
 #lightbox .lb-view.panning, #lightbox .lb-view.panning .lb-stage { cursor: grabbing; }
@@ -12,7 +13,7 @@
 #lightbox .lb-stage.math { display: flex; align-items: center; justify-content: center; color: var(--ink); } /* 数式（HTML）：式の箱（自然な大きさ）を、ステージいっぱいに置く。文字色は、画面の文字色（ダークも読める） */
 #lightbox .lb-stage.math .zoom-math { flex: none; text-align: center; user-select: none; }
 #lightbox .lb-stage.math .katex-display { margin: 0; }
-#lightbox .lb-tools { position: absolute; z-index: 5; top: 16px; right: 16px; display: flex; align-items: center; gap: 2px; padding: 4px; color: #fff; background: rgba(24, 24, 27, 0.92); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--r); box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4); cursor: default; } /* 白い図の上でも、見える：暗い地 */
+#lightbox .lb-tools { position: relative; z-index: 5; flex: none; margin-left: auto; display: flex; align-items: center; gap: 2px; padding: 4px; color: #fff; background: rgba(24, 24, 27, 0.92); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--r); box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4); cursor: default; }
 #lightbox .lb-tools button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; color: #fff; background: transparent; border: 0; border-radius: var(--r-s); }
 #lightbox .lb-tools button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
 #lightbox .lb-tools button:active:not(:disabled) { background: rgba(255, 255, 255, 0.3); }
@@ -43,8 +44,8 @@
   #lightbox.fv { flex-direction: column; }
   .fv-dock { width: auto; height: min(46vh, 420px); border-left: 0; border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.3); }
 }
-/* ステージの上部の道具（左上）：右上の拡大の道具（.lb-tools）と、同じ暗い地 */
-#lightbox .fv-tools { position: absolute; z-index: 5; top: 16px; left: 16px; max-width: calc(100% - 96px); display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; color: #fff; background: rgba(24, 24, 27, 0.92); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--r); box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4); cursor: default; }
+/* 上の帯（.lb-bar：画像・図）・html-app の帯（.fv-appbar）の道具：左は「範囲を選ぶ」ほか、右の拡大の道具（.lb-tools）と、同じ暗い地 */
+#lightbox .fv-tools { position: relative; z-index: 5; flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px; color: #fff; background: rgba(24, 24, 27, 0.92); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--r); box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4); cursor: default; }
 #lightbox .fv-tools button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px; font-size: var(--fs-s); color: #fff; background: transparent; border: 0; border-radius: var(--r-s); }
 #lightbox .fv-tools button.iconbtn { width: 28px; padding: 0; }
 #lightbox .fv-tools button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
@@ -56,12 +57,12 @@
 #lightbox .fv-apptools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding-right: 6px; margin-right: 4px; border-right: 1px solid rgba(255, 255, 255, 0.2); }
 #lightbox .fv-hint:empty, #lightbox .fv-tools .apppick:empty { display: none; }
 #lightbox .fv-hint, #lightbox .fv-tools .apppick { position: absolute; left: 0; top: calc(100% + 6px); width: max-content; max-width: calc(100vw - 32px); padding: 3px 10px; font-size: var(--fs-s); color: var(--tip-ink); background: var(--tip-bg); border: 1px solid var(--tip-edge); border-radius: var(--r-s); pointer-events: none; }
+#lightbox .lb-bar .fv-tools { flex-wrap: nowrap; } /* 帯の中：折り返さない（高さが決まっている）。ヒントは、帯の中の同じ行に出す（図・画像に重ねない）。足りない幅では、省略する（読み上げには、全文） */
+#lightbox .lb-bar .fv-hint { position: static; width: auto; max-width: none; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#lightbox .lb-bar .fv-tools button { flex: none; white-space: nowrap; } /* ヒントが縮んでも、ボタンの文字は、折り返さない */
 /* html-app の枠のステージ：利用できる幅いっぱい。縦に長いときは、ステージがスクロールする */
 #lightbox .fv-main.app { display: flex; flex-direction: column; }
 #lightbox .fv-appbar { flex: none; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; padding: 16px 16px 4px; } /* 折り返さない：閉じる（×）は、いつも上の行の右端。道具が、足りない幅の中で、自分の中で折り返す */
-#lightbox .fv-appbar .fv-tools, #lightbox .fv-appbar .lb-tools { position: relative; top: auto; left: auto; right: auto; max-width: none; }
-#lightbox .fv-appbar .fv-tools { flex: 0 1 auto; min-width: 0; }
-#lightbox .fv-appbar .lb-tools { flex: none; margin-left: auto; }
 /* 窓が狭い（〜1100px：ステージは 760px 以下）：道具の帯が、2〜3 行に増えないよう、「幅」「外観」の小さな見出しを省き、ボタンの余白を詰める。〜900px：「要素を選ぶ」「範囲を選ぶ」・外観は、アイコンだけ（名前は aria-label・title。文字は DOM に残す：font-size 0）。押す数は同じ */
 @media (max-width: 1100px) {
   #lightbox .fv-appbar .fv-tools .grp-l { display: none; }
