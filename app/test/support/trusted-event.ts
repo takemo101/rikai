@@ -16,9 +16,14 @@ interface EventImpl {
   isTrusted: boolean;
 }
 
-/** `win` に、信頼できる `type` のイベントを送る（捕捉・バブリングの両方のリスナーに届く） */
-export function dispatchTrusted(win: Window, type: string): void {
-  const ev = new (win as unknown as { Event: typeof Event }).Event(type, { bubbles: true, cancelable: true });
+const MOUSE = new Set(['click', 'mouseover', 'mousemove', 'mouseout', 'mouseup', 'mousedown', 'pointerdown']);
+
+/** `win` に、信頼できる `type` のイベントを送る（捕捉・バブリングの両方のリスナーに届く）。マウスのイベント（`click`・`mouseover`・`mousemove`・`mouseout`…）は、`init`（`clientX`・`button`・`relatedTarget` など）を渡せる */
+export function dispatchTrusted(win: Window, type: string, init: MouseEventInit = {}): void {
+  const w = win as unknown as { Event: typeof Event; MouseEvent: typeof MouseEvent };
+  const ev = MOUSE.has(type)
+    ? new w.MouseEvent(type, { bubbles: true, cancelable: true, ...init })
+    : new w.Event(type, { bubbles: true, cancelable: true });
   const evImpl = idlUtils.implForWrapper(ev) as EventImpl | undefined;
   const target = idlUtils.implForWrapper(win) as TargetImpl | undefined;
   if (!evImpl || !target || typeof target._dispatch !== 'function')

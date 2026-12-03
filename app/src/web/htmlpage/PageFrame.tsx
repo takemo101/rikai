@@ -17,6 +17,7 @@ import { coverTop } from '../lib/docCover';
 import { h } from '../lib/dom';
 import { resolvedTheme } from '../lib/theme';
 import { mountPageBar, type PageBarHandle } from './PageBar';
+import { padWhileFramed } from './pageFocus';
 import { createPageLoad } from './pageLoad';
 import { openPagePick, pagePickParser } from './pagePick';
 import { usePageComments } from './usePageComments';
@@ -62,7 +63,10 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
       onPick: (pick, stateJson, block) => openPagePick(pick, stateJson, block ?? null),
     });
     barRef.current = mountPageBar(bar, frame, !view.readOnly);
+    const scroller = art.closest<HTMLElement>('#docscroll');
+    const unpad = scroller ? padWhileFramed(iframe, scroller) : () => {}; // 枠の中へ Tab で移った要素が、固定のバーの下に隠れない（`pageFocus.ts`）
     return () => {
+      unpad();
       barRef.current = null;
       load.dispose();
       bound.dispose();

@@ -27,6 +27,20 @@ export function applyLinked(root: ParentNode, tid: string | null, locs: Readonly
   for (const e of want) if (!e.classList.contains('linked')) e.classList.add('linked');
 }
 
+/**
+ * `tid` のコメントを光らせ（null なら戻す）。`reveal`：右のカードが見えない所にあるときだけ、見える所へ動かす（入力欄を開いている間は、動かさない：入力欄が、見えなくなるため）。すでに光っているものには、何もしない。
+ * 枠の中（完全な HTML のページ）のポインターから呼ぶときは、`reveal` を偽にする：枠は別オリジンの `iframe`（別のプロセス）で、この画面は、枠の中のポインターの動きを見られず、最後に見た位置を覚えている。
+ * パネルが動くと、ブラウザは、その位置に、作り物の mouseover を送る（実測）：別のカードに当たり、枠の中で触れたカードが、すぐに別のカードの光りで置き換わる
+ */
+export function linkThread(tid: string | null, reveal = true, doc: Document = document): void {
+  if (tid === useUi.getState().linkedTid) return;
+  useUi.getState().setLinked(tid);
+  if (!tid || !reveal || useUi.getState().composer) return;
+  for (const c of doc.querySelectorAll<HTMLElement>('.thread[data-tid]')) {
+    if (c.dataset.tid === tid) c.scrollIntoView({ block: 'nearest' });
+  }
+}
+
 const regionExists = (): boolean => {
   const locs = useDoc.getState().model?.locs;
   if (!locs) return false;
@@ -41,16 +55,7 @@ const inside = (e: Event, selector: string): Element | null =>
 export function installHoverLink(doc: Document = document): () => void {
   const sync = (): void => applyLinked(doc, useUi.getState().linkedTid, useDoc.getState().model?.locs ?? null);
 
-  const hoverArticle = (e: MouseEvent): void => {
-    const tid = articleTid(e, useDoc.getState().model);
-    if (tid === useUi.getState().linkedTid) return;
-    useUi.getState().setLinked(tid);
-    if (!tid || useUi.getState().composer) return;
-    // 右のカードが見えない所にあるときだけ、動かす。入力欄を開いている間は、動かさない（入力欄が、見えなくなるため）
-    for (const c of doc.querySelectorAll<HTMLElement>('.thread[data-tid]')) {
-      if (c.dataset.tid === tid) c.scrollIntoView({ block: 'nearest' });
-    }
-  };
+  const hoverArticle = (e: MouseEvent): void => linkThread(articleTid(e, useDoc.getState().model), true, doc);
   const onOver = (e: MouseEvent): void => {
     if (inside(e, '#article')) {
       hoverArticle(e);

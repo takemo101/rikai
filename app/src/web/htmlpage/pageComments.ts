@@ -4,8 +4,10 @@
 //     （置くと、枠を作り直す・別のページへ移るたびに、古い値の始末が要る。読む側は、下の 2 つのストアだけ）。
 //   ・**位置（`DocModel.locs` の `'frame'`）**：画面の部品（番号の丸・線・密度ストリップ・右のパネル）が読む：`useDoc`（`store/doc.ts`。本文の島と同じ窓口）に、ここが書く。
 //   ・**選んだ文**：入口のバー（`ActionBar`）が読む：`store/pageSel.ts`（Zustand）に、ここが書く。
-// 枠 → 画面（`onMessage`。非信頼：`shared/htmlpage-bridge.ts` が検査してから使う。頻度の上限つき）：`page-doc`・`selection`・`hit`・`located`・`moved`・`probed`（範囲の基準のブロック：`pageRegion.ts` が受ける）。
-// 画面 → 枠：`hl`（強調：100ms でまとめる。`rev` つき）・`locate`（矩形：100ms でまとめる。**1 回に 1 つだけ**待つ：応答は、出した `id` の、1 回だけ）・`probe`（範囲の基準を問う：`pageRegion.ts`）。
+// 枠 → 画面（`onMessage`。非信頼：`shared/htmlpage-bridge.ts` が検査してから使う。頻度の上限つき）：`page-doc`・`selection`・`hit`・`over`・`located`・`moved`・`probed`（範囲の基準のブロック：`pageRegion.ts` が受ける）。
+// 画面 → 枠：`hl`（強調：100ms でまとめる。`rev` つき）・`zones`（押せる矩形：要素の外枠・範囲の枠。測れた矩形から、`paint` のたびに、変わったときだけ送る）・`locate`（矩形：100ms でまとめる。**1 回に 1 つだけ**待つ：応答は、出した `id` の、1 回だけ）・`probe`（範囲の基準を問う：`pageRegion.ts`）。
+// **枠の中のホバー・クリック**：親は、枠の中のマウスを見られない（親の層を、枠の上に重ねると、枠の中の選択・クリックを塞ぐ：`pointer-events: auto` にしない）。そこで、親が、押せる矩形（`zones`）を枠へ教え、
+// 枠の橋が、ポインターの位置と照らして、`over`・`hit` に `tid` を載せて返す（観察だけ）。`tid` は、親が教えたもの（`hl` と `zones`）に限る。印を隠している間（F56）は、`zones` を空にする。
 // 競合：枠が `rev` を進めた（文字が変わった・再読み込み〔`rev` が 1 に戻る〕）あとの、古い `hl`・`selection`・`located` は、捨てる（`rev` が、いまの `PageDoc.rev` と同じものだけ受ける）。
 // **偽の選択を、利用者の操作なしに出さない**：枠の橋は、信頼できる（`isTrusted`）pointerup・keyup の時点と同じ選択だけを送る（`server/appframe-page-bridge.ts`）。それでも、資料の JS が、橋を使わず、
 // `selection` を偽造できる：ここでも、**枠にフォーカスがある（利用者が、枠の中を押した・Tab で入った）ときだけ**、バーを出す。残る余地（資料の JS が、利用者の操作のあとに、偽の選択を送る）は、既知の制約：
@@ -16,15 +18,18 @@ import {
   PAGE_DOC_RATE,
   PAGE_HIT_RATE,
   PAGE_LOCATE_MAX,
+  PAGE_OVER_RATE,
   PAGE_SELECTION_RATE,
   type PageDoc,
   parseHit,
   parseLocated,
+  parseOver,
   parsePageDoc,
   parsePageSel,
 } from '../../shared/htmlpage-bridge';
 import type { Anchor, Rect, Thread } from '../../shared/types';
 import { selBarSpot } from '../interact/geometry';
+import { linkThread } from '../interact/hoverLink';
 import { type DocModel, nextEpoch, useDoc } from '../store/doc';
 import { usePageSel } from '../store/pageSel';
 import { useUi } from '../store/ui';
@@ -42,6 +47,7 @@ import {
   locsOf,
   PENDING_TID,
   pendingSpot,
+  zonesOf,
 } from './pageModel';
 import { createPageRegion } from './pageRegion';
 
@@ -105,6 +111,9 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
   /** 送った `hl` の印（同じ内容を、もう一度、送らない）と、その `tid`（`hit` の検査） */
   let sentHl = '';
   let hlTids: ReadonlySet<string> = new Set();
+  /** 送った `zones` の印（同じ内容を、もう一度、送らない）と、その `tid`（`hit`・`over` の検査） */
+  let sentZones = '';
+  let zoneTids: ReadonlySet<string> = new Set();
   /** 出して、まだ応答のない `locate`（1 つだけ待つ） */
   let waiting: { id: string; tids: ReadonlySet<string> } | null = null;
   let locateSeq = 0;
@@ -120,7 +129,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
   const allowHit = limiter(PAGE_HIT_RATE);
   // `moved`（位置の測り直し）と `over` は、別々に数える：枠の中のスクロール中は、どちらも続けて届き、合わせると上限を超える。1 つで数えると、止まる直前の `moved` が落ち、位置が古いまま残る
   const allowMoved = limiter(PAGE_SELECTION_RATE);
-  const allowOver = limiter(PAGE_SELECTION_RATE);
+  const allowOver = limiter(PAGE_OVER_RATE);
 
   const post = (msg: FrameMessage): void => postToFrame(iframe, msg);
   const region = createPageRegion(frame, () => doc, post); // 範囲のコメントの、基準のブロックの問い合わせ（`probe`）
@@ -152,6 +161,17 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     if (sig === sentHl) return;
     sentHl = sig;
     post({ type: 'hl', rev: doc.rev, marks });
+  };
+
+  /** 枠が、ポインターと照らす矩形（要素の外枠・範囲の枠）。測れた矩形が変わったとき・印を隠した／戻したとき・文字の索引が進んだときに、送る。印を隠している間は、空 */
+  const sendZones = (): void => {
+    if (!doc || !layout) return;
+    const items = useUi.getState().ui.marks ? zonesOf(layout, rects, PAGE_LOCATE_MAX) : [];
+    zoneTids = new Set(items.map((z) => z.tid));
+    const sig = `${doc.rev}:${JSON.stringify(items)}`;
+    if (sig === sentZones) return;
+    sentZones = sig;
+    post({ type: 'zones', rev: doc.rev, items });
   };
 
   // ---- 矩形（locate） ----
@@ -243,6 +263,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     if (pending && pending.shape !== 'region' && prs?.length && (pending.shape === 'block' || !doc.caps.highlight))
       items.push({ rects: prs, cls: pending.shape === 'block' ? 'pgblk pending' : 'pending' });
     paintPageMarks(art, frame, items);
+    sendZones();
   };
 
   // ---- 位置づけ ----
@@ -321,14 +342,25 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     usePageSel.getState().show({ anchor, right: spot.right, top: spot.top >= pagebar ? spot.top : box.bottom + 8 });
   };
 
+  /** 枠が `tid` を載せてよいもの：強調（`hl`）と、押せる矩形（`zones`）に送った `tid` */
+  const knownTids = (): ReadonlySet<string> => new Set([...hlTids, ...zoneTids]);
+
   const onHit = (data: object): void => {
     if (!allowHit.allow()) return;
-    const tid = parseHit(data, hlTids);
+    const tid = parseHit(data, knownTids());
     const thread = tid ? view?.threads.find((t) => t.id === tid) : undefined;
     if (!thread) return;
     const ui = useUi.getState();
     if (ui.solo) ui.closeSolo();
     ui.focusThread(thread);
+  };
+
+  /** 利用者のポインターが、枠の中の要素に入った・強調／範囲の枠／要素の外枠の上へ動いた・外へ出た：その `tid` のカードを光らせる（`tid` なしは、光らせていたカードを戻す：枠へ入るとき、この画面には、mouseout が届かない） */
+  const onOver = (data: object): void => {
+    const over = parseOver(data, knownTids());
+    if (!over || !allowOver.allow()) return;
+    const known = over.tid !== null && view?.threads.some((t) => t.id === over.tid);
+    linkThread(known ? over.tid : null, false); // カードは、動かさない（`linkThread` の説明）
   };
 
   const onLocated = (data: object): void => {
@@ -365,10 +397,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     else if (type === 'probed') region.onProbed(data);
     else if (parseBare(data, 'moved')) {
       if (allowMoved.allow()) schedule('locate'); // 枠の中の、スクロール・transition・animation の終わり・見え方の変化（タブ・折りたたみ）
-    } else if (parseBare(data, 'over')) {
-      // 利用者のポインターが、枠の中へ入った：カードに触れて光らせていた文を、戻す（枠へ入るとき、この画面には、mouseout が届かない）
-      if (allowOver.allow() && useUi.getState().linkedTid) useUi.getState().setLinked(null);
-    }
+    } else if (type === 'over') onOver(data);
   };
 
   // ---- 画面の状態 ----

@@ -18,6 +18,7 @@ import {
   type PageDoc,
   parseHit,
   parseLocated,
+  parseOver,
   parsePageDoc,
   parsePageSel,
   parseProbed,
@@ -1016,6 +1017,33 @@ test('hit：親が教えた tid だけ。余分なキー・型違い・長すぎ
   ])
     expect(parseHit(bad, known), JSON.stringify(bad)).toBeNull();
   expect(parseHit(wire('hit', { tid: 't1' }), new Set())).toBeNull();
+});
+
+// ======== parseOver ========
+
+test('over：tid なしは、{ tid: null }（光らせたカードを戻す）。tid つきは、親が教えたものだけ。余分なキー・型違い・長すぎる・知らない tid は、null', () => {
+  const known = new Set(['t1', 'x'.repeat(64)]);
+  expect(parseOver(wire('over'), known)).toEqual({ tid: null });
+  expect(parseOver(wire('over', { tid: 't1' }), known)).toEqual({ tid: 't1' });
+  expect(parseOver(wire('over', { tid: 'x'.repeat(64) }), known)).toEqual({ tid: 'x'.repeat(64) });
+  for (const bad of [
+    wire('over', { tid: 't3' }),
+    wire('over', { tid: '' }),
+    wire('over', { tid: 'x'.repeat(65) }),
+    wire('over', { tid: 1 }),
+    wire('over', { tid: null }),
+    wire('over', { tid: '__proto__' }),
+    wire('over', { tid: 't1', extra: 1 }),
+    wire('over', { extra: 1 }),
+    { __rikai: 1, tid: 't1' },
+    { __rikai: 2, type: 'over' },
+    { __rikai: 1, type: 'hit', tid: 't1' },
+    null,
+    [],
+    'over',
+    Object.create({ __rikai: 1, type: 'over' }),
+  ])
+    expect(parseOver(bad, known), JSON.stringify(bad)).toBeNull();
 });
 
 // ======== parseLocated ========

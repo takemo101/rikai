@@ -6,9 +6,10 @@
 //   枠から来た文字列（本文・見出し・ラベル・selector・引用）には `reveal` をかける（見えない文字で、利用者に見えない指示を、AI に渡させない。取り除かず `\uXXXX` にする）。
 //
 // 枠が送るのは `{ __rikai: 1, type, … }`：
-//   枠 → 画面：`page-doc`（文字の索引）・`selection`（選択）・`hit`（強調を押した）・`located`（`locate` への応答）・`probed`（`probe` への応答）・`moved`・`over`（内容なしの知らせ：`parseBare`）
+//   枠 → 画面：`page-doc`（文字の索引）・`selection`（選択）・`hit`（強調・範囲・要素の外枠を押した）・`located`（`locate` への応答）・`probed`（`probe` への応答）・`moved`（内容なしの知らせ：`parseBare`）・
+//             `over`（ポインターが枠の中の要素に入った・強調・範囲・要素の外枠に触れた/離れた：`parseOver`。`tid` は、省略できる）
 //             ＋ 既存の `resize`（上限だけ違う：`parseResize(data, PAGE_MAX_HEIGHT)`）・`pin`（`htmlapp-resize.ts`）・`pick`・`state`・`esc`・`snapshot`（`htmlapp-bridge.ts`）・`pick-cancel`
-//   画面 → 枠：`hl`・`locate`・`probe`・`snapshot-req`・`scroll`・`theme`・`pick-start`・`pick-cancel`（下の `PageToFrame`。**画面 → 枠の和は、そこが正本**）
+//   画面 → 枠：`hl`・`locate`・`zones`・`probe`・`snapshot-req`・`scroll`・`theme`・`pick-start`・`pick-cancel`（下の `PageToFrame`。**画面 → 枠の和は、そこが正本**）
 //
 // **文字の座標（オフセット）は、2 種類**：
 //   ・生（raw）：枠が送った `text` の UTF-16 の位置。枠とやり取りする位置（`selection` の `s`・`e`、`hl`・`locate` の `s`・`e`）は、すべて生。
@@ -48,6 +49,8 @@ export const PAGE_COORD_MAX = 100_000;
 export const PAGE_DOC_RATE = 4;
 export const PAGE_SELECTION_RATE = 8;
 export const PAGE_HIT_RATE = 8;
+/** `over`（ポインターの知らせ）：橋は 130ms に 1 回まで（1 秒に 8 回弱）送り、窓の外へ出たときの知らせが、それに加わる。落とした知らせは、再送されない（止まったポインターの光りが、古いまま残る）ので、余裕を持たせる */
+export const PAGE_OVER_RATE = 16;
 
 /** `rev` の上限（橋は、1 ずつ増やす） */
 const REV_MAX = 2_147_483_647;
@@ -139,6 +142,15 @@ export type LocateTarget =
   | { tid: string; k: 'text'; s: number; e: number }
   | { tid: string; k: 'blk'; id: string; sel?: string; tag?: string };
 
+/** 画面 → 枠：押せる矩形（枠の座標・整数）。`tid`：要素のコメント（外枠）・範囲のコメント（範囲の枠）のスレッド */
+export interface PageZone {
+  tid: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** `located` の 1 件（検査済み）。`rects`：枠の座標・整数（8 個まで）。隠れている・見つからないときは、空 */
 export interface Located {
   tid: string;
@@ -161,6 +173,8 @@ export interface ProbeBase {
 /** 画面 → 枠（画面が作る：信頼できる。枠の橋は、`e.source === parent` と、`id`・`rev` の形を確かめる） */
 export type PageToFrame =
   | { __rikai: 1; type: 'hl'; rev: number; marks: HlMark[] }
+  /** 押せる範囲（要素の外枠・範囲の枠）の矩形。枠は、ポインターの位置を、この矩形と照らし、`over`・`hit` に `tid` を載せる（親は、枠の中のマウスを見られない） */
+  | { __rikai: 1; type: 'zones'; rev: number; items: PageZone[] }
   | { __rikai: 1; type: 'locate'; id: string; rev: number; targets: LocateTarget[] }
   | { __rikai: 1; type: 'probe'; id: string; x: number; y: number; w: number; h: number }
   | { __rikai: 1; type: 'snapshot-req'; id: string; rect?: Rect }
@@ -399,6 +413,20 @@ export function parseHit(data: unknown, known: ReadonlySet<string>): string | nu
     return null;
   const tid = strMax(data.tid, TID_MAX);
   return tid !== null && known.has(tid) ? tid : null;
+}
+
+// ---- over ----
+
+/**
+ * `{ __rikai: 1, type: 'over' }`（ポインターが、強調・範囲・要素の外枠の外にいる：親は、光らせていたカードを戻す）か、`{ __rikai: 1, type: 'over', tid }`（`tid` のものの上にいる：カードを光らせる）の検査。
+ * `tid` は、親が教えたもの（`known`：`hl` の `tid` と `zones` の `tid`）に限る。余分なキー・型違い・知らない `tid` は、null。返すのは `{ tid }`（`tid` なしは null）
+ */
+export function parseOver(data: unknown, known: ReadonlySet<string>): { tid: string | null } | null {
+  if (!isObj(data) || data.__rikai !== 1 || data.type !== 'over') return null;
+  if (exactKeys(data, ['__rikai', 'type'])) return { tid: null };
+  if (!exactKeys(data, ['__rikai', 'type', 'tid'])) return null;
+  const tid = strMax(data.tid, TID_MAX);
+  return tid !== null && known.has(tid) ? { tid } : null;
 }
 
 // ---- located ----
