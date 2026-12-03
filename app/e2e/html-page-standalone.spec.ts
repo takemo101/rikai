@@ -11,8 +11,9 @@ import type { Browser, Page } from '@playwright/test';
 import { STANDALONE_CSP } from '../src/web/doc/export/exportStandaloneDoc';
 import { STANDALONE_HOST_SCRIPT } from '../src/web/doc/export/exportStandaloneScript';
 import { download, openFile, removeSaved } from './export-helpers';
-import { expect, type RikaiApp, test } from './fixtures';
+import { expect, test } from './fixtures';
 import { COMPARE, EXPLAINER, SLIDES, TABS } from './page-samples';
+import { openHtmlTopic } from './page-ui';
 import {
   docOpenProbe,
   type Evil,
@@ -26,17 +27,6 @@ import {
 } from './standalone-probe';
 
 test.afterAll(removeSaved);
-
-/** HTML のトピックを、`rikai new --html` で作り、画面で開く（本文の枠が出るまで待つ） */
-async function openHtmlTopic(page: Page, app: RikaiApp, html: string, slug = 'pg'): Promise<void> {
-  const made = await app.cli(['new', slug, '--html', '--title', '図解'], html);
-  expect(made.code, made.stdout.slice(0, 200)).toBe(0);
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${slug}/root`);
-  await expect(page.locator('#top-title')).toHaveText('図解');
-  await page.locator('#article iframe.appframe').waitFor();
-}
 
 /** 全画面のスライド（`100vh` の節を 4 つ）。`themed`：橋の色変数を使う（配色への対応を示す）・でなければ、自分で全部書く */
 const fullSlides = (themed: boolean): string =>

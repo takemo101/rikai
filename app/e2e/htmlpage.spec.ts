@@ -3,8 +3,9 @@
 // 「HTML のソースを保存」・読み込みの失敗・**安全**（`allow-same-origin` なし・枠の中の `<script>` は動くが、外へ出られない：`</body>` のあとの script・CSP の meta・base でも）・Markdown のページは変わらない。
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { articleFrame, heightOf, innerLocator, openHtmlTopic } from './page-ui';
 import { ui } from './ui';
 
 const HERO = 3000; // 2400（html-app の枠の上限）を超える高さ
@@ -56,10 +57,6 @@ const HOSTILE = [
   '</script>',
 ].join('\n');
 
-const articleFrame = (page: Page): Locator => page.locator('#article iframe.appframe');
-const inner = (page: Page) => page.frameLocator('#article iframe.appframe');
-const heightOf = async (f: Locator): Promise<number> => Number(await f.getAttribute('height'));
-
 /**
  * 枠の中（`/appframe/` の文書）から出ようとした要求（枠の文書そのもの・data:・blob: は除く）と、その結末。ブラウザは、**CSP が止めた要求の一部**（画像・スタイルシート）を「要求」として知らせ、失敗の理由に `csp` を付ける
  * （fetch・XHR は、要求になる前に止まる：枠の中の script が、`blocked` と書く）。大事なのは、**枠から出ようとしたものに、1 つも応答が返らず、すべて CSP で止まった**こと
@@ -84,24 +81,6 @@ function watchFrameRequests(page: Page) {
   };
 }
 
-/** HTML のトピックを、`rikai new --html` で作り、画面で開く（本文の枠が出るまで待つ） */
-async function openHtmlTopic(
-  page: Page,
-  app: {
-    cli(args: string[], stdin?: string): Promise<{ code: number; json: { ok?: boolean } | null; stdout: string }>;
-  },
-  html: string,
-  slug = 'pg',
-): Promise<void> {
-  const made = await app.cli(['new', slug, '--html', '--title', '図解'], html);
-  expect(made.code, made.stdout.slice(0, 200)).toBe(0);
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${slug}/root`);
-  await expect(page.locator('#top-title')).toHaveText('図解');
-  await articleFrame(page).waitFor();
-}
-
 test.describe('完全な HTML のページ：表示', () => {
   test('rikai new --html → 隔離した枠で表示。sandbox は allow-scripts だけ・本文の仕組み（ブロック・強調）は入らない・高さは中身に追従し 2400 を超える', async ({
     page,
@@ -118,12 +97,12 @@ test.describe('完全な HTML のページ：表示', () => {
     await expect(u.article).toHaveClass(/htmlpage/);
     await expect(u.article.locator('[data-bid], .blk')).toHaveCount(0);
     // 資料の文字は、枠の中にある（画面の DOM には、入っていない）
-    await expect(inner(page).locator('#top')).toHaveText('図解のページ');
+    await expect(innerLocator(page).locator('#top')).toHaveText('図解のページ');
     await expect(u.article).not.toContainText('図解のページ');
     // 高さ：中身の高さ（HERO を超える）。html-app の上限 2400 で、頭打ちにならない
     await expect.poll(() => heightOf(f)).toBeGreaterThan(HERO);
     const measure = () =>
-      inner(page)
+      innerLocator(page)
         .locator('body')
         .evaluate(() => ({
           real: Math.ceil(document.body.getBoundingClientRect().top + scrollY + document.body.scrollHeight),
@@ -145,7 +124,7 @@ test.describe('完全な HTML のページ：表示', () => {
     // 高さが落ち着いて、枠が入力を受けられるまで待つ
     await page.waitForTimeout(400);
     const before = await heightOf(f);
-    const add = inner(page).locator('#add');
+    const add = innerLocator(page).locator('#add');
     await add.scrollIntoViewIfNeeded();
     await add.click();
     await expect.poll(() => heightOf(f), { timeout: 8000 }).toBeGreaterThanOrEqual(before + 500);
@@ -181,7 +160,7 @@ test.describe('完全な HTML のページ：表示', () => {
       await expect.poll(() => heightOf(f)).toBeGreaterThan(40);
       await page.waitForTimeout(600); // 橋の測り（100・500・1500ms）が、落ち着くまで
       const overflow = () =>
-        inner(page)
+        innerLocator(page)
           .locator('html')
           .evaluate(() => document.documentElement.scrollHeight - innerHeight);
       await expect.poll(overflow).toBeLessThanOrEqual(0);
@@ -210,7 +189,7 @@ test.describe('完全な HTML のページ：表示', () => {
       const overflow = await page.locator('#docscroll').evaluate((e) => e.scrollWidth - e.clientWidth);
       expect(overflow).toBeLessThanOrEqual(1);
       // 枠の中の文書の幅＝枠の幅（縮小されていない）
-      const inW = await inner(page)
+      const inW = await innerLocator(page)
         .locator('html')
         .evaluate(() => document.documentElement.clientWidth);
       expect(Math.abs(inW - fb.width)).toBeLessThanOrEqual(1);
@@ -227,7 +206,7 @@ test.describe('完全な HTML のページ：表示', () => {
     await app.apply({ revisions: [{ page: 'root', html: pageHtml({ tag: '（第2版）' }) }] }, { topic: 'pg' });
     await expect(u.docbar.locator('select')).toHaveValue('2');
     await expect(articleFrame(page)).toHaveAttribute('src', /\/appframe\/pg\/root\/2\/page/);
-    await expect(inner(page).locator('#top')).toHaveText('図解のページ（第2版）');
+    await expect(innerLocator(page).locator('#top')).toHaveText('図解のページ（第2版）');
     // 「変更を重ねる」は出ない・「並べて比べる」は出る（枠 2 つ・ソースの差分：html-page-compare.spec.ts）
     await expect(page.locator('#btn-compare')).toHaveCount(1);
     await expect(u.docbar).not.toContainText('変更を重ねる');
@@ -235,12 +214,12 @@ test.describe('完全な HTML のページ：表示', () => {
     // 過去の版へ
     await u.docbar.locator('select').selectOption('1');
     await expect(articleFrame(page)).toHaveAttribute('src', /\/appframe\/pg\/root\/1\/page/);
-    await expect(inner(page).locator('#top')).toHaveText('図解のページ（初版）');
+    await expect(innerLocator(page).locator('#top')).toHaveText('図解のページ（初版）');
     await expect(u.docbar).toContainText('過去の版 v1');
     await expect(articleFrame(page)).toHaveCount(1); // 枠は、いつも 1 つ
     // 最新へ戻す
     await u.docbar.locator('select').selectOption('2');
-    await expect(inner(page).locator('#top')).toHaveText('図解のページ（第2版）');
+    await expect(innerLocator(page).locator('#top')).toHaveText('図解のページ（第2版）');
     expect(JSON.stringify(await app.status('pg'))).toContain('"kind":"html"');
   });
 
@@ -270,9 +249,9 @@ test.describe('完全な HTML のページ：表示', () => {
     await openHtmlTopic(page, app, pageHtml({ follow: true }), 'follow');
     const f = articleFrame(page);
     await expect(f).toHaveAttribute('src', /\?mode=dark$/);
-    await expect(inner(page).locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(innerLocator(page).locator('html')).toHaveAttribute('data-theme', 'dark');
     const bg = () =>
-      inner(page)
+      innerLocator(page)
         .locator('body')
         .evaluate((e) => getComputedStyle(e).backgroundColor);
     const dark = await bg();
@@ -280,7 +259,7 @@ test.describe('完全な HTML のページ：表示', () => {
     const handle = await f.elementHandle();
     await page.locator('#btn-theme').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await expect(inner(page).locator('html')).toHaveAttribute('data-theme', 'light');
+    await expect(innerLocator(page).locator('html')).toHaveAttribute('data-theme', 'light');
     expect(await bg()).not.toBe(dark);
     expect(await f.elementHandle().then((h) => h?.evaluate((e, o) => e === o, handle))).toBe(true); // 同じ iframe（作り直していない）
     // 示さない資料：画面がダークでも、枠は、ライト
@@ -298,7 +277,7 @@ test.describe('完全な HTML のページ：表示', () => {
   }) => {
     await openHtmlTopic(page, app, pageHtml());
     await app.apply({ revisions: [{ page: 'root', html: pageHtml({ tag: '（第2版）' }) }] }, { topic: 'pg' });
-    await expect(inner(page).locator('#top')).toHaveText('図解のページ（第2版）');
+    await expect(innerLocator(page).locator('#top')).toHaveText('図解のページ（第2版）');
     // v1 のファイルを消してから、v1 を開く
     fs.rmSync(path.join(app.root, '.rikai', 'pg', 'pages', 'root', 'v1.html'));
     await ui(page).docbar.locator('select').selectOption('1');
@@ -307,7 +286,7 @@ test.describe('完全な HTML のページ：表示', () => {
     await expect(note).toContainText('ページを読み込めませんでした');
     // 正常な版では、出ない
     await ui(page).docbar.locator('select').selectOption('2');
-    await expect(inner(page).locator('#top')).toHaveText('図解のページ（第2版）');
+    await expect(innerLocator(page).locator('#top')).toHaveText('図解のページ（第2版）');
     await expect(ui(page).article.locator('.pageerr')).toBeHidden();
   });
 
@@ -333,7 +312,7 @@ test.describe('完全な HTML のページ：安全（N3）', () => {
   }) => {
     const watch = watchFrameRequests(page);
     await openHtmlTopic(page, app, pageHtml({ extra: PROBE }));
-    const res = inner(page).locator('#res');
+    const res = innerLocator(page).locator('#res');
     await expect(res).toContainText('fetch:'); // 最後まで終わるまで待つ
     await expect(res).toContainText('xhr:');
     const text = (await res.textContent()) ?? '';
@@ -368,7 +347,7 @@ test.describe('完全な HTML のページ：安全（N3）', () => {
   }) => {
     const watch = watchFrameRequests(page);
     await openHtmlTopic(page, app, HOSTILE, 'evil');
-    const res = inner(page).locator('#res');
+    const res = innerLocator(page).locator('#res');
     await expect(res).toContainText('fetch:');
     await expect(res).toContainText('xhr:');
     const text = (await res.textContent()) ?? '';
@@ -385,8 +364,8 @@ test.describe('完全な HTML のページ：安全（N3）', () => {
       expect(text, expected).toContain(expected);
     }
     // `</body>` のあとの script も、動いた（hr を足した）が、親には触れなかった
-    await expect(inner(page).locator('hr')).toHaveCount(1);
-    await expect(inner(page).locator('body')).toHaveAttribute('data-late', 'blocked');
+    await expect(innerLocator(page).locator('hr')).toHaveCount(1);
+    await expect(innerLocator(page).locator('body')).toHaveAttribute('data-late', 'blocked');
     expect(await page.evaluate(() => document.title)).not.toBe('hacked');
     // 細工したタグ（外のスタイルシート・遅れた script の fetch・base が指す先）が、出ようとした要求は、すべて CSP が止めた（応答が、1 つも返っていない）。
     expect(watch.attempted.some((u) => /evil\.example/.test(u))).toBe(true); // 試みは、実際にあった

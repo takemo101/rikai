@@ -3,28 +3,15 @@
 // 版を進めても、枠が基準に付いてくる・巨大なページ（要素 3000 超でも、範囲と重なる所だけ画像にする）・画像にできないとき（位置だけでコメント）・枠のハンドルの調整・1360／760・ライト／ダーク・
 // 範囲を選ぶ間の Esc・最新版でない版・F56（印を隠す）・**敵意のある枠**（偽の `probed`・`snapshot`・`located`）・Markdown の範囲コメントは変わらない（`region*` の spec）。
 import fs from 'node:fs';
-import type { Frame, Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
 import { EXPLAINER, SLIDES } from './page-samples';
+import { articleFrame, frameRect, innerFrame, openHtml, type Rc, toScreen, within } from './page-ui';
 import { near, readPng } from './png';
-import { box, dragBox, fillAndAdd, settled, submitAll, ui } from './ui';
+import { box, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
 
 const SHOTS = '/tmp/HtmlPageS4-shots';
 fs.mkdirSync(SHOTS, { recursive: true });
-
-const articleFrame = (page: Page): Locator => page.locator('#article iframe.appframe');
-const innerFrame = (page: Page): Frame => {
-  const f = page.frames().find((x) => /\/appframe\//.test(x.url()));
-  if (!f) throw new Error('枠がありません');
-  return f;
-};
-
-interface Rc {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 // ---- 資料（作り物。AI が書くのと同じ作り方：安定した id・100vh を使わない） ----
 
@@ -105,38 +92,6 @@ const HOSTILE = `<!doctype html>
 
 // ---- 道具 ----
 
-/** HTML のトピックを作り、画面で開く。枠の橋が動く（高さの知らせが届く）まで待つ */
-async function openHtml(page: Page, app: RikaiApp, html: string, slug = 'pg', title = '図解'): Promise<void> {
-  const made = await app.cli(['new', slug, '--html', '--title', title], html);
-  expect(made.code, made.stdout.slice(0, 200)).toBe(0);
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${slug}/root`);
-  await expect(page.locator('#top-title')).toHaveText(title);
-  await articleFrame(page).waitFor();
-  await expect(articleFrame(page)).toHaveAttribute('height', /^(?!200$)\d+$/);
-  await page.waitForTimeout(700); // 文字の索引（page-doc）が届くまで
-}
-
-/** 枠の中の要素の矩形（枠の座標）。`root` は、`#id` などの selector */
-async function frameRect(page: Page, sel: string): Promise<Rc> {
-  const r = await innerFrame(page).evaluate((s) => {
-    const e = document.querySelector(s)?.getBoundingClientRect();
-    return e ? { x: e.left, y: e.top, w: e.width, h: e.height } : null;
-  }, sel);
-  if (!r) throw new Error(`枠の中に ${sel} がありません`);
-  return r;
-}
-
-/** 枠の座標 → 画面の座標の変換（枠の左上 ＋ 座標 × 縮小率） */
-async function toScreen(page: Page, r: Rc): Promise<Rc> {
-  const fb = await articleFrame(page).boundingBox();
-  if (!fb) throw new Error('枠が見えません');
-  const w = await articleFrame(page).evaluate((e) => (e as HTMLIFrameElement).offsetWidth);
-  const k = w ? fb.width / w : 1;
-  return { x: fb.x + r.x * k, y: fb.y + r.y * k, w: r.w * k, h: r.h * k };
-}
-
 /** 枠の座標の矩形が、本文の見える範囲の中ほどに来るよう、本文をスクロールする。画面の座標の矩形を返す */
 async function reveal(page: Page, r: Rc): Promise<Rc> {
   const s = await toScreen(page, r);
@@ -147,7 +102,7 @@ async function reveal(page: Page, r: Rc): Promise<Rc> {
     },
     s.y + Math.min(s.h, 200) / 2 - (ds.y + ds.height / 2),
   );
-  await page.waitForTimeout(300);
+  await stableBox(articleFrame(page)); // 動かしたあと、枠の位置が落ち着くまで
   return toScreen(page, r);
 }
 
@@ -167,10 +122,6 @@ async function sendAndPull(page: Page, app: RikaiApp, slug = 'pg'): Promise<{ it
   const r = await app.nextRound(slug);
   return { item: r.items[0], msg: r.items[0].new[0] };
 }
-
-const within = (got: number, want: number, tol: number, what: string): void => {
-  expect(Math.abs(got - want), `${what}：${got} と ${want}`).toBeLessThanOrEqual(tol);
-};
 
 test.describe('完全な HTML のページ：範囲のコメント', () => {
   test('色の帯をドラッグ → 入力欄・範囲の画像（画素が、赤と青）・範囲の枠・丸「新」→ 追加 → 範囲の枠と丸が同じ位置 → AI に送ると、基準のブロックに対する比率・sel・画像・frameMeta が届く', async ({

@@ -2,31 +2,26 @@
 // ③固定した枠での「本文で見る」（`scrollToCand`）④上のバー（固定）のボタンへ Tab で移っても、本文が跳ねない・枠の中の要素へ Tab で移っても、バーの下に隠れない⑤狭い窓で、バッジの「+N」のポップアップが、固定のバーの下に潜らない。
 // 実際の Chrome・本物の隔離した枠・本物のマウス・キー。資料・コメントは、作り物。
 import fs from 'node:fs';
-import type { Frame, Locator, Page } from '@playwright/test';
-import { expect, type RikaiApp, test } from './fixtures';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import {
+  articleFrame,
+  dragInFrame,
+  fitted,
+  frameRect,
+  frameScrollY,
+  innerFrame,
+  openHtml,
+  screenRect,
+  toScreen,
+  wheelFrame,
+  within,
+} from './page-ui';
 import { readPng } from './png';
 import { box, clickAtUntilPicked, dragBox, fillAndAdd, settled, submitAll, ui } from './ui';
 
 const SHOTS = process.env.RIKAI_SHOTS ?? '/tmp/PageFrameHit-shots';
 fs.mkdirSync(SHOTS, { recursive: true });
-
-const articleFrame = (page: Page): Locator => page.locator('#article iframe.appframe');
-const innerFrame = (page: Page): Frame => {
-  const f = page.frames().find((x) => /\/appframe\//.test(x.url()));
-  if (!f) throw new Error('枠がありません');
-  return f;
-};
-
-interface Rc {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-const within = (got: number, want: number, tol: number, what: string): void => {
-  expect(Math.abs(got - want), `${what}：${got} と ${want}`).toBeLessThanOrEqual(tol);
-};
 
 /** 4 つの節（それぞれ `height: 100vh`）。各節：見出し `#h<n>`・文 `#p<n>`（`texts[n-1]`） */
 const slidesVh = (texts: readonly string[]): string =>
@@ -42,82 +37,6 @@ const slidesVh = (texts: readonly string[]): string =>
     '</body></html>',
   ].join('\n');
 const PLAIN = [1, 2, 3, 4].map((n) => `第 ${n} 節の本文です。`);
-
-async function openHtml(page: Page, app: RikaiApp, html: string, slug = 'pg', title = '図解'): Promise<void> {
-  const made = await app.cli(['new', slug, '--html', '--title', title], html);
-  expect(made.code, made.stdout.slice(0, 200)).toBe(0);
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${slug}/root`);
-  await expect(page.locator('#top-title')).toHaveText(title);
-  await articleFrame(page).waitFor();
-  await expect(articleFrame(page)).toHaveAttribute('height', /^(?!200$)\d+$/);
-  await page.waitForTimeout(900);
-}
-
-/** 枠の座標 → 画面の座標（枠の左上 ＋ 座標 × 縮小率） */
-async function toScreen(page: Page, r: Rc): Promise<Rc> {
-  const fb = await articleFrame(page).boundingBox();
-  if (!fb) throw new Error('枠が見えません');
-  const w = await articleFrame(page).evaluate((e) => (e as HTMLIFrameElement).offsetWidth);
-  const k = w ? fb.width / w : 1;
-  return { x: fb.x + r.x * k, y: fb.y + r.y * k, w: r.w * k, h: r.h * k };
-}
-
-async function frameRect(page: Page, sel: string): Promise<Rc> {
-  const r = await innerFrame(page).evaluate((s) => {
-    const e = document.querySelector(s)?.getBoundingClientRect();
-    return e ? { x: e.left, y: e.top, w: e.width, h: e.height } : null;
-  }, sel);
-  if (!r) throw new Error(`枠の中に ${sel} がありません`);
-  return r;
-}
-
-/** 固定した枠（`data-fit`）になるまで待つ */
-async function fitted(page: Page): Promise<void> {
-  await expect(articleFrame(page)).toHaveAttribute('data-fit', 'window', { timeout: 8000 });
-  await page.waitForTimeout(500);
-}
-
-/** 枠の中を、本物のホイールで、窓の高さの `screens` 倍だけスクロールする */
-async function wheelFrame(page: Page, screens: number): Promise<void> {
-  const b = await articleFrame(page).boundingBox();
-  if (!b) throw new Error('枠が見えません');
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.mouse.wheel(0, screens * b.height);
-  await page.waitForTimeout(700);
-}
-
-const frameScrollY = (page: Page): Promise<number> => innerFrame(page).evaluate(() => Math.round(scrollY));
-
-/** 本物のマウスで、枠の中の文字をドラッグして選ぶ */
-async function dragText(page: Page, needle: string): Promise<void> {
-  await innerFrame(page).evaluate(() => getSelection()?.removeAllRanges());
-  await page.waitForTimeout(350);
-  const rs = await innerFrame(page).evaluate((n) => {
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = w.nextNode(); node; node = w.nextNode()) {
-      const at = (node.nodeValue ?? '').indexOf(n);
-      if (at < 0) continue;
-      const r = document.createRange();
-      r.setStart(node, at);
-      r.setEnd(node, at + n.length);
-      return [...r.getClientRects()].map((q) => ({ x: q.left, y: q.top, w: q.width, h: q.height }));
-    }
-    return null;
-  }, needle);
-  if (!rs?.length) throw new Error('枠の中に、その文字がありません');
-  const f = rs[0] as Rc;
-  const l = rs[rs.length - 1] as Rc;
-  const a = await toScreen(page, f);
-  const z = await toScreen(page, l);
-  const y = a.y + a.h / 2;
-  await page.mouse.move(a.x + 1, y);
-  await page.mouse.down();
-  await page.mouse.move((a.x + z.x + z.w) / 2, y, { steps: 4 });
-  await page.mouse.move(z.x + z.w - 1, y, { steps: 4 });
-  await page.mouse.up();
-}
 
 // ---- ②③ 固定した枠（100vh の循環）で、範囲を選ぶ・本文で見る ----
 
@@ -198,7 +117,7 @@ test.describe('固定した枠（100vh）の中の範囲・候補', () => {
     await fitted(page);
     await wheelFrame(page, 2);
     const u = ui(page);
-    await dragText(page, FULL);
+    await dragInFrame(page, FULL, false);
     await expect(u.actbar).toBeVisible();
     await u.actComment.click();
     await fillAndAdd(page, 'この文について');
@@ -376,7 +295,7 @@ for (const [w, h] of [
     const u = ui(page);
     for (const [i, word] of WORDS.entries()) {
       await placeRow(page, 'mid');
-      await dragText(page, word);
+      await dragInFrame(page, word, false);
       await expect(u.actbar).toBeVisible();
       await u.actComment.click();
       await fillAndAdd(page, `指摘 ${i + 1}`);
@@ -434,9 +353,6 @@ const HIT = [
   '</body></html>',
 ].join('\n');
 
-/** 枠の中の要素の矩形（画面の座標） */
-const screenRect = async (page: Page, sel: string): Promise<Rc> => toScreen(page, await frameRect(page, sel));
-
 interface HitCards {
   elem: Locator;
   text: Locator;
@@ -462,7 +378,7 @@ async function commentAll(page: Page): Promise<HitCards> {
     ['文のコメントの対象です。', '文のコメント'],
     ['箱の中の文です。', '箱の中の文のコメント'],
   ] as const) {
-    await dragText(page, needle);
+    await dragInFrame(page, needle, false);
     await expect(u.actbar).toBeVisible();
     await u.actComment.click();
     await fillAndAdd(page, text);

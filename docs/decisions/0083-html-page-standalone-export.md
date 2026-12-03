@@ -55,7 +55,7 @@
 
 ## 既知の点（残る課題）
 
-- **`<link rel=prerender>` は、`APP_CSP` で止まらない**（Chrome 150 の実測。**画面の枠にも既存**：F28 から。0.2.0 の隔離した枠の書き出し〔廃止〕でも同じ漏れを実測した。Markdown のページの書き出しの `html-app` の枠は、実測していない。`prefetch-src 'none'` を足しても止まらない）。JS が作る外 URL の `iframe`・`form.submit()` は、要求は出ないが TCP 接続が 1 本開く。SPEC N3 に関わる。**この ADR では対処しない**：[SPEC §7 の未決事項](../../SPEC.md#7-未決事項)（利用者の判断待ち）。
+- **`<link rel=prerender>` は、`APP_CSP` で止まらない**（Chrome 150 の実測。**画面の枠にも既存**：F28 から。0.2.0 の隔離した枠の書き出し〔廃止〕でも同じ漏れを実測した。Markdown のページの書き出しの `html-app` の枠は、実測していない。`prefetch-src 'none'` を足しても止まらない）。JS が作る外 URL の `iframe`・`form.submit()` は、要求は出ないが TCP 接続が 1 本開く。SPEC N3 に関わる。**この ADR では対処しなかった（0.2.1 の時点では、未決事項：SPEC §7）。2026-12-03 に、許容した（利用者の判断：「許容でもいいんじゃない」。[ADR-0084](0084-allow-prerender-get.md)。SPEC N3 に例外として明記）**。
 - **資料自身の `<script>`・属性・CSS は、検査しない**（書き出した文書の中で、資料の JS が動く）。
 - 配色に対応するページに入る土台は、`body{padding:12px}` を含むので、`100vh` の節が窓に正確に揃うのは、資料が `body{padding:0}` を自分で書いたとき（書かなければ 12px ずれる）。
 - 外観のボタンは 32px で、既存の書き出しの `rk-theme`（36px）より小さい（ページを覆わない大きさを優先）。
@@ -67,5 +67,5 @@
 - **決めたこと**：HTML のページの書き出しは、**「ページそのもの」だけ**にした。隔離した枠の書き出し（`srcdoc` ＋ `sandbox` の `iframe`）と、保存メニューを、廃止した。上のバーの「HTML を保存」は、HTML のページでも、**ボタン 1 つ**：押すとすぐ `<トピック>-<ページ>-v<版>-page.html` で保存する（保存後はトースト・失敗はエラーのトースト）。「HTML のソースを保存」（元の `vN.html`）は残る。
 - **削除したもの**（担当の報告）：`exportPageDoc.ts`・`exportPageScript.ts`・`export-page.test.ts`・`save-html-menu.test.tsx`・`html-page-export.spec.ts`、`exportPageHtml`・`PAGE_FALLBACK_HEIGHT`・`pageExportFileName`（`-export.html` 用）・`PAGE_WIDTH`・`PAGE_EXPORT_CSS`、メニューの CSS（`app.css` は、メニューが入る前の版と一致）。`measureFrameHeight` の `maxHeight` 引数と `frameBlock` の `title` 引数を外した。`isCspMeta`・`themeButton` は残して `export` した。`metaCsp`・`APP_CSP`・`BASE_STYLE` は、そのまま。S6 が分けた `auditHead`/`auditBody`/`newDocument` は、Markdown 側しか使わなくなったので、S6 以前の形に戻した。
 - **Markdown のページの書き出し（F71）は、変わらない**：数式・図・`html-app` の枠・画像・表・目次を含む資料を `exportHtml` に通し、前後で出力を比べた：25572 バイト・sha256 の先頭 `ea0452ac…` で一致。`auditExport` に細工した 15 通りの文書の検査結果も、前後で一致した。`html-app` の枠は、隔離したまま入る。
-- **`<link rel=prerender>` の影響範囲**：隔離した枠の書き出しがなくなったので、影響するのは、画面の枠と、Markdown のページの書き出しの `html-app` の枠（同じ `APP_CSP` から作った CSP の `<meta>`。**後者は、実測していない** [INFERENCE]）。[SPEC §7](../../SPEC.md#7-未決事項)。
+- **`<link rel=prerender>` の影響範囲**：隔離した枠の書き出しがなくなったので、影響するのは、画面の枠と、Markdown のページの書き出しの `html-app` の枠（同じ `APP_CSP` から作った CSP の `<meta>`。**後者は、実測していない** [INFERENCE]）。**許容した**（2026-12-03。[ADR-0084](0084-allow-prerender-get.md)）。
 - **確認**（担当の複製）：Vitest 2043 件（181 ファイル）・lint 0・typecheck・build 成功・書き出し関係の e2e 122 件が通った（`html-page-standalone`・`html-page-compare`・`htmlpage`・`htmlpage-sticky`・`save-html*`）。**親の作業ツリーでは、Vitest だけ再確認した。e2e は、`PageVhLoop`（`100vh` で枠が真っ白になる問題の修正：作業中）のあとに、まとめて流す：確認中**。全体の e2e は、この変更のあとは流していない。
