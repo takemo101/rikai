@@ -3,7 +3,7 @@
 // **同じ関数・同じ規則**で、ここで行う：文＝引用・前後の文脈（同じ引用が複数あるときは、付けたときと同じブロックを決め手に〔`prefer`〕）／ブロック＝`blockHash`・近い内容・同じ位置。
 // オフセットは、**見える形**（`PageDoc.text`。`reveal` 済み）。枠へ送る（`hl`・`locate`）ときだけ、生のオフセットに直す（`PageDoc.map.toRaw`）。
 import { type BlockInfo, findQuote } from '../../shared/anchor';
-import type { HlMark, HlState, LocateTarget, PageDoc } from '../../shared/htmlpage-bridge';
+import type { HlMark, HlState, LocateTarget, PageDoc, PageZone } from '../../shared/htmlpage-bridge';
 import { type Budget, locateQuote, newBudget, type Prepared, prepare } from '../../shared/reanchor';
 import type { Anchor, Rect, Thread } from '../../shared/types';
 import { followViewOf } from '../lib/followView';
@@ -194,6 +194,29 @@ export function locateTargetsOf(
   }
   if (pending) add(PENDING_TID, pending);
   return out;
+}
+
+/**
+ * 枠へ教える、押せる矩形（`zones`）：範囲のコメントの枠（基準のブロックの箱 × 比率：`overlay/place.ts` の範囲の枠と同じ）→ 要素のコメントの外枠（ブロックの箱）の順。
+ * 枠は、ポインターの位置が重なる矩形のうち、**面積が最小のもの**（同じ面積は、この順で先）を選ぶ：小さい箱が、大きい箱の内側にあるので、内側を指す（本文の `regionTidAt` と同じ規則）。
+ * 文のコメントは含めない（枠が、強調〔`hl`〕の文字の位置で見る）。測れていない（隠れた・見つからない）ものは含めない。座標は、整数に丸める（枠の検査が、整数を求める）
+ */
+export function zonesOf(layout: FrameLayout, rects: ReadonlyMap<string, Rect[]>, limit: number): PageZone[] {
+  const regions: PageZone[] = [];
+  const blocks: PageZone[] = [];
+  const add = (list: PageZone[], tid: string, x: number, y: number, w: number, h: number): void => {
+    const z = { tid, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+    if (z.w >= 1 && z.h >= 1) list.push(z);
+  };
+  for (const [tid, spot] of layout.spots) {
+    const rs = rects.get(tid);
+    if (!spot || spot.shape === 'text' || !rs?.length) continue;
+    if (spot.shape === 'region') {
+      const b = rs[0] as Rect;
+      add(regions, tid, b.x + spot.ratio.x * b.w, b.y + spot.ratio.y * b.h, spot.ratio.w * b.w, spot.ratio.h * b.h);
+    } else for (const r of rs) add(blocks, tid, r.x, r.y, r.w, r.h);
+  }
+  return [...regions, ...blocks].slice(0, limit);
 }
 
 /** 位置づけの結果の、位置（`locsOf`）：枠の中の位置か、位置なしだけ */

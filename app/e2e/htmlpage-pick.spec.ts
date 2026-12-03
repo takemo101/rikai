@@ -1,10 +1,11 @@
 // 完全な HTML のページ（`rikai new <topic> --html`）の、上のバー（幅・外観・要素を選ぶ）と、要素のコメント（S2）。実際の Chrome・本物の枠（iframe）で確かめる。資料は、作り物。
 // 確かめること：バーが枠の上に出る・幅を選ぶと枠の幅が変わる（375・768・1280・1920。本文より広いときは縮小）・外観を選ぶと枠の外観が変わる・「要素を選ぶ」→ 枠の中の要素を押す → 入力欄が開く（「枠から：…」）→ 送る →
 // `poll` に `anchor.sel`・`frameMeta.pick`・`where`（vN.html の行）・**安全**（「要素を選ぶ」を押さずに、枠のコードが `pick` を送っても、下書きはできない。`block` を偽造した `pick` も）・ライト／ダーク・1360／760・Markdown のページにバーは出ない。
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { EXPLAINER, SLIDES, TABS } from './page-samples';
-import { clickUntilPicked, fillAndAdd, submitAll, ui } from './ui';
+import { articleFrame, blkMarks, innerLocator, openHtml, pickBtn, type Rc, screenRect } from './page-ui';
+import { clickUntilPicked, fillAndAdd, stableBox, submitAll, ui } from './ui';
 
 const PAGE = [
   '<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>認証の流れ</title>',
@@ -18,28 +19,6 @@ const PAGE = [
   '</main></body></html>',
 ].join('\n');
 
-const articleFrame = (page: Page): Locator => page.locator('#article iframe.appframe');
-const inner = (page: Page) => page.frameLocator('#article iframe.appframe');
-const pickBtn = (page: Page): Locator => page.locator('#article .pagebar button[data-pick]');
-
-async function openHtmlTopic(
-  page: Page,
-  app: { cli(args: string[], stdin?: string): Promise<{ code: number; stdout: string }> },
-  html = PAGE,
-  slug = 'pk',
-): Promise<void> {
-  const made = await app.cli(['new', slug, '--html', '--title', '認証'], html);
-  expect(made.code, made.stdout.slice(0, 200)).toBe(0);
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${slug}/root`);
-  await expect(page.locator('#top-title')).toHaveText('認証');
-  await articleFrame(page).waitFor();
-  await expect(articleFrame(page)).toHaveAttribute('height', /^(?!200$)\d+$/); // 枠の橋が動いた
-  await expect(page.locator('#article .pagebar')).toBeVisible();
-  await page.waitForTimeout(700); // 文字の索引（page-doc）が届き、位置づけが済むまで：選択モードの pick を照らす相手
-}
-
 /**
  * 「要素を選ぶ」を押して、枠の中の要素を、本物のマウスで押す（枠が選択モードを知るまで、押し直す）→ 入力欄が開く。
  * ボタンを押すと、本文は、バーが見える所へスクロールする：**押したあとで**、要素を見える所へ動かす
@@ -48,7 +27,7 @@ async function pickElement(page: Page, selector: string): Promise<void> {
   await pickBtn(page).click();
   await expect(pickBtn(page)).toHaveAttribute('aria-pressed', 'true');
   await showElement(page, selector);
-  await clickUntilPicked(inner(page).locator(selector), ui(page).composer);
+  await clickUntilPicked(innerLocator(page).locator(selector), ui(page).composer);
 }
 
 test.describe('完全な HTML のページ：上のバー', () => {
@@ -56,7 +35,7 @@ test.describe('完全な HTML のページ：上のバー', () => {
     page,
     app,
   }) => {
-    await openHtmlTopic(page, app);
+    await openHtml(page, app, PAGE, 'pk', '認証');
     const bar = page.locator('#article .pagebar');
     await expect(bar.locator('button[data-width]')).toHaveText(['375', '768', '1280', '1920', '自動']);
     await expect(bar.locator('button[data-frame-mode]')).toBeVisible();
@@ -76,7 +55,7 @@ test.describe('完全な HTML のページ：上のバー', () => {
     app,
   }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await openHtmlTopic(page, app);
+    await openHtml(page, app, PAGE, 'pk', '認証');
     const f = articleFrame(page);
     const bar = page.locator('#article .pagebar');
     for (const w of [375, 768, 1280]) {
@@ -86,7 +65,7 @@ test.describe('完全な HTML のページ：上のバー', () => {
       // 枠の中の文書は、その幅で組まれる
       await expect
         .poll(() =>
-          inner(page)
+          innerLocator(page)
             .locator('body')
             .evaluate(() => innerWidth),
         )
@@ -96,7 +75,7 @@ test.describe('完全な HTML のページ：上のバー', () => {
     await expect(f).toHaveCSS('width', '1920px');
     await expect
       .poll(() =>
-        inner(page)
+        innerLocator(page)
           .locator('body')
           .evaluate(() => innerWidth),
       )
@@ -111,14 +90,14 @@ test.describe('完全な HTML のページ：上のバー', () => {
   });
 
   test('外観を選ぶと、枠の外観が変わる（対応を示した資料：html の data-theme も変わる）', async ({ page, app }) => {
-    await openHtmlTopic(page, app);
+    await openHtml(page, app, PAGE, 'pk', '認証');
     const f = articleFrame(page);
     const btn = page.locator('#article .pagebar button[data-frame-mode]');
     const before = await f.getAttribute('data-mode');
     await btn.click();
     const after = before === 'dark' ? 'light' : 'dark';
     await expect(f).toHaveAttribute('data-mode', after);
-    await expect.poll(() => inner(page).locator('html').getAttribute('data-theme')).toBe(after);
+    await expect.poll(() => innerLocator(page).locator('html').getAttribute('data-theme')).toBe(after);
     await btn.click();
     await expect(f).toHaveAttribute('data-mode', before as string);
   });
@@ -134,7 +113,7 @@ test.describe('完全な HTML のページ：上のバー', () => {
     }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width: vw, height: 900 });
-      await openHtmlTopic(page, app);
+      await openHtml(page, app, PAGE, 'pk', '認証');
       const bar = page.locator('#article .pagebar');
       const bb = await bar.boundingBox();
       const art = await page.locator('#article').boundingBox();
@@ -156,39 +135,20 @@ test.describe('完全な HTML のページ：上のバー', () => {
   });
 });
 
-/** 枠の中の要素の矩形（画面の座標）。枠の左上 ＋ 座標 × 縮小率（幅の切り替え・ズーム） */
-async function elementRect(page: Page, selector: string): Promise<Rect> {
-  const loc = articleFrame(page);
-  const b = await loc.boundingBox();
-  if (!b) throw new Error('枠が見えません');
-  const k = (await loc.evaluate((e) => (e as HTMLIFrameElement).offsetWidth))
-    ? b.width / (await loc.evaluate((e) => (e as HTMLIFrameElement).offsetWidth))
-    : 1;
-  const r = await inner(page)
-    .locator(selector)
-    .evaluate((e) => {
-      const q = e.getBoundingClientRect();
-      return { x: q.left, y: q.top, width: q.width, height: q.height };
-    });
-  return { x: b.x + r.x * k, y: b.y + r.y * k, width: r.width * k, height: r.height * k };
-}
-interface Rect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-const near = (a: Rect | null, b: Rect, tol = 2): boolean =>
-  !!a && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k as keyof Rect] - b[k as keyof Rect]) <= tol);
-/** 本文の上に重ねた、ブロック（要素）の外枠（`.pgmk.pgblk`）：本文の見える範囲の、画面の座標 */
-const blkMarks = (page: Page, cls = ''): Locator => page.locator(`#article .pgmarks .pgmk.pgblk${cls}`);
+/** 外枠（Playwright の `boundingBox`）が、要素の矩形（画面の座標）に、`tol`（px）以内で重なる */
+const near = (a: { x: number; y: number; width: number; height: number } | null, b: Rc, tol = 2): boolean =>
+  !!a &&
+  Math.abs(a.x - b.x) <= tol &&
+  Math.abs(a.y - b.y) <= tol &&
+  Math.abs(a.width - b.w) <= tol &&
+  Math.abs(a.height - b.h) <= tol;
 
 /** 外枠（`.pgmk.pgblk`）のどれかが、枠の中の要素に重なるまで待つ（本文のスクロール・再配置が落ち着くまで） */
 async function expectMarkOn(page: Page, selector: string, tol = 2): Promise<void> {
   await expect
     .poll(
       async () => {
-        const el = await elementRect(page, selector);
+        const el = await screenRect(page, selector);
         const boxes = await Promise.all((await blkMarks(page).all()).map((m) => m.boundingBox()));
         return boxes.some((b) => near(b, el, tol));
       },
@@ -199,7 +159,7 @@ async function expectMarkOn(page: Page, selector: string, tol = 2): Promise<void
 
 /** 枠の中の要素を、本文（`#docscroll`）の見える範囲の中ほどへ（枠の中の `scrollIntoView` は、枠をまたいで、本文を動かさないことがある：本文を、直接、スクロールする） */
 async function showElement(page: Page, selector: string): Promise<void> {
-  const r = await elementRect(page, selector);
+  const r = await screenRect(page, selector);
   await page.evaluate(
     (mid) => {
       const sc = document.querySelector<HTMLElement>('#docscroll');
@@ -207,9 +167,9 @@ async function showElement(page: Page, selector: string): Promise<void> {
       const b = sc.getBoundingClientRect();
       sc.scrollBy({ top: mid - (b.top + sc.clientHeight / 2), behavior: 'instant' });
     },
-    r.y + r.height / 2,
+    r.y + r.h / 2,
   );
-  await page.waitForTimeout(300);
+  await stableBox(articleFrame(page)); // 動かしたあと、枠の位置が落ち着くまで
 }
 
 /** 「要素を選ぶ」→ 枠の中の要素を押す → 書いて追加（本物の画面の操作）。選んだ要素を、画面に見せてから押す */
@@ -223,13 +183,13 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     page,
     app,
   }) => {
-    await openHtmlTopic(page, app, EXPLAINER);
+    await openHtml(page, app, EXPLAINER, 'pk', '認証');
     const u = ui(page);
     const sel = '#case-expired h3';
     await pickElement(page, sel);
     await expect(blkMarks(page, '.pending')).toHaveCount(1); // 入力中の対象
     await expect
-      .poll(async () => near(await blkMarks(page, '.pending').boundingBox(), await elementRect(page, sel)), {
+      .poll(async () => near(await blkMarks(page, '.pending').boundingBox(), await screenRect(page, sel)), {
         timeout: 8000,
       })
       .toBe(true);
@@ -237,11 +197,11 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     await expect(blkMarks(page, '.pending')).toHaveCount(0);
     await expect(blkMarks(page)).toHaveCount(1);
     await expectMarkOn(page, sel);
-    const el2 = await elementRect(page, sel);
+    const el2 = await screenRect(page, sel);
     // 番号の丸：要素の上端の高さにそろい、枠の左の余白にある
     await expect(u.bno).toHaveCount(1);
     const badge = await u.bno.first().boundingBox();
-    expect(badge && badge.y <= el2.y + el2.height + 2 && badge.y + badge.height >= el2.y - 2).toBe(true);
+    expect(badge && badge.y <= el2.y + el2.h + 2 && badge.y + badge.height >= el2.y - 2).toBe(true);
     expect(badge && badge.x + badge.width <= el2.x + 1).toBe(true);
     // 番号の丸を押す → カードが選ばれ、枠が強調される（active）
     await u.bno.first().click();
@@ -257,7 +217,7 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     page,
     app,
   }) => {
-    await openHtmlTopic(page, app, EXPLAINER, 'pe');
+    await openHtml(page, app, EXPLAINER, 'pe', '認証');
     const fig = '#flow-diagram svg text:has-text("401")';
     await addElementComment(page, fig, '401 の枝は、ログに残りますか？');
     await expect(blkMarks(page)).toHaveCount(1);
@@ -270,7 +230,7 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     app,
   }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await openHtmlTopic(page, app, SLIDES, 'sl');
+    await openHtml(page, app, SLIDES, 'sl', '認証');
     const sel = '#step-delete';
     await addElementComment(page, sel, 'ここは、順序が逆ではないですか？');
     await expect(blkMarks(page)).toHaveCount(1);
@@ -287,17 +247,17 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     page,
     app,
   }) => {
-    await openHtmlTopic(page, app, TABS, 'tb');
+    await openHtml(page, app, TABS, 'tb', '認証');
     const u = ui(page);
     await addElementComment(page, '#panel-a p', 'A は、どれくらい速い？');
     await expect(blkMarks(page)).toHaveCount(1);
     await expect(u.bno).toHaveCount(1);
-    await inner(page).locator('#tab-b').click();
-    await expect(inner(page).locator('#panel-a')).toBeHidden();
+    await innerLocator(page).locator('#tab-b').click();
+    await expect(innerLocator(page).locator('#panel-a')).toBeHidden();
     await expect(blkMarks(page)).toHaveCount(0);
     await expect(u.bno).toHaveCount(0);
     await expect(u.threads).toHaveCount(1); // カードは、残る
-    await inner(page).locator('#tab-a').click();
+    await innerLocator(page).locator('#tab-a').click();
     await expect(blkMarks(page)).toHaveCount(1);
     await expect(u.bno).toHaveCount(1);
     await expectMarkOn(page, '#panel-a p');
@@ -307,7 +267,7 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     page,
     app,
   }) => {
-    await openHtmlTopic(page, app, EXPLAINER, 'dup');
+    await openHtml(page, app, EXPLAINER, 'dup', '認証');
     const u = ui(page);
     const sel = '#case-broken h3';
     await addElementComment(page, sel, '1 つ目の質問');
@@ -317,7 +277,7 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     await expect
       .poll(
         async () => {
-          const el = await elementRect(page, sel);
+          const el = await screenRect(page, sel);
           const boxes = await Promise.all((await blkMarks(page).all()).map((m) => m.boundingBox()));
           return boxes.length === 2 && boxes.every((b) => near(b, el));
         },
@@ -335,7 +295,7 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     page,
     app,
   }) => {
-    await openHtmlTopic(page, app, EXPLAINER, 'adj');
+    await openHtml(page, app, EXPLAINER, 'adj', '認証');
     await addElementComment(page, '#case-missing h3', '左');
     await addElementComment(page, '#case-expired h3', '右');
     await expect(blkMarks(page)).toHaveCount(2);
@@ -347,10 +307,10 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     page,
     app,
   }) => {
-    await openHtmlTopic(page, app, EXPLAINER, 'gone');
+    await openHtml(page, app, EXPLAINER, 'gone', '認証');
     const u = ui(page);
     // 一時の要素を足して、それに付ける
-    await inner(page)
+    await innerLocator(page)
       .locator('body')
       .evaluate(() => {
         const d = document.createElement('div');
@@ -362,7 +322,7 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     await page.waitForTimeout(900); // 文字の索引の作り直し
     await addElementComment(page, '#tmpcard', '消える前に聞く');
     await expect(blkMarks(page)).toHaveCount(1);
-    await inner(page)
+    await innerLocator(page)
       .locator('body')
       .evaluate(() => document.getElementById('tmpcard')?.remove());
     await expect(blkMarks(page)).toHaveCount(0, { timeout: 8000 });
@@ -376,7 +336,7 @@ test.describe('完全な HTML のページ：要素を選んでコメント', ()
     page,
     app,
   }) => {
-    await openHtmlTopic(page, app);
+    await openHtml(page, app, PAGE, 'pk', '認証');
     const u = ui(page);
     await pickElement(page, '#go');
     await expect(u.composer).toBeVisible();
@@ -385,7 +345,7 @@ test.describe('完全な HTML のページ：要素を選んでコメント', ()
     await expect(u.composer).toContainText('要素を選びました');
     await expect(u.composer.locator('textarea')).toHaveValue(''); // 入力欄は、空
     await expect(pickBtn(page)).toHaveAttribute('aria-pressed', 'false'); // 1 つ選ぶと、終わる
-    await expect(inner(page).locator('#count')).toHaveText('0'); // 選んだボタンは、押されていない
+    await expect(innerLocator(page).locator('#count')).toHaveText('0'); // 選んだボタンは、押されていない
     await u.composer.locator('textarea').fill('この試すボタンは、何をしますか？');
     await u.composer.getByRole('button', { name: 'コメントを追加' }).click();
     await expect(u.composer).toHaveCount(0);
@@ -412,7 +372,7 @@ test.describe('完全な HTML のページ：要素を選んでコメント', ()
     page,
     app,
   }) => {
-    await openHtmlTopic(page, app);
+    await openHtml(page, app, PAGE, 'pk', '認証');
     const u = ui(page);
     for (const [id, tag] of [
       ['flow-h', 'h2'],
@@ -430,10 +390,10 @@ test.describe('完全な HTML のページ：要素を選んでコメント', ()
     page,
     app,
   }) => {
-    await openHtmlTopic(page, app);
+    await openHtml(page, app, PAGE, 'pk', '認証');
     const u = ui(page);
     const forge = (block: unknown, n = 1) =>
-      inner(page)
+      innerLocator(page)
         .locator('body')
         .evaluate(
           (_b, a) => {
@@ -468,12 +428,12 @@ test.describe('完全な HTML のページ：要素を選んでコメント', ()
     await expect(u.composer).toHaveCount(0);
     await expect(pickBtn(page)).toHaveAttribute('aria-pressed', 'true');
     // 利用者の操作（本物のクリック）なら、通る
-    await clickUntilPicked(inner(page).locator('#card'), u.composer);
+    await clickUntilPicked(innerLocator(page).locator('#card'), u.composer);
     await expect(u.composer).toContainText('枠から：div');
   });
 
   test('Esc で選択モードを中止できる（下書きはできない）', async ({ page, app }) => {
-    await openHtmlTopic(page, app);
+    await openHtml(page, app, PAGE, 'pk', '認証');
     await pickBtn(page).click();
     await expect(page.locator('#article .pagebar .apppick')).toContainText('要素を押してください');
     await page.keyboard.press('Escape');

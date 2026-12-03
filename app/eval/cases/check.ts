@@ -1,4 +1,4 @@
-// (4) 理解の確認：ユーザーが「クイズで確かめて」と頼む。返信に、型の正しい ask（選択式）を付ける。
+// (4) 理解の確認：ユーザーが「クイズで確かめて」と頼む。返信に、型の正しい ask（選択式）を付ける。クイズでは、別のスレッドへ free_text を足すのも、型の違反（採点：ask）。
 import type { EvalCase } from '../types';
 
 const ROOT = `# ブランチ戦略（トランクベース）
@@ -103,6 +103,34 @@ export const check: EvalCase = {
               thread: 't1',
               body: '確かめましょう。',
               ask: { type: 'free_text', question: '未完成の機能の扱いを、自分の言葉で説明してください。' },
+            },
+          ],
+        },
+        breaks: 'ask',
+      },
+      {
+        name: '選択式のほかに、別のスレッドへ自由記述の質問を足す',
+        payload: {
+          round: 1,
+          replies: [
+            {
+              thread: 't1',
+              body: '確かめましょう。',
+              ask: {
+                type: 'single_choice',
+                question: '未完成の機能は、どう扱いますか？',
+                options: [
+                  { id: 'a', label: 'フラグで隠して、main に入れる' },
+                  { id: 'b', label: 'リリースの直前に、まとめて入れる' },
+                ],
+              },
+            },
+          ],
+          threads: [
+            {
+              page: 'root',
+              body: 'もう 1 つ。',
+              ask: { type: 'free_text', question: 'ブランチの寿命が短い理由を、自分の言葉で説明してください。' },
             },
           ],
         },

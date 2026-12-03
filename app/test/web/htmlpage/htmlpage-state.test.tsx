@@ -332,7 +332,132 @@ test('枠の中の `over` が続いても、`moved`（位置の測り直し）�
   fromFrame(pageDocMessage(BLOCKS));
   await answerLocate(sent, { t1: [rect(60)] });
   sent.length = 0;
-  for (let i = 0; i < 8; i++) fromFrame({ type: 'over' }); // 1 秒の上限（8）まで使い切る
+  for (let i = 0; i < 16; i++) fromFrame({ type: 'over' }); // 1 秒の上限（16）まで使い切る
   fromFrame({ type: 'moved' }); // 枠の中が動いた：測り直す
   await waitFor(() => expect(lastOf(sent, 'locate')).toBeDefined(), { timeout: 1000 });
+});
+
+// ---- 枠の中の、要素の外枠・範囲の枠の上のホバー・クリック（`zones`・`over`・`hit`） ----
+
+const regionAnchor = (blockId: string, hash: string): Anchor => ({
+  ...base,
+  blockId,
+  blockHash: hash,
+  blockTag: 'p',
+  rect: { x: 0.1, y: 0.25, w: 0.5, h: 0.5 },
+});
+const elemAnchor = (blockId: string, hash: string): Anchor => ({ ...base, blockId, blockHash: hash, blockTag: 'p' });
+type ZoneMsg = {
+  __rikai: number;
+  type: string;
+  rev: number;
+  items: { tid: string; x: number; y: number; w: number; h: number }[];
+};
+const zonesOf = (sent: Record<string, unknown>[]): ZoneMsg => sent.filter((m) => m.type === 'zones').at(-1) as ZoneMsg;
+
+/** 文（t1）・要素（t2：ブロック f1）・範囲（t3：ブロック f2 の箱の一部）の 3 つを付けて、位置を答えた状態 */
+async function openZones() {
+  const { sent } = await openPage([
+    thread({ id: 't1', anchor: word('さいごの'), messages: [] }),
+    thread({ id: 't2', anchor: elemAnchor('f1', blockHash(BLOCKS[1] as string)), messages: [] }),
+    thread({ id: 't3', anchor: regionAnchor('f2', blockHash(BLOCKS[2] as string)), messages: [] }),
+  ]);
+  fromFrame(pageDocMessage(BLOCKS));
+  await answerLocate(sent, { t1: [rect(120)], t2: [rect(50)], t3: [{ x: 8, y: 200, w: 300, h: 20 }] });
+  await waitFor(() => expect(zonesOf(sent)).toBeDefined());
+  return sent;
+}
+
+test('枠へ、押せる矩形（zones）を教える：範囲（基準の箱 × 比率）→ 要素（ブロックの箱）の順。文は含めない。測れていないものは含めない', async () => {
+  const sent = await openZones();
+  expect(zonesOf(sent)).toEqual({
+    __rikai: 1,
+    rev: 1,
+    type: 'zones',
+    items: [
+      { tid: 't3', x: 38, y: 205, w: 150, h: 10 }, // 基準の箱（8, 200, 300×20）の、x 0.1・y 0.25・幅 0.5・高さ 0.5
+      { tid: 't2', x: 8, y: 50, w: 300, h: 20 },
+    ],
+  });
+});
+
+test('印を隠す（F56）と、zones は空になる。戻すと、また教える。同じ内容は、続けて送らない', async () => {
+  const sent = await openZones();
+  const n = sent.filter((m) => m.type === 'zones').length;
+  fromFrame({ type: 'moved' }); // 測り直し：同じ矩形
+  await waitFor(() => expect(sent.filter((m) => m.type === 'locate').length).toBeGreaterThan(1));
+  await answerLocate(sent, { t1: [rect(120)], t2: [rect(50)], t3: [{ x: 8, y: 200, w: 300, h: 20 }] });
+  expect(sent.filter((m) => m.type === 'zones')).toHaveLength(n);
+  act(() => useUi.getState().toggleMarks());
+  await waitFor(() => expect(zonesOf(sent).items).toEqual([]));
+  act(() => useUi.getState().toggleMarks());
+  await waitFor(() => expect(zonesOf(sent).items).toHaveLength(2));
+});
+
+test('枠の中の over：矩形の tid ならカードを光らせる（右のカードは、動かさない）。tid なしは戻す。知らない tid・F56 の間は、光らせない', async () => {
+  const sent = await openZones();
+  const scrollIntoView = vi.fn();
+  (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = scrollIntoView;
+  try {
+    fromFrame({ type: 'over', tid: 't2' });
+    expect(useUi.getState().linkedTid).toBe('t2');
+    fromFrame({ type: 'over', tid: 't3' });
+    expect(useUi.getState().linkedTid).toBe('t3');
+    fromFrame({ type: 'over', tid: 't1' }); // 文の強調（hl の tid）
+    expect(useUi.getState().linkedTid).toBe('t1');
+    fromFrame({ type: 'over' });
+    expect(useUi.getState().linkedTid).toBeNull();
+    fromFrame({ type: 'over', tid: 't9' }); // 教えていない tid
+    fromFrame({ type: 'over', tid: 't2', extra: 1 }); // 余分なキー
+    expect(useUi.getState().linkedTid).toBeNull();
+    expect(scrollIntoView).not.toHaveBeenCalled(); // 枠の中のポインターでは、パネルを動かさない（作り物の mouseover が、別のカードを光らせる）
+    act(() => useUi.getState().toggleMarks());
+    await waitFor(() => expect(zonesOf(sent).items).toEqual([]));
+    fromFrame({ type: 'over', tid: 't2' });
+    expect(useUi.getState().linkedTid).toBeNull();
+  } finally {
+    delete (HTMLElement.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView;
+  }
+});
+
+test('枠の中の hit：要素・範囲の tid でカードを選ぶ。教えていない tid・F56 の間は、選ばない', async () => {
+  const sent = await openZones();
+  fromFrame({ type: 'hit', tid: 't2' });
+  expect(useUi.getState().active).toBe('t2');
+  fromFrame({ type: 'hit', tid: 't3' });
+  expect(useUi.getState().active).toBe('t3');
+  fromFrame({ type: 'hit', tid: 't9' });
+  expect(useUi.getState().active).toBe('t3');
+  act(() => useUi.getState().toggleMarks());
+  await waitFor(() => expect(zonesOf(sent).items).toEqual([]));
+  act(() => useUi.getState().setActive(null));
+  fromFrame({ type: 'hit', tid: 't2' });
+  expect(useUi.getState().active).toBeNull();
+});
+
+test('再読み込み（rev が戻る）：枠の橋は、新しくなり、zones を持たない。同じ内容でも、教え直す', async () => {
+  const sent = await openZones();
+  sent.length = 0;
+  fromFrame(pageDocMessage(BLOCKS)); // 同じ `rev`（1）：再読み込み
+  await answerLocate(sent, { t1: [rect(120)], t2: [rect(50)], t3: [{ x: 8, y: 200, w: 300, h: 20 }] });
+  await waitFor(() => expect(zonesOf(sent)).toBeDefined());
+  expect(zonesOf(sent).items).toHaveLength(2);
+});
+
+test('枠の中の over：要確認の候補（`cand`：スレッドではない強調）の tid は、カードを光らせない', async () => {
+  const { sent } = await openPage(
+    [thread({ id: 't1', anchor: word('ヘッダーのトークンを検証してから、ハンドラーに渡す。'), messages: [] })],
+    2,
+  );
+  fromFrame(
+    pageDocMessage([{ text: '認証', heading: 2 }, { text: 'ヘッダーのトークンを確認して、ハンドラーに渡す。' }]),
+  );
+  await waitFor(() => expect(document.querySelector('.follow-note.review')).not.toBeNull());
+  const btn = [...document.querySelectorAll<HTMLButtonElement>('.follow-note.review button')].find((b) =>
+    b.textContent?.includes('本文で見る'),
+  ) as HTMLButtonElement;
+  fireEvent.click(btn);
+  await waitFor(() => expect(lastOf(sent, 'hl').marks.some((m) => m.tid === 'cand')).toBe(true));
+  fromFrame({ type: 'over', tid: 'cand' }); // `hl` に載せた tid ではあるが、スレッドではない
+  expect(useUi.getState().linkedTid).toBeNull();
 });

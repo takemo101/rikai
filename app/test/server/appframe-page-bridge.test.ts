@@ -208,6 +208,12 @@ async function mkFrame(body: string, opts: Opts = {}) {
 
 type Frame = Awaited<ReturnType<typeof mkFrame>>;
 
+/** 利用者の押す操作：信頼できる pointerdown → 同じ位置（`up` があれば、そこ）の click */
+function press(f: Frame, x: number, y: number, init: MouseEventInit = {}, up?: { x: number; y: number }): void {
+  dispatchTrusted(f.win, 'pointerdown', { clientX: x, clientY: y, button: 0, ...init });
+  dispatchTrusted(f.win, 'click', { clientX: up?.x ?? x, clientY: up?.y ?? y, button: 0, ...init });
+}
+
 /** 文書を作って、最初の page-doc まで進める */
 async function opened(body: string, opts: Opts = {}): Promise<Frame> {
   const f = await mkFrame(body, opts);
@@ -639,16 +645,201 @@ describe('moved（位置が動いた知らせ）', () => {
     expect(f.of('page-doc')).toHaveLength(docs); // 文字は変わらない：page-doc は、送らない
   });
 
-  test('over：ポインターが枠の中の要素に入るたび（130ms に 1 回まで）。内容のない知らせ', async () => {
+  test('over：信頼できる（isTrusted）マウスが、枠の中の要素に入るたび（130ms に 1 回まで）。対象がなければ、tid のない知らせ。資料の JS が作った mouseover は、送らない', async () => {
     const f = await opened('<p>あ</p>');
     const over = (): number => f.of('over').length;
-    f.win.dispatchEvent(new f.win.MouseEvent('mouseover', { bubbles: true }));
-    f.win.dispatchEvent(new f.win.MouseEvent('mouseover', { bubbles: true }));
-    expect(over()).toBe(1); // 続けて起きても、1 回
+    f.win.dispatchEvent(new f.win.MouseEvent('mouseover', { bubbles: true, clientX: 5, clientY: 5 })); // 資料の JS
+    expect(over()).toBe(0);
+    dispatchTrusted(f.win, 'mouseover', { clientX: 5, clientY: 5 });
+    f.advance(0);
+    dispatchTrusted(f.win, 'mouseover', { clientX: 6, clientY: 5 });
+    f.advance(0);
+    expect(over()).toBe(1); // 続けて起きても、130ms の間は 1 回（後の分は、まとめて、窓が空いてから 1 回）
     expect(f.last('over')).toEqual({ __rikai: 1, type: 'over' });
     f.advance(200);
-    f.win.dispatchEvent(new f.win.MouseEvent('mouseover', { bubbles: true }));
     expect(over()).toBe(2);
+    f.advance(1000);
+    expect(over()).toBe(2); // それ以上は、出ない
+    dispatchTrusted(f.win, 'mouseover', { clientX: 7, clientY: 5 });
+    f.advance(200);
+    expect(over()).toBe(3);
+  });
+});
+
+describe('zones（要素の外枠・範囲の枠）：枠が、ポインターを、親が教えた矩形と照らす', () => {
+  const BODY = '<p>あいうえおかきくけこ</p><div data-box="0,100,400,300"></div>';
+  const zones = (f: Frame, items: unknown[], over: Record<string, unknown> = {}): void =>
+    f.toBridge({ __rikai: 1, type: 'zones', rev: 1, items, ...over });
+  const BIG = { tid: 'big', x: 0, y: 100, w: 400, h: 300 };
+  const SMALL = { tid: 'small', x: 50, y: 150, w: 100, h: 100 };
+  /** ポインターを動かして、130ms 待つ */
+  const move = (f: Frame, x: number, y: number): void => {
+    dispatchTrusted(f.win, 'mousemove', { clientX: x, clientY: y });
+    f.advance(200);
+  };
+  const overs = (f: Frame): unknown[] => f.of('over');
+
+  test('矩形の上へ動くと tid つきの over（動くたびに、130ms に 1 回まで。止まっていれば、出ない）。重なるときは、面積が最小のもの（同じ面積は、並びの先）。外へ出ると、tid なしを 1 回', async () => {
+    const f = await opened(BODY);
+    zones(f, [BIG, SMALL]);
+    move(f, 300, 300);
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over', tid: 'big' });
+    f.advance(1000);
+    expect(overs(f)).toHaveLength(1); // 止まっていれば、出ない
+    move(f, 310, 310);
+    expect(overs(f)).toHaveLength(2); // 動けば、同じ対象でも送り直す（親がカードの光りを戻していても、また光る）
+    dispatchTrusted(f.win, 'mousemove', { clientX: 311, clientY: 310 });
+    f.advance(0);
+    expect(overs(f)).toHaveLength(3);
+    dispatchTrusted(f.win, 'mousemove', { clientX: 312, clientY: 310 });
+    dispatchTrusted(f.win, 'mousemove', { clientX: 313, clientY: 310 });
+    f.advance(0);
+    expect(overs(f)).toHaveLength(3); // 130ms の間は、まとめる
+    f.advance(200);
+    expect(overs(f)).toHaveLength(4);
+    move(f, 100, 200); // 小さい矩形は、大きい矩形の内側
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over', tid: 'small' });
+    move(f, 600, 600); // 外
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over' });
+    const n = overs(f).length;
+    move(f, 610, 610); // 外のまま：続けて送らない
+    expect(overs(f)).toHaveLength(n);
+    const g = await opened(BODY);
+    zones(g, [
+      { tid: 'first', x: 0, y: 100, w: 100, h: 100 },
+      { tid: 'second', x: 0, y: 100, w: 100, h: 100 },
+    ]);
+    move(g, 50, 150);
+    expect(g.last('over')).toEqual({ __rikai: 1, type: 'over', tid: 'first' });
+  });
+
+  test('窓の外へ出た（relatedTarget なしの mouseout）：tid なしの over。窓の中の要素から要素への mouseout は、何もしない', async () => {
+    const f = await opened(BODY);
+    zones(f, [BIG]);
+    move(f, 300, 300);
+    dispatchTrusted(f.win, 'mouseout', { relatedTarget: f.$('p') });
+    expect(overs(f)).toHaveLength(1);
+    dispatchTrusted(f.win, 'mouseout', { relatedTarget: null });
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over' });
+    dispatchTrusted(f.win, 'mouseout', { relatedTarget: null });
+    expect(overs(f)).toHaveLength(2); // もう、外にいる
+    // 動いた直後（照らしの待ち）に、外へ出た：待っていた位置（対象の上）では、送らない
+    dispatchTrusted(f.win, 'mousemove', { clientX: 300, clientY: 300 });
+    f.advance(0);
+    expect(overs(f)).toHaveLength(3);
+    dispatchTrusted(f.win, 'mousemove', { clientX: 301, clientY: 300 }); // 130ms の間：待つ
+    dispatchTrusted(f.win, 'mouseout', { relatedTarget: null });
+    expect(overs(f)).toHaveLength(4); // 外へ出た知らせ
+    f.advance(500);
+    expect(overs(f)).toHaveLength(4);
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over' });
+  });
+
+  test('資料の JS が作った mousemove・click は、使わない（isTrusted が偽）', async () => {
+    const f = await opened(BODY);
+    zones(f, [BIG]);
+    f.win.dispatchEvent(new f.win.MouseEvent('mousemove', { bubbles: true, clientX: 300, clientY: 300 }));
+    f.win.dispatchEvent(new f.win.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300, button: 0 }));
+    f.advance(300);
+    expect(f.of('over')).toHaveLength(0);
+    expect(f.of('hit')).toHaveLength(0);
+  });
+
+  test('クリック：矩形の上なら、tid つきの hit（観察だけ：preventDefault・stopPropagation しない）。外・右ボタン・文字を選んでいる間は、送らない。130ms に 1 回まで', async () => {
+    const f = await opened(BODY);
+    zones(f, [BIG, SMALL]);
+    let defaultPrevented = false;
+    let reached = false;
+    f.win.addEventListener('click', () => {
+      reached = true;
+    });
+    f.$('div').addEventListener('click', (e) => {
+      defaultPrevented = e.defaultPrevented;
+    });
+    press(f, 100, 200);
+    expect(f.of('hit')).toEqual([{ __rikai: 1, type: 'hit', tid: 'small' }]);
+    expect(reached).toBe(true);
+    expect(defaultPrevented).toBe(false);
+    f.advance(200);
+    press(f, 300, 300);
+    expect(f.last('hit')).toEqual({ __rikai: 1, type: 'hit', tid: 'big' });
+    const n = f.of('hit').length;
+    press(f, 301, 300); // 130ms 以内
+    f.advance(200);
+    press(f, 600, 600); // 外
+    press(f, 300, 300, { button: 2 }); // 右ボタン
+    f.advance(200);
+    press(f, 300, 300, {}, { x: 380, y: 300 }); // ドラッグ（押した位置と離した位置が遠い）
+    press(f, 300, 300, { detail: 2 }); // ダブルクリック
+    dispatchTrusted(f.win, 'click', { clientX: 300, clientY: 300, button: 0 }); // キーで押した click
+    expect(f.of('hit')).toHaveLength(n);
+  });
+
+  test('利用者が押している間に、資料の JS が送った click（isTrusted が偽）は、使わない', async () => {
+    const f = await opened(BODY);
+    zones(f, [BIG]);
+    dispatchTrusted(f.win, 'pointerdown', { clientX: 300, clientY: 300, button: 0 });
+    f.win.dispatchEvent(new f.win.MouseEvent('click', { bubbles: true, clientX: 300, clientY: 300, button: 0 }));
+    expect(f.of('hit')).toHaveLength(0);
+  });
+
+  test('文の強調が優先：強調の文字の上では、矩形より文の tid。強調の外では、矩形', async () => {
+    const f = await opened('<p data-box="0,0,200,16">あいうえおかきくけこ</p>');
+    f.toBridge({ __rikai: 1, type: 'hl', rev: 1, marks: [{ tid: 'text', s: 2, e: 4, st: 'live' }] });
+    zones(f, [{ tid: 'wrap', x: 0, y: 0, w: 200, h: 16 }]);
+    move(f, 25, 8); // 3 文字目：強調の中
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over', tid: 'text' });
+    move(f, 75, 8); // 文字の矩形の中だが、強調の外
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over', tid: 'wrap' });
+    f.advance(200);
+    press(f, 25, 8);
+    expect(f.last('hit')).toEqual({ __rikai: 1, type: 'hit', tid: 'text' });
+    f.advance(200);
+    press(f, 75, 8);
+    expect(f.last('hit')).toEqual({ __rikai: 1, type: 'hit', tid: 'wrap' });
+  });
+
+  test('親からの zones も検査する：rev が違う・親でない窓・不正な項目（tid・整数・大きさ・座標の上限・個数）は、使わない。不正な項目だけ捨てる。空で置き換わる', async () => {
+    const f = await opened(BODY);
+    zones(f, [BIG], { rev: 2 });
+    f.toBridge({ __rikai: 1, type: 'zones', rev: 1, items: [BIG] }, {}); // 親でない窓
+    move(f, 300, 300);
+    expect(f.of('over')).toHaveLength(0);
+    zones(f, [
+      { tid: '', x: 0, y: 100, w: 400, h: 300 },
+      { tid: 'long'.repeat(20), x: 0, y: 100, w: 400, h: 300 },
+      { tid: 'frac', x: 0.5, y: 100, w: 400, h: 300 },
+      { tid: 'nan', x: Number.NaN, y: 100, w: 400, h: 300 },
+      { tid: 'zero', x: 0, y: 100, w: 0, h: 300 },
+      { tid: 'huge', x: PAGE_COORD_MAX + 1, y: 100, w: 400, h: 300 },
+      { tid: 'num', x: 0, y: 100, w: 400, h: 300 },
+      null,
+      7,
+      BIG,
+    ]);
+    move(f, 300, 300);
+    expect(f.of('over')).toEqual([{ __rikai: 1, type: 'over', tid: 'num' }]); // 不正なものは、飛ばした。残るのは、最初の有効なもの
+    zones(f, new Array(2001).fill({ ...BIG, tid: 'huge' })); // 個数の上限（PAGE_LOCATE_MAX）を超えた：全体を使わない（前の zones のまま）
+    move(f, 310, 310);
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over', tid: 'num' });
+    zones(f, []); // 空：置き換わる
+    move(f, 320, 320);
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over' });
+  });
+
+  test('作り直しで rev が変わったら、zones は古い：使わない（親が zones を再送するまで）', async () => {
+    const f = await opened('<p id="a">あいうえお</p><div data-box="0,100,400,300"></div>');
+    zones(f, [BIG]);
+    f.$('#a').textContent = 'かきくけこさし';
+    await f.settle();
+    move(f, 300, 300);
+    press(f, 300, 300);
+    expect(f.of('hit')).toHaveLength(0);
+    expect(f.of('over').filter((m) => 'tid' in m)).toHaveLength(0);
+    zones(f, [BIG], { rev: 2 });
+    f.advance(200);
+    move(f, 301, 301);
+    expect(f.last('over')).toEqual({ __rikai: 1, type: 'over', tid: 'big' });
   });
 });
 
@@ -922,10 +1113,7 @@ describe('probe（範囲の基準）', () => {
 describe('hit（強調を押した）', () => {
   test('親が hl で教えた強調の上のクリックだけ、tid を送る（文字の矩形の外・選択中・hl のない窓・右ボタンは送らない）。狭い方が優先', async () => {
     const f = await opened('<p>あいうえおかきくけこ</p>');
-    const click = (x: number, y: number, over: Record<string, unknown> = {}): void => {
-      const ev = new f.win.MouseEvent('click', { clientX: x, clientY: y, bubbles: true, button: 0, ...over });
-      f.win.dispatchEvent(ev);
-    };
+    const click = (x: number, y: number, over: MouseEventInit = {}): void => press(f, x, y, over);
     click(25, 8);
     expect(f.of('hit')).toHaveLength(0);
     f.toBridge({
@@ -950,10 +1138,16 @@ describe('hit（強調を押した）', () => {
     f.advance(200);
     click(75, 8, { button: 2 });
     f.advance(200);
-    const t = f.textOf('p');
-    f.win.getSelection()?.setBaseAndExtent(t, 0, t, 3);
-    click(75, 8); // 選択中
+    f.advance(200);
+    press(f, 75, 8, {}, { x: 135, y: 8 }); // 文字を選ぶドラッグ（押した位置と離した位置が遠い）
+    press(f, 75, 8, { detail: 2 }); // ダブルクリック（語の選択）
+    dispatchTrusted(f.win, 'click', { clientX: 75, clientY: 8, button: 0 }); // キーで押した click（直前に pointerdown がない）
     expect(f.of('hit')).toHaveLength(n);
+    f.advance(200);
+    const t = f.textOf('p');
+    f.win.getSelection()?.setBaseAndExtent(t, 0, t, 3); // 前に選んだ文が残っていても、押せる（click の時点では、選択は、まだ畳まれていない）
+    click(75, 8);
+    expect(f.of('hit')).toHaveLength(n + 1);
   });
 
   test('作り直しで rev が変わったら、hl の印は古い：hit を送らない（親が hl を再送するまで）', async () => {
@@ -961,7 +1155,7 @@ describe('hit（強調を押した）', () => {
     f.toBridge({ __rikai: 1, type: 'hl', rev: 1, marks: [{ tid: 'w', s: 0, e: 5, st: 'live' }] });
     f.$('#a').textContent = 'かきくけこさし';
     await f.settle();
-    f.win.dispatchEvent(new f.win.MouseEvent('click', { clientX: 25, clientY: 8, bubbles: true, button: 0 }));
+    press(f, 25, 8);
     expect(f.of('hit')).toHaveLength(0);
   });
 });

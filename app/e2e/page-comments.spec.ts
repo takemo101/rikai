@@ -4,110 +4,27 @@
 // `CSS.highlights` がない枠（矩形の重ね）・隠れた文字（タブ）・`apply` の新しい版・**偽の選択を、利用者の操作なしに枠が送っても、バーが出ない**。
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
-import type { Frame, Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { contrast } from './color';
-import { expect, type RikaiApp, test } from './fixtures';
+import { expect, test } from './fixtures';
 import { EXPLAINER, SLIDES, TABS } from './page-samples';
+import {
+  articleFrame,
+  type Box,
+  dragInFrame,
+  frameBox,
+  highlightCount,
+  highlightTexts,
+  innerFrame,
+  liveCount,
+  openHtml,
+  textRects,
+} from './page-ui';
+import { readPng } from './png';
 import { fillAndAdd, selectCard, submitAll, ui } from './ui';
 
-const articleFrame = (page: Page): Locator => page.locator('#article iframe.appframe');
-const innerFrame = (page: Page): Frame => {
-  const f = page.frames().find((x) => /\/appframe\//.test(x.url()));
-  if (!f) throw new Error('枠がありません');
-  return f;
-};
-
-/** 枠の座標 → 画面（viewport）の座標を変える道具：枠の左上 ＋ 座標 × 縮小率（幅の切り替え・ズーム） */
-async function frameBox(page: Page): Promise<{ x: number; y: number; k: number }> {
-  const loc = articleFrame(page);
-  const b = await loc.boundingBox();
-  if (!b) throw new Error('枠が見えません');
-  const w = await loc.evaluate((e) => (e as HTMLIFrameElement).offsetWidth);
-  return { x: b.x, y: b.y, k: w ? b.width / w : 1 };
-}
-
-interface PageRect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-/** 枠の中の文字（1 つのテキストノードの中）の、行ごとの矩形（画面の座標）。`scroll`：先に、見える所へ動かす */
-async function textRects(page: Page, needle: string, scroll = true): Promise<PageRect[]> {
-  const f = innerFrame(page);
-  if (scroll) {
-    await f.evaluate((n) => {
-      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let node = w.nextNode(); node; node = w.nextNode()) {
-        if ((node.nodeValue ?? '').includes(n)) {
-          node.parentElement?.scrollIntoView({ block: 'center' });
-          return;
-        }
-      }
-    }, needle);
-    await page.waitForTimeout(250);
-  }
-  const rs = await f.evaluate((n) => {
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = w.nextNode(); node; node = w.nextNode()) {
-      const at = (node.nodeValue ?? '').indexOf(n);
-      if (at < 0) continue;
-      const r = document.createRange();
-      r.setStart(node, at);
-      r.setEnd(node, at + n.length);
-      return [...r.getClientRects()].map((q) => ({ x: q.left, y: q.top, w: q.width, h: q.height }));
-    }
-    return null;
-  }, needle);
-  if (!rs) throw new Error('枠の中に、その文字がありません（またはテキストノードをまたいでいます）');
-  const o = await frameBox(page);
-  return rs.map((r) => ({
-    left: o.x + r.x * o.k,
-    top: o.y + r.y * o.k,
-    right: o.x + (r.x + r.w) * o.k,
-    bottom: o.y + (r.y + r.h) * o.k,
-  }));
-}
-
-/** 枠の中の選択を外す（選択の上でドラッグを始めると、文字の移動になる：新しく選ぶ前に外す。利用者が、文字のない所を押したのと同じ：橋は、選びが外れた〔none〕を親へ送る） */
-async function clearFrameSelection(page: Page): Promise<void> {
-  await innerFrame(page).evaluate(() => getSelection()?.removeAllRanges());
-  await page.waitForTimeout(350);
-}
-
-/** 本物のマウスで、枠の中の文字をドラッグして選ぶ（最初の文字の左端 → 最後の文字の右端） */
-async function dragInFrame(page: Page, needle: string): Promise<PageRect[]> {
-  await clearFrameSelection(page);
-  const rs = await textRects(page, needle);
-  const first = rs[0] as PageRect;
-  const last = rs[rs.length - 1] as PageRect;
-  const y1 = (first.top + first.bottom) / 2;
-  const y2 = (last.top + last.bottom) / 2;
-  await page.mouse.move(first.left + 1, y1);
-  await page.mouse.down();
-  await page.mouse.move((first.left + last.right) / 2, y2, { steps: 4 });
-  await page.mouse.move(last.right - 1, y2, { steps: 4 });
-  await page.mouse.up();
-  return rs;
-}
-
-/** HTML のトピックを作り、画面で開く。枠の橋が動く（高さの知らせが届く）まで待つ */
-async function openHtml(page: Page, app: RikaiApp, html: string, slug = 'pg', title = '図解'): Promise<void> {
-  const made = await app.cli(['new', slug, '--html', '--title', title], html);
-  expect(made.code, made.stdout.slice(0, 200)).toBe(0);
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${slug}/root`);
-  await expect(page.locator('#top-title')).toHaveText(title);
-  await articleFrame(page).waitFor();
-  await expect(articleFrame(page)).toHaveAttribute('height', /^(?!200$)\d+$/);
-  await page.waitForTimeout(700); // 文字の索引（page-doc）が届き、位置づけが済むまで
-}
-
 /** 文を選んで「コメント」→ 書いて追加（本物の画面の操作） */
-async function addComment(page: Page, needle: string, text: string): Promise<PageRect[]> {
+async function addComment(page: Page, needle: string, text: string): Promise<Box[]> {
   const u = ui(page);
   const rs = await dragInFrame(page, needle);
   await expect(u.actbar).toBeVisible();
@@ -117,71 +34,6 @@ async function addComment(page: Page, needle: string, text: string): Promise<Pag
   return rs;
 }
 
-/** 枠の中の、`name` の強調の数（範囲の数）。強調がなければ 0。枠を作り直している間（新しい版へ移る）は、-1（待つ側が、読み直す） */
-const highlightCount = async (page: Page, name: string): Promise<number> => {
-  try {
-    return await innerFrame(page).evaluate((n) => CSS.highlights.get(n)?.size ?? 0, name);
-  } catch {
-    return -1;
-  }
-};
-/** 未解決の強調（追加したばかりのコメントは、選ばれている：`rk-active`） */
-const liveCount = async (page: Page): Promise<number> => {
-  const [a, b] = [await highlightCount(page, 'rk-live'), await highlightCount(page, 'rk-active')];
-  return a < 0 || b < 0 ? -1 : a + b;
-};
-/** 枠の中の、`name` の強調の文字 */
-const highlightTexts = (page: Page, name: string): Promise<string[]> =>
-  innerFrame(page).evaluate(
-    (n) => [...(CSS.highlights.get(n) ?? [])].map((r) => String((r as Range).toString())),
-    name,
-  );
-
-/** PNG（8 ビット・RGB／RGBA・インターレースなし）の 1 画素 */
-function pixelOf(png: Buffer, px: number, py: number): [number, number, number] {
-  let off = 8;
-  let w = 0;
-  let h = 0;
-  let bpp = 0;
-  const idat: Buffer[] = [];
-  while (off < png.length) {
-    const len = png.readUInt32BE(off);
-    const type = png.toString('ascii', off + 4, off + 8);
-    const data = png.subarray(off + 8, off + 8 + len);
-    if (type === 'IHDR') {
-      w = data.readUInt32BE(0);
-      h = data.readUInt32BE(4);
-      if (data[8] !== 8 || (data[9] !== 6 && data[9] !== 2) || data[12] !== 0) throw new Error('PNG の形が想定外');
-      bpp = data[9] === 6 ? 4 : 3;
-    } else if (type === 'IDAT') idat.push(data);
-    off += 12 + len;
-  }
-  const raw = zlib.inflateSync(Buffer.concat(idat));
-  const stride = w * bpp;
-  const out = Buffer.alloc(h * stride);
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)] ?? 0;
-    for (let x = 0; x < stride; x++) {
-      const a = x >= bpp ? (out[y * stride + x - bpp] ?? 0) : 0;
-      const b = y > 0 ? (out[(y - 1) * stride + x] ?? 0) : 0;
-      const c = x >= bpp && y > 0 ? (out[(y - 1) * stride + x - bpp] ?? 0) : 0;
-      let v = raw[y * (stride + 1) + 1 + x] ?? 0;
-      if (f === 1) v += a;
-      else if (f === 2) v += b;
-      else if (f === 3) v += (a + b) >> 1;
-      else if (f === 4) {
-        const p = a + b - c;
-        const pa = Math.abs(p - a);
-        const pb = Math.abs(p - b);
-        const pc = Math.abs(p - c);
-        v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
-      }
-      out[y * stride + x] = v & 255;
-    }
-  }
-  const i = py * stride + px * bpp;
-  return [out[i] ?? 0, out[i + 1] ?? 0, out[i + 2] ?? 0];
-}
 const rgb = (p: [number, number, number]): string => `rgb(${p[0]}, ${p[1]}, ${p[2]})`;
 
 const SENTENCE = 'ヘッダーのトークンを検証して';
@@ -220,7 +72,7 @@ test.describe('完全な HTML のページ：文字列のコメント', () => {
     // 番号の丸は、強調の行に重なる（縦の隙間が 2px 以内）
     const after = await textRects(page, SENTENCE, false);
     const badge = await u.bno.first().boundingBox();
-    const r0 = after[0] as PageRect;
+    const r0 = after[0] as Box;
     expect((badge?.y ?? 0) <= r0.bottom + 2).toBe(true);
     expect((badge?.y ?? 0) + (badge?.height ?? 0) >= r0.top - 2).toBe(true);
     // 丸は、記事の左の余白（枠の左）にある
@@ -339,10 +191,7 @@ test.describe('完全な HTML のページ：文字列のコメント', () => {
     // 枠の中の強調を押す → そのカードが選ばれる（hit）。いまは下の質問を選んでいる
     await expect(lowerCard).toHaveClass(/active/);
     const [r1] = await textRects(page, SENTENCE);
-    await page.mouse.click(
-      ((r1 as PageRect).left + (r1 as PageRect).right) / 2,
-      ((r1 as PageRect).top + (r1 as PageRect).bottom) / 2,
-    );
+    await page.mouse.click(((r1 as Box).left + (r1 as Box).right) / 2, ((r1 as Box).top + (r1 as Box).bottom) / 2);
     await expect(firstCard).toHaveClass(/active/);
     await expect(lowerCard).not.toHaveClass(/active/);
 
@@ -373,11 +222,11 @@ test.describe('完全な HTML のページ：文字列のコメント', () => {
       await page.waitForTimeout(300);
       for (const c of cases) {
         const [r] = await textRects(page, c.needle);
-        const rect = r as PageRect;
+        const rect = r as Box;
         await expect.poll(() => highlightTexts(page, c.name)).toContain(c.needle);
-        const png = await page.screenshot();
-        const inside = pixelOf(png, Math.round(rect.left + 1), Math.round(rect.top + 1));
-        const outside = pixelOf(png, Math.round(rect.left - 8), Math.round(rect.top + 1)); // 記事の余白（同じ地）
+        const png = readPng(await page.screenshot());
+        const inside = png.pixel(Math.round(rect.left + 1), Math.round(rect.top + 1));
+        const outside = png.pixel(Math.round(rect.left - 8), Math.round(rect.top + 1)); // 記事の余白（同じ地）
         expect(rgb(inside), `${scheme}/${c.label}：強調が、画素に出る`).not.toBe(rgb(outside));
         const ink = await innerFrame(page).evaluate((n) => {
           const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -492,7 +341,7 @@ test.describe('完全な HTML のページ：スライド・タブ・非対応�
     const mk = page.locator('#article .pgmarks .pgmk');
     await expect(mk).toHaveCount(Math.max(rs.length, 1));
     const b = await mk.first().boundingBox();
-    const r0 = rs[0] as PageRect;
+    const r0 = rs[0] as Box;
     expect(Math.abs((b?.x ?? 0) - r0.left)).toBeLessThanOrEqual(2);
     expect(Math.abs((b?.y ?? 0) - r0.top)).toBeLessThanOrEqual(2);
     expect(Math.abs((b?.width ?? 0) - (r0.right - r0.left))).toBeLessThanOrEqual(2);

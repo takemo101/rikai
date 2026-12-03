@@ -3,9 +3,21 @@
 // 実際の Chrome・本物の隔離した枠・本物のマウスで確かめる。資料は、作り物（AI が書くのと同じ作り方：`var(--color-*)`）。
 // 確かめること：枠が窓の高さ（±バー）で、スライド 1 が見える（真っ白でない）・枠の中をスクロールすると、スライド 2〜4 が見える・スクロール後に、文を選んでコメント（選択・番号の丸・強調が、枠の中のスクロールに追従）・
 // 目次の見出しを押すと、その節へスクロール・窓の大きさ（1360→760→375）・幅ボタンの縮小・ダーク・循環でないページは自動の高さのまま・循環でなくなったら固定を解く・版を並べて比べる。
-import type { Frame, Locator, Page } from '@playwright/test';
-import { expect, type RikaiApp, test } from './fixtures';
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { EXPLAINER, SLIDES } from './page-samples';
+import {
+  articleFrame,
+  type Box,
+  dragInFrame,
+  frameRect,
+  innerFrame,
+  locateSettled,
+  openHtml,
+  textRects,
+  toc,
+  wheelFrame,
+} from './page-ui';
 import { readPng } from './png';
 import { fillAndAdd, selectCard, submitAll, ui } from './ui';
 
@@ -31,26 +43,6 @@ const TOGGLE = [
   '<section class="slide"><h1 id="h1">一つ目</h1><p>本文です。</p></section><section class="slide"><h1 id="h2">二つ目</h1><p>本文です。</p></section>',
   '</div><script>document.getElementById("tg").onclick=function(){document.getElementById("root").classList.toggle("loop")}</script></body></html>',
 ].join('\n');
-
-const articleFrame = (page: Page): Locator => page.locator('#article iframe.appframe');
-const innerFrame = (page: Page): Frame => {
-  const f = page.frames().find((x) => /\/appframe\//.test(x.url()));
-  if (!f) throw new Error('枠がありません');
-  return f;
-};
-const toc = (page: Page): Locator => page.getByRole('navigation', { name: 'この資料の見出し' });
-
-async function openHtml(page: Page, app: RikaiApp, html: string, slug = 'vh', title = '全画面'): Promise<void> {
-  const made = await app.cli(['new', slug, '--html', '--title', title], html);
-  expect(made.code, made.stdout.slice(0, 200)).toBe(0);
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${slug}/root`);
-  await expect(page.locator('#top-title')).toHaveText(title);
-  await articleFrame(page).waitFor();
-  await expect(articleFrame(page)).toHaveAttribute('height', /^(?!200$)\d+$/);
-  await page.waitForTimeout(900); // 循環の検出（数百 ms）・固定・文字の索引（page-doc）・位置づけが済むまで
-}
 
 interface Metrics {
   /** 枠の高さの属性（枠の座標） */
@@ -97,6 +89,7 @@ async function expectFitted(page: Page): Promise<Metrics> {
       { timeout: 8000 },
     )
     .toBe(true);
+  await locateSettled(page); // 目次・枠の位置が、固定した高さのものになるまで
   const m = await metrics(page);
   expect(m.scrollH, '本文の容器は、スクロールしない（枠の中が、スクロールする）').toBeLessThanOrEqual(m.clientH + 1);
   expect(Math.abs(m.frameBottom - m.scrollerBottom), '枠の下端が、容器の下端').toBeLessThanOrEqual(2);
@@ -111,75 +104,6 @@ const frameScroll = (page: Page): Promise<{ y: number; h: number; doc: number; o
     doc: document.documentElement.scrollHeight,
     overflow: getComputedStyle(document.documentElement).overflowY,
   }));
-
-/** 枠の中の要素の、枠の座標の矩形 */
-const rectIn = (page: Page, selector: string): Promise<{ x: number; y: number; w: number; h: number }> =>
-  innerFrame(page).evaluate((sel) => {
-    const r = (document.querySelector(sel) as Element).getBoundingClientRect();
-    return { x: r.left, y: r.top, w: r.width, h: r.height };
-  }, selector);
-
-/** 枠の中を、本物のホイールで、窓の高さの `screens` 倍だけスクロールする（枠の上にマウスを置く） */
-async function wheelFrame(page: Page, screens: number): Promise<void> {
-  const b = await articleFrame(page).boundingBox();
-  if (!b) throw new Error('枠が見えません');
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  const { h } = await frameScroll(page);
-  const k = (await metrics(page)).shown / h;
-  await page.mouse.wheel(0, screens * h * k);
-  await page.waitForTimeout(700);
-}
-
-interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-/** 枠の中の文字の、行ごとの矩形（画面の座標）。見える所に、すでにあること */
-async function textRects(page: Page, needle: string): Promise<Box[]> {
-  const rs = await innerFrame(page).evaluate((n) => {
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = w.nextNode(); node; node = w.nextNode()) {
-      const at = (node.nodeValue ?? '').indexOf(n);
-      if (at < 0) continue;
-      const r = document.createRange();
-      r.setStart(node, at);
-      r.setEnd(node, at + n.length);
-      return [...r.getClientRects()].map((q) => ({ x: q.left, y: q.top, w: q.width, h: q.height }));
-    }
-    return null;
-  }, needle);
-  if (!rs) throw new Error('枠の中に、その文字がありません');
-  const b = await articleFrame(page).boundingBox();
-  const w = await articleFrame(page).evaluate((e) => (e as HTMLIFrameElement).offsetWidth);
-  if (!b) throw new Error('枠が見えません');
-  const k = w ? b.width / w : 1;
-  return rs.map((r) => ({
-    left: b.x + r.x * k,
-    top: b.y + r.y * k,
-    right: b.x + (r.x + r.w) * k,
-    bottom: b.y + (r.y + r.h) * k,
-  }));
-}
-
-/** 本物のマウスで、枠の中の文字をドラッグして選ぶ */
-async function dragInFrame(page: Page, needle: string): Promise<Box[]> {
-  await innerFrame(page).evaluate(() => getSelection()?.removeAllRanges());
-  await page.waitForTimeout(350);
-  const rs = await textRects(page, needle);
-  const first = rs[0];
-  const last = rs[rs.length - 1];
-  if (!first || !last) throw new Error('矩形がありません');
-  const y = (first.top + first.bottom) / 2;
-  await page.mouse.move(first.left + 1, y);
-  await page.mouse.down();
-  await page.mouse.move((first.left + last.right) / 2, y, { steps: 4 });
-  await page.mouse.move(last.right - 1, y, { steps: 4 });
-  await page.mouse.up();
-  return rs;
-}
 
 /** 枠の画面の部分が、真っ白でない：色の種類が、いくつかある（背景・節の地・文字） */
 async function notBlank(page: Page, frame: Locator = articleFrame(page)): Promise<boolean> {
@@ -207,14 +131,14 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     app,
   }) => {
     await app.open(page);
-    await openHtml(page, app, slidesVh(true));
+    await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     const m = await expectFitted(page);
     expect(m.shown, '枠は、30000px にならない').toBeLessThan(m.clientH);
     const s = await frameScroll(page);
     expect(s.h, '枠の窓の高さ＝枠の高さ').toBe(m.attr);
     expect(s.doc, '文書の高さ＝4 つの節').toBeGreaterThanOrEqual(4 * s.h);
     expect(s.overflow).toBe('auto');
-    const h1 = await rectIn(page, '#h1');
+    const h1 = await frameRect(page, '#h1');
     expect(h1.y).toBeGreaterThan(0);
     expect(h1.y + h1.h).toBeLessThan(s.h);
     expect(await notBlank(page), '真っ白でない').toBe(true);
@@ -224,11 +148,11 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
 
   test('枠の中を、ホイールでスクロールすると、スライド 2〜4 が見える（節は、窓の高さ）', async ({ page, app }) => {
     await app.open(page);
-    await openHtml(page, app, slidesVh(true));
+    await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     const m = await expectFitted(page);
     for (const n of [2, 3, 4]) {
       await wheelFrame(page, 1);
-      const r = await rectIn(page, `#s${n}`);
+      const r = await frameRect(page, `#s${n}`);
       expect(Math.abs(r.y), `スライド ${n} の上端が、枠の上端`).toBeLessThanOrEqual(2);
       expect(Math.abs(r.h - m.attr), '節の高さ＝窓の高さ').toBeLessThanOrEqual(1);
       expect(await notBlank(page)).toBe(true);
@@ -240,11 +164,11 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
 
   test('scroll-snap のない min-height だけの節でも、固定される。スクロールして、全部読める', async ({ page, app }) => {
     await app.open(page);
-    await openHtml(page, app, slidesVh(false, true));
+    await openHtml(page, app, slidesVh(false, true), 'vh', '全画面');
     await expectFitted(page);
     await innerFrame(page).evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(300);
-    const r = await rectIn(page, '#h4');
+    const r = await frameRect(page, '#h4');
     const s = await frameScroll(page);
     expect(r.y).toBeGreaterThan(0);
     expect(r.y).toBeLessThan(s.h);
@@ -255,11 +179,11 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     app,
   }) => {
     await app.open(page);
-    await openHtml(page, app, slidesVh(true));
+    await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     const m0 = await expectFitted(page);
     await wheelFrame(page, 2); // スライド 3
     const u = ui(page);
-    const rs = await dragInFrame(page, '第 3 節の本文です。');
+    const rs = await dragInFrame(page, '第 3 節の本文です。', false);
     const first = rs[0];
     if (!first) throw new Error('矩形がありません');
     await expect(u.actbar).toBeVisible();
@@ -285,15 +209,15 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     await innerFrame(page).evaluate(() => document.getElementById('s3')?.scrollIntoView());
     await expect(u.bno).toHaveCount(1, { timeout: 5000 });
     await page.waitForTimeout(400);
-    expect(overlapsRow(await u.bno.first().boundingBox(), (await textRects(page, '第 3 節の本文です。'))[0])).toBe(
-      true,
-    );
+    expect(
+      overlapsRow(await u.bno.first().boundingBox(), (await textRects(page, '第 3 節の本文です。', false))[0]),
+    ).toBe(true);
     // 右のカードを押すと、枠の中の文へスクロールする（本文の容器は、動かない）
     await innerFrame(page).evaluate(() => document.getElementById('s1')?.scrollIntoView());
     await expect(u.bno).toHaveCount(0, { timeout: 5000 });
     await selectCard(u.threads.first());
     await expect
-      .poll(async () => Math.abs((await rectIn(page, '#p3')).y - (await frameScroll(page)).h / 2), { timeout: 6000 })
+      .poll(async () => Math.abs((await frameRect(page, '#p3')).y - (await frameScroll(page)).h / 2), { timeout: 6000 })
       .toBeLessThan(80);
     await expect(u.bno).toHaveCount(1, { timeout: 5000 });
     expect((await metrics(page)).scrollH).toBeLessThanOrEqual(m0.clientH + 1);
@@ -304,7 +228,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     app,
   }) => {
     await app.open(page);
-    await openHtml(page, app, slidesVh(false));
+    await openHtml(page, app, slidesVh(false), 'vh', '全画面');
     const m = await expectFitted(page);
     const nav = toc(page);
     for (const n of [3, 2, 4, 1]) {
@@ -312,7 +236,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
       if (n !== 4) {
         // 見出しの上端が、枠の上端（バーの下）にそろう（資料が scroll-snap を書いていないので、節の上端ではない）
         await expect
-          .poll(async () => Math.abs((await rectIn(page, `#h${n}`)).y), { timeout: 5000 })
+          .poll(async () => Math.abs((await frameRect(page, `#h${n}`)).y), { timeout: 5000 })
           .toBeLessThanOrEqual(4);
       } else {
         // 末尾の見出しは、節の中ほどにある：文書の端まで動く（それ以上は、動かせない）
@@ -340,7 +264,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
 
   test('窓の大きさを変える（1360 → 760 → 375・高さ）：固定の高さが、追従する', async ({ page, app }) => {
     await app.open(page);
-    await openHtml(page, app, slidesVh(true));
+    await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     await expectFitted(page);
     for (const [w, h] of [
       [760, 800],
@@ -360,7 +284,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     app,
   }) => {
     await app.open(page);
-    await openHtml(page, app, slidesVh(true));
+    await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     await expectFitted(page);
     for (const label of ['1280', '375', 'auto']) {
       await page.locator(`#article .pagebar button[data-width="${label}"]`).click();
@@ -372,7 +296,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
 
   test('ダーク：スライドが見える', async ({ page, app }) => {
     await app.open(page);
-    await openHtml(page, app, slidesVh(true));
+    await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     await expectFitted(page);
     await page
       .locator('#article .pagebar')
@@ -404,7 +328,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     app,
   }) => {
     await app.open(page);
-    await openHtml(page, app, TOGGLE);
+    await openHtml(page, app, TOGGLE, 'vh', '全画面');
     await expectFitted(page);
     await innerFrame(page).locator('#tg').click(); // `min-height: 100vh` を外す：中身は、枠より低い
     await expect.poll(async () => (await metrics(page)).fit, { timeout: 8000 }).toBeNull();
@@ -420,7 +344,7 @@ test.describe('版を並べて比べる', () => {
 
   test('100vh の版を並べても、枠が真っ白・30000px にならない（欄の高さに固定する）', async ({ page, app }) => {
     await app.open(page);
-    await openHtml(page, app, slidesVh(true));
+    await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     await app.apply(
       { revisions: [{ page: 'root', html: slidesVh(true).replace('全画面 1', '全画面 一') }] },
       { topic: 'vh' },
