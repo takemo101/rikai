@@ -1,8 +1,9 @@
 // 完全な HTML のページ（`rikai new --html`）の「並べて比べる」（F44）：左右の版の**枠 2 つ**（実際の見た目）と、HTML のソースの差分。実際の Chrome・本物の枠。資料は作り物。
 // 確かめること：枠が 2 つ（左右の版の中身）・隔離（`sandbox="allow-scripts"`）・幅と外観（ライト／ダーク）が左右そろう・ソースの差分（件数・行・行番号）・版の選択・閉じる／Esc・1360／760 で崩れない・
 // 比べる画面の枠の中の script が、外・親に触れない・「変更を重ねる」は出ない・Markdown のページの「並べて比べる」は変わらない（compare.spec.ts）。
-import type { Frame, Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
+import { articleFrame, heightOf, innerFrame, openHtmlTopic } from './page-ui';
 
 const pageSrc = (n: number, extra = ''): string =>
   [
@@ -19,23 +20,7 @@ const pageSrc = (n: number, extra = ''): string =>
     '</body></html>',
   ].join('\n');
 
-const articleFrame = (page: Page): Locator => page.locator('#article iframe.appframe');
 const cframes = (page: Page): Locator => page.locator('#compare iframe.appframe');
-const inner = (page: Page, i: 0 | 1): Frame => {
-  const iframes = page.frames().filter((f) => f !== page.mainFrame() && /\/appframe\//.test(f.url()));
-  return iframes[i] as Frame;
-};
-const heightOf = async (f: Locator): Promise<number> => Number(await f.getAttribute('height'));
-
-async function openHtmlTopic(page: Page, app: RikaiApp, html: string, slug = 'pg'): Promise<void> {
-  const made = await app.cli(['new', slug, '--html', '--title', '図解'], html);
-  expect(made.code, made.stdout.slice(0, 200)).toBe(0);
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${slug}/root`);
-  await expect(page.locator('#top-title')).toHaveText('図解');
-  await articleFrame(page).waitFor();
-}
 
 /** v1・v2（・v3）を作って、最新版を開き、「並べて比べる」を開く（左 v<最新-1>・右 最新） */
 async function openCompare(page: Page, app: RikaiApp, versions = 2, slug = 'pg'): Promise<void> {
@@ -47,6 +32,9 @@ async function openCompare(page: Page, app: RikaiApp, versions = 2, slug = 'pg')
   await page.locator('#btn-compare').click();
   await expect(page.locator('#compare')).toBeVisible();
   await expect(cframes(page)).toHaveCount(2);
+  await expect(async () => {
+    innerFrame(page, 1); // 2 つ目の枠の文書が、できるまで（枠の中を、`innerFrame` で取る前）
+  }).toPass();
 }
 
 test.describe('完全な HTML のページ：並べて比べる', () => {
@@ -105,7 +93,7 @@ test.describe('完全な HTML のページ：並べて比べる', () => {
     await expect(bar.locator('[data-width="375"]')).toHaveAttribute('aria-pressed', 'true');
     // 枠の中の文書の幅も、375（レイアウトは、その幅で計算される）
     for (const i of [0, 1] as const)
-      await expect.poll(() => inner(page, i).evaluate(() => document.documentElement.clientWidth)).toBe(375);
+      await expect.poll(() => innerFrame(page, i).evaluate(() => document.documentElement.clientWidth)).toBe(375);
     // 本文の列（左右の欄）より広い幅：縮小して（下限 50%）、枠の置き場（.appview）が、欄に収まる。縮小しきれない分は、置き場の中で横にスクロール（欄・本文は、あふれない）
     await bar.locator('[data-width="1280"]').click();
     for (const i of [0, 1] as const) {
@@ -119,7 +107,7 @@ test.describe('完全な HTML のページ：並べて比べる', () => {
           .nth(i)
           .evaluate((e) => (e as HTMLElement).style.transform),
       ).toMatch(/^scale\(/); // 縮小している
-      await expect.poll(() => inner(page, i).evaluate(() => document.documentElement.clientWidth)).toBe(1280); // 中のレイアウトは、1280 で計算
+      await expect.poll(() => innerFrame(page, i).evaluate(() => document.documentElement.clientWidth)).toBe(1280); // 中のレイアウトは、1280 で計算
     }
     await bar.locator('[data-width="auto"]').click();
     for (const i of [0, 1])
@@ -140,7 +128,7 @@ test.describe('完全な HTML のページ：並べて比べる', () => {
   }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await openCompare(page, app);
-    const bg = (i: 0 | 1) => inner(page, i).evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const bg = (i: 0 | 1) => innerFrame(page, i).evaluate(() => getComputedStyle(document.body).backgroundColor);
     await expect.poll(() => bg(0)).toBe('rgb(255, 255, 255)');
     await expect.poll(() => bg(1)).toBe('rgb(255, 255, 255)');
     const mode = page.locator('#compare .cmptools [data-frame-mode]');
@@ -149,8 +137,8 @@ test.describe('完全な HTML のページ：並べて比べる', () => {
     await expect(cframes(page).nth(1)).toHaveAttribute('data-mode', 'dark');
     await expect.poll(() => bg(0)).toBe('rgb(9, 9, 11)');
     await expect.poll(() => bg(1)).toBe('rgb(9, 9, 11)');
-    await expect(inner(page, 0).locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(inner(page, 1).locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(innerFrame(page, 0).locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(innerFrame(page, 1).locator('html')).toHaveAttribute('data-theme', 'dark');
     await mode.click();
     await expect.poll(() => bg(0)).toBe('rgb(255, 255, 255)');
     await expect.poll(() => bg(1)).toBe('rgb(255, 255, 255)');
@@ -213,7 +201,7 @@ test.describe('完全な HTML のページ：並べて比べる', () => {
     // 枠の中にフォーカスがあるとき：枠の中の Esc の知らせで、閉じる
     await page.locator('#btn-compare').click();
     await expect(cframes(page)).toHaveCount(2);
-    await inner(page, 0).locator('#top').click();
+    await innerFrame(page, 0).locator('#top').click();
     await page.keyboard.press('Escape');
     await expect(page.locator('#compare')).toHaveCount(0);
   });
@@ -274,7 +262,7 @@ test.describe('完全な HTML のページ：並べて比べる', () => {
     await page.locator('#btn-compare').click();
     await expect(cframes(page)).toHaveCount(2);
     for (const i of [0, 1] as const) {
-      const res = inner(page, i).locator('#res');
+      const res = innerFrame(page, i).locator('#res');
       await expect(res).toContainText('fetch:');
       await expect(res).toContainText('xhr:');
       const text = (await res.textContent()) ?? '';

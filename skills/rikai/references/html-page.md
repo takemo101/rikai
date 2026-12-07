@@ -95,7 +95,8 @@ pages[0] は、markdown と html の、どちらか 1 つだけ指定してく�
 **文字は、本物のテキストで書く**
 
 - 画像の中の文字・`<canvas>` に描いた文字・CSS の `::before`／`::after` の `content` の文字・背景画像の文字は、**選べず、コメントが付かない**。見出し・ラベル・数値は、要素の中に書く。
-- 図は、インライン `<svg>`：ラベルは `<text>`（本物のテキスト：選べる）。図全体に `<title>`（図の題）。
+- 図は、インライン `<svg>`：ラベルは `<text>`（本物のテキスト：選べる）。図全体に `<title>`（図の題）。矢印の `marker-end` は、**1 つの `<path>` に 1 本**（`M…M…` のように複数のサブパスにすると、最後の端にしか付かない）。
+- 番号・印も、本物の文字で書く：`<ol>` の番号は `li::marker`（`counter()` の `::before` で作らない）。
 - 隠れた文字（タブの切り替え・`<details>`）も、ページの文字として数えられ、切り替えても、位置はずれない。
 
 **外へ出ない・自己完結**（ページは、`html-app` と同じ、隔離した枠の中で動く）
@@ -107,20 +108,22 @@ pages[0] は、markdown と html の、どちらか 1 つだけ指定してく�
 
 **幅と高さ**
 
-- **幅 375px から 1280px で崩れない**ように書く：本文は `max-width`（960px 前後）・`margin: 0 auto`・左右に余白。並びは `display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr))` など。表は `<div style="overflow-x: auto">` で包む。画像・SVG は `max-width: 100%`。
+- **幅 375px から 1280px で崩れない**ように書く：本文は `max-width`（960px 前後）・`margin: 0 auto`・左右に余白。並びは `display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr))` など。表は `<div style="overflow-x: auto">` で包む。画像は `max-width: 100%`。
+- **図（SVG）は、縮めない**：幅 375px まで縮めると、図の中の文字が 6〜7px になる。`overflow-x: auto` の枠（`.scroll`）で包み、SVG に `min-width: 500px` 以上を付けて、狭い画面では、横にスクロールさせる（下の例。端の影で、続きがあることを示す）。
 - **`100vh`・`100dvh`・`height: 100%` で、画面いっぱいに広げるのは、避ける**：ページの高さは、**中身で決まる**（枠が、中身に合わせて伸びる）。縦横比は `aspect-ratio`・`%`・`vw`・`clamp()` で。使ってしまうと、枠の高さが中身を、中身が枠の高さを決める循環になるので、画面では、**枠が窓の高さに固定され、その中でスクロール**になる（全部は見える。ただし、ページ全体のスクロールではなく、枠の中のスクロール）。できれば、`vh` 以外の単位（`aspect-ratio`・`min-height` の `px`／`rem`）で。
 
 **色・ライト／ダーク**
 
-- ダークにも合わせるなら、**橋の色変数**を使い、同じ名前を自分では定義しない：`--color-bg`・`--color-surface`・`--color-ink`・`--color-ink-2`・`--color-muted`・`--color-line`・`--color-accent`・`--color-accent-ink`・`--color-accent-fill`・`--color-ok`・`--color-warn`・`--color-err`・`--font-sans`・`--font-mono`・`--radius`（または `<meta name="color-scheme" content="light dark">`）。`<html data-theme="light|dark">` が付き、ユーザーが外観を替えても、再読み込みなしで変わる。本文の背景・文字も、`var(--color-bg)`・`var(--color-ink)` で書く。
-- **`@media (prefers-color-scheme)` は使わない**：画面で選んだライト／ダークは、枠の `prefers-color-scheme` に、反映されない（OS の設定のまま）。切り替えは、`data-theme`（`:root[data-theme="dark"] …`）か、`light-dark()`（`color-scheme: light dark` の下）で。
+- ダークにも合わせるなら、**橋の色変数**を使い、同じ名前を自分では定義しない：`--color-bg`・`--color-surface`・`--color-ink`・`--color-ink-2`・`--color-muted`・`--color-line`・`--color-accent`・`--color-accent-ink`・`--color-accent-fill`・`--color-ok`・`--color-warn`・`--color-err`・`--font-sans`・`--font-mono`・`--radius`（または `<meta name="color-scheme" content="light dark">`）。`<html data-theme="light|dark">` が付き、ユーザーが外観を替えても、再読み込みなしで変わる。本文の背景・文字も、`var(--color-bg)`・`var(--color-ink)` で書く。**橋は、これらの変数を使い、自分では定義していない資料だけ、対応とみなす**（自分で `--color-bg:` などを定義した資料に土台を付けると、背景だけが橋の色になり、ダークで、文字が白くなるため）。
+- **`@media (prefers-color-scheme)` は使わない**：画面で選んだライト／ダークは、枠の `prefers-color-scheme` に、反映されない（OS の設定のまま）。切り替えは、`data-theme`（`:root[data-theme="dark"] …`）か、`light-dark()`（橋が `color-scheme` を付けた下）で。自作の段階色も、`light-dark(#fef3c7, #422006)` のように書ける。
+- **`color-scheme` は、自分で書かない**：橋が `:where(:root[data-theme])`（詳細度 0）で付ける。自分で `:root { color-scheme: light dark }` を書くと、詳細度で勝ち、`data-theme="dark"` が効かなくなる（実際の Chrome で、ダークを選んでも、背景が白のままだった）。
 - 対応を示さない（橋の変数も `color-scheme` も使わない）ページは、**いつも白地・黒い文字の見た目**：自分で配色を決める（スライドなど）なら、背景色と文字色の**両方**を指定する。
 
 **スライド**：`<main>` の中に、`<section class="slide" id="…">` を縦に並べる（1 枚 1 `section`・見出し 1 つ）。大きさは `aspect-ratio: 16 / 9` と `clamp()`・`vw`（`100vh` は避ける）。発表モード（1 枚ずつ全画面）は、ない：縦に並んだまま見る。
 
 **`<script>` は、見た目の補助だけ**（タブ・折りたたみ・表示の切り替え・グラフの描き直し）。**データ・本文を、スクリプトで作らない**（文字は、HTML に書いておく：隠れていてもよい）。動くことを、あなたが確かめていないスクリプトは、書かない。
 
-**内容**：show-me と同じ（`references/show-me.md`）：前置きを省き、**1 画面に 1 つの要点**・各ビジュアルの隣に 1〜2 文・名前と値は、読んで確かめたものだけ（確かめていないことは「未確認」と書く）。
+**内容**：show-me と同じ（`references/show-me.md`）：前置きを省き、**1 画面に 1 つの要点**・各ビジュアルの隣に 1〜2 文・名前と値は、読んで確かめたものだけ（確かめていないことは「未確認」と書く）。**長さは、画面の数を目安にする**（実測：16 節・図 10 個で、幅 1280 で約 15,000px＝約 17 画面）：長くなるときは、節を絞るか、子ページに分ける。
 
 ## 例：説明ページ（流れの図・カード・数値）
 
@@ -139,7 +142,8 @@ pages[0] は、markdown と html の、どちらか 1 つだけ指定してく�
   h2 { font-size: 1.3rem; margin: 40px 0 8px; padding-top: 16px; border-top: 1px solid var(--color-line); }
   .lead { color: var(--color-ink-2); margin: 0; }
   figure { margin: 16px 0; }
-  figure svg { display: block; width: 100%; height: auto; max-width: 720px; }
+  figure svg { display: block; width: 100%; height: auto; min-width: 600px; max-width: 720px; }
+  .scroll { overflow-x: auto; background: linear-gradient(to right, var(--color-bg) 30%, transparent) left / 24px 100% no-repeat local, linear-gradient(to left, var(--color-bg) 30%, transparent) right / 24px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / .25), transparent) left / 10px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / .25), transparent) right / 10px 100% no-repeat scroll; }
   figcaption { color: var(--color-muted); font-size: .9rem; margin-top: 4px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 16px 0; padding: 0; list-style: none; }
   .cards li { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius); padding: 12px 16px; }
@@ -164,22 +168,24 @@ pages[0] は、markdown と html の、どちらか 1 つだけ指定してく�
     <h2>リクエストの流れ</h2>
     <p>認証ミドルウェアが、ヘッダーのトークンを検証してから、ハンドラーに渡す。</p>
     <figure id="flow-diagram">
-      <svg viewBox="0 0 720 200" role="img" aria-labelledby="flow-title">
-        <title id="flow-title">クライアントから認証ミドルウェア、ハンドラーへの流れ</title>
-        <rect class="box" x="10" y="20" width="170" height="70" rx="8"/>
-        <text x="95" y="52" text-anchor="middle">クライアント</text>
-        <text class="sub" x="95" y="74" text-anchor="middle">リクエストを送る</text>
-        <rect class="box" x="275" y="20" width="170" height="70" rx="8"/>
-        <text x="360" y="52" text-anchor="middle">認証ミドルウェア</text>
-        <text class="sub" x="360" y="74" text-anchor="middle">トークンを検証する</text>
-        <rect class="box" x="540" y="20" width="170" height="70" rx="8"/>
-        <text x="625" y="52" text-anchor="middle">ハンドラー</text>
-        <text class="sub" x="625" y="74" text-anchor="middle">注文を読んで 200</text>
-        <path class="line" d="M180 55H275M445 55H540"/>
-        <rect class="stop" x="275" y="130" width="170" height="50" rx="8"/>
-        <text x="360" y="160" text-anchor="middle">401 を返して終わり</text>
-        <path class="line" d="M360 90V130"/>
-      </svg>
+      <div class="scroll">
+        <svg viewBox="0 0 720 200" role="img" aria-labelledby="flow-title">
+          <title id="flow-title">クライアントから認証ミドルウェア、ハンドラーへの流れ</title>
+          <rect class="box" x="10" y="20" width="170" height="70" rx="8"/>
+          <text x="95" y="52" text-anchor="middle">クライアント</text>
+          <text class="sub" x="95" y="74" text-anchor="middle">リクエストを送る</text>
+          <rect class="box" x="275" y="20" width="170" height="70" rx="8"/>
+          <text x="360" y="52" text-anchor="middle">認証ミドルウェア</text>
+          <text class="sub" x="360" y="74" text-anchor="middle">トークンを検証する</text>
+          <rect class="box" x="540" y="20" width="170" height="70" rx="8"/>
+          <text x="625" y="52" text-anchor="middle">ハンドラー</text>
+          <text class="sub" x="625" y="74" text-anchor="middle">注文を読んで 200</text>
+          <path class="line" d="M180 55H275M445 55H540"/>
+          <rect class="stop" x="275" y="130" width="170" height="50" rx="8"/>
+          <text x="360" y="160" text-anchor="middle">401 を返して終わり</text>
+          <path class="line" d="M360 90V130"/>
+        </svg>
+      </div>
       <figcaption>トークンが不正なときは、下の枝に進み、ハンドラーは呼ばれない。</figcaption>
     </figure>
   </section>
@@ -210,5 +216,5 @@ pages[0] は、markdown と html の、どちらか 1 つだけ指定してく�
 - [ ] 見出し・ラベル・数値が、本物のテキスト（`canvas`・`::before`・画像の中の文字がない）。
 - [ ] `http://`・`https://` の読み込み（`src`・`href`・`url()`・`@import`・`<link>`・`<script src>`）がない。`xmlns` の URL だけは、あってよい。
 - [ ] `100vh`・`100dvh`・`prefers-color-scheme`・`<form>`・`alert(`・`localStorage` がない。
-- [ ] 幅 375px でも崩れない書き方（`max-width`・`auto-fit`・表の `overflow-x`）。
+- [ ] 幅 375px でも崩れない書き方（`max-width`・`auto-fit`・表と図の `overflow-x`）。
 - [ ] 作り直しのときは、コメントが付いた箇所の文字・`id` を、残した。

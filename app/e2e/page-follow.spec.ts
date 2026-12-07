@@ -1,85 +1,24 @@
 // 完全な HTML のページ（`rikai new --html`）の、**版をまたぐ追従**（F70：moved・要確認・見つからない・要素の `sel`・`blockHash`）と、**左の目次**（F61：見出し・押すと枠の位置へ・読んでいる見出し・節ごとの件数）（S5b）。
 // 実際の Chrome・本物の隔離した枠。文を選ぶのは、本物のマウスのドラッグ。新しい版は、実際の `rikai apply`。資料・コメントは、作り物（`page-samples.ts`）。
-import type { Frame, Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { EXPLAINER } from './page-samples';
+import {
+  articleFrame,
+  dragInFrame,
+  frameBox,
+  highlightCount,
+  highlightTexts,
+  innerFrame,
+  liveCount,
+  openHtml,
+  textRects,
+  toc,
+} from './page-ui';
 import { fillAndAdd, submitAll, ui } from './ui';
 
 const SLUG = 'pg';
 const FULL = '認証ミドルウェアが、ヘッダーのトークンを検証してから、ハンドラーに渡す。';
-const articleFrame = (page: Page): Locator => page.locator('#article iframe.appframe');
-const innerFrame = (page: Page): Frame => {
-  const f = page.frames().find((x) => /\/appframe\//.test(x.url()));
-  if (!f) throw new Error('枠がありません');
-  return f;
-};
-
-interface PageRect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-/** 枠の座標 → 画面の座標：枠の左上 ＋ 座標 × 縮小率 */
-async function frameBox(page: Page): Promise<{ x: number; y: number; k: number }> {
-  const loc = articleFrame(page);
-  const b = await loc.boundingBox();
-  if (!b) throw new Error('枠が見えません');
-  const w = await loc.evaluate((e) => (e as HTMLIFrameElement).offsetWidth);
-  return { x: b.x, y: b.y, k: w ? b.width / w : 1 };
-}
-
-/** 枠の中の文字の、行ごとの矩形（画面の座標）。先に、見える所へ動かす */
-async function textRects(page: Page, needle: string): Promise<PageRect[]> {
-  const f = innerFrame(page);
-  await f.evaluate((n) => {
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = w.nextNode(); node; node = w.nextNode()) {
-      if ((node.nodeValue ?? '').includes(n)) {
-        node.parentElement?.scrollIntoView({ block: 'center' });
-        return;
-      }
-    }
-  }, needle);
-  await page.waitForTimeout(250);
-  const rs = await f.evaluate((n) => {
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = w.nextNode(); node; node = w.nextNode()) {
-      const at = (node.nodeValue ?? '').indexOf(n);
-      if (at < 0) continue;
-      const r = document.createRange();
-      r.setStart(node, at);
-      r.setEnd(node, at + n.length);
-      return [...r.getClientRects()].map((q) => ({ x: q.left, y: q.top, w: q.width, h: q.height }));
-    }
-    return null;
-  }, needle);
-  if (!rs) throw new Error('枠の中に、その文字がありません');
-  const o = await frameBox(page);
-  return rs.map((r) => ({
-    left: o.x + r.x * o.k,
-    top: o.y + r.y * o.k,
-    right: o.x + (r.x + r.w) * o.k,
-    bottom: o.y + (r.y + r.h) * o.k,
-  }));
-}
-
-/** 本物のマウスで、枠の中の文字をドラッグして選ぶ */
-async function dragInFrame(page: Page, needle: string): Promise<void> {
-  await innerFrame(page).evaluate(() => getSelection()?.removeAllRanges());
-  await page.waitForTimeout(350);
-  const rs = await textRects(page, needle);
-  const first = rs[0] as PageRect;
-  const last = rs[rs.length - 1] as PageRect;
-  const y1 = (first.top + first.bottom) / 2;
-  const y2 = (last.top + last.bottom) / 2;
-  await page.mouse.move(first.left + 1, y1);
-  await page.mouse.down();
-  await page.mouse.move((first.left + last.right) / 2, y2, { steps: 4 });
-  await page.mouse.move(last.right - 1, y2, { steps: 4 });
-  await page.mouse.up();
-}
 
 /** 枠の橋が親へ送る `page-doc`（ブロックの `id`・`hash`）を、親の側で控える（要素のコメントを、API で付けるための、本物の値） */
 async function captureDoc(page: Page): Promise<void> {
@@ -103,18 +42,6 @@ const docBlocks = (page: Page): Promise<DocBlock[]> =>
     ((window as unknown as { __pdoc?: { blocks: DocBlock[] } }).__pdoc?.blocks ?? []).map((b) => ({ ...b })),
   );
 
-async function openHtml(page: Page, app: RikaiApp, html: string, title = '図解'): Promise<void> {
-  const made = await app.cli(['new', SLUG, '--html', '--title', title], html);
-  expect(made.code, made.stdout.slice(0, 200)).toBe(0);
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${SLUG}/root`);
-  await expect(page.locator('#top-title')).toHaveText(title);
-  await articleFrame(page).waitFor();
-  await expect(articleFrame(page)).toHaveAttribute('height', /^(?!200$)\d+$/);
-  await page.waitForTimeout(700);
-}
-
 async function addComment(page: Page, needle: string, text: string): Promise<void> {
   const u = ui(page);
   await dragInFrame(page, needle);
@@ -124,29 +51,11 @@ async function addComment(page: Page, needle: string, text: string): Promise<voi
   await fillAndAdd(page, text);
 }
 
-const highlightCount = async (page: Page, name: string): Promise<number> => {
-  try {
-    return await innerFrame(page).evaluate((n) => CSS.highlights.get(n)?.size ?? 0, name);
-  } catch {
-    return -1;
-  }
-};
-const liveCount = async (page: Page): Promise<number> => {
-  const [a, b] = [await highlightCount(page, 'rk-live'), await highlightCount(page, 'rk-active')];
-  return a < 0 || b < 0 ? -1 : a + b;
-};
-const highlightTexts = (page: Page, name: string): Promise<string[]> =>
-  innerFrame(page).evaluate(
-    (n) => [...(CSS.highlights.get(n) ?? [])].map((r) => String((r as Range).toString())),
-    name,
-  );
-
 const bump = async (app: RikaiApp, html: string): Promise<void> => {
   await app.apply({ revisions: [{ page: 'root', html }] }, { topic: SLUG });
 };
 const version = (page: Page, v: number): Promise<void> => expect(page.locator('#docbar')).toContainText(`v${v}`);
 
-const toc = (page: Page): Locator => page.getByRole('navigation', { name: 'この資料の見出し' });
 const tocItem = (page: Page, name: string): Locator => toc(page).locator('.toc-item', { hasText: name });
 const tocRow = (page: Page, name: string): Locator =>
   toc(page).locator('li', { has: page.locator('.toc-item', { hasText: name }) });
@@ -495,7 +404,7 @@ test.describe('左の目次', () => {
 
   test('見出しが 300 を超える HTML：目次は 300（橋の上限）。固まらない', async ({ page, app }) => {
     const many = `<!doctype html><body>${Array.from({ length: 400 }, (_, i) => `<h2>節 ${i + 1}</h2><p>本文 ${i + 1}</p>`).join('')}</body>`;
-    await openHtml(page, app, many, '長い資料');
+    await openHtml(page, app, many, SLUG, '長い資料');
     await expect(toc(page).locator('.toc-item')).toHaveCount(300);
     await tocItem(page, '節 250').click();
     await page.waitForTimeout(400);

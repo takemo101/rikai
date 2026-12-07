@@ -9,10 +9,14 @@
 //   (3) `hl`（親 → 枠）：範囲を、**DOM を書き換えず**に、CSS Custom Highlight API（`rk-live` など）で強調する。
 //   (4) `locate`（親 → 枠）：文字の範囲・ブロックの、枠の座標の矩形を返す（`located`）。
 //   (5) `probe`（親 → 枠）：矩形の左上を含むブロックを返す（`probed`）。
-//   (6) `hit`：強調を押したら、`tid` を送る。
+//   (6) `hit`：強調・範囲の枠・要素の外枠（親が `zones` で教えた矩形）を押したら、`tid` を送る。観察だけ（`preventDefault` しない：枠の中のボタン・リンクの操作を止めない）。信頼できる（`isTrusted`）クリックだけ。
+//       押した位置（信頼できる pointerdown）と近い（5px 以内）click だけ：ドラッグでの文字の選択・語の選択（ダブルクリック）・キーで押した click は、押したことにしない。
+//       重なるとき：文の強調（押した文字が、強調の中）→ 矩形のうち面積が最小のもの（同じ面積は、`zones` の並びの先：範囲の枠 → 要素の外枠）。文は、最も細かい対象で、小さい箱は、大きい箱の内側にある。
 //   (7) `window.__rikaiBlockOf(el)`：要素（`pick`）に、最も近いブロック `{ id, hash, tag, text }` を返す（`BRIDGE_SOURCE` の `pick` が、`block` に入れる）。
 //   (8) `moved`（枠 → 親。内容なし）：位置が動いた知らせ（スクロール〔枠の中の箱も〕・transitionend・animationend・class・style・hidden・open の変更・文字が変わらない作り直し）。親が `hl`・`locate` を送ったあとだけ・150ms に 1 回まで。親が、矩形を取り直す。
-//   (9) `over`（枠 → 親。内容なし）：ポインターが枠の中の要素に入った知らせ（130ms に 1 回まで）。枠へ入る・枠の中を動くとき、親には、mouseout・mouseover が届かない：親が、カードに触れて光らせていた文を戻すのに使う。
+//   (9) `over`（枠 → 親）：ポインターが、枠の中の要素に入った・強調／範囲の枠／要素の外枠の上へ動いた・そこから出た知らせ（130ms に 1 回まで。信頼できる〔`isTrusted`〕マウスの動きだけ）。枠へ入る・枠の中を動くとき、親には、mouseout・mouseover が届かない：
+//       `tid` つきは、その `tid` のカードを光らせる。`tid` なしは、光らせていたカードを戻す（(6) と同じ重なりの規則）。
+//   (10) `zones`（親 → 枠）：押せる矩形（要素の外枠・範囲の枠。枠の座標）。親が `pointer-events` の層を重ねると、枠の中の選択・クリックを塞ぐので、枠が、ポインターの位置を照らす。`rev` が、いまの索引と違えば、使わない。
 //
 // **text model の規則**（描画〔強調・矩形〕と選択〔`quote`〕が、同じ文字の並びを使う。設計 §2.7 からの変更点は、下の「変更点」）：
 //   ・対象：`document.body` の、テキストノード。`script`・`style`・`noscript`・`template`・`head`・`svg` の `title`・`desc`・`metadata`・`iframe`・`object`・`embed`・`canvas`/`video`/`audio` の中身・`textarea`・`select` は除く。
@@ -91,7 +95,7 @@ var CSSO=W.CSS,CSSESC=CSSO&&typeof CSSO.escape==='function'?CSSO.escape:null;
 var REG=CSSO&&CSSO.highlights?CSSO.highlights:null,HLC=typeof W.Highlight==='function'?W.Highlight:null;
 var regSet=REG?REG.set:null,regDel=REG?REG.delete:null,hlAdd=HLC?HLC.prototype.add:null;
 var CAPS=!!(REG&&HLC&&typeof regSet==='function'&&typeof regDel==='function'&&typeof hlAdd==='function');
-var mFloor=Math.floor,mCeil=Math.ceil,mMin=Math.min,mMax=Math.max,isArr=Array.isArray,isFin=isFinite;
+var mFloor=Math.floor,mCeil=Math.ceil,mMin=Math.min,mMax=Math.max,mAbs=Math.abs,isArr=Array.isArray,isFin=isFinite;
 var CCA=String.prototype.charCodeAt,sSlice=m2(String.prototype,'slice'),NTS=Number.prototype.toString,A1=[0];
 var Int32C=typeof Int32Array==='function'?Int32Array:null;
 function later(fn,ms){return RA(ST,W,[fn,ms]);}
@@ -662,32 +666,27 @@ if(!engaged||movedTimer)return;
 var w=movedAt+MOVEGAP-DN();
 movedTimer=later(runMoved,w>0?w:0);
 }
-// 利用者のポインターが、枠の中の要素に入った知らせ（over）：親は、枠の中の動きを、直接は見られない（枠へ入るとき・枠の中を動くとき、親の mouseout・mouseover は届かない）。
-// 親が、カードに触れて光らせている文を、戻すのに使う。中身なし・要素に入るたび・SELGAP（130ms）に 1 回まで
-var overAt=-1e9;
-function onOver(){
-try{
-var now=DN();
-if(now-overAt<SELGAP)return;
-overAt=now;
-post({__rikai:1,type:'over'});
-}catch(x){}
+// ---- 押せる矩形（zones）：親が教えた、要素の外枠・範囲の枠（枠の座標）。ポインターの位置と照らす ----
+var zones=null,zonesRev=-1;
+function onZones(d){
+if(!cur||!isInt(d.rev)||d.rev!==cur.rev||!isArr(d.items)||d.items.length>MAXLOC)return;
+var out=[],i;
+for(i=0;i<d.items.length;i++){
+var z=d.items[i];
+if(!z||typeof z!=='object')continue;
+var tid=z.tid,x=z.x,y=z.y,w=z.w,h=z.h;
+if(typeof tid!=='string'||!tid.length||tid.length>64||!isInt(x)||!isInt(y)||!isInt(w)||!isInt(h)||w<1||h<1||x<-COORD||x>COORD||y<-COORD||y>COORD||w>COORD||h>COORD)continue;
+out[out.length]={tid:tid,x:x,y:y,w:w,h:h};
 }
-// ---- 押した（hit） ----
-var hitAt=-1e9;
-function onClick(e){
-try{
-if(!hlMarks||!hlMarks.length||!cur||hlRev!==cur.rev)return;
-var now=DN();
-if(now-hitAt<SELGAP)return;
-if(e.button!==0)return;
-var sel=GSEL?RA(GSEL,W,EMPTY):null;
-if(sel&&selCount&&selCount(sel)>0&&!selCollapsed(sel))return;
-var x=e.clientX,y=e.clientY,pc=null,po=0;
-if(!isNum(x)||!isNum(y))return;
+zones=out;zonesRev=d.rev;
+}
+// 文の強調の上か：押した（動いた）位置の文字が、強調の中で、その文字の矩形の上（狭い強調が優先）。なければ ''
+function textTidAt(x,y){
+if(!hlMarks||!hlMarks.length||!cur||hlRev!==cur.rev)return '';
+var pc=null,po=0;
 if(caretRange){var r=caretRange(D,x,y);if(r){pc=rStartC(r);po=rStartO(r);}}
 else if(caretPos){var p=caretPos(D,x,y);if(p){pc=p.offsetNode;po=p.offset;}}
-if(!pc)return;
+if(!pc)return '';
 var c=boundary(pc,po,false),best=-1,bestLen=1e12,i;
 for(i=0;i<hlMarks.length;i++){
 var mk=hlMarks[i];
@@ -697,7 +696,77 @@ for(j=0;j<rs.length;j++){var q=rs[j];if(x>=q.x-1&&x<=q.x+q.w+1&&y>=q.y-1&&y<=q.y
 if(hit){best=i;bestLen=mk.e-mk.s;}
 }
 }
-if(best>=0){hitAt=now;post({__rikai:1,type:'hit',tid:hlMarks[best].tid});}
+return best>=0?hlMarks[best].tid:'';
+}
+// 要素の外枠・範囲の枠の上か：重なる矩形のうち、面積が最小のもの（同じ面積は、並びの先）。なければ ''
+function zoneTidAt(x,y){
+if(!zones||!zones.length||!cur||zonesRev!==cur.rev)return '';
+var best=-1,bestA=1e18,i;
+for(i=0;i<zones.length;i++){
+var z=zones[i];
+if(x>=z.x&&x<=z.x+z.w&&y>=z.y&&y<=z.y+z.h){var a=z.w*z.h;if(a<bestA){bestA=a;best=i;}}
+}
+return best>=0?zones[best].tid:'';
+}
+function pointTid(x,y){return textTidAt(x,y)||zoneTidAt(x,y);}
+// 利用者のポインター（over）：親は、枠の中の動きを、直接は見られない。信頼できる（isTrusted）mouseover・mousemove だけ。位置を照らして、対象の上なら、動くたびに over（tid つき）を送る
+// （親が光らせたカードを、カードへ移る・入力欄を開くなどで戻していても、動けば、また光る：送った tid の覚えとは、突き合わせない）。対象の外なら、外へ出たとき・要素に入るときだけ、tid なしの over を送る。
+// 130ms に 1 回まで（動き続けていても、最後の位置で）。対象のない窓（強調も矩形もない）では、mousemove は何もしない
+var hoverTid='',hoverTimer=0,hoverAt=-1e9,hpx=0,hpy=0,hEnter=false,hIn=false;
+function runHover(){
+hoverTimer=0;hoverAt=DN();
+var t='',enter=hEnter;hEnter=false;
+try{t=hIn?pointTid(hpx,hpy):'';}catch(e){t='';}
+if(t===''&&hoverTid===''&&!enter)return;
+hoverTid=t;
+post(t?{__rikai:1,type:'over',tid:t}:{__rikai:1,type:'over'});
+}
+function onHover(e){
+try{
+if(e.isTrusted!==true)return;
+var x=e.clientX,y=e.clientY;
+if(!isNum(x)||!isNum(y))return;
+var enter=e.type==='mouseover';
+if(!enter&&!hoverTid&&!(hlMarks&&hlMarks.length)&&!(zones&&zones.length))return;
+hpx=x;hpy=y;hIn=true;
+if(enter)hEnter=true;
+if(hoverTimer)return;
+var w=hoverAt+SELGAP-DN();
+hoverTimer=later(runHover,w>0?w:0);
+}catch(x2){}
+}
+// 窓の外へ出た（relatedTarget なし）：光らせていたカードを戻す。待っている位置の照らしは、古い（外へ出たあとに、対象の上の位置で送らない）
+function onLeave(e){
+try{
+if(e.isTrusted!==true||e.relatedTarget)return;
+hIn=false;
+if(hoverTid){hoverTid='';post({__rikai:1,type:'over'});}
+}catch(x){}
+}
+// ---- 押した（hit） ----
+// 押した位置（信頼できる pointerdown）と、離した位置が近い click だけ：文字を選ぶドラッグ・ダブルクリックの語の選択・キーで押した click（位置が 0,0。直前に pointerdown がない）は、押したことにしない。
+// 以前は、選択が残っていれば無視した：コメントを付けたあとに、選択が残り、最初の 1 回の click が、強調を押せなかった（click の時点では、まだ選択が畳まれていない：実測）。
+var hitAt=-1e9,downX=0,downY=0,downOk=false,DRAG=5;
+function onDown(e){
+try{
+downOk=false;
+if(e.isTrusted!==true||e.button!==0)return;
+var x=e.clientX,y=e.clientY;
+if(!isNum(x)||!isNum(y))return;
+downX=x;downY=y;downOk=true;
+}catch(x2){}
+}
+function onClick(e){
+try{
+var ok=downOk;
+downOk=false;
+if(!ok||e.isTrusted!==true||!cur||e.button!==0||e.detail>1)return;
+var now=DN();
+if(now-hitAt<SELGAP)return;
+var x=e.clientX,y=e.clientY;
+if(!isNum(x)||!isNum(y)||mAbs(x-downX)>DRAG||mAbs(y-downY)>DRAG)return;
+var t=pointTid(x,y);
+if(t){hitAt=now;post({__rikai:1,type:'hit',tid:t});}
 }catch(x2){}
 }
 // ---- 親からのメッセージ（親の窓からのものだけ） ----
@@ -708,6 +777,7 @@ if(e.source!==PARENT||!d||typeof d!=='object'||d.__rikai!==1)return;
 var t=d.type;
 if(t==='hl')onHl(d);
 else if(t==='locate')onLocate(d);
+else if(t==='zones')onZones(d);
 else if(t==='probe')onProbe(d);
 }catch(x){}
 }
@@ -750,7 +820,10 @@ listen(W,'keyup',onGesture,{capture:true,passive:true});
 listen(W,'scroll',onMoved,{capture:true,passive:true});
 listen(W,'transitionend',onMoved,{capture:true,passive:true});
 listen(W,'animationend',onMoved,{capture:true,passive:true});
+listen(W,'pointerdown',onDown,{capture:true,passive:true});
 listen(W,'click',onClick,{capture:true,passive:true});
-listen(W,'mouseover',onOver,{capture:true,passive:true});
+listen(W,'mouseover',onHover,{capture:true,passive:true});
+listen(W,'mousemove',onHover,{capture:true,passive:true});
+listen(W,'mouseout',onLeave,{capture:true,passive:true});
 }
 })();`;

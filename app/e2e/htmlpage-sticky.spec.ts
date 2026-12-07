@@ -4,7 +4,8 @@
 // 目次の見出し・カードを押すと、動かした先が、バーの下（隠れない）・コメントの外枠・番号の丸が、バーに重ならない（バーの下に潜る）・入口のバー（「コメント」）が、バーに隠れない・範囲を選べる（上端付近から。選んでいる間も、バーは押せる）。
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { clickUntilPicked, dragBox, fillAndAdd, settled, submitAll, ui } from './ui';
+import { articleFrame, blkMarks, innerLocator, openHtml, pickBtn, screenRect, toc } from './page-ui';
+import { clickUntilPicked, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
 
 /** 14 の節（それぞれ 560px 以上）の長いページ。約 9,000px。各節：見出し `#h<n>`・段落 `#p<n>`・カード `#c<n>`・ボタン `#g<n>` */
 const SECTIONS = 14;
@@ -21,54 +22,7 @@ const PAGE = [
   '</main></body></html>',
 ].join('\n');
 
-const articleFrame = (page: Page): Locator => page.locator('#article iframe.appframe');
-const inner = (page: Page) => page.frameLocator('#article iframe.appframe');
 const bar = (page: Page): Locator => page.locator('#article .pagebar');
-const pickBtn = (page: Page): Locator => page.locator('#article .pagebar button[data-pick]');
-const toc = (page: Page): Locator => page.getByRole('navigation', { name: 'この資料の見出し' });
-const blkMarks = (page: Page, cls = ''): Locator => page.locator(`#article .pgmarks .pgmk.pgblk${cls}`);
-
-interface R {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-async function openLong(
-  page: Page,
-  app: { cli(a: string[], s?: string): Promise<{ code: number; stdout: string }> },
-  html = PAGE,
-) {
-  const made = await app.cli(['new', 'lg', '--html', '--title', '長い'], html);
-  expect(made.code, made.stdout.slice(0, 200)).toBe(0);
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, '#/lg/root');
-  await expect(page.locator('#top-title')).toHaveText('長い');
-  await articleFrame(page).waitFor();
-  await expect(articleFrame(page)).toHaveAttribute('height', /^(?!200$)\d+$/);
-  await expect(bar(page)).toBeVisible();
-  await page.waitForTimeout(700); // 文字の索引（page-doc）が届き、位置づけが済むまで
-}
-
-/** 枠の中の要素の矩形（画面の座標）。枠の左上 ＋ 座標 × 縮小率。`firstLine`：文字の、最初の行の矩形（動かす先は、文の最初の行：枠が返す位置） */
-async function rectOf(page: Page, selector: string, firstLine = false): Promise<R> {
-  const f = articleFrame(page);
-  const b = await f.boundingBox();
-  if (!b) throw new Error('枠が見えません');
-  const w = await f.evaluate((e) => (e as HTMLIFrameElement).offsetWidth);
-  const k = w ? b.width / w : 1;
-  const r = await inner(page)
-    .locator(selector)
-    .evaluate((e, line) => {
-      const range = document.createRange();
-      range.selectNodeContents(e);
-      const q = line ? (range.getClientRects()[0] ?? e.getBoundingClientRect()) : e.getBoundingClientRect();
-      return { x: q.left, y: q.top, w: q.width, h: q.height };
-    }, firstLine);
-  return { x: b.x + r.x * k, y: b.y + r.y * k, w: r.w * k, h: r.h * k };
-}
 
 const scrollTopOf = (page: Page): Promise<number> => page.locator('#docscroll').evaluate((e) => e.scrollTop);
 
@@ -77,12 +31,12 @@ async function scrollDoc(page: Page, y: number | 'end'): Promise<void> {
   await page.locator('#docscroll').evaluate((e, to) => {
     e.scrollTop = to === 'end' ? e.scrollHeight : to;
   }, y);
-  await page.waitForTimeout(250);
+  await stableBox(articleFrame(page)); // 動かしたあと、枠の位置が落ち着くまで
 }
 
 /** 枠の中の要素の上端が、本文の容器の上端から `offset`（px）の所に来るよう、本文をスクロールする */
 async function scrollElementTo(page: Page, selector: string, offset: number): Promise<void> {
-  const r = await rectOf(page, selector);
+  const r = await screenRect(page, selector);
   const sc = await page.locator('#docscroll').boundingBox();
   await page.locator('#docscroll').evaluate(
     (e, dy) => {
@@ -90,7 +44,7 @@ async function scrollElementTo(page: Page, selector: string, offset: number): Pr
     },
     r.y - ((sc?.y ?? 0) + offset),
   );
-  await page.waitForTimeout(300);
+  await stableBox(articleFrame(page)); // 動かしたあと、枠の位置が落ち着くまで
 }
 
 /** 本物のマウスで、要素の中央を押す（Playwright の `click` は、押す前に、要素を見える所へスクロールしようとする：バーが、すでに見えているかを確かめるには、実際のマウスで） */
@@ -121,7 +75,7 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
       app,
     }) => {
       await page.setViewportSize({ width: vw, height: vh });
-      await openLong(page, app);
+      await openHtml(page, app, PAGE, 'lg', '長い');
       const u = ui(page);
       const h0 = (await bar(page).boundingBox())?.height ?? 0;
       expect(h0).toBeGreaterThan(0);
@@ -167,7 +121,7 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     page,
     app,
   }) => {
-    await openLong(page, app);
+    await openHtml(page, app, PAGE, 'lg', '長い');
     await app.apply(
       { revisions: [{ page: 'root', html: PAGE.replace('長いページの先頭', '長いページの先頭（改）') }] },
       { topic: 'lg' },
@@ -187,7 +141,7 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
   for (const scheme of ['light', 'dark'] as const) {
     test(`${scheme}：バーの地は、不透明（下を通る枠の中身が、透けない）。上端に張りつく`, async ({ page, app }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await openLong(page, app);
+      await openHtml(page, app, PAGE, 'lg', '長い');
       await scrollDoc(page, 3000);
       const bg = await bar(page).evaluate((e) => getComputedStyle(e).backgroundColor);
       expect(bg).toMatch(/^rgb\(/); // rgba(…, 0) でない
@@ -199,7 +153,7 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     page,
     app,
   }) => {
-    await openLong(page, app);
+    await openHtml(page, app, PAGE, 'lg', '長い');
     const u = ui(page);
     await scrollElementTo(page, '#g12', 400);
     const before = await scrollTopOf(page);
@@ -207,7 +161,7 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     await mouseClick(page, pickBtn(page));
     await expect(pickBtn(page)).toHaveAttribute('aria-pressed', 'true');
     expect(Math.abs((await scrollTopOf(page)) - before)).toBeLessThanOrEqual(1); // 押しても、本文は動かない
-    await clickUntilPicked(inner(page).locator('#g12'), u.composer);
+    await clickUntilPicked(innerLocator(page).locator('#g12'), u.composer);
     await fillAndAdd(page, '下の方のボタン');
     await submitAll(page);
     const round = await app.nextRound('lg');
@@ -219,7 +173,7 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     app,
   }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await openLong(page, app);
+    await openHtml(page, app, PAGE, 'lg', '長い');
     await scrollDoc(page, 4000);
     const f = articleFrame(page);
     for (const w of [768, 375, 1280]) {
@@ -241,14 +195,14 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
       page,
       app,
     }) => {
-      await openLong(page, app);
+      await openHtml(page, app, PAGE, 'lg', '長い');
       await page.addStyleTag({ content: `#docscroll { --doc-pad-t: ${pad}px; padding-top: ${pad}px; }` });
       for (const n of [9, 3, 14, 6]) {
         await toc(page)
           .locator('.toc-item', { hasText: `第 ${n} 節の見出し` })
           .click();
         await page.waitForTimeout(500);
-        const h = await rectOf(page, `#h${n}`);
+        const h = await screenRect(page, `#h${n}`);
         const b = await bar(page).boundingBox();
         const bottom = (b?.y ?? 0) + (b?.height ?? 0);
         // 見出しの上端 ≒ バーの下端（2px 以内）。ただし、いちばん下までスクロールして、それ以上は上がらないとき（最後の節）は、バーの下にあること
@@ -266,11 +220,11 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     page,
     app,
   }) => {
-    await openLong(page, app);
+    await openHtml(page, app, PAGE, 'lg', '長い');
     const u = ui(page);
     await scrollElementTo(page, '#c11', 300);
     await mouseClick(page, pickBtn(page));
-    await clickUntilPicked(inner(page).locator('#c11'), u.composer);
+    await clickUntilPicked(innerLocator(page).locator('#c11'), u.composer);
     await fillAndAdd(page, '11 番のカード');
     await expect(u.threads).toHaveCount(1);
     await scrollDoc(page, 0);
@@ -278,7 +232,7 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     await expect
       .poll(
         async () => {
-          const r = await rectOf(page, '#c11');
+          const r = await screenRect(page, '#c11');
           const sc = await page.locator('#docscroll').boundingBox();
           const b = await bar(page).boundingBox();
           const top = (b?.y ?? 0) + (b?.height ?? 0);
@@ -297,10 +251,10 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     const FULL = '認証ミドルウェアが、ヘッダーのトークンを検証してから、ハンドラーに渡す。';
     const REVIEW = '認証ミドルウェアは、リクエストのトークンを確認してから、ハンドラーへ渡す。';
     const src = (s: string): string => PAGE.replace('第 12 節の本文です。ここに説明が入ります。', s);
-    await openLong(page, app, src(FULL));
+    await openHtml(page, app, src(FULL), 'lg', '長い');
     const u = ui(page);
     await scrollElementTo(page, '#p12', 300);
-    const r = await rectOf(page, '#p12');
+    const r = await screenRect(page, '#p12');
     const y = r.y + 14;
     await page.mouse.move(r.x + 1, y);
     await page.mouse.down();
@@ -319,7 +273,7 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     await expect
       .poll(
         async () => {
-          const p = await rectOf(page, '#p12', true);
+          const p = await screenRect(page, '#p12', true);
           const sc = await page.locator('#docscroll').boundingBox();
           const b = await bar(page).boundingBox();
           const top = (b?.y ?? 0) + (b?.height ?? 0);
@@ -335,11 +289,11 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     page,
     app,
   }) => {
-    await openLong(page, app);
+    await openHtml(page, app, PAGE, 'lg', '長い');
     const u = ui(page);
     await scrollElementTo(page, '#c3', 300);
     await mouseClick(page, pickBtn(page));
-    await clickUntilPicked(inner(page).locator('#c3'), u.composer);
+    await clickUntilPicked(innerLocator(page).locator('#c3'), u.composer);
     await fillAndAdd(page, '3 番のカード');
     await expect(blkMarks(page)).toHaveCount(1);
     // カードの上半分が、バーの下に隠れる位置へ：上端が、バーの中ほど
@@ -347,7 +301,7 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     await expect
       .poll(
         async () =>
-          (await rectOf(page, '#c3')).y <
+          (await screenRect(page, '#c3')).y <
           (await bar(page)
             .boundingBox()
             .then((b) => (b?.y ?? 0) + (b?.height ?? 0))),
@@ -395,12 +349,12 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     page,
     app,
   }) => {
-    await openLong(page, app);
+    await openHtml(page, app, PAGE, 'lg', '長い');
     const u = ui(page);
     for (const id of ['c4', 'c8']) {
       await scrollElementTo(page, `#${id}`, 300);
       await mouseClick(page, pickBtn(page));
-      await clickUntilPicked(inner(page).locator(`#${id}`), u.composer);
+      await clickUntilPicked(innerLocator(page).locator(`#${id}`), u.composer);
       await fillAndAdd(page, `${id} のカード`);
     }
     await expect(u.threads).toHaveCount(2);
@@ -409,7 +363,7 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     // c8 を選んだまま、c4 の中央が、バーの帯の中に来る位置へ：c4（選んでいない）の線は、引かない
     await scrollElementTo(page, '#c4', -10);
     await expect
-      .poll(async () => (await rectOf(page, '#c4')).y + (await rectOf(page, '#c4')).h / 2)
+      .poll(async () => (await screenRect(page, '#c4')).y + (await screenRect(page, '#c4')).h / 2)
       .toBeLessThan(((await page.locator('#docscroll').boundingBox())?.y ?? 0) + 31);
     await expect(line(t4)).toHaveCount(0);
     // バーの下に出れば、引く
@@ -421,10 +375,10 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     page,
     app,
   }) => {
-    await openLong(page, app);
+    await openHtml(page, app, PAGE, 'lg', '長い');
     const u = ui(page);
     await scrollElementTo(page, '#p5', 40); // 段落の上端が、バーの下端のすぐ下
-    const r = await rectOf(page, '#p5');
+    const r = await screenRect(page, '#p5');
     // 段落の文字を、本物のマウスでドラッグして選ぶ（文の左端 → 右へ）
     const y = r.y + 14;
     await page.mouse.move(r.x + 2, y);
@@ -443,10 +397,10 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     page,
     app,
   }) => {
-    await openLong(page, app);
+    await openHtml(page, app, PAGE, 'lg', '長い');
     const u = ui(page);
     await scrollElementTo(page, '#c2', 50);
-    const r = await rectOf(page, '#c2');
+    const r = await screenRect(page, '#c2');
     await u.regbtn.click();
     await expect(u.regsel).toBeVisible();
     // 選んでいる間、バーの上のほうの点を押すと、先頭に来るのは、バー（範囲の重ねでない）
