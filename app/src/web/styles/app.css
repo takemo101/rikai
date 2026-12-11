@@ -614,6 +614,9 @@ body.hide-marks #density { display: none !important; }
 .msg .body.md > :last-child { margin-bottom: 0.2em; }
 .msg .body.md h1, .msg .body.md h2, .msg .body.md h3 { font-size: 14px; border: 0; margin: 0.8em 0 0.3em; }
 .msg .body.md pre { font-size: 12px; }
+/* 返信（AI の Markdown）の長い 1 語は、欄の幅で折り返す（欄を横に広げない：Issue #94）。コードブロックは、そのブロックの中だけで横にスクロールする（`.md pre` の overflow: auto）。表のセルも、長い 1 語を折り返す */
+.msg .body.md :is(code, a, th, td) { overflow-wrap: anywhere; }
+.msg .body.md pre code { overflow-wrap: normal; }
 .pre { white-space: pre-wrap; word-break: break-word; }
 /* 人のコメントの inline Markdown（F67）：地（--hover）と同じ色の code が埋もれないよう、カードの色＋枠。リンクは、既存のリンク（.md a）と同じ色・下線。長い URL は、どこでも折り返す */
 .msg.user .body code { background: var(--card); border: 1px solid var(--line-strong); overflow-wrap: anywhere; }
