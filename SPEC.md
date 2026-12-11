@@ -132,6 +132,8 @@
 | F70 | [コメントの位置を近い文へ付け替える（自動の付け替え・要確認・孤児・手動の付け直し）](docs/features/versions.md#f70-コメントの位置を近い文へ付け替える自動の付け替え要確認孤児手動の付け直し) | 実装済み・確認済み（e2e は 1 回・全件成功・独立レビューなし・利用者が見本で承認〔2026-11-29〕） |
 | F71 | [HTML を保存](docs/features/versions.md#f71-html-を保存) | 実装済み・確認済み（e2e は 1 回・全件成功・独立レビューなし・利用者が見本で承認〔2026-12-01〕） |
 | F72 | [完全に HTML のページ](docs/features/html-page.md) | 実装済み（S0〜S7 のすべて：確認済み〔e2e は全体 2 回・独立レビューなし・利用者の承認：あり（2026-12-02、PR #88・#89 のマージの依頼）〕。ブランチ `feat/html-page`・マージ済み〔PR #88・#89〕・リリースの公開は未確認・版 0.2.0） |
+| F73 | スライドモード（設計中。文書：[docs/features/slides.md](docs/features/slides.md)） | 設計済み・未実装（SL0 実装中。ブランチ `feat/slides`〔これから〕） |
+| F74 | 最大表示（設計中。[docs/features/appearance.md](docs/features/appearance.md)） | 設計済み・未実装（SL0 実装中。ブランチ `feat/slides`〔これから〕） |
 
 ### 質問・解決・進み具合
 
