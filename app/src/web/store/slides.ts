@@ -23,6 +23,9 @@ export interface SlidesStore {
   go: ((pos: SlidePos) => void) | null;
   /** ◀ ▶ を 1 回進める。**頼んだ位置（まだ `slide-state` で確かめていない）から**数える：続けて押しても、押した分だけ進む（表示の位置は、書き換えない）。枠がなければ null */
   move: ((dir: 'next' | 'prev') => void) | null;
+  /** 進み具合の線（`layout/DeckScrub.tsx`）を、つかんで動かしている間：真。枠の切り替えの動きを止める（`pageSlides.ts` が `fx` に反映）・最大表示の操作帯を消さない（`useIdle`）。枠・ページが変われば、偽に戻る */
+  scrubbing: boolean;
+  setScrubbing: (on: boolean) => void;
   /** 縮小図（枠に撮らせた PNG：`htmlpage/slideThumbs.ts` が検査して入れる）。鍵は `thumbKey`（版・外観・`id`・`hash`）。値：PNG の data URL・null＝撮れなかった（「題と番号のカード」を出す）。ないもの＝まだ（要求していない・待っている） */
   thumbs: Readonly<Record<string, string | null>>;
   /** 枠の外観（`light`｜`dark`：縮小図の鍵に入れる。外観が変われば、撮り直す） */
@@ -54,6 +57,7 @@ const EMPTY = {
   ready: false,
   cur: 0,
   step: 0,
+  scrubbing: false,
   thumbs: {} as Readonly<Record<string, string | null>>,
 };
 
@@ -80,6 +84,7 @@ export function createSlidesStore(): StoreApi<SlidesStore> {
       }),
     publish: (rev, items) =>
       set((s) => ({ rev, items, ready: true, cur: Math.min(s.cur, Math.max(0, items.length - 1)), step: 0 })),
+    setScrubbing: (on) => set((s) => (s.scrubbing === on ? s : { scrubbing: on })),
     setPos: (cur, step) => set((s) => (s.cur === cur && s.step === step ? s : { cur, step })),
     setThumb: (key, png) => set((s) => (s.thumbs[key] === png ? s : { thumbs: { ...s.thumbs, [key]: png } })),
     setMode: (mode) => set((s) => (s.mode === mode ? s : { mode })),

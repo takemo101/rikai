@@ -50,7 +50,7 @@ body.hide-marks .pgmk:not(.pending) { display: none; }
 .deck .stagewrap .appview { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .deck .stagewrap .appscale { flex: none; position: relative; }
 .deck .stagewrap .appframe { border-radius: 0; }
-.deck .deckhost { flex: none; }
+.deck .deckhost { flex: none; container: deckhost / inline-size; }
 .deck .deckhost:empty { display: none; }
 .deck .pageerr { margin: 8px 12px; flex: none; }
 /* 操作帯：◀ 戻る｜進み具合の線｜n / N｜次へ ▶｜一覧。押す場所は 28px 以上（既存の規則：24px 以上）。色は、トークン */
@@ -59,10 +59,38 @@ body.hide-marks .pgmk:not(.pending) { display: none; }
 .deckbar button.tbtn:disabled { opacity: .45; cursor: default; }
 .deckbar button.tbtn:focus-visible { outline-offset: 1px; }
 .deckbar button.tbtn svg.lucide { width: 14px; height: 14px; }
-.deckbar .dk-bar { flex: 1 1 auto; min-width: 40px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
-.deckbar .dk-bar > i { display: block; height: 100%; background: var(--accent); }
+/* 進み具合の線（`layout/DeckScrub.tsx`：動画のシークバー）：見える線は 6px のまま・押せる高さ（`.dk-bar`）は 28px（透明の当たり判定）。左右 8px は、つまみ（14px）が、端で、はみ出さないための余白（押しても効く） */
+.deckbar .dk-bar { position: relative; flex: 1 1 auto; min-width: 56px; height: 28px; border-radius: 6px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.deckbar .dk-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.deckbar .dk-track { position: absolute; left: 8px; right: 8px; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: var(--line); }
+.deckbar .dk-fill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 3px; background: var(--accent); }
+.deckbar .dk-tick { position: absolute; top: 0; width: 2px; height: 100%; margin-left: -1px; background: var(--surface); } /* スライドの境：線を切る細い隙間（章の区切りのように） */
+.deckbar .dk-dot { position: absolute; top: -11px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; text-decoration: none; } /* 状態の点：線の上。わからない＝琥珀・コメントあり＝青（概観・左の一覧と同じ色） */
+.deckbar .dk-dot[data-status="confused"] { background: var(--warn); }
+.deckbar .dk-dot[data-status="open"] { background: var(--accent); }
+.deckbar .dk-thumb { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 1px 3px rgb(0 0 0 / .3); transition: transform .12s; } /* つまみ：丸（色以外の手がかり：形と、ふち）。位置は、現在のスライドの区間の真ん中 */
+.deckbar .dk-bar:hover .dk-thumb, .deckbar .dk-bar:focus-visible .dk-thumb { transform: scale(1.2); }
+.deckbar .dk-bar[data-scrub] .dk-thumb { transform: scale(1.3); }
+/* ホバー・ドラッグのプレビュー（`document.body` へ出す：帯の `transform`・`overflow` の外）。位置は、`DeckScrub.tsx` が `left`・`top` を書く。操作を奪わない（`pointer-events: none`）。層：浮かぶカード（70）と同じ */
+.dk-pv { position: fixed; z-index: 70; box-sizing: border-box; width: 208px; display: flex; flex-direction: column; gap: 6px; padding: 6px; pointer-events: none; background: var(--card); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-l); box-shadow: var(--shadow-pop); font-size: var(--fs-s); animation: dk-pv-in .12s ease-out; }
+.dk-pv[data-kind="label"] { width: auto; max-width: min(320px, calc(100vw - 16px)); padding: 4px 10px; }
+.dk-pv .dk-pv-thumb { width: 100%; }
+.dk-pv .slthumb[data-state="wait"] { opacity: 1; } /* 撮っていない縮小図は、「番号のカード」（待ち表示の薄さは、使わない：撮らせないので、いつまでも待つ） */
+.dk-pv .slthumb-n { font-size: 22px; font-weight: 600; }
+.dk-pv-cap { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.dk-pv-n { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.dk-pv-t { order: 1; flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); } /* 題は、2 行目（状態の札と、取り合わない） */
+.dk-pv[data-kind="label"] .dk-pv-t { order: 0; flex: 0 1 auto; }
+.dk-pv-s { padding: 0 6px; font-size: 11px; font-weight: 600; line-height: 16px; border: 1px solid currentColor; border-radius: 999px; white-space: nowrap; } /* 状態は、色と文字（点の色だけに頼らない） */
+.dk-pv-s[data-status="confused"] { color: var(--warn); }
+.dk-pv-s[data-status="open"] { color: var(--accent-ink); }
+.dk-pv-s[data-status="done"] { color: var(--ok); }
+@keyframes dk-pv-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .dk-pv { animation: none; } .deckbar .dk-thumb { transition: none; } }
+@container deckhost (max-width: 440px) { .deckbar { flex-wrap: wrap; row-gap: 4px; } .deckbar .dk-bar { order: -1; flex: 1 1 100%; } } /* 狭い欄：線は、1 行まるごと使う（押す・つかむ幅を、確保する） */
 .deckbar .dk-count { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink); }
 .deckbar .dk-step { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.deckbar .dk-slot { font-variant-numeric: tabular-nums; white-space: nowrap; visibility: hidden; pointer-events: none; } /* 場所取り（段階のないスライド）：「段階 a/b」と同じ幅・見えない・読み上げない */
 .deckbar .dk-empty { margin-right: auto; }
 /* 表示の設定（`ViewMenu.tsx`）の下：スライドの「動き」「切り替え」。`<select>`（押す場所は 28px 以上）。色は、トークン */
 .viewfx { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }

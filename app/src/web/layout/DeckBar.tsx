@@ -1,6 +1,7 @@
 // スライド表示（F73）の操作帯（舞台の下）：◀ 戻る｜進み具合の線｜n / N｜次へ ▶｜一覧（概観：窓いっぱいの縮小図の格子を開く：`SlideOverview.tsx`）。
+// 進み具合の線は、動画のシークバーのように、押す・つかんで動かすと、そのスライドへ移る（`DeckScrub.tsx`：スライダー・目盛り・つまみ・ホバーのプレビュー）。
 // 位置は、枠が持つ：◀ ▶ は、`move`（`shared/slides.ts` の純粋関数〔`prevPos`・`nextPos`〕で、頼んだ位置から数えて、`goto` で頼む）。**表示は、楽観的に書き換えない**（押したあとの位置は、枠の `slide-state` で決まる）。
-// 端（最初・最後）は、押せない（`disabled`）。「n / N」・段階のあるスライドの「段階 a/b」は `aria-live="polite"`（読み上げ）。「次へ」は、段階を先に進め、出し終えたら次のスライドへ（`nextPos`）：進み具合の線にも、段階が入る。**キーボードの新しいショートカットは、ない**（Tab で入る・Enter／Space は、ボタンの標準）。
+// 端（最初・最後）は、押せない（`disabled`）。「n / N」・段階のあるスライドの「段階 a/b」は `aria-live="polite"`（読み上げ）。「次へ」は、段階を先に進め、出し終えたら次のスライドへ（`nextPos`）：進み具合の線にも、段階が入る。**キーボードの新しい全体のショートカットは、ない**（Tab で入る・Enter／Space は、ボタンの標準・線は、フォーカスがあるときだけ、← → など：スライダーの標準）。
 // 枠が読み込まれ、スライドが 0 枚のとき：「このページには、スライドがありません」（戻る入口は、ない：スライドのあるページは、いつもスライド表示）。
 // 本文（`PageFrame.tsx`）は命令的な島：帯の要素は、`PageFrame` が作って本文に置き、中身（React の根）は、`mountDeckPart`（`htmlpage/pageStage.tsx`）が載せる。
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -10,6 +11,7 @@ import { nextPos, prevPos } from '../../shared/slides';
 import { queryClient } from '../api/queryClient';
 import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';
+import { DeckScrub } from './DeckScrub';
 import { SlideOverview } from './SlideOverview';
 
 export function DeckBar() {
@@ -32,7 +34,7 @@ export function DeckBar() {
   const prev = n ? prevPos(items, pos) : null;
   const next = n ? nextPos(items, pos) : null;
   const steps = items[cur]?.steps ?? 0;
-  const progress = n ? Math.min(1, (cur + (steps ? step / steps : 1)) / n) : 0;
+  const slot = items.some((it) => it.steps > 0); // どれかのスライドに段階がある：「段階 a/b」の場所を、いつも空ける
   return (
     // biome-ignore lint/a11y/useSemanticElements: ボタンを連ねた操作帯（fieldset にすると、行の中で余白が崩れる）
     <div className="deckbar" role="group" aria-label="スライドの操作">
@@ -47,23 +49,20 @@ export function DeckBar() {
         <ChevronLeft aria-hidden="true" focusable="false" />
         戻る
       </button>
-      <div
-        className="dk-bar"
-        role="progressbar"
-        aria-label="スライドの進み具合"
-        aria-valuemin={0}
-        aria-valuemax={Math.max(n, 1)}
-        aria-valuenow={n ? cur + 1 : 0}
-        aria-valuetext={n ? `${cur + 1} / ${n}` : ''}
-      >
-        <i style={{ width: `${Math.round(progress * 100)}%` }} />
-      </div>
+      <QueryClientProvider client={queryClient}>
+        <DeckScrub />
+      </QueryClientProvider>
       <span className="dk-count" aria-live="polite">
         {n ? `${cur + 1} / ${n}` : '…'}
       </span>
       {steps > 0 ? (
         <span className="dk-step" aria-live="polite">
           {`段階 ${step}/${steps}`}
+        </span>
+      ) : slot ? (
+        // 段階のないスライドでも、場所を空けておく（段階のあるスライドへ移るたびに、線の幅が変わって、つかんでいるつまみが、手からずれない：見えず・読み上げず・触れない）
+        <span className="dk-slot" aria-hidden="true">
+          段階 0/0
         </span>
       ) : null}
       <button

@@ -138,6 +138,31 @@ test('`fx`：枠の `page-doc` が届いたとき、動きの量（`auto` は OS
   expect(of(sent, 'fx').at(-1)).toMatchObject({ motion: 'full' });
 });
 
+test('進み具合の線をつかんでいる間は、枠の動きを止める：`fx`（none・none）が先に届き、そのあとに `goto`。離すと、設定の値（full・slide）を送り直す。枠の位置は、枠の `slide-state` で決まる', async () => {
+  fakeMatchMedia(false);
+  const { sent } = await openDeck();
+  const from = sent.length;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const w = this.classList.contains('dk-track') ? 300 : 0; // 3 枚：1 枚 100px（x = 0〜300）
+    return { left: 0, right: w, width: w, top: 0, bottom: 0, height: 0, x: 0, y: 0 } as DOMRect;
+  });
+  const bar = document.querySelector('.deckbar .dk-bar') as HTMLElement;
+  expect(bar.getAttribute('role')).toBe('slider');
+  fireEvent.pointerDown(bar, { pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, clientX: 250 });
+  expect(useSlides.getState().scrubbing).toBe(true);
+  expect(sent.slice(from)).toEqual([{ __rikai: 1, type: 'fx', motion: 'none', transition: 'none' }]);
+  fireEvent.pointerUp(bar, { pointerId: 1, pointerType: 'mouse', button: 0, buttons: 0, clientX: 250 });
+  expect(sent.slice(from)).toEqual([
+    { __rikai: 1, type: 'fx', motion: 'none', transition: 'none' },
+    { __rikai: 1, type: 'goto', rev: 1, slide: 2, step: 1 }, // 3 枚目：段階 2 つ。先頭＝最初の段階
+    { __rikai: 1, type: 'fx', motion: 'full', transition: 'slide' },
+  ]);
+  expect(count()).toBe('1 / 3'); // 楽観的に書き換えない
+  fromFrame(slideStateMessage(1, 2, 1));
+  await waitFor(() => expect(count()).toBe('3 / 3'));
+  expect(bar.getAttribute('aria-valuenow')).toBe('3');
+});
+
 test('OS が「視差効果を減らす」のとき、`auto` は `none`。`ui.motion` を選ぶと、OS に関係なく、その値。切り替えも、すぐ送る。保存される（`rikai-ui`）', async () => {
   fakeMatchMedia(true);
   const { sent } = await openDeck();
@@ -198,7 +223,7 @@ test('操作帯：段階のあるスライドは「段階 a/b」。▶ は、段
   fireEvent.click(next);
   fromFrame(slideStateMessage(1, 0, 3));
   await waitFor(() => expect(document.querySelector('.deckbar .dk-step')?.textContent).toBe('段階 3/3'));
-  expect(document.querySelector('.deckbar .dk-bar > i')?.getAttribute('style')).toContain('33%'); // 1 枚目を出し終えた：1 / 3
+  expect(document.querySelector('.deckbar .dk-bar .dk-fill')?.getAttribute('style')).toContain('33%'); // 1 枚目を出し終えた：1 / 3
   fireEvent.click(next); // 出し終えた：次のスライド（段階なし）
   expect(of(sent, 'goto').at(-1)).toMatchObject({ slide: 1, step: 0 });
   fromFrame(slideStateMessage(1, 1, 0));

@@ -5,6 +5,7 @@
 // `rev` の競合：`slides`・`slide-state` が、`page-doc` より先に届いた（`rev` が、親の持つ `PageDoc.rev` より大きい）ときは、**1 つだけ覚えて**、`page-doc` が追いついてから処理する（`peekRev`）。
 // 枠の再読み込み（`rev` が、前より大きくならない）：スライドの一覧・位置を捨てる（古いスライドを、残さない）。
 // 動き（SL4）：**`fx`**（動きの量〔`ui.motion`：`auto` は OS の「視差効果を減らす」に従う〕・切り替えの種類〔`ui.transition`〕）を、枠の `page-doc` が届いたとき・`ui` の変化・OS の設定の変化のときに送る。
+//   進み具合の線をつかんで動かしている間（`scrubbing`）は、動きを止める（`motion`・`transition` とも `none`）：離したら、設定の値を送り直す。
 //   **`pulse`**：選んだスレッド（`ui.active`・`focusSeq`：カードの押下・印の押下）の対象を、枠へ頼む（位置づけは、`pageModel.ts` の既存の関数。コメントの土台〔`pageComments.ts`〕には、触れない）。
 //   別のスライドにあれば、そのスライドへ移るのを待ってから（切り替えの動きが終わるまで）：移すのは、コメントの側（`goto`）。移らなければ、強調しない。
 
@@ -207,6 +208,8 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
   /** 枠へ送る動きの量・切り替え（OS の「視差効果を減らす」で `auto` を決めた値） */
   const fxNow = (): { motion: FxMotion; transition: FxTransition } => {
     if (opts.compare) return { motion: 'none', transition: 'none' };
+    // 進み具合の線をつかんで動かしている間：スライドを素早く切り替える（動画のシーク）。入場も切り替えも止め、離したら、設定の値に戻す
+    if (store.getState().scrubbing) return { motion: 'none', transition: 'none' };
     const st = useUi.getState();
     // 概観を開いている間は、枠を覆っているだけ：枠の動きは止める（閉じたら、設定の値に戻す。位置・スクロールは、動かさない）
     if (st.overview) return { motion: 'none', transition: st.ui.transition };
@@ -271,6 +274,11 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
         if (s.active && (s.active !== prev.active || s.focusSeq !== prev.focusSeq)) pulseThread(s.active);
       });
   const unsubReduced = opts.compare ? () => {} : subscribeReduced(sendFx);
+  const unsubScrub = opts.compare
+    ? () => {}
+    : store.subscribe((s, prev) => {
+        if (s.scrubbing !== prev.scrubbing) sendFx();
+      });
 
   // ---- 縮小図（枠に撮らせる：`slideThumbs.ts`）。枠の外観（`data-mode`）が変わったら、鍵が変わる（撮り直す） ----
   const modeOf = (): string => (iframe.dataset.mode === 'dark' ? 'dark' : 'light');
@@ -323,6 +331,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
       stopPulseWait();
       unsubUi();
       unsubReduced();
+      unsubScrub();
       modeWatch?.disconnect();
       thumbs.dispose();
       docGate.dispose();

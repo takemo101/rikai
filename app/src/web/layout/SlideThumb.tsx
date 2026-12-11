@@ -12,11 +12,13 @@ export interface SlideThumbProps {
   item: SlideItem;
   /** 置き場（既定：画面の本文） */
   store?: StoreApi<SlidesStore>;
+  /** 撮らせない：すでにある絵（キャッシュ）だけを出し、なければカード（`want` を呼ばない：ホバーのプレビューのように、通りすがりに、大量に撮らせないため） */
+  passive?: boolean;
   /** 外側につける class（大きさは、呼ぶ側の CSS が決める：16:9 の箱） */
   className?: string;
 }
 
-export function SlideThumb({ index, item, store = slidesStore, className }: SlideThumbProps) {
+export function SlideThumb({ index, item, store = slidesStore, passive = false, className }: SlideThumbProps) {
   const viewKey = useStore(store, (s) => s.key) ?? '';
   const mode = useStore(store, (s) => s.mode);
   const key = thumbKey(viewKey, mode, item);
@@ -27,7 +29,7 @@ export function SlideThumb({ index, item, store = slidesStore, className }: Slid
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` は、撮り直しの合図（内容・外観・版が変わったら、見えている行が、もう一度頼む）
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || passive) return;
     const ask = (): void => store.getState().want?.(index);
     const drop = (): void => store.getState().unwant?.(index);
     if (typeof IntersectionObserver !== 'function') {
@@ -45,7 +47,7 @@ export function SlideThumb({ index, item, store = slidesStore, className }: Slid
       io.disconnect();
       drop();
     };
-  }, [store, index, key]);
+  }, [store, index, key, passive]);
 
   return (
     <span

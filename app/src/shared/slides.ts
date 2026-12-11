@@ -147,6 +147,14 @@ export function jumpPos(items: StepCounts, cur: number): SlidePos | null {
   return isIdx(cur, items.length) ? { cur, step: entryStep(stepsAt(items, cur), 'jump') } : null;
 }
 
+/**
+ * 進み具合の線（シークバー）で選んだスライドへ移る位置：そのスライドの先頭＝`entryStep(…, 'next')`（◀ ▶ の ▶ と同じ。段階のあるスライドは、最初の段階が出た状態から）。
+ * 一覧・カード（`jumpPos`：出し終えた状態）とは違う：線は、動画のように、頭から見る。`cur` が範囲外・整数でないときは null
+ */
+export function seekPos(items: StepCounts, cur: number): SlidePos | null {
+  return isIdx(cur, items.length) ? { cur, step: entryStep(stepsAt(items, cur), 'next') } : null;
+}
+
 // ---- 規約の検出（親が「スライドのあるページ」を決める） ----
 
 /**

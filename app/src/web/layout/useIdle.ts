@@ -1,14 +1,16 @@
 // 最大表示（F74）で、**マウスを止めて約 2 秒たつと、下の操作帯・取っ手が、薄くなって消える**（`#app.idle`：`App.tsx` が、このフックの値を、クラスにする）。スライドの操作帯（`DeckBar`：SL1）も、同じ `.max-float`・同じ値を使う。
 // 戻る：`pointermove`（マウス・ペン）・`pointerdown`・`keydown`・`focusin`／`focusout`。
-// **消えない**：フォーカスが、`.max-float`（操作帯）の中にある間・ポインターが、その上にある間・**タッチ**（`pointerType === 'touch'`：指で押した直後は、マウスの動きが来ない。マウスが動くまで、消えない）。
+// **消えない**：フォーカスが、`.max-float`（操作帯）の中にある間・ポインターが、その上にある間・進み具合の線をつかんで動かしている間（`scrubbing`）・**タッチ**（`pointerType === 'touch'`：指で押した直後は、マウスの動きが来ない。マウスが動くまで、消えない）。
 // **解除漏れがない**：`active` が偽になる・アンマウント・タブが隠れる（`visibilitychange`）と、`clearTimeout` と、リスナーの解除を、必ず行う（`test/web/layout/useIdle.test.tsx`）。
 import { useEffect, useRef, useState } from 'react';
+import { slidesStore } from '../store/slides';
 
 /** 消えるまでの時間（ms） */
 export const IDLE_MS = 2000;
 
-/** 既定の「消さない」判定：操作帯（`.max-float`）の上にポインターがある・中にフォーカスがある */
+/** 既定の「消さない」判定：操作帯（`.max-float`）の上にポインターがある・中にフォーカスがある・**進み具合の線をつかんで動かしている**（ポインターを取り込んでいて、帯の外へ出ても、消さない） */
 export function floatKept(): boolean {
+  if (slidesStore.getState().scrubbing) return true;
   for (const el of document.querySelectorAll('.max-float')) {
     if (el.matches(':hover') || el.contains(document.activeElement)) return true;
   }

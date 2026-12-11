@@ -15,6 +15,7 @@ import {
   SLIDES_MAX,
   type SlideThreadLike,
   scanDeck,
+  seekPos,
   slideOfOffset,
   slideStatus,
   titleNear,
@@ -141,6 +142,21 @@ describe('jumpPos：一覧・カードから', () => {
     expect(jumpPos(it, 1)).toEqual({ cur: 1, step: 3 });
     expect(jumpPos(it, 0)).toEqual({ cur: 0, step: 0 });
     for (const cur of [-1, 2, 0.5, Number.NaN, 1e12]) expect(jumpPos(it, cur)).toBeNull();
+  });
+});
+
+describe('seekPos：進み具合の線（シークバー）で選んだとき', () => {
+  test('段階のあるスライドも、最初の段階から入る（◀ ▶ の ▶ と同じ規則：`entryStep(…, "next")`）。一覧の jump とは違う', () => {
+    const it = items(0, 3, 1);
+    expect(seekPos(it, 0)).toEqual({ cur: 0, step: 0 });
+    expect(seekPos(it, 1)).toEqual({ cur: 1, step: 1 });
+    expect(seekPos(it, 2)).toEqual({ cur: 2, step: 1 });
+    expect(seekPos(it, 1)).not.toEqual(jumpPos(it, 1));
+  });
+  test('範囲外・整数でないものは null', () => {
+    const it = items(0, 3);
+    for (const cur of [-1, 2, 0.5, Number.NaN, 1e12, Number.POSITIVE_INFINITY]) expect(seekPos(it, cur)).toBeNull();
+    expect(seekPos([], 0)).toBeNull();
   });
 });
 
