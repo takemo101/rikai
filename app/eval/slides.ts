@@ -176,8 +176,17 @@ function cssOf(html: string): string {
 /** 文字を 1 文字ずつ `span` に分ける書き方：1〜2 文字だけの `span` が、続けて 6 つ以上 */
 const SPLIT_SPANS = /(?:<span\b[^>]*>[^<\s]{1,2}<\/span>\s*){6,}/i;
 
-/** 「通常」の表示で縮める 1 行（`zoom: calc(100vw / 1920px)`：`slides.md`）は、大きさの決め方ではない */
-const ZOOM = /\bzoom\s*:[^;}]*/gi;
+/** 文字の大きさの下限（px。1920 の舞台での、図の文字：`slides.md`。本文 44・表 40 は、文脈で決まるので、検査しない）。`aside.notes` は、スライド表示で出ないので、除く */
+export const MIN_FONT_PX = 28;
+const FONT_PX = /\bfont(?:-size)?\s*:\s*(?:[^;}"']*?\s)?(\d*\.?\d+)px/gi;
+const SVG_FONT = /\bfont-size\s*=\s*["'](\d*\.?\d+)(?:px)?["']/gi;
+
+/** 下限より小さい文字の大きさ（px）の一覧（`aside.notes` の規則は、除く） */
+function smallFonts(html: string, css: string): number[] {
+  const shown = css.replace(/[^{}]*\bnotes\b[^{}]*\{[^{}]*\}/g, '');
+  const px = [...shown.matchAll(FONT_PX), ...html.matchAll(SVG_FONT)].map((m) => Number(m[1]));
+  return px.filter((n) => n < MIN_FONT_PX);
+}
 
 const ANIMS: readonly string[] = [...ANIM_NAMES, FLOW];
 
@@ -250,8 +259,12 @@ export function slideChecks(html: string): [boolean, string][] {
     [slides.every((s) => s.headings <= 1), '1 枚に、見出し（h1・h2）が 2 つ以上ある（要点は 1 つ）'],
     // 1920×1080 の px
     [
-      !/\b\d*\.?\d+\s*vw\b|\bclamp\s*\(|\baspect-ratio\b/i.test(css.replace(ZOOM, '')),
-      '大きさを vw・clamp()・aspect-ratio で決めている（スライドは、1920×1080 の px で書く）',
+      !/\b\d*\.?\d+\s*vw\b|\bclamp\s*\(|\baspect-ratio\b/i.test(css),
+      '大きさを vw・clamp()・aspect-ratio で決めている（スライドは、1920×1080 の px で書く。zoom: calc(100vw…) で縮めると、書き出しで二重に縮む）',
+    ],
+    [
+      smallFonts(html, css).length === 0,
+      `文字が小さすぎる（${MIN_FONT_PX}px 未満：図の文字は 28px 以上・表は 40px 以上・本文は 44px 以上）`,
     ],
   ];
   return checks;

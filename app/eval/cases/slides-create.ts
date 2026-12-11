@@ -189,6 +189,20 @@ export const slidesCreate: EvalCase = {
         breaks: 'slides',
       },
       {
+        name: '「通常」の表示のために、zoom: calc(100vw / 1920px) で縮める（書き出しで二重に縮む）',
+        payload: create(
+          swap(GOOD, '</style>', '  @media (max-width: 1919px) { .slide { zoom: calc(100vw / 1920px); } }\n</style>'),
+        ),
+        breaks: 'slides',
+      },
+      {
+        name: '文字が小さすぎる（図の文字 20px）',
+        payload: create(
+          swap(GOOD, 'font-size="40" fill="currentColor">読み取り', 'font-size="20" fill="currentColor">読み取り'),
+        ),
+        breaks: 'slides',
+      },
+      {
         name: 'prefers-color-scheme で、ダークを決める',
         payload: create(
           swap(GOOD, '</style>', '  @media (prefers-color-scheme: dark) { body { background: #000; } }\n</style>'),

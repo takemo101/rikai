@@ -1,10 +1,11 @@
-# slides の例：7 枚のスライド（説明・図解・比較・数値・確認問題・まとめ）
+# slides の例：8 枚のスライド（説明・図解・比較・表・数値・確認問題・まとめ）
 
-`references/slides.md` の規約に沿った、**実際に `rikai new … --html` で作り、Chrome で開いて確かめた** HTML（スライド表示：7 枚を ◀ ▶ で・段階表示と動き・ダーク・「通常」の表示は幅 375・1280 で読める）。内容は作り物。名前・値は、実際には、読んで確かめたものを使う。
+`references/slides.md` の規約に沿った、**実際に `rikai new … --html` で作り、Chrome で開いて確かめた** HTML（スライド表示：8 枚を ◀ ▶ で・段階表示と動き・ダーク）。内容は作り物。名前・値は、実際には、読んで確かめたものを使う。
 
 - 全部のスライドに `data-slide-id`・`data-title`。1 枚 1 つの要点・見出しは主張の文（96px）・本文 44px 以上。
 - 段階表示：`data-step`（説明は 1 つずつ・図は、矢印 → 枝の順・数値は `count-up`・並列は `stagger`）。**1 段階目は、スライドに入ったとき、すぐ出ている**ので、動きで出したい部品は、`data-step="2"` 以降。動きは、どれも、説明の順を作るためだけ。
-- `aside.notes`：前提・例・つまずく所（確認問題は、ヒントだけ）。
+- 図（`s-flow`）：矢印は、1 本の `<path>` ごとに `marker-end`・実線は `draw`（`data-step` の `path` に直接）・点線は `g` に `fade-up`・見出しは 1 行。表（`s-options`）：40px・3 行。
+- `aside.notes`：前提・例・つまずく所（確認問題は、ヒントだけ）。`.slide` は `min-height: 1080px`・解説は `margin-top: auto`（書き出しの「全部を縦に並べる」で、スライドの下に寄る）。
 - 確認問題（`s-check`）の答えは、`apply` の `threads[]` で受ける（`slides.md`）。
 
 ````html
@@ -14,11 +15,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>API トークンの検証：7 枚で</title>
+<title>API トークンの検証：8 枚で</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--color-bg); color: var(--color-ink); font: 48px/1.6 var(--font-sans); }
-  .slide { width: 1920px; height: 1080px; padding: 100px 140px; display: flex; flex-direction: column; justify-content: center; gap: 44px; background: var(--color-bg); border-bottom: 2px solid var(--color-line); }
+  .slide { width: 1920px; min-height: 1080px; padding: 100px 140px; display: flex; flex-direction: column; justify-content: center; gap: 44px; background: var(--color-bg); border-bottom: 2px solid var(--color-line); }
   .slide h1 { font-size: 120px; line-height: 1.2; margin: 0; word-break: auto-phrase; text-wrap: balance; }
   .slide h2 { font-size: 96px; line-height: 1.2; margin: 0; word-break: auto-phrase; text-wrap: balance; }
   .slide p, .slide li { margin: 0; color: var(--color-ink-2); }
@@ -33,13 +34,19 @@
   .choices { margin: 0; padding-left: 1.4em; display: grid; gap: 20px; }
   figure { margin: 0; }
   figure svg { display: block; width: 100%; height: auto; max-height: 560px; }
+  .t { width: 100%; border-collapse: collapse; font-size: 40px; line-height: 1.35; }
+  .t th { text-align: left; background: var(--color-surface); color: var(--color-ink-2); padding: 20px 28px; border-bottom: 4px solid var(--color-accent); }
+  .t td { padding: 24px 28px; border-bottom: 2px solid var(--color-line); color: var(--color-ink); }
+  .t td.k { font-weight: 700; }
+  .t .pick { background: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg)); font-weight: 700; }
   .box { fill: var(--color-surface); stroke: var(--color-accent); stroke-width: 4; }
   .stop { fill: var(--color-surface); stroke: var(--color-err); stroke-width: 4; }
   .line { stroke: var(--color-muted); stroke-width: 5; fill: none; }
+  .dash { stroke-dasharray: 14 10; }
+  .mk { fill: var(--color-muted); }
   svg text { fill: var(--color-ink); font: 700 40px var(--font-sans); }
   svg .sub { fill: var(--color-muted); font-weight: 400; font-size: 32px; }
-  aside.notes { font-size: 36px; line-height: 1.6; color: var(--color-muted); }
-  @media (max-width: 1919px) { .slide { zoom: calc(100vw / 1920px); } }
+  aside.notes { margin-top: auto; padding-top: 28px; border-top: 2px dashed var(--color-line); font-size: 36px; line-height: 1.6; color: var(--color-muted); }
 </style>
 </head>
 <body>
@@ -48,7 +55,7 @@
 <section class="slide" data-slide-id="s-cover" data-title="表紙">
   <span class="tag">認証の基本</span>
   <h1>不正なトークンは、ハンドラーの前で止める</h1>
-  <p>API トークンの検証を、7 枚で見る。</p>
+  <p>API トークンの検証を、8 枚で見る。</p>
   <aside class="notes">この資料は、「認証ミドルウェアが何をしているか」を知りたい人向け。トークンは、リクエストの Authorization ヘッダーに載せる文字列のこと。前提知識は、HTTP のステータスコード（200・401）だけ。</aside>
 </section>
 
@@ -63,10 +70,13 @@
 </section>
 
 <section class="slide" data-slide-id="s-flow" data-title="失敗すると 401">
-  <h2>失敗すると、401 を返して終わる</h2>
+  <h2>失敗は、401 で終わる</h2>
   <figure>
-    <svg viewBox="0 0 1600 480" role="img" aria-labelledby="flow-title">
+    <svg viewBox="-4 0 1608 480" role="img" aria-labelledby="flow-title">
       <title id="flow-title">クライアントから認証ミドルウェア、ハンドラーへの流れ。失敗すると 401 を返して終わる</title>
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="mk" d="M0 0L10 5L0 10z"/></marker>
+      </defs>
       <rect class="box" x="0" y="40" width="400" height="140" rx="16"/>
       <text x="200" y="100" text-anchor="middle">クライアント</text>
       <text class="sub" x="200" y="150" text-anchor="middle">リクエストを送る</text>
@@ -76,16 +86,16 @@
       <rect class="box" x="1200" y="40" width="400" height="140" rx="16"/>
       <text x="1400" y="100" text-anchor="middle">ハンドラー</text>
       <text class="sub" x="1400" y="150" text-anchor="middle">注文を読んで 200</text>
-      <path class="line" data-step="2" data-anim="draw" pathLength="1" d="M400 110H600"/>
-      <path class="line" data-step="2" data-anim="draw" pathLength="1" d="M1000 110H1200"/>
-      <path class="line" data-step="3" data-anim="draw" pathLength="1" d="M800 180V300"/>
+      <path class="line" data-step="2" data-anim="draw" pathLength="1" marker-end="url(#arrow)" d="M400 110H596"/>
+      <path class="line" data-step="2" data-anim="draw" pathLength="1" marker-end="url(#arrow)" d="M1000 110H1196"/>
       <g data-step="3" data-anim="fade-up">
+        <path class="line dash" marker-end="url(#arrow)" d="M800 180V296"/>
         <rect class="stop" x="600" y="300" width="400" height="120" rx="16"/>
         <text x="800" y="375" text-anchor="middle">401 を返して終わり</text>
       </g>
     </svg>
   </figure>
-  <aside class="notes">「401」は、「認証されていない」という意味のステータスコード。失敗したときは、ハンドラーを呼ばないので、不正なリクエストが、注文のデータに触れることはない。図の下の枝は、「検証に通らなかったとき」だけ進む。</aside>
+  <aside class="notes">「401」は、「認証されていない」という意味のステータスコード。失敗したときは、ハンドラーを呼ばないので、不正なリクエストが、注文のデータに触れることはない。点線の枝は、「検証に通らなかったとき」だけ進む。</aside>
 </section>
 
 <section class="slide" data-slide-id="s-cases" data-title="止まる 3 つの場合">
@@ -96,6 +106,19 @@
     <li><h3>期限切れ</h3><p>有効期限の 15 分を過ぎている。</p></li>
   </ul>
   <aside class="notes">どの場合も、返すのは同じ 401。理由を細かく返さないのは、攻撃する側に、手がかりを与えないため。利用者（開発者）が原因を調べるときは、サーバーのログを見る。</aside>
+</section>
+
+<section class="slide" data-slide-id="s-options" data-title="検証の置き場所">
+  <h2>検証は、入口に置くのがよい</h2>
+  <table class="t">
+    <thead><tr><th>置き場所</th><th>手間</th><th>守れる範囲</th></tr></thead>
+    <tbody>
+      <tr><td class="k">ハンドラーごと</td><td>書く所が多い</td><td>△ 書き忘れると、漏れる</td></tr>
+      <tr><td class="k pick">入口のミドルウェア</td><td class="pick">1 か所</td><td class="pick">◎ すべてのハンドラー</td></tr>
+      <tr><td class="k">ゲートウェイ</td><td>別の仕組みが要る</td><td>○ 外からの通信だけ</td></tr>
+    </tbody>
+  </table>
+  <aside class="notes">「ゲートウェイ」は、外からの通信を、まとめて受ける入口の仕組み。内部のサービス同士の通信には、効かないことがある（この例の想定：未確認）。</aside>
 </section>
 
 <section class="slide" data-slide-id="s-expiry" data-title="有効期限 15 分">

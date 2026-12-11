@@ -37,15 +37,15 @@ function examples(file: string): string[] {
     .filter((h) => /^\s*<!doctype html/i.test(h));
 }
 
-const GOOD = examples('slides-examples.md')[0] as string; // 7 枚：説明・図解・比較・数値・確認問題・まとめ
+const GOOD = examples('slides-examples.md')[0] as string; // 8 枚：説明・図解・比較・表・数値・確認問題・まとめ
 const failed = (html: string): string[] =>
   slideChecks(html)
     .filter(([ok]) => !ok)
     .map(([, note]) => note);
 
 describe('references/ のスライドの例：規約（slides.md）を、自分で守っている', () => {
-  test('slides-examples.md の例は、7 枚で、規約の検査にも、HTML のページの検査にも通る', () => {
-    assert.equal(readSlides(GOOD).length, 7);
+  test('slides-examples.md の例は、8 枚で、規約の検査にも、HTML のページの検査にも通る', () => {
+    assert.equal(readSlides(GOOD).length, 8);
     assert.deepEqual(failed(GOOD), []);
     assert.deepEqual(
       htmlPageChecks(GOOD).filter(([ok]) => !ok),
@@ -61,7 +61,16 @@ describe('references/ のスライドの例：規約（slides.md）を、自分�
   });
 
   test('スライドの ID が、全部そろっている（コメントが付く手がかり）', () => {
-    assert.deepEqual(slideIds(GOOD), ['s-cover', 's-why', 's-flow', 's-cases', 's-expiry', 's-check', 's-summary']);
+    assert.deepEqual(slideIds(GOOD), [
+      's-cover',
+      's-why',
+      's-flow',
+      's-cases',
+      's-options',
+      's-expiry',
+      's-check',
+      's-summary',
+    ]);
   });
 });
 
@@ -209,13 +218,33 @@ describe('slideChecks：悪い見本は、規則ごとに、その理由で落�
     ],
     [
       '1 枚の文字が多すぎる',
-      (h) => h.replace('<p>API トークンの検証を、7 枚で見る。</p>', `<p>${'あ'.repeat(MAX_SLIDE_CHARS + 1)}</p>`),
+      (h) => h.replace('<p>API トークンの検証を、8 枚で見る。</p>', `<p>${'あ'.repeat(MAX_SLIDE_CHARS + 1)}</p>`),
       /文字が多すぎる/,
     ],
     ['1 枚に見出しが 2 つ', (h) => h.replace('<h1>不正', '<h2>前置き</h2><h1>不正'), /見出し/],
     ['vw で大きさを決める', (h) => h.replace('font: 48px/1.6', 'font: 3vw/1.6'), /vw・clamp/],
     ['clamp()', (h) => h.replace('font-size: 96px', 'font-size: clamp(24px, 5vw, 96px)'), /vw・clamp/],
     ['aspect-ratio', (h) => h.replace('.slide {', '.slide { aspect-ratio: 16 / 9;'), /aspect-ratio/],
+    [
+      '「通常」の表示のための zoom（書き出しで、二重に縮む）',
+      (h) => h.replace('</style>', '@media (max-width: 1919px) { .slide { zoom: calc(100vw / 1920px); } }\n</style>'),
+      /vw・clamp/,
+    ],
+    [
+      '文字が小さい（CSS の font-size: 20px）',
+      (h) => h.replace('font-size: 120px', 'font-size: 20px'),
+      /文字が小さすぎる/,
+    ],
+    [
+      '文字が小さい（font の短縮形：24px）',
+      (h) => h.replace('font: 700 40px var(--font-sans)', 'font: 700 24px var(--font-sans)'),
+      /文字が小さすぎる/,
+    ],
+    [
+      '文字が小さい（SVG の font-size 属性）',
+      (h) => h.replace('<text x="200" y="100"', '<text font-size="16" x="200" y="100"'),
+      /文字が小さすぎる/,
+    ],
   ];
   for (const [name, mutate, expected] of cases)
     test(name, () => {
@@ -228,7 +257,7 @@ describe('slideChecks：悪い見本は、規則ごとに、その理由で落�
       );
     });
 
-  test('良い書き方は、落ちない：data-no-anim と一緒の @keyframes・通常の表示のための zoom（vw）・SVG の xmlns', () => {
+  test('良い書き方は、落ちない：data-no-anim と一緒の @keyframes・小さい解説（aside.notes）・SVG の xmlns', () => {
     assert.deepEqual(
       failed(
         GOOD.replace('</style>', '@keyframes pop { to { opacity: 1; } }\n</style>').replace(
@@ -238,7 +267,8 @@ describe('slideChecks：悪い見本は、規則ごとに、その理由で落�
       ),
       [],
     );
-    assert.ok(GOOD.includes('zoom: calc(100vw / 1920px)'));
+    assert.deepEqual(failed(GOOD.replace('font-size: 36px', 'font-size: 16px')), []);
+    assert.ok(!GOOD.includes('zoom: calc'));
     assert.deepEqual(failed(GOOD.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')), []);
   });
 });

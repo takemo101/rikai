@@ -1,10 +1,10 @@
 # html-page の例：スライド・比較表・タブ
 
-`references/html-page.md` の書き方に沿った、**実際に `rikai new … --html` で作り、Chrome で開いて確かめた** HTML（幅 375・768・1280 で横にはみ出さない・外への読み込みなし・文字が、すべて選べる文字）。内容は作り物。名前・値は、実際には、読んで確かめたものを使う。
+`references/html-page.md` の書き方に沿った、**実際に `rikai new … --html` で作り、Chrome で開いて確かめた** HTML（幅 375・768・1280 で横にはみ出さない・外への読み込みなし・文字が、すべて選べる文字。**スライドの例は、スライド表示（1920×1080 の舞台）で確かめた**）。内容は作り物。名前・値は、実際には、読んで確かめたものを使う。
 
 ## スライド（`section.slide`・`data-slide-id`・`data-step`・`aside.notes`・1920×1080 の px）
 
-スライドの規約は `references/slides.md`（7 枚の、全体の例は `references/slides-examples.md`）。最小の 3 枚：全部に `data-slide-id`（版を直しても変えない）と `data-title`・見出しは主張の文（96px）・本文 44px 以上・**1 枚 1 つの要点**・段階表示は `data-step`（1 段階目は、すぐ出る：動きは 2 から）・解説は `aside.notes`（文字だけ）。大きさは、`vw`・`aspect-ratio` ではなく、**px**（`100vh` も使わない）。
+スライドの規約は `references/slides.md`（8 枚の、全体の例は `references/slides-examples.md`）。最小の 3 枚：全部に `data-slide-id`（版を直しても変えない）と `data-title`・見出しは主張の文（96px）・本文 44px 以上・**1 枚 1 つの要点**・段階表示は `data-step`（1 段階目は、すぐ出る：動きは 2 から）・解説は `aside.notes`（文字だけ）。大きさは、`vw`・`aspect-ratio` ではなく、**px**（`100vh` も使わない）。
 
 ````html
 <!doctype html>
@@ -17,15 +17,14 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--color-bg); color: var(--color-ink); font: 48px/1.6 var(--font-sans); }
-  .slide { width: 1920px; height: 1080px; padding: 100px 140px; display: flex; flex-direction: column; justify-content: center; gap: 44px; border-bottom: 2px solid var(--color-line); }
+  .slide { width: 1920px; min-height: 1080px; padding: 100px 140px; display: flex; flex-direction: column; justify-content: center; gap: 44px; border-bottom: 2px solid var(--color-line); }
   .slide h1 { font-size: 120px; line-height: 1.2; margin: 0; word-break: auto-phrase; text-wrap: balance; }
   .slide h2 { font-size: 96px; line-height: 1.2; margin: 0; word-break: auto-phrase; text-wrap: balance; }
   .slide p, .slide li { margin: 0; color: var(--color-ink-2); }
   .tag { align-self: flex-start; font-size: 44px; font-weight: 700; color: var(--color-accent-ink); }
   .steps { margin: 0; padding-left: 1.4em; display: grid; gap: 24px; }
   .slide .big { align-self: flex-start; font-size: 200px; font-weight: 700; line-height: 1; color: var(--color-accent-ink); }
-  aside.notes { font-size: 36px; line-height: 1.6; color: var(--color-muted); }
-  @media (max-width: 1919px) { .slide { zoom: calc(100vw / 1920px); } }
+  aside.notes { margin-top: auto; padding-top: 28px; border-top: 2px dashed var(--color-line); font-size: 36px; line-height: 1.6; color: var(--color-muted); }
 </style>
 </head>
 <body>
