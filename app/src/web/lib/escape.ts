@@ -3,10 +3,12 @@
 //   1.5 付け直す先を、本文で選んでいる（F70） → やめる
 //   2. 範囲の枠（入力中の対象）をドラッグしている → 何もしない（元に戻すのは、枠を持つ overlay：Overlays.tsx）
 //   3. 拡大表示が開いている：道具（ステージの範囲選択・html-app の要素選択）が動いていれば、**その中止だけ**（入力欄の下書きは、触らない）→ もう一度で、閉じる（ドックの中の添付の画像を重ねて開いているときは、その 1 段だけ閉じて、ドックつきの拡大表示へ戻る）
+//   3.5 最大表示（F74）：浮かぶ入力カード（入力欄・下書きは残す）→ 浮かぶスレッド → 解説のシート → 重ねて開いた欄 → 最大表示を解く（通常へ）。拡大表示（3）は、最大表示の上に開くので、先。ダイアログが開いているときは、ダイアログの Esc（ブラウザ）が先：ここでは、閉じない
 //   4. 版を並べて比べる画面（F44）が開いている → 閉じる（拡大表示は、比較の画面からは開けない。左の一覧のドロワー・ダイアログが開いているときは、それらが先に閉じる：ここでは、閉じない）
 // 変換中（`isComposing`・`keyCode 229`）の Esc は、処理しない（橋の `esc` の転送・要素選択の中止も、同じ）。
 // 入力欄の書きかけ（`drafts.composer`）は、閉じても、消えない：右のパネルに残り、パネルの Submit で送る（F43）。
 import { cancelAllPicks } from '../htmlapp/framePick';
+import { composerPopoverOn } from '../store/slices/stage';
 import { useUi } from '../store/ui';
 import { isImeKey } from './keys';
 
@@ -37,6 +39,15 @@ export function escapeStep(e?: Event): boolean {
     }
     if (cancelAllPicks()) return true;
     s.closeLightbox();
+    return true;
+  }
+  if (s.max && !s.dialog) {
+    if (cancelAllPicks()) return true; // 枠の「要素を選ぶ」の途中：その中止だけ（最大表示は、残す）
+    if (composerPopoverOn(s)) s.hideComposerPopover();
+    else if (s.pop !== null) s.closePop();
+    else if (s.notes) s.setNotes(false);
+    else if (s.drawer !== null) s.closeDrawer();
+    else s.exitMax();
     return true;
   }
   if (s.compare && !s.narrowSideOpen && !s.dialog) {

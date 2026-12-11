@@ -1,6 +1,6 @@
 // 上のバー（`#top`）：左の一覧の開閉・題・「Markdown を保存」・「HTML を保存」・状態の札（接続・あなたの番・AI の返信待ち…）・「AI に送る」（未送信の数つき）・終了。
 // 進み具合（解決 N/M・回答 K/L）は、ここには出さない（左のトピック行だけ）。未送信の数も、札ではなく、「AI に送る」のボタンが持つ。
-import { Copy, LogOut, Monitor, Moon, PanelLeft, Send, Sun, TriangleAlert } from 'lucide-react';
+import { Copy, LogOut, Maximize2, Monitor, Moon, PanelLeft, Send, Sun, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { VERSION } from '../../shared/version';
 import { trunc } from '../lib/dom';
@@ -40,6 +40,7 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
   const resolved = useResolvedTheme();
   const nowIs = theme === 'system' ? `いまは${THEME_LABEL[resolved]}。` : '';
   const themeLabel = `外観：${THEME_LABEL[theme]}。${nowIs}押すと、${THEME_LABEL[nextTheme(theme)]}にします`;
+  const comparing = useUi((s) => s.compare !== null);
   const topic = view?.topic;
   const unsent = topic?.unsent ?? 0;
   const pending = !!topic?.meta.pending?.length;
@@ -87,6 +88,18 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
       {view && save ? <SaveHtml view={view} source={save} /> : null}
       <NotifyBell />
       <ViewMenu />
+      {view && !comparing ? (
+        <button
+          id="btn-max"
+          type="button"
+          className="iconbtn"
+          title="最大表示：左の一覧・右のコメント欄・上のバーを畳んで、本文を窓いっぱいに広げます（一覧・コメントは、端の取っ手から、重ねて開けます）"
+          aria-label="最大表示"
+          onClick={() => useUi.getState().enterMax()}
+        >
+          <Maximize2 aria-hidden="true" focusable="false" />
+        </button>
+      ) : null}
       <button
         id="btn-theme"
         type="button"

@@ -113,7 +113,7 @@ export interface DocModel {
   pending: HTMLElement | SVGElement | null;
   /** 枠の中の、入力中の対象の位置（文字の索引のオフセット：`ThreadLoc.order` と同じ座標）。入力欄を、スレッドの間のどこへ入れるか（`panel/logic.ts`）に使う。枠でない・対象がないときは、なし */
   pendingAt?: number | null;
-  /** 枠の中の、入力中の対象が範囲のとき：その基準のブロックの箱（枠の座標。測れていないときは空）。入力中の範囲の枠（`.regionbox.pending`）を、基準の箱 × 入力欄の比率（`composer.anchor.rect`）で置く（`overlay/place.ts`） */
+  /** 枠の中の、入力中の対象の矩形（枠の座標。測れていないときは空）。範囲：その基準のブロックの箱（入力中の範囲の枠 `.regionbox.pending` を、基準の箱 × 入力欄の比率〔`composer.anchor.rect`〕で置く：`overlay/place.ts`）。文・要素：その行・箱（最大表示の浮かぶ入力カードを置く：`interact/popoverTarget.ts`） */
   pendingFrame?: { frame: PageFrameRef; rects: Rect[] } | null;
   /** 差分の件数。差分を出していなければ null */
   diff: DiffSummary | null;

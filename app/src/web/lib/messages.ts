@@ -39,6 +39,10 @@ export const UNDO_LABEL = '元に戻す';
 export const UNDO_STRIP_TEXT = '削除しました';
 export const UNDO_REPLACED = '1 つ前の削除は、戻せなくなりました';
 
+// 最大表示（F74）の全画面（ブラウザの Fullscreen API）
+export const FULLSCREEN_FAILED = '全画面にできませんでした';
+export const FULLSCREEN_EXIT_FAILED = '全画面を終えられませんでした（Esc で終えられます）';
+
 /**
  * サーバーが起動し直されて、この画面の合言葉が古くなった（サーバーが 403 を返す：F64）。古い画面は、新しい URL を同じブラウザで開くと（同じポートなら、Cookie が置き換わって）、書きかけの内容を残したまま、使えるようになる。
  * `ERROR`：操作が断られたときのトースト・取得の失敗の文言／`CHIP`：上のバーの札（短く）／`HINT`：札の title（やることを、順に）

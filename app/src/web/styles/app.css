@@ -770,3 +770,54 @@ dialog p { margin: 0 0 12px; color: var(--ink-2); }
 .fm-h { color: var(--muted); }
 .fm-body pre { margin: 2px 0 0; max-height: 200px; overflow: auto; font: 11.5px/1.5 var(--mono); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-s); padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+
+/* ---- 最大表示（F74：全ページ。`App.tsx` が `#app.max` を付ける・状態は `stage` スライス〔保存しない〕）----
+   **このブロックだけが、最大表示の規則**（ほかの規則は、書き換えない）。左の一覧・右のコメント欄・上のバーを畳んで、本文を窓いっぱいに。
+   欄（`#side`・`#threads`）は、**消さない・複製しない**（状態を 2 つにしない）：`position: fixed`・画面の端・`transform` で、本文の上に重ねる。
+   → **本文の幅は、欄の開閉で変わらない**（`#doc` の列は、窓いっぱいのまま：印の位置がずれない。測り直し〔`useRemeasure`〕は、既存のまま）。`usePanelGeometry` は変えない（保存した開閉・幅は、書き換えない）。
+   層（z-index）：下の操作帯 `.max-float` 40・取っ手 45・（既存）拡大表示 `#lightbox` 50・重なる欄 55・小さな帯 60・浮かぶカード 70・トースト 80。`<dialog>` は、top layer で、いつも上。
+   **拡大表示（50）が開いている間（`.max-zoomed`）は、取っ手・重なる欄・小さな帯を、`visibility: hidden`**（F56：押せない・見えないものを、上に残さない）。 */
+#app.max { grid-template: minmax(0, 1fr) / minmax(0, 1fr); --article-w: calc(920px * var(--aw, 1)); }
+#app.max #top, #app.max #side-resizer, #app.max #panel-resizer, #app.max #docbar, #app.max .pagebar { display: none; }
+#app.max #doc { grid-column: 1; grid-row: 1; }
+#app.max #side, #app.max #threads { position: fixed; top: 0; bottom: 0; z-index: 55; visibility: hidden; overflow: auto; box-shadow: var(--shadow-pop); }
+#app.max #side { left: 0; width: min(320px, 86vw); padding: 8px 0 24px; border: 0; border-right: 1px solid var(--line); transform: translateX(-105%); }
+#app.max #threads { right: 0; width: min(var(--panel-w), 92vw); transform: translateX(105%); }
+#app.max.max-dr-side #side, #app.max.max-dr-panel #threads { visibility: visible; transform: none; }
+#app.max.max-ready #side, #app.max.max-ready #threads { transition: transform 0.22s ease, visibility 0s linear 0.22s; } /* 開閉の動きは、入って 2 フレームあと（`.max-ready`）から：入った瞬間に、畳まれる欄が、滑って消えない */
+#app.max.max-ready.max-dr-side #side, #app.max.max-ready.max-dr-panel #threads { transition: transform 0.22s ease, visibility 0s; }
+#app.max ~ #links { display: none; } /* 関連の線（カードと本文を結ぶ）：右の欄が畳まれている間は、結ぶ先がない */
+#app.max ~ #toast { z-index: 80; }
+/* 取っ手：左右の端（24×90px）。欄が開いている間は、欄の縁に付いてくる（欄の下に隠れず、もう一度押して閉じられる） */
+.max-handle { position: fixed; top: 50%; width: 24px; height: 90px; margin-top: -45px; z-index: 45; display: flex; align-items: center; justify-content: center; padding: 0; background: var(--card); color: var(--accent-ink); border: 1px solid var(--accent-line); transition: opacity 0.3s; }
+.max-handle svg.lucide { width: 16px; height: 16px; }
+.max-handle:hover:not(.open) { background: var(--accent-soft); }
+.max-handle-l { left: 0; border-left: 0; border-radius: 0 10px 10px 0; }
+.max-handle-r { right: 0; border-right: 0; border-radius: 10px 0 0 10px; }
+.max-handle-l.open { left: min(320px, 86vw); background: var(--accent-soft); }
+.max-handle-r.open { right: min(var(--panel-w), 92vw); background: var(--accent-soft); }
+#app.idle:not(.max-dr-side):not(.max-dr-panel) .max-handle:not(:focus-visible) { opacity: 0.15; pointer-events: none; } /* マウスを止めて 2 秒：薄く（動かすと戻る：`useIdle`。取っ手の上でマウスが動けば、押す前に戻る）。キーボードで選んでいる取っ手は、薄くしない */
+/* 小さな帯：右上。右の欄が開いている間は、欄の左へ避ける（欄の見出しの道具を、覆わない） */
+.max-bar { position: fixed; top: 12px; right: 14px; z-index: 60; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 2px; max-width: calc(100vw - 28px); padding: 3px; background: var(--card); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: var(--shadow-pop); }
+.max-bar.shift { right: calc(min(var(--panel-w), 92vw) + 14px); }
+.max-btn { display: inline-flex; align-items: center; gap: 5px; min-width: 28px; min-height: 28px; padding: 0 10px; background: transparent; color: var(--ink-2); border: 0; border-radius: 16px; font-size: var(--fs-s); line-height: 1.4; white-space: nowrap; }
+.max-btn:hover { background: var(--hover); color: var(--ink); }
+.max-btn[aria-expanded="true"], .max-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.max-bar button.iconbtn { width: 28px; height: 28px; border-radius: 16px; }
+.max-n { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-soft); color: var(--accent-ink); font-size: 11px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.max-pick-note { padding: 0 6px; color: var(--accent-ink); font-size: var(--fs-s); }
+.max-pick-note:empty { display: none; }
+@media (max-width: 760px) { .max-btn-t { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); } .max-btn { padding: 0 6px; } } /* 狭い窓：アイコンだけ（名前は、読み上げ・title に残る） */
+/* 浮かぶカード：入力欄・スレッド（選んだ場所の近く。位置は `interact/useFloat.ts` が `left`・`top` を書く） */
+.max-pop { position: fixed; z-index: 70; box-sizing: border-box; display: flex; flex-direction: column; width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); background: var(--card); border-radius: var(--r-l); box-shadow: var(--shadow-pop); outline: 0; }
+.max-pop-body { min-height: 0; overflow: auto; padding: 3px; } /* 3px：入力欄・選んだカードの、輪（box-shadow）を、スクロールの箱で、切らない */
+.max-pop-body > .thread, .max-pop-body > .undo-strip { margin: 0; }
+.max-pop-x { position: absolute; top: 8px; right: 8px; z-index: 1; width: 28px; height: 28px; }
+.max-pop .th-head { padding-right: 30px; } /* 閉じるボタンに、見出しの文字を、重ねない */
+/* 下の操作帯（スライドの `DeckBar`：SL1）の、浮かせ方：窓の下の中央・マウスを止めて 2 秒で消える（`#app.idle`）。フォーカス・タッチ・帯の上にいる間は、消えない（`useIdle`） */
+#app.max .max-float { position: absolute; left: 50%; bottom: 18px; z-index: 40; width: min(560px, 92%); transform: translateX(-50%); transition: opacity 0.3s; }
+#app.max.idle .max-float { opacity: 0; pointer-events: none; }
+#app.max.max-zoomed #side, #app.max.max-zoomed #threads, #app.max.max-zoomed .max-handle, #app.max.max-zoomed .max-bar { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  #app.max.max-ready #side, #app.max.max-ready #threads, #app.max.max-ready.max-dr-side #side, #app.max.max-ready.max-dr-panel #threads, .max-handle, #app.max .max-float { transition: none; }
+}

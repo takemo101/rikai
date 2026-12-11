@@ -15,7 +15,9 @@ import { releaseApps } from '../htmlapp/frameRegistry';
 import { initialFrameState } from '../htmlapp/frameState';
 import { coverTop } from '../lib/docCover';
 import { h } from '../lib/dom';
+import { escapeStep } from '../lib/escape';
 import { resolvedTheme } from '../lib/theme';
+import { useUi } from '../store/ui';
 import { mountPageBar, type PageBarHandle } from './PageBar';
 import { padWhileFramed } from './pageFocus';
 import { createPageLoad } from './pageLoad';
@@ -60,6 +62,10 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
       ...load.handlers,
       onOther: bound.onMessage,
       pagePick: pagePickParser(bound), // 選んだ要素：`block` を、文字の索引と照らす
+      // 最大表示（F74）：枠の中にフォーカスがあるときの Esc も、最大表示（浮かぶカード・欄・最大表示そのもの）に効く。最大表示でなければ、何もしない（本文の枠の、これまでの動き）
+      onEsc: () => {
+        if (useUi.getState().max) escapeStep();
+      },
       onPick: (pick, stateJson, block) => openPagePick(pick, stateJson, block ?? null),
     });
     barRef.current = mountPageBar(bar, frame, !view.readOnly);

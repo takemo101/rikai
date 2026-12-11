@@ -14,6 +14,7 @@ import { ClosedBar } from './layout/ClosedBar';
 import { DocBar } from './layout/DocBar';
 import { EndDialog } from './layout/EndDialog';
 import { PANEL_DEFAULT_NARROW, SIDE_W, usePanelGeometry } from './layout/geometry';
+import { MaxChrome, useMaxReady } from './layout/MaxChrome';
 import { NOTICE, Notice } from './layout/Notice';
 import { Resizer } from './layout/Resizer';
 import { SideNav } from './layout/SideNav';
@@ -24,6 +25,7 @@ import { Toast } from './layout/Toast';
 import { TopBar } from './layout/TopBar';
 import { useTurn } from './layout/TurnPill';
 import { useBrowserNotify } from './layout/useBrowserNotify';
+import { useIdle } from './layout/useIdle';
 import { isImeKey } from './lib/keys';
 import { navigate, type Route, useRoute } from './lib/route';
 import { useResolvedTheme } from './lib/theme';
@@ -49,6 +51,11 @@ export function App() {
   const view = buildView(route, topicQ.data);
   const status = serverStatus([topicsQ.error, topicQ.error]);
   const compare = useUi((s) => s.compare);
+  const max = useUi((s) => s.max);
+  const maxDrawer = useUi((s) => s.drawer);
+  const zoomed = useUi((s) => s.lightbox !== null);
+  const idle = useIdle(max); // 最大表示で、マウスを止めて 2 秒：下の操作帯・取っ手が、薄くなる（`#app.idle`）
+  const maxReady = useMaxReady(max);
 
   // 完全な HTML のページ（`kind: 'html'`）：前の版の本文は要らない（変更を重ねる・差分は出さない）。本文の取得（`usePage`）は、HTML のソース（保存が使う）
   const isHtml = !!view && isHtmlPage(view);
@@ -58,7 +65,7 @@ export function App() {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const { w, side, sideShown, drawer, autoHidden, narrow } = usePanelGeometry();
-  useLayoutReset({ drawer, autoHidden, narrow });
+  useLayoutReset({ drawer: drawer && !max, autoHidden, narrow }); // 最大表示の欄は、別の仕組み（`MaxChrome`）：ここでは、働かせない
   useFollowAppFrames();
   useHideMarks();
 
@@ -140,9 +147,14 @@ export function App() {
           [
             sideShown ? '' : 'side-collapsed',
             sideShown && side < SIDE_W ? 'side-narrow' : '', // 既定（230px）より狭い左の一覧：「AI の返信待ち」を、アイコンだけに
-            drawer ? 'side-drawer' : '',
+            drawer && !max ? 'side-drawer' : '',
             w <= PANEL_DEFAULT_NARROW ? 'panel-tight' : '', // 280px 以下（細い既定 280 を含む）：余白・切り替え・入力欄を、詰める
             comparing ? 'comparing' : '',
+            max ? 'max' : '', // 最大表示（F74）：左の一覧・右のコメント欄・上のバーを畳む。欄は、取っ手で、本文の上に重なって開く（`styles/app.css` の最大表示のブロック）
+            max && maxDrawer ? `max-dr-${maxDrawer}` : '',
+            max && zoomed ? 'max-zoomed' : '', // 拡大表示（`#lightbox`）が開いている間は、取っ手・重なる欄・帯を隠す
+            idle ? 'idle' : '',
+            maxReady ? 'max-ready' : '', // 入って 1 フレームあと：欄が、開閉の動きをする（入った瞬間に、畳まれる欄の「しまう動き」を、出さない）
           ]
             .filter(Boolean)
             .join(' ') || undefined
@@ -156,6 +168,7 @@ export function App() {
           save={{ text: pageQ.data, failed: pageQ.isError }}
           aiNote={(!unsupported && target?.aiNote) || null}
         />
+        <MaxChrome view={view} />
         <SideNav topics={topics ?? []} currentSlug={target && !unsupported ? target.slug : null} view={view} />
         <main id="doc">
           <ClosedBar view={view} />

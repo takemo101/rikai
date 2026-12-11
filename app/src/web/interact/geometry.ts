@@ -120,3 +120,33 @@ export function blockBarSpot(blk: Box, art: Box, scrollBoxTop: number): { right:
 export function selBarSpot(sel: Pick<DOMRect, 'right' | 'top'>): { right: number; top: number } {
   return { right: sel.right + 24, top: sel.top - 38 };
 }
+
+/** 浮かぶカード（最大表示の入力欄・スレッド）と窓の、間の余白・窓の端の余白（px） */
+export const POPOVER_GAP = 10;
+export const POPOVER_MARGIN = 8;
+
+export type PopoverPlacement = 'below' | 'above';
+
+/**
+ * 浮かぶカードの位置：対象（`target`：画面の座標の箱。点なら幅・高さ 0）の左端にそろえて、**下**に置く。下にはみ出すとき（窓の下端 − 余白）は、**上向き**（対象の上）に置く。
+ * 上にも収まらないときは、空きの広いほうへ置いて、窓の中に収める（カードが、窓より高いときは、上端を余白に合わせる：中身は、呼ぶ側が、スクロールさせる）。横は、窓の中（余白 8px）に収める。
+ * `card`：カードの大きさ（出してから測る）・`win`：窓の大きさ
+ */
+export function popoverPosition(
+  target: { left: number; top: number; bottom: number },
+  card: { width: number; height: number },
+  win: { width: number; height: number },
+): { left: number; top: number; placement: PopoverPlacement } {
+  const m = POPOVER_MARGIN;
+  const left = Math.max(m, Math.min(win.width - card.width - m, target.left));
+  const below = target.bottom + POPOVER_GAP;
+  const above = target.top - POPOVER_GAP - card.height;
+  const roomBelow = win.height - m - below;
+  const roomAbove = target.top - POPOVER_GAP - m;
+  const fitsBelow = card.height <= roomBelow;
+  const fitsAbove = card.height <= roomAbove;
+  const placement: PopoverPlacement = fitsBelow || (!fitsAbove && roomBelow >= roomAbove) ? 'below' : 'above';
+  const top = placement === 'below' ? below : above;
+  const maxTop = Math.max(m, win.height - card.height - m);
+  return { left, top: Math.max(m, Math.min(maxTop, top)), placement };
+}

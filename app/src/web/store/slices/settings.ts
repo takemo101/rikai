@@ -119,6 +119,9 @@ export const toastState = (msg: string, err = false): Pick<SettingsState, 'toast
   toast: { id: ++toastSeq, msg, err },
 });
 
+/** 重ねて出した左の一覧（ドロワー）をしまった状態（次の状態だけを返す。最大表示に入る操作が、自分の 1 回の `set` に合成する） */
+export const closeSideDrawerState = (): Pick<SettingsState, 'narrowSideOpen'> => ({ narrowSideOpen: false });
+
 export const createSettingsSlice: StateCreator<UiStore, [], [], SettingsSlice> = (set, get) => ({
   ...initialSettings(),
 

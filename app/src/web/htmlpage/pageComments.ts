@@ -215,8 +215,8 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     if (!doc || !layout || !view || disposed) return;
     const { locs, nums } = locsOf(layout, view.threads, rects, frame);
     const pendingAt = pending ? pending.s : null;
-    // 入力中の対象が範囲のとき：その基準のブロックの箱（入力中の範囲の枠は、基準の箱 × 入力欄の比率で置く：`overlay/place.ts`）
-    const pendingFrame = pending?.shape === 'region' ? { frame, rects: rects.get(PENDING_TID) ?? [] } : null;
+    // 入力中の対象の基準の矩形（枠の座標）：範囲は、その基準のブロックの箱（入力中の範囲の枠は、基準の箱 × 入力欄の比率で置く：`overlay/place.ts`）。文・要素は、その行・箱（最大表示の、浮かぶ入力カードを置く：`interact/popoverTarget.ts`）
+    const pendingFrame = pending ? { frame, rects: rects.get(PENDING_TID) ?? [] } : null;
     const sig = JSON.stringify([
       view.key,
       doc.rev,
@@ -353,6 +353,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     const ui = useUi.getState();
     if (ui.solo) ui.closeSolo();
     ui.focusThread(thread);
+    ui.openPop(thread.id); // 最大表示：その場で（浮かぶカード）。通常の表示では、何もしない
   };
 
   /** 利用者のポインターが、枠の中の要素に入った・強調／範囲の枠／要素の外枠の上へ動いた・外へ出た：その `tid` のカードを光らせる（`tid` なしは、光らせていたカードを戻す：枠へ入るとき、この画面には、mouseout が届かない） */

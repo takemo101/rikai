@@ -23,10 +23,13 @@ import { LostDraft } from '../compare/LostDraft';
 import type { ThreadsPanelProps } from '../contracts';
 import { ZoomModal } from '../focus/ZoomModal';
 import { noteMouseDown, zoomOnCardClick } from '../focus/zoomOpen';
+import { ComposerPopover } from '../interact/ComposerPopover';
+import { ThreadPopover } from '../interact/ThreadPopover';
 import { trunc } from '../lib/dom';
 import type { View } from '../lib/view';
 import { scrollToLoc } from '../overlay/locs';
 import { type DocModel, docOrder, locEl, locOrder, useDoc } from '../store/doc';
+import { composerPopoverOn } from '../store/slices/stage';
 import { type Tab, useUi } from '../store/ui';
 import { Composer } from './Composer';
 import { LinksToggle } from './LinksToggle';
@@ -132,6 +135,9 @@ export function ThreadsPanel({ view }: ThreadsPanelProps) {
         {view ? <Threads view={view} panelRef={panelRef} /> : null}
       </aside>
       <ZoomModal />
+      {/* 最大表示（F74）の浮かぶカード：右の欄が畳まれている間の、入力欄・スレッド。同じ `PanelContext`（追加したあとの処理は、このパネルのもの） */}
+      {view ? <ComposerPopover view={view} /> : null}
+      {view ? <ThreadPopover view={view} /> : null}
     </PanelContext.Provider>
   );
 }
@@ -167,6 +173,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   const tab = useUi((s) => s.tab);
   const soloId = useUi((s) => s.solo);
   const composer = useUi((s) => s.composer);
+  const popoverOn = useUi((s) => composerPopoverOn(s)); // 最大表示の浮かぶ入力カードを出している間は、ここに出さない（入力欄は、1 つだけ）
   const rowOpen = useUi((s) => s.rowOpen);
   const setTab = useUi((s) => s.setTab);
   const closeSolo = useUi((s) => s.closeSolo);
@@ -188,7 +195,9 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   const pending = model?.pending ?? null;
   // 終了したトピック（閲覧専用：F54）には、入力欄を出さない（開きかけだったものも）
   const composerNode =
-    composer && !view.readOnly ? <Composer key="composer" view={view} composer={composer} pending={pending} /> : null;
+    composer && !view.readOnly && !popoverOn ? (
+      <Composer key="composer" view={view} composer={composer} pending={pending} />
+    ) : null;
   const num = (t: Thread): number | undefined => model?.nums.get(t.id);
 
   const top: ReactNode[] = [

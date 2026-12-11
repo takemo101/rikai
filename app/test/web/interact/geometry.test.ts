@@ -8,6 +8,7 @@ import {
   isInsideFrame,
   overlaps,
   pickBase,
+  popoverPosition,
   probeX,
   RASTER_MAX_ELEMENTS,
   rasterTooBig,
@@ -136,4 +137,54 @@ test('blockBarSpot：ブロックの上端の 30px 上・本文の箱の右端 �
   const art = box(100, 0, 600, 2000);
   expect(blockBarSpot(box(100, 300, 600, 40), art, 50)).toEqual({ right: 692, top: 270 });
   expect(blockBarSpot(box(100, 60, 600, 40), art, 50)).toEqual({ right: 692, top: 54 });
+});
+
+// ---- 最大表示の浮かぶカード（F74）----
+
+const WIN = { width: 1000, height: 700 };
+const CARD = { width: 380, height: 300 };
+
+test('popoverPosition：対象の下に、左端をそろえて置く（間 10px）', () => {
+  expect(popoverPosition({ left: 200, top: 100, bottom: 120 }, CARD, WIN)).toEqual({
+    left: 200,
+    top: 130,
+    placement: 'below',
+  });
+});
+
+test('popoverPosition：下にはみ出すときは、上向き（対象の上）に置く', () => {
+  // 下：420 + 10 = 430 → 430 + 300 > 700 − 8。上：400 − 10 − 300 = 90
+  expect(popoverPosition({ left: 200, top: 400, bottom: 420 }, CARD, WIN)).toEqual({
+    left: 200,
+    top: 90,
+    placement: 'above',
+  });
+  // ちょうど収まる下（下端が窓の下端 − 余白）は、下のまま。1px はみ出すと、上（上に、収まる空きがあるとき）
+  expect(popoverPosition({ left: 200, top: 360, bottom: 382 }, CARD, WIN).placement).toBe('below');
+  expect(popoverPosition({ left: 200, top: 360, bottom: 383 }, CARD, WIN).placement).toBe('above');
+});
+
+test('popoverPosition：横は、窓の中（余白 8px）に収める。狭い窓でも、左端は余白', () => {
+  expect(popoverPosition({ left: 900, top: 100, bottom: 120 }, CARD, WIN).left).toBe(WIN.width - CARD.width - 8);
+  expect(popoverPosition({ left: -50, top: 100, bottom: 120 }, CARD, WIN).left).toBe(8);
+  expect(
+    popoverPosition({ left: 100, top: 100, bottom: 120 }, { width: 380, height: 100 }, { width: 300, height: 700 })
+      .left,
+  ).toBe(8);
+});
+
+test('popoverPosition：上にも下にも収まらないときは、広いほうに置いて、窓の中へ収める（窓より高いカードは、上端を余白に）', () => {
+  // 下の空き 700 − 8 − 110 = 582・上の空き 100 − 10 − 8 = 82：カード 600 は、どちらにも入らない → 広い下。窓の下端に収める
+  const p = popoverPosition({ left: 100, top: 90, bottom: 100 }, { width: 380, height: 600 }, WIN);
+  expect(p.placement).toBe('below');
+  expect(p.top).toBe(WIN.height - 600 - 8);
+  // 窓より高いカード
+  expect(popoverPosition({ left: 100, top: 300, bottom: 320 }, { width: 380, height: 900 }, WIN).top).toBe(8);
+  // 対象が、窓の外（スクロールで見えない）でも、窓の中に収まる
+  const above = popoverPosition({ left: 100, top: -500, bottom: -480 }, CARD, WIN);
+  expect(above.top).toBeGreaterThanOrEqual(8);
+  expect(above.top + CARD.height).toBeLessThanOrEqual(WIN.height - 8);
+  const below = popoverPosition({ left: 100, top: 1500, bottom: 1520 }, CARD, WIN);
+  expect(below.top).toBeGreaterThanOrEqual(8);
+  expect(below.top + CARD.height).toBeLessThanOrEqual(WIN.height - 8);
 });
