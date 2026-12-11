@@ -1,11 +1,11 @@
 // スライド表示（F73・SL1）の e2e：実際の Chrome・本物の隔離した枠・本物のマウス／タッチで確かめる。資料は、作り物（1920×1080 の px で書いた 10 枚：`slides-samples.ts`）。
-// 確かめること：規約のページに「通常｜スライド」が出る（規約のないページには出ない）・最初に「スライド」で開く・舞台（枠が 1920×1080 に固定され、窓に合わせて縮小される：窓 1360・760・ズーム）・現在の 1 枚だけが出る・
+// 確かめること：規約のページは、いつもスライドで開く（「通常｜スライド」の切り替えは出ない：トピック・ページ・版を移っても、通常にならない：規約のないページ・`data-no-deck` は、通常の枠）・舞台（枠が 1920×1080 に固定され、窓に合わせて縮小される：窓 1360・760・ズーム）・現在の 1 枚だけが出る・
 // 操作帯（◀ ▶・n / N・端で無効）・解説欄（文字だけ）・左のスライド一覧（題・現在・押すと移る）・`100vh` が 1080 に解決する・隠れたスライドの文字が `page-doc` の `text` に入る・各ブロックに `slide` が付く・
 // 通常の表示の `page-doc` に `slide` が付かない（F72 の出力が不変）・`?deck=1` のない応答が不変・隔離（`allow-same-origin` なし）・タッチのスワイプ・ダーク・モードの切り替え（枠の作り直し）。
 import type { Locator, Page } from '@playwright/test';
 import { lum, rgbOf } from './color';
 import { expect, test } from './fixtures';
-import { EXPLAINER, SLIDES } from './page-samples';
+import { EXPLAINER, noDeck, SLIDES } from './page-samples';
 import { articleFrame, innerFrame, openHtmlTopic } from './page-ui';
 import { DECK, DECK_NOTES, DECK_TITLES } from './slides-samples';
 import { stableBox } from './ui';
@@ -39,7 +39,7 @@ const recorded = (page: Page, type: string): Promise<Array<Record<string, unknow
 
 async function openDeck(page: Page, app: Parameters<typeof openHtmlTopic>[1], html = DECK): Promise<void> {
   await record(page);
-  await openHtmlTopic(page, app, html, 'dk', '認証のスライド', 'slide');
+  await openHtmlTopic(page, app, html, 'dk', '認証のスライド');
   await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
   await expect(count(page)).toHaveText(/^1 \/ \d+$/);
   await settle(page);
@@ -74,16 +74,15 @@ const shot = async (page: Page, name: string): Promise<void> => {
 };
 
 test.describe('スライド表示', () => {
-  test('規約のページ：「通常｜スライド」が出て、最初に「スライド」で開く。規約のないページには出ない', async ({
+  test('規約のページ：「通常｜スライド」の切り替えは出ず、いつもスライドで開く（上のバーも、空なら出ない）。規約のないページ・`data-no-deck` のページは、通常の枠', async ({
     page,
     app,
   }) => {
     await app.open(page);
     await openDeck(page, app);
-    const sw = page.locator('#docbar .viewseg');
-    await expect(sw).toBeVisible();
-    await expect(sw.getByRole('button', { name: '通常' })).toHaveAttribute('aria-pressed', 'false');
-    await expect(sw.getByRole('button', { name: 'スライド' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
+    await expect(page.locator('#docbar [data-view]')).toHaveCount(0);
+    await expect(page.locator('#docbar')).toBeHidden(); // 版が 1 つ・子でない：ほかに出すものがない（切り替えの分の高さも、取らない）
     // 枠は、スライド表示（`?deck=1`）・隔離は変わらない（`allow-same-origin` なし）
     const f = articleFrame(page);
     await expect(f).toHaveAttribute('src', /\/page\?mode=(light|dark)&deck=1$/);
@@ -93,6 +92,11 @@ test.describe('スライド表示', () => {
     await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
     await expect(articleFrame(page)).not.toHaveAttribute('src', /deck/);
     await expect(page.locator('#article.htmlpage.deck')).toHaveCount(0);
+    // `<body data-no-deck>`：スライドの規約があっても、通常の枠（AI／作者が、スライドにしないと決めたページ）
+    await openHtmlTopic(page, app, noDeck(DECK), 'nd', '縦に読む資料');
+    await expect(page.locator('#article.htmlpage:not(.deck)')).toBeVisible();
+    await expect(articleFrame(page)).not.toHaveAttribute('src', /deck/);
+    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
     expect(app.external).toEqual([]);
   });
 
@@ -296,13 +300,13 @@ test.describe('スライド表示', () => {
     expect(slides.items.map((i) => i.id).slice(7, 9)).toEqual(['dup', 'dup-2']);
   });
 
-  test('通常の表示：`page-doc` に `slide` が付かない（F72 の出力が不変）。枠は `?deck=1` なし・`rev` は、スライド表示と別', async ({
+  test('通常の表示（`data-no-deck` のページ）：`page-doc` に `slide` が付かない（F72 の出力が不変）。枠は `?deck=1` なし・`rev` は、スライド表示と別', async ({
     page,
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
-    await page.locator('#docbar .viewseg').getByRole('button', { name: '通常' }).click();
+    await record(page);
+    await openHtmlTopic(page, app, noDeck(DECK), 'dk', '認証のスライド');
     await expect(page.locator('#article.htmlpage:not(.deck)')).toBeVisible();
     await expect(articleFrame(page)).not.toHaveAttribute('src', /deck/);
     await expect(page.locator('.deckbar')).toHaveCount(0);
@@ -329,31 +333,44 @@ test.describe('スライド表示', () => {
     expect(shown).toBe(11);
   });
 
-  test('モードの切り替え：「通常」で枠を作り直し、「スライド」で戻る（タブの間は、選びを覚える）', async ({
+  test('いつもスライド：トピック・ページ・版を移って戻っても、「通常」にならない（切り替えの部品を、持たない）', async ({
     page,
     app,
   }) => {
     await app.open(page);
     await openDeck(page, app);
-    const sw = page.locator('#docbar .viewseg');
-    await sw.getByRole('button', { name: '通常' }).click();
-    await expect(page.locator('#article.htmlpage:not(.deck)')).toBeVisible();
-    await expect(sw.getByRole('button', { name: '通常' })).toHaveAttribute('aria-pressed', 'true');
-    // 別のトピックへ移って戻る：選び（通常）を覚えている
+    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
+    // 別のトピック（規約のない説明ページ）へ移って戻る
     await openHtmlTopic(page, app, EXPLAINER, 'ex', '説明');
+    await expect(page.locator('#article.htmlpage.deck')).toHaveCount(0);
     await page.evaluate(() => {
       location.hash = '#/dk/root';
     });
     await expect(page.locator('#top-title')).toHaveText('認証のスライド');
-    await articleFrame(page).waitFor();
-    await expect(page.locator('#docbar .viewseg').getByRole('button', { name: '通常' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.locator('#article.htmlpage:not(.deck)')).toBeVisible();
-    await page.locator('#docbar .viewseg').getByRole('button', { name: 'スライド' }).click();
     await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
     await expect(count(page)).toHaveText('1 / 10');
+    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
+    // 同じ資料の、別のトピック（もう 1 つ）も、スライド
+    await openHtmlTopic(page, app, DECK, 'dk2', '二つ目のスライド');
+    await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
+    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
+    // 新しい版（v2）・古い版（v1）：どちらも、スライド。上のバーには、版の選択と、変更の見せ方（通常｜並べて比べる）だけ
+    await app.apply(
+      { revisions: [{ page: 'root', html: DECK.replace('認証の全体像', '認証の全体像（改）') }] },
+      { topic: 'dk2' },
+    );
+    await expect(page.locator('#docbar select')).toHaveValue('2');
+    await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
+    await page.locator('#docbar select').selectOption('1');
+    await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
+    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
+    await expect(page.locator('#docbar .modeseg')).toHaveCount(1);
+    await expect(page.locator('#docbar [data-mode="normal"]')).toHaveAttribute('aria-pressed', 'true');
+    // 再読み込みでも、スライド
+    await page.reload();
+    await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
+    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
+    expect(app.external).toEqual([]);
   });
 
   test('`?deck=1` のない枠の応答は変わらない。`deck=1` のときだけ、スライドの橋と土台の CSS が入る（クエリは、ちょうど 1 のときだけ）', async ({
@@ -511,7 +528,7 @@ test.describe('スライド表示', () => {
   }) => {
     await app.open(page);
     await page.route(/\/appframe\/dk\/root\/1\/page\?.*deck=1/, (route) => route.fulfill({ status: 500, body: 'x' }));
-    await openHtmlTopic(page, app, DECK, 'dk', '認証のスライド', 'slide');
+    await openHtmlTopic(page, app, DECK, 'dk', '認証のスライド');
     const note = page.locator('#article .pageerr');
     await expect(note).toBeVisible({ timeout: 15_000 });
     await expect(note).toContainText('ページを読み込めませんでした');
@@ -526,7 +543,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openHtmlTopic(page, app, SLIDES, 'old', '旧スライド', 'slide');
+    await openHtmlTopic(page, app, SLIDES, 'old', '旧スライド');
     await expect(count(page)).toHaveText('1 / 3');
     await settle(page);
     const r = await innerFrame(page).evaluate(() => {

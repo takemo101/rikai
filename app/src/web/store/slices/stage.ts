@@ -2,7 +2,7 @@
 // `ui.sideOpen`・`sideW`・`panelW` などの保存値は、**書き換えない**（最大表示は、CSS のクラスだけで、列の割り当てを上書きする：`styles/app.css` の最大表示のブロック）。
 // 1 つの操作は 1 回の `set`。ほかのスライスの項目は、直接書かず、公開された「次の状態を返す関数」を合成する（`closeSideDrawerState`）。
 // 比べる画面（C）が開くときは、最大表示を解く：`compare.ts` が、`leaveMax` を自分の `set` に合成する。
-// スライドの状態（`slideView`・`filter`・`overview`…）は、このスライスに足す（SL1）：項目・操作・`initialStage`・`leaveMax` に、足すだけ。
+// スライドの状態（`slideFilter`・`overview`…）は、このスライスに足す（SL1）：項目・操作・`initialStage`・`leaveMax` に、足すだけ。
 import type { StateCreator } from 'zustand';
 import type { UiStore } from '../createUi';
 import { closeSideDrawerState } from './settings';

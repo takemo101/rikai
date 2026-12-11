@@ -5,9 +5,9 @@
 // 外観：資料が、画面の配色への対応を示したとき（`followsTheme`：オプトイン）だけ、画面の外観に従う。示さない資料は、ライト（枠の地は白）。
 // 読み込みの失敗：枠の中身（サーバーの応答）が読み込めないと、橋が動かず、高さの知らせ（`resize`）が届かない：読み込みが終わって 4 秒たっても届かないとき、説明と「もう一度読み込む」を出す。
 // **コメント**（文字列：S3）：文を選ぶ・強調・番号の丸は、`usePageComments`（`pageComments.ts`）が、枠につなぐ。要素のコメント（S2）：上のバー（`PageBar.tsx`）の「要素を選ぶ」→ `pagePick.ts`。範囲のコメント（S4）：本文の右下の「範囲を選ぶ」→ `pageRegion.ts`。
-// **スライド表示**（F73）：規約のページ（`hasDeck`：`<section class="slide">` が 2 枚以上）で、「スライド」を選んでいるとき（既定。`slideView` スライス）、枠を `?deck=1` で作り直す（`deck`）。
+// **スライド表示**（F73）：規約のページ（`hasDeck`：`<section class="slide">` が 2 枚以上）は、いつもスライド表示（枠を `?deck=1` で作る：`deck`）。「通常」へ戻す切り替えは、ない（規約のないページ・`data-no-deck` のページが、通常の表示）。
 //   本文は、上のバー（幅は出さない）・舞台（枠を 1920×1080 に固定して、窓に合わせて縮める：`frameBridge.ts` の `stage`）・操作帯（`layout/DeckBar.tsx`）・解説欄（`layout/SlideNotes.tsx`）。`auto=false` で登録し、`resize`・`pin` は無視する。
-//   コメント（文・要素・範囲・ラベル）は、通常の表示と同じ土台（`usePageComments`・`pageComments.ts` の `deck`）：隠れたスライドの文字にも付く（現在のスライドだけが、舞台に印として出る）。スライドの一覧・位置は `pageSlides.ts` が検査して `store/slides.ts` へ。モードを切り替えると、枠を作り直す。
+//   コメント（文・要素・範囲・ラベル）は、通常の表示と同じ土台（`usePageComments`・`pageComments.ts` の `deck`）：隠れたスライドの文字にも付く（現在のスライドだけが、舞台に印として出る）。スライドの一覧・位置は `pageSlides.ts` が検査して `store/slides.ts` へ。外観のモードを切り替えると、枠を作り直す。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { followsTheme } from '../../shared/htmlapp-theme';
@@ -27,7 +27,6 @@ import { h } from '../lib/dom';
 import { escapeStep } from '../lib/escape';
 import { resolvedTheme } from '../lib/theme';
 import { DeckLabels } from '../panel/SlideLabels';
-import { slidePageId, slideViewOf } from '../store/slices/slideView';
 import { useUi } from '../store/ui';
 import { mountPageBar, type PageBarHandle } from './PageBar';
 import { padWhileFramed } from './pageFocus';
@@ -45,10 +44,8 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
   const [attempt, setAttempt] = useState(0); // 「もう一度読み込む」を押すたびに増やす（枠を作り直す）
   const follows = followsTheme(source);
   const title = view.pages[view.page]?.title ?? view.page;
-  // スライド表示：規約のページ（ソースの字句の検査）で、「スライド」を選んでいる（選んでいなければ、スライド）
-  const deckable = useMemo(() => hasDeck(source), [source]);
-  const slideView = useUi((s) => slideViewOf(s, slidePageId(view.slug, view.page)));
-  const deck = deckable && slideView;
+  // スライド表示：規約のページ（ソースの字句の検査）は、いつもスライド
+  const deck = useMemo(() => hasDeck(source), [source]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: view は、毎回作り直される。ページ・版（枠の `src`）・外観への対応・スライド表示か・やり直しの回数が、枠を作り直す条件
   useEffect(() => {
@@ -131,7 +128,7 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
         stage: { w: SLIDE_W, h: SLIDE_H },
       });
       barRef.current = mountPageBar(barEl, frame, !view.readOnly, true);
-      mountDeckPart(deckbar, frame, <DeckBar pageId={slidePageId(view.slug, view.page)} />);
+      mountDeckPart(deckbar, frame, <DeckBar />);
       mountDeckPart(
         labels,
         frame,

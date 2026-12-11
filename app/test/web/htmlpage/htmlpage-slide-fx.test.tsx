@@ -47,7 +47,10 @@ afterEach(() => {
 const DECK_SRC =
   '<!doctype html><section class="slide"><h1>一</h1></section><section class="slide"><h1>二</h1></section><section class="slide"><h1>三</h1></section>';
 const pagesMeta: Parameters<typeof meta>[0] = {
-  pages: { root: { title: '図解', parent: null, versions: 1, createdAt: '', kind: 'html' } },
+  pages: {
+    root: { title: '図解', parent: null, versions: 1, createdAt: '', kind: 'html' },
+    other: { title: 'ほか', parent: null, versions: 1, createdAt: '', kind: 'html' },
+  },
 };
 const SPECS = [
   { blocks: [{ text: '一枚目の本文', heading: 1 as const }], title: '一枚目', steps: 3 },
@@ -75,6 +78,8 @@ function server(
     if (req.path === '/api/topics') return { body: [summary('demo')] };
     if (/^\/api\/topic\/demo$/.test(req.path)) return { body: topicState({ meta: meta(pagesMeta), threads }) };
     if (/^\/api\/page\/demo\/root\/1$/.test(req.path)) return { body: { kind: 'html', html: DECK_SRC } };
+    if (/^\/api\/page\/demo\/other\/1$/.test(req.path))
+      return { body: { kind: 'html', html: '<!doctype html><h1>ふつう</h1>' } };
     return undefined;
   });
 }
@@ -263,7 +268,7 @@ test('`pulse`：位置のないスレッド（別のページ・見つからな�
   expect(of(sent, 'pulse')).toHaveLength(0);
 });
 
-test('スライド表示を離れる（「通常」へ）：購読（`ui` の変化・OS の設定の変化）と、強調の待ちを、すべて解く。離れたあとの変化は、枠へ送らない', async () => {
+test('スライド表示を離れる（規約のないページへ移る）：購読（`ui` の変化・OS の設定の変化）と、強調の待ちを、すべて解く。離れたあとの変化は、枠へ送らない', async () => {
   const setReduced = fakeMatchMedia(false);
   const unsubs: Array<() => void> = [];
   const real = useUi.subscribe;
@@ -275,7 +280,7 @@ test('スライド表示を離れる（「通常」へ）：購読（`ui` の変
   const { sent } = await openDeck();
   expect(setReduced.listeners()).toBe(1);
   expect(unsubs.length).toBeGreaterThan(0);
-  fireEvent.click(document.querySelector('#docbar .viewseg button[data-view="normal"]') as HTMLElement);
+  location.hash = '#/demo/other';
   await waitFor(() => expect(document.getElementById('article')?.classList.contains('deck')).toBe(false));
   expect(setReduced.listeners()).toBe(0);
   for (const off of unsubs) expect(off).toHaveBeenCalled();

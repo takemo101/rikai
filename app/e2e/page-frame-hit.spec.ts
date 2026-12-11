@@ -29,7 +29,7 @@ const slidesVh = (texts: readonly string[]): string =>
     '<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>全画面のスライド</title>',
     '<style>*{box-sizing:border-box}body{margin:0;font:16px/1.7 sans-serif;background:var(--color-bg);color:var(--color-ink)}',
     '.slide{height:100vh;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:0 8vw;text-align:center}',
-    '.slide:nth-child(even){background:var(--color-surface)}h1{font-size:40px;margin:0}</style></head><body>',
+    '.slide:nth-child(even){background:var(--color-surface)}h1{font-size:40px;margin:0}</style></head><body data-no-deck>',
     ...texts.map(
       (t, i) =>
         `<section class="slide" id="s${i + 1}"><h1 id="h${i + 1}">全画面 ${i + 1}</h1><p id="p${i + 1}">${t}</p></section>`,

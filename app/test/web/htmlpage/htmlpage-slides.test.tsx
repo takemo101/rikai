@@ -109,16 +109,16 @@ test('規約のないページ：「通常｜スライド」が出ない。枠�
   expect(useSlides.getState().active).toBe(false);
 });
 
-test('規約のページ：最初に「スライド」で開く（枠は `?deck=1`・隔離は同じ）。切り替えは、押している状態が分かる', async () => {
+test('規約のページ：いつも「スライド」で開く（枠は `?deck=1`・隔離は同じ）。「通常｜スライド」の切り替えは、出さない（上のバーも、空なら出ない）', async () => {
   server(DECK_SRC);
   location.hash = '#/demo/root';
   renderWithClient(<App />);
   await waitFor(() => expect(frame()).not.toBeNull());
   expect(frame()?.getAttribute('src')).toMatch(/\/page\?mode=(light|dark)&deck=1$/);
   expect(frame()?.getAttribute('sandbox')).toBe('allow-scripts');
-  const sw = document.querySelector('.viewseg') as HTMLElement;
-  expect(within(sw).getByRole('button', { name: 'スライド' }).getAttribute('aria-pressed')).toBe('true');
-  expect(within(sw).getByRole('button', { name: '通常' }).getAttribute('aria-pressed')).toBe('false');
+  expect(document.querySelector('.viewseg')).toBeNull();
+  expect(document.querySelector('#docbar [data-view]')).toBeNull();
+  expect((document.getElementById('docbar') as HTMLElement).hidden).toBe(true); // 版が 1 つ・子でない：ほかに出すものがない
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(true);
   expect(document.querySelector('.stagewrap .appview .appscale > iframe')).not.toBeNull();
   // コメントの入口（範囲を選ぶ）は、スライド表示でも出す（F73：現在のスライドの上の範囲）
@@ -266,23 +266,25 @@ test('枠の再読み込み（`rev` が戻る）：古いスライドの一覧�
   expect(cardTitles()).toEqual([]);
 });
 
-test('「通常」へ：枠を `?deck=1` なしで作り直し、一覧は目次に戻る。コメントの入口（範囲を選ぶ）が戻る。「スライド」で、また、スライドへ。選びは、タブの間だけ覚える（保存しない）', async () => {
+test('スライドのあるページは、いつもスライド：規約のないページへ移って戻っても、切り替えの部品は出ず、スライドのまま（「通常」の記憶を持たない）', async () => {
   await openDeck();
   await waitFor(() => expect(cardTitles()).toHaveLength(3));
-  const sw = () => document.querySelector('.viewseg') as HTMLElement;
-  fireEvent.click(within(sw()).getByRole('button', { name: '通常' }));
+  expect(document.querySelector('.viewseg')).toBeNull();
+  location.hash = '#/demo/other';
   await waitFor(() => expect(frame()?.getAttribute('src')).not.toContain('deck'));
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(false);
-  expect(document.querySelector('.slide-list')).toBeNull();
   expect(document.querySelector('.deckbar')).toBeNull();
-  expect(useSlides.getState().active).toBe(false);
-  expect((document.getElementById('regbtn') as HTMLButtonElement).hidden).toBe(false); // コメントの入口が戻る
-  expect(within(sw()).getByRole('button', { name: '通常' }).getAttribute('aria-pressed')).toBe('true');
-  expect(useUi.getState().slideViewByPage['demo/root']).toBe(false);
-  expect(localStorage.getItem('rikai-ui') ?? '').not.toContain('slideView'); // 保存しない
-  fireEvent.click(within(sw()).getByRole('button', { name: 'スライド' }));
+  expect(document.querySelector('.viewseg')).toBeNull();
+  location.hash = '#/demo/root';
   await waitFor(() => expect(frame()?.getAttribute('src')).toContain('&deck=1'));
+  expect(document.getElementById('article')?.classList.contains('deck')).toBe(true);
+  const fx = deckFixture(SPECS);
+  fromFrame(fx.docMessage);
+  fromFrame(fx.slidesMsg);
+  await waitFor(() => expect(cardTitles()).toHaveLength(3));
   expect(document.querySelector('.deckbar')).not.toBeNull();
+  expect(document.querySelector('.viewseg')).toBeNull();
+  expect('slideViewByPage' in useUi.getState()).toBe(false);
 });
 
 test('枠が作り直されると、スライドの置き場は、前の枠のものを残さない（別ページへ移る）', async () => {
@@ -292,7 +294,7 @@ test('枠が作り直されると、スライドの置き場は、前の枠の�
   await waitFor(() => expect(useSlides.getState().items).toEqual([]));
 });
 
-test('スライドが 0 枚（空の `slides`）：「このページには、スライドがありません」と、「通常へ」', async () => {
+test('スライドが 0 枚（空の `slides`）：「このページには、スライドがありません」だけを出す（「通常へ」の入口は、ない）', async () => {
   server(DECK_SRC);
   location.hash = '#/demo/root';
   renderWithClient(<App />);
@@ -303,6 +305,6 @@ test('スライドが 0 枚（空の `slides`）：「このページには、�
   await waitFor(() =>
     expect(document.querySelector('.deckbar .dk-empty')?.textContent).toContain('スライドがありません'),
   );
-  fireEvent.click(within(document.querySelector('.deckbar') as HTMLElement).getByRole('button', { name: '通常へ' }));
-  await waitFor(() => expect(frame()?.getAttribute('src')).not.toContain('deck'));
+  expect(within(document.querySelector('.deckbar') as HTMLElement).queryByRole('button')).toBeNull();
+  expect(frame()?.getAttribute('src')).toContain('&deck=1');
 });

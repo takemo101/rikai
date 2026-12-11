@@ -5,7 +5,7 @@
 // 目次の見出しを押すと、その節へスクロール・窓の大きさ（1360→760→375）・幅ボタンの縮小・ダーク・循環でないページは自動の高さのまま・循環でなくなったら固定を解く・版を並べて比べる。
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { EXPLAINER, SLIDES } from './page-samples';
+import { EXPLAINER, noDeck, SLIDES } from './page-samples';
 import {
   articleFrame,
   type Box,
@@ -312,7 +312,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     await app.open(page);
     for (const [slug, html] of [
       ['ex', EXPLAINER],
-      ['sl', SLIDES],
+      ['sl', noDeck(SLIDES)],
     ] as const) {
       await openHtml(page, app, html, slug, `図 ${slug}`);
       await page.waitForTimeout(1500);

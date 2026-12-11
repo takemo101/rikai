@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-// スライド表示（F73）の状態：表示（通常｜スライド）の選び（`slices/slideView.ts`：ページごと・タブの間だけ覚える・**保存しない**・1 操作 1 回の `set`）と、スライドの置き場（`store/slides.ts`：
+// スライド表示（F73）の状態：絞り込み・概観（`slices/slideView.ts`：タブの間だけ覚える・**保存しない**・1 操作 1 回の `set`。「通常」へ戻す選びは、持たない）と、スライドの置き場（`store/slides.ts`：
 // 書くのは `pageSlides.ts` だけ。枠を作り直す・消すと、前の枠のものを残さない）。
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createUi } from '../../../src/web/store/createUi';
-import { slidePageId, slideViewOf } from '../../../src/web/store/slices/slideView';
 import { useSlides } from '../../../src/web/store/slides';
 
 const store = () => createUi({ getView: () => null });
@@ -23,24 +22,24 @@ beforeEach(() => {
   });
 });
 
-test('表示の選び：選んでいないページは、スライド。選ぶとページごとに覚える。同じ値は、何もしない（購読者を呼ばない）。localStorage に書かない', () => {
+test('絞り込み・概観：既定は、このスライドだけ・概観は閉じている。同じ値は、何もしない（購読者を呼ばない）。localStorage に書かない。「通常」へ戻す選びは、持たない', () => {
   const s = store();
-  const id = slidePageId('demo', 'root');
-  expect(id).toBe('demo/root');
-  expect(slideViewOf(s.getState(), id)).toBe(true);
+  expect(s.getState()).toMatchObject({ slideFilter: 'this', overview: false });
+  expect('slideViewByPage' in s.getState()).toBe(false);
+  expect('setSlideView' in s.getState()).toBe(false);
   const fn = vi.fn();
   const off = s.subscribe(fn);
-  s.getState().setSlideView(id, true); // すでにスライド（既定）：何もしない
+  s.getState().setSlideFilter('this'); // すでに既定：何もしない
+  s.getState().closeOverview(); // すでに閉じている：何もしない
   expect(fn).not.toHaveBeenCalled();
-  s.getState().setSlideView(id, false);
-  expect(fn).toHaveBeenCalledTimes(1);
-  s.getState().setSlideView(id, false);
-  expect(fn).toHaveBeenCalledTimes(1);
+  s.getState().setSlideFilter('all');
+  s.getState().openOverview();
+  s.getState().openOverview();
+  expect(fn).toHaveBeenCalledTimes(2);
   off();
-  expect(slideViewOf(s.getState(), id)).toBe(false);
-  expect(slideViewOf(s.getState(), slidePageId('demo', 'other'))).toBe(true); // 別のページは、そのまま
-  s.getState().setSlideView(id, true);
-  expect(slideViewOf(s.getState(), id)).toBe(true);
+  expect(s.getState()).toMatchObject({ slideFilter: 'all', overview: true });
+  s.getState().closeOverview();
+  expect(s.getState().overview).toBe(false);
   expect(localStorage.length).toBe(0); // 保存しない（`rikai-ui`・`rikai-seen` も作らない）
 });
 

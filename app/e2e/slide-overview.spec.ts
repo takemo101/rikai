@@ -23,7 +23,7 @@ const closeBtn = (page: Page): Locator => page.locator('#slide-overview .ov-clos
 test.use({ reducedMotion: 'reduce' });
 
 async function openDeck(page: Page, app: Parameters<typeof openHtml>[1], html = THUMB_DECK): Promise<void> {
-  await openHtml(page, app, html, 'th', '縮小図の見本', 'slide');
+  await openHtml(page, app, html, 'th', '縮小図の見本');
   await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
   await expect(count(page)).toHaveText(/^1 \/ \d+$/);
 }

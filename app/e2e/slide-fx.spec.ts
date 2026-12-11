@@ -50,7 +50,7 @@ async function settle(page: Page): Promise<void> {
 
 async function openDeck(page: Page, app: Parameters<typeof openHtmlTopic>[1], html = FX_DECK): Promise<void> {
   await record(page);
-  await openHtmlTopic(page, app, html, 'fx', '動きの試験', 'slide');
+  await openHtmlTopic(page, app, html, 'fx', '動きの試験');
   await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
   await expect(count(page)).toHaveText(/^1 \/ \d+$/);
   await expect(page.locator('#article iframe.appframe')).toBeVisible();

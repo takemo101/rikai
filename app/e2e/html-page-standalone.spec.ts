@@ -12,7 +12,7 @@ import { STANDALONE_CSP } from '../src/web/doc/export/exportStandaloneDoc';
 import { STANDALONE_HOST_SCRIPT } from '../src/web/doc/export/exportStandaloneScript';
 import { download, openFile, removeSaved } from './export-helpers';
 import { expect, test } from './fixtures';
-import { COMPARE, EXPLAINER, SLIDES, TABS } from './page-samples';
+import { COMPARE, EXPLAINER, noDeck, SLIDES, TABS } from './page-samples';
 import { openHtmlTopic } from './page-ui';
 import {
   docOpenProbe,
@@ -325,7 +325,7 @@ test.describe('ページそのものの書き出し：外観', () => {
   }) => {
     test.setTimeout(120_000);
     // スライドの規約（`section.slide`）のページは、書き出しにスライドの実行部（スクリプト）が入る（F73）：ここは、配色の対応の試験なので、`data-no-deck`（スライドとして扱わない）で、いつもの書き出しにする
-    await openHtmlTopic(page, app, SLIDES.replace('<body', '<body data-no-deck'));
+    await openHtmlTopic(page, app, noDeck(SLIDES));
     const saved = await download(page);
     expect(saved.html).not.toContain('rk-theme');
     expect(saved.html).not.toContain(':where(');

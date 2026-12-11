@@ -22,7 +22,7 @@ const card = (page: Page, n: number): Locator => page.locator('.slide-list .sl-c
 
 /** スライド表示で開く（`openHtml` の `slide`）。現在のスライドが 1 になるまで */
 async function openDeck(page: Page, app: Parameters<typeof openHtml>[1], html = CDECK, slug = SLUG): Promise<void> {
-  await openHtml(page, app, html, slug, '認証のスライド', 'slide');
+  await openHtml(page, app, html, slug, '認証のスライド');
   await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
   await expect(count(page)).toHaveText(/^1 \/ \d+$/);
 }

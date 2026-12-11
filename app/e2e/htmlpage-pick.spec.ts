@@ -3,7 +3,7 @@
 // `poll` に `anchor.sel`・`frameMeta.pick`・`where`（vN.html の行）・**安全**（「要素を選ぶ」を押さずに、枠のコードが `pick` を送っても、下書きはできない。`block` を偽造した `pick` も）・ライト／ダーク・1360／760・Markdown のページにバーは出ない。
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { EXPLAINER, SLIDES, TABS } from './page-samples';
+import { EXPLAINER, noDeck, SLIDES, TABS } from './page-samples';
 import { articleFrame, blkMarks, innerLocator, openHtml, pickBtn, type Rc, screenRect } from './page-ui';
 import { clickUntilPicked, fillAndAdd, stableBox, submitAll, ui } from './ui';
 
@@ -230,7 +230,7 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
     app,
   }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await openHtml(page, app, SLIDES, 'sl', '認証');
+    await openHtml(page, app, noDeck(SLIDES), 'sl', '認証');
     const sel = '#step-delete';
     await addElementComment(page, sel, 'ここは、順序が逆ではないですか？');
     await expect(blkMarks(page)).toHaveCount(1);
