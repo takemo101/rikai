@@ -1,6 +1,6 @@
 // スライド表示（F73）の操作帯（舞台の下）：◀ 戻る｜進み具合の線｜n / N｜次へ ▶｜一覧（左のスライド一覧を開く）。
 // 位置は、枠が持つ：◀ ▶ は、`move`（`shared/slides.ts` の純粋関数〔`prevPos`・`nextPos`〕で、頼んだ位置から数えて、`goto` で頼む）。**表示は、楽観的に書き換えない**（押したあとの位置は、枠の `slide-state` で決まる）。
-// 端（最初・最後）は、押せない（`disabled`）。「n / N」は `aria-live="polite"`（読み上げ）。**キーボードの新しいショートカットは、ない**（Tab で入る・Enter／Space は、ボタンの標準）。
+// 端（最初・最後）は、押せない（`disabled`）。「n / N」・段階のあるスライドの「段階 a/b」は `aria-live="polite"`（読み上げ）。「次へ」は、段階を先に進め、出し終えたら次のスライドへ（`nextPos`）：進み具合の線にも、段階が入る。**キーボードの新しいショートカットは、ない**（Tab で入る・Enter／Space は、ボタンの標準）。
 // 枠が読み込まれ、スライドが 0 枚のとき：「このページには、スライドがありません」と、「通常へ」。
 // 本文（`PageFrame.tsx`）は命令的な島：帯の要素は、`PageFrame` が作って本文に置き、中身（React の根）は、`mountDeckPart`（`htmlpage/pageStage.tsx`）が載せる。
 import { ChevronLeft, ChevronRight, List } from 'lucide-react';
@@ -38,7 +38,7 @@ export function DeckBar({ pageId }: { pageId: string }) {
         type="button"
         className="tbtn dk-prev"
         aria-label="前へ戻る"
-        title="前のスライドへ戻ります"
+        title="前の段階へ戻ります。最初の段階なら、前のスライドへ戻ります"
         disabled={!prev}
         onClick={() => move?.('prev')}
       >
@@ -59,11 +59,16 @@ export function DeckBar({ pageId }: { pageId: string }) {
       <span className="dk-count" aria-live="polite">
         {n ? `${cur + 1} / ${n}` : '…'}
       </span>
+      {steps > 0 ? (
+        <span className="dk-step" aria-live="polite">
+          {`段階 ${step}/${steps}`}
+        </span>
+      ) : null}
       <button
         type="button"
         className="tbtn dk-next"
         aria-label="次へ進む"
-        title="次のスライドへ進みます"
+        title="段階があれば、次の段階を出します。出し終えたら、次のスライドへ進みます"
         disabled={!next}
         onClick={() => move?.('next')}
       >

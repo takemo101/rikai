@@ -1,5 +1,6 @@
 // スライス E：設定・一時の状態（画面の広さ・外観・通知・トースト・ダイアログ・SSE の接続）。ほかのスライスを知らない。
 import type { StateCreator } from 'zustand';
+import type { MotionPref, TransitionPref } from '../../lib/motion';
 import { loadUi, SIDE_MAX, SIDE_MIN, type SideFoldKey, saveUi, type UiPrefs } from '../../lib/storage';
 import { applyTheme, type ThemeMode } from '../../lib/theme';
 import { applyViewPrefs, DEFAULT_VIEW, type ViewPrefs } from '../../lib/viewPrefs';
@@ -93,6 +94,9 @@ export interface SettingsActions {
   setView: (patch: Partial<ViewPrefs>) => void;
   /** 本文の見え方を、既定（ふつう・ゴシック・ふつう）に戻す */
   resetView: () => void;
+  /** スライド表示の動きの量（F73。`auto` は OS に従う）・切り替えの種類を選ぶ（保存する）。枠へ送るのは、`pageSlides.ts` が、変化を見て */
+  setMotion: (motion: MotionPref) => void;
+  setTransition: (transition: TransitionPref) => void;
   /** 右の幅を変える。save: false は、ドラッグの途中（離したとき、persistUi で保存する）。user: false は、「もとの幅」に戻す（利用者が決めた印を消す）。既定は、利用者が決めた幅（印を付ける） */
   setPanelW: (w: number, opts?: { save?: boolean; user?: boolean }) => void;
   persistUi: () => void;
@@ -171,6 +175,14 @@ export const createSettingsSlice: StateCreator<UiStore, [], [], SettingsSlice> =
     saveUi(get().ui);
   },
   resetView: () => get().setView(DEFAULT_VIEW),
+  setMotion: (motion) => {
+    set((s) => ({ ui: { ...s.ui, motion } }));
+    saveUi(get().ui);
+  },
+  setTransition: (transition) => {
+    set((s) => ({ ui: { ...s.ui, transition } }));
+    saveUi(get().ui);
+  },
   toggleLinks: () => {
     set((s) => ({ ui: { ...s.ui, links: !s.ui.links } }));
     saveUi(get().ui);

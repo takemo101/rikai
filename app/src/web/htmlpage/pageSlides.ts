@@ -4,15 +4,22 @@
 // 非信頼な入力（枠の JS が送れる）：形・上限・`rev`・範囲を、`shared/htmlpage-bridge.ts` の `parse*` が確かめた値だけを使う。**表示を変えるだけ**（コメント・保存・外への操作に使わない）。頻度の上限つき（超えた分は、最後の 1 つだけ、あとで）。
 // `rev` の競合：`slides`・`slide-state` が、`page-doc` より先に届いた（`rev` が、親の持つ `PageDoc.rev` より大きい）ときは、**1 つだけ覚えて**、`page-doc` が追いついてから処理する（`peekRev`）。
 // 枠の再読み込み（`rev` が、前より大きくならない）：スライドの一覧・位置を捨てる（古いスライドを、残さない）。
+// 動き（SL4）：**`fx`**（動きの量〔`ui.motion`：`auto` は OS の「視差効果を減らす」に従う〕・切り替えの種類〔`ui.transition`〕）を、枠の `page-doc` が届いたとき・`ui` の変化・OS の設定の変化のときに送る。
+//   **`pulse`**：選んだスレッド（`ui.active`・`focusSeq`：カードの押下・印の押下）の対象を、枠へ頼む（位置づけは、`pageModel.ts` の既存の関数。コメントの土台〔`pageComments.ts`〕には、触れない）。
+//   別のスライドにあれば、そのスライドへ移るのを待ってから（切り替えの動きが終わるまで）：移すのは、コメントの側（`goto`）。移らなければ、強調しない。
 import {
+  type FxMotion,
+  type FxTransition,
   PAGE_DOC_RATE,
   type PageDoc,
+  type PulseTarget,
   parseNav,
   parsePageDoc,
   parseSlideState,
   parseSlides,
   peekRev,
 } from '../../shared/htmlpage-bridge';
+import { fxWaitMs } from '../../shared/slide-fx';
 import {
   nextPos,
   prevPos,
@@ -21,9 +28,14 @@ import {
   SLIDE_STATE_RATE,
   type SlidePos,
   type SlidesInfo,
+  slideOfOffset,
 } from '../../shared/slides';
+import { prefersReduced, resolveMotion, subscribeReduced } from '../lib/motion';
+import { getView } from '../lib/view';
 import { useSlides } from '../store/slides';
+import { useUi } from '../store/ui';
 import { postToFrame } from './pageFrameRef';
+import { layoutFrameThreads, locateTargetsOf } from './pageModel';
 
 export interface PageSlidesOptions {
   /** `View.key`（スライドの置き場の印） */
@@ -165,18 +177,83 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
     const next = parsePageDoc(data, { deck: true });
     if (!next) return;
     // 再読み込み（`rev` が、前より大きくならない）：古い文書の一覧・位置は、残さない
-    if (doc && next.rev <= doc.rev) {
+    const reloaded = !!doc && next.rev <= doc.rev;
+    if (doc && reloaded) {
       info = null;
       heldSlides = null;
       heldState = null;
       wanted = null;
       useSlides.getState().begin(key, ctl);
     }
+    const first = !doc;
     doc = next;
+    if (first || reloaded) sendFx();
     const hs = heldSlides;
     heldSlides = null;
     if (hs) onSlides(hs);
   };
+
+  /** 枠へ送る動きの量・切り替え（OS の「視差効果を減らす」で `auto` を決めた値） */
+  const fxNow = (): { motion: FxMotion; transition: FxTransition } => {
+    const ui = useUi.getState().ui;
+    return { motion: resolveMotion(ui.motion, prefersReduced()), transition: ui.transition };
+  };
+  const sendFx = (): void => {
+    if (!doc || disposed) return;
+    postToFrame(iframe, { type: 'fx', ...fxNow() });
+  };
+
+  // ---- 強調（`pulse`）：選んだスレッドの対象を、枠へ頼む ----
+  let pulseSeq = 0;
+  let pulseTimer = 0;
+  let pulseUnsub: (() => void) | null = null;
+  const stopPulseWait = (): void => {
+    window.clearTimeout(pulseTimer);
+    pulseTimer = 0;
+    pulseUnsub?.();
+    pulseUnsub = null;
+  };
+  /** スレッドの対象（`LocateTarget` から `tid` を除いた形）と、それがあるスライド（−1：スライドの外）。位置のない・別のページ・見つからないスレッドは null */
+  const pulseTargetOf = (tid: string): { target: PulseTarget; slide: number } | null => {
+    const view = getView();
+    const thread = view && view.key === key && doc ? view.topic.threads.find((t) => t.id === tid) : undefined;
+    if (!view || !doc || !thread || thread.page !== view.page) return null;
+    const layout = layoutFrameThreads(doc, [thread], view.version);
+    const spot = layout.spots.get(tid);
+    const found = locateTargetsOf(doc, layout, null, 2)[0];
+    if (!spot || !found) return null;
+    const { tid: _tid, ...target } = found;
+    return { target, slide: slideOfOffset(doc, spot.s) };
+  };
+  const pulseThread = (tid: string): void => {
+    stopPulseWait();
+    const hit = pulseTargetOf(tid);
+    if (!hit) return;
+    const seq = ++pulseSeq;
+    const fire = (): void => {
+      if (seq !== pulseSeq || !doc || disposed) return;
+      postToFrame(iframe, { type: 'pulse', rev: doc.rev, ...hit.target });
+    };
+    if (hit.slide < 0 || hit.slide === useSlides.getState().cur) {
+      fire();
+      return;
+    }
+    // 別のスライド：移るのを待ち（`SLIDE_GOTO_WAIT_MS`）、切り替えの動きが終わってから光らせる。移らなければ、何もしない
+    const fxv = fxNow();
+    const settle = (): void => {
+      stopPulseWait();
+      pulseTimer = window.setTimeout(fire, fxWaitMs(fxv.motion, fxv.transition, 'transition'));
+    };
+    pulseUnsub = useSlides.subscribe((s) => {
+      if (s.cur === hit.slide) settle();
+    });
+    pulseTimer = window.setTimeout(stopPulseWait, SLIDE_GOTO_WAIT_MS);
+  };
+  const unsubUi = useUi.subscribe((s, prev) => {
+    if (s.ui.motion !== prev.ui.motion || s.ui.transition !== prev.ui.transition) sendFx();
+    if (s.active && (s.active !== prev.active || s.focusSeq !== prev.focusSeq)) pulseThread(s.active);
+  });
+  const unsubReduced = subscribeReduced(sendFx);
 
   const docGate = gate(PAGE_DOC_RATE, onDoc);
   const slidesGate = gate(PAGE_DOC_RATE, onSlides); // `slides` は、`page-doc` と同じ契機でしか送られない
@@ -201,6 +278,9 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
     dispose() {
       disposed = true;
       window.clearTimeout(wantedTimer);
+      stopPulseWait();
+      unsubUi();
+      unsubReduced();
       docGate.dispose();
       slidesGate.dispose();
       stateGate.dispose();

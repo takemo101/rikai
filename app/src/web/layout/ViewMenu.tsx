@@ -1,17 +1,23 @@
 // 「表示」ボタン（上のバー `#btn-view`。外観のボタンの隣）と、小さなポップオーバー（F66）：本文の幅・書体・文字サイズを選ぶ。選んだ値は、すぐ本文に効き、`rikai-ui` に保存する（`ui.view`）。
 // 3 つの項目は、ラジオのグループ（`<fieldset>`＋`<input type="radio">`：矢印キーで選べる。選んでいるものは、色だけでなく、太い枠・✓ で言う）。「既定に戻す」で、3 つとも既定へ。
 // 開く：ボタンを押す（焦点は、選んでいる幅のラジオへ）。閉じる：Esc（焦点は、ボタンへ戻る）・外を押す・Tab で外へ出る・もう一度ボタンを押す。
+// 下に、スライド表示のあいだだけ、「動き」「切り替え」（F73：`ui.motion`・`ui.transition`。`<select>`：選ぶと、すぐ枠へ効き、`rikai-ui` に保存する。「自動」は、OS の「視差効果を減らす」に従う）。「既定に戻す」は、本文の見え方の 3 つだけ。
 // 位置は、窓に固定（上のバーのすぐ下・右寄せ）：ボタンが、狭い窓で、左寄りでも、はみ出さない。非モーダル（本文は、開いたままでも、触れる：幅を変えながら、本文を見られる）。
 import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
+import { MOTION_CHOICES, type MotionPref, TRANSITION_CHOICES, type TransitionPref } from '../lib/motion';
 import { VIEW_CHOICES, VIEW_LABEL, type ViewPrefs } from '../lib/viewPrefs';
+import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';
 
 const KEYS = ['width', 'font', 'size'] as const satisfies readonly (keyof ViewPrefs)[];
 
 export function ViewMenu() {
   const view = useUi((s) => s.ui.view);
+  const motion = useUi((s) => s.ui.motion);
+  const transition = useUi((s) => s.ui.transition);
+  const deck = useSlides((s) => s.active); // スライド表示のあいだだけ、動きの設定を出す（ほかのページの設定は、これまでどおり）
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -89,6 +95,38 @@ export function ViewMenu() {
               </div>
             </fieldset>
           ))}
+          {deck ? (
+            <div className="viewgrp viewfx" data-key="slide-fx">
+              <label className="viewsel">
+                <span>スライドの動き</span>
+                <select
+                  name={`${id}-motion`}
+                  value={motion}
+                  onChange={(e) => useUi.getState().setMotion(e.target.value as MotionPref)}
+                >
+                  {MOTION_CHOICES.map(([value, text]) => (
+                    <option key={value} value={value}>
+                      {text}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="viewsel">
+                <span>スライドの切り替え</span>
+                <select
+                  name={`${id}-transition`}
+                  value={transition}
+                  onChange={(e) => useUi.getState().setTransition(e.target.value as TransitionPref)}
+                >
+                  {TRANSITION_CHOICES.map(([value, text]) => (
+                    <option key={value} value={value}>
+                      {text}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : null}
           <button
             type="button"
             className="ghost small viewreset"
