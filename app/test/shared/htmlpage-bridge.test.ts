@@ -16,18 +16,42 @@ import {
   PAGE_RECTS_MAX,
   PAGE_TEXT_MAX,
   type PageDoc,
+  type PageToFrame,
   parseHit,
   parseLocated,
+  parseNav,
   parseOver,
   parsePageDoc,
   parsePageSel,
   parseProbed,
+  parseSlideState,
+  parseSlides,
+  parseSlideThumb,
+  peekRev,
   probeId,
   revealWithMap,
 } from '../../src/shared/htmlpage-bridge';
 import { reveal } from '../../src/shared/reveal';
+import {
+  SLIDE_NOTE_MAX,
+  SLIDE_STEPS_MAX,
+  SLIDE_THUMB_CHARS,
+  SLIDE_TITLE_MAX,
+  SLIDES_MAX,
+  type SlidesInfo,
+} from '../../src/shared/slides';
 import { QUOTE_MAX } from '../../src/web/interact/selection';
-import { pageDoc, pageDocMessage, selectionMessage, wire } from '../support/page-frame';
+import {
+  deckFixture,
+  navMessage,
+  PNG_1PX,
+  pageDoc,
+  pageDocMessage,
+  selectionMessage,
+  slideStateMessage,
+  slideThumbMessage,
+  wire,
+} from '../support/page-frame';
 
 type Obj = Record<string, unknown>;
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -1197,4 +1221,418 @@ test('上限の契約：橋の検査の引用・前後の文脈・ラベルの�
   expect(a?.suffix.length).toBe(PAGE_CONTEXT_MAX);
   expect(a?.label.length).toBe(PAGE_LABEL_MAX);
   expect(QUOTE_MAX).toBe(PAGE_QUOTE_MAX);
+});
+
+// ======== スライドのあるページ（F73：`?deck=1` の枠） ========
+
+const DECK = deckFixture([
+  { blocks: [{ text: '表紙', heading: 1 }], steps: 0, title: '表紙' },
+  { blocks: ['トークンは鍵', '段階 1', '段階 2'], steps: 3, title: 'トークン', id: 'token', note: '解説\n二行目' },
+  { blocks: ['まとめ'], steps: 1, title: 'まとめ' },
+]);
+/** 上のスライド一覧（`rev` 1・3 枚）。`parseSlides` の入力の素 */
+const slidesOf = (over: Obj = {}, items?: Obj[]): Obj =>
+  clone({ ...DECK.slidesMsg, ...(items ? { items } : {}), ...over });
+const itemsOf = (): Obj[] => clone((DECK.slidesMsg as { items: Obj[] }).items);
+const slidesRej = (name: string, bad: unknown, doc: Pick<PageDoc, 'rev' | 'blocks'> = DECK.doc): void =>
+  expect(parseSlides(bad, doc), name).toBeNull();
+
+test('deck の page-doc：すべてのブロックが `slide`（整数 −1〜199）を持つ。出力のブロックも持つ（ハッシュ・id には入らない）', () => {
+  const doc = parsePageDoc(DECK.docMessage, { deck: true });
+  expect(doc).not.toBeNull();
+  expect(doc?.blocks.map((b) => b.slide)).toEqual([0, 1, 1, 1, 2]);
+  expect(doc?.blocks.map((b) => b.id)).toEqual(['f0', 'f1', 'f2', 'f3', 'f4']);
+  // スライドの外のブロック（−1）と上限（199）
+  const out = deckFixture([{ blocks: ['a'] }, { blocks: ['b'] }], { outside: ['外の見出し'] });
+  expect(out.doc.blocks.map((b) => b.slide)).toEqual([-1, 0, 1]);
+  const edge = pageDocMessage([
+    { text: 'x', slide: 199 },
+    { text: 'y', slide: -1 },
+  ]);
+  expect(parsePageDoc(edge, { deck: true })?.blocks.map((b) => b.slide)).toEqual([199, -1]);
+  // ハッシュ・id は、slide があってもなくても同じ（並べ替えでコメントの手がかりが変わらない）
+  const plain = parsePageDoc(pageDocMessage(['x', 'y']));
+  const withSlide = parsePageDoc(
+    pageDocMessage([
+      { text: 'x', slide: 0 },
+      { text: 'y', slide: 1 },
+    ]),
+    { deck: true },
+  );
+  expect(withSlide?.blocks.map((b) => [b.id, b.hash])).toEqual(plain?.blocks.map((b) => [b.id, b.hash]));
+});
+
+test('deck の page-doc：`slide` を持たないブロックが 1 つでもあれば、全体を捨てる', () => {
+  const msg = clone(DECK.docMessage) as { blocks: Obj[] };
+  for (let i = 0; i < msg.blocks.length; i++) {
+    const m = clone(msg);
+    delete m.blocks[i]?.slide;
+    expect(parsePageDoc(m, { deck: true }), `blocks[${i}] の slide なし`).toBeNull();
+  }
+  expect(parsePageDoc(pageDocMessage(['a', 'b']), { deck: true }), 'deck なしの形を、deck の枠が送る').toBeNull();
+});
+
+test('deck の page-doc：`slide` の値の検査（範囲・整数・型）', () => {
+  const at = (v: unknown) => {
+    const m = clone(DECK.docMessage) as { blocks: Obj[] };
+    (m.blocks[1] as Obj).slide = v;
+    return parsePageDoc(m, { deck: true });
+  };
+  for (const bad of [-2, 200, 1000, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '1', null, true, [], {}, undefined])
+    expect(at(bad), String(bad)).toBeNull();
+  for (const ok of [-1, 0, 199]) expect(at(ok), String(ok)).not.toBeNull();
+});
+
+test('deck の page-doc：ブロックに余分なキーがあれば捨てる・ほかの検査は、deck でも同じ・継承した slide は不可', () => {
+  const m = clone(DECK.docMessage) as { blocks: Obj[] };
+  (m.blocks[0] as Obj).extra = 1;
+  expect(parsePageDoc(m, { deck: true })).toBeNull();
+  const dup = clone(DECK.docMessage) as { blocks: Obj[] };
+  (dup.blocks[1] as Obj).id = 'f0';
+  expect(parsePageDoc(dup, { deck: true })).toBeNull();
+  const inherit = clone(DECK.docMessage) as { blocks: Obj[] };
+  const b0 = inherit.blocks[0] as Obj;
+  inherit.blocks[0] = Object.assign(Object.create({ slide: 0 }), { ...b0, slide: undefined });
+  delete (inherit.blocks[0] as Obj).slide;
+  expect(parsePageDoc(inherit, { deck: true })).toBeNull();
+});
+
+test('非 deck の枠：`slide` キーのあるブロックは、全体を捨てる（deck の形を、非 deck の枠が送れない）。出力に slide のキーは現れない', () => {
+  expect(parsePageDoc(DECK.docMessage)).toBeNull();
+  expect(parsePageDoc(DECK.docMessage, {})).toBeNull();
+  expect(parsePageDoc(DECK.docMessage, { deck: false })).toBeNull();
+  const m = pageDocMessage(['a', 'b']);
+  for (const opts of [undefined, {}, { deck: false }]) {
+    const doc = parsePageDoc(m, opts);
+    expect(doc).not.toBeNull();
+    expect(doc?.blocks.every((b) => !('slide' in b))).toBe(true);
+  }
+  // 1 つのブロックだけが slide を持つ形も、捨てる
+  const one = clone(m) as { blocks: Obj[] };
+  (one.blocks[1] as Obj).slide = 0;
+  expect(parsePageDoc(one)).toBeNull();
+});
+
+test('parseSlides：正しい形は通る。新しいオブジェクトで返す・title は空白を整え、note は改行を残す', () => {
+  const r = parseSlides(DECK.slidesMsg, DECK.doc);
+  expect(r).toEqual({
+    rev: 1,
+    items: [
+      { id: 's0', title: '表紙', steps: 0, note: '', hash: expect.stringMatching(/^[0-9a-z]+$/) },
+      { id: 'token', title: 'トークン', steps: 3, note: '解説\n二行目', hash: expect.any(String) },
+      { id: 's2', title: 'まとめ', steps: 1, note: '', hash: expect.any(String) },
+    ],
+  });
+  expect(r?.items).not.toBe((DECK.slidesMsg as { items: unknown }).items);
+  const it0 = (DECK.slidesMsg as { items: Obj[] }).items[0];
+  expect(r?.items[0]).not.toBe(it0);
+  const spaced = slidesOf({}, [{ ...itemsOf()[0], title: '  あ \n い\t' }]);
+  expect(parseSlides(spaced, pageDoc(['x'], { rev: 1 }))?.items[0]?.title).toBe('あ い');
+});
+
+test('parseSlides：0 枚も通る・上限（200 枚）はちょうどが通り、+1 は捨てる', () => {
+  const doc = pageDoc(['x'], { rev: 1 });
+  expect(parseSlides(slidesOf({}, []), doc)).toEqual({ rev: 1, items: [] });
+  const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ ...itemsOf()[0], id: `s${i}` }));
+  expect(parseSlides(slidesOf({}, mk(SLIDES_MAX)), doc)?.items.length).toBe(SLIDES_MAX);
+  slidesRej('201 枚', slidesOf({}, mk(SLIDES_MAX + 1)), doc);
+});
+
+test('parseSlides：巨大な `items` は、要素を読む前に断る（疎の配列・読むと例外になる要素）', () => {
+  const doc = pageDoc(['x'], { rev: 1 });
+  const sparse = new Array(1e9);
+  slidesRej('疎の巨大な配列', { ...slidesOf(), items: sparse }, doc);
+  const trap = new Array(SLIDES_MAX + 1);
+  Object.defineProperty(trap, 0, {
+    get() {
+      throw new Error('要素を読んだ');
+    },
+  });
+  expect(() => parseSlides({ ...slidesOf(), items: trap }, doc)).not.toThrow();
+  slidesRej('上限+1 の配列', { ...slidesOf(), items: trap }, doc);
+  // 疎の配列（上限の内側・穴あり）は、穴を読んで型違いになる
+  const holes = new Array(3);
+  slidesRej('穴のある配列', { ...slidesOf(), items: holes }, doc);
+});
+
+test('parseSlides：キーの過不足・型違い（全体を捨てる）', () => {
+  const doc = pageDoc(['x'], { rev: 1 });
+  const bad: Array<[string, unknown]> = [
+    ['null', null],
+    ['配列', []],
+    ['文字列', 'slides'],
+    ['余分なキー', slidesOf({ extra: 1 })],
+    ['items なし', slidesOf({ items: undefined })],
+    ['rev なし', slidesOf({ rev: undefined })],
+    ['__rikai が違う', slidesOf({ __rikai: 2 })],
+    ['type が違う', slidesOf({ type: 'slide-state' })],
+    ['items が配列でない', slidesOf({ items: { length: 1 } })],
+    ['items が文字列', slidesOf({ items: 'abc' })],
+    ['要素が null', slidesOf({}, [null as never])],
+    ['要素が配列', slidesOf({}, [[] as never])],
+    ['要素に余分なキー', slidesOf({}, [{ ...itemsOf()[0], extra: 1 }])],
+    ['要素のキーが足りない（note）', slidesOf({}, [{ ...itemsOf()[0], note: undefined }])],
+    ['要素のキーが足りない（hash）', slidesOf({}, [{ ...itemsOf()[0], hash: undefined }])],
+    ['要素のキーが足りない（steps）', slidesOf({}, [{ ...itemsOf()[0], steps: undefined }])],
+    ['要素のキーが足りない（title）', slidesOf({}, [{ ...itemsOf()[0], title: undefined }])],
+    ['要素のキーが足りない（id）', slidesOf({}, [{ ...itemsOf()[0], id: undefined }])],
+  ];
+  for (const [name, m] of bad) slidesRej(name, m, doc);
+  // 継承したキー
+  const inh = Object.assign(Object.create({ items: [] }), { __rikai: 1, type: 'slides', rev: 1 });
+  slidesRej('items が継承', inh, doc);
+  slidesRej(
+    '要素のキーが継承',
+    slidesOf({}, [Object.assign(Object.create({ note: '' }), { id: 'a', title: 't', steps: 0, hash: 'h' })]),
+    doc,
+  );
+  // __proto__ を own のキーに持つ
+  slidesRej('__proto__ を持つ', proto('{"__rikai":1,"type":"slides","rev":1,"items":[],"__proto__":{"x":1}}'), doc);
+  const withProto = proto(
+    '{"__rikai":1,"type":"slides","rev":1,"items":[{"id":"a","title":"t","steps":0,"note":"","hash":"h","__proto__":1}]}',
+  );
+  slidesRej('要素が __proto__ を持つ', withProto, doc);
+});
+
+test('parseSlides：rev は、親の持つ文書の rev と同じものだけ（先・後・小数・NaN・負・巨大）', () => {
+  const doc = pageDoc(['x'], { rev: 5 });
+  const m = (rev: unknown) => slidesOf({ rev }, []);
+  expect(parseSlides(m(5), doc)).not.toBeNull();
+  for (const bad of [4, 6, 0, -5, 5.5, Number.NaN, '5', null, 2 ** 31, 5e300])
+    slidesRej(`rev ${String(bad)}`, m(bad), doc);
+});
+
+test('parseSlides：id の形・重複', () => {
+  const doc = pageDoc(['x'], { rev: 1 });
+  const one = (id: unknown) => slidesOf({}, [{ ...itemsOf()[0], id }]);
+  for (const ok of ['a', 'A9', 'a-b_c.d:e', `a${'b'.repeat(63)}`, '0'])
+    expect(parseSlides(one(ok), doc), ok).not.toBeNull();
+  for (const bad of [
+    '',
+    '-a',
+    '_a',
+    '.a',
+    ':a',
+    'a b',
+    'a/b',
+    'あ',
+    `a${'b'.repeat(64)}`,
+    'a\n',
+    'a\u200b',
+    '__proto__!',
+    5,
+    null,
+    [],
+    {},
+  ])
+    slidesRej(`id ${JSON.stringify(bad)}`, one(bad), doc);
+  const dup = slidesOf({}, [itemsOf()[0] as Obj, itemsOf()[0] as Obj]);
+  slidesRej('id が重複', dup, doc);
+  const dup2 = slidesOf({}, [
+    { ...itemsOf()[0], id: 'a' },
+    { ...itemsOf()[0], id: 'b' },
+    { ...itemsOf()[0], id: 'a' },
+  ]);
+  slidesRej('離れた id の重複', dup2, doc);
+  expect(
+    parseSlides(
+      slidesOf({}, [
+        { ...itemsOf()[0], id: 'a' },
+        { ...itemsOf()[0], id: 'A' },
+      ]),
+      doc,
+    ),
+  ).not.toBeNull();
+});
+
+test('parseSlides：title（120 字・reveal・文字列）・note（2000 字・reveal・文字列）', () => {
+  const doc = pageDoc(['x'], { rev: 1 });
+  const one = (over: Obj) => slidesOf({}, [{ ...itemsOf()[0], ...over }]);
+  expect(parseSlides(one({ title: 'あ'.repeat(SLIDE_TITLE_MAX) }), doc)).not.toBeNull();
+  slidesRej('title が上限+1', one({ title: 'あ'.repeat(SLIDE_TITLE_MAX + 1) }), doc);
+  expect(parseSlides(one({ note: 'あ'.repeat(SLIDE_NOTE_MAX) }), doc)).not.toBeNull();
+  slidesRej('note が上限+1', one({ note: 'あ'.repeat(SLIDE_NOTE_MAX + 1) }), doc);
+  for (const bad of [5, null, [], {}, true]) {
+    slidesRej(`title ${JSON.stringify(bad)}`, one({ title: bad }), doc);
+    slidesRej(`note ${JSON.stringify(bad)}`, one({ note: bad }), doc);
+  }
+  // 見えない文字は、\uXXXX の見える形にする（利用者に見えない指示を、AI に渡させない）
+  const r = parseSlides(one({ title: 'a\u200bb', note: 'x\u202ey' }), doc);
+  expect(r?.items[0]?.title).toBe(reveal('a\u200bb'));
+  expect(r?.items[0]?.title).toBe('a\\u200Bb');
+  expect(r?.items[0]?.note).toBe(reveal('x\u202ey'));
+  expect(r?.items[0]?.note).not.toContain('\u202e');
+  expect(parseSlides(one({ title: '', note: '' }), doc)?.items[0]).toMatchObject({ title: '', note: '' });
+});
+
+test('parseSlides：steps（0〜50 の整数）・hash（[0-9a-z]{1,16}）', () => {
+  const doc = pageDoc(['x'], { rev: 1 });
+  const one = (over: Obj) => slidesOf({}, [{ ...itemsOf()[0], ...over }]);
+  for (const ok of [0, 1, SLIDE_STEPS_MAX]) expect(parseSlides(one({ steps: ok }), doc), String(ok)).not.toBeNull();
+  for (const bad of [-1, SLIDE_STEPS_MAX + 1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '3', null, true, [], 1e9])
+    slidesRej(`steps ${String(bad)}`, one({ steps: bad }), doc);
+  for (const ok of ['a', '0', 'z9', 'a'.repeat(16)]) expect(parseSlides(one({ hash: ok }), doc), ok).not.toBeNull();
+  for (const bad of ['', 'A', 'a-b', 'a b', 'a'.repeat(17), 'あ', 5, null, '__proto__'])
+    slidesRej(`hash ${JSON.stringify(bad)}`, one({ hash: bad }), doc);
+});
+
+test('parseSlides：文書のブロックの slide が、枚数の外なら捨てる（一覧と索引が、整合しない）', () => {
+  const doc = pageDoc(
+    [
+      { text: 'a', slide: 0 },
+      { text: 'b', slide: 2 },
+    ],
+    { rev: 1 },
+    { deck: true },
+  );
+  slidesRej('3 枚目のブロックがあるのに 2 枚', slidesOf({}, itemsOf().slice(0, 2)), doc);
+  expect(parseSlides(slidesOf({}, itemsOf()), doc)).not.toBeNull();
+  // deck でない文書（slide なし）は、見ない
+  expect(parseSlides(slidesOf({}, itemsOf()), pageDoc(['a', 'b'], { rev: 1 }))).not.toBeNull();
+});
+
+test('peekRev：rev だけを読む（先に届いたものを覚えるため）', () => {
+  expect(peekRev(slidesOf({ rev: 7 }))).toBe(7);
+  expect(peekRev(slidesOf({ rev: 0 }))).toBe(0);
+  for (const bad of [
+    null,
+    [],
+    'x',
+    5,
+    {},
+    { rev: -1 },
+    { rev: 1.5 },
+    { rev: Number.NaN },
+    { rev: '1' },
+    { rev: 2 ** 31 },
+    Object.create({ rev: 1 }),
+  ])
+    expect(peekRev(bad), JSON.stringify(bad)).toBeNull();
+});
+
+const INFO: SlidesInfo = DECK.slides;
+
+test('parseSlideState：正しい形・新しいオブジェクト・step は「そのスライドの」steps まで', () => {
+  const ok = slideStateMessage(1, 1, 3);
+  const r = parseSlideState(ok, INFO);
+  expect(r).toEqual({ rev: 1, cur: 1, step: 3 });
+  expect(parseSlideState(ok, INFO)).not.toBe(ok);
+  expect(parseSlideState(slideStateMessage(1, 0, 0), INFO)).toEqual({ rev: 1, cur: 0, step: 0 });
+  expect(parseSlideState(slideStateMessage(1, 2, 1), INFO)).toEqual({ rev: 1, cur: 2, step: 1 });
+  // 0 枚目は steps 0：step 1 は、別のスライドの段階数なので不可
+  expect(parseSlideState(slideStateMessage(1, 0, 1), INFO)).toBeNull();
+  expect(parseSlideState(slideStateMessage(1, 2, 2), INFO)).toBeNull();
+  expect(parseSlideState(slideStateMessage(1, 1, 4), INFO)).toBeNull();
+});
+
+test('parseSlideState：敵意のある入力（キー・rev・cur・step）', () => {
+  const bad: Array<[string, unknown]> = [
+    ['null', null],
+    ['配列', []],
+    ['余分なキー', slideStateMessage(1, 0, 0, { extra: 1 })],
+    ['cur なし', slideStateMessage(1, 0, 0, { cur: undefined })],
+    ['step なし', slideStateMessage(1, 0, 0, { step: undefined })],
+    ['rev なし', slideStateMessage(1, 0, 0, { rev: undefined })],
+    ['type が違う', slideStateMessage(1, 0, 0, { type: 'slides' })],
+    ['__rikai が違う', slideStateMessage(1, 0, 0, { __rikai: 0 })],
+    ['rev が古い', slideStateMessage(0, 0, 0)],
+    ['rev が新しい', slideStateMessage(2, 0, 0)],
+    ['rev が小数', slideStateMessage(1.5, 0, 0)],
+    ['rev が文字列', slideStateMessage('1' as never, 0, 0)],
+    ['cur が負', slideStateMessage(1, -1, 0)],
+    ['cur が枚数', slideStateMessage(1, 3, 0)],
+    ['cur が小数', slideStateMessage(1, 0.5, 0)],
+    ['cur が NaN', slideStateMessage(1, Number.NaN, 0)],
+    ['cur が Infinity', slideStateMessage(1, Number.POSITIVE_INFINITY, 0)],
+    ['cur が文字列', slideStateMessage(1, '0' as never, 0)],
+    ['cur が巨大', slideStateMessage(1, 1e12, 0)],
+    ['step が負', slideStateMessage(1, 1, -1)],
+    ['step が小数', slideStateMessage(1, 1, 1.5)],
+    ['step が NaN', slideStateMessage(1, 1, Number.NaN)],
+    ['step が文字列', slideStateMessage(1, 1, '1' as never)],
+    ['step が null', slideStateMessage(1, 1, null as never)],
+    ['__proto__', proto('{"__rikai":1,"type":"slide-state","rev":1,"cur":0,"step":0,"__proto__":{}}')],
+    ['継承したキー', Object.assign(Object.create({ cur: 0, step: 0 }), { __rikai: 1, type: 'slide-state', rev: 1 })],
+  ];
+  for (const [name, m] of bad) expect(parseSlideState(m, INFO), name).toBeNull();
+  // 0 枚の一覧には、どの位置もない
+  expect(parseSlideState(slideStateMessage(1, 0, 0), { rev: 1, items: [] })).toBeNull();
+});
+
+test('parseSlideThumb：正しい形・png は null か PNG の data URL（120,000 字まで）', () => {
+  const r = parseSlideThumb(slideThumbMessage('s3', 1), 's3', INFO);
+  expect(r).toEqual({ id: 's3', slide: 1, png: PNG_1PX });
+  expect(parseSlideThumb(slideThumbMessage('s3', 1, null), 's3', INFO)).toEqual({ id: 's3', slide: 1, png: null });
+  const head = 'data:image/png;base64,';
+  const at = (n: number) => `${head}${'A'.repeat(n - head.length)}`;
+  expect(parseSlideThumb(slideThumbMessage('s3', 1, at(SLIDE_THUMB_CHARS)), 's3', INFO)).not.toBeNull();
+  expect(parseSlideThumb(slideThumbMessage('s3', 1, at(SLIDE_THUMB_CHARS + 1)), 's3', INFO)).toBeNull();
+  expect(parseSlideThumb(slideThumbMessage('s3', 1, `${PNG_1PX.slice(0, -1)}=`), 's3', INFO)).not.toBeNull();
+});
+
+test('parseSlideThumb：敵意のある入力（id・slide・png・キー）', () => {
+  const bad: Array<[string, unknown, string?]> = [
+    ['null', null],
+    ['余分なキー', slideThumbMessage('s3', 1, PNG_1PX, { extra: 1 })],
+    ['png なし', slideThumbMessage('s3', 1, PNG_1PX, { png: undefined })],
+    ['slide なし', slideThumbMessage('s3', 1, PNG_1PX, { slide: undefined })],
+    ['id なし', slideThumbMessage('s3', 1, PNG_1PX, { id: undefined })],
+    ['type が違う', slideThumbMessage('s3', 1, PNG_1PX, { type: 'snapshot' })],
+    ['期待の id と違う（知らない id）', slideThumbMessage('s4', 1), 's3'],
+    ['id の形が違う（l3）', slideThumbMessage('l3', 1), 'l3'],
+    ['id が数', slideThumbMessage(3 as never, 1), '3'],
+    ['id が長すぎる', slideThumbMessage('s1234567890', 1), 's1234567890'],
+    ['id が空', slideThumbMessage('', 1), ''],
+    ['slide が負', slideThumbMessage('s3', -1)],
+    ['slide が枚数', slideThumbMessage('s3', 3)],
+    ['slide が小数', slideThumbMessage('s3', 0.5)],
+    ['slide が NaN', slideThumbMessage('s3', Number.NaN)],
+    ['slide が文字列', slideThumbMessage('s3', '1' as never)],
+    ['png が JPEG', slideThumbMessage('s3', 1, 'data:image/jpeg;base64,AAAA')],
+    ['png が http', slideThumbMessage('s3', 1, 'http://example.com/a.png')],
+    ['png が svg', slideThumbMessage('s3', 1, 'data:image/svg+xml;base64,AAAA')],
+    ['png が javascript', slideThumbMessage('s3', 1, 'javascript:alert(1)')],
+    ['png の先頭に余分', slideThumbMessage('s3', 1, ` ${PNG_1PX}`)],
+    ['png に base64 でない文字', slideThumbMessage('s3', 1, `${PNG_1PX}"onload="x`)],
+    ['png が空の本体', slideThumbMessage('s3', 1, 'data:image/png;base64,')],
+    ['png が数', slideThumbMessage('s3', 1, 5 as never)],
+    ['png が配列（文字列に変えると、PNG に見える）', slideThumbMessage('s3', 1, [PNG_1PX] as never)],
+    ['png が toString を持つ object', slideThumbMessage('s3', 1, { toString: () => PNG_1PX, length: 1 } as never)],
+    ['png が undefined でない false', slideThumbMessage('s3', 1, false as never)],
+    ['__proto__', proto('{"__rikai":1,"type":"slide-thumb","id":"s3","slide":1,"png":null,"__proto__":{}}')],
+  ];
+  for (const [name, m, expectId] of bad) expect(parseSlideThumb(m, expectId ?? 's3', INFO), name).toBeNull();
+  expect(parseSlideThumb(slideThumbMessage('s3', 1), 's3', { rev: 1, items: [] })).toBeNull();
+});
+
+test('parseNav：next か prev だけ・余分なキー・型違いは捨てる', () => {
+  expect(parseNav(navMessage('next'))).toBe('next');
+  expect(parseNav(navMessage('prev'))).toBe('prev');
+  const bad: unknown[] = [
+    null,
+    [],
+    navMessage('jump' as never),
+    navMessage('NEXT' as never),
+    navMessage('' as never),
+    navMessage(5 as never),
+    navMessage('next', { extra: 1 }),
+    navMessage('next', { dir: undefined }),
+    navMessage('next', { type: 'esc' }),
+    navMessage('next', { __rikai: 2 }),
+    { __rikai: 1, type: 'nav' },
+    Object.assign(Object.create({ dir: 'next' }), { __rikai: 1, type: 'nav' }),
+    proto('{"__rikai":1,"type":"nav","dir":"next","__proto__":{}}'),
+  ];
+  for (const [i, m] of bad.entries()) expect(parseNav(m), `#${i}`).toBeNull();
+});
+
+test('画面 → 枠：goto・fx・pulse・thumb-req の型（PageToFrame の和）', () => {
+  const msgs: PageToFrame[] = [
+    { __rikai: 1, type: 'goto', rev: 1, slide: 2, step: 0 },
+    { __rikai: 1, type: 'fx', motion: 'calm', transition: 'zoom' },
+    { __rikai: 1, type: 'pulse', rev: 1, k: 'blk', id: 'f3', sel: '#a' },
+    { __rikai: 1, type: 'pulse', rev: 1, k: 'text', s: 0, e: 4 },
+    { __rikai: 1, type: 'thumb-req', id: 's1', slide: 0 },
+  ];
+  expect(msgs.map((m) => m.type)).toEqual(['goto', 'fx', 'pulse', 'pulse', 'thumb-req']);
 });

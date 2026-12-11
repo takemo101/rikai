@@ -1,6 +1,8 @@
 // アンカー（コメントの範囲）の整形：外から来た値を、境界で一度だけ、型のある形にする（文字数を切る・範囲を丸める）。
-import { normSel } from '../shared/reveal';
-import type { Anchor, Rect } from '../shared/types';
+import { flat } from '../shared/frame-check';
+import { normSel, reveal, shownLength } from '../shared/reveal';
+import { SLIDE_ID, SLIDE_TITLE_MAX } from '../shared/slides';
+import type { Anchor, Rect, SlideRef } from '../shared/types';
 import { str } from './util';
 
 type Loose = Record<string, unknown>;
@@ -19,11 +21,32 @@ export function normRect(r: unknown): Rect | null {
   return w < 0.0005 || h < 0.0005 ? null : { x: c(raw[0], -100, 100), y: c(raw[1], -100, 100), w, h };
 }
 
+const own = (o: object, k: string): unknown => (Object.hasOwn(o, k) ? (o as Loose)[k] : undefined);
+
+/**
+ * スライド全体を指す印（`Anchor.slide`：F73）の整形：`id`（`SLIDE_ID` の形。なければ、`slide` ごと持たない）・`n`（1〜999 の整数。ほかは省く）・`title`（見える形・空白は 1 つに整える・
+ * `SLIDE_TITLE_MAX` 字〔`\uXXXX` は 1 字〕まで。長すぎる・空は省く：切らない＝何度かけても同じ）。自分の持つキーだけを読む。AI の `threads[].anchor.slide` は、`{ id }` だけでよい
+ */
+export function normSlide(v: unknown): SlideRef | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const id = own(v, 'id');
+  if (typeof id !== 'string' || !SLIDE_ID.test(id)) return null;
+  const n = own(v, 'n');
+  const rawTitle = own(v, 'title');
+  const title = typeof rawTitle === 'string' && rawTitle.length <= SLIDE_TITLE_MAX * 10 ? flat(reveal(rawTitle)) : '';
+  return {
+    id,
+    ...(typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 999 ? { n } : {}),
+    ...(title && shownLength(title) <= SLIDE_TITLE_MAX ? { title } : {}),
+  };
+}
+
 export function normAnchor(a: unknown): Anchor | null {
   if (!a || typeof a !== 'object') return null;
   const o = a as Loose;
   const rect = normRect(o.rect);
   const sel = normSel(o.sel);
+  const slide = normSlide(o.slide);
   return {
     blockId: str(o.blockId, 40),
     blockHash: str(o.blockHash, 40),
@@ -35,5 +58,6 @@ export function normAnchor(a: unknown): Anchor | null {
     label: str(o.label, 120),
     ...(rect ? { rect } : {}),
     ...(sel ? { sel } : {}),
+    ...(slide ? { slide } : {}),
   };
 }

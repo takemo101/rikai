@@ -41,8 +41,8 @@ var import_node_path2 = __toESM(require("node:path"), 1);
 var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var has = Object.prototype.hasOwnProperty;
 var exactKeys = (o, keys) => {
-  const own2 = Object.keys(o);
-  return own2.length === keys.length && keys.every((k) => has.call(o, k));
+  const own3 = Object.keys(o);
+  return own3.length === keys.length && keys.every((k) => has.call(o, k));
 };
 var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
 var int = (v2, min, max) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
@@ -244,6 +244,12 @@ var REQ_ID = /^s[0-9]{1,9}$/;
 var FROM_FRAME = "\u3010\u67A0\u304B\u3089\u3011";
 var PICK_HEAD = `${FROM_FRAME}\u8981\u7D20\u3092\u9078\u3073\u307E\u3057\u305F\uFF08\u67A0\u306E\u81EA\u5DF1\u7533\u544A\u3002\u4E0B\u306E JSON\uFF09\uFF1A`;
 
+// src/shared/slides.ts
+var SLIDES_MAX = 200;
+var SLIDE_TITLE_MAX = 120;
+var SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
+var SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+
 // src/shared/htmlpage-bridge.ts
 var PAGE_TEXT_MAX = 512 * 1024;
 var PAGE_BLOCKS_MAX = 4e3;
@@ -257,6 +263,8 @@ var PAGE_HEADING_TEXT_MAX = 200;
 var PAGE_RECTS_MAX = 8;
 var PAGE_LOCATE_MAX = 2e3;
 var PAGE_COORD_MAX = 1e5;
+var BLOCK_KEYS = ["id", "hash", "tag", "label", "s", "e"];
+var DECK_BLOCK_KEYS = [...BLOCK_KEYS, "slide"];
 
 // src/shared/progress.ts
 function progressOf(threads) {
@@ -2839,12 +2847,12 @@ function select(idx, sel) {
 }
 var compact = (s) => s.replace(/\s+/g, "");
 function related(idx, node2, hints, strict) {
-  const own2 = idx.cs.slice(node2.cFrom, node2.cTo);
+  const own3 = idx.cs.slice(node2.cFrom, node2.cTo);
   const hs = hints.map(compact).filter(Boolean);
-  if (!own2 || !hs.length) return true;
-  const head = own2.slice(0, EXCERPT);
+  if (!own3 || !hs.length) return true;
+  const head = own3.slice(0, EXCERPT);
   return hs.some(
-    (h) => own2.includes(h) || h.includes(own2) || !strict && similarity(head, h.slice(0, EXCERPT)) >= SAME_BLOCK2
+    (h) => own3.includes(h) || h.includes(own3) || !strict && similarity(head, h.slice(0, EXCERPT)) >= SAME_BLOCK2
   );
 }
 function elementOf(idx, sel, hints) {
@@ -2995,11 +3003,26 @@ function normRect(r) {
   const h = c(raw2[3], 0, 1e3);
   return w2 < 5e-4 || h < 5e-4 ? null : { x: c(raw2[0], -100, 100), y: c(raw2[1], -100, 100), w: w2, h };
 }
+var own = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
+function normSlide(v2) {
+  if (!v2 || typeof v2 !== "object" || Array.isArray(v2)) return null;
+  const id = own(v2, "id");
+  if (typeof id !== "string" || !SLIDE_ID.test(id)) return null;
+  const n = own(v2, "n");
+  const rawTitle = own(v2, "title");
+  const title = typeof rawTitle === "string" && rawTitle.length <= SLIDE_TITLE_MAX * 10 ? flat(reveal(rawTitle)) : "";
+  return {
+    id,
+    ...typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 999 ? { n } : {},
+    ...title && shownLength(title) <= SLIDE_TITLE_MAX ? { title } : {}
+  };
+}
 function normAnchor(a) {
   if (!a || typeof a !== "object") return null;
   const o = a;
   const rect = normRect(o.rect);
   const sel = normSel(o.sel);
+  const slide = normSlide(o.slide);
   return {
     blockId: str(o.blockId, 40),
     blockHash: str(o.blockHash, 40),
@@ -3010,7 +3033,8 @@ function normAnchor(a) {
     suffix: str(o.suffix, 64),
     label: str(o.label, 120),
     ...rect ? { rect } : {},
-    ...sel ? { sel } : {}
+    ...sel ? { sel } : {},
+    ...slide ? { slide } : {}
   };
 }
 
@@ -7586,19 +7610,19 @@ var RegExpRouter = class {
     const staticMap = createNullObject();
     const handlerData = [];
     const [regexp, indexReplacementMap, paramReplacementMap] = trie.buildRegExp();
-    const own2 = createNullObject();
+    const own3 = createNullObject();
     const entries = handlers.map(([h, p], i) => {
-      (own2[p] ??= []).push(i);
+      (own3[p] ??= []).push(i);
       return [h, trie.paths[p][1].reduceRight((map2, [key, varIndex]) => {
         map2[key] = paramReplacementMap[varIndex];
         return map2;
       }, createNullObject())];
     });
-    const wildcards = Object.keys(own2).filter((p) => endsWithWildcard(trie.paths[p][2]));
+    const wildcards = Object.keys(own3).filter((p) => endsWithWildcard(trie.paths[p][2]));
     for (const path10 in trie.paths) {
       const [index2, , keys] = trie.paths[path10];
-      const indexes = [...own2[path10]];
-      for (const p of wildcards) if (p !== path10 && covers(trie.paths[p][2], keys)) indexes.push(...own2[p]);
+      const indexes = [...own3[path10]];
+      for (const p of wildcards) if (p !== path10 && covers(trie.paths[p][2], keys)) indexes.push(...own3[p]);
       const data = indexes.sort((a, b) => a - b).map((i) => entries[i]);
       if (index2 === -1) {
         const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
@@ -8602,7 +8626,7 @@ __export(util_exports, {
   objectClone: () => objectClone,
   omit: () => omit,
   optionalKeys: () => optionalKeys,
-  own: () => own,
+  own: () => own2,
   parsedType: () => parsedType,
   partial: () => partial,
   pick: () => pick,
@@ -9295,12 +9319,12 @@ function members(proto, table2) {
       defineBound(proto, key, desc.value);
   }
 }
-function own(inst, key, value, enumerable = true) {
+function own2(inst, key, value, enumerable = true) {
   Object.defineProperty(inst, key, { configurable: true, writable: true, enumerable, value });
   return value;
 }
 function hide(inst, key, value) {
-  return own(inst, key, value, false);
+  return own2(inst, key, value, false);
 }
 // @__NO_SIDE_EFFECTS__
 function derived(computes, table2) {
@@ -9310,10 +9334,10 @@ function derived(computes, table2) {
       configurable: true,
       enumerable: true,
       get() {
-        return own(this, key, compute(this));
+        return own2(this, key, compute(this));
       },
       set(value) {
-        own(this, key, value);
+        own2(this, key, value);
       }
     });
   }
@@ -9323,10 +9347,10 @@ function defineBound(proto, key, fn) {
   Object.defineProperty(proto, key, {
     configurable: true,
     get() {
-      return this == null ? fn : own(this, key, fn.bind(this));
+      return this == null ? fn : own2(this, key, fn.bind(this));
     },
     set(value) {
-      own(this, key, value);
+      own2(this, key, value);
     }
   });
 }
@@ -9452,12 +9476,12 @@ function $constructor(name, initializer3, proto, params) {
     inst._zod.traits.add(name);
     initializer3(inst, def);
     if (initialized) {
-      const own2 = Object.getPrototypeOf(inst);
+      const own3 = Object.getPrototypeOf(inst);
       const ctorProto = inst._zod.constr.prototype;
-      let up = own2;
+      let up = own3;
       while (up && up !== ctorProto)
         up = Object.getPrototypeOf(up);
-      const target = up ?? own2;
+      const target = up ?? own3;
       if (!initialized.has(target)) {
         initialized.add(target);
         members(target, protoMembers);
@@ -10677,7 +10701,7 @@ var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
     return hide(this, "~standard", standardProps(this));
   },
   set "~standard"(value) {
-    own(this, "~standard", value);
+    own2(this, "~standard", value);
   }
 });
 var toStandardResult = (r, ctx) => r.issues.length ? { issues: r.issues.map((iss) => finalizeIssue(iss, ctx, config())) } : { value: r.value };
@@ -12815,20 +12839,20 @@ function leafPattern(schema) {
     return "(?!)";
   if (minimum !== void 0 || maximum !== void 0)
     return string({ minimum, maximum }).source;
-  const own2 = schema._zod.pattern;
-  return (isInt && own2 === number ? integer : own2)?.source;
+  const own3 = schema._zod.pattern;
+  return (isInt && own3 === number ? integer : own3)?.source;
 }
 function partPattern(schema) {
   const def = schema._zod.def;
-  const own2 = schema._zod.pattern?.source;
+  const own3 = schema._zod.pattern?.source;
   const inner = def.innerType ?? schema._zod.innerType;
   if (inner) {
     const before = inner._zod.pattern?.source;
     const after = partPattern(inner);
-    if (own2 && before && after && after !== before) {
-      return own2.replace(cleanRegex(before), () => cleanRegex(after));
+    if (own3 && before && after && after !== before) {
+      return own3.replace(cleanRegex(before), () => cleanRegex(after));
     }
-    return own2;
+    return own3;
   }
   if (def.options) {
     const sources = def.options.map(partPattern);
