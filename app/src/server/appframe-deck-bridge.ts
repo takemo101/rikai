@@ -15,10 +15,16 @@
 //   ・`pulse`（親 → 枠）：`rev` 一致・対象（`LocateTarget` から `tid` を除いた形）の要素に `data-rk-pulse` を 1 秒余り付ける。見えない要素（隠れたスライド・段階）は、何もしない。
 //   ・最初のスライドが段階つきなら、最初は 1 段階目が出た状態（`entryStep(…, 'next')` と同じ）。
 //   ・タッチのスワイプ：信頼できる（`isTrusted`）`touchstart`／`touchend` の水平の移動（40px 以上・縦より横が大きい）を、`nav`（`next`｜`prev`）で知らせる（250ms に 1 回まで）。横にスクロールする箱の上は、送らない。
+//   ・矢印キー：信頼できる（`isTrusted`）`keydown` の `ArrowLeft`／`ArrowRight`（修飾キーなし・変換中でない・ほかが `preventDefault` していない〔バブリングで受ける〕・入力欄／`select`／動画・音声／編集できる要素／`SLIDE_KEY_ROLES` の `role` の要素でない・
+//     文字を選んでいる最中〔範囲のある選択〕でない・スライドがある）を、`key`（`prev`｜`next`）で知らせて、`preventDefault`。押しっぱなし（`repeat`）は 200ms に 1 回・それ以外は 50ms に 1 回まで。親が、`parseKey` で検査して、動かしてよい場面だけ `move` する。
 //   ・**DOM に足すのは、属性だけ**（`data-rk-cur`）：要素を作らない・文字に触れない（`textContent`・`innerHTML`・`createTextNode`・`createElement`・`appendChild`・`insertAdjacentText` を呼ばない：テストが走査する）。
 // 断片が使う変数・関数（`set`・`digits`・`idOf`・`boxOf`・`blockEl`・`blockIdxAt`・`isConn`・`visible`・`docEl`・`onMoved`・`MapC`・`mGet`・`mSet`・`m1`・`m2`・`getter`・`SELMAX`・`RA`・`D`・`later`・`DN`・`post`・`listen`・`getAttr`・`flat`・`slice`・`hashRaw`・`textOf`・`lname`・`firstEC`・`nextEC`・`parentE`・`eClasses`・`qsa`・`gpv`・`GCS`・`isInt`・`isNum`・`mAbs`・`EMPTY`・`CREATE`）は、本体が退避したもの。
 import { ANIM_NAMES, SLIDE_H, SLIDE_W, STAGGER_MAX } from '../shared/slide-fx';
 import {
+  SLIDE_KEY_RATE,
+  SLIDE_KEY_REPEAT_MS,
+  SLIDE_KEY_ROLES,
+  SLIDE_KEY_TAGS,
   SLIDE_NAV_RATE,
   SLIDE_NOTE_MAX,
   SLIDE_STATE_RATE,
@@ -35,6 +41,8 @@ import {
 const STATE_GAP = Math.ceil(1000 / SLIDE_STATE_RATE) + 8;
 /** `nav` を送る間隔の下限（ms）。親は 1 秒に `SLIDE_NAV_RATE` 回まで受ける */
 const NAV_GAP = Math.ceil(1000 / SLIDE_NAV_RATE);
+/** `key`（← →）を送る間隔の下限（ms）。親は 1 秒に `SLIDE_KEY_RATE` 回まで受ける */
+const KEY_GAP = Math.ceil(1000 / SLIDE_KEY_RATE);
 /** スワイプとみなす水平の移動の下限（px） */
 const SWIPE_MIN = 40;
 /** 動きの印（`data-rk-in`・`data-rk-tr`）を、`animationend` が来なくても外す時間（ms）。`stagger` の最後の子まで、十分に足りる長さ */
@@ -195,6 +203,8 @@ var slEls=EMPTY,curSlide=0,curStep=0,stSent='',stTimer=0,stAt=-1e9,navAt=-1e9,ts
 var ANIMS=set('${ANIM_NAMES.join(' ')}'),FXM=set('full calm none'),FXT=set('fade slide zoom none'),STEPMAX=${SLIDE_STEPS_MAX},STAGMAX=${STAGGER_MAX},SAFE=${FX_SAFE_MS},PULSEMS=${PULSE_MS},STILLMS=${PULSE_STILL_MS};
 var fxMotion='full',fxTrans='slide',fxTok=0,fxToks=new MapC(),pulseEl=null,pulseTok=0;
 var THN=${SLIDE_THUMB_NODES},THW=${SLIDE_THUMB_W},THH=${SLIDE_THUMB_H},THCH=${SLIDE_THUMB_CHARS},THSW=${SLIDE_W},THSH=${SLIDE_H},THGIVE=${THUMB_GIVE_UP_MS},THWAIT=${THUMB_WAIT_MS},THTIMES=${THUMB_WAIT_TIMES},thBusy=false;
+var KEYGAP=${KEY_GAP},KEYREP=${SLIDE_KEY_REPEAT_MS},keyAt=-1e9,KTAGS=set('${SLIDE_KEY_TAGS.join(' ')}'),KROLES=set('${SLIDE_KEY_ROLES.join(' ')}');
+var isCE=typeof HTMLElement==='function'?getter(HTMLElement.prototype,'isContentEditable'):null,evPD=typeof Event==='function'?m0(Event.prototype,'preventDefault'):null;
 var qsaE=m1(EP,'querySelectorAll'),closest=m1(EP,'closest');
 var styleOf=typeof HTMLElement==='function'?getter(HTMLElement.prototype,'style'):null,setProp=typeof CSSStyleDeclaration==='function'?m2(CSSStyleDeclaration.prototype,'setProperty'):null,rmProp=typeof CSSStyleDeclaration==='function'?m1(CSSStyleDeclaration.prototype,'removeProperty'):null;
 var setAttr=m2(EP,'setAttribute'),rmAttr=m1(EP,'removeAttribute'),qs1=m1(EP,'querySelector');
@@ -387,6 +397,39 @@ if(i>=STAGMAX-1||!nextEC(el))clearIn(p);
 }
 }catch(x){}
 }
+/** フォーカスのある要素が、← → を自分で使うか（入力欄・動画・編集できる要素・操作部品の role）。調べられなければ、使うものとして扱う（動かさない） */
+function keyBlocked(t){
+try{
+if(!t||nType(t)!==1)return false;
+if(KTAGS[lname(t)]===1)return true;
+if(isCE&&isCE(t)===true)return true;
+var ce=getAttr(t,'contenteditable');
+if(ce===''||ce==='true'||ce==='plaintext-only')return true;
+var r=getAttr(t,'role');
+if(typeof r==='string'){var f=flat(r,40),sp=0;while(sp<f.length&&f[sp]!==' ')sp++;if(KROLES[slice(f,0,sp).toLowerCase()]===1)return true;}
+return false;
+}catch(x){return true;}
+}
+function hasSel(){
+try{
+if(!GSEL||!selCount)return false;
+var sel=RA(GSEL,W,EMPTY);
+return !!sel&&selCount(sel)>0&&!selCollapsed(sel);
+}catch(x){return true;}
+}
+function onKeyDown(e){
+try{
+if(e.isTrusted!==true||e.defaultPrevented||!slEls.length)return;
+var k=e.key,dir=k==='ArrowLeft'?'prev':k==='ArrowRight'?'next':'';
+if(!dir||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
+if(keyBlocked(e.target)||hasSel())return;
+if(evPD)evPD(e);
+var now=DN();
+if(now-keyAt<(e.repeat?KEYREP:KEYGAP))return;
+keyAt=now;
+post({__rikai:1,type:'key',key:dir});
+}catch(x){}
+}
 function scrollsX(el){
 var e=el,n=0;
 try{
@@ -469,7 +512,8 @@ if(pd<near){near=pd;k=pi;}
   dispatch: `else if(t==='goto')onGoto(d);else if(t==='fx')onFx(d);else if(t==='pulse')onPulse(d);else if(t==='thumb-req')onThumbReq(d);`,
   sendDoc: `sendSlides();`,
   rebuild: `deckApply();`,
-  wire: `listen(W,'touchstart',onTouchStart,{capture:true,passive:true});
+  wire: `listen(W,'keydown',onKeyDown,false);
+listen(W,'touchstart',onTouchStart,{capture:true,passive:true});
 listen(W,'touchend',onTouchEnd,{capture:true,passive:true});
 listen(W,'animationend',onAnimEnd,{capture:true,passive:true});
 listen(W,'animationcancel',onAnimEnd,{capture:true,passive:true});`,

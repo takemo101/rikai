@@ -20,6 +20,36 @@ export const SLIDE_THUMB_CHARS = 120_000;
 /** 受ける頻度の上限（1 秒あたり。`slide-state` は、変わったときだけ送られる）。`slides` は `PAGE_DOC_RATE` と同じ契機でしか送られない */
 export const SLIDE_STATE_RATE = 16;
 export const SLIDE_NAV_RATE = 4;
+/**
+ * 矢印キー（← →）：1 秒に受ける回数の上限（枠の `key`・画面の `keydown` の、どちらも。超えた分は、捨てる）・押しっぱなし（`repeat`）の間隔の下限（ms：1 回の押下で駆け抜けない）。
+ * 効かない場所（標準を優先）：下の `SLIDE_KEY_TAGS` の要素・編集できる要素・`SLIDE_KEY_ROLES` の `role` を持つ要素に、フォーカスがあるとき。画面と枠の橋が、同じ表を使う
+ */
+export const SLIDE_KEY_RATE = 20;
+export const SLIDE_KEY_REPEAT_MS = 200;
+export const SLIDE_KEY_TAGS = ['input', 'textarea', 'select', 'video', 'audio'] as const;
+export const SLIDE_KEY_ROLES = [
+  'slider',
+  'tab',
+  'tablist',
+  'radio',
+  'radiogroup',
+  'menu',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'listbox',
+  'option',
+  'combobox',
+  'spinbutton',
+  'textbox',
+  'searchbox',
+  'scrollbar',
+  'separator',
+  'tree',
+  'treeitem',
+  'grid',
+  'gridcell',
+] as const;
 /** `goto` を送ってから、`slide-state` が来るまで待つ時間（ミリ秒。来なければ、親は何もしない） */
 export const SLIDE_GOTO_WAIT_MS = 800;
 /** ブロックの `slide`（スライドの外は −1）の範囲 */

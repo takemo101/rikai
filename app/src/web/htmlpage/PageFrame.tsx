@@ -34,6 +34,7 @@ import { createPageLoad } from './pageLoad';
 import { openPagePick, pagePickParser } from './pagePick';
 import { createPageSlides } from './pageSlides';
 import { mountDeckPart } from './pageStage';
+import { useSlideKeys } from './slideKeys';
 import { usePageComments } from './usePageComments';
 
 /** `markdown`：HTML のページでは、HTML のソース（`usePage` が返す文字列）。外観への対応の判定に使う */
@@ -46,6 +47,7 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
   const title = view.pages[view.page]?.title ?? view.page;
   // スライド表示：規約のページ（ソースの字句の検査）は、いつもスライド
   const deck = useMemo(() => hasDeck(source), [source]);
+  useSlideKeys(deck); // ← →：前へ・次へ（枠の外にフォーカスがあるとき。枠の中のキーは、橋が `key` で知らせる）
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: view は、毎回作り直される。ページ・版（枠の `src`）・外観への対応・スライド表示か・やり直しの回数が、枠を作り直す条件
   useEffect(() => {

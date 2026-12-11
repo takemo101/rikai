@@ -197,6 +197,12 @@ export const navMessage = (
   over: Record<string, unknown> = {},
 ): Record<string, unknown> => wire('nav', { dir, ...over });
 
+/** 正しい `key` メッセージ（枠の中で押された ← →） */
+export const keyMessage = (
+  key: 'next' | 'prev' = 'next',
+  over: Record<string, unknown> = {},
+): Record<string, unknown> => wire('key', { key, ...over });
+
 /**
  * スライドのあるページの、枠が送るメッセージ一式：`page-doc`（各ブロックに `slide`）・`slides`。`outside`：スライドの外のブロック（先頭に置く。`slide` は −1）。
  * `doc`・`slides` は、検査を通した、親が持つ値。`docOver`・`slidesOver`：メッセージの上書き（敵意のある入力を作る）

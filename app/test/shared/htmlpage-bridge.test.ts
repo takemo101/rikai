@@ -18,6 +18,7 @@ import {
   type PageDoc,
   type PageToFrame,
   parseHit,
+  parseKey,
   parseLocated,
   parseNav,
   parseOver,
@@ -43,6 +44,7 @@ import {
 import { QUOTE_MAX } from '../../src/web/interact/selection';
 import {
   deckFixture,
+  keyMessage,
   navMessage,
   PNG_1PX,
   pageDoc,
@@ -1624,6 +1626,37 @@ test('parseNav：next か prev だけ・余分なキー・型違いは捨てる'
     proto('{"__rikai":1,"type":"nav","dir":"next","__proto__":{}}'),
   ];
   for (const [i, m] of bad.entries()) expect(parseNav(m), `#${i}`).toBeNull();
+});
+
+test('parseKey：next か prev だけ・余分なキー・型違い・継承・__proto__ は捨てる', () => {
+  expect(parseKey(keyMessage('next'))).toBe('next');
+  expect(parseKey(keyMessage('prev'))).toBe('prev');
+  const bad: unknown[] = [
+    null,
+    undefined,
+    'key',
+    5,
+    [],
+    keyMessage('jump' as never),
+    keyMessage('NEXT' as never),
+    keyMessage('ArrowRight' as never),
+    keyMessage('' as never),
+    keyMessage(5 as never),
+    keyMessage(null as never),
+    keyMessage({ toString: () => 'next' } as never),
+    keyMessage(['next'] as never),
+    keyMessage('next', { extra: 1 }),
+    keyMessage('next', { dir: 'next' }),
+    keyMessage('next', { key: undefined }),
+    keyMessage('next', { type: 'nav' }),
+    keyMessage('next', { __rikai: 2 }),
+    keyMessage('next', { __rikai: true }),
+    { __rikai: 1, type: 'key' },
+    { __rikai: 1, key: 'next' },
+    Object.assign(Object.create({ key: 'next' }), { __rikai: 1, type: 'key' }),
+    proto('{"__rikai":1,"type":"key","key":"next","__proto__":{}}'),
+  ];
+  for (const [i, m] of bad.entries()) expect(parseKey(m), `#${i}`).toBeNull();
 });
 
 test('画面 → 枠：goto・fx・pulse・thumb-req の型（PageToFrame の和）', () => {

@@ -664,3 +664,13 @@ export function parseNav(data: unknown): 'next' | 'prev' | null {
     return null;
   return data.dir === 'next' || data.dir === 'prev' ? data.dir : null;
 }
+
+/**
+ * `{ __rikai: 1, type: 'key', key }` の検査（枠の中で押された ← →。`prev`＝←・`next`＝→）。位置の計算は、親（`move`：◀ ▶ と同じ）。余分なキー・知らない値は null。
+ * 資料の JS が偽の `key` を送れても、できるのは「前へ・次へ」だけ（段階・位置は枠が持つ）。頻度・効かない場面の判定は、呼ぶ側（`htmlpage/pageSlides.ts`）
+ */
+export function parseKey(data: unknown): 'next' | 'prev' | null {
+  if (!isObj(data) || !exactKeys(data, ['__rikai', 'type', 'key']) || data.__rikai !== 1 || data.type !== 'key')
+    return null;
+  return data.key === 'next' || data.key === 'prev' ? data.key : null;
+}

@@ -5,9 +5,9 @@ import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, test } from 'vitest';
 import { deckFragments, THUMB_FRAGMENT } from '../../src/server/appframe-deck-bridge';
 import { PAGE_BRIDGE_SOURCE, pageBridgeSource } from '../../src/server/appframe-page-bridge';
-import { parseNav, parsePageDoc, parseSlideState, parseSlides } from '../../src/shared/htmlpage-bridge';
+import { parseKey, parseNav, parsePageDoc, parseSlideState, parseSlides } from '../../src/shared/htmlpage-bridge';
 import { SLIDES_MAX } from '../../src/shared/slides';
-import { dispatchTrusted } from '../support/trusted-event';
+import { dispatchTrusted, dispatchTrustedKey } from '../support/trusted-event';
 
 type Win = Window & typeof globalThis & { eval(s: string): unknown };
 const doms: JSDOM[] = [];
@@ -413,6 +413,138 @@ describe('タッチのスワイプ：信頼できる `touchstart`・`touchend` �
     );
     dispatchTrusted(f.win, 'touchend', {}, { changedTouches: [touch(100, 100)], touches: [] });
     expect(f.of('nav')).toHaveLength(0);
+  });
+});
+
+describe('矢印キー（`key`：← → ＝ prev・next）', () => {
+  type F = Awaited<ReturnType<typeof mk>>;
+  const keys = (f: F): unknown[] => f.of('key').map((m) => parseKey(m));
+  const body = (f: F): HTMLElement => f.win.document.body;
+  const KEYDECK = `<main>${slide(1, 'id="a"', '<input id="in"><textarea id="ta"></textarea><select id="se"><option>a</option></select><div id="ce" contenteditable="true">x</div><div id="sl" role="slider" tabindex="0">s</div><div id="sl2" role="Slider  button" tabindex="0">s</div><div id="tb" role="tab">t</div><video id="vd" controls></video><button id="bt">b</button>')}${slide(2, 'id="b"')}</main>`;
+
+  test('← ＝ prev・→ ＝ next を、親の検査 `parseKey` を通る形で送り、`preventDefault` する', async () => {
+    const f = await mk(KEYDECK);
+    expect(dispatchTrustedKey(body(f), { key: 'ArrowLeft' })).toBe(true);
+    f.advance(100);
+    expect(dispatchTrustedKey(body(f), { key: 'ArrowRight' })).toBe(true);
+    expect(keys(f)).toEqual(['prev', 'next']);
+    expect(f.of('key').every((m) => Object.keys(m).sort().join() === '__rikai,key,type')).toBe(true);
+  });
+
+  test('ほかのキー（↑ ↓ Home End PageUp PageDown Space Enter Tab 文字）は、送らず、`preventDefault` もしない', async () => {
+    const f = await mk(KEYDECK);
+    for (const key of [
+      'ArrowUp',
+      'ArrowDown',
+      'Home',
+      'End',
+      'PageUp',
+      'PageDown',
+      ' ',
+      'Enter',
+      'Tab',
+      'a',
+      'Left',
+      'Right',
+    ]) {
+      f.advance(100);
+      expect(dispatchTrustedKey(body(f), { key }), key).toBe(false);
+    }
+    expect(f.of('key')).toHaveLength(0);
+  });
+
+  test.each([
+    ['Shift', { shiftKey: true }],
+    ['Ctrl', { ctrlKey: true }],
+    ['Alt', { altKey: true }],
+    ['Meta', { metaKey: true }],
+    ['変換中（isComposing）', { isComposing: true }],
+    ['変換中（keyCode 229）', { keyCode: 229 }],
+  ] as const)('%s：送らない・`preventDefault` しない', async (_n, extra) => {
+    const f = await mk(KEYDECK);
+    expect(dispatchTrustedKey(body(f), { key: 'ArrowRight', ...extra })).toBe(false);
+    expect(f.of('key')).toHaveLength(0);
+  });
+
+  test.each([
+    ['input', '#in'],
+    ['textarea', '#ta'],
+    ['select', '#se'],
+    ['contenteditable', '#ce'],
+    ['role=slider', '#sl'],
+    ['role の先頭の語・大文字（`Slider  button`）', '#sl2'],
+    ['role=tab', '#tb'],
+    ['video', '#vd'],
+  ])('%s にフォーカスがある（そこから届く）：送らない・`preventDefault` しない（標準を優先）', async (_n, sel) => {
+    const f = await mk(KEYDECK);
+    const el = f.win.document.querySelector(sel) as HTMLElement;
+    expect(dispatchTrustedKey(el, { key: 'ArrowLeft' })).toBe(false);
+    expect(f.of('key')).toHaveLength(0);
+  });
+
+  test('ボタンにフォーカスがあるとき（← → の標準がない）は、送る', async () => {
+    const f = await mk(KEYDECK);
+    dispatchTrustedKey(f.win.document.getElementById('bt') as HTMLElement, { key: 'ArrowRight' });
+    expect(keys(f)).toEqual(['next']);
+  });
+
+  test('ほかの処理が `preventDefault` した（資料の JS が、自分で ← → を使った）ときは、送らない：バブリングで受ける', async () => {
+    const f = await mk(KEYDECK);
+    f.win.document.getElementById('bt')?.addEventListener('keydown', (e) => e.preventDefault());
+    dispatchTrustedKey(f.win.document.getElementById('bt') as HTMLElement, { key: 'ArrowRight' });
+    expect(f.of('key')).toHaveLength(0);
+  });
+
+  test('資料の JS が作ったキー（`isTrusted` が偽）は、送らない', async () => {
+    const f = await mk(KEYDECK);
+    body(f).dispatchEvent(new f.win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(f.of('key')).toHaveLength(0);
+  });
+
+  test('文字を選んでいる（範囲のある選択）ときは、送らず、`preventDefault` もしない（選択を動かす標準を残す）。選択を解くと、また送る。カーソルだけ（折りたたんだ選択）は、送る', async () => {
+    const f = await mk(KEYDECK);
+    const p = f.win.document.querySelector('p') as HTMLElement;
+    const range = f.win.document.createRange();
+    range.selectNodeContents(p);
+    const sel = f.win.getSelection() as Selection;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    expect(dispatchTrustedKey(body(f), { key: 'ArrowRight' })).toBe(false);
+    expect(f.of('key')).toHaveLength(0);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    f.advance(100);
+    expect(dispatchTrustedKey(body(f), { key: 'ArrowRight' })).toBe(true);
+    expect(keys(f)).toEqual(['next']);
+  });
+
+  test('頻度：続けて押しても 50ms に 1 回まで。押しっぱなし（`repeat`）は 200ms に 1 回まで（捨てた回も `preventDefault` する：横スクロールさせない）', async () => {
+    const f = await mk(KEYDECK);
+    expect(dispatchTrustedKey(body(f), { key: 'ArrowRight' })).toBe(true);
+    expect(dispatchTrustedKey(body(f), { key: 'ArrowRight' })).toBe(true); // 同じ時刻：捨てる
+    expect(f.of('key')).toHaveLength(1);
+    f.advance(60);
+    dispatchTrustedKey(body(f), { key: 'ArrowRight' });
+    expect(f.of('key')).toHaveLength(2);
+    f.advance(100);
+    expect(dispatchTrustedKey(body(f), { key: 'ArrowRight', repeat: true })).toBe(true); // 160ms：まだ
+    expect(f.of('key')).toHaveLength(2);
+    f.advance(110);
+    dispatchTrustedKey(body(f), { key: 'ArrowRight', repeat: true }); // 前に送ってから 210ms
+    expect(f.of('key')).toHaveLength(3);
+  });
+
+  test('スライドが 0 枚（検出できない）のときは、送らず、`preventDefault` もしない', async () => {
+    const f = await mk('<main><p>スライドなし</p></main>');
+    expect(dispatchTrustedKey(body(f), { key: 'ArrowRight' })).toBe(false);
+    expect(f.of('key')).toHaveLength(0);
+  });
+
+  test('deck でない枠は、キーを何も送らず、`preventDefault` もしない（足さない）', async () => {
+    const f = await mk(KEYDECK, false);
+    expect(dispatchTrustedKey(body(f), { key: 'ArrowRight' })).toBe(false);
+    expect(f.of('key')).toHaveLength(0);
   });
 });
 

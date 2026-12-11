@@ -40,3 +40,22 @@ export function dispatchTrusted(
   evImpl.isTrusted = true;
   target._dispatch(evImpl);
 }
+
+/**
+ * `target`（窓でも要素でもよい）に、信頼できる（`isTrusted` が真の）`keydown` を送る（捕捉・バブリングの両方に届く）。`init`：`key`・`repeat`・`shiftKey`・`isComposing`・`keyCode` など。
+ * 戻り値：送ったあとの `defaultPrevented`（リスナーが `preventDefault` したか）
+ */
+export function dispatchTrustedKey(target: EventTarget, init: KeyboardEventInit & { keyCode?: number }): boolean {
+  const owner = (target as Node).ownerDocument?.defaultView ?? (target as Window);
+  const w = owner as unknown as { KeyboardEvent: typeof KeyboardEvent };
+  const { keyCode, ...rest } = init;
+  const ev = new w.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...rest });
+  if (keyCode !== undefined) Object.defineProperty(ev, 'keyCode', { value: keyCode });
+  const evImpl = idlUtils.implForWrapper(ev) as EventImpl | undefined;
+  const impl = idlUtils.implForWrapper(target) as TargetImpl | undefined;
+  if (!evImpl || !impl || typeof impl._dispatch !== 'function')
+    throw new Error('jsdom の内部（実体・_dispatch）が見つからない：信頼できるイベントを送れない');
+  evImpl.isTrusted = true;
+  impl._dispatch(evImpl);
+  return ev.defaultPrevented;
+}

@@ -1,4 +1,4 @@
-// スライド表示（F73：`?deck=1` の枠）の、枠 1 つぶんの、親の側：枠が送る `page-doc`（`slide` つきのブロック）・`slides`（スライドの一覧）・`slide-state`（現在の位置）・`nav`（タッチのスワイプ）を、**検査して**、
+// スライド表示（F73：`?deck=1` の枠）の、枠 1 つぶんの、親の側：枠が送る `page-doc`（`slide` つきのブロック）・`slides`（スライドの一覧）・`slide-state`（現在の位置）・`nav`（タッチのスワイプ）・`key`（枠の中で押された ← →：`slideKeys.ts`）を、**検査して**、
 // スライドの置き場（`store/slides.ts`）へ入れる。画面 → 枠の `goto`（絶対の位置）を送る。**書くのは、ここだけ**（読むのは、左のスライド一覧・操作帯・解説欄）。命令的（React の外：`PageFrame.tsx` が、枠を作る・消すとき、作る・`dispose`）。
 // 現在の位置の真実は、枠が持つ：`goto` で頼み、`slide-state` で確かめる（**楽観的に、書き換えない**）。位置の計算（`nextPos`・`prevPos`・`jumpPos`）は、`shared/slides.ts` の純粋関数（枠は、位置を計算しない）。
 // 非信頼な入力（枠の JS が送れる）：形・上限・`rev`・範囲を、`shared/htmlpage-bridge.ts` の `parse*` が確かめた値だけを使う。**表示を変えるだけ**（コメント・保存・外への操作に使わない）。頻度の上限つき（超えた分は、最後の 1 つだけ、あとで）。
@@ -15,6 +15,7 @@ import {
   PAGE_DOC_RATE,
   type PageDoc,
   type PulseTarget,
+  parseKey,
   parseNav,
   parsePageDoc,
   parseSlideState,
@@ -38,6 +39,7 @@ import { type SlidesStore, slidesStore } from '../store/slides';
 import { useUi } from '../store/ui';
 import { postToFrame } from './pageFrameRef';
 import { layoutFrameThreads, locateTargetsOf } from './pageModel';
+import { createKeyGate, slideKeysBlocked } from './slideKeys';
 import { createSlideThumbs } from './slideThumbs';
 
 export interface PageSlidesOptions {
@@ -292,6 +294,15 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
     if (dir) move(dir);
   });
 
+  // 枠の中で押された ← →（`key`）：`parseKey` が通した向きだけ。比べる画面の枠・動かしてはいけない場面（概観・ダイアログ…：`slideKeys.ts`）・1 秒に 20 回を超える分は、捨てる（資料の JS が、偽の `key` を送っても、できるのは「前へ・次へ」だけ）
+  const keyGate = createKeyGate();
+  const onKey = (d: object): void => {
+    if (opts.compare) return;
+    const dir = parseKey(d);
+    if (!dir || slideKeysBlocked() || !keyGate.admit(false)) return;
+    move(dir);
+  };
+
   const ctl = { go, move, want: thumbs.want, unwant: thumbs.unwant };
   store.getState().begin(key, ctl);
 
@@ -303,6 +314,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
       else if (type === 'slides') slidesGate.push(data);
       else if (type === 'slide-state') stateGate.push(data);
       else if (type === 'nav') navGate.push(data);
+      else if (type === 'key') onKey(data);
       else if (type === 'slide-thumb') thumbs.onMessage(data);
     },
     dispose() {
