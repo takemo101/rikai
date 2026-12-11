@@ -73,33 +73,61 @@ export const DECK_BAR_ID = 'rk-deck-bar';
 
 const DECK_K = 'var(--rk-k,1)';
 const DECK_H = 'var(--rk-h,100vh)';
-const BAR_FONT = 'font:600 13px/1 system-ui,-apple-system,"Hiragino Sans","Yu Gothic",sans-serif';
+const SANS = 'system-ui,-apple-system,"Hiragino Sans","Yu Gothic",sans-serif';
+const BAR_FONT = `font:600 13px/1 ${SANS}`;
 const BTN_LOOK = `all:initial;color-scheme:inherit;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:32px;padding:0 12px;cursor:pointer;${BAR_FONT};color:var(--color-ink,#18181b);background:var(--color-surface,#fafafa);border:1px solid var(--color-line,#d4d4d8);border-radius:var(--radius,6px)`;
 
+// 縦に並べる（読み物）の寸法：カードは、`zoom`（`--rk-kw`＝カードの幅 ÷ 1920）で縮めた、スライド自身。枠線・角丸・影の寸法は、縮小率で割って、画面では、狙いの太さになる
+const CARD_K = 'var(--rk-kw,1)';
+const card = (px: number): string => `calc(${px}px/${CARD_K})`;
+const CARD_W = 'var(--rk-cw,1100px)';
+const INK_MIX = (pct: number): string => `color-mix(in srgb,currentcolor ${pct}%,transparent)`;
+const NOTES = 'html[data-rk-all] aside.notes[data-rk-note]';
+const HEAD = 'html[data-rk-all] [data-rk-head]';
+
 /**
- * スライドの `<style id="rk-deck">`（定数）：画面の舞台（`SLIDE_BASE_CSS`）と同じ規則を、**書き出し用**に（`min(幅比, 高さ比)` の縮小率は、実行部が `--rk-k` に入れる）＋動き（`SLIDE_FX_CSS`）＋操作帯＋印刷。
+ * スライドの `<style id="rk-deck">`（定数）：画面の舞台（`SLIDE_BASE_CSS`）と同じ規則を、**書き出し用**に（`min(幅比, 高さ比)` の縮小率は、実行部が `--rk-k` に入れる）＋動き（`SLIDE_FX_CSS`）＋操作帯＋縦に並べる（読み物）＋印刷。
  * すべて、実行部が `<html data-rk-deck>` を付けたあとだけ効く（付かなければ、資料のまま）。動きは、`prefers-reduced-motion: reduce` で止める（読む人の OS の設定。画面の `ui.motion` は、持ち込まない）。
- * 印刷：1920×1080 を 1 ページに（`@page`）・すべての段階が見える・操作帯・外観のボタン・解説は出さない。外部の読み込み（`@import`・`url(`）は、持たない（N1）。
+ * 1 枚表示：資料自身の `zoom`（`@media (max-width:1919px){.slide{zoom:…}}` のような、窓に合わせた縮め方）が、`transform: scale` と重なって、二重に縮まないよう、`zoom:1`。
+ * 縦に並べる（読み物）：スライド自身が「カード」（幅 `--rk-cw`〔最大 1100px〕・16:9・枠・角丸・影・`overflow:hidden`：中身は、隣に漏れない）。実行部が、カードの直前に見出し行（`[data-rk-head]`）・直後に解説（`aside.notes[data-rk-note]`：独立した「解説（AI の補足）」の枠）を置く。
+ * 印刷：1920×1080 を 1 ページに（`@page`）・すべての段階が見える・操作帯・外観ボタン・見出し行・解説は出さない。外部の読み込み（`@import`・`url(`）は、持たない（N1）。
  */
 export const STANDALONE_DECK_STYLE = [
   '@media screen{',
   `html[data-rk-deck]:not([data-rk-all]){overflow:hidden!important}`,
   `html[data-rk-deck]:not([data-rk-all]) body{margin:0!important;padding:0!important;overflow:hidden!important}`,
   `html[data-rk-deck]:not([data-rk-all]) section.slide:not([data-rk-cur]){display:none!important}`,
-  `html[data-rk-deck]:not([data-rk-all]) section.slide[data-rk-cur]{position:fixed!important;left:calc((100vw - ${SLIDE_W}px*${DECK_K})/2)!important;top:calc((${DECK_H} - ${SLIDE_H}px*${DECK_K})/2)!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important;transform:scale(${DECK_K});transform-origin:0 0}`,
+  `html[data-rk-deck]:not([data-rk-all]) section.slide[data-rk-cur]{position:fixed!important;left:calc((100vw - ${SLIDE_W}px*${DECK_K})/2)!important;top:calc((${DECK_H} - ${SLIDE_H}px*${DECK_K})/2)!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important;zoom:1!important;transform:scale(${DECK_K});transform-origin:0 0}`,
   `html[data-rk-deck]:not([data-rk-all]) aside.notes{display:none!important}`,
-  `html[data-rk-all] body{padding-bottom:56px!important}`,
-  `html[data-rk-all] section.slide{zoom:var(--rk-kw,1)}`,
+  `html[data-rk-all]{overflow-x:hidden!important;overflow-y:scroll!important;height:auto!important;scroll-behavior:auto!important}`,
+  `html[data-rk-all] body{margin:0!important;padding:16px 0 72px!important;width:auto!important;min-width:0!important;max-width:none!important;height:auto!important;min-height:0!important;overflow:visible!important;background-image:linear-gradient(${INK_MIX(5)},${INK_MIX(5)})}`,
+  `html[data-rk-all] section.slide{position:relative!important;left:auto!important;top:auto!important;transform:none!important;zoom:var(--rk-kw,1)!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;min-height:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;margin:0 auto!important;box-sizing:border-box!important;overflow:hidden!important;border:${card(1)} solid ${INK_MIX(28)}!important;border-radius:${card(10)}!important;box-shadow:0 ${card(4)} ${card(28)} ${INK_MIX(14)}!important}`,
+  `html[data-rk-all] section.slide aside.notes{display:none!important}`,
+  `${HEAD}{all:initial;color:inherit;display:flex;align-items:center;gap:10px;box-sizing:border-box;width:${CARD_W};margin:36px auto 10px;font:600 15px/1.4 ${SANS};cursor:pointer}`,
+  `${HEAD} b{all:initial;flex:none;font:700 12px/1 ${SANS};font-variant-numeric:tabular-nums;color:inherit;padding:5px 10px;border:1px solid ${INK_MIX(40)};border-radius:999px;white-space:nowrap}`,
+  `${HEAD} span{all:initial;display:block;flex:1;min-width:0;font:inherit;color:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
+  `${HEAD} button{${BTN_LOOK};flex:none;height:28px;min-width:28px;padding:0 12px;font-size:12px;white-space:nowrap}`,
+  `${HEAD} button:hover{background:var(--color-line,#e4e4e7)}`,
+  `${HEAD} button:focus-visible{outline:2px solid var(--color-accent,#2563eb);outline-offset:2px}`,
+  `${NOTES}{all:initial;color-scheme:inherit;display:block!important;box-sizing:border-box;width:${CARD_W};margin:14px auto 0;padding:18px max(24px,calc(${CARD_W} - 72ch - 24px)) 20px 24px;background:var(--color-surface,#f4f4f5);color:var(--color-ink-2,#3f3f46);border:1px solid var(--color-line,#e4e4e7);border-radius:10px;font:400 16px/1.8 var(--font-sans,${SANS})}`,
+  `${NOTES}::before{content:"解説（AI の補足）";display:block;margin:0 0 10px;font:700 12px/1.2 ${SANS};letter-spacing:.06em;color:var(--color-accent-ink,#1d4ed8)}`,
+  `${NOTES} :is(p,ul,ol,li,div,span,blockquote){font-size:inherit!important;line-height:inherit!important;color:inherit!important}`,
+  `${NOTES} :is(p,ul,ol,blockquote){margin:0 0 .9em!important;max-width:72ch}`,
+  `${NOTES} :is(p,ul,ol,blockquote):last-child{margin-bottom:0!important}`,
+  `${NOTES} :is(ul,ol){padding-left:1.4em}`,
+  `${NOTES} strong{font-weight:700}`,
+  `${NOTES} code{font-family:var(--font-mono,ui-monospace,Menlo,monospace);font-size:.9em;padding:.1em .35em;border-radius:4px;background:${INK_MIX(8)}}`,
   '}',
   SLIDE_FX_CSS,
   `#${DECK_BAR_ID}{all:initial;color-scheme:inherit;display:none;box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:2147483000;height:44px;padding:0 12px;align-items:center;justify-content:center;gap:10px;${BAR_FONT};color:var(--color-ink-2,#3f3f46);background:var(--color-bg,#fff);border-top:1px solid var(--color-line,#d4d4d8)}`,
   `html[data-rk-deck] #${DECK_BAR_ID}{display:flex}`,
-  `#${DECK_BAR_ID} button{${BTN_LOOK}}`,
+  `#${DECK_BAR_ID} button{${BTN_LOOK};white-space:nowrap}`,
   `#${DECK_BAR_ID} button:hover:not(:disabled){background:var(--color-line,#e4e4e7)}`,
   `#${DECK_BAR_ID} button:disabled{opacity:.45;cursor:default}`,
   `#${DECK_BAR_ID} button[aria-pressed=true]{border-color:var(--color-accent,#2563eb);color:var(--color-accent,#2563eb)}`,
   `#${DECK_BAR_ID} button:focus-visible{outline:2px solid var(--color-accent,#2563eb);outline-offset:2px}`,
   `#${DECK_BAR_ID} #rk-deck-count{all:unset;min-width:96px;text-align:center;font-variant-numeric:tabular-nums;color:var(--color-ink,#18181b);${BAR_FONT}}`,
+  `@media (max-width:480px){#${DECK_BAR_ID}{gap:6px;padding:0 6px}#${DECK_BAR_ID} button{padding:0 8px}#${DECK_BAR_ID} #rk-deck-count{min-width:60px}}`,
   '@media (prefers-reduced-motion:reduce){html[data-rk-deck] *,html[data-rk-deck] *::before,html[data-rk-deck] *::after{animation:none!important;transition:none!important}}',
   `@media print{@page{size:${SLIDE_W}px ${SLIDE_H}px;margin:0}`,
   `html[data-rk-deck]{overflow:visible!important}`,
@@ -109,11 +137,12 @@ export const STANDALONE_DECK_STYLE = [
   `html[data-rk-deck] [data-rk-hide]{opacity:1!important;visibility:visible!important}`,
   `html[data-rk-deck] *,html[data-rk-deck] *::before,html[data-rk-deck] *::after{animation:none!important;transition:none!important}`,
   `#${DECK_BAR_ID},#${THEME_BUTTON_ID},html[data-rk-deck] aside.notes{display:none!important}`,
+  `html[data-rk-deck] [data-rk-head]{display:none!important}`,
   '}',
 ].join('');
 
 /**
- * スライドの操作帯（`<div id="rk-deck-bar">`）：◀ 戻る・「n / N」・次へ ▶・全部を縦に並べる。ボタンは、文字で名前を持つ（`aria-label`）。動作は、実行部（`STANDALONE_DECK_SCRIPT`）。
+ * スライドの操作帯（`<div id="rk-deck-bar">`）：◀ 戻る・「n / N」・次へ ▶・全部を縦に並べる（縦に並べている間は「1 枚ずつ見る」：実行部が、文言・`aria-label`・`aria-pressed` を変える）。ボタンは、文字で名前を持つ（`aria-label`）。動作は、実行部（`STANDALONE_DECK_SCRIPT`）。
  * 実行部が動くまで、見えない（CSS：`html[data-rk-deck]` が付くまで `display:none`）。**文書の骨組み（`auditStandaloneExport`）が、この形と完全に一致することを求める**
  */
 export function deckBar(doc: Document): HTMLElement {
