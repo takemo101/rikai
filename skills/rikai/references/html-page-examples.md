@@ -2,9 +2,9 @@
 
 `references/html-page.md` の書き方に沿った、**実際に `rikai new … --html` で作り、Chrome で開いて確かめた** HTML（幅 375・768・1280 で横にはみ出さない・外への読み込みなし・文字が、すべて選べる文字）。内容は作り物。名前・値は、実際には、読んで確かめたものを使う。
 
-## スライド（`section` ごとに 1 枚・`aspect-ratio`）
+## スライド（`section.slide`・`data-slide-id`・`data-step`・`aside.notes`・1920×1080 の px）
 
-自分で配色を決める例：背景色と文字色を、自分で指定している（橋の色変数は使わない：ダークでも同じ見た目）。`100vh` は使わず、`aspect-ratio: 16 / 9` と `clamp()`・`vw` で大きさを決める。
+スライドの規約は `references/slides.md`（7 枚の、全体の例は `references/slides-examples.md`）。最小の 3 枚：全部に `data-slide-id`（版を直しても変えない）と `data-title`・見出しは主張の文（96px）・本文 44px 以上・**1 枚 1 つの要点**・段階表示は `data-step`（1 段階目は、すぐ出る：動きは 2 から）・解説は `aside.notes`（文字だけ）。大きさは、`vw`・`aspect-ratio` ではなく、**px**（`100vh` も使わない）。
 
 ````html
 <!doctype html>
@@ -12,41 +12,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>キャッシュの無効化：3 枚で</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif; }
-  main { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-  .slide { aspect-ratio: 16 / 9; display: flex; flex-direction: column; justify-content: center; gap: 2%; padding: 6%; border-radius: 12px; background: #1e293b; color: #f1f5f9; }
-  .slide h1 { font-size: clamp(22px, 4vw, 44px); line-height: 1.25; margin: 0; }
-  .slide h2 { font-size: clamp(18px, 3.2vw, 36px); line-height: 1.25; margin: 0; }
-  .slide p, .slide li { font-size: clamp(13px, 1.9vw, 22px); line-height: 1.5; margin: 0; color: #cbd5e1; }
-  .slide ol { display: grid; gap: 2%; margin: 0; padding-left: 1.4em; }
-  .tag { align-self: flex-start; font-size: clamp(11px, 1.6vw, 18px); color: #7dd3fc; letter-spacing: .08em; }
-  .big { font-size: clamp(28px, 6vw, 64px); font-weight: 700; color: #38bdf8; line-height: 1; }
+  body { margin: 0; background: var(--color-bg); color: var(--color-ink); font: 48px/1.6 var(--font-sans); }
+  .slide { width: 1920px; height: 1080px; padding: 100px 140px; display: flex; flex-direction: column; justify-content: center; gap: 44px; border-bottom: 2px solid var(--color-line); }
+  .slide h1 { font-size: 120px; line-height: 1.2; margin: 0; word-break: auto-phrase; text-wrap: balance; }
+  .slide h2 { font-size: 96px; line-height: 1.2; margin: 0; word-break: auto-phrase; text-wrap: balance; }
+  .slide p, .slide li { margin: 0; color: var(--color-ink-2); }
+  .tag { align-self: flex-start; font-size: 44px; font-weight: 700; color: var(--color-accent-ink); }
+  .steps { margin: 0; padding-left: 1.4em; display: grid; gap: 24px; }
+  .slide .big { align-self: flex-start; font-size: 200px; font-weight: 700; line-height: 1; color: var(--color-accent-ink); }
+  aside.notes { font-size: 36px; line-height: 1.6; color: var(--color-muted); }
+  @media (max-width: 1919px) { .slide { zoom: calc(100vw / 1920px); } }
 </style>
 </head>
 <body>
 <main>
-  <section class="slide" id="slide-title">
+  <section class="slide" data-slide-id="s-title" data-title="表紙">
     <span class="tag">キャッシュ</span>
     <h1>キャッシュは、書き換えたときに、消す</h1>
     <p>3 枚で、無効化の考え方を見る。</p>
+    <aside class="notes">「無効化」は、古くなったキャッシュを、使わないようにすること。前提知識は、キャッシュが「同じ問い合わせの答えを、覚えておく仕組み」であることだけ。</aside>
   </section>
 
-  <section class="slide" id="slide-steps">
-    <h2>消し忘れを防ぐ 3 つの手順</h2>
-    <ol>
-      <li id="step-write">データを書き換える</li>
-      <li id="step-delete">同じキーのキャッシュを消す</li>
-      <li id="step-read">次の読み取りで、新しい値を入れ直す</li>
+  <section class="slide" data-slide-id="s-steps" data-title="消し忘れを防ぐ手順">
+    <h2>消し忘れは、3 つの手順で防ぐ</h2>
+    <ol class="steps">
+      <li data-step="1">データを書き換える</li>
+      <li data-step="2">同じキーのキャッシュを消す</li>
+      <li data-step="3">次の読み取りで、新しい値を入れ直す</li>
     </ol>
+    <aside class="notes">「キー」は、キャッシュの中で、値を探す名前のこと。2 番目を忘れると、書き換えたあとも、古い値が返り続ける。</aside>
   </section>
 
-  <section class="slide" id="slide-ttl">
-    <h2>消し忘れの保険：有効期限</h2>
-    <span class="big">60 秒</span>
-    <p>期限を付けておけば、消し忘れても、最大 60 秒で、古い値は消える。</p>
+  <section class="slide" data-slide-id="s-ttl" data-title="消し忘れの保険">
+    <h2>有効期限が、消し忘れの保険になる</h2>
+    <p class="big" data-step="2" data-anim="zoom">最大 60 秒</p>
+    <p>期限を付けておけば、消し忘れても、古い値は、その時間で消える。</p>
+    <aside class="notes">60 秒は、この例の値。短いほど、古い値が残る時間は短いが、キャッシュが効く時間も短くなる。</aside>
   </section>
 </main>
 </body>

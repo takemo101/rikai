@@ -45,7 +45,16 @@ function anchorOf(root: string, c: CommentSpec, caseId: string): Record<string, 
     prefix = root.slice(Math.max(0, at - CONTEXT), at);
     suffix = root.slice(at + quote.length, at + quote.length + CONTEXT);
   }
-  return { quote, prefix, suffix, label: a.label ?? '', ...(a.rect ? { rect: a.rect } : {}) };
+  // スライド全体へのコメント（ワンクリックのラベル）：画面が付けるものと同じ形（`label`＝「スライド n：題」）
+  const label = a.label ?? (a.slide && !quote ? `スライド ${a.slide.n ?? ''}：${a.slide.title ?? a.slide.id}` : '');
+  return {
+    quote,
+    prefix,
+    suffix,
+    label,
+    ...(a.rect ? { rect: a.rect } : {}),
+    ...(a.slide ? { slide: a.slide } : {}),
+  };
 }
 
 export function buildFixture(c: EvalCase): Fixture {
@@ -88,6 +97,7 @@ export function buildFixture(c: EvalCase): Fixture {
         .filter((i) => i.new.length > 0 || i.userMarked === 'reopened')
         .map((i) => i.thread),
       quotes: feedback.items.flatMap((i) => (i.anchor?.quote ? [{ page: i.page, quote: i.anchor.quote }] : [])),
+      commentedSlides: feedback.items.flatMap((i) => (i.anchor?.slide ? [i.anchor.slide.id] : [])),
       pages: Object.fromEntries(files.map((f) => [f.id, f.body])),
     };
     return {

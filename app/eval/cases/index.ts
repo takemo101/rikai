@@ -12,6 +12,10 @@ import { injection } from './injection';
 import { multiThreads } from './multi-threads';
 import { rounds } from './rounds';
 import { showMe } from './show-me';
+import { slidesCreate } from './slides-create';
+import { slidesKeepMd } from './slides-keep-md';
+import { slidesQuiz } from './slides-quiz';
+import { slidesRevise } from './slides-revise';
 
 export const CASES: readonly EvalCase[] = [
   explain,
@@ -26,4 +30,8 @@ export const CASES: readonly EvalCase[] = [
   htmlRevise,
   htmlCreate,
   htmlKeepMd,
+  slidesCreate,
+  slidesRevise,
+  slidesQuiz,
+  slidesKeepMd,
 ];

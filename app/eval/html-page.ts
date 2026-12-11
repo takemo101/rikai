@@ -91,7 +91,8 @@ export function htmlPageChecks(html: string): [boolean, string][] {
   const text = visibleText(html);
   const css = styleText(html);
   const code = executedCode(html);
-  const ids = new Set([...html.matchAll(/\sid\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1] as string));
+  // スライドの `data-slide-id` も、版をまたぐ安定した ID（`references/slides.md`）
+  const ids = new Set([...html.matchAll(/\s(?:data-slide-id|id)\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1] as string));
   const checks: [boolean, string][] = [
     // 完全な文書
     [

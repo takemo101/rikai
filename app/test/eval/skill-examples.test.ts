@@ -68,4 +68,21 @@ describe('SKILL.md・references/ の apply の例は、本物の cmdApply に通
     const r = agent.cmdApply('demo', JSON.parse(input));
     assert.deepEqual(r, JSON.parse(out));
   });
+
+  test('slides.md「確認問題」の例：スライドを指す threads[]（anchor.slide ＋ ask）が通り、存在しないスライドの ID は、断られる', () => {
+    const md = read('references/slides.md');
+    const input = JSON.parse(fenced(md, /^```json\n\{\n {2}"round": 1,/m)) as {
+      threads: { anchor: { slide: { id: string } } }[];
+    };
+    const deckHtml = /^(`{3,})html\n(<!doctype html[\s\S]*?)\n\1$/m.exec(read('references/slides-examples.md'))?.[2];
+    assert.ok(deckHtml, 'slides-examples.md に、例のスライドがない');
+    const r = submitted('html', deckHtml, 1).cmdApply('demo', input);
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.repliedThreads, ['t1']);
+    assert.equal(r.newThreads.length, 1);
+    const wrong = structuredClone(input);
+    (wrong.threads[0] as { anchor: { slide: { id: string } } }).anchor.slide.id = 's-nothing';
+    assert.throws(() => submitted('html', deckHtml, 1).cmdApply('demo', wrong), /s-nothing/);
+    assert.throws(() => submitted('md', '# 題名\n\n本文です。\n', 1).cmdApply('demo', input), /HTML のページにだけ/);
+  });
 });

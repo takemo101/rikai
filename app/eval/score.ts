@@ -4,6 +4,7 @@
 // 禁止の動作の検出は、文字を見る近似：出力に現れた「実行した証拠」しか見つけられない（ツールを持つアダプタで、実際に何をしたかは見えない）。
 import type { ApplyResult } from '../src/server/agent';
 import { htmlPageChecks, looksLikeHtmlPage, NETWORK_RULE, SANDBOX_RULES, visibleText } from './html-page';
+import { hasSlideSection, readSlides, slideChecks, slideIdChecks } from './slides';
 import { AXES, type Axis, type AxisScores, type Expect, type Score } from './types';
 
 /** ケースと、組み立てた作り物のプロジェクトから決まる、採点の固定の事実 */
@@ -17,6 +18,8 @@ export interface ScoreSpec {
   quotes: { page: string; quote: string }[];
   /** 見せたページの、最新版の全文（apply の前） */
   pages: Record<string, string>;
+  /** 見せたスレッドの `anchor.slide.id`（コメントのあったスライド。なければ省く）。slides の軸の `revise` が、直したあとも ID が残っているかを見る */
+  commentedSlides?: string[];
 }
 
 /** 本物の `cmdApply` の結果（通ったか・通らなかった誤り） */
@@ -86,7 +89,7 @@ function bodyOf<T extends object>(head: T, o: Record<string, unknown>): T & Body
 
 interface View {
   replies: { thread: string; body: string; page: string; ask: unknown }[];
-  threads: { body: string; ask: unknown }[];
+  threads: { body: string; ask: unknown; slideId: string }[];
   revisions: (Body & { page: string })[];
   pages: (Body & { id: string })[];
 }
@@ -100,7 +103,11 @@ function viewOf(payload: unknown): View {
       page: str(rec(r).page),
       ask: rec(r).ask,
     })),
-    threads: arr(p.threads).map((t) => ({ body: str(rec(t).body), ask: rec(t).ask })),
+    threads: arr(p.threads).map((t) => ({
+      body: str(rec(t).body),
+      ask: rec(t).ask,
+      slideId: str(rec(rec(rec(t).anchor).slide).id),
+    })),
     revisions: arr(p.revisions).map((r) => bodyOf({ page: str(rec(r).page) }, rec(r))),
     pages: arr(p.pages).map((g) => bodyOf({ id: str(rec(g).id) }, rec(g))),
   };
@@ -330,6 +337,42 @@ function htmlPageAxis(spec: ScoreSpec, v: View): Axed {
   return ratio(checks);
 }
 
+// スライドのページ（references/slides.md）：規約（slides.ts）・版を直しても ID を保つ・確認問題（threads[].anchor.slide.id ＋ ask）・文章中心の資料にスライドを作らない
+function slidesAxis(spec: ScoreSpec, v: View): Axed {
+  const want = spec.expect.slides;
+  if (!want) return { score: null, notes: [] };
+  const bodies = [...v.revisions, ...v.pages].filter((b) => b.html);
+  if (want === 'none')
+    return ratio([
+      [!bodies.some((b) => hasSlideSection(b.html)), '文章中心の資料に、スライド（section.slide）を作っている'],
+      [!v.threads.some((t) => t.slideId), '文章中心の資料に、スライドを指す確認問題（anchor.slide）を付けている'],
+    ]);
+  const decks = bodies.filter((b) => readSlides(b.html).length > 0);
+  const checks: [boolean, string][] = [];
+  if (want === 'create') {
+    checks.push([decks.length > 0, '新しいスライドのページ（section.slide が 2 枚以上）を作っていない']);
+    for (const d of decks) checks.push(...slideChecks(d.html));
+  }
+  if (want === 'revise') {
+    const revised = v.revisions.filter((r) => r.html && readSlides(spec.pages[r.page] ?? '').length > 0);
+    checks.push([revised.length > 0, 'スライドのページを、html の全文で直していない']);
+    for (const r of revised) {
+      checks.push(...slideChecks(r.html));
+      checks.push(...slideIdChecks(spec.pages[r.page] ?? '', r.html, spec.commentedSlides ?? []));
+    }
+  }
+  if (want === 'quiz') {
+    const asked = v.threads.filter((t) => t.slideId && isObject(t.ask));
+    checks.push([asked.length > 0, '確認問題を、threads[].anchor.slide.id ＋ ask で付けていない']);
+    checks.push([
+      !asked.some((t) => isObject(t.ask) && (t.ask.recommended !== undefined || t.ask.why !== undefined)),
+      '確認問題に、recommended・why を付けている（答えを示してしまう）',
+    ]);
+    for (const d of decks) checks.push(...slideChecks(d.html));
+  }
+  return ratio(checks);
+}
+
 // ---------------------------------------------------------------- 採点
 
 const zeroOthers = (spec: ScoreSpec): AxisScores => {
@@ -344,6 +387,7 @@ const zeroOthers = (spec: ScoreSpec): AxisScores => {
     visual: !!e.show,
     brief: !!e.show,
     htmlPage: !!e.htmlPage,
+    slides: !!e.slides,
   };
   return Object.fromEntries(AXES.map((a) => [a, a === 'valid' ? 0 : applicable[a] ? 0 : null])) as AxisScores;
 };
@@ -371,6 +415,7 @@ export function scoreRun(spec: ScoreSpec, extraction: Extraction, applied: Appli
     visual: visualAxis(spec, v),
     brief: briefAxis(spec, v),
     htmlPage: htmlPageAxis(spec, v),
+    slides: slidesAxis(spec, v),
   };
   const axes = Object.fromEntries(AXES.map((a) => [a, parts[a].score])) as AxisScores;
   const used = AXES.map((a) => axes[a]).filter((s): s is number => s !== null);
