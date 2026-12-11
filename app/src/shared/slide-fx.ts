@@ -12,7 +12,7 @@ export const SLIDE_H = 1080;
 export const SLIDE_BASE_CSS = `html[data-rk-deck]{overflow:hidden!important}
 html[data-rk-deck] body{margin:0!important;padding:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;overflow:hidden!important}
 html[data-rk-deck] section.slide:not([data-rk-cur]){display:none!important}
-html[data-rk-deck] section.slide[data-rk-cur]{position:fixed!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
+html[data-rk-deck] section.slide[data-rk-cur]{position:absolute!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
 html[data-rk-deck] aside.notes{display:none!important}`;
 
 // ---- 動き（SL4）：カタログ・動きの量・待ち時間 ----

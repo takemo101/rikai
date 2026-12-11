@@ -27995,7 +27995,7 @@ var SLIDE_H = 1080;
 var SLIDE_BASE_CSS = `html[data-rk-deck]{overflow:hidden!important}
 html[data-rk-deck] body{margin:0!important;padding:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;overflow:hidden!important}
 html[data-rk-deck] section.slide:not([data-rk-cur]){display:none!important}
-html[data-rk-deck] section.slide[data-rk-cur]{position:fixed!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
+html[data-rk-deck] section.slide[data-rk-cur]{position:absolute!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
 html[data-rk-deck] aside.notes{display:none!important}`;
 var ANIM_NAMES = [
   "fade-up",
@@ -28425,6 +28425,18 @@ var FRAGMENTS = {
   blockSig: `+';'+dkB[i]`,
   ret: `,dkEls:dkEl,dkItems:dkItems`,
   visible: `(function(){var f=EP&&EP.checkVisibility;if(typeof f==='function'){var o={checkOpacity:true,checkVisibilityCSS:true,opacityProperty:true,visibilityProperty:true};visible=function(el){return RA(f,el,[o]);};}})();`,
+  probe: `
+if(k<0&&slEls.length&&slEls[curSlide]){
+var near=1e9,pi,pb,pdx,pdy,pd;
+for(pi=0;pi<cur.bCount;pi++){
+if(!contains(slEls[curSlide],cur.bEls[pi]))continue;
+pb=boxRect(cur.bEls[pi]);
+if(pb.w<=0&&pb.h<=0)continue;
+pdx=mMax(0,mMax(pb.x-(d.x+d.w),d.x-(pb.x+pb.w)));pdy=mMax(0,mMax(pb.y-(d.y+d.h),d.y-(pb.y+pb.h)));
+pd=pdx*pdx+pdy*pdy;
+if(pd<near){near=pd;k=pi;}
+}
+}`,
   dispatch: `else if(t==='goto')onGoto(d);else if(t==='fx')onFx(d);else if(t==='pulse')onPulse(d);else if(t==='thumb-req')onThumbReq(d);`,
   sendDoc: `sendSlides();`,
   rebuild: `deckApply();`,
@@ -28978,7 +28990,7 @@ for(i=0;i<cur.bCount;i++){
 var b=boxRect(cur.bEls[i]),ix=mMin(b.x+b.w,d.x+d.w)-mMax(b.x,d.x),iy=mMin(b.y+b.h,d.y+d.h)-mMax(b.y,d.y);
 if(ix>0&&iy>0&&ix*iy>best){best=ix*iy;k=i;}
 }
-}
+}${F2.probe}
 if(k>=0){
 var el=cur.bEls[k];
 base={id:'f'+k,hash:cur.bHash[k],tag:validTag(cur.bTag[k])?cur.bTag[k]:'custom',label:cur.bLabel[k],sel:selectorOf(el),rect:boxRect(el)};

@@ -605,7 +605,7 @@ for(i=0;i<cur.bCount;i++){
 var b=boxRect(cur.bEls[i]),ix=mMin(b.x+b.w,d.x+d.w)-mMax(b.x,d.x),iy=mMin(b.y+b.h,d.y+d.h)-mMax(b.y,d.y);
 if(ix>0&&iy>0&&ix*iy>best){best=ix*iy;k=i;}
 }
-}
+}${F.probe}
 if(k>=0){
 var el=cur.bEls[k];
 base={id:'f'+k,hash:cur.bHash[k],tag:validTag(cur.bTag[k])?cur.bTag[k]:'custom',label:cur.bLabel[k],sel:selectorOf(el),rect:boxRect(el)};

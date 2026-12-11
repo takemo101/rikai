@@ -12,6 +12,7 @@ import {
   PAGE_REGION_NO_BASE,
   PAGE_REGION_NO_IMAGE,
   PAGE_REGION_NOT_READY,
+  type PageProbe,
   PROBE_TIMEOUT_MS,
 } from '../../../src/web/htmlpage/pageRegion';
 import type * as RegionModule from '../../../src/web/interact/region';
@@ -25,6 +26,7 @@ vi.mock('../../../src/web/interact/region', async (orig) => ({
   ...(await orig<typeof RegionModule>()),
   commentOnRegion: vi.fn(),
 }));
+const probed = (r: PageProbe | 'none' | null): PageProbe | null => (r === 'none' ? null : r);
 const snapshot = vi.fn<(iframe: HTMLIFrameElement, rect?: Rect) => Promise<string | null>>();
 vi.mock('../../../src/web/htmlapp/frameRegistry', () => ({
   requestFrameSnapshot: (iframe: HTMLIFrameElement, rect?: Rect) => snapshot(iframe, rect),
@@ -119,7 +121,7 @@ describe('createPageRegion：基準の問い合わせ（非信頼な応答の検
     const p = region.handle.probe({ x: 200, y: 200, w: 200, h: 100 });
     expect(posts).toEqual([{ type: 'probe', id: probeId(1), x: 200, y: 200, w: 200, h: 100 }]);
     answer();
-    const r = await p;
+    const r = probed(await p);
     expect(r?.base).toMatchObject({ id: 'f1', tag: 'div', sel: 'div#red', rect: { x: 100, y: 150, w: 400, h: 300 } });
     expect(r?.block.text).toBe('赤');
     region.dispose();
@@ -137,11 +139,11 @@ describe('createPageRegion：基準の問い合わせ（非信頼な応答の検
     answer({ label: 'x'.repeat(500) });
     region.onProbed({ __rikai: 1, type: 'probed', id: posts.at(-1)?.id, base: 'x' });
     answer({ id: 'f0', hash: doc.blocks[0]?.hash, tag: 'h1', label: '本物' }); // 本物（別のブロックでも、検査に通る）
-    expect((await p)?.base.id).toBe('f0');
+    expect(probed(await p)?.base.id).toBe('f0');
     region.dispose();
   });
 
-  test('待っていないときの probed は、捨てる（偽の洪水）。時間切れ（2 秒）は null。基準なし（base: null）も null', async () => {
+  test('待っていないときの probed は、捨てる（偽の洪水）。時間切れ（2 秒）は null。基準なし（base: null）は none（読み込みの途中とは、区別する）', async () => {
     vi.useFakeTimers();
     const { region, posts } = setup();
     region.onProbed(wire('probed', { id: 'p1', base: base() })); // 要求を出す前
@@ -151,7 +153,7 @@ describe('createPageRegion：基準の問い合わせ（非信頼な応答の検
     region.onProbed(wire('probed', { id: posts.at(-1)?.id, base: base() })); // 時間切れのあとの応答
     const p2 = region.handle.probe({ x: 0, y: 0, w: 10, h: 10 });
     region.onProbed(wire('probed', { id: posts.at(-1)?.id, base: null }));
-    expect(await p2).toBeNull();
+    expect(await p2).toBe('none');
     region.dispose();
   });
 
@@ -166,7 +168,7 @@ describe('createPageRegion：基準の問い合わせ（非信頼な応答の検
     const second = region.handle.probe({ x: 0, y: 0, w: 10, h: 10 });
     expect(await first).toBeNull();
     answer();
-    expect((await second)?.base.id).toBe('f1');
+    expect(probed(await second)?.base.id).toBe('f1');
     const n = posts.length;
     const none = setup(() => null as never);
     expect(await none.region.handle.probe({ x: 0, y: 0, w: 1, h: 1 })).toBeNull();
@@ -253,6 +255,16 @@ describe('finishPageRegion：範囲を選び終えた', () => {
     s.answer({ rect: { x: 0, y: 0, w: 100_000, h: 100_000 } });
     await done2;
     expect(toastMsg()).toContain('小さすぎ');
+    expect(calls()).toHaveLength(0);
+    s.region.dispose();
+  });
+
+  test('枠が「基準がない」と答えた（base: null）：「読み込みが終わっていません」ではなく、「そこには本文がありません」と断る', async () => {
+    const s = setup();
+    const done = finishPageRegion({ left: 140, top: 160, width: 100, height: 50 }, deps);
+    s.region.onProbed(wire('probed', { id: s.posts.at(-1)?.id, base: null }));
+    await done;
+    expect(toastMsg()).toBe(PAGE_REGION_NO_BASE);
     expect(calls()).toHaveLength(0);
     s.region.dispose();
   });

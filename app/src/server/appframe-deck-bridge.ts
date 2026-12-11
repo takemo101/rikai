@@ -71,6 +71,8 @@ export interface DeckFragments {
   ret: string;
   /** H3：`visible`（`checkVisibility`）の置き換え */
   visible: string;
+  /** H3b：`onProbe`：どのブロックにも重ならない範囲（スライドの空いた背景）は、現在のスライドの、いちばん近いブロックを基準にする */
+  probe: string;
   /** H4：`onMsg` の振り分け */
   dispatch: string;
   /** H5a：`sendDoc()` の最後 */
@@ -452,6 +454,18 @@ const FRAGMENTS: DeckFragments = {
   blockSig: `+';'+dkB[i]`,
   ret: `,dkEls:dkEl,dkItems:dkItems`,
   visible: `(function(){var f=EP&&EP.checkVisibility;if(typeof f==='function'){var o={checkOpacity:true,checkVisibilityCSS:true,opacityProperty:true,visibilityProperty:true};visible=function(el){return RA(f,el,[o]);};}})();`,
+  probe: `
+if(k<0&&slEls.length&&slEls[curSlide]){
+var near=1e9,pi,pb,pdx,pdy,pd;
+for(pi=0;pi<cur.bCount;pi++){
+if(!contains(slEls[curSlide],cur.bEls[pi]))continue;
+pb=boxRect(cur.bEls[pi]);
+if(pb.w<=0&&pb.h<=0)continue;
+pdx=mMax(0,mMax(pb.x-(d.x+d.w),d.x-(pb.x+pb.w)));pdy=mMax(0,mMax(pb.y-(d.y+d.h),d.y-(pb.y+pb.h)));
+pd=pdx*pdx+pdy*pdy;
+if(pd<near){near=pd;k=pi;}
+}
+}`,
   dispatch: `else if(t==='goto')onGoto(d);else if(t==='fx')onFx(d);else if(t==='pulse')onPulse(d);else if(t==='thumb-req')onThumbReq(d);`,
   sendDoc: `sendSlides();`,
   rebuild: `deckApply();`,
