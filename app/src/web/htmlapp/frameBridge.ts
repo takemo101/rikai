@@ -22,6 +22,8 @@ import { type FrameState, frameScale, frameScrolls, memory } from './frameState'
 /** 1 つの枠の高さを、反映する回数の上限（1 秒あたり）。超えた分は、最後の値だけ、あとで反映する（連打で、画面が詰まらない） */
 export const APPLY_LIMIT = 6;
 export const APPLY_WINDOW_MS = 1000;
+/** 舞台（スライド表示）の縮小率の下限。`frameScale` の `MIN_SCALE`（0.5）は、窓の幅に収まらないので使わない：狭い窓でも、舞台は窓に収まる */
+export const STAGE_MIN_SCALE = 0.05;
 
 /** 枠 → 画面の、書き戻しの受け口（`registerFrame` に渡す） */
 export interface FrameHandlers {
@@ -60,6 +62,12 @@ export interface FrameHandlers {
    * 送り元が、この枠の窓であることは、この受け口が確かめ済み
    */
   onOther?: (data: object) => void;
+  /**
+   * スライド表示（F73）の舞台：枠を `w`×`h`（px）に固定し、置き場（`outer`）の**幅と高さの小さいほうの比**で、全体を縮める（`transform: scale`。再配置しない：枠の中は、いつも `w`×`h` のレイアウト）。
+   * 縮小率の下限は 0.05（`frameScale` の 0.5 は、窓の幅に収まらず、舞台がはみ出す）。`auto` は false で登録する（`resize`・`pin` は、無視する：枠の高さは定数で、`100vh` は `h` に解決する）。
+   * 渡さない枠（html-app・通常の HTML ページ）の動作は、変わらない
+   */
+  stage?: { w: number; h: number };
 }
 
 let snapshotSeq = 0;
@@ -115,6 +123,7 @@ export function registerFrame(
   };
   // 幅：枠の中のレイアウトは、選んだ幅（iframe の実際の幅）で計算する。本文の幅より広いときは、左上を基点に縮小して、本文の幅に収める。
   // ラッパーの高さ＝枠の高さ × 縮小率（transform は、レイアウトの大きさを変えないので、ラッパーが、はみ出す分を切って、高さを持つ）
+  const stage = handlers.stage;
   const layout = (): void => {
     const inner = iframe.parentElement; // 縮小後の大きさを持つ箱（iframe の直接の親）
     const outer = inner?.parentElement; // 本文の幅の箱（幅の基準。縮小しきれないときは、横にスクロールする）
@@ -123,6 +132,18 @@ export function registerFrame(
     if (avail !== state.avail) {
       state = { ...state, avail };
       notify();
+    }
+    if (stage) {
+      // 舞台：幅と高さの小さいほうの比（下限 0.05）。枠は w×h に固定し、縮小後の大きさを、箱が持つ
+      const k = Math.max(STAGE_MIN_SCALE, Math.min(avail / stage.w, outer.clientHeight / stage.h));
+      iframe.style.width = `${stage.w}px`;
+      iframe.style.height = `${stage.h}px`;
+      iframe.style.transform = `scale(${k})`;
+      inner.classList.add('appscaled');
+      inner.style.width = `${stage.w * k}px`;
+      inner.style.height = `${stage.h * k}px`;
+      outer.classList.remove('appscroll');
+      return;
     }
     const scale = frameScale(state.width, avail);
     iframe.style.width = state.width === 'auto' ? '' : `${state.width}px`;
@@ -156,11 +177,15 @@ export function registerFrame(
     notify();
   };
   iframe.addEventListener('load', onLoad);
-  // 本文の幅の変化（窓・パネル・一覧の開閉）に追従する。ResizeObserver の通知の中で、観測している要素を変えないよう、rAF で（幅が変わったときだけ）
+  // 本文の幅の変化（窓・パネル・一覧の開閉）に追従する。ResizeObserver の通知の中で、観測している要素を変えないよう、rAF で（幅が変わったときだけ。舞台は、高さも）
   let layoutRaf = 0;
+  let seenH = -1;
   const ro = new ResizeObserver(() => {
-    const w = iframe.parentElement?.parentElement?.clientWidth ?? 0;
-    if (w === state.avail || layoutRaf) return;
+    const box = iframe.parentElement?.parentElement;
+    const w = box?.clientWidth ?? 0;
+    const hh = stage ? (box?.clientHeight ?? 0) : -1;
+    if ((w === state.avail && hh === seenH) || layoutRaf) return;
+    seenH = hh;
     layoutRaf = requestAnimationFrame(() => {
       layoutRaf = 0;
       layout();

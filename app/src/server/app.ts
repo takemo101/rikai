@@ -15,6 +15,7 @@ import { APP_CSP } from '../shared/htmlapp-csp';
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge';
 import { IMG_MAX_BYTES } from '../shared/image';
 import { normProgress } from '../shared/progressMsg';
+import { parseDeck } from '../shared/slides';
 import type { Meta, PageInfo } from '../shared/types';
 import type { Actions } from './actions';
 import { createAppFrames } from './appframe';
@@ -499,7 +500,7 @@ export function createApp(opts: AppOptions) {
         if ((e as NodeJS.ErrnoException).code === 'ENOENT') return notFoundText();
         throw e;
       }
-      return frameResponse(frameDocument(html, mode, { page: true }));
+      return frameResponse(frameDocument(html, mode, { page: true, deck: parseDeck(c.req.queries('deck')) }));
     }
     if (pg.kind === 'html') return notFoundText();
     const apps = await frames.appsOfPage(slug, page, v);

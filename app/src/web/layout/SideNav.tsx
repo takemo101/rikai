@@ -8,6 +8,7 @@ import type { View } from '../lib/view';
 import { useUi } from '../store/ui';
 import { Outline } from './Outline';
 import { SectionHead } from './SectionHead';
+import { SlideList, useShowSlideList } from './SlideList';
 import { TopicList } from './TopicList';
 import { PAGES_LIMIT, pagesToShow } from './topicGroups';
 
@@ -20,11 +21,12 @@ export interface SideNavProps {
 }
 
 export function SideNav({ topics, currentSlug, view }: SideNavProps) {
+  const slideList = useShowSlideList(view?.key ?? ''); // スライド表示のとき：「見出し」の位置に、スライドの一覧（F73）
   return (
     <aside id="side" aria-label="左の一覧（トピック・ページ・見出し）">
       <TopicList topics={topics} currentSlug={currentSlug} view={view} />
       {view ? <PageTree view={view} /> : null}
-      {view ? <Outline view={view} /> : null}
+      {view ? slideList ? <SlideList /> : <Outline view={view} /> : null}
       {/* 版：一覧の下端に、小さく（上のバーは混ませない）。コピーできる文字。ドロワー・空・終了のあとの一覧でも、ここで見える */}
       <div className="side-ver" title={`rikai v${VERSION}`}>
         {`v${VERSION}`}

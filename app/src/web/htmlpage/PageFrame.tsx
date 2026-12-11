@@ -5,23 +5,33 @@
 // 外観：資料が、画面の配色への対応を示したとき（`followsTheme`：オプトイン）だけ、画面の外観に従う。示さない資料は、ライト（枠の地は白）。
 // 読み込みの失敗：枠の中身（サーバーの応答）が読み込めないと、橋が動かず、高さの知らせ（`resize`）が届かない：読み込みが終わって 4 秒たっても届かないとき、説明と「もう一度読み込む」を出す。
 // **コメント**（文字列：S3）：文を選ぶ・強調・番号の丸は、`usePageComments`（`pageComments.ts`）が、枠につなぐ。要素のコメント（S2）：上のバー（`PageBar.tsx`）の「要素を選ぶ」→ `pagePick.ts`。範囲のコメント（S4）：本文の右下の「範囲を選ぶ」→ `pageRegion.ts`。
-import { useEffect, useRef, useState } from 'react';
+// **スライド表示**（F73）：規約のページ（`hasDeck`：`<section class="slide">` が 2 枚以上）で、「スライド」を選んでいるとき（既定。`slideView` スライス）、枠を `?deck=1` で作り直す（`deck`）。
+//   本文は、上のバー（幅は出さない）・舞台（枠を 1920×1080 に固定して、窓に合わせて縮める：`frameBridge.ts` の `stage`）・操作帯（`layout/DeckBar.tsx`）・解説欄（`layout/SlideNotes.tsx`）。`auto=false` で登録し、`resize`・`pin` は無視する。
+//   コメントの入口は、この段階では出さない（SL2）。スライドの一覧・位置は `pageSlides.ts` が検査して `store/slides.ts` へ。モードを切り替えると、枠を作り直す。
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { followsTheme } from '../../shared/htmlapp-theme';
+import { SLIDE_H, SLIDE_W } from '../../shared/slide-fx';
+import { hasDeck } from '../../shared/slides';
 import type { ArticleProps } from '../contracts';
 import { APP_NOTICE } from '../htmlapp/appName';
 import { appFrameDom } from '../htmlapp/apps';
 import { registerFrame } from '../htmlapp/frameBridge';
 import { releaseApps } from '../htmlapp/frameRegistry';
 import { initialFrameState } from '../htmlapp/frameState';
+import { DeckBar } from '../layout/DeckBar';
+import { SlideNotes } from '../layout/SlideNotes';
 import { coverTop } from '../lib/docCover';
 import { h } from '../lib/dom';
 import { escapeStep } from '../lib/escape';
 import { resolvedTheme } from '../lib/theme';
+import { slidePageId, slideViewOf } from '../store/slices/slideView';
 import { useUi } from '../store/ui';
 import { mountPageBar, type PageBarHandle } from './PageBar';
 import { padWhileFramed } from './pageFocus';
 import { createPageLoad } from './pageLoad';
 import { openPagePick, pagePickParser } from './pagePick';
+import { createPageSlides } from './pageSlides';
+import { mountDeckPart } from './pageStage';
 import { usePageComments } from './usePageComments';
 
 /** `markdown`：HTML のページでは、HTML のソース（`usePage` が返す文字列）。外観への対応の判定に使う */
@@ -32,18 +42,24 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
   const [attempt, setAttempt] = useState(0); // 「もう一度読み込む」を押すたびに増やす（枠を作り直す）
   const follows = followsTheme(source);
   const title = view.pages[view.page]?.title ?? view.page;
+  // スライド表示：規約のページ（ソースの字句の検査）で、「スライド」を選んでいる（選んでいなければ、スライド）
+  const deckable = useMemo(() => hasDeck(source), [source]);
+  const slideView = useUi((s) => slideViewOf(s, slidePageId(view.slug, view.page)));
+  const deck = deckable && slideView;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: view は、毎回作り直される。ページ・版（枠の `src`）・外観への対応・やり直しの回数が、枠を作り直す条件
+  // biome-ignore lint/correctness/useExhaustiveDependencies: view は、毎回作り直される。ページ・版（枠の `src`）・外観への対応・スライド表示か・やり直しの回数が、枠を作り直す条件
   useEffect(() => {
     const art = ref.current;
     if (!art) return;
     const state = initialFrameState(view.key, 0, resolvedTheme(), follows);
-    const { wrap, iframe } = appFrameDom(view, 0, null, state.mode, {
+    const { wrap, iframe } = appFrameDom(view, 0, deck ? SLIDE_H : null, state.mode, {
       title: `ページ「${title}」（${APP_NOTICE}）`,
       eager: true, // 本文の枠は 1 つ（遅延読み込みにしない）
       page: true,
+      deck,
     });
-    const bar = h('div', { class: 'pagebar' }); // 幅・外観・要素を選ぶ（`PageBar.tsx`）
+    const bar = h('div', { class: 'pagebar' }); // 幅・外観・要素を選ぶ（`PageBar.tsx`）。スライド表示では、幅を出さない
+    if (deck) return mountDeck(art, iframe, wrap, bar);
     // 読み込みの失敗の帯・`100vh` の循環（枠の高さを増やすと、中身が伸びる）の固定：橋が検出したら、枠を、本文の見える高さに固定する（枠の中でスクロールする：`pageLoad.ts`・`pageFit.ts`）
     const load = createPageLoad(iframe, {
       fit: {
@@ -79,12 +95,48 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
       releaseApps(art); // 枠を橋から外す（メッセージの受け口も、枠が 0 になれば外れる）
       art.replaceChildren();
     };
-  }, [view.slug, view.page, view.version, follows, attempt]);
 
-  // 開いている最中にトピックが終了した（F54）：「要素を選ぶ」を、バーから外す。枠は、作り直さない（枠の中の状態を失う）
+    /** スライド表示の本文：上のバー・舞台・操作帯・解説欄。コメントの土台は、つながない（SL2） */
+    function mountDeck(
+      host: HTMLElement,
+      frameEl: HTMLIFrameElement,
+      wrapEl: HTMLElement,
+      barEl: HTMLElement,
+    ): () => void {
+      const stagewrap = h('div', { class: 'stagewrap' }, wrapEl); // 舞台の置き場（枠の縮小の基準：`.appview`）
+      const deckbar = h('div', { class: 'deckhost' });
+      const notes = h('div', { class: 'deckhost' });
+      // 読み込みの失敗の帯：高さの知らせは、スライド表示の枠では無視する（`auto=false`）ので、最初の `slides` が届いたことを、読み込めたしるしにする
+      const load = createPageLoad(frameEl, {
+        fit: { visible: () => null },
+        onRetry: () => setAttempt((n) => n + 1),
+      });
+      host.replaceChildren(barEl, stagewrap, deckbar, notes, load.note);
+      const slides = createPageSlides(frameEl, { key: view.key, onArrive: () => load.handlers.onResize() });
+      const frame = registerFrame(frameEl, 0, false, follows, state, {
+        onOther: slides.onMessage,
+        onEsc: () => {
+          if (useUi.getState().max) escapeStep(); // 最大表示（F74）：枠の中の Esc も効く
+        },
+        stage: { w: SLIDE_W, h: SLIDE_H },
+      });
+      barRef.current = mountPageBar(barEl, frame, false, true);
+      mountDeckPart(deckbar, frame, <DeckBar pageId={slidePageId(view.slug, view.page)} />);
+      mountDeckPart(notes, frame, <SlideNotes />);
+      return () => {
+        barRef.current = null;
+        load.dispose();
+        slides.dispose();
+        releaseApps(host);
+        host.replaceChildren();
+      };
+    }
+  }, [view.slug, view.page, view.version, follows, deck, attempt]);
+
+  // 開いている最中にトピックが終了した（F54）：「要素を選ぶ」を、バーから外す。枠は、作り直さない（枠の中の状態を失う）。スライド表示は、もともと出さない
   useEffect(() => {
-    barRef.current?.setCanPick(!view.readOnly);
-  }, [view.readOnly]);
+    barRef.current?.setCanPick(!view.readOnly && !deck);
+  }, [view.readOnly, deck]);
 
-  return <article id="article" className="htmlpage" ref={ref} />;
+  return <article id="article" className={deck ? 'htmlpage deck' : 'htmlpage'} ref={ref} />;
 }

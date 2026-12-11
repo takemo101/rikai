@@ -15,13 +15,13 @@ export interface PageBarHandle {
   setCanPick(canPick: boolean): void;
 }
 
-/** `host`（`.pagebar`：空の要素）に、ツールバーを載せる。`canPick`：「要素を選ぶ」を出すか（コメントを付けられないとき〔終了したトピック：F54〕は出さない） */
-export function mountPageBar(host: HTMLElement, frame: AppFrame, canPick: boolean): PageBarHandle {
+/** `host`（`.pagebar`：空の要素）に、ツールバーを載せる。`canPick`：「要素を選ぶ」を出すか（コメントを付けられないとき〔終了したトピック：F54〕は出さない）。`stage`：スライド表示（幅の切り替えを出さない） */
+export function mountPageBar(host: HTMLElement, frame: AppFrame, canPick: boolean, stage = false): PageBarHandle {
   host.setAttribute('role', 'group');
   host.setAttribute('aria-label', PAGEBAR_LABEL);
   const root = createRoot(host);
   let mounted = true;
-  const render = (can: boolean): void => root.render(<AppToolbar frame={frame} canPick={can} />);
+  const render = (can: boolean): void => root.render(<AppToolbar frame={frame} canPick={can} stage={stage} />);
   render(canPick);
   frame.onRelease(() =>
     queueMicrotask(() => {

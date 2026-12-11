@@ -1,0 +1,399 @@
+// スライド表示（F73：`?deck=1`）のときだけ、ページ用の橋に差し込む断片（`server/appframe-deck-bridge.ts`）：**本物の橋のスクリプトを、jsdom の窓の中で動かす**（`appframe-page-bridge.test.ts` と同じ作り：タイマー・時計は、試験が進める。
+// 親の窓は、`postMessage` を記録するだけ）。枠が送る `page-doc`（`slide` つき）・`slides`・`slide-state`・`nav` は、**親が使う本物の検査**（`parsePageDoc`・`parseSlides`・`parseSlideState`・`parseNav`）を通して確かめる。
+// 実際のレイアウト・`checkVisibility`・実際のタッチは、実際の Chrome（`e2e/slides.spec.ts`）で確かめる。
+import { JSDOM } from 'jsdom';
+import { afterEach, describe, expect, test } from 'vitest';
+import { deckFragments } from '../../src/server/appframe-deck-bridge';
+import { PAGE_BRIDGE_SOURCE, pageBridgeSource } from '../../src/server/appframe-page-bridge';
+import { parseNav, parsePageDoc, parseSlideState, parseSlides } from '../../src/shared/htmlpage-bridge';
+import { SLIDES_MAX } from '../../src/shared/slides';
+import { dispatchTrusted } from '../support/trusted-event';
+
+type Win = Window & typeof globalThis & { eval(s: string): unknown };
+const doms: JSDOM[] = [];
+afterEach(() => {
+  for (const d of doms.splice(0)) d.window.close();
+});
+
+interface Sent {
+  data: Record<string, unknown>;
+}
+
+/** 橋を、窓の中で動かす。`deck`：スライドの断片つきか */
+async function mk(body: string, deck = true, head = '') {
+  const dom = new JSDOM(`<!doctype html><html><head>${head}</head><body>${body}</body></html>`, {
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+  });
+  doms.push(dom);
+  const win = dom.window as unknown as Win;
+  await new Promise<void>((r) => win.addEventListener('load', () => r()));
+  const posts: Sent[] = [];
+  (win as unknown as Record<string, unknown>).__sink = (data: Record<string, unknown>) => void posts.push({ data });
+  const parent = win.eval('({postMessage:function(d,t){window.__sink(d,t);}})') as Window;
+  Object.defineProperty(win, 'parent', { value: parent, configurable: true });
+  let now = 1_000_000;
+  const timers: { at: number; fn: () => void }[] = [];
+  (win as unknown as Record<string, unknown>).setTimeout = (fn: () => void, ms: number) => {
+    timers.push({ at: now + Math.max(0, ms || 0), fn });
+    return timers.length;
+  };
+  (win as unknown as Record<string, unknown>).Date = { now: () => now };
+  win.eval(pageBridgeSource(deck));
+  const advance = (ms: number): void => {
+    const end = now + ms;
+    for (;;) {
+      let next = -1;
+      for (let i = 0; i < timers.length; i++)
+        if (
+          (timers[i] as { at: number }).at <= end &&
+          (next < 0 || (timers[i] as { at: number }).at < (timers[next] as { at: number }).at)
+        )
+          next = i;
+      if (next < 0) break;
+      const [t] = timers.splice(next, 1) as [{ at: number; fn: () => void }];
+      now = Math.max(now, t.at);
+      t.fn();
+    }
+    now = end;
+  };
+  advance(10);
+  const of = (type: string): Record<string, unknown>[] => posts.filter((p) => p.data.type === type).map((p) => p.data);
+  const toBridge = (data: unknown, source: unknown = parent): void => {
+    const ev = new win.MessageEvent('message', { data });
+    Object.defineProperty(ev, 'source', { value: source });
+    win.dispatchEvent(ev);
+  };
+  const curId = (): string | null => win.document.querySelector('section.slide[data-rk-cur]')?.id ?? null;
+  const marked = (): number => win.document.querySelectorAll('[data-rk-cur]').length;
+  /** 親が持つ値と同じ検査を通した、最後の `slides`・`page-doc` */
+  const parsed = () => {
+    const doc = parsePageDoc(of('page-doc').at(-1), { deck: true });
+    const slides = doc ? parseSlides(of('slides').at(-1), doc) : null;
+    return { doc, slides };
+  };
+  const goto = (slide: number, step = 0, rev?: number): void => {
+    const r = rev ?? (of('page-doc').at(-1)?.rev as number);
+    toBridge({ __rikai: 1, type: 'goto', rev: r, slide, step });
+  };
+  return { win, posts, parent, advance, of, toBridge, curId, marked, parsed, goto, now: () => now };
+}
+
+const slide = (n: number, attrs = '', inner = ''): string =>
+  `<section class="slide" ${attrs}><h2>見出し ${n}</h2><p>本文 ${n}</p>${inner}</section>`;
+const DECK3 = `<main>${slide(1, 'id="a"', '<aside class="notes">解説 1</aside>')}${slide(2, 'data-title="二枚目" id="b"')}${slide(3, 'data-slide-id="c3"')}</main>`;
+
+describe('橋の断片：deck: false は、いまの橋と同じ（足さない）', () => {
+  test('`pageBridgeSource(false)` は `PAGE_BRIDGE_SOURCE`。deck の断片は、すべて空。deck: true のときだけ、別の文字列', () => {
+    expect(pageBridgeSource(false)).toBe(PAGE_BRIDGE_SOURCE);
+    expect(Object.values(deckFragments(false)).every((v) => v === '')).toBe(true);
+    expect(pageBridgeSource(true)).not.toBe(PAGE_BRIDGE_SOURCE);
+    expect(pageBridgeSource(true).length).toBeGreaterThan(PAGE_BRIDGE_SOURCE.length);
+  });
+
+  test('deck でない枠：`slides`・`slide-state`・`slide` つきのブロックを送らない。`data-rk-cur` を付けない。`goto` は、無視', async () => {
+    const f = await mk(DECK3, false);
+    expect(f.of('page-doc')).toHaveLength(1);
+    expect(f.of('slides')).toHaveLength(0);
+    expect(f.of('slide-state')).toHaveLength(0);
+    const blocks = f.of('page-doc')[0]?.blocks as Array<Record<string, unknown>>;
+    expect(blocks.every((b) => !('slide' in b))).toBe(true);
+    expect(parsePageDoc(f.of('page-doc')[0])).not.toBeNull(); // 通常の検査（`slide` のキーを許さない）を通る
+    f.goto(1, 0, 1);
+    f.advance(300);
+    expect(f.marked()).toBe(0);
+    expect(f.of('slide-state')).toHaveLength(0);
+  });
+
+  test('断片は、DOM に、文字・要素を足さない：`textContent`・`innerHTML`・`createTextNode`・`createElement`・`appendChild`・`insertAdjacentText` を呼ばない（属性だけ）', () => {
+    const all = Object.values(deckFragments(true)).join('\n');
+    for (const api of [
+      'textContent',
+      'innerHTML',
+      'outerHTML',
+      'createTextNode',
+      'createElement',
+      'appendChild',
+      'insertAdjacentText',
+      'insertAdjacentHTML',
+      'insertBefore',
+      'replaceChild',
+      'removeChild',
+    ]) {
+      // 読む（`textOf` は、退避した textContent の getter）のは、文字の索引のため：書き込み・要素の追加の呼び出しだけを、禁じる
+      if (api === 'textContent') {
+        expect(all).not.toMatch(/\.textContent\s*=/);
+        continue;
+      }
+      expect(all, api).not.toContain(api);
+    }
+    expect(all).toContain('setAttr(');
+    expect(all).toContain('rmAttr(');
+  });
+});
+
+describe('スライドの検出（`SLIDE_RULE`）：入れ子は外側だけ・`template` は数えない・200 枚まで・`hidden`・`display: none` も数える', () => {
+  test('3 枚：一覧（id・題・解説・段階 0・hash）と、各ブロックの `slide`。親の検査（`parseSlides`・`parsePageDoc(deck)`）を通る', async () => {
+    const f = await mk(`<h1>外</h1>${DECK3}`);
+    const { doc, slides } = f.parsed();
+    expect(doc).not.toBeNull();
+    expect(slides).not.toBeNull();
+    expect(slides?.items.map((i) => [i.id, i.title, i.steps, i.note])).toEqual([
+      ['a', '見出し 1', 0, '解説 1'],
+      ['b', '二枚目', 0, ''],
+      ['c3', '見出し 3', 0, ''],
+    ]);
+    expect(slides?.items.every((i) => /^[0-9a-z]{1,16}$/.test(i.hash))).toBe(true);
+    // 各ブロック：スライドの外は −1・中は 0 始まりの番号
+    const byText = (t: string) => doc?.blocks.find((b) => b.text === t)?.slide;
+    expect(byText('外')).toBe(-1);
+    expect(byText('見出し 1')).toBe(0);
+    expect(byText('本文 2')).toBe(1);
+    expect(byText('本文 3')).toBe(2);
+    expect(f.of('slides')[0]?.rev).toBe(f.of('page-doc')[0]?.rev);
+  });
+
+  test('入れ子の `section.slide` は、外側だけ（内側のブロックは、外側の番号）。`template` の中・`hidden`・`display: none` のスライドの扱い', async () => {
+    const body =
+      slide(1, '', `<section class="slide inner"><p>内側</p></section>`) +
+      slide(2, 'hidden') +
+      slide(3, 'style="display:none"') +
+      `<template>${slide(9)}</template>` +
+      `<div class="slide">div は数えない</div>`;
+    const f = await mk(body);
+    const { doc, slides } = f.parsed();
+    expect(slides?.items).toHaveLength(3); // 内側・template・div は、数えない／hidden・display:none は、数える
+    expect(doc?.blocks.find((b) => b.text === '内側')?.slide).toBe(0);
+    expect(doc?.blocks.find((b) => b.text === '本文 2')?.slide).toBe(1);
+    expect(doc?.blocks.find((b) => b.text === 'div は数えない')?.slide).toBe(-1);
+    expect(doc?.text).not.toContain('見出し 9'); // `template` の中は、走査しない
+  });
+
+  test('200 枚まで：201 枚目以降は、数えない。そのブロックは `slide: -1`（一覧の範囲を超えた番号を、付けない）', async () => {
+    const f = await mk(Array.from({ length: SLIDES_MAX + 5 }, (_, i) => slide(i + 1)).join(''));
+    const { doc, slides } = f.parsed();
+    expect(slides?.items).toHaveLength(SLIDES_MAX);
+    expect(doc?.blocks.find((b) => b.text === `本文 ${SLIDES_MAX}`)?.slide).toBe(SLIDES_MAX - 1);
+    expect(doc?.blocks.find((b) => b.text === `本文 ${SLIDES_MAX + 1}`)?.slide).toBe(-1);
+    expect(doc?.blocks.every((b) => (b.slide as number) < SLIDES_MAX)).toBe(true);
+  });
+
+  test('題：`data-title` → 最初の見出し（h1〜h3・role=heading）→ 「スライド N」。空白は 1 つに整え、120 字まで', async () => {
+    const f = await mk(
+      `<section class="slide" data-title="  長い   題 ${'あ'.repeat(200)}"><p>x</p></section>` +
+        `<section class="slide"><p>見出しなし</p><h3> 三  番目 </h3></section>` +
+        `<section class="slide"><div role="heading" aria-level="2">役割の見出し</div></section>` +
+        `<section class="slide"><p>見出しなし</p></section>`,
+    );
+    const titles = f.parsed().slides?.items.map((i) => i.title) ?? [];
+    expect(titles[0]?.startsWith('長い 題 ')).toBe(true);
+    expect(titles[0]?.length).toBe(120);
+    expect(titles.slice(1)).toEqual(['三 番目', '役割の見出し', 'スライド 4']);
+  });
+
+  test('ID：`data-slide-id` → `id` → 自動（`a-` ＋目印）。形が正しくないものは使わない。重なれば、後ろに `-2`・`-3`', async () => {
+    const f = await mk(
+      `<section class="slide" data-slide-id="x" id="ignored"><p>1</p></section>` +
+        `<section class="slide" id="y"><p>2</p></section>` +
+        `<section class="slide" data-slide-id="bad id!" id="z"><p>3</p></section>` +
+        `<section class="slide"><p>4</p></section>` +
+        `<section class="slide" data-slide-id="x"><p>5</p></section>` +
+        `<section class="slide" data-slide-id="x"><p>6</p></section>`,
+    );
+    const ids = f.parsed().slides?.items.map((i) => i.id) ?? [];
+    expect(ids.slice(0, 3)).toEqual(['x', 'y', 'z']);
+    expect(ids[3]).toMatch(/^a-[0-9a-z]+$/);
+    expect(ids.slice(4)).toEqual(['x-2', 'x-3']);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test('解説：スライドの直接の子の `aside.notes` の文字だけ（子孫の `aside.notes`・HTML の記号は、文字として）。2000 字まで', async () => {
+    const f = await mk(
+      `<section class="slide"><aside class="notes">&lt;b&gt;強い&lt;/b&gt; <i>ほか</i> ${'い'.repeat(2100)}</aside></section>` +
+        `<section class="slide"><div><aside class="notes">深い所</aside></div></section>`,
+    );
+    const items = f.parsed().slides?.items ?? [];
+    expect(items[0]?.note.startsWith('<b>強い</b> ほか い')).toBe(true);
+    expect(items[0]?.note.length).toBe(2000);
+    expect(items[1]?.note).toBe('');
+  });
+
+  test('スライドが 1 枚もない：`slides` は、空の一覧で届く（親が、「スライドがありません」を出す）。`slide-state` は送らない', async () => {
+    const f = await mk('<p>ふつうのページ</p>');
+    expect(f.of('slides')[0]?.items).toEqual([]);
+    expect(f.of('slide-state')).toHaveLength(0);
+  });
+});
+
+describe('現在のスライド：`data-rk-cur`（属性だけ）と `slide-state`', () => {
+  test('最初は 1 枚目：`data-rk-cur` は、ちょうど 1 つ。`slide-state`（cur 0・step 0）が、`slides` と同じ `rev` で届く（親の検査を通る）', async () => {
+    const f = await mk(DECK3);
+    expect(f.curId()).toBe('a');
+    expect(f.marked()).toBe(1);
+    const { slides } = f.parsed();
+    const st = parseSlideState(f.of('slide-state').at(-1), slides as NonNullable<typeof slides>);
+    expect(st).toEqual({ rev: slides?.rev, cur: 0, step: 0 });
+  });
+
+  test('`goto`：範囲内の整数だけ。移ると `data-rk-cur` が移り（常に 1 つ）、`slide-state` が届く。同じ位置は、何も送らない', async () => {
+    const f = await mk(DECK3);
+    f.goto(2);
+    f.advance(200);
+    expect(f.win.document.querySelector('[data-rk-cur]')?.getAttribute('id')).toBe(null); // 3 枚目は、id なし（data-slide-id だけ）
+    expect(f.win.document.querySelector('[data-rk-cur]')?.getAttribute('data-slide-id')).toBe('c3');
+    expect(f.marked()).toBe(1);
+    const { slides } = f.parsed();
+    expect(parseSlideState(f.of('slide-state').at(-1), slides as NonNullable<typeof slides>)).toMatchObject({
+      cur: 2,
+      step: 0,
+    });
+    const n = f.of('slide-state').length;
+    f.goto(2);
+    f.advance(200);
+    expect(f.of('slide-state')).toHaveLength(n); // 同じ位置：送り直さない
+  });
+
+  test.each([
+    ['範囲外（件数）', { slide: 3, step: 0 }],
+    ['負', { slide: -1, step: 0 }],
+    ['小数', { slide: 1.5, step: 0 }],
+    ['文字', { slide: '1', step: 0 }],
+    ['NaN', { slide: Number.NaN, step: 0 }],
+    ['巨大', { slide: 2 ** 40, step: 0 }],
+    ['段階が範囲外（steps は 0）', { slide: 1, step: 1 }],
+    ['段階が負', { slide: 1, step: -1 }],
+    ['段階が小数', { slide: 1, step: 0.5 }],
+    ['古い rev', { slide: 1, step: 0, rev: 0 }],
+    ['新しい rev', { slide: 1, step: 0, rev: 99 }],
+    ['rev の型', { slide: 1, step: 0, rev: '1' }],
+  ])('偽の `goto`（%s）は、無視する：位置は動かず、`slide-state` も送らない', async (_name, over) => {
+    const f = await mk(DECK3);
+    const before = f.of('slide-state').length;
+    f.toBridge({ __rikai: 1, type: 'goto', rev: 1, ...over });
+    f.advance(300);
+    expect(f.win.document.querySelector('[data-rk-cur]')?.getAttribute('id')).toBe('a');
+    expect(f.of('slide-state')).toHaveLength(before);
+  });
+
+  test('親の窓でないところからの `goto`・`__rikai` のない／型の違うメッセージは、無視する', async () => {
+    const f = await mk(DECK3);
+    const rev = f.of('page-doc')[0]?.rev;
+    f.toBridge({ __rikai: 1, type: 'goto', rev, slide: 1, step: 0 }, { postMessage() {} }); // 別の窓
+    f.toBridge({ type: 'goto', rev, slide: 1, step: 0 });
+    f.toBridge({ __rikai: 2, type: 'goto', rev, slide: 1, step: 0 });
+    f.toBridge(null);
+    f.toBridge('goto');
+    f.advance(300);
+    expect(f.win.document.querySelector('[data-rk-cur]')?.getAttribute('id')).toBe('a');
+  });
+
+  test('`slide-state` の頻度：続けて `goto` しても、70ms に 1 回まで（最後の位置を、あとで送る）', async () => {
+    const f = await mk(DECK3);
+    f.advance(500);
+    const base = f.of('slide-state').length;
+    f.goto(1);
+    f.goto(2);
+    f.goto(0);
+    f.goto(2);
+    expect(f.of('slide-state').length - base).toBe(1); // 最初の 1 回だけ、すぐ
+    f.advance(200);
+    const states = f.of('slide-state').slice(base);
+    expect(states.length).toBe(2);
+    expect(states.at(-1)).toMatchObject({ cur: 2, step: 0 }); // 最後の位置
+  });
+
+  test('文字が変わる（`rev` が進む）と、`slides` と `slide-state` が、新しい `rev` で届く。現在の位置は、保たれる（一覧が足りなくなれば、先頭）', async () => {
+    const f = await mk(DECK3);
+    f.goto(1);
+    f.advance(300);
+    const rev1 = f.of('page-doc').at(-1)?.rev as number;
+    f.win.document.querySelector('main')?.appendChild(f.win.document.createElement('p')).append('足した文');
+    f.advance(1000);
+    const rev2 = f.of('page-doc').at(-1)?.rev as number;
+    expect(rev2).toBeGreaterThan(rev1);
+    expect(f.of('slides').at(-1)?.rev).toBe(rev2);
+    const { slides } = f.parsed();
+    expect(parseSlideState(f.of('slide-state').at(-1), slides as NonNullable<typeof slides>)).toMatchObject({
+      rev: rev2,
+      cur: 1,
+    });
+    expect(f.marked()).toBe(1);
+    // 古い `rev` の `goto` は、無視される
+    f.goto(2, 0, rev1);
+    f.advance(300);
+    expect(f.win.document.querySelector('[data-rk-cur]')?.getAttribute('id')).toBe('b');
+  });
+
+  test('スライドが減って、現在の位置が範囲外になったら、先頭に戻る', async () => {
+    const f = await mk(DECK3);
+    f.goto(2);
+    f.advance(300);
+    f.win.document.querySelectorAll('section.slide')[2]?.remove();
+    f.win.document.querySelectorAll('section.slide')[1]?.remove();
+    f.advance(1000);
+    expect(f.parsed().slides?.items).toHaveLength(1);
+    expect(f.win.document.querySelector('[data-rk-cur]')?.getAttribute('id')).toBe('a');
+    expect(f.marked()).toBe(1);
+  });
+});
+
+describe('タッチのスワイプ：信頼できる `touchstart`・`touchend` の、水平の移動（40px 以上・縦より横が大きい）だけが `nav`', () => {
+  const touch = (x: number, y: number) => ({ clientX: x, clientY: y });
+  const swipe = (
+    f: Awaited<ReturnType<typeof mk>>,
+    from: [number, number],
+    to: [number, number],
+    trusted = true,
+  ): void => {
+    const send = (type: string, props: Record<string, unknown>): void => {
+      if (trusted) dispatchTrusted(f.win, type, {}, props);
+      else f.win.dispatchEvent(Object.assign(new f.win.Event(type, { bubbles: true }), props));
+    };
+    send('touchstart', { touches: [touch(...from)] });
+    send('touchend', { changedTouches: [touch(...to)], touches: [] });
+  };
+
+  test('左へ払う＝`next`・右へ払う＝`prev`（親の検査 `parseNav` を通る）。250ms に 1 回まで', async () => {
+    const f = await mk(DECK3);
+    swipe(f, [300, 100], [100, 110]);
+    expect(f.of('nav').map((m) => parseNav(m))).toEqual(['next']);
+    swipe(f, [100, 100], [300, 100]); // 250ms 以内：送らない
+    expect(f.of('nav')).toHaveLength(1);
+    f.advance(300);
+    swipe(f, [100, 100], [300, 100]);
+    expect(f.of('nav').map((m) => parseNav(m))).toEqual(['next', 'prev']);
+  });
+
+  test.each([
+    ['短い（40px 未満）', [100, 100], [130, 100]],
+    ['縦のほうが大きい', [100, 100], [180, 300]],
+    ['縦だけ', [100, 100], [100, 300]],
+  ] as const)('%s：送らない', async (_n, from, to) => {
+    const f = await mk(DECK3);
+    swipe(f, [...from], [...to]);
+    expect(f.of('nav')).toHaveLength(0);
+  });
+
+  test('資料の JS が作ったタッチ（`isTrusted` が偽）・指が 2 本の操作は、送らない', async () => {
+    const f = await mk(DECK3);
+    swipe(f, [300, 100], [100, 100], false);
+    expect(f.of('nav')).toHaveLength(0);
+    dispatchTrusted(f.win, 'touchstart', {}, { touches: [touch(300, 100), touch(310, 100)] });
+    dispatchTrusted(f.win, 'touchend', {}, { changedTouches: [touch(100, 100)], touches: [] });
+    expect(f.of('nav')).toHaveLength(0);
+  });
+
+  test('片方だけ偽のタッチ：本物の touchstart のあとの、偽の touchend（資料の JS）・偽の touchstart のあとの、本物の touchend は、どちらも送らない', async () => {
+    const f = await mk(DECK3);
+    dispatchTrusted(f.win, 'touchstart', {}, { touches: [touch(300, 100)] });
+    f.win.dispatchEvent(
+      Object.assign(new f.win.Event('touchend', { bubbles: true }), { changedTouches: [touch(100, 100)], touches: [] }),
+    );
+    expect(f.of('nav')).toHaveLength(0);
+    f.win.dispatchEvent(
+      Object.assign(new f.win.Event('touchstart', { bubbles: true }), { touches: [touch(300, 100)] }),
+    );
+    dispatchTrusted(f.win, 'touchend', {}, { changedTouches: [touch(100, 100)], touches: [] });
+    expect(f.of('nav')).toHaveLength(0);
+  });
+});

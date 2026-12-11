@@ -98,7 +98,8 @@ export async function locateSettled(page: Page): Promise<void> {
 
 /**
  * HTML のトピックを、`rikai new --html` で作り、画面で開く（本文の枠が出るまで）。枠の橋が動くところまでは待たない（読み込みの失敗・枠の中の安全など、橋に頼らない試験用）。
- * 文字の索引・位置づけまで要る試験は、`openHtml`
+ * 文字の索引・位置づけまで要る試験は、`openHtml`。
+ * **スライドのあるページ（規約の `section.slide` が 2 枚以上）は、スライドで開く**（F73：利用者の判断 Q1）。F72 の通常の表示の試験は、`view: 'normal'`（既定）で、「通常」へ切り替えてから進む。スライド表示の試験は `view: 'slide'`
  */
 export async function openHtmlTopic(
   page: Page,
@@ -106,6 +107,7 @@ export async function openHtmlTopic(
   html: string,
   slug = 'pg',
   title = '図解',
+  view: 'normal' | 'slide' = 'normal',
 ): Promise<void> {
   const made = await app.cli(['new', slug, '--html', '--title', title], html);
   expect(made.code, made.stdout.slice(0, 200)).toBe(0);
@@ -114,15 +116,28 @@ export async function openHtmlTopic(
   }, `#/${slug}/root`);
   await expect(page.locator('#top-title')).toHaveText(title);
   await articleFrame(page).waitFor();
+  const normal = page.locator('#docbar .viewseg button[data-view="normal"]');
+  if (view === 'normal' && (await normal.count()) > 0) {
+    await normal.click();
+    await expect(page.locator('#article.htmlpage:not(.deck)')).toBeVisible();
+    await articleFrame(page).waitFor();
+  }
 }
 
 /**
  * `openHtmlTopic` に加えて、枠の橋が使える状態まで待つ：高さの知らせが届く（200 のままでない）・文字の索引（`page-doc`）が親に届く（届く前の選択は、親が捨てる）・上のバーが見える・
  * 枠が読み込まれ、位置と大きさが落ち着く・位置が測れる（`locateSettled`）。固定の時間は、待たない
  */
-export async function openHtml(page: Page, app: RikaiApp, html: string, slug = 'pg', title = '図解'): Promise<void> {
+export async function openHtml(
+  page: Page,
+  app: RikaiApp,
+  html: string,
+  slug = 'pg',
+  title = '図解',
+  view: 'normal' | 'slide' = 'normal',
+): Promise<void> {
   const { docs } = await pageMsgs(page);
-  await openHtmlTopic(page, app, html, slug, title);
+  await openHtmlTopic(page, app, html, slug, title, view);
   await expect(articleFrame(page)).toHaveAttribute('height', /^(?!200$)\d+$/);
   await expect.poll(async () => (await pageMsgs(page)).docs).toBeGreaterThan(docs);
   await expect(page.locator('#article .pagebar')).toBeVisible();

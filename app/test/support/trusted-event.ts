@@ -18,12 +18,21 @@ interface EventImpl {
 
 const MOUSE = new Set(['click', 'mouseover', 'mousemove', 'mouseout', 'mouseup', 'mousedown', 'pointerdown']);
 
-/** `win` に、信頼できる `type` のイベントを送る（捕捉・バブリングの両方のリスナーに届く）。マウスのイベント（`click`・`mouseover`・`mousemove`・`mouseout`…）は、`init`（`clientX`・`button`・`relatedTarget` など）を渡せる */
-export function dispatchTrusted(win: Window, type: string, init: MouseEventInit = {}): void {
+/**
+ * `win` に、信頼できる `type` のイベントを送る（捕捉・バブリングの両方のリスナーに届く）。マウスのイベント（`click`・`mouseover`・`mousemove`・`mouseout`…）は、`init`（`clientX`・`button`・`relatedTarget` など）を渡せる。
+ * `props`：イベントに足す値（タッチの `touches`・`changedTouches` など。jsdom に `Touch` がないので、値を直接足す）
+ */
+export function dispatchTrusted(
+  win: Window,
+  type: string,
+  init: MouseEventInit = {},
+  props: Record<string, unknown> = {},
+): void {
   const w = win as unknown as { Event: typeof Event; MouseEvent: typeof MouseEvent };
   const ev = MOUSE.has(type)
     ? new w.MouseEvent(type, { bubbles: true, cancelable: true, ...init })
     : new w.Event(type, { bubbles: true, cancelable: true });
+  for (const [k, v] of Object.entries(props)) Object.defineProperty(ev, k, { value: v });
   const evImpl = idlUtils.implForWrapper(ev) as EventImpl | undefined;
   const target = idlUtils.implForWrapper(win) as TargetImpl | undefined;
   if (!evImpl || !target || typeof target._dispatch !== 'function')

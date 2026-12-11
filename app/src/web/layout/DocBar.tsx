@@ -6,10 +6,13 @@
 // 中身が何もないとき（版が 1 つの、子でないページ）は、出さない（`hidden`：高さ 0。ID は残る）。
 // 版を並べて比べているときは、パンくずと、この切り替えだけ（版の選択・差分の表示は、比べる画面の中にある）。切り替えは、列の右端に寄せる（版の選択・件数が、その左に並ぶ）：最新版では、並べて比べるに替わっても、本文の列の右端から、同じ位置にある（過去の版では、警告が、右に並ぶ）。
 import { ArrowRight, ChevronRight, History } from 'lucide-react';
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment, useEffect, useMemo, useRef } from 'react';
+import { hasDeck } from '../../shared/slides';
+import { usePage } from '../api/queries';
 import { hrefOf, navigate } from '../lib/route';
 import { isHtmlPage, type View } from '../lib/view';
 import { useDoc } from '../store/doc';
+import { slidePageId, slideViewOf } from '../store/slices/slideView';
 import { useUi } from '../store/ui';
 
 type ChangeMode = 'normal' | 'overlay' | 'side';
@@ -18,6 +21,11 @@ export function DocBar({ view }: { view: View | null }) {
   const showChanges = useUi((s) => s.showChanges);
   const compare = useUi((s) => s.compare !== null);
   const model = useDoc((s) => s.model);
+  // スライドのあるページ（`hasDeck`：ソースの字句の検査）：「通常｜スライド」の切り替えを出す（規約のないページには、出さない）。HTML のソースは、本文と同じ取得（キャッシュ）
+  const source = usePage(view?.slug ?? null, view?.page ?? 'root', view?.version ?? 0).data ?? '';
+  const isHtmlNow = !!view && isHtmlPage(view);
+  const deckable = useMemo(() => isHtmlNow && hasDeck(source), [isHtmlNow, source]);
+  const slideView = useUi((s) => (view ? slideViewOf(s, slidePageId(view.slug, view.page)) : true));
   const sideBtn = useRef<HTMLButtonElement>(null);
   // 閉じたら、フォーカスを、「並べて比べる」へ戻す（閉じた画面の中にあった要素が消えて、フォーカスが、失われるとき）
   const wasCompare = useRef(false);
@@ -34,7 +42,7 @@ export function DocBar({ view }: { view: View | null }) {
   // 件数は、いま見ているページ・版のものだけ（切り替えた直後に、前のページの件数を見せない）
   const diff = model && model.key === view.key ? model.diff : null;
   // 並べて比べるときは、切り替えがある。そうでなく、パンくずも・版の選択も・過去の版の警告もなければ、空
-  const empty = !compare && crumbs.length <= 1 && latest <= 1 && view.isLatest;
+  const empty = !compare && crumbs.length <= 1 && latest <= 1 && view.isLatest && !deckable;
   // 完全な HTML のページ：「変更を重ねる」は出さない（前の版の本文を、重ねられない）。「並べて比べる」は、出す（枠 2 つ＋ソースの差分）。版の選択は、そのまま
   const isHtml = isHtmlPage(view);
   const overlay = !isHtml && showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
@@ -93,6 +101,9 @@ export function DocBar({ view }: { view: View | null }) {
           {overlay && diff.changed + diff.added > 0 ? <i className="swatch legend-swatch" /> : null}
           変更 {diff.changed}・追加 {diff.added}・削除 {diff.removed}
         </span>
+      ) : null}
+      {deckable ? (
+        <ViewSwitch pageId={slidePageId(slug, page)} slide={!compare && slideView} normal={!compare && !slideView} />
       ) : null}
       {latest > 1 ? (
         <ChangeModeSwitch mode={mode} canOverlay={version > 1 && !isHtml} isPage={isHtml} sideBtn={sideBtn} />
@@ -182,6 +193,41 @@ function ChangeModeSwitch({
         onClick={() => choose('side')}
       >
         並べて比べる
+      </button>
+    </div>
+  );
+}
+
+/**
+ * 表示：通常｜スライド（F73。スライドのあるページだけ）。「変更の見せ方」（通常｜変更を重ねる｜並べて比べる）とは別の組。選びは、ページごとに、タブの間だけ覚える（保存しない）。
+ * 比べる画面が開いている間は、どちらも押していない顔（本文は、比べる画面）：押すと、比べる画面を閉じて、その表示へ戻る。
+ */
+function ViewSwitch({ pageId, slide, normal }: { pageId: string; slide: boolean; normal: boolean }) {
+  const choose = (toSlide: boolean): void => {
+    const ui = useUi.getState();
+    if (ui.compare) ui.closeCompare();
+    ui.setSlideView(pageId, toSlide);
+  };
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: ボタンを連ねた切り替え（`aria-pressed` のボタンの集まり）。fieldset にすると、行の中で余白が崩れる
+    <div className="modeseg viewseg" role="group" aria-label="表示">
+      <button
+        type="button"
+        data-view="normal"
+        aria-pressed={normal}
+        title="通常の表示（スライドを、縦に並べて読む）"
+        onClick={() => choose(false)}
+      >
+        通常
+      </button>
+      <button
+        type="button"
+        data-view="slide"
+        aria-pressed={slide}
+        title="スライドの表示（1 枚ずつ）"
+        onClick={() => choose(true)}
+      >
+        スライド
       </button>
     </div>
   );

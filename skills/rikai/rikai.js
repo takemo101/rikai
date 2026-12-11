@@ -246,9 +246,13 @@ var PICK_HEAD = `${FROM_FRAME}\u8981\u7D20\u3092\u9078\u3073\u307E\u3057\u305F\u
 
 // src/shared/slides.ts
 var SLIDES_MAX = 200;
+var SLIDE_NOTE_MAX = 2e3;
 var SLIDE_TITLE_MAX = 120;
+var SLIDE_STATE_RATE = 16;
+var SLIDE_NAV_RATE = 4;
 var SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
 var SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+var parseDeck = (values) => values?.length === 1 && values[0] === "1";
 
 // src/shared/htmlpage-bridge.ts
 var PAGE_TEXT_MAX = 512 * 1024;
@@ -2133,11 +2137,11 @@ function index(text, lexer, tokens) {
     }
     if (t.type === "html" && doc.reliableUntil === Number.POSITIVE_INFINITY) doc.reliableUntil = doc.dom.length;
     if (t.type === "list") {
-      const items = t.items;
-      const joined = items.map((i) => i.raw).join("");
+      const items2 = t.items;
+      const joined = items2.map((i) => i.raw).join("");
       const exact = t.raw.startsWith(joined) && t.raw.slice(joined.length).trim() === "";
       let ip = at2;
-      for (const item of items) {
+      for (const item of items2) {
         const ie2 = ip + text.slice(ip, ip + item.raw.length).trimEnd().length;
         doc.dom.push({
           tags: ["LI"],
@@ -3871,7 +3875,7 @@ function createAgent(store) {
     if (!import_node_fs4.default.existsSync(dir)) return [];
     return import_node_fs4.default.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => readJSON(import_node_path2.default.join(dir, f), null)).filter((r) => !!r);
   }
-  function withWhere(slug, items, pages) {
+  function withWhere(slug, items2, pages) {
     const meta3 = loadMeta(slug);
     const threadById = /* @__PURE__ */ new Map();
     for (const t of loadThreads(slug).threads) if (!threadById.has(t.id)) threadById.set(t.id, t);
@@ -3909,7 +3913,7 @@ function createAgent(store) {
     };
     const plains = /* @__PURE__ */ new Map();
     const budget = newBudget();
-    return items.map((it2) => {
+    return items2.map((it2) => {
       if (!it2.anchor) return { ...it2, anchor: null };
       const thread2 = threadById.get(it2.thread);
       const html = pages[it2.page]?.kind === "html";
@@ -5768,7 +5772,7 @@ function createActions(store, hooks = {}) {
       return mutate(b.topic, (meta3, th, written) => {
         assertOpen(meta3);
         const compact2 = (m) => compactMessage(m, import_node_path3.default.join(tdir(meta3.slug), "assets"));
-        const items = [];
+        const items2 = [];
         const files = {};
         for (const t of th.threads) {
           const fresh = t.messages.filter((m) => m.author === "user" && !m.sent);
@@ -5781,7 +5785,7 @@ function createActions(store, hooks = {}) {
             file: pageFileOf(meta3, t.page, pg.versions),
             ...pg.kind === "html" ? { kind: "html" } : {}
           };
-          items.push({
+          items2.push({
             thread: t.id,
             page: t.page,
             createdOnVersion: t.version,
@@ -5800,7 +5804,7 @@ function createActions(store, hooks = {}) {
           });
         }
         const note = str(b.note, 5e3).trim();
-        if (!items.length && !note) throw new HttpError(400, "\u9001\u308B\u30B3\u30E1\u30F3\u30C8\u304C\u3042\u308A\u307E\u305B\u3093");
+        if (!items2.length && !note) throw new HttpError(400, "\u9001\u308B\u30B3\u30E1\u30F3\u30C8\u304C\u3042\u308A\u307E\u305B\u3093");
         const round = ++meta3.round;
         for (const t of th.threads) {
           for (const m of t.messages)
@@ -5818,7 +5822,7 @@ function createActions(store, hooks = {}) {
           topic: meta3.slug,
           ...note ? { overallNote: note } : {},
           pages: files,
-          items
+          items: items2
         };
         const rounds = import_node_path3.default.join(tdir(meta3.slug), "rounds");
         written.makeDir(rounds);
@@ -12057,7 +12061,7 @@ function handleIntersectionResults(result, left, right) {
 }
 var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
   $ZodType.init(inst, def);
-  const items = def.items;
+  const items2 = def.items;
   const memo3 = globalConfig.memoizer;
   memo3?.attach(inst);
   inst._zod.parse = (payload, ctx) => {
@@ -12073,8 +12077,8 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
     }
     payload.value = memo3 ? memo3.alloc(inst, payload, [], ctx) : [];
     const proms = [];
-    const optinStart = getTupleOptStart(items, "optin");
-    const optoutStart = getTupleOptStart(items, "optout");
+    const optinStart = getTupleOptStart(items2, "optin");
+    const optoutStart = getTupleOptStart(items2, "optout");
     if (!def.rest) {
       if (input2.length < optinStart) {
         payload.issues.push({
@@ -12087,10 +12091,10 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
         });
         return payload;
       }
-      if (input2.length > items.length) {
+      if (input2.length > items2.length) {
         payload.issues.push({
           code: "too_big",
-          maximum: items.length,
+          maximum: items2.length,
           inclusive: true,
           input: input2,
           inst,
@@ -12098,11 +12102,11 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
         });
       }
     }
-    const itemResults = new Array(items.length);
+    const itemResults = new Array(items2.length);
     const abortEarly = def.rest ? ctx?.abortEarly : void 0;
     let itemAborted = false;
-    for (let i = 0; i < items.length; i++) {
-      const r = items[i]._zod.run({ value: input2[i], issues: [] }, ctx);
+    for (let i = 0; i < items2.length; i++) {
+      const r = items2[i]._zod.run({ value: input2[i], issues: [] }, ctx);
       if (r instanceof Promise) {
         proms.push(r.then((rr) => {
           itemResults[i] = rr;
@@ -12114,8 +12118,8 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
       }
     }
     if (def.rest && !itemAborted) {
-      let i = items.length - 1;
-      const rest = input2.slice(items.length);
+      let i = items2.length - 1;
+      const rest = input2.slice(items2.length);
       let seen = payload.issues.length;
       for (const el of rest) {
         if (abortEarly && payload.issues.length !== seen) {
@@ -12133,14 +12137,14 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
       }
     }
     if (proms.length) {
-      return Promise.all(proms).then(() => handleTupleResults(itemResults, payload, items, input2, optoutStart));
+      return Promise.all(proms).then(() => handleTupleResults(itemResults, payload, items2, input2, optoutStart));
     }
-    return handleTupleResults(itemResults, payload, items, input2, optoutStart);
+    return handleTupleResults(itemResults, payload, items2, input2, optoutStart);
   };
 });
-function getTupleOptStart(items, key) {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const omittable = key === "optin" ? items[i]._zod.optin !== void 0 : items[i]._zod.optout === "optional";
+function getTupleOptStart(items2, key) {
+  for (let i = items2.length - 1; i >= 0; i--) {
+    const omittable = key === "optin" ? items2[i]._zod.optin !== void 0 : items2[i]._zod.optout === "optional";
     if (!omittable)
       return i + 1;
   }
@@ -12152,11 +12156,11 @@ function handleTupleResult(result, final, index2) {
   }
   final.value[index2] = result.value;
 }
-function handleTupleResults(itemResults, final, items, input2, optoutStart) {
-  for (let i = 0; i < items.length; i++) {
+function handleTupleResults(itemResults, final, items2, input2, optoutStart) {
+  for (let i = 0; i < items2.length; i++) {
     const r = itemResults[i];
     const isPresent = i < input2.length;
-    if (!isPresent && i >= optoutStart && items[i]._zod.optin === "optional") {
+    if (!isPresent && i >= optoutStart && items2[i]._zod.optin === "optional") {
       final.value.length = i;
       break;
     }
@@ -12170,7 +12174,7 @@ function handleTupleResults(itemResults, final, items, input2, optoutStart) {
     final.value[i] = r.value;
   }
   for (let i = final.value.length - 1; i >= input2.length; i--) {
-    if (items[i]._zod.optout === "optional" && final.value[i] === void 0) {
+    if (items2[i]._zod.optout === "optional" && final.value[i] === void 0) {
       final.value.length = i;
     } else {
       break;
@@ -22086,20 +22090,20 @@ function generateNonOptionalCheck(doc, ctx, schema, accessor) {
 }
 function generateTupleCheck(doc, ctx, schema, accessor) {
   const def = schema._zod.def;
-  const items = def.items;
+  const items2 = def.items;
   const rest = def.rest;
   doc.write(`if (!Array.isArray(${accessor})) return INVALID;`);
-  const optinStart = getTupleOptStart2(items, "optin");
-  const optoutStart = getTupleOptStart2(items, "optout");
+  const optinStart = getTupleOptStart2(items2, "optin");
+  const optoutStart = getTupleOptStart2(items2, "optout");
   if (rest) {
     doc.write(`if (${accessor}.length < ${optinStart}) return INVALID;`);
   } else {
-    doc.write(`if (${accessor}.length < ${optinStart} || ${accessor}.length > ${items.length}) return INVALID;`);
+    doc.write(`if (${accessor}.length < ${optinStart} || ${accessor}.length > ${items2.length}) return INVALID;`);
   }
   const outputVar = newVar(ctx);
   doc.write(`const ${outputVar} = [];`);
-  for (let i = 0; i < items.length; i++) {
-    const itemSchema = items[i];
+  for (let i = 0; i < items2.length; i++) {
+    const itemSchema = items2[i];
     if (i >= optoutStart) {
       doc.write(`if (${outputVar}.length === ${i}) {`);
       doc.indented((d) => {
@@ -22141,7 +22145,7 @@ function generateTupleCheck(doc, ctx, schema, accessor) {
   if (rest) {
     const iVar = newVar(ctx);
     const elemVar = newVar(ctx);
-    doc.write(`for (let ${iVar} = ${items.length}; ${iVar} < ${accessor}.length; ${iVar}++) {`);
+    doc.write(`for (let ${iVar} = ${items2.length}; ${iVar} < ${accessor}.length; ${iVar}++) {`);
     doc.indented((d) => {
       d.write(`const ${elemVar} = ${accessor}[${iVar}];`);
       const elemOutput = compileChild(d, ctx, rest, elemVar);
@@ -22151,9 +22155,9 @@ function generateTupleCheck(doc, ctx, schema, accessor) {
   }
   return outputVar;
 }
-function getTupleOptStart2(items, key) {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const omittable = key === "optin" ? items[i]._zod.optin !== void 0 : items[i]._zod.optout === "optional";
+function getTupleOptStart2(items2, key) {
+  for (let i = items2.length - 1; i >= 0; i--) {
+    const omittable = key === "optin" ? items2[i]._zod.optin !== void 0 : items2[i]._zod.optout === "optional";
     if (!omittable)
       return i + 1;
   }
@@ -23289,13 +23293,13 @@ function _intersection(Class2, left, right) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _tuple(Class2, items, _paramsOrRest, _params) {
+function _tuple(Class2, items2, _paramsOrRest, _params) {
   const hasRest = _paramsOrRest instanceof $ZodType;
   const params = hasRest ? _params : _paramsOrRest;
   const rest = hasRest ? _paramsOrRest : null;
   return new Class2({
     type: "tuple",
-    items,
+    items: items2,
     rest,
     ...normalizeParams(params)
   });
@@ -26193,13 +26197,13 @@ var ZodTuple = /* @__PURE__ */ $constructor("ZodTuple", (inst, def) => {
     });
   }
 });
-function tuple(items, _paramsOrRest, _params) {
+function tuple(items2, _paramsOrRest, _params) {
   const hasRest = _paramsOrRest instanceof $ZodType;
   const params = hasRest ? _params : _paramsOrRest;
   const rest = hasRest ? _paramsOrRest : null;
   return new ZodTuple({
     type: "tuple",
-    items,
+    items: items2,
     rest,
     ...util_exports.normalizeParams(params)
   });
@@ -26840,8 +26844,8 @@ function detectVersion(schema, defaultTarget) {
   }
   return defaultTarget ?? "draft-2020-12";
 }
-function applyMinItems(items, minItems) {
-  return items.map((item, index2) => index2 < minItems ? item : item.optional());
+function applyMinItems(items2, minItems) {
+  return items2.map((item, index2) => index2 < minItems ? item : item.optional());
 }
 function decodeJSONPointerSegment(segment) {
   return segment.replace(/~1/g, "/").replace(/~0/g, "~");
@@ -26995,13 +26999,13 @@ function plural(n) {
 }
 function checkArrayGuards(arraySchema, guards) {
   const guard = z2.transform((value) => value).check((payload) => {
-    const items = payload.value;
-    if (!Array.isArray(items))
+    const items2 = payload.value;
+    if (!Array.isArray(items2))
       return;
     if (guards.uniqueItems === true) {
       const firstSeen = /* @__PURE__ */ new Map();
-      for (let i = 0; i < items.length; i++) {
-        const key = canonicalKey(items[i], /* @__PURE__ */ new Set());
+      for (let i = 0; i < items2.length; i++) {
+        const key = canonicalKey(items2[i], /* @__PURE__ */ new Set());
         if (key === null)
           continue;
         const first = firstSeen.get(key);
@@ -27012,7 +27016,7 @@ function checkArrayGuards(arraySchema, guards) {
         payload.issues.push({
           code: "custom",
           message: `Array items must be unique: element at index ${i} duplicates the one at index ${first}`,
-          input: items,
+          input: items2,
           path: [i],
           continue: true
         });
@@ -27022,7 +27026,7 @@ function checkArrayGuards(arraySchema, guards) {
       const minContains = guards.minContains ?? 1;
       const ceiling = guards.maxContains !== void 0 ? guards.maxContains + 1 : Number.POSITIVE_INFINITY;
       let matches2 = 0;
-      for (const item of items) {
+      for (const item of items2) {
         if (guards.containsSchema.safeParse(item).success && ++matches2 >= ceiling)
           break;
       }
@@ -27030,7 +27034,7 @@ function checkArrayGuards(arraySchema, guards) {
         payload.issues.push({
           code: "custom",
           message: `Array must contain at least ${minContains} matching ${plural(minContains)}; found ${matches2}`,
-          input: items,
+          input: items2,
           continue: true
         });
       }
@@ -27038,7 +27042,7 @@ function checkArrayGuards(arraySchema, guards) {
         payload.issues.push({
           code: "custom",
           message: `Array must contain at most ${guards.maxContains} matching ${plural(guards.maxContains)}`,
-          input: items,
+          input: items2,
           continue: true
         });
       }
@@ -27324,12 +27328,12 @@ function convertBaseSchema(schema, ctx) {
     }
     case "array": {
       const prefixItems = schema.prefixItems;
-      const items = schema.items;
+      const items2 = schema.items;
       if (prefixItems && Array.isArray(prefixItems)) {
         const minItems = typeof schema.minItems === "number" ? schema.minItems : 0;
         const tupleItems = prefixItems.map((item) => convertSchema(item, ctx));
         const positionalItems = applyMinItems(tupleItems, minItems);
-        const rest = !Array.isArray(items) ? getTupleRest(items, ctx) : void 0;
+        const rest = !Array.isArray(items2) ? getTupleRest(items2, ctx) : void 0;
         const tupleSchema = z2.tuple(positionalItems);
         zodSchema = rest ? tupleSchema.rest(rest) : tupleSchema;
         if (typeof schema.minItems === "number") {
@@ -27338,9 +27342,9 @@ function convertBaseSchema(schema, ctx) {
         if (typeof schema.maxItems === "number") {
           zodSchema = zodSchema.check(z2.maxLength(schema.maxItems));
         }
-      } else if (Array.isArray(items)) {
+      } else if (Array.isArray(items2)) {
         const minItems = typeof schema.minItems === "number" ? schema.minItems : 0;
-        const tupleItems = items.map((item) => convertSchema(item, ctx));
+        const tupleItems = items2.map((item) => convertSchema(item, ctx));
         const positionalItems = applyMinItems(tupleItems, minItems);
         const rest = getTupleRest(schema.additionalItems, ctx);
         const tupleSchema = z2.tuple(positionalItems);
@@ -27351,8 +27355,8 @@ function convertBaseSchema(schema, ctx) {
         if (typeof schema.maxItems === "number") {
           zodSchema = zodSchema.check(z2.maxLength(schema.maxItems));
         }
-      } else if (items !== void 0) {
-        const element = convertSchema(items, ctx);
+      } else if (items2 !== void 0) {
+        const element = convertSchema(items2, ctx);
         let arraySchema = z2.array(element);
         if (typeof schema.minItems === "number") {
           arraySchema = arraySchema.min(schema.minItems);
@@ -27919,12 +27923,157 @@ var CHECKS = Object.keys(BRIDGE_COLORS).map((name) => ({
 }));
 var followsTheme = (content) => META_SCHEME.test(content) || CHECKS.some((c) => c.used.test(content) && !c.defined.test(content));
 
+// src/shared/slide-fx.ts
+var SLIDE_W = 1920;
+var SLIDE_H = 1080;
+var SLIDE_BASE_CSS = `html[data-rk-deck]{overflow:hidden!important}
+html[data-rk-deck] body{margin:0!important;padding:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;overflow:hidden!important}
+html[data-rk-deck] section.slide:not([data-rk-cur]){display:none!important}
+html[data-rk-deck] section.slide[data-rk-cur]{position:fixed!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
+html[data-rk-deck] aside.notes{display:none!important}`;
+
+// src/server/appframe-deck-bridge.ts
+var STATE_GAP = Math.ceil(1e3 / SLIDE_STATE_RATE) + 8;
+var NAV_GAP = Math.ceil(1e3 / SLIDE_NAV_RATE);
+var SWIPE_MIN = 40;
+var vars = `
+var SLMAX=${SLIDES_MAX},STATEGAP=${STATE_GAP},NAVGAP=${NAV_GAP},SWIPE=${SWIPE_MIN},SLTITLE=${SLIDE_TITLE_MAX},SLNOTE=${SLIDE_NOTE_MAX};
+var slEls=EMPTY,curSlide=0,curStep=0,stSent='',stTimer=0,stAt=-1e9,navAt=-1e9,tsX=0,tsY=0,tsOk=false;
+var setAttr=m2(EP,'setAttribute'),rmAttr=m1(EP,'removeAttribute'),qs1=m1(EP,'querySelector');
+function hasClass(el,name){var cl=eClasses(el),i;if(cl)for(i=0;i<cl.length;i++)if(cl[i]===name)return true;return false;}
+function validSid(s){
+if(typeof s!=='string'||s.length<1||s.length>64)return false;
+for(var i=0;i<s.length;i++){var c=cc(s,i),a=(c>=48&&c<=57)||(c>=65&&c<=90)||(c>=97&&c<=122);if(i===0?!a:!(a||c===95||c===46||c===58||c===45))return false;}
+return true;
+}
+function uniqId(base,seen){
+if(seen[base]!==1){seen[base]=1;return base;}
+var b=slice(base,0,60),n=2,id;
+for(;n<1000;n++){id=b+'-'+n;if(seen[id]!==1){seen[id]=1;return id;}}
+return base;
+}
+function applyCur(){
+try{
+var old=qsa(D,'[data-rk-cur]'),i;
+for(i=0;i<old.length;i++)if(slEls[curSlide]!==old[i])rmAttr(old[i],'data-rk-cur');
+var el=slEls[curSlide];
+if(el&&!hasAttr(el,'data-rk-cur'))setAttr(el,'data-rk-cur','');
+}catch(e){}
+}
+function deckApply(){
+slEls=cur&&cur.dkEls?cur.dkEls:EMPTY;
+if(curSlide>=slEls.length){curSlide=0;curStep=0;}
+applyCur();
+}
+function sendState(){
+if(!cur||!slEls.length)return;
+var k=cur.rev+':'+curSlide+':'+curStep;
+if(k===stSent)return;
+stSent=k;stAt=DN();
+post({__rikai:1,type:'slide-state',rev:cur.rev,cur:curSlide,step:curStep});
+}
+function runState(){stTimer=0;sendState();}
+function scheduleState(){
+if(stTimer)return;
+var w=stAt+STATEGAP-DN();
+if(w<=0){sendState();return;}
+stTimer=later(runState,w);
+}
+function sendSlides(){
+if(!cur)return;
+var it=cur.dkItems||EMPTY;
+post({__rikai:1,type:'slides',rev:cur.rev,items:it});
+stSent='';
+sendState();
+}
+function onGoto(d){
+if(!cur||!isInt(d.rev)||d.rev!==cur.rev||!isInt(d.slide)||!isInt(d.step))return;
+if(d.slide<0||d.slide>=slEls.length||d.step!==0)return;
+if(d.slide===curSlide&&d.step===curStep)return;
+curSlide=d.slide;curStep=d.step;
+applyCur();
+scheduleState();
+}
+function scrollsX(el){
+var e=el,n=0;
+try{
+for(;e&&n<40;e=parentE(e),n++){
+if(nType(e)!==1)break;
+var ox=gpv?gpv(RA(GCS,W,[e]),'overflow-x'):'';
+if((ox==='auto'||ox==='scroll')&&e.scrollWidth>e.clientWidth+1)return true;
+}
+}catch(x){}
+return false;
+}
+function onTouchStart(e){
+try{
+tsOk=false;
+if(e.isTrusted!==true)return;
+var t=e.touches;
+if(!t||t.length!==1)return;
+var p=t[0];
+tsX=p.clientX;tsY=p.clientY;
+tsOk=isNum(tsX)&&isNum(tsY)&&!scrollsX(e.target);
+}catch(x){tsOk=false;}
+}
+function onTouchEnd(e){
+try{
+var ok=tsOk;
+tsOk=false;
+if(!ok||e.isTrusted!==true)return;
+var t=e.changedTouches;
+if(!t||t.length<1)return;
+var p=t[0],dx=p.clientX-tsX,dy=p.clientY-tsY;
+if(!isNum(dx)||!isNum(dy)||mAbs(dx)<SWIPE||mAbs(dx)<=mAbs(dy))return;
+var now=DN();
+if(now-navAt<NAVGAP)return;
+navAt=now;
+post({__rikai:1,type:'nav',dir:dx<0?'next':'prev'});
+}catch(x){}
+}
+`;
+var items = `
+var dkItems=[],dkHs=[],dkSeen=CREATE(null),dkK;
+for(dkK=0;dkK<bCount;dkK++){var dkS0=dkB[dkK];if(dkS0>=0)dkHs[dkS0]=(dkHs[dkS0]||'')+bHash[dkK]+',';}
+for(dkK=0;dkK<dkN;dkK++){
+var dkEl0=dkEl[dkK],dkTxt=slice(out,dkS[dkK],dkE[dkK]),dkTitle=flat(getAttr(dkEl0,'data-title')||'',SLTITLE),dkNote='',dkId='',dkC;
+if(!dkTitle){var dkH0=qs1(dkEl0,'h1,h2,h3,[role="heading"]');if(dkH0)dkTitle=flat(textOf(dkH0)||'',SLTITLE);}
+if(!dkTitle)dkTitle='\u30B9\u30E9\u30A4\u30C9 '+(dkK+1);
+for(dkC=firstEC(dkEl0);dkC;dkC=nextEC(dkC)){if(lname(dkC)==='aside'&&hasClass(dkC,'notes')){dkNote=flat(textOf(dkC)||'',SLNOTE);break;}}
+dkId=getAttr(dkEl0,'data-slide-id')||'';
+if(!validSid(dkId)){dkId=getAttr(dkEl0,'id')||'';if(!validSid(dkId))dkId='a-'+hashRaw(dkTitle+'|'+slice(dkTxt,0,80));}
+dkItems[dkK]={id:uniqId(dkId,dkSeen),title:dkTitle,steps:0,note:dkNote,hash:hashRaw(dkHs[dkK]||'')};
+}
+`;
+var FRAGMENTS = {
+  vars,
+  buildVars: `var dkEl=[],dkS=[],dkE=[],dkB=[],dkF=[],dkOpen=0,dkCur=-1,dkN=0;`,
+  enter: `var dkNew=0;if(tag==='section'&&dkOpen===0&&hasClass(el,'slide')){dkOpen=1;dkNew=1;if(dkN<SLMAX){dkCur=dkN;dkEl[dkN]=el;dkS[dkN]=len;dkE[dkN]=len;dkN++;}else dkCur=-1;}`,
+  block: `dkB[blk]=dkCur;`,
+  push: `dkF[sp]=dkNew?(dkCur>=0?dkCur+1:-1):0;`,
+  leave: `if(dkF[sp]!==0){if(dkF[sp]>0)dkE[dkF[sp]-1]=len;dkOpen=0;dkCur=-1;}`,
+  items,
+  blockKey: `,slide:dkB[i]`,
+  blockSig: `+';'+dkB[i]`,
+  ret: `,dkEls:dkEl,dkItems:dkItems`,
+  visible: `(function(){var f=EP&&EP.checkVisibility;if(typeof f==='function'){var o={checkOpacity:true,checkVisibilityCSS:true,opacityProperty:true,visibilityProperty:true};visible=function(el){return RA(f,el,[o]);};}})();`,
+  dispatch: `else if(t==='goto')onGoto(d);`,
+  sendDoc: `sendSlides();`,
+  rebuild: `deckApply();`,
+  wire: `listen(W,'touchstart',onTouchStart,{capture:true,passive:true});
+listen(W,'touchend',onTouchEnd,{capture:true,passive:true});`
+};
+var NONE2 = Object.fromEntries(Object.keys(FRAGMENTS).map((k) => [k, ""]));
+var deckFragments = (deck) => deck ? FRAGMENTS : NONE2;
+
 // src/server/appframe-page-bridge.ts
 var DOC_GAP = 350;
 var SEL_GAP = 130;
 var CONTEXT = 32;
 var LABEL_TEXT = 40;
-var PAGE_BRIDGE_SOURCE = String.raw`(function(){
+var pageBridgeSource = (deck) => {
+  const F2 = deckFragments(deck);
+  return String.raw`(function(){
 'use strict';
 var MAXT=${PAGE_TEXT_MAX},MAXB=${PAGE_BLOCKS_MAX},MAXH=${PAGE_HEADINGS_MAX},MAXRECT=${PAGE_RECTS_MAX},MAXLOC=${PAGE_LOCATE_MAX},COORD=${PAGE_COORD_MAX};
 var QMAX=${PAGE_QUOTE_MAX},CTX=${CONTEXT},CTXMAX=${PAGE_CONTEXT_MAX},LABMAX=${PAGE_LABEL_MAX},HEADMAX=${PAGE_HEADING_TEXT_MAX},LABTXT=${LABEL_TEXT},SELMAX=${SELECTOR_MAX},PICKTXT=${TEXT_MAX};
@@ -27946,7 +28095,7 @@ var firstEC=getter(EP,'firstElementChild'),nextEC=getter(EP,'nextElementSibling'
 var docBody=getter(DOCP,'body'),docEl=getter(DOCP,'documentElement'),isConn=getter(NP,'isConnected');
 var rStartC=getter(RP,'startContainer'),rStartO=getter(RP,'startOffset'),rEndC=getter(RP,'endContainer'),rEndO=getter(RP,'endOffset');
 var selCount=SP?getter(SP,'rangeCount'):null,selCollapsed=SP?getter(SP,'isCollapsed'):null,selRange=SP?m1(SP,'getRangeAt'):null;
-var getAttr=m1(EP,'getAttribute'),hasAttr=m1(EP,'hasAttribute'),boxOf=m0(EP,'getBoundingClientRect'),contains=m1(NP,'contains'),cmpPos=m1(NP,'compareDocumentPosition'),visible=m0(EP,'checkVisibility');
+var getAttr=m1(EP,'getAttribute'),hasAttr=m1(EP,'hasAttribute'),boxOf=m0(EP,'getBoundingClientRect'),contains=m1(NP,'contains'),cmpPos=m1(NP,'compareDocumentPosition'),visible=m0(EP,'checkVisibility');${F2.visible}
 var qsa=m1(DOCP,'querySelectorAll'),mkRange=m0(DOCP,'createRange'),caretRange=m2(DOCP,'caretRangeFromPoint'),caretPos=m2(DOCP,'caretPositionFromPoint'),atPoint=m2(DOCP,'elementsFromPoint');
 var rSetStart=m2(RP,'setStart'),rSetEnd=m2(RP,'setEnd'),rBox=m0(RP,'getBoundingClientRect'),rRects=m0(RP,'getClientRects');
 var gpv=typeof CSSStyleDeclaration==='function'?m1(CSSStyleDeclaration.prototype,'getPropertyValue'):null;
@@ -27971,7 +28120,7 @@ var SKIP=set('script style noscript template head textarea select iframe object 
 var NODESC=set('canvas video img');
 var R1=set('h1 h2 h3 h4 h5 h6 p li dt dd pre blockquote figcaption caption summary td th'),R2=set('img canvas video table figure');
 var MEDIA=set('svg img canvas video'),PRE=set('pre listing xmp plaintext');
-var PRI={resolved:0,cand:1,live:2,pending:3,active:4};
+var PRI={resolved:0,cand:1,live:2,pending:3,active:4};${F2.vars}
 // ---- 文字の分類（手で書く：正規表現・組み込みの関数に頼らない） ----
 function isCW(c){return c===' '||c==='\n'||c==='\t'||c==='\r'||c==='\f';}
 function isUWS(c){return (c>=9&&c<=13)||c===32||c===160||c===0x1680||(c>=0x2000&&c<=0x200a)||c===0x2028||c===0x2029||c===0x202f||c===0x205f||c===0x3000||c===0xfeff;}
@@ -28095,7 +28244,7 @@ var out='',len=0,trunc=false,lastNL=true,pend=0,pendNode=null,pendOff=0,curSpan=
 var sN=[],sS=[],sE=[],nodeMap=new MapC(),elMap=new MapC();
 var bEls=[],bS=[],bE=[],bTag=[],bCount=0;
 var hS=[],hE=[],hL=[],hCount=0;
-var fEl=[],fBlk=[],fHd=[],fSep=[],fSvg=[],fB12=[],sp=0,svgDepth=0,b12=0;
+var fEl=[],fBlk=[],fHd=[],fSep=[],fSvg=[],fB12=[],sp=0,svgDepth=0,b12=0;${F2.buildVars}
 function sep(){
 pend=0;
 if(len>0&&!lastNL){
@@ -28155,7 +28304,7 @@ else if(sepEnd)sep();
 function enter(el){
 var tag=lname(el),isSvg=svgDepth>0,kind=0,blk=-1,hd=-1,sepBoth=false,incSvg=0,incB12=0;
 if(SKIP[tag]===1||(isSvg&&SKIPSVG[tag]===1))return false;
-if(tag==='br'){newline();return false;}
+if(tag==='br'){newline();return false;}${F2.enter}
 if(R1[tag]===1)kind=1;
 else if(tag==='svg'){if(svgDepth===0)kind=2;}
 else if(R2[tag]===1)kind=2;
@@ -28167,20 +28316,20 @@ if(kind===1||kind===2)incB12=1;
 if(tag==='svg')incSvg=1;
 if(kind>0||sepBoth)sep();
 if(kind>0&&bCount<MAXB){
-blk=bCount++;bEls[blk]=el;bS[blk]=len;bE[blk]=len;bTag[blk]=tag;mSet(elMap,el,blk);
+blk=bCount++;bEls[blk]=el;bS[blk]=len;bE[blk]=len;bTag[blk]=tag;mSet(elMap,el,blk);${F2.block}
 }
 if(hCount<MAXH){
 var lv=headingLevel(el,tag,isSvg);
 if(lv>0){hd=hCount++;hS[hd]=len;hE[hd]=len;hL[hd]=lv;}
 }
 if(NODESC[tag]===1){finish(blk,hd,kind>0||sepBoth);return false;}
-fEl[sp]=el;fBlk[sp]=blk;fHd[sp]=hd;fSep[sp]=kind>0||sepBoth;fSvg[sp]=incSvg;fB12[sp]=incB12;sp++;
+fEl[sp]=el;fBlk[sp]=blk;fHd[sp]=hd;fSep[sp]=kind>0||sepBoth;fSvg[sp]=incSvg;fB12[sp]=incB12;${F2.push}sp++;
 svgDepth+=incSvg;b12+=incB12;
 return true;
 }
 function leave(){
 sp--;
-svgDepth-=fSvg[sp];b12-=fB12[sp];
+svgDepth-=fSvg[sp];b12-=fB12[sp];${F2.leave}
 finish(fBlk[sp],fHd[sp],fSep[sp]);
 return fEl[sp];
 }
@@ -28223,16 +28372,16 @@ if(!lab)lab=aria;
 if(!lab)lab=flat(slice(txt,0,LABTXT*8),LABTXT);
 bHash[i]=h;bLabel[i]=slice(flat(lab,LABMAX),0,LABMAX);
 var tagOut=validTag(tg)?tg:'custom';
-blocks[i]={id:'f'+i,hash:h,tag:tagOut,label:bLabel[i],s:bS[i],e:bE[i]};
-bk+=i+','+bS[i]+','+bE[i]+','+h+','+tagOut+','+bLabel[i]+';';
-}
+blocks[i]={id:'f'+i,hash:h,tag:tagOut,label:bLabel[i],s:bS[i],e:bE[i]${F2.blockKey}};
+bk+=i+','+bS[i]+','+bE[i]+','+h+','+tagOut+','+bLabel[i]+';'${F2.blockSig};
+}${F2.items}
 var heads=[],hk='';
 for(i=0;i<hCount;i++){
 var ht=flat(slice(out,hS[i],hE[i]),HEADMAX);
 heads[i]={level:hL[i],text:ht,s:hS[i]};
 hk+=hL[i]+','+hS[i]+','+ht+';';
 }
-return{text:out,len:len,trunc:trunc,sN:sN,sS:sS,sE:sE,nodeMap:nodeMap,elMap:elMap,bEls:bEls,bS:bS,bE:bE,bHash:bHash,bLabel:bLabel,bTag:bTag,bCount:bCount,blocks:blocks,heads:heads,bk:bk,hk:hk,rev:0};
+return{text:out,len:len,trunc:trunc,sN:sN,sS:sS,sE:sE,nodeMap:nodeMap,elMap:elMap,bEls:bEls,bS:bS,bE:bE,bHash:bHash,bLabel:bLabel,bTag:bTag,bCount:bCount,blocks:blocks,heads:heads,bk:bk,hk:hk,rev:0${F2.ret}};
 }
 // ---- 位置の変換：文字の位置 ⇄ ノードの位置 ----
 function spanOf(c){
@@ -28286,7 +28435,7 @@ return -1;
 // ---- 送る：page-doc ----
 var docTimer=0,docAt=-1e9;
 function sendDoc(){
-post({__rikai:1,type:'page-doc',rev:cur.rev,text:cur.text,truncated:cur.trunc,blocks:cur.blocks,headings:cur.heads,caps:{highlight:CAPS}});
+post({__rikai:1,type:'page-doc',rev:cur.rev,text:cur.text,truncated:cur.trunc,blocks:cur.blocks,headings:cur.heads,caps:{highlight:CAPS}});${F2.sendDoc}
 }
 function rebuild(){
 var m;
@@ -28294,7 +28443,7 @@ try{m=build();}catch(e){cur={text:'',len:0,trunc:false,sN:[],sS:[],sE:[],nodeMap
 var changed=lastText===null||m.text!==lastText||m.bk!==lastBK||m.hk!==lastHK||m.trunc!==lastTrunc;
 if(changed){rev++;lastText=m.text;lastBK=m.bk;lastHK=m.hk;lastTrunc=m.trunc;}
 m.rev=rev;
-cur=m;
+cur=m;${F2.rebuild}
 if(changed)sendDoc();
 else{if(hlMarks&&hlRev===rev)applyHl();onMoved();}
 if(selSent!==null)scheduleSel();
@@ -28639,7 +28788,7 @@ var t=d.type;
 if(t==='hl')onHl(d);
 else if(t==='locate')onLocate(d);
 else if(t==='zones')onZones(d);
-else if(t==='probe')onProbe(d);
+else if(t==='probe')onProbe(d);${F2.dispatch}
 }catch(x){}
 }
 // ---- 要素選択（pick）に足す：最も近いブロック ----
@@ -28685,11 +28834,14 @@ listen(W,'pointerdown',onDown,{capture:true,passive:true});
 listen(W,'click',onClick,{capture:true,passive:true});
 listen(W,'mouseover',onHover,{capture:true,passive:true});
 listen(W,'mousemove',onHover,{capture:true,passive:true});
-listen(W,'mouseout',onLeave,{capture:true,passive:true});
+listen(W,'mouseout',onLeave,{capture:true,passive:true});${F2.wire}
 }
 })();`;
+};
+var PAGE_BRIDGE_SOURCE = pageBridgeSource(false);
 
 // src/server/appframe-bridge.ts
+var DECK_BRIDGE_SOURCE = pageBridgeSource(true);
 var parseMode = (values) => values?.length === 1 && (values[0] === "light" || values[0] === "dark") ? values[0] : null;
 var PAGE_TAIL = `function tail(b){
 var m=parseFloat(getComputedStyle(b).marginBottom)||0,e=b,i=0;
@@ -29000,17 +29152,25 @@ var BRIDGE_SOURCE = bridgeSource(MAX_HEIGHT, APP_LOOP);
 var PAGE_FRAME_BRIDGE = bridgeSource(PAGE_MAX_HEIGHT, PAGE_LOOP);
 function frameDocument(content, mode, opts = {}) {
   const page = opts.page === true;
+  const deck = page && opts.deck === true;
   const bridge = `<script>${page ? PAGE_FRAME_BRIDGE : BRIDGE_SOURCE}</script>${page ? `
-<script>${PAGE_BRIDGE_SOURCE}</script>` : ""}`;
-  if (!followsTheme(content)) return `<!doctype html>
+<script>${deck ? DECK_BRIDGE_SOURCE : PAGE_BRIDGE_SOURCE}</script>` : ""}`;
+  if (!followsTheme(content))
+    return deck ? `<!doctype html>
+<html data-rk-deck>
+<meta charset="utf-8">
+<style>${SLIDE_BASE_CSS}</style>
+${bridge}
+${content}` : `<!doctype html>
 <meta charset="utf-8">
 ${bridge}
 ${content}`;
   return `<!doctype html>
-<html data-follow${mode ? ` data-theme="${mode}"` : ""}>
+<html data-follow${deck ? " data-rk-deck" : ""}${mode ? ` data-theme="${mode}"` : ""}>
 <meta charset="utf-8">
 <style>${BASE_STYLE}</style>
-${bridge}
+${deck ? `<style>${SLIDE_BASE_CSS}</style>
+` : ""}${bridge}
 ${content}`;
 }
 
@@ -29504,7 +29664,7 @@ function createApp(opts) {
         if (e.code === "ENOENT") return notFoundText();
         throw e;
       }
-      return frameResponse(frameDocument(html, mode, { page: true }));
+      return frameResponse(frameDocument(html, mode, { page: true, deck: parseDeck(c.req.queries("deck")) }));
     }
     if (pg.kind === "html") return notFoundText();
     const apps = await frames.appsOfPage(slug, page, v2);

@@ -7,11 +7,18 @@ import { type CompareSlice, type CompareSliceState, createCompareSlice, initialC
 import { createDraftSlice, type DraftSlice, type DraftState, initialDraft } from './slices/composer';
 import { createSelectSlice, initialSelect, type SelectSlice, type SelectState } from './slices/select';
 import { createSettingsSlice, initialSettings, type SettingsSlice, type SettingsState } from './slices/settings';
+import { createSlideViewSlice, initialSlideView, type SlideViewSlice, type SlideViewState } from './slices/slideView';
 import { createStageSlice, initialStage, type StageSlice, type StageState } from './slices/stage';
 import { createZoomSlice, initialZoom, type ZoomSlice, type ZoomState } from './slices/zoom';
 
-export type UiState = SettingsState & ZoomState & DraftState & SelectState & CompareSliceState & StageState;
-export type UiStore = SettingsSlice & ZoomSlice & DraftSlice & SelectSlice & CompareSlice & StageSlice;
+export type UiState = SettingsState &
+  ZoomState &
+  DraftState &
+  SelectState &
+  CompareSliceState &
+  StageState &
+  SlideViewState;
+export type UiStore = SettingsSlice & ZoomSlice & DraftSlice & SelectSlice & CompareSlice & StageSlice & SlideViewSlice;
 
 /** 状態の初期値（localStorage から、seen・ui を読む）。テストが、ストアを戻すのにも使う */
 export function initialUi(): UiState {
@@ -22,6 +29,7 @@ export function initialUi(): UiState {
     ...initialSelect(),
     ...initialCompare(),
     ...initialStage(),
+    ...initialSlideView(),
   };
 }
 
@@ -34,4 +42,5 @@ export const createUi = (deps: UiDeps) =>
     ...createSelectSlice(...a),
     ...createCompareSlice(deps)(...a),
     ...createStageSlice(...a),
+    ...createSlideViewSlice(...a),
   }));
