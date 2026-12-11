@@ -97,11 +97,23 @@ body.hide-marks .pgmk:not(.pending) { display: none; }
 .viewsel { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-s); color: var(--muted); }
 .viewsel select { min-height: 28px; padding: 0 6px; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r); }
 .viewsel select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 解説欄（AI の補足）：現在のスライドの `aside.notes`。文字だけ（`SlideNotes.tsx`）。高さの上限があり、はみ出す分は、この欄の中でスクロール */
-.slide-notes { max-height: 150px; overflow: auto; padding: 8px 14px 10px; background: var(--paper); color: var(--ink-2); font-size: var(--fs-s); line-height: 1.7; }
-.slide-notes h2 { margin: 0 0 2px; font-size: var(--fs-s); font-weight: 600; color: var(--muted); }
-.slide-notes p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.slide-notes p.none { color: var(--muted); }
+/* 解説欄（AI の補足：`layout/SlideNotes.tsx`）：舞台の下（操作帯の下）。現在のスライドの `aside.notes`（文字だけ）。**中身に応じて伸び、本文の領域（`#article.deck`）の 40% まで**（`htmlpage/deckLayout.ts` の `NOTES_MAX_RATIO` と同じ値）：超えたら、本文（`.sn-body`）の中でスクロール。舞台（`.stagewrap`）は、残りの高さに縮む。
+   見出し行（`.sn-toggle`）は、いつも見える（畳んでも残る）：押す場所は 32px 以上。解説のないスライドでは、`SlideNotes` が何も出さない（置き場は `:empty`：出ない）。
+   本文は、15px・行間 1.8・1 行は 42em（全角 42 字：広い窓で延々と長くならない）。地は `--surface`（舞台の余白 `--hover` と区別がつく）・上に細い罫線。色は、すべてトークン（ライト・ダークで、AA） */
+.deck .deckhost.deck-notes { flex: 0 1 auto; display: flex; flex-direction: column; min-height: 0; max-height: 40%; }
+.slide-notes { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; background: var(--surface); color: var(--ink-2); border-top: 1px solid var(--line-strong); }
+.slide-notes .sn-h { flex: none; margin: 0; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.slide-notes .sn-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 4px 14px; text-align: left; font: inherit; color: var(--ink-2); background: transparent; border: 0; border-radius: 0; cursor: pointer; }
+.slide-notes .sn-toggle:hover { background: var(--hover); color: var(--ink); }
+.slide-notes .sn-toggle:focus-visible { outline-offset: -2px; }
+.slide-notes .sn-chev { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.slide-notes .sn-toggle[aria-expanded="false"] .sn-chev { transform: rotate(-90deg); }
+.slide-notes .sn-t { min-width: 0; overflow-wrap: anywhere; }
+.slide-notes .sn-n { flex: none; margin-left: 4px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.slide-notes .sn-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px 14px; font-size: 15px; line-height: 1.8; color: var(--ink-2); }
+.slide-notes .sn-body:focus-visible { outline-offset: -2px; }
+.slide-notes .sn-body p { margin: 0 0 .4em; max-width: 42em; overflow-wrap: anywhere; word-break: auto-phrase; }
+.slide-notes .sn-body p:last-child { margin-bottom: 0; }
 /* 左のスライド一覧（`SlideList.tsx`）：「見出し」の位置に入る。1 枚 1 行の、番号と題のカード。現在のスライドは枠（`aria-current`） */
 .slide-list ol { list-style: none; margin: 0; padding: 0 8px 4px; }
 .slide-list .sl-card { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; text-align: left; color: var(--ink-2); background: transparent; border: 1px solid transparent; border-radius: var(--r); font-size: var(--fs-s); }

@@ -525,7 +525,8 @@ body.hide-marks #density { display: none !important; }
 #actbar button + button { border-left: 1px solid rgba(255, 255, 255, 0.16); } /* 「拡大」「コメント」の仕切り（「コメント」が右端：バーの右端を、そろえる） */
 #actbar[hidden], #regsel[hidden], #toast[hidden], #regbtn[hidden] { display: none; }
 /* 範囲を選ぶボタン：本文の右下に浮かぶ（スクロールしても、同じ場所）。選んでいる間は、アクセントの色 */
-#regbtn { position: absolute; right: 20px; bottom: 20px; z-index: 12; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 112px; padding: 6px 12px; font-size: var(--fs); background: var(--card); color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow-pop); } /* 幅は、「やめる」でも、変わらない（押している間に、ボタンが縮まないように） */
+#regbtn { position: absolute; right: 20px; bottom: calc(20px + var(--deck-under, 0px)); z-index: 12; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 112px; padding: 6px 12px; font-size: var(--fs); background: var(--card); color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow-pop); } /* 幅は、「やめる」でも、変わらない（押している間に、ボタンが縮まないように）。スライド表示では、`--deck-under`（舞台の下の高さ：操作帯・解説欄。`htmlpage/deckLayout.ts` が `#doc` に入れる）の分だけ上げる：舞台の領域の右下の隅に置き、解説・操作帯に重ねない。通常のページでは、変数がない（0）：位置は変わらない */
+#app.max #regbtn { right: 32px; } /* 最大表示：右の端の取っ手（幅 24px：`.max-handle-r`）に、重ねない */
 #regbtn:hover { border-color: var(--accent); color: var(--accent-ink); }
 #regbtn.on { background: var(--fill); border-color: var(--fill); color: #fff; }
 /* 本文の、好きな範囲を選ぶ（ドラッグ）。#regsel は、本文の上に重ねる（#docscroll の中の絶対位置）。ヒントは、本文が長くても、見える所に付いてくる */
@@ -802,6 +803,7 @@ dialog p { margin: 0 0 12px; color: var(--ink-2); }
 .max-bar.shift { right: calc(min(var(--panel-w), 92vw) + 14px); }
 .max-btn { display: inline-flex; align-items: center; gap: 5px; min-width: 28px; min-height: 28px; padding: 0 10px; background: transparent; color: var(--ink-2); border: 0; border-radius: 16px; font-size: var(--fs-s); line-height: 1.4; white-space: nowrap; }
 .max-btn:hover { background: var(--hover); color: var(--ink); }
+.max-btn:disabled { opacity: .45; cursor: default; background: transparent; color: var(--ink-2); }
 .max-btn[aria-expanded="true"], .max-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); }
 .max-bar button.iconbtn { width: 28px; height: 28px; border-radius: 16px; }
 .max-n { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-soft); color: var(--accent-ink); font-size: 11px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }

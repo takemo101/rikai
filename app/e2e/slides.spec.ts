@@ -236,7 +236,7 @@ test.describe('スライド表示', () => {
     );
   });
 
-  test('解説欄：`aside.notes` の文字だけ（HTML は解釈しない）。なければ「解説は、ありません」。スライドの中には出ない', async ({
+  test('解説欄：`aside.notes` の文字だけ（HTML は解釈しない）。なければ領域を出さない。スライドの中には出ない', async ({
     page,
     app,
   }) => {
@@ -245,9 +245,8 @@ test.describe('スライド表示', () => {
     const notes = page.locator('.slide-notes');
     await expect(notes.getByRole('heading', { name: '解説（AI の補足）' })).toBeVisible();
     await expect(notes).toContainText(DECK_NOTES[1] as string);
-    await expect(notes).not.toContainText('このスライドの解説は、ありません');
-    await nextBtn(page).click(); // 2 枚目：解説なし
-    await expect(notes).toContainText('このスライドの解説は、ありません');
+    await nextBtn(page).click(); // 2 枚目：解説なし：領域を出さない（空の枠を出さない：詳しくは `slide-notes.spec.ts`）
+    await expect(notes).toHaveCount(0);
     // 7 枚目：`<b>` を含む解説は、文字のまま（要素にならない）
     await cards(page).nth(6).click();
     await expect(count(page)).toHaveText('7 / 10');

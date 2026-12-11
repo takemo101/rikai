@@ -1,15 +1,17 @@
-// 最大表示（F74）の、右上の小さな帯（`.max-bar`）：一覧・コメント（未解決の数つき）・（HTML ページ：要素を選ぶ）・印・全画面・通常へ。解説（スライドのあるページだけ）は、SL1 が足す。
+// 最大表示（F74）の、右上の小さな帯（`.max-bar`）：一覧・コメント（未解決の数つき）・（HTML ページ：要素を選ぶ）・（スライドのあるページ：解説）・印・全画面・通常へ。
 // 「印」は `toggleMarks`（F56・保存する値：`ui.marks`）・「通常へ」は `exitMax`。全画面は、ボタンだけ（`document.documentElement.requestFullscreen()`：ユーザー操作の中で）：**失敗は、握りつぶさず、トースト**。
 // 全画面の状態は、ストアに持たない（`document.fullscreenElement` が真実：`fullscreenchange` を購読する）。**ブラウザの Esc が全画面を抜けても、最大表示は残る**（このファイルは、`fullscreenchange` で、最大表示を解かない）。
 // 最大表示が終わる（どの経路でも：通常へ・比べる画面を開く）と、全画面も終える（アンマウント時）。
 // 「要素を選ぶ」：最大表示では、`.pagebar`（幅・外観・要素を選ぶ）を隠すので、HTML ページの要素のコメントの入口は、ここ。選択モードの案内（Esc で中止）も、ここに出す。
-import { Crosshair, Maximize, MessageSquare, Minimize2, PanelLeft } from 'lucide-react';
+import { Crosshair, FileText, Maximize, MessageSquare, Minimize2, PanelLeft } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { type AppFrame, framesIn } from '../htmlapp/frameRegistry';
 import { FULLSCREEN_EXIT_FAILED, FULLSCREEN_FAILED } from '../lib/messages';
 import { isHtmlPage, type View } from '../lib/view';
 import { MarksToggle } from '../panel/MarksToggle';
+import { useSlides } from '../store/slides';
 import { toast, useUi } from '../store/ui';
+import { NOTES_BODY_ID } from './SlideNotes';
 
 const subscribeFullscreen = (onChange: () => void): (() => void) => {
   document.addEventListener('fullscreenchange', onChange);
@@ -66,6 +68,7 @@ export function MaxBar({ view }: { view: View | null }) {
         {unresolved > 0 ? <span className="max-n">{unresolved}</span> : null}
       </button>
       {view && isHtmlPage(view) && !view.readOnly ? <PickButton key={view.key} /> : null}
+      <NotesButton />
       <MarksToggle className="max-marks" />
       <button
         type="button"
@@ -133,5 +136,28 @@ function PickButton() {
         {picking ? '枠の中で、要素を押してください（Esc で中止）' : ''}
       </span>
     </>
+  );
+}
+
+/** スライド表示の「解説」：下のシート（`layout/SlideNotes.tsx`）を開く・閉じる（`stage.notes`：Esc でも閉じる）。スライドのあるページだけ。このスライドに解説がなければ、押せない */
+function NotesButton() {
+  const deck = useSlides((s) => s.active && s.ready && s.items.some((i) => i.note !== ''));
+  const has = useSlides((s) => (s.items[s.cur]?.note ?? '') !== '');
+  const notes = useUi((s) => s.notes);
+  if (!deck) return null;
+  const open = notes && has;
+  return (
+    <button
+      type="button"
+      className="max-btn"
+      aria-expanded={open}
+      aria-controls={open ? NOTES_BODY_ID : undefined}
+      disabled={!has}
+      title={has ? 'このスライドの解説（AI の補足）を、舞台の下に開きます' : 'このスライドには、解説がありません'}
+      onClick={() => useUi.getState().setNotes(!notes)}
+    >
+      <FileText aria-hidden="true" focusable="false" />
+      <span className="max-btn-t">解説</span>
+    </button>
   );
 }
