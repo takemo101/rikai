@@ -17,12 +17,16 @@
 //   ・タッチのスワイプ：信頼できる（`isTrusted`）`touchstart`／`touchend` の水平の移動（40px 以上・縦より横が大きい）を、`nav`（`next`｜`prev`）で知らせる（250ms に 1 回まで）。横にスクロールする箱の上は、送らない。
 //   ・**DOM に足すのは、属性だけ**（`data-rk-cur`）：要素を作らない・文字に触れない（`textContent`・`innerHTML`・`createTextNode`・`createElement`・`appendChild`・`insertAdjacentText` を呼ばない：テストが走査する）。
 // 断片が使う変数・関数（`set`・`digits`・`idOf`・`boxOf`・`blockEl`・`blockIdxAt`・`isConn`・`visible`・`docEl`・`onMoved`・`MapC`・`mGet`・`mSet`・`m1`・`m2`・`getter`・`SELMAX`・`RA`・`D`・`later`・`DN`・`post`・`listen`・`getAttr`・`flat`・`slice`・`hashRaw`・`textOf`・`lname`・`firstEC`・`nextEC`・`parentE`・`eClasses`・`qsa`・`gpv`・`GCS`・`isInt`・`isNum`・`mAbs`・`EMPTY`・`CREATE`）は、本体が退避したもの。
-import { ANIM_NAMES, STAGGER_MAX } from '../shared/slide-fx';
+import { ANIM_NAMES, SLIDE_H, SLIDE_W, STAGGER_MAX } from '../shared/slide-fx';
 import {
   SLIDE_NAV_RATE,
   SLIDE_NOTE_MAX,
   SLIDE_STATE_RATE,
   SLIDE_STEPS_MAX,
+  SLIDE_THUMB_CHARS,
+  SLIDE_THUMB_H,
+  SLIDE_THUMB_NODES,
+  SLIDE_THUMB_W,
   SLIDE_TITLE_MAX,
   SLIDES_MAX,
 } from '../shared/slides';
@@ -35,6 +39,11 @@ const NAV_GAP = Math.ceil(1000 / SLIDE_NAV_RATE);
 const SWIPE_MIN = 40;
 /** 動きの印（`data-rk-in`・`data-rk-tr`）を、`animationend` が来なくても外す時間（ms）。`stagger` の最後の子まで、十分に足りる長さ */
 const FX_SAFE_MS = 2600;
+/** 縮小図（`thumb-req`）：撮り始めから、枠の側で諦めるまでの時間（ms）。親は、`SLIDE_THUMB_MS`（2000）で時間切れにする：その前に、枠が「撮れなかった」と答える */
+const THUMB_GIVE_UP_MS = 1800;
+/** 現在のスライドの入場・切り替えの動きの最中は、動きが終わるまで、撮るのを待つ（動きの途中の値を、写さない）。待つ間隔・回数 */
+const THUMB_WAIT_MS = 450;
+const THUMB_WAIT_TIMES = 3;
 /** `data-rk-pulse` を付けておく時間（ms）：輪を広げる 2 回（0.9 秒 × 2）／広げない（枠線だけ）*/
 const PULSE_MS = 1900;
 const PULSE_STILL_MS = 1000;
@@ -72,11 +81,118 @@ export interface DeckFragments {
   wire: string;
 }
 
+/**
+ * 縮小図（`thumb-req` → `slide-thumb`）の断片。**切り離した複製だけに触れる**：要素を作るのは、画像にするための canvas（`createElement`・切り離したまま）だけ。生きている DOM に足す・付けるものはない
+ * （現在のスライドの印〔`data-rk-cur`〕の付け替えと、すぐの戻しだけ）。試験（`appframe-deck-bridge.test.ts`）は、この断片を、ほかの断片とは別に走査する。
+ */
+export const THUMB_FRAGMENT = `// ---- 縮小図（thumb-req → slide-thumb）：対象のスライドだけを複製して、画像にする。生きている DOM に足すのは、現在のスライドの印（data-rk-cur）の付け替え（と、すぐの戻し）だけ。
+// 付け替え・複製・戻しは、**同期の 1 つのタスクの中**（描画を挟まない：ちらつかない）。複製・シリアライズ・画像化は、複製（切り離した木）に対してだけ行う。
+function thumbDone(id,slide,png){post({__rikai:1,type:'slide-thumb',id:id,slide:slide,png:png});}
+function cssTextOf(cs,gt){
+var t='';
+try{t=gt?gt(cs):'';}catch(e){}
+if(typeof t==='string'&&t.length)return t;
+t='';
+for(var j=0;j<cs.length;j++){var nm=cs[j];t+=nm+':'+gpv(cs,nm)+';';}
+return t;
+}
+var cssTextGet=typeof CSSStyleDeclaration==='function'?getter(CSSStyleDeclaration.prototype,'cssText'):null;
+var mkEl=DOCP.createElement,cloneNodeFn=NP.cloneNode,animsFn=EP.getAnimations,sReplace=String.prototype.replace,ENC=W.encodeURIComponent,XMLS=W.XMLSerializer,IMG=W.Image;
+var XMLBAD=/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uFFFE\\uFFFF]/g;
+function thumbBg(el){
+var c=gpv?gpv(RA(GCS,W,[el]),'background-color'):'';
+return c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent'?c:'';
+}
+/** 同期の 1 タスク：対象のスライドを、計算済みスタイルごと複製して、シリアライズした SVG の文字列にする。撮れなければ null、動きの最中で待つべきなら 'wait' */
+function thumbPrep(k){
+var el=slEls[k];
+if(!el||isConn(el)===false||!gpv||!cloneNodeFn)return null;
+var all=qsaE(el,'*');
+if(all.length>THN)return null;
+var ocur=slEls[curSlide],same=el===ocur,bg='';
+if(same&&(hasAttr(el,'data-rk-tr')||qsaE(el,'[data-rk-in],[data-rk-tr]').length))return 'wait';
+var out=null;
+try{
+if(!same){if(ocur)rmAttr(ocur,'data-rk-cur');setAttr(el,'data-rk-cur','');}
+try{
+if(!same&&animsFn){var an=RA(animsFn,el,[{subtree:true}]),ai;for(ai=0;ai<an.length;ai++){try{an[ai].finish();}catch(e){}}}
+var c=RA(cloneNodeFn,el,[true]),cl=qsaE(c,'*'),i,s,d,cs,hide,inHide,hm=new MapC();
+if(cl.length!==all.length)return null;
+var hs=qsaE(el,'[data-rk-hide]'),hj,hd,hn;
+for(hj=0;hj<hs.length;hj++){mSet(hm,hs[hj],2);hd=qsaE(hs[hj],'*');for(hn=0;hn<hd.length;hn++)mSet(hm,hd[hn],1);}
+bg=thumbBg(el)||thumbBg(docBody(D))||thumbBg(docEl(D))||'rgb(255, 255, 255)';
+for(i=-1;i<all.length;i++){
+s=i<0?el:all[i];d=i<0?c:cl[i];
+cs=RA(GCS,W,[s]);
+var css=cssTextOf(cs,cssTextGet),t=lname(d);
+if(i<0)css+='position:absolute;left:0;top:0;margin:0;box-sizing:border-box;overflow:hidden;opacity:1;transform:none;background-color:'+bg+';width:'+THSW+'px;height:'+THSH+'px;max-width:none;max-height:none;';
+hide=mGet(hm,s);
+if(hide===2)css+='opacity:1;visibility:visible;';else if(hide===1)css+='visibility:visible;';
+css+='animation:none;transition:none;outline:none;';
+if(t==='script'||t==='iframe'||t==='video'||t==='audio'||t==='object'||t==='embed'||t==='link'||t==='canvas')css+='visibility:hidden;';
+setAttr(d,'style',css);
+if(t==='style')setAttr(d,'media','not all');
+else if(t==='img'){rmAttr(d,'srcset');var sv=getAttr(d,'src');if(typeof sv!=='string'||slice(sv,0,5)!=='data:')rmAttr(d,'src');}
+}
+setAttr(c,'xmlns','http://www.w3.org/1999/xhtml');
+var xml=RA(sReplace,new XMLS().serializeToString(c),[XMLBAD,'']);
+if(xml.length>40000000)return null;
+out='<svg xmlns="http://www.w3.org/2000/svg" width="'+THW+'" height="'+THH+'" viewBox="0 0 '+THSW+' '+THSH+'"><foreignObject x="0" y="0" width="'+THSW+'" height="'+THSH+'">'+xml+'</foreignObject></svg>';
+}finally{
+if(!same){rmAttr(el,'data-rk-cur');if(ocur)setAttr(ocur,'data-rk-cur','');}
+}
+}catch(e){out=null;}
+return out;
+}
+/** 画像（SVG）を、480×270 の PNG（data URL）にする（切り離した canvas：画面に付けない）。THCH を超えたら、半分の大きさで、もう一度。それでも超えたら null */
+function thumbPng(im,cb){
+var tries=0;
+function go(w,h){
+try{
+var cv=RA(mkEl,D,['canvas']);
+cv.width=w;cv.height=h;
+var g=cv.getContext('2d');
+g.drawImage(im,0,0,w,h);
+var u=cv.toDataURL('image/png');
+if(u.length>THCH){if(tries++<1){go(w>>1,h>>1);return;}cb(null);return;}
+cb(u);
+}catch(e){cb(null);}
+}
+go(THW,THH);
+}
+function thumbRun(id,slide,tries){
+var fin=false;
+function done(png){if(fin)return;fin=true;thBusy=false;thumbDone(id,slide,png);}
+var svg=null;
+thBusy=true;
+try{svg=thumbPrep(slide);}catch(e){svg=null;}
+if(svg==='wait'){
+if(tries>=THTIMES){done(null);return;}
+later(function(){thBusy=false;fin=true;thumbRun(id,slide,tries+1);},THWAIT);
+return;
+}
+if(svg===null||!IMG||!mkEl||!ENC){done(null);return;}
+later(function(){done(null);},THGIVE);
+try{
+var im=new IMG();
+im.onload=function(){thumbPng(im,done);};
+im.onerror=function(){done(null);};
+im.src='data:image/svg+xml;charset=utf-8,'+ENC(svg);
+}catch(e){done(null);}
+}
+function onThumbReq(d){
+if(!cur||!idOf(d.id,'s')||!isInt(d.slide)||d.slide<0||d.slide>=slEls.length)return;
+if(thBusy){thumbDone(d.id,d.slide,null);return;}
+thumbRun(d.id,d.slide,0);
+}
+`;
+
 const vars = `
 var SLMAX=${SLIDES_MAX},STATEGAP=${STATE_GAP},NAVGAP=${NAV_GAP},SWIPE=${SWIPE_MIN},SLTITLE=${SLIDE_TITLE_MAX},SLNOTE=${SLIDE_NOTE_MAX};
 var slEls=EMPTY,curSlide=0,curStep=0,stSent='',stTimer=0,stAt=-1e9,navAt=-1e9,tsX=0,tsY=0,tsOk=false,stInit=false;
 var ANIMS=set('${ANIM_NAMES.join(' ')}'),FXM=set('full calm none'),FXT=set('fade slide zoom none'),STEPMAX=${SLIDE_STEPS_MAX},STAGMAX=${STAGGER_MAX},SAFE=${FX_SAFE_MS},PULSEMS=${PULSE_MS},STILLMS=${PULSE_STILL_MS};
 var fxMotion='full',fxTrans='slide',fxTok=0,fxToks=new MapC(),pulseEl=null,pulseTok=0;
+var THN=${SLIDE_THUMB_NODES},THW=${SLIDE_THUMB_W},THH=${SLIDE_THUMB_H},THCH=${SLIDE_THUMB_CHARS},THSW=${SLIDE_W},THSH=${SLIDE_H},THGIVE=${THUMB_GIVE_UP_MS},THWAIT=${THUMB_WAIT_MS},THTIMES=${THUMB_WAIT_TIMES},thBusy=false;
 var qsaE=m1(EP,'querySelectorAll'),closest=m1(EP,'closest');
 var styleOf=typeof HTMLElement==='function'?getter(HTMLElement.prototype,'style'):null,setProp=typeof CSSStyleDeclaration==='function'?m2(CSSStyleDeclaration.prototype,'setProperty'):null,rmProp=typeof CSSStyleDeclaration==='function'?m1(CSSStyleDeclaration.prototype,'removeProperty'):null;
 var setAttr=m2(EP,'setAttribute'),rmAttr=m1(EP,'removeAttribute'),qs1=m1(EP,'querySelector');
@@ -306,6 +422,8 @@ navAt=now;
 post({__rikai:1,type:'nav',dir:dx<0?'next':'prev'});
 }catch(x){}
 }
+
+${THUMB_FRAGMENT}
 `;
 
 const items = `
@@ -334,7 +452,7 @@ const FRAGMENTS: DeckFragments = {
   blockSig: `+';'+dkB[i]`,
   ret: `,dkEls:dkEl,dkItems:dkItems`,
   visible: `(function(){var f=EP&&EP.checkVisibility;if(typeof f==='function'){var o={checkOpacity:true,checkVisibilityCSS:true,opacityProperty:true,visibilityProperty:true};visible=function(el){return RA(f,el,[o]);};}})();`,
-  dispatch: `else if(t==='goto')onGoto(d);else if(t==='fx')onFx(d);else if(t==='pulse')onPulse(d);`,
+  dispatch: `else if(t==='goto')onGoto(d);else if(t==='fx')onFx(d);else if(t==='pulse')onPulse(d);else if(t==='thumb-req')onThumbReq(d);`,
   sendDoc: `sendSlides();`,
   rebuild: `deckApply();`,
   wire: `listen(W,'touchstart',onTouchStart,{capture:true,passive:true});

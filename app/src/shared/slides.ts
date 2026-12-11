@@ -399,3 +399,125 @@ export function slideStatus(threads: readonly SlideThreadLike[]): SlideStatus {
   }
   return open ? 'open' : 'done';
 }
+
+// ---- サムネイル（SL5：枠に撮らせる縮小図）----
+
+/** サムネイル（`slide-thumb` の `png`）の大きさ（px）。枠は、1920×1080 を、この大きさに縮めて、PNG にする */
+export const SLIDE_THUMB_W = 480;
+export const SLIDE_THUMB_H = 270;
+/** `thumb-req` を出してから、`slide-thumb` を待つ時間（ms）。超えたら、そのスライドは「題と番号のカード」に戻す（撮れたことにしない） */
+export const SLIDE_THUMB_MS = 2000;
+/** 1 枚のスライドの要素の数の上限：超えたスライドは、撮らない（カードのまま）。計算済みスタイルの複製は、要素に比例して重い（実測：1500 個で、同期の読み取りが約 0.3〜1 秒） */
+export const SLIDE_THUMB_NODES = 1500;
+/** 親が覚えておく縮小図の数の上限（メモリだけ。超えたら、古いものから捨てる） */
+export const SLIDE_THUMB_CACHE = 240;
+
+/** 縮小図のキャッシュの鍵：版・外観・スライドの内容の目印（`hash`）・ID。内容（`hash`）が変われば、鍵が変わり、撮り直す。外観・版が違えば、別の絵 */
+export const thumbKey = (viewKey: string, mode: string, item: Pick<SlideItem, 'id' | 'hash'>): string =>
+  `${viewKey}|${mode}|${item.id}|${item.hash}`;
+
+// ---- 版の比較（SL5）：左右のスライドの対応づけ ----
+
+/** 左右の対応づけの 1 行：`l`・`r`＝それぞれの版でのスライドの位置（なければ null） */
+export interface SlideDiffRow {
+  id: string;
+  l: number | null;
+  r: number | null;
+  /** `added`＝右にだけ・`removed`＝左にだけ・`changed`＝`hash` が違う・`moved`＝`id`・`hash` が同じで、並びの順が違う・`same` */
+  kind: 'same' | 'changed' | 'moved' | 'added' | 'removed';
+  /** `changed` のうち、並びの順も変わったもの（印は `changed`。移動も伝える） */
+  moved: boolean;
+}
+
+export interface SlideDiff {
+  rows: SlideDiffRow[];
+  counts: { same: number; changed: number; moved: number; added: number; removed: number };
+}
+
+/** 最長の増加部分列に入る添字の集合（共通のスライドのうち、並びの順を保っているもの。`n ≤ SLIDES_MAX`） */
+function stableSet(seq: readonly number[]): Set<number> {
+  const n = seq.length;
+  const best: number[] = new Array(n).fill(1);
+  const prev: number[] = new Array(n).fill(-1);
+  let end = -1;
+  let len = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < i; j++) {
+      if ((seq[j] as number) < (seq[i] as number) && (best[j] as number) + 1 > (best[i] as number)) {
+        best[i] = (best[j] as number) + 1;
+        prev[i] = j;
+      }
+    }
+    if ((best[i] as number) > len) {
+      len = best[i] as number;
+      end = i;
+    }
+  }
+  const out = new Set<number>();
+  for (let i = end; i >= 0; i = prev[i] as number) out.add(i);
+  return out;
+}
+
+/**
+ * 左右の版のスライドの一覧（`id`・`hash`）を、`id` で対応づける（純粋）。**`hash` は、枠の橋が出した値をそのまま比べる**（親は、再計算しない）。
+ * 行の並び：右の並びの順。左にだけあるスライド（削除）は、左で直前にあった行の、すぐあとに入れる（なければ、先頭）。
+ * **移動**：両方にあり、`hash` が同じで、共通のスライドの並びの順（最長増加部分列）に入らないもの（先頭へ 1 枚入れても、残りは、動いたことにならない）
+ */
+export function diffSlides(
+  left: ReadonlyArray<Pick<SlideItem, 'id' | 'hash'>>,
+  right: ReadonlyArray<Pick<SlideItem, 'id' | 'hash'>>,
+): SlideDiff {
+  const lIdx = new Map<string, number>();
+  left.forEach((it, i) => {
+    if (!lIdx.has(it.id)) lIdx.set(it.id, i);
+  });
+  const rIdx = new Map<string, number>();
+  right.forEach((it, i) => {
+    if (!rIdx.has(it.id)) rIdx.set(it.id, i);
+  });
+  // 共通のスライドを、左の並びの順に並べ、右での位置の列にする：増加している部分が、動いていない
+  const common = left.filter((it, i) => lIdx.get(it.id) === i && rIdx.has(it.id));
+  const stable = stableSet(common.map((it) => rIdx.get(it.id) as number));
+  const movedIds = new Set<string>();
+  common.forEach((it, i) => {
+    if (!stable.has(i)) movedIds.add(it.id);
+  });
+  const rows: SlideDiffRow[] = [];
+  const counts = { same: 0, changed: 0, moved: 0, added: 0, removed: 0 };
+  const pushRemoved = (li: number): void => {
+    const it = left[li] as Pick<SlideItem, 'id' | 'hash'>;
+    rows.push({ id: it.id, l: li, r: null, kind: 'removed', moved: false });
+    counts.removed++;
+  };
+  // 左にだけあるスライド（削除）を、左で直前にあった「共通」の行の後ろへ：共通の行 → 続く削除の列
+  const removedAfter = new Map<string, number[]>();
+  let lead: number[] = [];
+  let last: string | null = null;
+  left.forEach((it, i) => {
+    if (lIdx.get(it.id) !== i) return;
+    if (rIdx.has(it.id)) {
+      last = it.id;
+      return;
+    }
+    if (last === null) lead.push(i);
+    else removedAfter.set(last, [...(removedAfter.get(last) ?? []), i]);
+  });
+  for (const li of lead) pushRemoved(li);
+  lead = [];
+  right.forEach((it, ri) => {
+    if (rIdx.get(it.id) !== ri) return;
+    const li = lIdx.get(it.id);
+    if (li === undefined) {
+      rows.push({ id: it.id, l: null, r: ri, kind: 'added', moved: false });
+      counts.added++;
+    } else {
+      const hashSame = (left[li] as Pick<SlideItem, 'id' | 'hash'>).hash === it.hash;
+      const moved = movedIds.has(it.id);
+      const kind = !hashSame ? 'changed' : moved ? 'moved' : 'same';
+      rows.push({ id: it.id, l: li, r: ri, kind, moved });
+      counts[kind]++;
+    }
+    for (const rem of removedAfter.get(it.id) ?? []) pushRemoved(rem);
+  });
+  return { rows, counts };
+}

@@ -4,15 +4,22 @@
 // 下：HTML のソースの差分（`sourceDiff.ts`：行ごと）。折りたたみ（開いたとき、はじめて組み立てる：変更の行が多くても、開くまで、重い描画をしない）。左右の版の本文（HTML のソース）は、通常の表示と同じ取得（`usePage`）。
 // 描き直しのたびに、いまの枠を、橋から外す（`releaseApps`）。読み込みの失敗（枠の橋の知らせが来ない）は、その枠に説明と「もう一度読み込む」を出す（本文の枠と同じ）。
 
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { followsTheme } from '../../shared/htmlapp-theme';
 import { reveal } from '../../shared/reveal';
+import { SLIDE_H, SLIDE_W } from '../../shared/slide-fx';
+import { hasDeck, jumpPos } from '../../shared/slides';
 import { appFrameDom } from '../htmlapp/apps';
 import { registerFrame } from '../htmlapp/frameBridge';
 import { type AppFrame, framesIn, releaseApps } from '../htmlapp/frameRegistry';
 import { compareFrameState } from '../htmlapp/frameState';
 import { createPageLoad } from '../htmlpage/pageLoad';
+import { createPageSlides } from '../htmlpage/pageSlides';
 import { h } from '../lib/dom';
 import { resolvedTheme } from '../lib/theme';
+import { createSlidesStore } from '../store/slides';
+import { CompareSlides } from './CompareSlides';
 import { type CompareInput, sideView } from './compare';
 import { diffLines, type SourceDiff, sourceItems } from './sourceDiff';
 
@@ -21,6 +28,8 @@ export interface PageCompareResult {
   frames: readonly AppFrame[];
   /** ソースの差分の件数（片方の版が取れていないときは null） */
   source: { added: number; removed: number; limited: boolean } | null;
+  /** 左右とも、スライドのあるページ：枠は、スライド表示（`?deck=1`・1920×1080 の舞台）。幅の切り替えは、効かない */
+  deck: boolean;
 }
 
 /** ソースの差分に出す、1 行の文字数の上限（ミニファイされた巨大な 1 行で、画面を固めない）。超えた分は、数で知らせる */
@@ -93,27 +102,53 @@ function sourceSection(left: string, right: string): { el: HTMLElement; summary:
 }
 
 /** 片側（左・右）の欄：版の札（狭い窓で、どちらの版か分かるように）と、枠の置き場。枠を登録するのは、画面に付けたあと（幅を測る） */
-function cellEl(side: 'l' | 'r', version: number, available: boolean): HTMLElement {
+function cellEl(side: 'l' | 'r', version: number, available: boolean, deck: boolean): HTMLElement {
   const name = side === 'l' ? '左' : '右';
   if (!available) return h('div', { class: `cmpcell cmpgap cmp${side}`, 'aria-hidden': 'true' });
   return h(
     'div',
-    { class: `cmpcell htmlpage cmp${side}` },
+    { class: `cmpcell htmlpage cmp${side}${deck ? ' deckcell' : ''}` },
     h('span', { class: 'cmpside', text: `${name} v${version}` }),
   );
 }
 
 export function renderPageCompare(el: HTMLElement, input: CompareInput): PageCompareResult {
   const { view, left, right } = input;
+  const cleanups: Array<() => void> = []; // 枠を外すとき（`releaseApps`）に、いっしょに片づけるもの
   releaseApps(el); // いまの枠（描き直しで消える）を、橋から外す
   const sides = [
     { side: 'l' as const, ...left, label: '左' },
     { side: 'r' as const, ...right, label: '右' },
   ];
-  const cells = sides.map((s) => cellEl(s.side, s.version, s.md !== null));
   const both = left.md !== null && right.md !== null;
+  // 両方の版がスライドのあるページ：枠はスライド表示（`?deck=1`）・スライドの一覧（変わったスライドに印）を足す。片方でも違えば、いまの画面のまま
+  const deck = both && hasDeck(left.md as string) && hasDeck(right.md as string);
+  const cells = sides.map((s) => cellEl(s.side, s.version, s.md !== null, deck));
   const source = both ? sourceSection(left.md as string, right.md as string) : null;
   el.replaceChildren(h('div', { class: 'cmprow', 'data-status': 'same' }, cells));
+  const stores = { l: createSlidesStore(), r: createSlidesStore() };
+  if (deck) {
+    const host = h('div', { class: 'cmpslides-host' });
+    el.append(host);
+    /** 押した行：左右の枠を、同じ `id` のスライドへ（`goto`）。その版にないスライドは、その枠を動かさない */
+    const pick = (id: string): void => {
+      for (const st of [stores.l.getState(), stores.r.getState()]) {
+        const at = st.items.findIndex((it) => it.id === id);
+        const pos = at < 0 ? null : jumpPos(st.items, at);
+        if (pos) st.go?.(pos);
+      }
+    };
+    const root = createRoot(host);
+    root.render(
+      createElement(CompareSlides, {
+        left: { version: left.version, store: stores.l },
+        right: { version: right.version, store: stores.r },
+        onPick: pick,
+      }),
+    );
+    // 描き直し・閉じるで、枠を橋から外すとき（`releaseApps`）、一覧の根も外す（React の描画の最中でなく、あとで）
+    cleanups.push(() => queueMicrotask(() => root.unmount()));
+  }
   if (source) el.append(source.el);
   // 枠は、画面に付けてから登録する（置き場の幅を測る）
   sides.forEach((s, i) => {
@@ -126,18 +161,44 @@ export function renderPageCompare(el: HTMLElement, input: CompareInput): PageCom
       title: `${s.label}の版（v${s.version}）のページ（隔離されています）`,
       eager: true,
       page: true,
+      deck,
     });
     const load = createPageLoad(iframe, {
-      // `100vh` の循環：橋が検出したら、枠を、本文の見える高さ（比べる画面の見出しの下）に固定する。左右の枠が、別々に固定する（枠の中でスクロールする：`htmlpage/pageFit.ts`）
-      fit: {
-        visible: () => {
-          const sc = el.closest<HTMLElement>('#docscroll');
-          return sc ? sc.clientHeight - (sc.querySelector<HTMLElement>('.cmphead')?.offsetHeight ?? 0) : null;
-        },
-      },
+      // `100vh` の循環：橋が検出したら、枠を、本文の見える高さ（比べる画面の見出しの下）に固定する。左右の枠が、別々に固定する（枠の中でスクロールする：`htmlpage/pageFit.ts`）。
+      // スライド表示の枠は、1920×1080 に固定（高さは定数：固定しない）
+      fit: deck
+        ? { visible: () => null }
+        : {
+            visible: () => {
+              const sc = el.closest<HTMLElement>('#docscroll');
+              return sc ? sc.clientHeight - (sc.querySelector<HTMLElement>('.cmphead')?.offsetHeight ?? 0) : null;
+            },
+          },
       onRetry: () => iframe.setAttribute('src', iframe.getAttribute('src') ?? ''), // 同じ URL で、読み込み直す（枠の中の文書には、触れない）
     });
     cell.append(wrap, load.note);
+    if (deck) {
+      // スライド表示の枠：読み取り専用（動きは止める・強調しない）。1920×1080 の舞台を、欄の幅に縮める。スライドの一覧・位置は、その枠の置き場（`stores`）へ
+      const slides = createPageSlides(iframe, {
+        key: sv.key,
+        store: stores[s.side],
+        compare: true,
+        onArrive: () => load.handlers.onResize(),
+      });
+      const frame = registerFrame(iframe, i, false, follows, state, {
+        remember: false,
+        onEsc: input.onEsc,
+        ...load.handlers,
+        onOther: (data) => slides.onMessage(data),
+        stage: { w: SLIDE_W, h: SLIDE_H },
+      });
+      frame.onRelease(() => {
+        slides.dispose();
+        load.dispose();
+        for (const fn of cleanups.splice(0)) fn();
+      });
+      return;
+    }
     const frame = registerFrame(iframe, i, true, follows, state, {
       remember: false,
       onEsc: input.onEsc,
@@ -145,5 +206,5 @@ export function renderPageCompare(el: HTMLElement, input: CompareInput): PageCom
     });
     frame.onRelease(load.dispose);
   });
-  return { frames: framesIn(el), source: source?.summary ?? null };
+  return { frames: framesIn(el), source: source?.summary ?? null, deck };
 }

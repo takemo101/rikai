@@ -3,7 +3,7 @@
 // 実際のレイアウト・`checkVisibility`・実際のタッチは、実際の Chrome（`e2e/slides.spec.ts`）で確かめる。
 import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, test } from 'vitest';
-import { deckFragments } from '../../src/server/appframe-deck-bridge';
+import { deckFragments, THUMB_FRAGMENT } from '../../src/server/appframe-deck-bridge';
 import { PAGE_BRIDGE_SOURCE, pageBridgeSource } from '../../src/server/appframe-page-bridge';
 import { parseNav, parsePageDoc, parseSlideState, parseSlides } from '../../src/shared/htmlpage-bridge';
 import { SLIDES_MAX } from '../../src/shared/slides';
@@ -105,9 +105,11 @@ describe('橋の断片：deck: false は、いまの橋と同じ（足さない�
     expect(f.of('slide-state')).toHaveLength(0);
   });
 
-  test('断片は、DOM に、文字・要素を足さない：`textContent`・`innerHTML`・`createTextNode`・`createElement`・`appendChild`・`insertAdjacentText` を呼ばない（属性だけ）', () => {
+  test('断片は、DOM に、文字・要素を足さない：`textContent`・`innerHTML`・`createTextNode`・`createElement`・`appendChild`・`insertAdjacentText` を呼ばない（属性だけ）。縮小図の断片は別に走査する：切り離した canvas を作る `createElement` だけを許し、画面に付ける・書く API は、持たない', () => {
     const all = Object.values(deckFragments(true)).join('\n');
-    for (const api of [
+    expect(all).toContain(THUMB_FRAGMENT);
+    const rest = all.replace(THUMB_FRAGMENT, '');
+    const writes = [
       'textContent',
       'innerHTML',
       'outerHTML',
@@ -119,16 +121,32 @@ describe('橋の断片：deck: false は、いまの橋と同じ（足さない�
       'insertBefore',
       'replaceChild',
       'removeChild',
-    ]) {
+    ];
+    for (const api of writes) {
       // 読む（`textOf` は、退避した textContent の getter）のは、文字の索引のため：書き込み・要素の追加の呼び出しだけを、禁じる
       if (api === 'textContent') {
-        expect(all).not.toMatch(/\.textContent\s*=/);
+        expect(rest).not.toMatch(/\.textContent\s*=/);
         continue;
       }
-      expect(all, api).not.toContain(api);
+      expect(rest, api).not.toContain(api);
     }
-    expect(all).toContain('setAttr(');
-    expect(all).toContain('rmAttr(');
+    expect(rest).toContain('setAttr(');
+    expect(rest).toContain('rmAttr(');
+    // 縮小図：作る要素は、画像にするための canvas だけ（切り離したまま）。生きている DOM に、付ける・書く・消す API は、持たない
+    expect(THUMB_FRAGMENT.match(/createElement/g)).toHaveLength(1);
+    expect(THUMB_FRAGMENT).toContain("'canvas'");
+    for (const api of writes.filter((a) => a !== 'createElement')) {
+      if (api === 'textContent') expect(THUMB_FRAGMENT).not.toMatch(/\.textContent\s*=/);
+      else expect(THUMB_FRAGMENT, api).not.toContain(api);
+    }
+    // 生きている DOM に付ける属性は、現在のスライドの印（`data-rk-cur`）だけ（複製の属性は、`style`・`xmlns`・`media`・`srcset`・`src`）
+    const liveAttrs = [...THUMB_FRAGMENT.matchAll(/(?:setAttr|rmAttr)\((\w+),'([\w-]+)'/g)].map(
+      (m) => `${m[1]}:${m[2]}`,
+    );
+    expect(liveAttrs.filter((a) => a.endsWith(':data-rk-cur')).length).toBeGreaterThan(0);
+    expect(new Set(liveAttrs.filter((a) => !/^(d|c):/.test(a)).map((a) => a.split(':')[1]))).toEqual(
+      new Set(['data-rk-cur']),
+    );
   });
 });
 
@@ -395,5 +413,126 @@ describe('タッチのスワイプ：信頼できる `touchstart`・`touchend` �
     );
     dispatchTrusted(f.win, 'touchend', {}, { changedTouches: [touch(100, 100)], touches: [] });
     expect(f.of('nav')).toHaveLength(0);
+  });
+});
+
+describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に足すのは、現在のスライドの印の付け替えと戻しだけ', () => {
+  const req = (f: Awaited<ReturnType<typeof mk>>, id: unknown, slide: unknown): void =>
+    f.toBridge({ __rikai: 1, type: 'thumb-req', id, slide });
+
+  /** DOM の変更を、すべて記録する（属性名・子の追加／削除・文字の変更） */
+  function watch(f: Awaited<ReturnType<typeof mk>>): () => { attrs: string[]; structural: number } {
+    const log: MutationRecord[] = [];
+    const mo = new f.win.MutationObserver((l) => void log.push(...l));
+    mo.observe(f.win.document, { attributes: true, childList: true, subtree: true, characterData: true });
+    return () => {
+      log.push(...mo.takeRecords());
+      mo.disconnect();
+      return {
+        attrs: [...new Set(log.filter((r) => r.type === 'attributes').map((r) => r.attributeName as string))],
+        structural: log.filter((r) => r.type !== 'attributes').length,
+      };
+    };
+  }
+
+  test('別のスライドを撮る：同期の中で `data-rk-cur` を付け替え、戻す。終わったあと、現在のスライドは元のまま（常に 1 つ）。変わった属性は `data-rk-cur` だけ・子・文字の変更は 0', async () => {
+    const f = await mk(DECK3);
+    expect(f.curId()).toBe('a');
+    const done = watch(f);
+    req(f, 's12', 2);
+    expect(f.curId()).toBe('a'); // 戻っている（描画を挟まない：同じタスクの中）
+    expect(f.marked()).toBe(1);
+    const m = done();
+    expect(m.attrs).toEqual(['data-rk-cur']); // 付け替えは、確かに起きた
+    expect(m.structural).toBe(0);
+    // 撮れなかった（jsdom は、画像を読み込まない）：時間（THUMB_GIVE_UP_MS）が来たら、png: null で答える（失敗を、成功に見せない）
+    expect(f.of('slide-thumb')).toHaveLength(0);
+    f.advance(2000);
+    expect(f.of('slide-thumb')).toEqual([{ __rikai: 1, type: 'slide-thumb', id: 's12', slide: 2, png: null }]);
+  });
+
+  test('現在のスライドを撮る：印は動かさない（付け替えなし）。`slide-thumb` の形は、親の検査 `parseSlideThumb` を通る', async () => {
+    const f = await mk(DECK3);
+    const done = watch(f);
+    req(f, 's7', 0);
+    expect(done()).toEqual({ attrs: [], structural: 0 });
+    f.advance(2000);
+    const { doc, slides } = f.parsed();
+    expect(doc && slides).toBeTruthy();
+    const { parseSlideThumb } = await import('../../src/shared/htmlpage-bridge');
+    expect(parseSlideThumb(f.of('slide-thumb')[0], 's7', slides as NonNullable<typeof slides>)).toEqual({
+      id: 's7',
+      slide: 0,
+      png: null,
+    });
+  });
+
+  test('要素が多すぎるスライド（1500 超）：撮らずに、すぐ `png: null`。印の付け替えも、しない', async () => {
+    const heavy = `<main>${slide(1, 'id="a"')}<section class="slide" id="h"><div>${'<i></i>'.repeat(1600)}</div></section></main>`;
+    const f = await mk(heavy);
+    const done = watch(f);
+    req(f, 's3', 1);
+    f.advance(10);
+    expect(f.of('slide-thumb')).toEqual([{ __rikai: 1, type: 'slide-thumb', id: 's3', slide: 1, png: null }]);
+    expect(f.curId()).toBe('a');
+    expect(done().structural).toBe(0);
+  });
+
+  test('不正な要求は、答えない・触らない：id の形・`slide` の範囲・整数でない・親でない窓から・deck でない枠', async () => {
+    const f = await mk(DECK3);
+    const done = watch(f);
+    for (const [id, s] of [
+      ['x1', 0],
+      ['s', 0],
+      ['s12345678901', 0],
+      [5, 0],
+      ['s1', -1],
+      ['s1', 3],
+      ['s1', 1.5],
+      ['s1', '1'],
+      ['s1', Number.NaN],
+    ] as const)
+      req(f, id, s);
+    f.toBridge({ __rikai: 1, type: 'thumb-req', id: 's1', slide: 1 }, {}); // 親でない窓
+    f.advance(2000);
+    expect(f.of('slide-thumb')).toHaveLength(0);
+    expect(done()).toEqual({ attrs: [], structural: 0 });
+    const plain = await mk(DECK3, false);
+    req(plain, 's1', 1);
+    plain.advance(2000);
+    expect(plain.of('slide-thumb')).toHaveLength(0);
+    expect(plain.marked()).toBe(0);
+  });
+
+  test('撮っている最中の次の要求は、すぐ `png: null`（同時に 1 つ）。最初の要求の応答は、その後に届く', async () => {
+    const f = await mk(DECK3);
+    req(f, 's1', 1);
+    req(f, 's2', 2);
+    expect(f.of('slide-thumb')).toEqual([{ __rikai: 1, type: 'slide-thumb', id: 's2', slide: 2, png: null }]);
+    f.advance(2000);
+    expect(f.of('slide-thumb').map((m) => m.id)).toEqual(['s2', 's1']);
+  });
+
+  test('現在のスライドが、入場・切り替えの動きの最中（`data-rk-in`・`data-rk-tr`）：動きが終わるまで待つ（動きの途中の値を、写さない）。待ち続けても動きが終わらなければ、null', async () => {
+    const f = await mk(`<main>${slide(1, 'id="a"', '<p data-step="1" id="p">段</p>')}${slide(2, 'id="b"')}</main>`);
+    f.win.document.getElementById('p')?.setAttribute('data-rk-in', 'fade-up'); // 動きの最中（印が付いている）
+    req(f, 's1', 0);
+    f.advance(100);
+    expect(f.of('slide-thumb')).toHaveLength(0); // まだ待っている
+    f.advance(3000);
+    expect(f.of('slide-thumb')).toEqual([{ __rikai: 1, type: 'slide-thumb', id: 's1', slide: 0, png: null }]);
+  });
+
+  test('動きが終わったら（印が外れたら）、そのあとで撮り始める：待たずに撮り始めたときより、あとに答える（撮り始めから `THUMB_GIVE_UP_MS` 後）', async () => {
+    const f = await mk(`<main>${slide(1, 'id="a"', '<p data-step="1" id="p">段</p>')}${slide(2, 'id="b"')}</main>`);
+    const p = f.win.document.getElementById('p');
+    p?.setAttribute('data-rk-in', 'fade-up');
+    req(f, 's1', 0);
+    f.advance(100);
+    p?.removeAttribute('data-rk-in'); // 動きが終わった
+    f.advance(1900); // 待たずに撮り始めていれば、ここまでに（1800ms で）答えている
+    expect(f.of('slide-thumb')).toHaveLength(0);
+    f.advance(600);
+    expect(f.of('slide-thumb')).toHaveLength(1);
   });
 });

@@ -458,7 +458,7 @@ test.describe('スライド表示', () => {
     await shot(page, 'dark');
   });
 
-  test('狭い窓（760px）：左の一覧は隠れる。操作帯の「一覧」で重ねて開き、カードを押すとスライドへ移って閉じる。舞台は窓に収まる', async ({
+  test('狭い窓（760px）：左の一覧は隠れる。上のバーの ☰ で重ねて開き、カードを押すとスライドへ移って閉じる。舞台は窓に収まる', async ({
     page,
     app,
   }) => {
@@ -466,7 +466,7 @@ test.describe('スライド表示', () => {
     await app.open(page);
     await openDeck(page, app);
     await expect(page.locator('#side')).not.toBeVisible();
-    await page.getByRole('button', { name: 'スライドの一覧を開く' }).click();
+    await page.getByRole('button', { name: '左の一覧を、しまう／出す' }).click();
     await expect(page.locator('#side')).toBeVisible();
     await expect(cards(page)).toHaveCount(10);
     // 重ねて開いた直後は、枠（別の文書：隔離した枠）への押下の当たり判定が、1〜2 フレーム遅れて更新される：落ち着いてから押す（人の操作より速い）

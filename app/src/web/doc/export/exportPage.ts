@@ -7,6 +7,7 @@
 // OS の設定で、書き出した文書が、どちらかを出す）→ 画像を `data:` に・枠を隔離したまま入れる（`finishBody`）→ 文書にして、画面の CSS から、当たる規則だけを入れる（`exportCss.ts`）・KaTeX のフォントを `data:` で入れる →
 // 文字列を検査して（`auditExport`）、大きさを確かめて、Blob にする。画面の本文（`#article`）には、触れない（コメントの印・番号・差分は、作られない）。
 import { followsTheme } from '../../../shared/htmlapp-theme';
+import { hasDeck } from '../../../shared/slides';
 import { VERSION } from '../../../shared/version';
 import { katexFontCss } from '../../interact/katexFonts';
 import { $$, h } from '../../lib/dom';
@@ -164,13 +165,15 @@ export async function exportHtml(view: View, markdown: string): Promise<ExportRe
  */
 export function exportStandaloneHtml(view: View, source: string): ExportResult {
   const follows = followsTheme(source);
+  const deck = hasDeck(source); // スライドのあるページ：実行部（◀ ▶・段階・縦に並べる・印刷）を入れる。ないページの書き出しは、1 バイトも変わらない
   const doc = buildStandaloneDocument(source, {
     title: view.pages[view.page]?.title ?? view.slug,
     generator: `rikai ${VERSION}`,
     follows,
+    ...(deck ? { deck } : {}),
   });
   const html = serialize(doc);
-  return { blob: checkedBlob(html, auditStandaloneExport(html, follows)), failed: { images: [], frames: [] } };
+  return { blob: checkedBlob(html, auditStandaloneExport(html, follows, deck)), failed: { images: [], frames: [] } };
 }
 
 /** 保存したファイルの大きさの表示（`12.3 MB`・1 MB 未満は `640 KB`） */

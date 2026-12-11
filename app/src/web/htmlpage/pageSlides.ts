@@ -7,6 +7,8 @@
 // 動き（SL4）：**`fx`**（動きの量〔`ui.motion`：`auto` は OS の「視差効果を減らす」に従う〕・切り替えの種類〔`ui.transition`〕）を、枠の `page-doc` が届いたとき・`ui` の変化・OS の設定の変化のときに送る。
 //   **`pulse`**：選んだスレッド（`ui.active`・`focusSeq`：カードの押下・印の押下）の対象を、枠へ頼む（位置づけは、`pageModel.ts` の既存の関数。コメントの土台〔`pageComments.ts`〕には、触れない）。
 //   別のスライドにあれば、そのスライドへ移るのを待ってから（切り替えの動きが終わるまで）：移すのは、コメントの側（`goto`）。移らなければ、強調しない。
+
+import type { StoreApi } from 'zustand';
 import {
   type FxMotion,
   type FxTransition,
@@ -32,16 +34,21 @@ import {
 } from '../../shared/slides';
 import { prefersReduced, resolveMotion, subscribeReduced } from '../lib/motion';
 import { getView } from '../lib/view';
-import { useSlides } from '../store/slides';
+import { type SlidesStore, slidesStore } from '../store/slides';
 import { useUi } from '../store/ui';
 import { postToFrame } from './pageFrameRef';
 import { layoutFrameThreads, locateTargetsOf } from './pageModel';
+import { createSlideThumbs } from './slideThumbs';
 
 export interface PageSlidesOptions {
   /** `View.key`（スライドの置き場の印） */
   key: string;
   /** 検査を通った `slides` が、初めて届いた（枠の橋が動いている：読み込みの失敗の帯を隠す） */
   onArrive?: () => void;
+  /** 書き込み先の置き場（既定：画面の本文の置き場）。版を並べて比べる画面は、左右の枠ごとに、自分の置き場を渡す */
+  store?: StoreApi<SlidesStore>;
+  /** 版を並べて比べる画面の枠（読み取り専用）：強調（`pulse`）・画面の動きの設定への追従をしない。動きは、常に止める（左右を、同じ見た目で比べる） */
+  compare?: boolean;
 }
 
 export interface PageSlides {
@@ -89,6 +96,7 @@ const isObj = (d: unknown): d is Record<string, unknown> => typeof d === 'object
 
 export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOptions): PageSlides {
   const { key } = opts;
+  const store = opts.store ?? slidesStore;
   let doc: PageDoc | null = null;
   let info: SlidesInfo | null = null;
   let heldSlides: object | null = null;
@@ -121,7 +129,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
   /** ◀ ▶・スワイプ：頼んだ位置（なければ、表示の位置）から、1 つ進める・戻す。端は、何もしない */
   const move = (dir: 'next' | 'prev'): void => {
     if (!info) return;
-    const s = useSlides.getState();
+    const s = store.getState();
     const base = wanted ?? { cur: s.cur, step: s.step };
     const to = dir === 'next' ? nextPos(info.items, base) : prevPos(info.items, base);
     if (to) go(to);
@@ -143,7 +151,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
       wanted = null;
       window.clearTimeout(wantedTimer);
     }
-    useSlides.getState().setPos(s.cur, s.step);
+    store.getState().setPos(s.cur, s.step);
   };
 
   const onSlides = (data: object): void => {
@@ -158,7 +166,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
       return;
     }
     info = r;
-    useSlides.getState().publish(r.rev, r.items);
+    store.getState().publish(r.rev, r.items);
     if (!arrived) {
       arrived = true;
       opts.onArrive?.();
@@ -183,7 +191,8 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
       heldSlides = null;
       heldState = null;
       wanted = null;
-      useSlides.getState().begin(key, ctl);
+      thumbs.reset();
+      store.getState().begin(key, ctl);
     }
     const first = !doc;
     doc = next;
@@ -195,8 +204,11 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
 
   /** 枠へ送る動きの量・切り替え（OS の「視差効果を減らす」で `auto` を決めた値） */
   const fxNow = (): { motion: FxMotion; transition: FxTransition } => {
-    const ui = useUi.getState().ui;
-    return { motion: resolveMotion(ui.motion, prefersReduced()), transition: ui.transition };
+    if (opts.compare) return { motion: 'none', transition: 'none' };
+    const st = useUi.getState();
+    // 概観を開いている間は、枠を覆っているだけ：枠の動きは止める（閉じたら、設定の値に戻す。位置・スクロールは、動かさない）
+    if (st.overview) return { motion: 'none', transition: st.ui.transition };
+    return { motion: resolveMotion(st.ui.motion, prefersReduced()), transition: st.ui.transition };
   };
   const sendFx = (): void => {
     if (!doc || disposed) return;
@@ -234,7 +246,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
       if (seq !== pulseSeq || !doc || disposed) return;
       postToFrame(iframe, { type: 'pulse', rev: doc.rev, ...hit.target });
     };
-    if (hit.slide < 0 || hit.slide === useSlides.getState().cur) {
+    if (hit.slide < 0 || hit.slide === store.getState().cur) {
       fire();
       return;
     }
@@ -244,16 +256,33 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
       stopPulseWait();
       pulseTimer = window.setTimeout(fire, fxWaitMs(fxv.motion, fxv.transition, 'transition'));
     };
-    pulseUnsub = useSlides.subscribe((s) => {
+    pulseUnsub = store.subscribe((s) => {
       if (s.cur === hit.slide) settle();
     });
     pulseTimer = window.setTimeout(stopPulseWait, SLIDE_GOTO_WAIT_MS);
   };
-  const unsubUi = useUi.subscribe((s, prev) => {
-    if (s.ui.motion !== prev.ui.motion || s.ui.transition !== prev.ui.transition) sendFx();
-    if (s.active && (s.active !== prev.active || s.focusSeq !== prev.focusSeq)) pulseThread(s.active);
+  const unsubUi = opts.compare
+    ? () => {}
+    : useUi.subscribe((s, prev) => {
+        if (s.ui.motion !== prev.ui.motion || s.ui.transition !== prev.ui.transition || s.overview !== prev.overview)
+          sendFx();
+        if (s.active && (s.active !== prev.active || s.focusSeq !== prev.focusSeq)) pulseThread(s.active);
+      });
+  const unsubReduced = opts.compare ? () => {} : subscribeReduced(sendFx);
+
+  // ---- 縮小図（枠に撮らせる：`slideThumbs.ts`）。枠の外観（`data-mode`）が変わったら、鍵が変わる（撮り直す） ----
+  const modeOf = (): string => (iframe.dataset.mode === 'dark' ? 'dark' : 'light');
+  const thumbs = createSlideThumbs({
+    viewKey: key,
+    getInfo: () => info,
+    getMode: modeOf,
+    setThumb: (k, png) => store.getState().setThumb(k, png),
+    post: (msg) => postToFrame(iframe, msg),
   });
-  const unsubReduced = subscribeReduced(sendFx);
+  store.getState().setMode(modeOf());
+  const modeWatch =
+    typeof MutationObserver === 'function' ? new MutationObserver(() => store.getState().setMode(modeOf())) : null;
+  modeWatch?.observe(iframe, { attributes: true, attributeFilter: ['data-mode'] });
 
   const docGate = gate(PAGE_DOC_RATE, onDoc);
   const slidesGate = gate(PAGE_DOC_RATE, onSlides); // `slides` は、`page-doc` と同じ契機でしか送られない
@@ -263,8 +292,8 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
     if (dir) move(dir);
   });
 
-  const ctl = { go, move };
-  useSlides.getState().begin(key, ctl);
+  const ctl = { go, move, want: thumbs.want, unwant: thumbs.unwant };
+  store.getState().begin(key, ctl);
 
   return {
     onMessage(data) {
@@ -274,6 +303,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
       else if (type === 'slides') slidesGate.push(data);
       else if (type === 'slide-state') stateGate.push(data);
       else if (type === 'nav') navGate.push(data);
+      else if (type === 'slide-thumb') thumbs.onMessage(data);
     },
     dispose() {
       disposed = true;
@@ -281,11 +311,13 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
       stopPulseWait();
       unsubUi();
       unsubReduced();
+      modeWatch?.disconnect();
+      thumbs.dispose();
       docGate.dispose();
       slidesGate.dispose();
       stateGate.dispose();
       navGate.dispose();
-      useSlides.getState().clear(key);
+      store.getState().clear(key);
     },
   };
 }

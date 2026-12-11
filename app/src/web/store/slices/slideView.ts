@@ -9,6 +9,8 @@ export interface SlideViewState {
   slideViewByPage: Readonly<Record<string, boolean>>;
   /** 右のパネルの絞り込み（スライド表示のとき）：`this`＝このスライドのコメントだけ（既定）・`all`＝すべて。未解決・解決済み・すべて（`tab`）とは、直交する。タブの間だけ覚える（保存しない） */
   slideFilter: SlideFilter;
+  /** 概観（窓いっぱいのスライドの一覧：`layout/SlideOverview.tsx`）を開いているか。保存しない（再読み込み・スライド表示を離れると、閉じる） */
+  overview: boolean;
 }
 
 export type SlideFilter = 'this' | 'all';
@@ -17,12 +19,14 @@ export interface SlideViewActions {
   /** このページの表示を選ぶ（`pageId`：`<slug>/<page>`）。同じ値のときは、何もしない */
   setSlideView: (pageId: string, slide: boolean) => void;
   setSlideFilter: (filter: SlideFilter) => void;
+  openOverview: () => void;
+  closeOverview: () => void;
 }
 
 export type SlideViewSlice = SlideViewState & SlideViewActions;
 
 export function initialSlideView(): SlideViewState {
-  return { slideViewByPage: {}, slideFilter: 'this' };
+  return { slideViewByPage: {}, slideFilter: 'this', overview: false };
 }
 
 /** このページの、表示の選びの印（`slideViewByPage` のキー：`<slug>/<page>`） */
@@ -36,4 +40,6 @@ export const createSlideViewSlice: StateCreator<UiStore, [], [], SlideViewSlice>
   setSlideView: (pageId, slide) =>
     set((s) => (slideViewOf(s, pageId) === slide ? s : { slideViewByPage: { ...s.slideViewByPage, [pageId]: slide } })),
   setSlideFilter: (filter) => set((s) => (s.slideFilter === filter ? s : { slideFilter: filter })),
+  openOverview: () => set((s) => (s.overview ? s : { overview: true })),
+  closeOverview: () => set((s) => (s.overview ? { overview: false } : s)),
 });

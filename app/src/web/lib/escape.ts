@@ -1,4 +1,5 @@
 // Esc の順序（1 か所）。本文の範囲選択（interact）と、拡大表示（ライトボックス：`#lightbox`）の、どちらの keydown リスナーが先に受けても、同じ順で、1 回の押下につき 1 度だけ処理する。
+//   0. スライドの概観（F73：窓いっぱいのレイヤー `z-index` 80。ほかのどれの上にも出ている） → 閉じる
 //   1. 本文の範囲を選んでいる → やめる
 //   1.5 付け直す先を、本文で選んでいる（F70） → やめる
 //   2. 範囲の枠（入力中の対象）をドラッグしている → 何もしない（元に戻すのは、枠を持つ overlay：Overlays.tsx）
@@ -23,6 +24,10 @@ export function escapeStep(e?: Event): boolean {
     handled.add(e);
   }
   const s = useUi.getState();
+  if (s.overview) {
+    s.closeOverview();
+    return true;
+  }
   if (s.regMode === 'selecting') {
     s.setRegMode('idle');
     return true;
