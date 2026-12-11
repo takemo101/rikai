@@ -26,7 +26,7 @@ export function SideNav({ topics, currentSlug, view }: SideNavProps) {
     <aside id="side" aria-label="左の一覧（トピック・ページ・見出し）">
       <TopicList topics={topics} currentSlug={currentSlug} view={view} />
       {view ? <PageTree view={view} /> : null}
-      {view ? slideList ? <SlideList /> : <Outline view={view} /> : null}
+      {view ? slideList ? <SlideList view={view} /> : <Outline view={view} /> : null}
       {/* 版：一覧の下端に、小さく（上のバーは混ませない）。コピーできる文字。ドロワー・空・終了のあとの一覧でも、ここで見える */}
       <div className="side-ver" title={`rikai v${VERSION}`}>
         {`v${VERSION}`}

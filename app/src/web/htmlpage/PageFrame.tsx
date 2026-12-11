@@ -7,11 +7,13 @@
 // **コメント**（文字列：S3）：文を選ぶ・強調・番号の丸は、`usePageComments`（`pageComments.ts`）が、枠につなぐ。要素のコメント（S2）：上のバー（`PageBar.tsx`）の「要素を選ぶ」→ `pagePick.ts`。範囲のコメント（S4）：本文の右下の「範囲を選ぶ」→ `pageRegion.ts`。
 // **スライド表示**（F73）：規約のページ（`hasDeck`：`<section class="slide">` が 2 枚以上）で、「スライド」を選んでいるとき（既定。`slideView` スライス）、枠を `?deck=1` で作り直す（`deck`）。
 //   本文は、上のバー（幅は出さない）・舞台（枠を 1920×1080 に固定して、窓に合わせて縮める：`frameBridge.ts` の `stage`）・操作帯（`layout/DeckBar.tsx`）・解説欄（`layout/SlideNotes.tsx`）。`auto=false` で登録し、`resize`・`pin` は無視する。
-//   コメントの入口は、この段階では出さない（SL2）。スライドの一覧・位置は `pageSlides.ts` が検査して `store/slides.ts` へ。モードを切り替えると、枠を作り直す。
+//   コメント（文・要素・範囲・ラベル）は、通常の表示と同じ土台（`usePageComments`・`pageComments.ts` の `deck`）：隠れたスライドの文字にも付く（現在のスライドだけが、舞台に印として出る）。スライドの一覧・位置は `pageSlides.ts` が検査して `store/slides.ts` へ。モードを切り替えると、枠を作り直す。
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { followsTheme } from '../../shared/htmlapp-theme';
 import { SLIDE_H, SLIDE_W } from '../../shared/slide-fx';
 import { hasDeck } from '../../shared/slides';
+import { queryClient } from '../api/queryClient';
 import type { ArticleProps } from '../contracts';
 import { APP_NOTICE } from '../htmlapp/appName';
 import { appFrameDom } from '../htmlapp/apps';
@@ -24,6 +26,7 @@ import { coverTop } from '../lib/docCover';
 import { h } from '../lib/dom';
 import { escapeStep } from '../lib/escape';
 import { resolvedTheme } from '../lib/theme';
+import { DeckLabels } from '../panel/SlideLabels';
 import { slidePageId, slideViewOf } from '../store/slices/slideView';
 import { useUi } from '../store/ui';
 import { mountPageBar, type PageBarHandle } from './PageBar';
@@ -96,7 +99,7 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
       art.replaceChildren();
     };
 
-    /** スライド表示の本文：上のバー・舞台・操作帯・解説欄。コメントの土台は、つながない（SL2） */
+    /** スライド表示の本文：上のバー・舞台・操作帯・解説欄。コメントの土台は、通常の表示と同じ（`deck`：スライドの一覧が届いてから位置づける） */
     function mountDeck(
       host: HTMLElement,
       frameEl: HTMLIFrameElement,
@@ -105,38 +108,53 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
     ): () => void {
       const stagewrap = h('div', { class: 'stagewrap' }, wrapEl); // 舞台の置き場（枠の縮小の基準：`.appview`）
       const deckbar = h('div', { class: 'deckhost' });
+      const labels = h('div', { class: 'deckhost deck-labels' }); // ワンクリックのラベル（最大表示のあいだだけ見える：`panel/slides.css`）
       const notes = h('div', { class: 'deckhost' });
       // 読み込みの失敗の帯：高さの知らせは、スライド表示の枠では無視する（`auto=false`）ので、最初の `slides` が届いたことを、読み込めたしるしにする
       const load = createPageLoad(frameEl, {
         fit: { visible: () => null },
         onRetry: () => setAttempt((n) => n + 1),
       });
-      host.replaceChildren(barEl, stagewrap, deckbar, notes, load.note);
+      host.replaceChildren(barEl, stagewrap, deckbar, labels, notes, load.note);
       const slides = createPageSlides(frameEl, { key: view.key, onArrive: () => load.handlers.onResize() });
+      const bound = comments.attach(frameEl, host, { deck: true }); // 枠の中の文・要素・範囲のコメント（位置・強調・選択）
       const frame = registerFrame(frameEl, 0, false, follows, state, {
-        onOther: slides.onMessage,
+        onOther: (data) => {
+          slides.onMessage(data);
+          bound.onMessage(data);
+        },
+        pagePick: pagePickParser(bound),
+        onPick: (pick, stateJson, block) => openPagePick(pick, stateJson, block ?? null),
         onEsc: () => {
           if (useUi.getState().max) escapeStep(); // 最大表示（F74）：枠の中の Esc も効く
         },
         stage: { w: SLIDE_W, h: SLIDE_H },
       });
-      barRef.current = mountPageBar(barEl, frame, false, true);
+      barRef.current = mountPageBar(barEl, frame, !view.readOnly, true);
       mountDeckPart(deckbar, frame, <DeckBar pageId={slidePageId(view.slug, view.page)} />);
+      mountDeckPart(
+        labels,
+        frame,
+        <QueryClientProvider client={queryClient}>
+          <DeckLabels />
+        </QueryClientProvider>,
+      );
       mountDeckPart(notes, frame, <SlideNotes />);
       return () => {
         barRef.current = null;
         load.dispose();
         slides.dispose();
+        bound.dispose();
         releaseApps(host);
         host.replaceChildren();
       };
     }
   }, [view.slug, view.page, view.version, follows, deck, attempt]);
 
-  // 開いている最中にトピックが終了した（F54）：「要素を選ぶ」を、バーから外す。枠は、作り直さない（枠の中の状態を失う）。スライド表示は、もともと出さない
+  // 開いている最中にトピックが終了した（F54）：「要素を選ぶ」を、バーから外す。枠は、作り直さない（枠の中の状態を失う）
   useEffect(() => {
-    barRef.current?.setCanPick(!view.readOnly && !deck);
-  }, [view.readOnly, deck]);
+    barRef.current?.setCanPick(!view.readOnly);
+  }, [view.readOnly]);
 
   return <article id="article" className={deck ? 'htmlpage deck' : 'htmlpage'} ref={ref} />;
 }

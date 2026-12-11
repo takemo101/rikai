@@ -8,7 +8,6 @@ import { escapeStep } from '../lib/escape';
 import type { Box } from '../lib/geom';
 import { isHtmlPage } from '../lib/view';
 import { regionAdjustTarget } from '../overlay/regionAdjust';
-import { useSlides } from '../store/slides';
 import { ActionBar } from './ActionBar';
 import { subscribeRegionAdjust } from './adjust';
 import { installHoverLink } from './hoverLink';
@@ -20,9 +19,7 @@ export function Interact({ view, scrollRef }: InteractProps) {
   const deps = useRegionDeps(); // 画像の保存（トピックを変えない操作）。いつも、最新の attach を呼ぶ
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
   useEffect(() => setScroller(scrollRef.current), [scrollRef]);
-  // スライド表示（F73）のあいだは、コメントの入口を出さない（文・要素・範囲のコメントは、SL2）。通常の表示は、これまでどおり
-  const deck = useSlides((s) => s.active && s.key === view?.key);
-  const latest = !!view?.isLatest && !view.readOnly && !deck; // コメントの入口：最新版で、トピックが開いているとき
+  const latest = !!view?.isLatest && !view.readOnly; // コメントの入口：最新版で、トピックが開いているとき（スライド表示も同じ：F73。範囲は、現在のスライドの上の範囲）
   const readOnly = !!view?.readOnly;
   const isPage = !!view && isHtmlPage(view); // 完全な HTML のページ：文・要素を選ぶ入口は、枠の橋（`htmlpage/`）が出す。範囲は、本文と同じ入口（`#regbtn`）で、基準のブロックと画像を、枠に問う（`htmlpage/pageRegion.ts`）
 

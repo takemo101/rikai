@@ -7,17 +7,22 @@ import type { UiStore } from '../createUi';
 export interface SlideViewState {
   /** `<slug>/<page>` → 最後に選んだ表示（true＝スライド）。選んでいないページは、ない（既定：スライド） */
   slideViewByPage: Readonly<Record<string, boolean>>;
+  /** 右のパネルの絞り込み（スライド表示のとき）：`this`＝このスライドのコメントだけ（既定）・`all`＝すべて。未解決・解決済み・すべて（`tab`）とは、直交する。タブの間だけ覚える（保存しない） */
+  slideFilter: SlideFilter;
 }
+
+export type SlideFilter = 'this' | 'all';
 
 export interface SlideViewActions {
   /** このページの表示を選ぶ（`pageId`：`<slug>/<page>`）。同じ値のときは、何もしない */
   setSlideView: (pageId: string, slide: boolean) => void;
+  setSlideFilter: (filter: SlideFilter) => void;
 }
 
 export type SlideViewSlice = SlideViewState & SlideViewActions;
 
 export function initialSlideView(): SlideViewState {
-  return { slideViewByPage: {} };
+  return { slideViewByPage: {}, slideFilter: 'this' };
 }
 
 /** このページの、表示の選びの印（`slideViewByPage` のキー：`<slug>/<page>`） */
@@ -30,4 +35,5 @@ export const createSlideViewSlice: StateCreator<UiStore, [], [], SlideViewSlice>
   ...initialSlideView(),
   setSlideView: (pageId, slide) =>
     set((s) => (slideViewOf(s, pageId) === slide ? s : { slideViewByPage: { ...s.slideViewByPage, [pageId]: slide } })),
+  setSlideFilter: (filter) => set((s) => (s.slideFilter === filter ? s : { slideFilter: filter })),
 });

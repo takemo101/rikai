@@ -50,12 +50,13 @@ export type ThreadLoc =
   /**
    * 枠の中の位置（完全な HTML のページ）：`order`：文書の中の位置（文字の索引のオフセット。枠どうしの順）・`rects`：枠の座標の矩形（隠れた文字・まだ測っていないときは空）。
    * `shape`：文＝行ごとの矩形（`text`）／ブロック＝その要素の箱（`block`）／範囲＝基準のブロックの箱（`rects[0]`）と、その箱に対する比率（`region`）。
+   * `slide`（スライド表示：ラベル・確認問題）：スライド全体を指す。位置の印は、舞台に出さない（`rects` は、いつも空）。
    * 範囲の枠・番号の丸の高さは、Markdown の範囲と同じ計算（`overlay/locs.ts` の `locRegion`・`place.ts`）：基準の箱 × 比率
    */
   | {
       kind: 'frame';
       frame: PageFrameRef;
-      shape: 'text' | 'block' | 'region';
+      shape: 'text' | 'block' | 'region' | 'slide';
       order: number;
       rects: Rect[];
       region?: Rect;
@@ -85,6 +86,18 @@ export interface FollowView {
   now: string | null;
   /** review：近い文（近い順。最大 3 件）。moved・orphan：空 */
   candidates: FollowCand[];
+}
+
+/**
+ * スライド全体を指すスレッド（`anchor.slide`：ラベル・確認問題）の、探し直しの結果（`locateSlide`）。見つかった（id が一致）ものは、入らない。
+ * `moved`：題が同じ 1 枚に付け替えた（自動）・`review`：題が近いスライドがある（付け替えない：`candidates`）・`orphan`：見つからない
+ */
+export interface SlideFollowView {
+  state: 'moved' | 'review' | 'orphan';
+  /** 保存した手がかり（題・番号。カードの文言に使う） */
+  title: string;
+  /** moved：付け替えた先 / review：近いスライド（近い順。最大 3 件）。0 始まりの位置と題 */
+  candidates: { index: number; title: string }[];
 }
 
 /** 前の版との差分の件数（v2 以降で、「前の版からの変更を表示」が入っているときだけ） */
@@ -117,6 +130,10 @@ export interface DocModel {
   pendingFrame?: { frame: PageFrameRef; rects: Rect[] } | null;
   /** 差分の件数。差分を出していなければ null */
   diff: DiffSummary | null;
+  /** スライド表示（F73）：スレッド ID → いまのスライド（0 始まり）。**位置から導く**（並べ替えで、付いてくる）。位置が決まらない（孤児・スライドの外）スレッドは、入らない。スライド表示の枠でなければ、なし */
+  slideOf?: Map<string, number>;
+  /** スライド表示：スライド全体を指すスレッドの、探し直しの結果（`SlideFollowView`）。なければ、なし */
+  slideFollow?: Map<string, SlideFollowView>;
 }
 
 interface DocStore {
@@ -201,7 +218,7 @@ export function locRatio(loc: ThreadLoc | undefined): Rect | null {
 }
 
 /** 位置の形（文・ブロック・範囲・なし）。枠の中の位置は、枠が持つ形（`shape`）。種類（`locKind`）が `frame` でも、線の端点・矩形の読み方は、形で決める */
-export type LocShape = 'text' | 'block' | 'region' | 'none';
+export type LocShape = 'text' | 'block' | 'region' | 'slide' | 'none';
 export function locShape(loc: ThreadLoc | undefined): LocShape {
   if (!loc) return 'none';
   switch (loc.kind) {

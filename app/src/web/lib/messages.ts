@@ -55,3 +55,12 @@ export const STALE_SERVER_HINT =
 /** サーバーに接続できない（止まっている）：上のバーの札の title */
 export const OFFLINE_HINT =
   'rikai のサーバーが止まっているようです。`rikai open <トピック名>` を実行して（Claude Code には「rikai を開き直して」と頼んでください）、出力された URL を、このブラウザで開いてください。この画面も、つながり直します';
+
+// スライドのラベル（F73：ワンクリックのコメント）
+/** ラベルを押した：スライド全体を指す、未送信のコメントを作った（「元に戻す」は、もう一度押す） */
+export const slideLabelAdded = (label: string): string =>
+  `「${label}」をコメントに追加しました。まだ AI には送られません（もう一度押すと取り消せます）`;
+/** 送信済みのラベル：押せない理由（`title`） */
+export const SLIDE_LABEL_SENT = 'すでに AI に送っています（取り消せません）';
+/** カードを押して、スライドを移せなかった（枠が応えない・読み込み中） */
+export const SLIDE_GOTO_FAILED = 'スライドを切り替えられませんでした。もう一度、カードを押してください';

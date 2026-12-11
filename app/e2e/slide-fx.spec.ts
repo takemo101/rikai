@@ -253,7 +253,7 @@ test.describe('スライドの動き', () => {
     expect(id).toMatch(/^f\d+$/);
     let n = 0;
     const locate = async (): Promise<{ ok: boolean; rects: unknown[] }> => {
-      const lid = `l${++n}`;
+      const lid = `l${1000 + ++n}`; // 親のコメントの土台の `locate`（`l1`〜）と、`id` が重ならないように
       await page.evaluate(
         ([i, rev, block]) => {
           const f = document.querySelector('#article iframe.appframe') as HTMLIFrameElement;

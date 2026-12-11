@@ -121,8 +121,8 @@ test('規約のページ：最初に「スライド」で開く（枠は `?deck=
   expect(within(sw).getByRole('button', { name: '通常' }).getAttribute('aria-pressed')).toBe('false');
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(true);
   expect(document.querySelector('.stagewrap .appview .appscale > iframe')).not.toBeNull();
-  // コメントの入口（範囲を選ぶ）は、スライド表示では出さない（SL2）
-  expect((document.getElementById('regbtn') as HTMLButtonElement).hidden).toBe(true);
+  // コメントの入口（範囲を選ぶ）は、スライド表示でも出す（F73：現在のスライドの上の範囲）
+  expect((document.getElementById('regbtn') as HTMLButtonElement).hidden).toBe(false);
 });
 
 test('枠の `slides`・`slide-state`：左の一覧（題と番号のカード）・操作帯（n / N・端で無効）・解説欄（文字だけ）に届く。目次（見出し）は、一覧に入れ替わる', async () => {

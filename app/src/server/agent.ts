@@ -19,8 +19,8 @@ import type {
   Where,
 } from '../shared/types';
 import { type DocIndex, parseDoc, whereOf } from '../shared/where';
-import { type HtmlIndex, indexHtml, whereOfHtml } from '../shared/where-html';
-import { normAnchor } from './anchor';
+import { type HtmlIndex, hasSlideSection, indexHtml, whereOfHtml } from '../shared/where-html';
+import { normAnchor, normSlide } from './anchor';
 import { normAsk } from './ask';
 import { followOut, newBudget, type PlainDoc, plainDocFrom, plainDocOf } from './follow';
 import { countUnsent, isSupported, nextId, SLUG_RE, type Store, schemaOf, topicTitle } from './store';
@@ -367,6 +367,45 @@ export function createAgent(store: Store): Agent {
         ask: normAsk(r.ask, w, errs),
       });
     });
+    // スライド全体を指す位置（確認問題：F73）：`{ id }`。HTML のページの、この apply のあとの最新の版にある `section.slide` の `id` だけ（自動の ID `a-…` は、ソースにないので、確かめられない：通す）
+    const slideIndex = new Map<string, HtmlIndex | null>();
+    const slideSource = (page: string): string | null => {
+      const rev = revisions.find((x) => x.page === page);
+      if (rev) return rev.body;
+      const created = newPages.find((x) => x.id === page);
+      if (created) return created.body;
+      try {
+        return fs.readFileSync(pageFileOf(meta, page, meta.pages[page]?.versions ?? 1), 'utf8');
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+        return null;
+      }
+    };
+    const slideErrors = (raw: unknown, page: string, w: string): void => {
+      if (!isObj(raw)) {
+        errs.push(`${w} はオブジェクトで指定してください`);
+        return;
+      }
+      const slide = normSlide(raw);
+      if (!slide) {
+        errs.push(`${w}.id が不正です（英数字で始まる、64 字までの識別子。スライドの data-slide-id か id）`);
+        return;
+      }
+      const kind = newPages.find((x) => x.id === page)?.kind ?? meta.pages[page]?.kind ?? 'md';
+      if (!hasPage(page)) return; // page の誤りは、別に出す
+      if (kind !== 'html') {
+        errs.push(`${w} は、HTML のページにだけ付けられます（${page} は Markdown のページです）`);
+        return;
+      }
+      if (slide.id.startsWith('a-')) return;
+      if (!slideIndex.has(page)) {
+        const src = slideSource(page);
+        slideIndex.set(page, src === null ? null : indexHtml(src));
+      }
+      const idx = slideIndex.get(page);
+      if (idx && !hasSlideSection(idx, slide.id))
+        errs.push(`${w}.id が存在しない: ${slide.id}（このページの section.slide の data-slide-id か id）`);
+    };
     const newThreads: NewThread[] = [];
     itemsOf(P.threads, 'threads', errs).forEach((r, i) => {
       if (!r) return;
@@ -378,6 +417,7 @@ export function createAgent(store: Store): Agent {
       if (r.link != null && !(typeof r.link === 'string' && hasPage(r.link)))
         errs.push(`${w}.link が存在しない: ${r.link}`);
       if (r.anchor != null && !isObj(r.anchor)) errs.push(`${w}.anchor はオブジェクトで指定してください`);
+      else if (r.anchor?.slide != null) slideErrors(r.anchor.slide, page, `${w}.anchor.slide`);
       newThreads.push({
         page,
         body: body ?? '',

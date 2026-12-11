@@ -2319,7 +2319,7 @@ function indexHtml(html) {
       idx = (parent.counts.get(tag) ?? 0) + 1;
       parent.counts.set(tag, idx);
     }
-    const node2 = { tag, id, cls, idx, parent, start, end: n, cFrom: len, cTo: len, counts: null };
+    const node2 = { tag, id, cls, idx, parent, slideId: "", start, end: n, cFrom: len, cTo: len, counts: null };
     const list = byTag.get(tag);
     if (list) list.push(node2);
     else byTag.set(tag, [node2]);
@@ -2546,7 +2546,7 @@ function indexHtml(html) {
     if (ariaLevel === "") return 2;
     return ariaLevel === "1" ? 1 : ariaLevel === "2" ? 2 : ariaLevel === "3" ? 3 : 0;
   };
-  const openTag = (name, start, end, id, cls, role, ariaLevel, selfClose) => {
+  const openTag = (name, start, end, id, cls, role, ariaLevel, selfClose, sid) => {
     if (tmpl > 0) {
       if (name === "template") tmpl++;
       return false;
@@ -2579,6 +2579,8 @@ function indexHtml(html) {
     const isForeignEl = foreign > 0 || name === "svg" || name === "math";
     if (!isForeignEl) prepare2(name, start);
     const node2 = makeNode(name, top(), start, id, cls);
+    if (name === "section" && foreign === 0 && cls.includes("slide"))
+      node2.slideId = SLIDE_ID.test(sid) ? sid : SLIDE_ID.test(id) ? id : "";
     const closed = VOID.has(name) ? !isForeignEl : selfClose && isForeignEl;
     if (!closed || name === "br") {
       if (hd && name === hd.name && !closed) hd.depth++;
@@ -2681,6 +2683,7 @@ function indexHtml(html) {
     let cls = [];
     let role = "";
     let ariaLevel = "";
+    let sid = "";
     let selfClose = false;
     let closedTag = false;
     while (j < n) {
@@ -2709,7 +2712,7 @@ function indexHtml(html) {
         if (isSpace2(c) || c === 47 || c === 62 || c === 61) break;
         j++;
       }
-      const an = j - a0 <= 10 ? html.slice(a0, j).toLowerCase() : "";
+      const an = j - a0 <= 13 ? html.slice(a0, j).toLowerCase() : "";
       while (j < n && isSpace2(html.charCodeAt(j))) j++;
       let value = "";
       if (html.charCodeAt(j) === 61) {
@@ -2731,12 +2734,13 @@ function indexHtml(html) {
       else if (an === "class") cls = value.split(/\s+/).filter(Boolean);
       else if (an === "role") role = value;
       else if (an === "aria-level") ariaLevel = value;
+      else if (an === "data-slide-id") sid = value;
     }
     if (!closedTag) {
       i = n;
       continue;
     }
-    const opened = openTag(name, i, j, id, cls, role, ariaLevel, selfClose);
+    const opened = openTag(name, i, j, id, cls, role, ariaLevel, selfClose, sid);
     i = j;
     if (RAW.has(name) && !selfClose) {
       const re = new RegExp(`</${name}(?=[\\s/>])`, "gi");
@@ -2868,6 +2872,11 @@ function elementOf(idx, sel, hints) {
   const ok = found.filter((nd) => nd.cTo > nd.cFrom && related(idx, nd, hints, true));
   return ok.length === 1 ? ok[0] : null;
 }
+function slideSectionOf(idx, id) {
+  const found = (idx.byTag.get("section") ?? []).filter((nd) => nd.slideId === id);
+  return found.length === 1 ? found[0] : null;
+}
+var hasSlideSection = (idx, id) => (idx.byTag.get("section") ?? []).some((nd) => nd.slideId === id);
 function lineAt2(idx, offset) {
   let lo = 0;
   let hi = idx.lineStarts.length - 1;
@@ -2938,7 +2947,11 @@ function whereOfHtml(idx, a, version2, hints = []) {
   const all = [...hints, a.blockText ?? ""];
   const quote = compact(a.quote || "");
   const el = elementOf(idx, a.sel, all);
-  if (!quote) return el ? whereAt(idx, version2, el.start, el.end, false) : null;
+  if (!quote) {
+    if (el) return whereAt(idx, version2, el.start, el.end, false);
+    const sec = a.sel || !a.slide ? null : slideSectionOf(idx, a.slide.id);
+    return sec ? whereAt(idx, version2, sec.start, sec.end, false) : null;
+  }
   let hits = occurrencesOf(idx.cs, quote);
   if (!hits) return null;
   let scoped = false;
@@ -4021,6 +4034,44 @@ function createAgent(store) {
         ask: normAsk(r.ask, w2, errs)
       });
     });
+    const slideIndex = /* @__PURE__ */ new Map();
+    const slideSource = (page) => {
+      const rev = revisions.find((x2) => x2.page === page);
+      if (rev) return rev.body;
+      const created2 = newPages.find((x2) => x2.id === page);
+      if (created2) return created2.body;
+      try {
+        return import_node_fs4.default.readFileSync(pageFileOf(meta3, page, meta3.pages[page]?.versions ?? 1), "utf8");
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+        return null;
+      }
+    };
+    const slideErrors = (raw2, page, w2) => {
+      if (!isObj2(raw2)) {
+        errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+        return;
+      }
+      const slide = normSlide(raw2);
+      if (!slide) {
+        errs.push(`${w2}.id \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u82F1\u6570\u5B57\u3067\u59CB\u307E\u308B\u300164 \u5B57\u307E\u3067\u306E\u8B58\u5225\u5B50\u3002\u30B9\u30E9\u30A4\u30C9\u306E data-slide-id \u304B id\uFF09`);
+        return;
+      }
+      const kind = newPages.find((x2) => x2.id === page)?.kind ?? meta3.pages[page]?.kind ?? "md";
+      if (!hasPage(page)) return;
+      if (kind !== "html") {
+        errs.push(`${w2} \u306F\u3001HTML \u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF08${page} \u306F Markdown \u306E\u30DA\u30FC\u30B8\u3067\u3059\uFF09`);
+        return;
+      }
+      if (slide.id.startsWith("a-")) return;
+      if (!slideIndex.has(page)) {
+        const src = slideSource(page);
+        slideIndex.set(page, src === null ? null : indexHtml(src));
+      }
+      const idx = slideIndex.get(page);
+      if (idx && !hasSlideSection(idx, slide.id))
+        errs.push(`${w2}.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${slide.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E section.slide \u306E data-slide-id \u304B id\uFF09`);
+    };
     const newThreads = [];
     itemsOf(P2.threads, "threads", errs).forEach((r, i) => {
       if (!r) return;
@@ -4032,6 +4083,7 @@ function createAgent(store) {
       if (r.link != null && !(typeof r.link === "string" && hasPage(r.link)))
         errs.push(`${w2}.link \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.link}`);
       if (r.anchor != null && !isObj2(r.anchor)) errs.push(`${w2}.anchor \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      else if (r.anchor?.slide != null) slideErrors(r.anchor.slide, page, `${w2}.anchor.slide`);
       newThreads.push({
         page,
         body: body ?? "",
@@ -5546,6 +5598,11 @@ function compactMessage(m, assetsDir) {
     ...images?.length ? { images: images.map((n) => import_node_path3.default.join(assetsDir, n)) } : {}
   };
 }
+var isSlideWide = (a) => !!a.slide && !a.quote && !a.sel && !a.rect;
+function sameSlideComment(t, page, a, text) {
+  const m = t.messages[0];
+  return t.page === page && t.origin === "user" && !t.resolved && !!t.anchor && isSlideWide(t.anchor) && t.anchor.slide?.id === a.slide?.id && t.messages.length === 1 && m?.author === "user" && !m.sent && !m.images?.length && m.text === text;
+}
 function createActions(store, hooks = {}) {
   const { tdir, pageFileOf, mutate } = store;
   function normImages(slug, list) {
@@ -5595,11 +5652,14 @@ function createActions(store, hooks = {}) {
         const images = normImages(meta3.slug, b.images);
         if (!text && !images.length) throw new HttpError(400, "\u30B3\u30E1\u30F3\u30C8\u304C\u7A7A\u3067\u3059");
         const frameMeta = normFrameMeta(b.frameMeta);
+        const anchor2 = normAnchor(b.anchor);
+        const same = anchor2 && isSlideWide(anchor2) && !images.length ? th.threads.find((x2) => sameSlideComment(x2, b.page, anchor2, text)) : void 0;
+        if (same) return { thread: same.id };
         const t = {
           id: nextId(th, "t"),
           page: b.page,
           version: pg.versions,
-          anchor: normAnchor(b.anchor),
+          anchor: anchor2,
           resolved: false,
           resolveSent: true,
           createdAt: now(),
@@ -5797,7 +5857,8 @@ function createActions(store, hooks = {}) {
               prefix: t.anchor.prefix,
               suffix: t.anchor.suffix,
               ...t.anchor.rect ? { region: t.anchor.rect } : {},
-              ...t.anchor.sel ? { sel: t.anchor.sel } : {}
+              ...t.anchor.sel ? { sel: t.anchor.sel } : {},
+              ...t.anchor.slide ? { slide: t.anchor.slide } : {}
             } : null,
             ...resolveChange ? { userMarked: t.resolved ? "resolved" : "reopened" } : {},
             history: t.messages.filter((m) => !fresh.includes(m)).map(compact2),

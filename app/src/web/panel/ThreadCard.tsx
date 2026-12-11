@@ -26,10 +26,11 @@ import { caretAtEnd } from './caret';
 import { FollowNote } from './FollowNote';
 import { followKind } from './follow';
 import { AttachButton, ImageBar } from './ImageBar';
-import { foldMessages, quoteOf, replyExpanded, threadStatus } from './logic';
+import { foldMessages, isQuizThread, isSlideWide, quoteOf, replyExpanded, threadStatus } from './logic';
 import { MessageView } from './Message';
 import { usePanel } from './panelContext';
 import { Quote } from './Quote';
+import { SlideFollowNote } from './SlideFollowNote';
 import { UndoStrip, useStripFor } from './UndoStrip';
 import { useDraftImgs, useImageAttach } from './useImageAttach';
 import { useSendGuard } from './useSendGuard';
@@ -75,7 +76,12 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
   const loc = model?.locs.get(t.id);
   // 位置が「見つからない」と分かっているものだけ（まだ、本文を描いていないものは、印を出さない）。見つからない文は、近い文を探した結果（F70）で、要確認・孤児に分かれる。自動で付け替えた（moved）ものは、本文に位置がある
   const follow = model?.follow.get(t.id);
-  const fkind = followKind(t, view.version, loc ? locKind(loc) !== 'none' : undefined, follow);
+  // スライド表示（F73）：スライド全体を指すスレッド（ラベル・確認問題）の「見つからない」は、文の孤児ではなく、スライドの探し直しの結果（`SlideFollowNote`）で言う
+  const slideWide = !!model?.slideOf && isSlideWide(t.anchor);
+  const fkind = slideWide ? null : followKind(t, view.version, loc ? locKind(loc) !== 'none' : undefined, follow);
+  const slideAt = model?.slideOf?.get(t.id); // 0 始まり。スライド表示のときだけ
+  const slideFollow = model?.slideFollow?.get(t.id);
+  const showSlide = useUi((s) => s.slideFilter === 'all');
   const future = t.version > view.version;
   const num = model?.nums.get(t.id);
   const approx = model?.approx.get(t.id);
@@ -121,6 +127,17 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
             {String(num)}
           </span>
         ) : null}
+        {slideAt !== undefined && showSlide ? (
+          <span className="chip small slchip" title="このコメントのスライド（押すと、そのスライドへ移ります）">
+            {slideAt + 1} 枚目
+          </span>
+        ) : null}
+        {model?.slideOf && isQuizThread(t) ? (
+          <span className="chip yours small quizchip" title="AI が、このスライドについて出した質問です">
+            <MessageCircleQuestion aria-hidden="true" focusable="false" />
+            ？確認問題
+          </span>
+        ) : null}
         {stCls === 'wait' ? null : (
           <span className={`chip ${stCls} small`}>
             <StatusIcon aria-hidden="true" focusable="false" />
@@ -156,6 +173,7 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
         <Quote anchor={t.anchor} text={quoteOf(t)} />
       </div>
       <FollowNote view={view} thread={t} kind={fkind} follow={follow} dock={dock} />
+      {slideFollow ? <SlideFollowNote follow={slideFollow} /> : null}
       {nodes}
       {view.readOnly ? null : <ThreadFoot view={view} thread={t} />}
     </div>

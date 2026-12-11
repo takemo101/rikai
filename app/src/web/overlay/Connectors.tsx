@@ -44,6 +44,7 @@ function docPoint(loc: ThreadLoc | undefined, regions: Map<string, Box>, tid: st
       const b = regions.get(tid);
       return b ? sideEnd(b, GAP.region) : null;
     }
+    case 'slide': // スライド全体を指す：本文に、結ぶ先がない
     case 'none':
       return null;
   }

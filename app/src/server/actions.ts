@@ -20,6 +20,7 @@ import type {
 import { parseFrameMeta } from '../shared/htmlapp-bridge';
 import { IMG_MAX_N } from '../shared/image';
 import type {
+  Anchor,
   FrameMeta,
   Message,
   Meta,
@@ -106,6 +107,27 @@ function compactMessage(m: Message, assetsDir: string): RoundMessage {
   };
 }
 
+/** スライド全体を指す位置（ラベル・確認問題）：`slide` だけで、文・要素・範囲を持たない */
+const isSlideWide = (a: Anchor): boolean => !!a.slide && !a.quote && !a.sel && !a.rect;
+
+/** `t` は、このページのこのスライドに、人が作った、同じ文の、未解決・未送信・メッセージ 1 つ（画像なし）のスレッドか（ラベルの重複：Q7） */
+function sameSlideComment(t: Thread, page: string, a: Anchor, text: string): boolean {
+  const m = t.messages[0];
+  return (
+    t.page === page &&
+    t.origin === 'user' &&
+    !t.resolved &&
+    !!t.anchor &&
+    isSlideWide(t.anchor) &&
+    t.anchor.slide?.id === a.slide?.id &&
+    t.messages.length === 1 &&
+    m?.author === 'user' &&
+    !m.sent &&
+    !m.images?.length &&
+    m.text === text
+  );
+}
+
 export function createActions(store: Store, hooks: ActionHooks = {}) {
   const { tdir, pageFileOf, mutate } = store;
 
@@ -162,11 +184,18 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         const images = normImages(meta.slug, b.images);
         if (!text && !images.length) throw new HttpError(400, 'コメントが空です');
         const frameMeta = normFrameMeta(b.frameMeta);
+        const anchor = normAnchor(b.anchor);
+        // スライド全体を指すコメント（ラベル：F73）の重複（Q7）：同じスライド・同じ文の、人が作った・未解決・未送信のスレッドがあれば、新しく作らず、その ID を返す（冪等：連打・2 つのタブで、画面の判断が間に合わないときの保険）
+        const same =
+          anchor && isSlideWide(anchor) && !images.length
+            ? th.threads.find((x) => sameSlideComment(x, b.page, anchor, text))
+            : undefined;
+        if (same) return { thread: same.id };
         const t: Thread = {
           id: nextId(th, 't'),
           page: b.page,
           version: pg.versions,
-          anchor: normAnchor(b.anchor),
+          anchor,
           resolved: false,
           resolveSent: true,
           createdAt: now(),
@@ -366,6 +395,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
                   suffix: t.anchor.suffix,
                   ...(t.anchor.rect ? { region: t.anchor.rect } : {}),
                   ...(t.anchor.sel ? { sel: t.anchor.sel } : {}),
+                  ...(t.anchor.slide ? { slide: t.anchor.slide } : {}),
                 }
               : null,
             ...(resolveChange ? { userMarked: t.resolved ? ('resolved' as const) : ('reopened' as const) } : {}),

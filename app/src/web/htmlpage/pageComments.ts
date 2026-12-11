@@ -27,11 +27,14 @@ import {
   parsePageDoc,
   parsePageSel,
 } from '../../shared/htmlpage-bridge';
+import { fxWaitMs } from '../../shared/slide-fx';
 import type { Anchor, Rect, Thread } from '../../shared/types';
 import { selBarSpot } from '../interact/geometry';
 import { linkThread } from '../interact/hoverLink';
+import { prefersReduced, resolveMotion } from '../lib/motion';
 import { type DocModel, nextEpoch, useDoc } from '../store/doc';
 import { usePageSel } from '../store/pageSel';
+import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';
 import { createPageAids, verifyComposer } from './pageAids';
 import { type FrameMessage, makeFrameRef, postToFrame } from './pageFrameRef';
@@ -50,6 +53,7 @@ import {
   zonesOf,
 } from './pageModel';
 import { createPageRegion } from './pageRegion';
+import { registerSlideStamp, slideRefOf } from './slideRef';
 
 /** `hl`・`locate` を、まとめて送る間隔（ms） */
 const BATCH_MS = 100;
@@ -97,7 +101,22 @@ const sameRects = (a: readonly Rect[] | undefined, b: readonly Rect[] | undefine
   (a?.length ?? 0) === (b?.length ?? 0) &&
   (a ?? []).every((r, i) => r.x === b?.[i]?.x && r.y === b?.[i]?.y && r.w === b?.[i]?.w && r.h === b?.[i]?.h);
 
-export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement): PageComments {
+/** スライドを切り替えたあと、矩形を測り直す、もう 1 度の遅れ（ms）：切り替えの動きが終わったあとの位置を使う（動きの途中の矩形は、ずれている）。動きなしは 0（測り直さない） */
+const settleMs = (): number => {
+  const ui = useUi.getState().ui;
+  return fxWaitMs(resolveMotion(ui.motion, prefersReduced()), ui.transition, 'transition');
+};
+
+/**
+ * `opts.deck`：スライド表示（F73：`?deck=1` の枠）。`page-doc` を、`slide` つきのブロックで検査する・スライドの一覧（`store/slides.ts`）が届いてから位置づける・
+ * スライドを切り替えたら矩形を測り直す（隠れたスライドの文字は、矩形が空：現在のスライドのコメントだけが、舞台に印として出る）
+ */
+export function createPageComments(
+  iframe: HTMLIFrameElement,
+  art: HTMLElement,
+  opts: { deck?: boolean } = {},
+): PageComments {
+  const deck = !!opts.deck;
   const frame = makeFrameRef(iframe); // 枠の座標 ⇄ 画面の座標・固定中か・スクロール（`pageFrameRef.ts`）
 
   let view: PageCommentsView | null = null;
@@ -213,6 +232,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
 
   const emit = (): void => {
     if (!doc || !layout || !view || disposed) return;
+    const { slideOf, slideFollow } = layout;
     const { locs, nums } = locsOf(layout, view.threads, rects, frame);
     const pendingAt = pending ? pending.s : null;
     // 入力中の対象の基準の矩形（枠の座標）：範囲は、その基準のブロックの箱（入力中の範囲の枠は、基準の箱 × 入力欄の比率で置く：`overlay/place.ts`）。文・要素は、その行・箱（最大表示の、浮かぶ入力カードを置く：`interact/popoverTarget.ts`）
@@ -224,6 +244,8 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       [...nums],
       pendingAt,
       pendingFrame?.rects,
+      [...slideOf],
+      [...slideFollow],
     ]);
     if (sig === lastModel && useDoc.getState().model?.key === view.key) {
       paint();
@@ -242,6 +264,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       pendingAt,
       pendingFrame,
       diff: null,
+      ...(deck ? { slideOf, slideFollow } : {}),
     };
     useDoc.getState().setModel(model);
     paint();
@@ -271,9 +294,17 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
   const refreshPending = (): void => {
     pending = doc ? pendingSpot(doc, useUi.getState().composer?.anchor ?? null) : null;
   };
+  /** スライド表示：スライドの一覧が、この版のものとして届いているとき、その一覧（届くまでは、位置づけない：「見つからない」と、一瞬、見せない）。スライド表示でなければ undefined（`ready` は、常に真） */
+  const slidesNow = (): { ready: boolean; items: ReturnType<typeof useSlides.getState>['items'] | undefined } => {
+    if (!deck) return { ready: true, items: undefined };
+    const st = useSlides.getState();
+    return { ready: st.ready && st.key === view?.key, items: st.items };
+  };
   const relayout = (): void => {
     if (!doc || !view) return;
-    layout = layoutFrameThreads(doc, view.threads, view.version);
+    const sl = slidesNow();
+    if (!sl.ready) return;
+    layout = layoutFrameThreads(doc, view.threads, view.version, sl.items);
     refreshPending();
     verifyComposer(!!pending); // 新しい版へ移った入力欄の対象が、この版に見つかるか（Markdown の本文と同じ）
     emit();
@@ -300,7 +331,7 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     heldDoc = null; // より新しいものが、いま通った：覚えていたものは、古い
     window.clearTimeout(docTimer);
     docTimer = 0;
-    const next = parsePageDoc(data);
+    const next = parsePageDoc(data, { deck });
     if (!next) return;
     // 再読み込み（`rev` が、前より大きくならない）：測った矩形・待っている応答は、古い文書のもの
     if (doc && next.rev <= doc.rev) {
@@ -416,6 +447,27 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
     if (s.active !== prev.active || s.linkedTid !== prev.linkedTid || s.ui.marks !== prev.ui.marks) schedule('hl');
   });
 
+  // スライド表示：スライドの一覧が届いた・変わった（版を進めた）：位置づけ直す。現在のスライドが変わった：矩形を測り直す（隠れたスライドは空・現れたスライドは、いま測れる）。
+  // 切り替えの動きが終わったあとにも、もう 1 度（動きの途中の矩形は、ずれている）。動きの長さは、枠の側（`moved`：`animationend`）も知らせる
+  let settleTimer = 0;
+  const unstamp = deck
+    ? registerSlideStamp((blockId) => {
+        const st = useSlides.getState();
+        return doc && st.ready && st.key === view?.key ? slideRefOf(doc, st.items, blockId) : undefined;
+      })
+    : () => {};
+  const unsubSlides = deck
+    ? useSlides.subscribe((s, prev) => {
+        if (s.items !== prev.items || s.ready !== prev.ready || s.key !== prev.key) relayout();
+        if (s.cur !== prev.cur) {
+          schedule('locate');
+          window.clearTimeout(settleTimer);
+          const wait = settleMs();
+          if (wait > 0) settleTimer = window.setTimeout(() => schedule('locate'), wait + 50);
+        }
+      })
+    : () => {};
+
   // 枠・本文の大きさが変わった：枠の中のレイアウトが変わる（幅）／枠の位置・縮小が変わる（画面の座標）。100ms でまとめて、測り直す
   let firstObserve = true;
   const ro = new ResizeObserver(() => {
@@ -460,6 +512,9 @@ export function createPageComments(iframe: HTMLIFrameElement, art: HTMLElement):
       window.clearTimeout(docTimer);
       heldDoc = null;
       unsubUi();
+      unsubSlides();
+      unstamp();
+      window.clearTimeout(settleTimer);
       ro.disconnect();
       window.removeEventListener('resize', onWindowResize);
       iframe.removeEventListener('load', onWindowResize);

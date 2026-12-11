@@ -6,8 +6,8 @@ import type { View } from '../lib/view';
 import { createPageComments, type PageComments, type PageCommentsView } from './pageComments';
 
 export interface PageCommentsHandle {
-  /** 枠（`iframe`）と、本文の島（`#article`）に、コメントの土台をつなぐ。返す値の `dispose` で外す（枠を消すとき） */
-  attach(iframe: HTMLIFrameElement, art: HTMLElement): PageComments;
+  /** 枠（`iframe`）と、本文の島（`#article`）に、コメントの土台をつなぐ。返す値の `dispose` で外す（枠を消すとき）。`deck`：スライド表示の枠（`?deck=1`） */
+  attach(iframe: HTMLIFrameElement, art: HTMLElement, opts?: { deck?: boolean }): PageComments;
 }
 
 const viewOf = (view: View): PageCommentsView => ({
@@ -33,8 +33,8 @@ export function usePageComments(view: View): PageCommentsHandle {
   }, [sig]);
 
   return {
-    attach(iframe, art) {
-      const c = createPageComments(iframe, art);
+    attach(iframe, art, opts) {
+      const c = createPageComments(iframe, art, opts);
       current.current = c;
       c.setView(latest.current);
       const dispose = c.dispose;

@@ -384,3 +384,47 @@ describe('精度（本物の橋の text model で選んだ範囲・要素を、j
     expect(total.ok.element / total.element).toBeGreaterThanOrEqual(0.97);
   }, 120_000);
 });
+
+// ---- スライド全体（F73：ラベル・確認問題の `anchor.slide`）：`section.slide` の行 ----
+
+describe('スライド全体（anchor.slide）', () => {
+  const DECK = `<!doctype html>
+<html><body>
+<section class="slide" data-slide-id="intro">
+  <h1>導入</h1>
+</section>
+<section class="slide" id="token" data-title="トークン">
+  <h2>トークン</h2>
+  <p>本文です。</p>
+</section>
+<section class="slide" data-slide-id="dup"><p>1</p></section>
+<section class="slide" data-slide-id="dup"><p>2</p></section>
+<section class="box" id="not-slide"><p>スライドではない</p></section>
+<section class="slide" data-slide-id="a b"><p>形が不正な id</p></section>
+<section class="slide" data-slide-id="bad id" id="by-id"><p>data-slide-id が不正なら id</p></section>
+</body></html>
+`;
+  const slide = (id: string, over: Partial<HtmlWhereAnchor> = {}) => where(DECK, { slide: { id }, ...over });
+
+  test('data-slide-id の section.slide：開始タグから終了タグまでの行（approx なし）。id 属性だけのスライドも同じ', () => {
+    expect(slide('intro')).toEqual({ headings: [], lines: [3, 5], version: 1 });
+    expect(slide('token')).toEqual({ headings: ['導入'], lines: [6, 9], version: 1 });
+  });
+
+  test('data-slide-id が不正なら、id 属性を使う（橋と同じ規則）。どちらも不正なら、出さない', () => {
+    expect(slide('by-id')?.lines).toEqual([14, 14]);
+    expect(slide('a b')).toBeNull();
+  });
+
+  test('嘘の位置を出さない：ソースにない id（自動の ID・消えたスライド）・同じ id が複数・class="slide" でない section は、null', () => {
+    expect(slide('a-1x2y3z')).toBeNull();
+    expect(slide('gone')).toBeNull();
+    expect(slide('dup')).toBeNull();
+    expect(slide('not-slide')).toBeNull();
+  });
+
+  test('引用・要素（sel）があれば、そちらが優先（slide は手がかりにとどまる）', () => {
+    expect(slide('intro', { quote: '本文です。' })?.lines).toEqual([8, 8]);
+    expect(slide('intro', { sel: 'section#token' })?.lines).toEqual([6, 9]);
+  });
+});
