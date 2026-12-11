@@ -10,6 +10,8 @@ export const NOTES_MAX_RATIO = 0.4;
 export const STAGE_MIN_H = 360;
 /** 舞台の下の高さを入れる CSS 変数（`#doc` に置く。`styles/app.css` の `#regbtn` が読む） */
 export const DECK_UNDER_VAR = '--deck-under';
+/** 最大表示で浮かぶ操作帯の上へ「範囲を選ぶ」を避けるときの、帯の高さに足す分（px）：帯の下の余白 18 ＋ すき間 8 − ボタンの下の余白 20 */
+const FLOAT_LIFT = 6;
 
 /**
  * 解説欄を、広げて始めてよいか。`host`：本文の領域・`stage`：舞台の置き場・`notes`：解説欄の置き場（空なら高さ 0）。
@@ -29,15 +31,32 @@ export function notesFit(host: HTMLElement, stage: HTMLElement, notes: HTMLEleme
 export function trackDeckUnder(host: HTMLElement, stage: HTMLElement): () => void {
   const doc = host.closest<HTMLElement>('#doc');
   if (!doc) return () => {};
+  let ro: ResizeObserver | null = null;
+  let watched: HTMLElement | null = null; // 大きさを見ている帯
   const apply = (): void => {
-    const under = doc.getBoundingClientRect().bottom - stage.getBoundingClientRect().bottom;
+    let under = doc.getBoundingClientRect().bottom - stage.getBoundingClientRect().bottom;
+    // 最大表示：操作帯は、舞台の下の端に浮かぶ（場所を取らない）。「範囲を選ぶ」は、帯の上へ避ける（帯の高さ ＋ 帯の下の余白 18px ＋ すき間 8px − ボタンの下の余白 20px）
+    const bar = host.querySelector<HTMLElement>('.max-float');
+    if (bar && bar !== watched) {
+      watched = bar;
+      ro?.observe(bar); // 折り返しなどで高さが変わったら、測り直す
+    }
+    if (bar && getComputedStyle(bar).position === 'absolute') under += bar.offsetHeight + FLOAT_LIFT;
     doc.style.setProperty(DECK_UNDER_VAR, `${Math.max(0, Math.round(under * 100) / 100)}px`);
   };
+  ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
   apply();
-  const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
   ro?.observe(doc);
   ro?.observe(stage);
+  // 帯は、あとから描かれる（React の根）・最大表示に入ると、浮かぶ：大きさ・置き場の変化を拾う
+  const barHost = host.querySelector<HTMLElement>('.deck-barhost');
+  const mo = barHost && typeof MutationObserver !== 'undefined' ? new MutationObserver(apply) : null;
+  if (barHost) {
+    mo?.observe(barHost, { childList: true, subtree: true });
+    ro?.observe(barHost);
+  }
   return () => {
+    mo?.disconnect();
     ro?.disconnect();
     doc.style.removeProperty(DECK_UNDER_VAR);
   };

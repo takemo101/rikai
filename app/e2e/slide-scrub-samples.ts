@@ -38,8 +38,15 @@ const TAIL = `</main>
 </html>
 `;
 
-/** n 枚（最大 12）のスライド。3 枚目は段階 3・7 枚目は段階 2 */
-export function scrubDeck(n = 12): string {
+/** 解説（`aside.notes`）：2 枚目＝短い・5 枚目＝長い（本文の領域の 40% を超える）。`scrubDeck(n, true)` のときだけ付く */
+export const SHORT_NOTE = 'この枚の補足です。短い一文だけです。';
+export const LONG_NOTE = Array.from(
+  { length: 40 },
+  (_, i) => `${i + 1} 番目の補足です。長い解説は、シートの中でスクロールして読みます。`,
+).join('');
+
+/** n 枚（最大 12）のスライド。3 枚目は段階 3・7 枚目は段階 2。`notes`：2 枚目に短い解説・5 枚目に長い解説 */
+export function scrubDeck(n = 12, notes = false): string {
   let body = '';
   for (let i = 1; i <= n; i++) {
     const color = SCRUB_COLORS[i - 1] ?? '#444444';
@@ -49,7 +56,13 @@ export function scrubDeck(n = 12): string {
         : i === 7
           ? '<p data-step="1">段階 1</p><p data-step="2">段階 2</p>'
           : '<p>本文</p>';
-    body += `  <section class="slide${i === 8 ? ' light' : ''}" id="c${i}" data-slide-id="k${i}" data-title="第 ${i} 枚：${SCRUB_TITLES[(i - 1) % SCRUB_TITLES.length]}" style="background:${color}"><h1>第 ${i} 枚</h1>${steps}</section>\n`;
+    const note =
+      notes && i === 2
+        ? `<aside class="notes">${SHORT_NOTE}</aside>`
+        : notes && i === 5
+          ? `<aside class="notes">${LONG_NOTE}</aside>`
+          : '';
+    body += `  <section class="slide${i === 8 ? ' light' : ''}" id="c${i}" data-slide-id="k${i}" data-title="第 ${i} 枚：${SCRUB_TITLES[(i - 1) % SCRUB_TITLES.length]}" style="background:${color}"><h1>第 ${i} 枚</h1>${steps}${note}</section>\n`;
   }
   return HEAD + body + TAIL;
 }

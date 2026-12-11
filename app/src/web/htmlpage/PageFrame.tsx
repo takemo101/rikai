@@ -107,7 +107,7 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
       barEl: HTMLElement,
     ): () => void {
       const stagewrap = h('div', { class: 'stagewrap' }, wrapEl); // 舞台の置き場（枠の縮小の基準：`.appview`）
-      const deckbar = h('div', { class: 'deckhost' });
+      const deckbar = h('div', { class: 'deckhost deck-barhost' }); // 操作帯の置き場（最大表示では、高さ 0 の目印：帯は、舞台の下に浮かぶ：`styles/app.css` の `.max-float`）
       const labels = h('div', { class: 'deckhost deck-labels' }); // ワンクリックのラベル（最大表示のあいだだけ見える：`panel/slides.css`）
       const notes = h('div', { class: 'deckhost deck-notes' }); // 解説欄（中身に応じて伸び、本文の領域の 40% まで：`htmlpage.css`）
       // 読み込みの失敗の帯：高さの知らせは、スライド表示の枠では無視する（`auto=false`）ので、最初の `slides` が届いたことを、読み込めたしるしにする

@@ -816,9 +816,14 @@ dialog p { margin: 0 0 12px; color: var(--ink-2); }
 .max-pop-body > .thread, .max-pop-body > .undo-strip { margin: 0; }
 .max-pop-x { position: absolute; top: 8px; right: 8px; z-index: 1; width: 28px; height: 28px; }
 .max-pop .th-head { padding-right: 30px; } /* 閉じるボタンに、見出しの文字を、重ねない */
-/* 下の操作帯（スライドの `DeckBar`：SL1）の、浮かせ方：窓の下の中央・マウスを止めて 2 秒で消える（`#app.idle`）。フォーカス・タッチ・帯の上にいる間は、消えない（`useIdle`） */
-#app.max .max-float { position: absolute; left: 50%; bottom: 18px; z-index: 40; width: min(560px, 92%); transform: translateX(-50%); transition: opacity 0.3s; }
+/* 下の操作帯（スライドの `DeckBar`：SL1）の、浮かせ方（幅は、左右の取っ手〔24px〕に重ならないよう、両端 28px を空ける）：窓の下の中央・マウスを止めて 2 秒で消える（`#app.idle`）。フォーカス・タッチ・帯の上にいる間は、消えない（`useIdle`） */
+#app.max .deck .deckhost.deck-barhost { position: relative; z-index: 40; } /* 置き場：舞台の下の、高さ 0 の目印（中身の帯が、絶対位置なので、場所を取らない：舞台・ラベル・解説のシートは、帯の分も使える）。帯は、この目印の 18px 上＝舞台の下の端の近くに浮かぶ */
+#app.max .max-float { position: absolute; left: 50%; bottom: 18px; z-index: 40; width: min(560px, 92%, calc(100% - 56px)); transform: translateX(-50%); transition: opacity 0.3s; border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--shadow-pop); }
 #app.max.idle .max-float { opacity: 0; pointer-events: none; }
+#app.max.idle iframe.appframe, #app.max:has(.max-float:hover) iframe.appframe { pointer-events: none; }
+/* 枠（隔離した iframe）の上の動きは、親に届かない（親は、`pointermove` も、離れた知らせ〔`pointerleave`〕も受けない：`:hover` が古いまま残る）。
+   ① 帯の上にポインターがある間：枠は、ポインターを受けない → 帯から枠の上へ出ると、親が、離れたことを知る（`:hover` が外れ、数え直す）。外れたら、枠は、また受ける。
+   ② 消えている間：枠は、ポインターを受けない → 枠の上の動きを、親が受け、帯・取っ手が戻る（戻った時点で、枠は、また受ける） */
 #app.max.max-zoomed #side, #app.max.max-zoomed #threads, #app.max.max-zoomed .max-handle, #app.max.max-zoomed .max-bar { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   #app.max.max-ready #side, #app.max.max-ready #threads, #app.max.max-ready.max-dr-side #side, #app.max.max-ready.max-dr-panel #threads, .max-handle, #app.max .max-float { transition: none; }

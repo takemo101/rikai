@@ -4,7 +4,7 @@
 // ホバーのプレビュー（n / N・題・縮小図〔撮れていれば絵の画素・撮っていなければカード：**このために撮影を頼まない**〕・窓の端で切れない・マウスだけ：タッチは札だけ）・最大表示（帯・ドラッグ中は消えない）・窓 1360／760／375・ライト／ダーク・外への通信 0。
 import type { CDPSession, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { innerFrame, openHtml } from './page-ui';
+import { articleFrame, innerFrame, openHtml } from './page-ui';
 import { SCRUB_COLORS, SCRUB_TITLES, scrubDeck } from './slide-scrub-samples';
 
 const SHOTS = process.env.SCRUB_SHOTS ?? '';
@@ -624,6 +624,228 @@ test.describe('進み具合の線：窓の大きさ・配色', () => {
         expect(colors.thumb).toBe(colors.fill);
         expect(colors.rail).not.toBe(colors.fill);
         expect(app.external).toEqual([]);
+      });
+    }
+  }
+});
+
+// ---- 最大表示：操作帯は、舞台の下に浮かび、マウスを止めて 2 秒で消える（F74・`.max-float`） ----
+
+const appEl = (page: Page): Locator => page.locator('#app');
+const deckbar = (page: Page): Locator => page.locator('.deckbar');
+const stageEl = (page: Page): Locator => page.locator('#article.deck .stagewrap');
+
+interface R {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+const rectOf = async (loc: Locator): Promise<R> => {
+  const b = await loc.boundingBox();
+  if (!b) throw new Error('見えません');
+  return { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height };
+};
+const overlap = (a: R, b: R): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** 最大表示に入る（狭い窓〔≤ 560px〕は、「表示」のメニューの中のボタンから） */
+async function enterMax(page: Page): Promise<void> {
+  const vp = page.viewportSize();
+  if (vp && vp.width <= 560) {
+    await page.locator('#btn-view').click();
+    await page.locator('#btn-max-menu').click();
+  } else await page.locator('#btn-max').click();
+  await expect(appEl(page)).toHaveClass(/\bmax\b/);
+  await expect(deckbar(page)).toBeVisible();
+}
+const opacityOf = (page: Page): Promise<string> => deckbar(page).evaluate((e) => getComputedStyle(e).opacity);
+
+test.describe('最大表示：操作帯は、舞台の下に浮かぶ', () => {
+  test('通常は、舞台の下に固定（場所を取る）。最大表示では、舞台の下の中央に浮かぶ（幅 min(560px, 92%)・下 18px・層 40）。通常へ戻ると、元に戻る', async ({
+    page,
+    app,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 800 });
+    await app.open(page);
+    await openDeck(page, app);
+    const st = await deckbar(page).evaluate((e) => {
+      const c = getComputedStyle(e);
+      return { pos: c.position, cls: e.classList.contains('max-float') };
+    });
+    expect(st.pos).toBe('static'); // 通常：いまのまま
+    const s0 = await rectOf(stageEl(page));
+    const d0 = await rectOf(deckbar(page));
+    expect(d0.top).toBeGreaterThanOrEqual(s0.bottom - 0.5); // 舞台の下
+    await enterMax(page);
+    const f = await deckbar(page).evaluate((e) => {
+      const c = getComputedStyle(e);
+      return { pos: c.position, z: c.zIndex, op: c.opacity, cls: e.classList.contains('max-float') };
+    });
+    expect(f).toMatchObject({ pos: 'absolute', z: '40', op: '1', cls: true });
+    const s = await rectOf(stageEl(page));
+    const d = await rectOf(deckbar(page));
+    expect(d.bottom).toBeCloseTo(s.bottom - 18, 0); // 舞台の下の端から 18px 上
+    expect(d.top).toBeGreaterThanOrEqual(s.top);
+    expect(d.right - d.left).toBeLessThanOrEqual(560 + 0.5);
+    expect(d.right - d.left).toBeGreaterThanOrEqual(500);
+    expect((d.left + d.right) / 2).toBeCloseTo(1360 / 2, 0); // 窓の中央
+    await shot(page, 'maxfloat-1360-light');
+    await page.locator('.max-bar').getByRole('button', { name: '通常へ' }).click();
+    await expect(appEl(page)).not.toHaveClass(/\bmax\b/);
+    expect(await deckbar(page).evaluate((e) => getComputedStyle(e).position)).toBe('static');
+  });
+
+  test('マウスを止めて約 2 秒で、薄くなる（opacity 0・押せない）。動かすと戻る。帯の上にいる間・帯の中にフォーカスがある間・つかんでいる間は、消えない', async ({
+    page,
+    app,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 800 });
+    await app.open(page);
+    await openDeck(page, app);
+    await enterMax(page);
+    await page.mouse.move(300, 200);
+    await expect.poll(() => opacityOf(page), { timeout: 6000 }).toBe('0');
+    expect(await deckbar(page).evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('none');
+    await page.mouse.move(320, 220); // 動かすと戻る
+    await expect.poll(() => opacityOf(page), { timeout: 3000 }).toBe('1');
+    // 帯の上にポインターがある間は、消えない
+    const p = await at(page, 4);
+    await page.mouse.move(p.x, p.y);
+    await page.waitForTimeout(3200); // 消えないこと（否定）の確認：消える時間（2 秒）より、長く待つ
+    expect(await opacityOf(page)).toBe('1');
+    // 帯の中にフォーカスがある間は、消えない（マウスは、帯の外）
+    await bar(page).focus();
+    await page.mouse.move(300, 200);
+    await page.waitForTimeout(3200);
+    expect(await opacityOf(page)).toBe('1');
+    await page.keyboard.press('ArrowRight');
+    await expect(count(page)).toHaveText(`2 / ${N}`);
+    // フォーカスを外し、マウスを止める：消える
+    await page.locator('body').click({ position: { x: 300, y: 300 } });
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.mouse.move(310, 210);
+    await expect.poll(() => opacityOf(page), { timeout: 6000 }).toBe('0');
+    // つかんでいる間は、動かさなくても、消えない
+    await page.mouse.move(310, 220);
+    await expect.poll(() => opacityOf(page), { timeout: 3000 }).toBe('1');
+    const q = await at(page, 6);
+    await page.mouse.move(q.x, q.y);
+    await page.mouse.down();
+    await page.waitForTimeout(3200);
+    expect(await opacityOf(page)).toBe('1');
+    await page.mouse.up();
+  });
+
+  test('帯の上から、舞台（隔離した枠）の上へ出ても、約 2 秒で消える（枠の上の動きは、親に届かない）。消えたあと、舞台の上で動かすと戻る。消えている間に押しても、帯は、押せる状態には戻る', async ({
+    page,
+    app,
+  }) => {
+    await page.setViewportSize({ width: 1360, height: 800 });
+    await app.open(page);
+    await openDeck(page, app);
+    await enterMax(page);
+    const p = await at(page, 4);
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.move(p.x, p.y - 150, { steps: 12 }); // 帯から、舞台（枠）の上へ
+    await expect.poll(() => opacityOf(page), { timeout: 6000 }).toBe('0');
+    await page.waitForTimeout(1500); // 消えたまま、戻らない（否定）の確認
+    expect(await opacityOf(page)).toBe('0');
+    await page.mouse.move(p.x + 40, p.y - 170, { steps: 4 }); // 舞台の上で動かす
+    await expect.poll(() => opacityOf(page), { timeout: 3000 }).toBe('1');
+    // 戻ったあと、枠は、また、ポインターを受ける（舞台の中のスライドへ、ホバーが届く）
+    expect(await articleFrame(page).evaluate((e) => getComputedStyle(e).pointerEvents)).not.toBe('none');
+  });
+
+  for (const [w, h] of [
+    [1360, 800],
+    [760, 800],
+    [500, 760],
+    [375, 760],
+  ] as const) {
+    for (const [notes, scheme] of [
+      ['なし', 'light'],
+      ['短い', 'light'],
+      ['長い', 'light'],
+      ['短い', 'dark'],
+      ['長い', 'dark'],
+    ] as const) {
+      test(`窓 ${w}×${h}・解説${notes}・${scheme}：浮かぶ帯は、解説のシート・ラベル・「範囲を選ぶ」・取っ手・小さな帯と重ならず、押せる（線・戻る・次へ・一覧）`, async ({
+        page,
+        app,
+      }) => {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.setViewportSize({ width: w, height: h });
+        await app.open(page);
+        await openDeck(page, app, scrubDeck(N, true));
+        await enterMax(page);
+        // 解説のあるスライドへ（なし＝1 枚目・短い＝2 枚目・長い＝5 枚目）
+        const slide = notes === 'なし' ? 1 : notes === '短い' ? 2 : 5;
+        await go(page, slide);
+        if (notes !== 'なし') {
+          await page.locator('.max-bar').getByRole('button', { name: '解説' }).click();
+          await expect(page.locator('.slide-notes .sn-body')).toBeVisible();
+        }
+        await page.mouse.move(w / 2, h / 2);
+        await expect(deckbar(page)).toBeVisible();
+        await shot(page, `maxfloat-${w}-notes-${notes}-${scheme}`);
+        const d = await rectOf(deckbar(page));
+        const st = await rectOf(stageEl(page));
+        expect(d.bottom).toBeCloseTo(st.bottom - 18, 0);
+        expect(d.left).toBeGreaterThanOrEqual(-0.5);
+        expect(d.right).toBeLessThanOrEqual(w + 0.5);
+        // 帯の中身（ボタン・線）が、帯からはみ出さない（狭い窓は、線が 1 行を使う）
+        for (const sel of ['.dk-bar', '.dk-prev', '.dk-count', '.dk-next', '.dk-list']) {
+          const r = await rectOf(page.locator(sel));
+          expect(r.left, `${sel} が帯の左へはみ出す`).toBeGreaterThanOrEqual(d.left - 0.5);
+          expect(r.right, `${sel} が帯の右へはみ出す`).toBeLessThanOrEqual(d.right + 0.5);
+          expect(r.bottom, `${sel} が帯の下へはみ出す`).toBeLessThanOrEqual(d.bottom + 0.5);
+        }
+        // 線は、押せる長さがある（狭い窓では 1 行を使う：帯の幅が 440px 前後でも、細い線にならない）
+        if (w <= 760)
+          expect(
+            (await rectOf(page.locator('.dk-bar'))).right - (await rectOf(page.locator('.dk-bar'))).left,
+          ).toBeGreaterThanOrEqual(w <= 500 ? 200 : 120);
+        // 帯が、窓の中に全部ある・シートの下端まで含めて、シートと重ならない
+        if (notes !== 'なし') {
+          const sheet = await rectOf(page.locator('.slide-notes'));
+          expect(overlap(d, sheet)).toBe(false);
+          expect(d.bottom).toBeLessThanOrEqual(sheet.top + 0.5);
+          expect(sheet.bottom).toBeLessThanOrEqual(h + 0.5);
+        }
+        const others: Array<[string, Locator]> = [
+          ['小さな帯', page.locator('.max-bar')],
+          ['左の取っ手', page.locator('.max-handle-l')],
+          ['右の取っ手', page.locator('.max-handle-r')],
+          ['ラベル', page.locator('.deck-labels')],
+          ['範囲を選ぶ', page.locator('#regbtn')],
+        ];
+        for (const [name, loc] of others) {
+          if (!(await loc.isVisible())) continue;
+          expect(overlap(d, await rectOf(loc)), `帯が ${name} と重なっている`).toBe(false);
+        }
+        // 押せる：線・戻る・次へ・一覧の中心の最前面が、それ自身
+        for (const sel of ['.dk-bar', '.dk-prev', '.dk-next', '.dk-list']) {
+          const ok = await page.locator(sel).evaluate((e) => {
+            const r = e.getBoundingClientRect();
+            const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return !!top && (top === e || e.contains(top));
+          });
+          expect(ok, `${sel} が、ほかの要素に覆われている`).toBe(true);
+        }
+        const p = await at(page, 8);
+        await page.mouse.click(p.x, p.y);
+        await expect(count(page)).toHaveText(`8 / ${N}`);
+        await page.getByRole('button', { name: '次へ進む' }).click();
+        await expect(count(page)).toHaveText(`9 / ${N}`);
+        // 「範囲を選ぶ」も使える（HTML のページ）
+        if (await page.locator('#regbtn').isVisible()) {
+          const ok = await page.locator('#regbtn').evaluate((e) => {
+            const r = e.getBoundingClientRect();
+            const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return !!top && (top === e || e.contains(top));
+          });
+          expect(ok).toBe(true);
+        }
       });
     }
   }

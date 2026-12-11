@@ -88,6 +88,7 @@ body.hide-marks .pgmk:not(.pending) { display: none; }
 @keyframes dk-pv-in { from { opacity: 0; transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .dk-pv { animation: none; } .deckbar .dk-thumb { transition: none; } }
 @container deckhost (max-width: 440px) { .deckbar { flex-wrap: wrap; row-gap: 4px; } .deckbar .dk-bar { order: -1; flex: 1 1 100%; } } /* 狭い欄：線は、1 行まるごと使う（押す・つかむ幅を、確保する） */
+@container deckhost (max-width: 520px) { #app.max .deckbar.max-float { flex-wrap: wrap; row-gap: 4px; } #app.max .deckbar.max-float .dk-bar { order: -1; flex: 1 1 100%; } } /* 最大表示で浮かぶ帯（幅は欄の 92%）：欄が 520px 以下なら、線は 1 行まるごと */
 .deckbar .dk-count { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink); }
 .deckbar .dk-step { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .deckbar .dk-slot { font-variant-numeric: tabular-nums; white-space: nowrap; visibility: hidden; pointer-events: none; } /* 場所取り（段階のないスライド）：「段階 a/b」と同じ幅・見えない・読み上げない */
