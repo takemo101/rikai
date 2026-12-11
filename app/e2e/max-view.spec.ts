@@ -718,3 +718,20 @@ test.describe('最大表示（HTML のページ：F72）', () => {
     await expect(u.composer).toHaveCount(0);
   });
 });
+
+test.describe('最大表示（狭い窓）', () => {
+  for (const w of [420, 360]) {
+    test(`窓 ${w}px：上のバーには「最大表示」を置かず（はみ出さない）、「表示」のメニューの中から入れる`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: w, height: 800 });
+      await expect(page.locator('#btn-max')).toBeHidden();
+      expect(await page.locator('#top').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+      await page.locator('#btn-view').click();
+      await page.locator('#btn-max-menu').click();
+      await expect(appEl(page)).toHaveClass(/\bmax\b/);
+      await expect(maxBar(page)).toBeVisible();
+      await exitMax(page);
+    });
+  }
+});

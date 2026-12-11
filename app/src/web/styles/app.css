@@ -821,3 +821,9 @@ dialog p { margin: 0 0 12px; color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) {
   #app.max.max-ready #side, #app.max.max-ready #threads, #app.max.max-ready.max-dr-side #side, #app.max.max-ready.max-dr-panel #threads, .max-handle, #app.max .max-float { transition: none; }
 }
+/* 上のバーの「最大表示」：狭い窓（≤ 560px）では、バーに置かず（1 行・はみ出さない・ほかのボタンを隠さない）、「表示」のメニューの中のボタンにする */
+button.viewmax { display: none; align-self: flex-start; min-height: 26px; } /* `button.ghost` の `display` より後ろ・同じ詳しさ */
+@media (max-width: 560px) {
+  #btn-max { display: none; }
+  button.viewmax { display: inline-flex; }
+}

@@ -3,7 +3,7 @@
 // 開く：ボタンを押す（焦点は、選んでいる幅のラジオへ）。閉じる：Esc（焦点は、ボタンへ戻る）・外を押す・Tab で外へ出る・もう一度ボタンを押す。
 // 下に、スライド表示のあいだだけ、「動き」「切り替え」（F73：`ui.motion`・`ui.transition`。`<select>`：選ぶと、すぐ枠へ効き、`rikai-ui` に保存する。「自動」は、OS の「視差効果を減らす」に従う）。「既定に戻す」は、本文の見え方の 3 つだけ。
 // 位置は、窓に固定（上のバーのすぐ下・右寄せ）：ボタンが、狭い窓で、左寄りでも、はみ出さない。非モーダル（本文は、開いたままでも、触れる：幅を変えながら、本文を見られる）。
-import { RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Maximize2, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
 import { MOTION_CHOICES, type MotionPref, TRANSITION_CHOICES, type TransitionPref } from '../lib/motion';
@@ -13,7 +13,8 @@ import { useUi } from '../store/ui';
 
 const KEYS = ['width', 'font', 'size'] as const satisfies readonly (keyof ViewPrefs)[];
 
-export function ViewMenu() {
+/** `canMax`：「最大表示」を出せるか（トピックを開いている・比べていない）。狭い窓（≤ 560px）では、上のバーに置かず、ここへ入れる（上のバーは、1 行・はみ出さない） */
+export function ViewMenu({ canMax = false }: { canMax?: boolean }) {
   const view = useUi((s) => s.ui.view);
   const motion = useUi((s) => s.ui.motion);
   const transition = useUi((s) => s.ui.transition);
@@ -136,6 +137,21 @@ export function ViewMenu() {
             <RotateCcw aria-hidden="true" focusable="false" />
             既定に戻す
           </button>
+          {canMax ? (
+            <button
+              id="btn-max-menu"
+              type="button"
+              className="ghost small viewmax"
+              title="左の一覧・右のコメント欄・上のバーを畳んで、本文を窓いっぱいに広げます"
+              onClick={() => {
+                setOpen(false);
+                useUi.getState().enterMax();
+              }}
+            >
+              <Maximize2 aria-hidden="true" focusable="false" />
+              最大表示
+            </button>
+          ) : null}
         </div>
       ) : null}
     </span>

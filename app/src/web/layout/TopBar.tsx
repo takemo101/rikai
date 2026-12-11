@@ -87,7 +87,7 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
       {view && save ? <SaveMarkdown view={view} source={save} /> : null}
       {view && save ? <SaveHtml view={view} source={save} /> : null}
       <NotifyBell />
-      <ViewMenu />
+      <ViewMenu canMax={!!view && !comparing} />
       {view && !comparing ? (
         <button
           id="btn-max"
