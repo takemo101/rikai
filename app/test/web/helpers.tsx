@@ -1,6 +1,6 @@
-// 画面のテストの道具：jsdom にない API の代用（`<dialog>`・ポインターの取り込み）・fetch の差し替え・描画・作り物のトピック。
+// 画面のテストの道具：jsdom にない API の代用（`<dialog>`・ポインターの取り込み）・fetch の差し替え・描画・作り物のトピック・枠からのメッセージ。
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { vi } from 'vitest';
 import type { Message, Meta, Thread } from '../../src/shared/types';
@@ -146,4 +146,41 @@ export function resetAll(): void {
 
 export function renderWithClient(ui: ReactElement) {
   return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
+
+export const byId = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
+
+/** 本文の枠（`#article` の中の html-app の `iframe`）。なければ null */
+export const articleFrame = (): HTMLIFrameElement | null =>
+  document.querySelector<HTMLIFrameElement>('#article iframe.appframe');
+
+/** 枠 → 画面：`data` を、その枠から来た `message` として、そのまま届ける（`source` は枠の `contentWindow`。`__rikai` は足さない：橋の形は、呼び手が作る）。`act` に包む */
+export function fromFrame(frame: HTMLIFrameElement | null, data: unknown): void {
+  const source = frame?.contentWindow ?? null;
+  act(() => {
+    window.dispatchEvent(new MessageEvent('message', { data, source }));
+  });
+}
+
+/** `serveTopic` の、ページ 1 つの版ごとの答え（`undefined` は 404）。HTML のページ */
+export const htmlPage = (html: string): FakeResponse => ({ body: { kind: 'html', html } });
+/** `serveTopic` の、ページ 1 つの版ごとの答え。Markdown のページ */
+export const mdPage = (markdown: string): FakeResponse => ({ body: { markdown } });
+
+/**
+ * トピック `demo` を答える fetch の差し替え：`/api/topics`（`demo` 1 件）・`/api/topic/demo`（`state`）・`/api/page/demo/<ページ>/<版>`（`pages[ページ](版)`）。
+ * どれにも当たらない要求は `extra` へ（`/api/comment` など。それも `undefined` なら 404）。`state` は、要求のたびに作る（試験の途中で変わる値を、読めるように）
+ */
+export function serveTopic(opts: {
+  state: TopicState | (() => TopicState);
+  pages: Record<string, (version: number) => FakeResponse | undefined | Promise<FakeResponse | undefined>>;
+  extra?: FakeHandler;
+}) {
+  return mockFetch((req) => {
+    if (req.path === '/api/topics') return { body: [summary('demo')] };
+    if (req.path === '/api/topic/demo') return { body: typeof opts.state === 'function' ? opts.state() : opts.state };
+    const p = /^\/api\/page\/demo\/([^/]+)\/(\d+)$/.exec(req.path);
+    if (p) return Object.hasOwn(opts.pages, p[1] as string) ? opts.pages[p[1] as string]?.(Number(p[2])) : undefined;
+    return opts.extra?.(req);
+  });
 }

@@ -4,15 +4,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Fresh } from '../../src/shared/fresh';
-import { topicKey, topicsKey } from '../../src/web/api/queries';
-import { queryClient } from '../../src/web/api/queryClient';
-import { NotifyBell } from '../../src/web/layout/NotifyBell';
-import { useBrowserNotify } from '../../src/web/layout/useBrowserNotify';
-import { NOTIFY_ICON } from '../../src/web/lib/notifyIcon';
-import { UI_KEY } from '../../src/web/lib/storage';
-import { useUi } from '../../src/web/store/ui';
-import { meta, msg, renderWithClient, resetAll, summary, thread, topicState } from './helpers';
+import type { Fresh } from '../../../src/shared/fresh';
+import { topicKey, topicsKey } from '../../../src/web/api/queries';
+import { queryClient } from '../../../src/web/api/queryClient';
+import { NotifyBell } from '../../../src/web/layout/NotifyBell';
+import { useBrowserNotify } from '../../../src/web/layout/useBrowserNotify';
+import { NOTIFY_ICON } from '../../../src/web/lib/notifyIcon';
+import { UI_KEY } from '../../../src/web/lib/storage';
+import { useUi } from '../../../src/web/store/ui';
+import { meta, msg, renderWithClient, resetAll, summary, thread, topicState } from '../helpers';
 
 /** 偽の Notification：許可・作られた通知を、テストが決める */
 class FakeNotification {

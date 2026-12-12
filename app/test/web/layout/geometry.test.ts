@@ -19,7 +19,7 @@ import {
   sideMax,
   sideShown,
   sideWidth,
-} from '../../src/web/layout/geometry';
+} from '../../../src/web/layout/geometry';
 
 test('右の幅の上限：窓の 70%・左の一覧が開いていれば、本文の最小の幅を残す・下限 280', () => {
   expect(panelMax(true, 1600)).toBe(1600 - SIDE_W - DOC_MIN); // 1010（70% は 1120）

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { queryClient } from '../../src/web/api/queryClient';
-import { EndDialog } from '../../src/web/layout/EndDialog';
-import { SubmitDialog } from '../../src/web/layout/SubmitDialog';
-import { useUi } from '../../src/web/store/ui';
-import { installDialog, mockFetch, renderWithClient, resetAll, topicState } from './helpers';
+import { queryClient } from '../../../src/web/api/queryClient';
+import { EndDialog } from '../../../src/web/layout/EndDialog';
+import { SubmitDialog } from '../../../src/web/layout/SubmitDialog';
+import { useUi } from '../../../src/web/store/ui';
+import { installDialog, mockFetch, renderWithClient, resetAll, topicState } from '../helpers';
 
 beforeAll(installDialog);
 beforeEach(resetAll);

@@ -2,10 +2,10 @@
 // 「表示」ポップオーバー（F66）の Esc：日本語の変換中（isComposing・keyCode 229）は、変換の取り消しなので、閉じない。スライド表示のあいだも、項目は本文の幅・書体・文字サイズだけ（スライドの動きの設定はない）。
 import { act, fireEvent, render } from '@testing-library/react';
 import { beforeEach, expect, test } from 'vitest';
-import { ViewMenu } from '../../src/web/layout/ViewMenu';
-import { useSlides } from '../../src/web/store/slides';
-import { deckFixture } from '../support/page-frame';
-import { resetAll } from './helpers';
+import { ViewMenu } from '../../../src/web/layout/ViewMenu';
+import { useSlides } from '../../../src/web/store/slides';
+import { deckFixture } from '../../support/page-frame';
+import { resetAll } from '../helpers';
 
 beforeEach(() => resetAll());
 

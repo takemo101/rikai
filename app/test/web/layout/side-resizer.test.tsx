@@ -2,10 +2,10 @@
 // F23(7)：左の一覧の幅の取っ手（ドラッグ・矢印キー・ダブルクリック・狭めすぎて離すと畳む・畳んだあとの復帰・保存）
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, beforeEach, expect, test } from 'vitest';
-import { SideResizer } from '../../src/web/layout/SideResizer';
-import { UI_KEY } from '../../src/web/lib/storage';
-import { useUi } from '../../src/web/store/ui';
-import { installPointerCapture, resetAll } from './helpers';
+import { SideResizer } from '../../../src/web/layout/SideResizer';
+import { UI_KEY } from '../../../src/web/lib/storage';
+import { useUi } from '../../../src/web/store/ui';
+import { installPointerCapture, resetAll } from '../helpers';
 
 beforeAll(installPointerCapture);
 beforeEach(() => {

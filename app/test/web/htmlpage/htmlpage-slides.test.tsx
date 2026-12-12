@@ -2,19 +2,21 @@
 // スライド表示（F73・SL1）を、画面全体（App）でつなぐ：規約のページに「通常｜スライド」が出る・スライドで開く（枠は `?deck=1`）・枠が送る `page-doc`（`slide` つき）・`slides`・`slide-state` が、左の一覧・操作帯・解説欄に届く。
 // jsdom は iframe を読み込まず、レイアウトを測れない：枠からの知らせは、テストが、枠の窓から送る（`test/support/page-frame.ts` の `deckFixture`：親の検査を通る正しい形）。舞台の縮小・`100vh`・実際の橋は、実際の Chrome の e2e（`e2e/slides.spec.ts`）。
 // 敵意のある入力（偽の `slides`・`slide-state`・古い `rev`）は、親の検査が捨てる：表示を変えるだけで、コメント・保存に触れない。
-import { act, fireEvent, waitFor, within } from '@testing-library/react';
+import { fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../../../src/web/App';
 import { useSlides } from '../../../src/web/store/slides';
 import { deckFixture, navMessage, slideStateMessage, slidesMessage } from '../../support/page-frame';
 import {
+  articleFrame,
+  fromFrame,
+  htmlPage,
   installDialog,
   installPointerCapture,
   meta,
-  mockFetch,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   topicState,
 } from '../helpers';
 
@@ -48,23 +50,11 @@ const pagesMeta: Parameters<typeof meta>[0] = {
 };
 
 /** `root`：`html`・`other`：規約のない HTML のページ */
-function server(html: string) {
-  return mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path)) return { body: topicState({ meta: meta(pagesMeta), threads: [] }) };
-    if (/^\/api\/page\/demo\/root\/1$/.test(req.path)) return { body: { kind: 'html', html } };
-    if (/^\/api\/page\/demo\/other\/1$/.test(req.path)) return { body: { kind: 'html', html: PLAIN_SRC } };
-    return undefined;
+const server = (html: string) =>
+  serveTopic({
+    state: topicState({ meta: meta(pagesMeta), threads: [] }),
+    pages: { root: () => htmlPage(html), other: () => htmlPage(PLAIN_SRC) },
   });
-}
-
-const frame = () => document.querySelector<HTMLIFrameElement>('#article iframe.appframe');
-const fromFrame = (data: Record<string, unknown>) => {
-  const win = frame()?.contentWindow;
-  act(() => {
-    window.dispatchEvent(new MessageEvent('message', { data, source: win }));
-  });
-};
 const SPECS = [
   { blocks: [{ text: '一', heading: 1 as const }], title: '一枚目', note: '一枚目の解説' },
   { blocks: [{ text: '二', heading: 1 as const }], title: '二枚目', note: '<b>強い</b>解説' },
@@ -82,15 +72,15 @@ async function openDeck(html = DECK_SRC) {
   server(html);
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
   const sent: Record<string, unknown>[] = [];
-  vi.spyOn(frame()?.contentWindow as Window, 'postMessage').mockImplementation(((m: Record<string, unknown>) => {
+  vi.spyOn(articleFrame()?.contentWindow as Window, 'postMessage').mockImplementation(((m: Record<string, unknown>) => {
     sent.push(m);
   }) as never);
   const fx = deckFixture(SPECS);
-  fromFrame(fx.docMessage);
-  fromFrame(fx.slidesMsg);
-  fromFrame(slideStateMessage(1, 0));
+  fromFrame(articleFrame(), fx.docMessage);
+  fromFrame(articleFrame(), fx.slidesMsg);
+  fromFrame(articleFrame(), slideStateMessage(1, 0));
   return { sent, fx };
 }
 
@@ -98,8 +88,8 @@ test('規約のないページ：枠は `?deck=1` なし。スライドの操作
   server(PLAIN_SRC);
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
-  expect(frame()?.getAttribute('src')).not.toContain('deck');
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
+  expect(articleFrame()?.getAttribute('src')).not.toContain('deck');
   expect(document.querySelector('.deckbar')).toBeNull();
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(false);
   expect(useSlides.getState().key).toBeNull();
@@ -109,9 +99,9 @@ test('規約のページ：いつも「スライド」で開く（枠は `?deck=
   server(DECK_SRC);
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
-  expect(frame()?.getAttribute('src')).toMatch(/\/page\?mode=(light|dark)&deck=1$/);
-  expect(frame()?.getAttribute('sandbox')).toBe('allow-scripts');
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
+  expect(articleFrame()?.getAttribute('src')).toMatch(/\/page\?mode=(light|dark)&deck=1$/);
+  expect(articleFrame()?.getAttribute('sandbox')).toBe('allow-scripts');
   expect(document.querySelector('#docbar [data-view]')).toBeNull();
   expect((document.getElementById('docbar') as HTMLElement).hidden).toBe(true); // 版が 1 つ・子でない：ほかに出すものがない
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(true);
@@ -130,12 +120,12 @@ test('枠の `slides`・`slide-state`：左の一覧（題と番号のカード�
   expect(document.querySelector('.slide-notes p')?.textContent).toBe('一枚目の解説');
   expect(document.querySelector('nav.toc')).toBeNull(); // 目次の見出しは、出さない（同じ場所の入れ替え）
   // 2 枚目：`<b>` は文字のまま（要素にならない）
-  fromFrame(slideStateMessage(1, 1));
+  fromFrame(articleFrame(), slideStateMessage(1, 1));
   await waitFor(() => expect(count()).toBe('2 / 3'));
   expect(document.querySelector('.slide-notes p')?.textContent).toBe('<b>強い</b>解説');
   expect(document.querySelector('.slide-notes b')).toBeNull();
   // 3 枚目（最後）：次へが無効・解説なし（欄は残して「解説がありません」）
-  fromFrame(slideStateMessage(1, 2));
+  fromFrame(articleFrame(), slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   expect(buttons().next.disabled).toBe(true);
   expect(buttons().prev.disabled).toBe(false);
@@ -154,7 +144,7 @@ test('◀ ▶ は、`goto`（絶対の位置・`rev`）で頼む。位置は、�
   expect(count()).toBe('1 / 3'); // 楽観的に、書き換えない
   fireEvent.click(buttons().next); // 枠の応答の前に、もう一度：頼んだ位置（2 枚目）から数える
   expect(sent.filter((m) => m.type === 'goto').at(-1)).toMatchObject({ slide: 2 });
-  fromFrame(slideStateMessage(1, 2));
+  fromFrame(articleFrame(), slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   fireEvent.click(buttons().prev);
   expect(sent.filter((m) => m.type === 'goto').at(-1)).toMatchObject({ slide: 1 });
@@ -165,14 +155,14 @@ test('一覧のカードを押すと、そのスライドへ（`goto`）。タ�
   await waitFor(() => expect(cardTitles()).toHaveLength(3));
   fireEvent.click(document.querySelectorAll('.slide-list .sl-card')[2] as HTMLElement);
   expect(sent.filter((m) => m.type === 'goto').at(-1)).toEqual({ __rikai: 1, type: 'goto', rev: 1, slide: 2 });
-  fromFrame(slideStateMessage(1, 2));
+  fromFrame(articleFrame(), slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   const n = sent.filter((m) => m.type === 'goto').length;
-  fromFrame(navMessage('next')); // 最後：進めない
+  fromFrame(articleFrame(), navMessage('next')); // 最後：進めない
   expect(sent.filter((m) => m.type === 'goto')).toHaveLength(n);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(Date.now() + 5000); // `nav` の頻度の窓（1 秒）を、空ける
-  fromFrame(navMessage('prev'));
+  fromFrame(articleFrame(), navMessage('prev'));
   vi.useRealTimers();
   expect(sent.filter((m) => m.type === 'goto').at(-1)).toMatchObject({ slide: 1 });
 });
@@ -187,13 +177,13 @@ test('`rev` の競合：`page-doc` より先に届いた `slides` は、覚え�
     ],
     { rev: 2 },
   );
-  fromFrame(next.slidesMsg); // `page-doc`（rev 2）より先
+  fromFrame(articleFrame(), next.slidesMsg); // `page-doc`（rev 2）より先
   expect(cardTitles()).toEqual(['一枚目', '二枚目', '三枚目']); // まだ、古い一覧
-  fromFrame(slideStateMessage(2, 1)); // 同じく、先に届いた位置
-  fromFrame(next.docMessage);
+  fromFrame(articleFrame(), slideStateMessage(2, 1)); // 同じく、先に届いた位置
+  fromFrame(articleFrame(), next.docMessage);
   await waitFor(() => expect(cardTitles()).toEqual(['新 1', '新 2']));
   await waitFor(() => expect(count()).toBe('2 / 2')); // 覚えていた位置も、処理された
-  fromFrame(slideStateMessage(1, 0)); // 古い rev
+  fromFrame(articleFrame(), slideStateMessage(1, 0)); // 古い rev
   expect(count()).toBe('2 / 2');
   void sent;
 });
@@ -226,7 +216,7 @@ test.each([
   await openDeck();
   await waitFor(() => expect(cardTitles()).toHaveLength(3));
   const base = slidesMessage(1, useSlides.getState().items as never);
-  fromFrame(forge(base));
+  fromFrame(articleFrame(), forge(base));
   expect(cardTitles()).toEqual(['一枚目', '二枚目', '三枚目']);
 });
 
@@ -239,7 +229,7 @@ test.each([
 ])('偽の `slide-state`（%s）は、捨てる：位置は、変わらない', async (_n, over) => {
   await openDeck();
   await waitFor(() => expect(count()).toBe('1 / 3'));
-  fromFrame(slideStateMessage(1, 1, over));
+  fromFrame(articleFrame(), slideStateMessage(1, 1, over));
   expect(count()).toBe('1 / 3');
 });
 
@@ -247,14 +237,14 @@ test('`page-doc` が deck の形でない（`slide` のないブロック）枠�
   server(DECK_SRC);
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
   const fx = deckFixture(SPECS);
   const plain = {
     ...fx.docMessage,
     blocks: (fx.docMessage.blocks as Array<Record<string, unknown>>).map(({ slide: _s, ...b }) => b),
   };
-  fromFrame(plain);
-  fromFrame(fx.slidesMsg);
+  fromFrame(articleFrame(), plain);
+  fromFrame(articleFrame(), fx.slidesMsg);
   await new Promise((r) => setTimeout(r, 20));
   expect(cardTitles()).toEqual([]);
   expect(useSlides.getState().ready).toBe(false);
@@ -263,7 +253,7 @@ test('`page-doc` が deck の形でない（`slide` のないブロック）枠�
 test('枠の再読み込み（`rev` が戻る）：古いスライドの一覧・位置を、残さない', async () => {
   await openDeck();
   await waitFor(() => expect(cardTitles()).toHaveLength(3));
-  fromFrame(deckFixture(SPECS, { rev: 1 }).docMessage); // rev が、前より大きくならない
+  fromFrame(articleFrame(), deckFixture(SPECS, { rev: 1 }).docMessage); // rev が、前より大きくならない
   await waitFor(() => expect(useSlides.getState().ready).toBe(false));
   expect(cardTitles()).toEqual([]);
 });
@@ -272,15 +262,15 @@ test('スライドのあるページは、いつもスライド：規約のな�
   await openDeck();
   await waitFor(() => expect(cardTitles()).toHaveLength(3));
   location.hash = '#/demo/other';
-  await waitFor(() => expect(frame()?.getAttribute('src')).not.toContain('deck'));
+  await waitFor(() => expect(articleFrame()?.getAttribute('src')).not.toContain('deck'));
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(false);
   expect(document.querySelector('.deckbar')).toBeNull();
   location.hash = '#/demo/root';
-  await waitFor(() => expect(frame()?.getAttribute('src')).toContain('&deck=1'));
+  await waitFor(() => expect(articleFrame()?.getAttribute('src')).toContain('&deck=1'));
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(true);
   const fx = deckFixture(SPECS);
-  fromFrame(fx.docMessage);
-  fromFrame(fx.slidesMsg);
+  fromFrame(articleFrame(), fx.docMessage);
+  fromFrame(articleFrame(), fx.slidesMsg);
   await waitFor(() => expect(cardTitles()).toHaveLength(3));
   expect(document.querySelector('.deckbar')).not.toBeNull();
   expect(document.querySelector('.viewseg')).toBeNull(); // 操作帯が出たあとも、「通常｜スライド」の切り替えは、ない
@@ -297,13 +287,13 @@ test('スライドが 0 枚（空の `slides`）：「このページには、�
   server(DECK_SRC);
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
   const empty = deckFixture([], { outside: ['外の文'] });
-  fromFrame(empty.docMessage);
-  fromFrame(empty.slidesMsg);
+  fromFrame(articleFrame(), empty.docMessage);
+  fromFrame(articleFrame(), empty.slidesMsg);
   await waitFor(() =>
     expect(document.querySelector('.deckbar .dk-empty')?.textContent).toContain('スライドがありません'),
   );
   expect(within(document.querySelector('.deckbar') as HTMLElement).queryByRole('button')).toBeNull();
-  expect(frame()?.getAttribute('src')).toContain('&deck=1');
+  expect(articleFrame()?.getAttribute('src')).toContain('&deck=1');
 });

@@ -2,11 +2,11 @@
 // 左の一覧の「理解の対象」：グループ・並び・畳み・「ほか n 件」・絞り込み・キーボード・節の開閉・保存（F54・F61 の改善）
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, test } from 'vitest';
-import { SideNav } from '../../src/web/layout/SideNav';
-import { TopicList } from '../../src/web/layout/TopicList';
-import { UI_KEY } from '../../src/web/lib/storage';
-import { initialUi, useUi } from '../../src/web/store/ui';
-import { resetAll, summary } from './helpers';
+import { SideNav } from '../../../src/web/layout/SideNav';
+import { TopicList } from '../../../src/web/layout/TopicList';
+import { UI_KEY } from '../../../src/web/lib/storage';
+import { initialUi, useUi } from '../../../src/web/store/ui';
+import { resetAll, summary } from '../helpers';
 
 beforeEach(() => resetAll());
 

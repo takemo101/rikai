@@ -2,14 +2,14 @@
 // 「いま、誰の番か」（F39）の表示：上のバーの `#turn`（4 状態・押したときの移動・読み上げ）・左の一覧の印・カードの札
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, test } from 'vitest';
-import type { Message, Thread } from '../../src/shared/types';
-import { SideNav } from '../../src/web/layout/SideNav';
-import { TopBar } from '../../src/web/layout/TopBar';
-import { parseHash } from '../../src/web/lib/route';
-import { buildView } from '../../src/web/lib/view';
-import { threadStatus } from '../../src/web/panel/logic';
-import { useUi } from '../../src/web/store/ui';
-import { meta, msg, resetAll, summary, thread, topicState } from './helpers';
+import type { Message, Thread } from '../../../src/shared/types';
+import { SideNav } from '../../../src/web/layout/SideNav';
+import { TopBar } from '../../../src/web/layout/TopBar';
+import { parseHash } from '../../../src/web/lib/route';
+import { buildView } from '../../../src/web/lib/view';
+import { threadStatus } from '../../../src/web/panel/logic';
+import { useUi } from '../../../src/web/store/ui';
+import { meta, msg, resetAll, summary, thread, topicState } from '../helpers';
 
 beforeEach(() => resetAll());
 

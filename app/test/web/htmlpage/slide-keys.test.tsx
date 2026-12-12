@@ -11,13 +11,15 @@ import { createSlidesStore, useSlides } from '../../../src/web/store/slides';
 import { useUi } from '../../../src/web/store/ui';
 import { deckFixture, keyMessage, slideStateMessage } from '../../support/page-frame';
 import {
+  articleFrame,
+  fromFrame,
+  htmlPage,
   installDialog,
   installPointerCapture,
   meta,
-  mockFetch,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   topicState,
 } from '../helpers';
 
@@ -228,21 +230,11 @@ const pagesMeta: Parameters<typeof meta>[0] = {
     root: { title: '図解', parent: null, versions: 1, createdAt: '', kind: 'html' },
   },
 };
-function server(html: string) {
-  return mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path)) return { body: topicState({ meta: meta(pagesMeta), threads: [] }) };
-    if (/^\/api\/page\/demo\/root\/1$/.test(req.path)) return { body: { kind: 'html', html } };
-    return undefined;
+const server = (html: string) =>
+  serveTopic({
+    state: topicState({ meta: meta(pagesMeta), threads: [] }),
+    pages: { root: () => htmlPage(html) },
   });
-}
-const frame = () => document.querySelector<HTMLIFrameElement>('#article iframe.appframe');
-const fromFrame = (data: unknown) => {
-  const win = frame()?.contentWindow;
-  act(() => {
-    window.dispatchEvent(new MessageEvent('message', { data, source: win }));
-  });
-};
 const SPECS = [
   { blocks: [{ text: '一', heading: 1 as const }], title: '一枚目' },
   { blocks: [{ text: '二', heading: 1 as const }], title: '二枚目' },
@@ -252,15 +244,15 @@ async function openDeck(html = DECK_SRC) {
   server(html);
   location.hash = '#/demo/root';
   const view = renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
   const sent: Record<string, unknown>[] = [];
-  vi.spyOn(frame()?.contentWindow as Window, 'postMessage').mockImplementation(((m: Record<string, unknown>) => {
+  vi.spyOn(articleFrame()?.contentWindow as Window, 'postMessage').mockImplementation(((m: Record<string, unknown>) => {
     sent.push(m);
   }) as never);
   const fx = deckFixture(SPECS);
-  fromFrame(fx.docMessage);
-  fromFrame(fx.slidesMsg);
-  fromFrame(slideStateMessage(1, 0));
+  fromFrame(articleFrame(), fx.docMessage);
+  fromFrame(articleFrame(), fx.slidesMsg);
+  fromFrame(articleFrame(), slideStateMessage(1, 0));
   await waitFor(() => expect(document.querySelector('.deckbar .dk-count')?.textContent).toBe('1 / 3'));
   const gotos = () => sent.filter((m) => m.type === 'goto');
   return { sent, gotos, view };
@@ -277,12 +269,12 @@ describe('画面の keydown（フォーカスが、枠の外）', () => {
     const { gotos } = await openDeck();
     press({ key: 'ArrowRight' });
     expect(gotos().at(-1)).toMatchObject({ __rikai: 1, type: 'goto', rev: 1, slide: 1 });
-    fromFrame(slideStateMessage(1, 1));
+    fromFrame(articleFrame(), slideStateMessage(1, 1));
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 1000);
     press({ key: 'ArrowRight' });
     expect(gotos().at(-1)).toMatchObject({ slide: 2 });
-    fromFrame(slideStateMessage(1, 2));
+    fromFrame(articleFrame(), slideStateMessage(1, 2));
     const last = gotos().length;
     vi.setSystemTime(Date.now() + 1000);
     press({ key: 'ArrowRight' }); // 最後：何も起きない
@@ -290,11 +282,11 @@ describe('画面の keydown（フォーカスが、枠の外）', () => {
     vi.setSystemTime(Date.now() + 1000);
     press({ key: 'ArrowLeft' });
     expect(gotos().at(-1)).toMatchObject({ slide: 1 });
-    fromFrame(slideStateMessage(1, 1));
+    fromFrame(articleFrame(), slideStateMessage(1, 1));
     vi.setSystemTime(Date.now() + 1000);
     press({ key: 'ArrowLeft' });
     expect(gotos().at(-1)).toMatchObject({ slide: 0 });
-    fromFrame(slideStateMessage(1, 0));
+    fromFrame(articleFrame(), slideStateMessage(1, 0));
     const n = gotos().length;
     vi.setSystemTime(Date.now() + 1000);
     press({ key: 'ArrowLeft' }); // 最初：何も起きない
@@ -397,7 +389,7 @@ describe('画面の keydown（フォーカスが、枠の外）', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     press({ key: 'ArrowRight' });
     expect(gotos()).toHaveLength(1);
-    fromFrame(slideStateMessage(1, 1));
+    fromFrame(articleFrame(), slideStateMessage(1, 1));
     vi.setSystemTime(Date.now() + 50);
     press({ key: 'ArrowRight', repeat: true });
     expect(gotos()).toHaveLength(1);
@@ -417,10 +409,10 @@ describe('画面の keydown（フォーカスが、枠の外）', () => {
 describe('枠の中のキー（`key`）：親が検査して、`move`', () => {
   test('`key`（next・prev）は、◀ ▶ と同じ `goto`', async () => {
     const { gotos } = await openDeck();
-    fromFrame(keyMessage('next'));
+    fromFrame(articleFrame(), keyMessage('next'));
     expect(gotos().at(-1)).toMatchObject({ __rikai: 1, type: 'goto', rev: 1, slide: 1 });
-    fromFrame(slideStateMessage(1, 1));
-    fromFrame(keyMessage('prev'));
+    fromFrame(articleFrame(), slideStateMessage(1, 1));
+    fromFrame(articleFrame(), keyMessage('prev'));
     expect(gotos().at(-1)).toMatchObject({ slide: 0 });
   });
 
@@ -434,13 +426,13 @@ describe('枠の中のキー（`key`）：親が検査して、`move`', () => {
     ['`__rikai` が違う', keyMessage('next', { __rikai: 2 })],
   ])('敵意のある入力（%s）：捨てる', async (_n, msg) => {
     const { gotos } = await openDeck();
-    fromFrame(msg);
+    fromFrame(articleFrame(), msg);
     expect(gotos()).toHaveLength(0);
   });
 
   test('1 秒に 20 回を超える連打は、捨てる（上限：`goto` は 20 回まで）', async () => {
     const { gotos } = await openDeck();
-    for (let i = 0; i < 60; i++) fromFrame(keyMessage(i % 2 === 0 ? 'next' : 'prev'));
+    for (let i = 0; i < 60; i++) fromFrame(articleFrame(), keyMessage(i % 2 === 0 ? 'next' : 'prev'));
     expect(gotos().length).toBeLessThanOrEqual(20);
     expect(gotos().length).toBeGreaterThan(0);
   });
@@ -448,13 +440,13 @@ describe('枠の中のキー（`key`）：親が検査して、`move`', () => {
   test('概観が開いているとき・スライドがないときは、動かさない', async () => {
     const { gotos } = await openDeck();
     act(() => useUi.getState().openOverview());
-    fromFrame(keyMessage('next'));
+    fromFrame(articleFrame(), keyMessage('next'));
     expect(gotos()).toHaveLength(0);
   });
 
   test('`key` は、`goto` のほかに、何も変えない（位置は、枠が持つ：表示の位置は、`slide-state` まで動かない）', async () => {
     await openDeck();
-    fromFrame(keyMessage('next'));
+    fromFrame(articleFrame(), keyMessage('next'));
     expect(useSlides.getState().cur).toBe(0);
   });
 });
@@ -463,9 +455,9 @@ test('規約のないページ：キーを足さない（`goto` を送らない�
   server(PLAIN_SRC);
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
   const sent: unknown[] = [];
-  vi.spyOn(frame()?.contentWindow as Window, 'postMessage').mockImplementation(((m: unknown) => {
+  vi.spyOn(articleFrame()?.contentWindow as Window, 'postMessage').mockImplementation(((m: unknown) => {
     sent.push(m);
   }) as never);
   const e = kd();

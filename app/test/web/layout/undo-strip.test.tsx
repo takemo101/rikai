@@ -4,16 +4,16 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { UNDO_WINDOW_MS } from '../../src/shared/undo';
-import { useTopic } from '../../src/web/api/queries';
-import { queryClient } from '../../src/web/api/queryClient';
-import { Toast } from '../../src/web/layout/Toast';
-import { buildView } from '../../src/web/lib/view';
-import { UndoStrip } from '../../src/web/panel/UndoStrip';
-import { useUndoStripGuard } from '../../src/web/panel/useUndoStripGuard';
-import { useUi } from '../../src/web/store/ui';
-import { meta, mockFetch, resetAll, topicState } from './helpers';
-import { renderPanel, stubScroll, thread, user } from './panel/fixtures';
+import { UNDO_WINDOW_MS } from '../../../src/shared/undo';
+import { useTopic } from '../../../src/web/api/queries';
+import { queryClient } from '../../../src/web/api/queryClient';
+import { Toast } from '../../../src/web/layout/Toast';
+import { buildView } from '../../../src/web/lib/view';
+import { UndoStrip } from '../../../src/web/panel/UndoStrip';
+import { useUndoStripGuard } from '../../../src/web/panel/useUndoStripGuard';
+import { useUi } from '../../../src/web/store/ui';
+import { meta, mockFetch, resetAll, topicState } from '../helpers';
+import { renderPanel, stubScroll, thread, user } from '../panel/fixtures';
 
 beforeEach(() => {
   resetAll();

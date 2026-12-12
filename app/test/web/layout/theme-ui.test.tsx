@@ -3,10 +3,10 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { TopBar } from '../../src/web/layout/TopBar';
-import { UI_KEY } from '../../src/web/lib/storage';
-import { useUi } from '../../src/web/store/ui';
-import { resetAll } from './helpers';
+import { TopBar } from '../../../src/web/layout/TopBar';
+import { UI_KEY } from '../../../src/web/lib/storage';
+import { useUi } from '../../../src/web/store/ui';
+import { resetAll } from '../helpers';
 
 beforeEach(() => {
   resetAll();

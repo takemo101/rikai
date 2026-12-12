@@ -10,7 +10,7 @@ import { registeredFrames } from '../../../src/web/htmlapp/frameRegistry';
 import { buildView } from '../../../src/web/lib/view';
 import { useDoc } from '../../../src/web/store/doc';
 import { useUi } from '../../../src/web/store/ui';
-import { meta, resetAll, thread, topicState } from '../helpers';
+import { fromFrame, meta, resetAll, thread, topicState } from '../helpers';
 
 // Mermaid は、図ごとに、解決のしかたを、テストが決める
 const mermaidRender = vi.fn<(id: string, code: string) => Promise<{ svg: string }>>();
@@ -278,12 +278,6 @@ test('html-app の枠：描き直すと、前の枠を橋から外して、新�
   del.mockRestore();
 });
 
-const fromFrame = (source: Window | null, data: unknown): void => {
-  const e = new MessageEvent('message', { data });
-  Object.defineProperty(e, 'source', { value: source });
-  window.dispatchEvent(e);
-};
-
 test('要素を選ぶ（F42・F45）：ボタン → 枠が選んだ要素 → その枠への下書き（「枠から：」の錨・下書きの frameMeta）。本文は空。自動では、送らない。選んでいないときの pick は、下書きを作らない', async () => {
   queryClient.setQueryData(
     topicKey('demo'),
@@ -303,12 +297,12 @@ test('要素を選ぶ（F42・F45）：ボタン → 枠が選んだ要素 → �
     styles: { display: 'inline-block' },
     frame: { w: 634, h: 400 },
   };
-  act(() => fromFrame(frame.contentWindow, msg)); // ボタンを押していない
+  fromFrame(frame, msg); // ボタンを押していない
   expect(useUi.getState().composer).toBeNull();
-  fromFrame(frame.contentWindow, { __rikai: 1, type: 'state', json: '{"step":2}' });
+  fromFrame(frame, { __rikai: 1, type: 'state', json: '{"step":2}' });
   act(() => (art().querySelector('button[data-pick]') as HTMLButtonElement).click());
   expect(art().querySelector('.apppick')?.textContent).toBe('枠の中で、要素を押してください（Esc で中止）');
-  act(() => fromFrame(frame.contentWindow, msg));
+  fromFrame(frame, msg);
   const c = useUi.getState().composer;
   expect(c?.anchor.label).toBe('枠から：button'); // 枠が決めた長い文字（セレクタ・文字）は、ラベルに入れない（tag だけ）
   expect(c?.anchor.blockTag).toBe('DIV');
@@ -339,7 +333,7 @@ test('「この枠にコメント」：枠が知らせた状態があれば、�
   act(() => screen.getByText('この枠にコメント').click());
   expect(useUi.getState().drafts.composer).toBe(''); // 本文は、いつも空
   expect(useUi.getState().composer?.frameMeta).toBeUndefined(); // 状態がない
-  fromFrame(frame.contentWindow, { __rikai: 1, type: 'state', json: '{"cart":[1,2]}' });
+  fromFrame(frame, { __rikai: 1, type: 'state', json: '{"cart":[1,2]}' });
   act(() => screen.getByText('この枠にコメント').click());
   expect(useUi.getState().drafts.composer).toBe(''); // 状態は、本文に書かない
   expect(useUi.getState().composer?.frameMeta).toEqual({ state: '{"cart":[1,2]}' });

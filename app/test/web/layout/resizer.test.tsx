@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, beforeEach, expect, test } from 'vitest';
-import { Resizer } from '../../src/web/layout/Resizer';
-import { UI_KEY } from '../../src/web/lib/storage';
-import { useUi } from '../../src/web/store/ui';
-import { installPointerCapture, resetAll } from './helpers';
+import { Resizer } from '../../../src/web/layout/Resizer';
+import { UI_KEY } from '../../../src/web/lib/storage';
+import { useUi } from '../../../src/web/store/ui';
+import { installPointerCapture, resetAll } from '../helpers';
 
 beforeAll(installPointerCapture);
 beforeEach(() => {

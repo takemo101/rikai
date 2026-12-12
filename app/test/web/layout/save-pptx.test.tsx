@@ -3,30 +3,31 @@
 // 進み具合（`role="status"`・やめる）・失敗はエラーのトースト（番号と題）・同時に 1 つ・比べる画面では出ない。**撮る側（枠）は、スライドの置き場の `capture` を差し替える**（枠の仕組みは `slideThumbs.test.ts`・実際の Chrome は `e2e/slide-pptx.spec.ts`）。
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { CaptureResult } from '../../src/shared/slides';
-import { App } from '../../src/web/App';
-import { startPptxSave } from '../../src/web/layout/pptxSave';
-import { ViewMenu } from '../../src/web/layout/ViewMenu';
-import { saveBlob } from '../../src/web/lib/download';
-import { getView } from '../../src/web/lib/view';
-import { usePptxSave } from '../../src/web/store/pptxSave';
-import { useSlides } from '../../src/web/store/slides';
-import { useUi } from '../../src/web/store/ui';
-import { deckFixture } from '../support/page-frame';
-import { solidPng } from '../support/png';
+import type { CaptureResult } from '../../../src/shared/slides';
+import { App } from '../../../src/web/App';
+import { startPptxSave } from '../../../src/web/layout/pptxSave';
+import { ViewMenu } from '../../../src/web/layout/ViewMenu';
+import { saveBlob } from '../../../src/web/lib/download';
+import { getView } from '../../../src/web/lib/view';
+import { usePptxSave } from '../../../src/web/store/pptxSave';
+import { useSlides } from '../../../src/web/store/slides';
+import { useUi } from '../../../src/web/store/ui';
+import { deckFixture } from '../../support/page-frame';
+import { solidPng } from '../../support/png';
 import {
+  byId,
+  htmlPage,
   installDialog,
   installPointerCapture,
   meta,
-  mockFetch,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   topicState,
-} from './helpers';
+} from '../helpers';
 
-vi.mock('../../src/web/lib/download', async (orig) => {
-  const actual = await orig<typeof import('../../src/web/lib/download')>();
+vi.mock('../../../src/web/lib/download', async (orig) => {
+  const actual = await orig<typeof import('../../../src/web/lib/download')>();
   return { ...actual, saveBlob: vi.fn() };
 });
 
@@ -45,7 +46,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const btn = () => document.getElementById('btn-save-pptx') as HTMLButtonElement | null;
 /** 「PowerPoint で保存」を押す（選択はない：そのまま、始まる） */
 function begin(): void {
@@ -57,19 +57,13 @@ const OK_PNG = `data:image/png;base64,${Buffer.from(solidPng(1920, 1080)).toStri
 const ok: CaptureResult = { ok: true, png: OK_PNG, runs: [] };
 
 const SRC = '<!doctype html><title>図解</title><h1>題</h1>';
-function server(src = SRC): void {
-  mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path))
-      return {
-        body: topicState({
-          meta: meta({ pages: { root: { title: '図解', parent: null, versions: 3, createdAt: '', kind: 'html' } } }),
-        }),
-      };
-    if (/^\/api\/page\/demo\/root\/\d+$/.test(req.path)) return { body: { kind: 'html', html: src } };
-    return undefined;
+const server = (src = SRC) =>
+  serveTopic({
+    state: topicState({
+      meta: meta({ pages: { root: { title: '図解', parent: null, versions: 3, createdAt: '', kind: 'html' } } }),
+    }),
+    pages: { root: () => htmlPage(src) },
   });
-}
 async function openPage(src = SRC): Promise<void> {
   server(src);
   location.hash = '#/demo/root';

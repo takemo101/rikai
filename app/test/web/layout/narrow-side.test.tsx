@@ -4,10 +4,10 @@
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test } from 'vitest';
-import { TopBar } from '../../src/web/layout/TopBar';
-import { UI_KEY } from '../../src/web/lib/storage';
-import { useUi } from '../../src/web/store/ui';
-import { resetAll } from './helpers';
+import { TopBar } from '../../../src/web/layout/TopBar';
+import { UI_KEY } from '../../../src/web/lib/storage';
+import { useUi } from '../../../src/web/store/ui';
+import { resetAll } from '../helpers';
 
 beforeEach(() => resetAll());
 const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { value: w, configurable: true });

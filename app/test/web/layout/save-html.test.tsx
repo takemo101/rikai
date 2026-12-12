@@ -3,28 +3,29 @@
 // 書き出しの本体（`exportHtml`）は、差し替える（その中身は、`doc/export-*.test.ts`）。ここは、ボタンと、受け取った結果の扱い。
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { App } from '../../src/web/App';
-import { ExportError } from '../../src/web/doc/export/exportCommon';
-import { exportHtml } from '../../src/web/doc/export/exportPage';
-import { saveBlob } from '../../src/web/lib/download';
-import { useDoc } from '../../src/web/store/doc';
+import { App } from '../../../src/web/App';
+import { ExportError } from '../../../src/web/doc/export/exportCommon';
+import { exportHtml } from '../../../src/web/doc/export/exportPage';
+import { saveBlob } from '../../../src/web/lib/download';
+import { useDoc } from '../../../src/web/store/doc';
 import {
+  byId,
   installDialog,
   installPointerCapture,
+  mdPage,
   meta,
-  mockFetch,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   topicState,
-} from './helpers';
+} from '../helpers';
 
-vi.mock('../../src/web/doc/export/exportPage', async (orig) => {
-  const actual = await orig<typeof import('../../src/web/doc/export/exportPage')>();
+vi.mock('../../../src/web/doc/export/exportPage', async (orig) => {
+  const actual = await orig<typeof import('../../../src/web/doc/export/exportPage')>();
   return { ...actual, exportHtml: vi.fn() };
 });
-vi.mock('../../src/web/lib/download', async (orig) => {
-  const actual = await orig<typeof import('../../src/web/lib/download')>();
+vi.mock('../../../src/web/lib/download', async (orig) => {
+  const actual = await orig<typeof import('../../../src/web/lib/download')>();
   return { ...actual, saveBlob: vi.fn() };
 });
 
@@ -40,7 +41,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const htmlBtn = () => byId('btn-save-html') as HTMLButtonElement;
 const pages: Parameters<typeof meta>[0] = {
   pages: {
@@ -50,15 +50,11 @@ const pages: Parameters<typeof meta>[0] = {
 };
 const md = (page: string, v: number): string => `# ${page} の v${v}\n\n作り物の本文です。\n`;
 
-function server(): void {
-  mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path)) return { body: topicState({ meta: meta(pages) }) };
-    const p = /^\/api\/page\/demo\/([^/]+)\/(\d+)$/.exec(req.path);
-    if (p) return { body: { markdown: md(p[1] as string, Number(p[2])) } };
-    return undefined;
+const server = () =>
+  serveTopic({
+    state: topicState({ meta: meta(pages) }),
+    pages: { root: (v) => mdPage(md('root', v)), sub: (v) => mdPage(md('sub', v)) },
   });
-}
 const ok = (size: number, failed = { images: [] as string[], frames: [] as string[] }) => ({
   blob: new Blob([new Uint8Array(size)], { type: 'text/html' }),
   failed,

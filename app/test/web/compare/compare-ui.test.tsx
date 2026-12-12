@@ -10,13 +10,14 @@ import { queryClient } from '../../../src/web/api/queryClient';
 import { registeredFrames } from '../../../src/web/htmlapp/frameRegistry';
 import { useUi } from '../../../src/web/store/ui';
 import {
+  byId,
   installDialog,
   installPointerCapture,
+  mdPage,
   meta,
-  mockFetch,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   topicState,
 } from '../helpers';
 
@@ -30,7 +31,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const pages = (versions: number): Meta['pages'] => ({
   root: { title: '全体', parent: null, versions, createdAt: '' },
   detail: { title: '詳細', parent: 'root', versions: 1, createdAt: '' },
@@ -41,21 +41,17 @@ const state = (versions: number): TopicState => topicState({ meta: meta({ pages:
 const doc = (v: number) =>
   `# 題\n\n共通の段落です。\n\n版 ${v} だけの内容。数字は ${v * 11} です。\n\n\`\`\`html-app height=120\n<p>枠 v${v}</p>\n\`\`\`\n`;
 
-function server(
+const server = (
   versions: number,
   over: (v: number) => { status?: number; body: unknown } | undefined = () => undefined,
-) {
-  return mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (req.path === '/api/topic/demo') return { body: state(versions) };
-    const p = /^\/api\/page\/demo\/([^/]+)\/(\d+)$/.exec(req.path);
-    if (p) {
-      const v = Number(p[2]);
-      return over(v) ?? { body: { markdown: p[1] === 'root' ? doc(v) : `# 詳細\n\n本文 v${v}\n` } };
-    }
-    return undefined;
+) =>
+  serveTopic({
+    state: state(versions),
+    pages: {
+      root: (v) => over(v) ?? mdPage(doc(v)),
+      detail: (v) => over(v) ?? mdPage(`# 詳細\n\n本文 v${v}\n`),
+    },
   });
-}
 
 async function openApp(hash = '#/demo/root') {
   location.hash = hash;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // 見出しの目次の、純粋な部分：見出しの集め方（入れ子・コードブロックの `#`・同じ文字・空・除く置き場）・節ごとのコメントの数・読んでいる見出しの判定。
 import { describe, expect, test } from 'vitest';
-import { mdToFragment } from '../../src/web/doc/render/markdown';
+import { mdToFragment } from '../../../src/web/doc/render/markdown';
 import {
   activeHeading,
   collectHeadings,
@@ -12,7 +12,7 @@ import {
   type SectionCount,
   sameTitle,
   sectionCounts,
-} from '../../src/web/layout/outlineHeadings';
+} from '../../../src/web/layout/outlineHeadings';
 
 /** 本物の描画（Markdown → 無害化）を通した本文。実際の `#article` と同じ形 */
 function article(md: string): HTMLElement {

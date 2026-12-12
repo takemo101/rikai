@@ -3,16 +3,16 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { AppToolbar } from '../../src/web/htmlapp/AppToolbar';
-import type { AppFrame } from '../../src/web/htmlapp/frameRegistry';
-import type { FrameState } from '../../src/web/htmlapp/frameState';
-import { Toast } from '../../src/web/layout/Toast';
-import { TopBar } from '../../src/web/layout/TopBar';
-import { parseHash } from '../../src/web/lib/route';
-import { buildView } from '../../src/web/lib/view';
-import { toast, useUi } from '../../src/web/store/ui';
-import { meta, resetAll, topicState } from './helpers';
-import { ai, anchor, renderPanel, stubScroll, thread, user } from './panel/fixtures';
+import { AppToolbar } from '../../../src/web/htmlapp/AppToolbar';
+import type { AppFrame } from '../../../src/web/htmlapp/frameRegistry';
+import type { FrameState } from '../../../src/web/htmlapp/frameState';
+import { Toast } from '../../../src/web/layout/Toast';
+import { TopBar } from '../../../src/web/layout/TopBar';
+import { parseHash } from '../../../src/web/lib/route';
+import { buildView } from '../../../src/web/lib/view';
+import { toast, useUi } from '../../../src/web/store/ui';
+import { meta, resetAll, topicState } from '../helpers';
+import { ai, anchor, renderPanel, stubScroll, thread, user } from '../panel/fixtures';
 
 beforeEach(() => {
   resetAll();
@@ -217,8 +217,8 @@ test('「まだ AI には送られません」の手がかり：新しいコメ�
 
 // ---- 状態の言葉（C4）：同じ状態には、画面のどこでも同じ言葉 ----
 test('状態の言葉：カードの札・上の札・タブ・左の一覧が、同じ言葉（AI の返信待ち／未回答の質問／AI の返信／未解決／解決済み／未送信）', async () => {
-  const { threadStatus } = await import('../../src/web/panel/logic');
-  const { turnLabel, turnOfTopic } = await import('../../src/web/lib/turn');
+  const { threadStatus } = await import('../../../src/web/panel/logic');
+  const { turnLabel, turnOfTopic } = await import('../../../src/web/lib/turn');
   const base = { threads: [], unsent: 0, pending: 0, closed: false, seen: new Set<string>() };
   expect(turnLabel(turnOfTopic({ ...base, pending: 1 }))).toBe('AI の返信待ち'); // 上の札
   expect(threadStatus(thread({ id: 't', messages: [user('a', { round: 1, sent: true })] }), [1])[0]).toBe(

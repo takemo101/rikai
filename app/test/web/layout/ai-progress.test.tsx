@@ -2,11 +2,11 @@
 // AI の進捗メッセージ（`rikai progress`）の表示：上のバーの `#top-ai`。文字として出す・読み上げの間隔・消えたとき。
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { AiProgress, SPEAK_GAP_MS } from '../../src/web/layout/AiProgress';
-import { TopBar } from '../../src/web/layout/TopBar';
-import { parseHash } from '../../src/web/lib/route';
-import { buildView } from '../../src/web/lib/view';
-import { resetAll, topicState } from './helpers';
+import { AiProgress, SPEAK_GAP_MS } from '../../../src/web/layout/AiProgress';
+import { TopBar } from '../../../src/web/layout/TopBar';
+import { parseHash } from '../../../src/web/lib/route';
+import { buildView } from '../../../src/web/lib/view';
+import { resetAll, topicState } from '../helpers';
 
 beforeEach(() => {
   resetAll();

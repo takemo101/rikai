@@ -10,13 +10,15 @@ import { useDoc } from '../../../src/web/store/doc';
 import { useUi } from '../../../src/web/store/ui';
 import { blockHash, pageDoc, pageDocMessage, selectionMessage } from '../../support/page-frame';
 import {
+  articleFrame,
+  fromFrame,
+  htmlPage,
   installDialog,
   installPointerCapture,
   meta,
-  mockFetch,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   thread,
   topicState,
 } from '../helpers';
@@ -31,13 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const frame = () => document.querySelector<HTMLIFrameElement>('#article iframe.appframe');
-const fromFrame = (data: Record<string, unknown>) => {
-  const win = frame()?.contentWindow;
-  act(() => {
-    window.dispatchEvent(new MessageEvent('message', { data: { __rikai: 1, ...data }, source: win }));
-  });
-};
+const fromPage = (data: Record<string, unknown>) => fromFrame(articleFrame(), { __rikai: 1, ...data });
 const base: Anchor = {
   blockId: '',
   blockHash: '',
@@ -52,33 +48,26 @@ const word = (quote: string): Anchor => ({ ...base, quote });
 const BLOCKS = ['はじめの文です。', 'ヘッダーのトークンを検証して渡す。', 'さいごの段落です。'];
 const rect = (y: number): Rect => ({ x: 8, y, w: 300, h: 20 });
 
-function server(threads: Thread[], over: Partial<{ closed: boolean }> = {}, versions = 1) {
-  return mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path))
-      return {
-        body: topicState({
-          meta: meta({
-            ...over,
-            pages: { root: { title: '図解', parent: null, versions, createdAt: '', kind: 'html' } },
-          }),
-          threads,
-        }),
-      };
-    if (/^\/api\/page\/demo\/root\/[12]$/.test(req.path))
-      return { body: { kind: 'html', html: '<!doctype html><p>x</p>' } };
-    return undefined;
+const server = (threads: Thread[], over: Partial<{ closed: boolean }> = {}, versions = 1) =>
+  serveTopic({
+    state: topicState({
+      meta: meta({
+        ...over,
+        pages: { root: { title: '図解', parent: null, versions, createdAt: '', kind: 'html' } },
+      }),
+      threads,
+    }),
+    pages: { root: () => htmlPage('<!doctype html><p>x</p>') },
   });
-}
 
 /** ページを開き、枠へ送ったメッセージを記録する */
 async function openPage(threads: Thread[], versions = 1) {
   server(threads, {}, versions);
   location.hash = '#/demo/root';
   const view = renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
   const sent: Record<string, unknown>[] = [];
-  vi.spyOn(frame()?.contentWindow as Window, 'postMessage').mockImplementation(((m: Record<string, unknown>) => {
+  vi.spyOn(articleFrame()?.contentWindow as Window, 'postMessage').mockImplementation(((m: Record<string, unknown>) => {
     sent.push(m);
   }) as never);
   return { sent, view };
@@ -98,7 +87,7 @@ const lastOf = (sent: Record<string, unknown>[], type: string): Sent =>
 async function answerLocate(sent: Record<string, unknown>[], rects: Record<string, Rect[]>, rev = 1) {
   await waitFor(() => expect(lastOf(sent, 'locate')).toBeDefined());
   const loc = lastOf(sent, 'locate');
-  fromFrame({
+  fromPage({
     type: 'located',
     id: loc.id,
     rev,
@@ -115,7 +104,7 @@ test('位置と番号：文・要素は枠の位置になり、番号は「見�
     thread({ id: 't4', anchor: word('どこにもない文章がここにある'), messages: [] }), // 見つからない
     thread({ id: 't5', anchor: blockAnchor, messages: [] }), // 2 つ目のブロックそのもの（文書の順で、t1 より前）
   ]);
-  fromFrame(pageDocMessage(BLOCKS));
+  fromPage(pageDocMessage(BLOCKS));
   await answerLocate(sent, { t1: [rect(60)], t2: [rect(120)], t5: [rect(50)] });
   const m = useDoc.getState().model;
   expect(m?.locs.get('t1')).toMatchObject({ kind: 'frame', shape: 'text', rects: [rect(60)] });
@@ -140,12 +129,12 @@ test('要素のコメントで、ブロックが見つからず、`id` つきの
     sel: 'main > section#flow',
   };
   const { sent } = await openPage([thread({ id: 't1', anchor: lost, messages: [] })]);
-  fromFrame(pageDocMessage(BLOCKS));
+  fromPage(pageDocMessage(BLOCKS));
   await answerLocate(sent, {}); // 枠が見つけられなかった（矩形なし）
   expect(useDoc.getState().model?.locs.get('t1')).toEqual({ kind: 'none' });
   expect(useDoc.getState().model?.nums.size).toBe(0);
   sent.length = 0;
-  fromFrame({ type: 'moved' }); // 枠の中が変わった：測り直す
+  fromPage({ type: 'moved' }); // 枠の中が変わった：測り直す
   await answerLocate(sent, { t1: [rect(70)] }); // 次の測り直しで見つかった
   await waitFor(() => expect(useDoc.getState().model?.locs.get('t1')).toMatchObject({ kind: 'frame', shape: 'block' }));
   expect([...(useDoc.getState().model?.nums ?? [])]).toEqual([['t1', 1]]);
@@ -157,9 +146,9 @@ test('強調の状態：選んでいる（active）・解決済み（resolved）
     thread({ id: 't2', anchor: word('さいごの'), messages: [] }),
     thread({ id: 't3', anchor: word('はじめの'), messages: [] }),
   ]);
-  const f = frame() as HTMLIFrameElement;
+  const f = articleFrame() as HTMLIFrameElement;
   vi.spyOn(f, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 700));
-  fromFrame(pageDocMessage(BLOCKS, { caps: { highlight: false } }));
+  fromPage(pageDocMessage(BLOCKS, { caps: { highlight: false } }));
   await answerLocate(sent, { t1: [rect(60)], t2: [rect(120)], t3: [rect(20)] });
   act(() => useUi.getState().setActive('t2'));
   await waitFor(() => {
@@ -174,17 +163,17 @@ test('強調の状態：選んでいる（active）・解決済み（resolved）
 
 test('再読み込み（`rev` が進まない `page-doc`）：測った矩形と選んだ文は、捨てる', async () => {
   const { sent } = await openPage([thread({ id: 't1', anchor: word('ヘッダーのトークン'), messages: [] })]);
-  fromFrame(pageDocMessage(BLOCKS));
+  fromPage(pageDocMessage(BLOCKS));
   await answerLocate(sent, { t1: [rect(60)] });
   expect(useDoc.getState().model?.locs.get('t1')).toMatchObject({ rects: [rect(60)] });
   expect(useDoc.getState().model?.nums.size).toBe(1);
   const parsed = pageDoc(BLOCKS);
   const at = parsed.raw.indexOf('トークンを検証');
-  frame()?.setAttribute('tabindex', '0');
-  frame()?.focus();
-  fromFrame(selectionMessage(parsed, at, at + 7));
+  articleFrame()?.setAttribute('tabindex', '0');
+  articleFrame()?.focus();
+  fromPage(selectionMessage(parsed, at, at + 7));
   expect((document.getElementById('actbar') as HTMLElement).hidden).toBe(false); // 文を選んでいる
-  fromFrame(pageDocMessage(BLOCKS)); // 同じ `rev`（1）：再読み込み
+  fromPage(pageDocMessage(BLOCKS)); // 同じ `rev`（1）：再読み込み
   expect((document.getElementById('actbar') as HTMLElement).hidden).toBe(true);
   expect(useDoc.getState().model?.locs.get('t1')).toMatchObject({ kind: 'frame', rects: [] });
   expect(useDoc.getState().model?.nums.size).toBe(0);
@@ -196,24 +185,24 @@ test('`hit`：`hl` で教えたスレッドだけが選ばれる。教えてい�
     thread({ id: 't2', anchor: word('さいごの'), messages: [] }),
     thread({ id: 't9', anchor: word('どこにもない文章がここにある'), messages: [] }), // 見つからない：`hl` に載らない
   ]);
-  fromFrame(pageDocMessage(BLOCKS));
+  fromPage(pageDocMessage(BLOCKS));
   await waitFor(() => expect(lastOf(sent, 'hl')).toBeDefined());
-  fromFrame({ type: 'hit', tid: 't9' });
+  fromPage({ type: 'hit', tid: 't9' });
   expect(useUi.getState().active).toBeNull();
-  fromFrame({ type: 'hit', tid: 't1', extra: 1 });
+  fromPage({ type: 'hit', tid: 't1', extra: 1 });
   expect(useUi.getState().active).toBeNull();
-  fromFrame({ type: 'hit', tid: 't1' }); // 1 回目（ここまでで、受けたのは、検査に通らなかったものも数える）
+  fromPage({ type: 'hit', tid: 't1' }); // 1 回目（ここまでで、受けたのは、検査に通らなかったものも数える）
   expect(useUi.getState().active).toBe('t1');
-  for (let i = 0; i < 6; i++) fromFrame({ type: 'hit', tid: 't2' }); // 合計 9 回目の前まで
+  for (let i = 0; i < 6; i++) fromPage({ type: 'hit', tid: 't2' }); // 合計 9 回目の前まで
   expect(useUi.getState().active).toBe('t2');
   act(() => useUi.getState().setActive(null));
-  fromFrame({ type: 'hit', tid: 't1' }); // 9 回目：上限（8）を超えた
+  fromPage({ type: 'hit', tid: 't1' }); // 9 回目：上限（8）を超えた
   expect(useUi.getState().active).toBeNull();
 });
 
 test('片付け：ページを離れると、位置・選んだ文・印の層を消し、枠へ何も送らない', async () => {
   const { sent, view } = await openPage([thread({ id: 't1', anchor: word('ヘッダーのトークン'), messages: [] })]);
-  fromFrame(pageDocMessage(BLOCKS));
+  fromPage(pageDocMessage(BLOCKS));
   await answerLocate(sent, { t1: [rect(60)] });
   expect(useDoc.getState().model).not.toBeNull();
   view.unmount();
@@ -231,17 +220,17 @@ test('`page-doc` が 1 秒に 4 つを超えて届いても、最後の 1 つは
     ...pageDocMessage([{ text: `はじめの文${n}です。` }, { text: 'ヘッダーのトークンを検証して渡す。' }]),
     rev: n,
   });
-  for (let n = 1; n <= 6; n++) fromFrame(docOf(n)); // 4 つまでは、すぐ。残りは、窓が空いたあと、最後の 1 つだけ
+  for (let n = 1; n <= 6; n++) fromPage(docOf(n)); // 4 つまでは、すぐ。残りは、窓が空いたあと、最後の 1 つだけ
   await waitFor(() => expect(lastOf(sent, 'hl')?.rev).toBe(6), { timeout: 3000 });
   // 最後の `rev`（6）の `selection` が受かる（フォーカスが枠にあるとき）
   const text = docOf(6).text as string;
   const at = text.indexOf('ヘッダーのトークン');
-  frame()?.setAttribute('tabindex', '0');
-  frame()?.focus();
+  articleFrame()?.setAttribute('tabindex', '0');
+  articleFrame()?.focus();
   const hash = (
     pageDocMessage([{ text: 'x' }, { text: 'ヘッダーのトークンを検証して渡す。' }]) as { blocks: { hash: string }[] }
   ).blocks[1]?.hash;
-  fromFrame({
+  fromPage({
     type: 'selection',
     rev: 6,
     s: at,
@@ -264,7 +253,7 @@ test('「本文で見る」を、同じ候補で続けて押しても、毎回�
       [thread({ id: 't1', anchor: word('ヘッダーのトークンを検証してから、ハンドラーに渡す。'), messages: [] })],
       2,
     );
-    fromFrame(
+    fromPage(
       pageDocMessage([{ text: '認証', heading: 2 }, { text: 'ヘッダーのトークンを確認して、ハンドラーに渡す。' }]),
     );
     await waitFor(() => expect(document.querySelector('.follow-note.review')).not.toBeNull());
@@ -275,7 +264,7 @@ test('「本文で見る」を、同じ候補で続けて押しても、毎回�
     const answerCand = async () => {
       await waitFor(() => expect(lastOf(sent, 'locate').targets.some((t) => t.tid === 'cand')).toBe(true));
       const loc = lastOf(sent, 'locate');
-      fromFrame({
+      fromPage({
         type: 'located',
         id: loc.id,
         rev: 1,
@@ -297,43 +286,38 @@ test('「本文で見る」を、同じ候補で続けて押しても、毎回�
 
 test('開いている最中にトピックが終了したら、上のバーの「要素を選ぶ」を出さない（枠は、作り直さない）', async () => {
   let closed = false;
-  mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path))
-      return {
-        body: topicState({
-          meta: meta({
-            closed,
-            pages: { root: { title: '図解', parent: null, versions: 1, createdAt: '', kind: 'html' } },
-          }),
-          threads: [],
+  serveTopic({
+    state: () =>
+      topicState({
+        meta: meta({
+          closed,
+          pages: { root: { title: '図解', parent: null, versions: 1, createdAt: '', kind: 'html' } },
         }),
-      };
-    if (/^\/api\/page\/demo\/root\/1$/.test(req.path))
-      return { body: { kind: 'html', html: '<!doctype html><p>x</p>' } };
-    return undefined;
+        threads: [],
+      }),
+    pages: { root: () => htmlPage('<!doctype html><p>x</p>') },
   });
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
   const pick = () => document.querySelector('.pagebar button[data-pick]');
   await waitFor(() => expect(pick()).not.toBeNull());
-  const before = frame();
+  const before = articleFrame();
   closed = true;
   await act(async () => {
     await queryClient.invalidateQueries();
   });
   await waitFor(() => expect(pick()).toBeNull());
-  expect(frame()).toBe(before); // 枠の中の状態（タブ・スライダー）を失わない
+  expect(articleFrame()).toBe(before); // 枠の中の状態（タブ・スライダー）を失わない
 });
 
 test('枠の中の `over` が続いても、`moved`（位置の測り直し）は落とさない：別々の頻度の上限で数える', async () => {
   const { sent } = await openPage([thread({ id: 't1', anchor: word('ヘッダーのトークン'), messages: [] })]);
-  fromFrame(pageDocMessage(BLOCKS));
+  fromPage(pageDocMessage(BLOCKS));
   await answerLocate(sent, { t1: [rect(60)] });
   sent.length = 0;
-  for (let i = 0; i < 16; i++) fromFrame({ type: 'over' }); // 1 秒の上限（16）まで使い切る
-  fromFrame({ type: 'moved' }); // 枠の中が動いた：測り直す
+  for (let i = 0; i < 16; i++) fromPage({ type: 'over' }); // 1 秒の上限（16）まで使い切る
+  fromPage({ type: 'moved' }); // 枠の中が動いた：測り直す
   await waitFor(() => expect(lastOf(sent, 'locate')).toBeDefined(), { timeout: 1000 });
 });
 
@@ -362,7 +346,7 @@ async function openZones() {
     thread({ id: 't2', anchor: elemAnchor('f1', blockHash(BLOCKS[1] as string)), messages: [] }),
     thread({ id: 't3', anchor: regionAnchor('f2', blockHash(BLOCKS[2] as string)), messages: [] }),
   ]);
-  fromFrame(pageDocMessage(BLOCKS));
+  fromPage(pageDocMessage(BLOCKS));
   await answerLocate(sent, { t1: [rect(120)], t2: [rect(50)], t3: [{ x: 8, y: 200, w: 300, h: 20 }] });
   await waitFor(() => expect(zonesOf(sent)).toBeDefined());
   return sent;
@@ -384,7 +368,7 @@ test('枠へ、押せる矩形（zones）を教える：範囲（基準の箱 ×
 test('印を隠す（F56）と、zones は空になる。戻すと、また教える。同じ内容は、続けて送らない', async () => {
   const sent = await openZones();
   const n = sent.filter((m) => m.type === 'zones').length;
-  fromFrame({ type: 'moved' }); // 測り直し：同じ矩形
+  fromPage({ type: 'moved' }); // 測り直し：同じ矩形
   await waitFor(() => expect(sent.filter((m) => m.type === 'locate').length).toBeGreaterThan(1));
   await answerLocate(sent, { t1: [rect(120)], t2: [rect(50)], t3: [{ x: 8, y: 200, w: 300, h: 20 }] });
   expect(sent.filter((m) => m.type === 'zones')).toHaveLength(n);
@@ -399,21 +383,21 @@ test('枠の中の over：矩形の tid ならカードを光らせる（右の�
   const scrollIntoView = vi.fn();
   (HTMLElement.prototype as unknown as { scrollIntoView: unknown }).scrollIntoView = scrollIntoView;
   try {
-    fromFrame({ type: 'over', tid: 't2' });
+    fromPage({ type: 'over', tid: 't2' });
     expect(useUi.getState().linkedTid).toBe('t2');
-    fromFrame({ type: 'over', tid: 't3' });
+    fromPage({ type: 'over', tid: 't3' });
     expect(useUi.getState().linkedTid).toBe('t3');
-    fromFrame({ type: 'over', tid: 't1' }); // 文の強調（hl の tid）
+    fromPage({ type: 'over', tid: 't1' }); // 文の強調（hl の tid）
     expect(useUi.getState().linkedTid).toBe('t1');
-    fromFrame({ type: 'over' });
+    fromPage({ type: 'over' });
     expect(useUi.getState().linkedTid).toBeNull();
-    fromFrame({ type: 'over', tid: 't9' }); // 教えていない tid
-    fromFrame({ type: 'over', tid: 't2', extra: 1 }); // 余分なキー
+    fromPage({ type: 'over', tid: 't9' }); // 教えていない tid
+    fromPage({ type: 'over', tid: 't2', extra: 1 }); // 余分なキー
     expect(useUi.getState().linkedTid).toBeNull();
     expect(scrollIntoView).not.toHaveBeenCalled(); // 枠の中のポインターでは、パネルを動かさない（作り物の mouseover が、別のカードを光らせる）
     act(() => useUi.getState().toggleMarks());
     await waitFor(() => expect(zonesOf(sent).items).toEqual([]));
-    fromFrame({ type: 'over', tid: 't2' });
+    fromPage({ type: 'over', tid: 't2' });
     expect(useUi.getState().linkedTid).toBeNull();
   } finally {
     delete (HTMLElement.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView;
@@ -422,23 +406,23 @@ test('枠の中の over：矩形の tid ならカードを光らせる（右の�
 
 test('枠の中の hit：要素・範囲の tid でカードを選ぶ。教えていない tid・F56 の間は、選ばない', async () => {
   const sent = await openZones();
-  fromFrame({ type: 'hit', tid: 't2' });
+  fromPage({ type: 'hit', tid: 't2' });
   expect(useUi.getState().active).toBe('t2');
-  fromFrame({ type: 'hit', tid: 't3' });
+  fromPage({ type: 'hit', tid: 't3' });
   expect(useUi.getState().active).toBe('t3');
-  fromFrame({ type: 'hit', tid: 't9' });
+  fromPage({ type: 'hit', tid: 't9' });
   expect(useUi.getState().active).toBe('t3');
   act(() => useUi.getState().toggleMarks());
   await waitFor(() => expect(zonesOf(sent).items).toEqual([]));
   act(() => useUi.getState().setActive(null));
-  fromFrame({ type: 'hit', tid: 't2' });
+  fromPage({ type: 'hit', tid: 't2' });
   expect(useUi.getState().active).toBeNull();
 });
 
 test('再読み込み（rev が戻る）：枠の橋は、新しくなり、zones を持たない。同じ内容でも、教え直す', async () => {
   const sent = await openZones();
   sent.length = 0;
-  fromFrame(pageDocMessage(BLOCKS)); // 同じ `rev`（1）：再読み込み
+  fromPage(pageDocMessage(BLOCKS)); // 同じ `rev`（1）：再読み込み
   await answerLocate(sent, { t1: [rect(120)], t2: [rect(50)], t3: [{ x: 8, y: 200, w: 300, h: 20 }] });
   await waitFor(() => expect(zonesOf(sent)).toBeDefined());
   expect(zonesOf(sent).items).toHaveLength(2);
@@ -449,7 +433,7 @@ test('枠の中の over：要確認の候補（`cand`：スレッドではない
     [thread({ id: 't1', anchor: word('ヘッダーのトークンを検証してから、ハンドラーに渡す。'), messages: [] })],
     2,
   );
-  fromFrame(
+  fromPage(
     pageDocMessage([{ text: '認証', heading: 2 }, { text: 'ヘッダーのトークンを確認して、ハンドラーに渡す。' }]),
   );
   await waitFor(() => expect(document.querySelector('.follow-note.review')).not.toBeNull());
@@ -458,6 +442,6 @@ test('枠の中の over：要確認の候補（`cand`：スレッドではない
   ) as HTMLButtonElement;
   fireEvent.click(btn);
   await waitFor(() => expect(lastOf(sent, 'hl').marks.some((m) => m.tid === 'cand')).toBe(true));
-  fromFrame({ type: 'over', tid: 'cand' }); // `hl` に載せた tid ではあるが、スレッドではない
+  fromPage({ type: 'over', tid: 'cand' }); // `hl` に載せた tid ではあるが、スレッドではない
   expect(useUi.getState().linkedTid).toBeNull();
 });

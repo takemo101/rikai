@@ -2,18 +2,19 @@
 // 「Markdown を保存」（上のバー `#top`）：いま見ているページ・版の、元の Markdown を保存する。押せる条件（本文が届くまで・取得に失敗したら押せない）と、対象の取り違え（版・ページ・差分の表示）。
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { App } from '../../src/web/App';
-import { useUi } from '../../src/web/store/ui';
+import { App } from '../../../src/web/App';
+import { useUi } from '../../../src/web/store/ui';
 import {
+  byId,
   installDialog,
   installPointerCapture,
+  mdPage,
   meta,
-  mockFetch,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   topicState,
-} from './helpers';
+} from '../helpers';
 
 beforeAll(() => {
   installDialog();
@@ -25,7 +26,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const pages: Parameters<typeof meta>[0] = {
   pages: {
     root: { title: '全体', parent: null, versions: 3, createdAt: '' },
@@ -64,21 +64,13 @@ function stubSave(): void {
   });
 }
 
-function server(opts: { pageStatus?: (p: string, v: number) => number } = {}) {
-  return mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path)) return { body: topicState({ meta: meta(pages) }) };
-    const p = /^\/api\/page\/demo\/([^/]+)\/(\d+)$/.exec(req.path);
-    if (p) {
-      const [page, v] = [p[1] as string, Number(p[2])];
-      const status = opts.pageStatus?.(page, v) ?? 200;
-      return status === 200
-        ? { body: { markdown: md(page, v) } }
-        : { status, body: { ok: false, error: '内部エラー' } };
-    }
-    return undefined;
-  });
-}
+const server = (opts: { pageStatus?: (p: string, v: number) => number } = {}) => {
+  const page = (name: string) => (v: number) => {
+    const status = opts.pageStatus?.(name, v) ?? 200;
+    return status === 200 ? mdPage(md(name, v)) : { status, body: { ok: false, error: '内部エラー' } };
+  };
+  return serveTopic({ state: topicState({ meta: meta(pages) }), pages: { root: page('root'), sub: page('sub') } });
+};
 const saveBtn = () => byId('btn-save-md') as HTMLButtonElement;
 const savedAll = () => waitFor(() => expect(saved.length).toBeGreaterThan(0));
 
@@ -149,16 +141,11 @@ test('版を切り替えた直後は、新しい版が届くまで押せない�
   const gate = new Promise<void>((r) => {
     release = r;
   });
-  mockFetch(async (req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path)) return { body: topicState({ meta: meta(pages) }) };
-    const p = /^\/api\/page\/demo\/([^/]+)\/(\d+)$/.exec(req.path);
-    if (p) {
-      if (p[2] === '1') await gate;
-      return { body: { markdown: md(p[1] as string, Number(p[2])) } };
-    }
-    return undefined;
-  });
+  const gated = (page: string) => async (v: number) => {
+    if (v === 1) await gate;
+    return mdPage(md(page, v));
+  };
+  serveTopic({ state: topicState({ meta: meta(pages) }), pages: { root: gated('root'), sub: gated('sub') } });
   location.hash = '#/demo/root/v3';
   renderWithClient(<App />);
   await waitFor(() => expect(saveBtn()).toBeEnabled());

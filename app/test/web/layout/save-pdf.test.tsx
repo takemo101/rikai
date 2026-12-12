@@ -4,23 +4,25 @@
 // 枠の中身は、`test/server/appframe-print.test.ts`（実行部）・`test/web/doc/print-frame.test.ts`（枠の管理）・実際の Chrome は `e2e/slide-pdf.spec.ts`。ここでは、枠の窓からの知らせを、手で送る。
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { PRINT_BEGIN_MS } from '../../src/shared/print-frame';
-import { App } from '../../src/web/App';
-import { startPdfSave } from '../../src/web/layout/pdfSave';
-import { ViewMenu } from '../../src/web/layout/ViewMenu';
-import { getView } from '../../src/web/lib/view';
-import { usePdfSave } from '../../src/web/store/pdfSave';
-import { useUi } from '../../src/web/store/ui';
+import { PRINT_BEGIN_MS } from '../../../src/shared/print-frame';
+import { App } from '../../../src/web/App';
+import { startPdfSave } from '../../../src/web/layout/pdfSave';
+import { ViewMenu } from '../../../src/web/layout/ViewMenu';
+import { getView } from '../../../src/web/lib/view';
+import { usePdfSave } from '../../../src/web/store/pdfSave';
+import { useUi } from '../../../src/web/store/ui';
 import {
+  byId,
+  htmlPage,
   installDialog,
   installPointerCapture,
+  mdPage,
   meta,
-  mockFetch,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   topicState,
-} from './helpers';
+} from '../helpers';
 
 beforeAll(() => {
   installDialog();
@@ -37,26 +39,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const btn = () => document.getElementById('btn-save-pdf') as HTMLButtonElement | null;
 const printFrames = () => [...document.querySelectorAll<HTMLIFrameElement>('iframe[data-rikai-print]')];
 const DECK_SRC = `<!doctype html><title>デッキ</title><main><section class="slide"><h1>一</h1></section><section class="slide"><h1>二</h1></section></main>`;
 const PLAIN_SRC = '<!doctype html><title>図解</title><h1>題</h1><p>本文</p>';
 
-function server(src: string, kind: 'html' | 'md' = 'html'): void {
-  mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path))
-      return {
-        body: topicState({
-          meta: meta({ pages: { root: { title: '図解', parent: null, versions: 3, createdAt: '', kind } } }),
-        }),
-      };
-    if (/^\/api\/page\/demo\/root\/\d+$/.test(req.path))
-      return { body: kind === 'html' ? { kind: 'html', html: src } : { markdown: src } };
-    return undefined;
+const server = (src: string, kind: 'html' | 'md' = 'html') =>
+  serveTopic({
+    state: topicState({
+      meta: meta({ pages: { root: { title: '図解', parent: null, versions: 3, createdAt: '', kind } } }),
+    }),
+    pages: { root: () => (kind === 'html' ? htmlPage(src) : mdPage(src)) },
   });
-}
 async function openPage(src: string, kind: 'html' | 'md' = 'html'): Promise<void> {
   server(src, kind);
   location.hash = '#/demo/root';
