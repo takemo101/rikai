@@ -378,32 +378,82 @@ test.describe('撮れないスライド', () => {
 });
 
 test.describe('ボタンが出る場所', () => {
-  test('スライドのあるページ（deck）でだけ出る：Markdown のページ・規約のない HTML ページには出ない。「HTML を保存」の隣', async ({
+  test('スライドのあるページ（deck）では、「HTML のソースを保存」の場所が「PowerPoint で保存」になる：「HTML を保存」の左隣。deck でない HTML ページ・Markdown のページは、これまでどおり', async ({
     page,
     app,
   }) => {
     test.setTimeout(120_000);
     await app.open(page);
-    // Markdown のページ（`app` の最初のトピック）
-    await expect(page.locator('#btn-save-md')).toBeVisible();
+    const md = page.locator('#btn-save-md');
+    const htmlBtn = page.locator('#btn-save-html');
+    // Markdown のページ（`app` の最初のトピック）：「Markdown を保存」
+    await expect(md).toBeVisible();
+    await expect(md).toHaveAttribute('aria-label', 'Markdown を保存');
     await expect(saveBtn(page)).toHaveCount(0);
     await expect(page.locator('#btn-pptx-menu')).toHaveCount(0);
-    // 規約のない HTML ページ
+    // 規約のない HTML ページ：「HTML のソースを保存」（PowerPoint はない）
     await app.addTopic('plain', '規約のないページ', '# 見出し\n\n本文');
     await openHtml(page, app, EXPLAINER, 'ex', '図解');
-    await expect(page.locator('#btn-save-html')).toBeVisible();
+    await expect(htmlBtn).toBeVisible();
+    await expect(md).toHaveAttribute('aria-label', 'HTML のソースを保存');
     await expect(saveBtn(page)).toHaveCount(0);
-    // スライドのあるページ
+    const mdBox = await md.boundingBox();
+    const htmlBox = await htmlBtn.boundingBox();
+    const slot = (htmlBox?.x ?? 0) - ((mdBox?.x ?? 0) + (mdBox?.width ?? 0)); // 「HTML を保存」の左の、すきま
+    // スライドのあるページ：「HTML のソースを保存」はない。同じ場所に「PowerPoint で保存」
     await openHtml(page, app, RICH_DECK, 'dk', 'デッキ');
     await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
     await expect(saveBtn(page)).toBeVisible();
-    const [h, p] = await Promise.all([page.locator('#btn-save-html').boundingBox(), saveBtn(page).boundingBox()]);
-    expect(p && h && p.x > h.x && Math.abs(p.y - h.y) < 1).toBe(true); // 同じ行・「HTML を保存」の右
-    // 別のページへ移ると、また消える
-    await page.evaluate(() => {
-      location.hash = '#/pp/root';
-    });
+    await expect(md).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'HTML のソースを保存' })).toHaveCount(0);
+    const [h, p] = await Promise.all([htmlBtn.boundingBox(), saveBtn(page).boundingBox()]);
+    expect(p && h && Math.abs(p.y - h.y) < 1 && p.x < h.x).toBe(true); // 同じ行・「HTML を保存」の左
+    expect(Math.abs((h?.x ?? 0) - ((p?.x ?? 0) + (p?.width ?? 0)) - slot)).toBeLessThan(1); // 隣。すきまも、いつもと同じ
+    expect(await saveBtn(page).evaluate((e) => e.nextElementSibling?.id)).toBe('btn-save-html');
+    // 別のページへ移ると、また元に戻る
+    await page.evaluate((slug) => {
+      location.hash = `#/${slug}/root`;
+    }, app.slug);
     await expect(saveBtn(page)).toHaveCount(0);
+    await expect(md).toHaveAttribute('aria-label', 'Markdown を保存');
+  });
+
+  test('狭い窓（360・375px）の deck のページ：上のバーに、「PowerPoint で保存」は出ない（メニューの中）・「HTML のソースを保存」もない。バーは、はみ出さず、1 行・押す場所は 24px 以上', async ({
+    page,
+    app,
+  }) => {
+    test.setTimeout(120_000);
+    await app.open(page);
+    await openDeck(page, app);
+    let h0 = 0;
+    for (const w of [1360, 560, 420, 375, 360]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      await expect(page.locator('#btn-save-html')).toBeVisible();
+      await expect(page.locator('#btn-save-md')).toHaveCount(0);
+      if (w <= 560) await expect(saveBtn(page)).toBeHidden();
+      else await expect(saveBtn(page)).toBeVisible();
+      const m = await page.locator('#top').evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        const kids = [...e.querySelectorAll<HTMLElement>('button')]
+          .filter((b) => b.offsetWidth > 0)
+          .map((b) => b.getBoundingClientRect());
+        return {
+          h: Math.round(r.height),
+          scroll: e.scrollWidth,
+          client: e.clientWidth,
+          over: Math.max(0, ...kids.map((k) => k.right - r.right)),
+          small: kids.filter((k) => k.width < 24 || k.height < 24).length,
+        };
+      });
+      if (!h0) h0 = m.h;
+      expect(m.h, `窓 ${w}：1 行`).toBe(h0);
+      expect(m.scroll, `窓 ${w}`).toBeLessThanOrEqual(m.client);
+      expect(m.over, `窓 ${w}：右端`).toBeLessThanOrEqual(0.5);
+      expect(m.small, `窓 ${w}：24px 未満の押す場所`).toBe(0);
+    }
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.locator('#btn-view').click();
+    await expect(page.locator('#btn-pptx-menu')).toBeVisible();
   });
 
   test('狭い窓（375px）：上のバーに置かず、「表示」のメニューの中。そこから保存できる（メニューは閉じ・進み具合は、画面に出る）。広い窓では、メニューのほうは見えない', async ({

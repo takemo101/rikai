@@ -53,7 +53,7 @@ const OK_PNG = `data:image/png;base64,${Buffer.from(solidPng(1920, 1080)).toStri
 const ok: CaptureResult = { ok: true, png: OK_PNG };
 
 const SRC = '<!doctype html><title>図解</title><h1>題</h1>';
-function server(): void {
+function server(src = SRC): void {
   mockFetch((req) => {
     if (req.path === '/api/topics') return { body: [summary('demo')] };
     if (/^\/api\/topic\/demo$/.test(req.path))
@@ -62,12 +62,12 @@ function server(): void {
           meta: meta({ pages: { root: { title: '図解', parent: null, versions: 3, createdAt: '', kind: 'html' } } }),
         }),
       };
-    if (/^\/api\/page\/demo\/root\/\d+$/.test(req.path)) return { body: { kind: 'html', html: SRC } };
+    if (/^\/api\/page\/demo\/root\/\d+$/.test(req.path)) return { body: { kind: 'html', html: src } };
     return undefined;
   });
 }
-async function openPage(): Promise<void> {
-  server();
+async function openPage(src = SRC): Promise<void> {
+  server(src);
   location.hash = '#/demo/root';
   renderWithClient(<App />);
   await waitFor(() => expect(byId('btn-save-html')).toBeEnabled());
@@ -80,7 +80,7 @@ function arriveDeck(capture: (i: number, id: string, signal?: AbortSignal) => Pr
   });
 }
 
-test('スライドのあるページ（deck）だけで出る：枠が出ていない・一覧が届いていない・別の版のものでは、出ない。出れば、名前・説明・アイコンだけ・「HTML を保存」の隣・24px 以上の押す場所', async () => {
+test('スライドのあるページ（deck）だけで出る：枠が出ていない・一覧が届いていない・別の版のものでは、出ない。出れば、名前・説明・アイコンだけ・「HTML を保存」の左隣・24px 以上の押す場所', async () => {
   await openPage();
   expect(btn()).toBeNull();
   act(() => useSlides.getState().begin(KEY, { go: () => {}, move: () => {} })); // 一覧がまだ
@@ -97,7 +97,7 @@ test('スライドのあるページ（deck）だけで出る：枠が出てい�
   expect(b.getAttribute('title')).toBe(
     'いま見ている版のスライドを、PowerPoint のファイルとして保存します（各スライドは画像です。文字は編集できません。解説は、発表者ノートに入ります。コメントは含みません）',
   );
-  expect(b.previousElementSibling).toBe(byId('btn-save-html'));
+  expect(b.nextElementSibling).toBe(byId('btn-save-html')); // 「HTML を保存」の左隣（deck では、「HTML のソースを保存」の場所）
   // 別のページ・版の枠のスライド（`key` が違う）では、出ない
   act(() => useSlides.getState().begin('demo/root/2', { go: () => {}, move: () => {}, capture: async () => ok }));
   act(() => useSlides.getState().publish(fx.slides.rev, fx.slides.items));
@@ -244,4 +244,46 @@ test('`startPptxSave` を続けて呼んでも（メニューのボタンと上�
   expect(calls).toEqual([0]);
   act(() => usePptxSave.getState().run?.cancel());
   await waitFor(() => expect(usePptxSave.getState().run).toBeNull());
+});
+
+// ---- スライドのあるページでは、「HTML のソースを保存」（`#btn-save-md`）の場所が、「PowerPoint で保存」になる ----
+const DECK_SRC = `<!doctype html><title>デッキ</title><main><section class="slide"><h1>一</h1></section><section class="slide"><h1>二</h1></section></main>`;
+const mdBtn = () => document.getElementById('btn-save-md');
+
+test('deck のページ：本文が届いた時点から、「HTML のソースを保存」は出ない（枠が届く前も）。枠が届けば、その左に「PowerPoint で保存」・「HTML を保存」の隣。上のバーのボタンの順は、PowerPoint・HTML', async () => {
+  await openPage(DECK_SRC);
+  expect(mdBtn()).toBeNull();
+  expect(btn()).toBeNull(); // 枠が、まだ
+  arriveDeck(async () => ok);
+  expect(mdBtn()).toBeNull();
+  expect(btn()?.nextElementSibling).toBe(byId('btn-save-html'));
+  const ids = [...byId('top').querySelectorAll('button.iconbtn')].map((b) => b.id);
+  expect(ids.indexOf('btn-save-pptx')).toBe(ids.indexOf('btn-save-html') - 1);
+  expect(document.getElementById('btn-save-md')).toBeNull();
+});
+
+test('deck でない HTML のページ：これまでどおり「HTML のソースを保存」。「PowerPoint で保存」はない', async () => {
+  await openPage();
+  expect(mdBtn()).toHaveAttribute('aria-label', 'HTML のソースを保存');
+  expect(btn()).toBeNull();
+  expect(mdBtn()?.nextElementSibling).toBe(byId('btn-save-html'));
+});
+
+test('並べて比べる画面では、deck のページでも、どちらも出ない', async () => {
+  await openPage(DECK_SRC);
+  arriveDeck(async () => ok);
+  act(() =>
+    useUi.setState({
+      compare: {
+        left: 1,
+        right: 2,
+        width: 'auto',
+        mode: null,
+        changesOnly: false,
+        from: { key: KEY, scrollTop: 0 },
+      } as never,
+    }),
+  );
+  expect(mdBtn()).toBeNull();
+  expect(btn()).toBeNull();
 });
