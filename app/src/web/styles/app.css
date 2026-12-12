@@ -853,3 +853,12 @@ button.viewpptx { display: none; align-self: flex-start; min-height: 26px; heigh
 #pptx-progress .pp-count { font-variant-numeric: tabular-nums; }
 #pptx-progress button.pp-cancel { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; min-width: 26px; background: transparent; color: var(--tip-ink); border-color: color-mix(in srgb, var(--tip-ink) 45%, transparent); }
 #pptx-progress button.pp-cancel:hover:not(:disabled) { background: color-mix(in srgb, var(--tip-ink) 18%, transparent); color: var(--tip-ink); }
+/* 「PDF で保存」（F76）：同じ流儀。狭い窓（≤ 560px）では、上のバーに置かず、「表示」のメニューの中のボタンにする。印刷の画面を開いている間は、画面の上の中央に札が浮かぶ（押せるのは「閉じる」だけ） */
+button.viewpdf { display: none; align-self: flex-start; min-height: 26px; }
+@media (max-width: 560px) {
+  #btn-save-pdf { display: none; }
+  button.viewpdf { display: inline-flex; }
+}
+#pdf-opened { position: fixed; top: 46px; left: 50%; transform: translateX(-50%); z-index: 62; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 24px); padding: 6px 8px 6px 14px; background: var(--tip-bg); color: var(--tip-ink); border-radius: var(--r); box-shadow: var(--shadow-pop), 0 0 0 1px var(--tip-edge); font-size: var(--fs); }
+#pdf-opened button.pdf-close { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 26px; min-width: 26px; white-space: nowrap; background: transparent; color: var(--tip-ink); border-color: color-mix(in srgb, var(--tip-ink) 45%, transparent); }
+#pdf-opened button.pdf-close:hover:not(:disabled) { background: color-mix(in srgb, var(--tip-ink) 18%, transparent); color: var(--tip-ink); }

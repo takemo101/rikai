@@ -27866,7 +27866,14 @@ var topicQuery = external_exports.object({ since: external_exports.string().opti
 
 // src/shared/htmlapp-csp.ts
 var FRAME_SANDBOX = "allow-scripts";
-var APP_CSP = `sandbox ${FRAME_SANDBOX}; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+var frameCsp = (sandbox) => `sandbox ${sandbox}; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+var APP_CSP = frameCsp(FRAME_SANDBOX);
+var PRINT_SANDBOX = `${FRAME_SANDBOX} allow-modals`;
+var PRINT_CSP = frameCsp(PRINT_SANDBOX);
+
+// src/shared/print-frame.ts
+var PRINT_FRAME_PATH = "/appframe/print";
+var PRINT_DOC_TYPE = "print-doc";
 
 // src/shared/progressMsg.ts
 var PROGRESS_MAX = 60;
@@ -29667,6 +29674,52 @@ ${deck ? `<style>${SLIDE_BASE_CSS}</style>
 ${content}`;
 }
 
+// src/server/appframe-print.ts
+var PRINT_HOST_SCRIPT = `(function (w) {
+  'use strict';
+  var up = w.parent;
+  var print = w.print.bind(w);
+  function say(type) { up.postMessage({ __rikai: 1, type: type }, '*'); }
+  function nop() {}
+  ['alert', 'confirm', 'prompt', 'print'].forEach(function (k) {
+    try { Object.defineProperty(w, k, { value: nop, writable: false, configurable: false, enumerable: true }); } catch (e) {}
+  });
+  w.addEventListener('message', function onMessage(e) {
+    var d = e.data;
+    if (e.source !== up || !d || typeof d !== 'object' || d.__rikai !== 1 || d.type !== '${PRINT_DOC_TYPE}' || typeof d.html !== 'string') return;
+    w.removeEventListener('message', onMessage);
+    var doc = w.document;
+    var started = false;
+    function go() {
+      if (started) return;
+      started = true;
+      var fonts = doc.fonts && doc.fonts.ready;
+      var fire = function () {
+        try { print(); } catch (err) {}
+        say('print-returned');
+      };
+      Promise.resolve(fonts).then(fire, fire);
+    }
+    doc.open();
+    w.addEventListener('beforeprint', function () {
+      var root = doc.documentElement;
+      if (root.hasAttribute('data-theme')) root.setAttribute('data-theme', 'light');
+      say('print-begin');
+    });
+    w.addEventListener('afterprint', function () { say('print-end'); });
+    doc.write(d.html);
+    doc.close();
+    if (doc.readyState === 'complete') go();
+    else w.addEventListener('load', go);
+  });
+  say('print-ready');
+})(window);`;
+var PRINT_FRAME_DOC = `<!doctype html>
+<meta charset="utf-8">
+<title></title>
+<script>${PRINT_HOST_SCRIPT}</script>
+`;
+
 // src/server/watch.ts
 var import_node_fs7 = __toESM(require("node:fs"), 1);
 var import_node_path5 = __toESM(require("node:path"), 1);
@@ -30119,16 +30172,17 @@ function createApp(opts) {
     if (!file2.startsWith(dir + import_node_path6.default.sep)) return textResponse(403, "forbidden");
     return serveFile(file2, { "Content-Security-Policy": "sandbox" });
   });
-  const frameResponse = (doc) => new Response(doc, {
+  const frameResponse = (doc, csp = APP_CSP) => new Response(doc, {
     status: 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       ...BASE_HEADERS,
       "Referrer-Policy": "no-referrer",
       "X-DNS-Prefetch-Control": "off",
-      "Content-Security-Policy": APP_CSP
+      "Content-Security-Policy": csp
     }
   });
+  app.get(PRINT_FRAME_PATH, () => frameResponse(PRINT_FRAME_DOC, PRINT_CSP));
   app.get("/appframe/*", async (c) => {
     const m = /^\/appframe\/([^/]+)\/([^/]+)\/(\d+)\/(\d+|page)$/.exec(c.req.path);
     if (!m) return notFoundText();

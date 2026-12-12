@@ -69,3 +69,10 @@ export const slideLabelAdded = (label: string): string =>
 export const SLIDE_LABEL_SENT = 'すでに AI に送っています（取り消せません）';
 /** カードを押して、スライドを移せなかった（枠が応えない・読み込み中） */
 export const SLIDE_GOTO_FAILED = 'スライドを切り替えられませんでした。もう一度、カードを押してください';
+/** PDF を、印刷の画面から保存できない（書き出しの組み立ての失敗） */
+export const PDF_SAVE_FAILED = 'PDF の保存を始められませんでした。もう一度、「PDF で保存」を押してください';
+/** 印刷の画面が出なかった（ブラウザが `print()` を止めた・枠を読み込めない。10 秒待っても、印刷の画面が始まらない） */
+export const PDF_PRINT_BLOCKED =
+  '印刷の画面を開けませんでした。ブラウザの印刷（Ctrl／⌘+P）を、書き出した HTML で、お使いください';
+/** 印刷の画面を開いている間の札（送り先の案内つき） */
+export const PDF_OPENED = '印刷の画面を開きました。送信先を「PDF に保存」にしてください';

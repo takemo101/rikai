@@ -90,7 +90,7 @@ const HEAD = 'html[data-rk-all] [data-rk-head]';
  * すべて、実行部が `<html data-rk-deck>` を付けたあとだけ効く（付かなければ、資料のまま）。**動き（段階表示・入場・切り替え）はない**：スライドは、静止した 1 枚の絵（アプリで見るものと、同じ）。
  * 1 枚表示：資料自身の `zoom`（`@media (max-width:1919px){.slide{zoom:…}}` のような、窓に合わせた縮め方）が、`transform: scale` と重なって、二重に縮まないよう、`zoom:1`。
  * 縦に並べる（読み物）：スライド自身が「カード」（幅 `--rk-cw`〔最大 1100px〕・16:9・枠・角丸・影・`overflow:hidden`：中身は、隣に漏れない）。実行部が、カードの直前に見出し行（`[data-rk-head]`）・直後に解説（`aside.notes[data-rk-note]`：独立した「解説（AI の補足）」の枠）を置く。
- * 印刷：1920×1080 を 1 ページに（`@page`）・操作帯・外観ボタン・見出し行・解説は出さない。外部の読み込み（`@import`・`url(`）は、持たない（N1）。
+ * 印刷：1920×1080 を 1 ページに（`@page`）・操作帯・外観ボタン・見出し行・解説は出さない。**背景の色・画像は、印刷の画面の「背景のグラフィック」のチェックなしでも出す**（`print-color-adjust: exact`：既定では、ブラウザは背景を出さず、スライドの背景が白になる）。外部の読み込み（`@import`・`url(`）は、持たない（N1）。
  */
 export const STANDALONE_DECK_STYLE = [
   '@media screen{',
@@ -128,9 +128,10 @@ export const STANDALONE_DECK_STYLE = [
   `#${DECK_BAR_ID} #rk-deck-count{all:unset;min-width:96px;text-align:center;font-variant-numeric:tabular-nums;color:var(--color-ink,#18181b);${BAR_FONT}}`,
   `@media (max-width:480px){#${DECK_BAR_ID}{gap:6px;padding:0 6px}#${DECK_BAR_ID} button{padding:0 8px}#${DECK_BAR_ID} #rk-deck-count{min-width:60px}}`,
   `@media print{@page{size:${SLIDE_W}px ${SLIDE_H}px;margin:0}`,
+  `html[data-rk-deck],html[data-rk-deck] *,html[data-rk-deck] *::before,html[data-rk-deck] *::after{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}`,
   `html[data-rk-deck]{overflow:visible!important}`,
   `html[data-rk-deck] body{margin:0!important;padding:0!important;overflow:visible!important}`,
-  `html[data-rk-deck] section.slide{display:block!important;position:relative!important;left:auto!important;top:auto!important;transform:none!important;zoom:1!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important;break-after:page;page-break-after:always}`,
+  `html[data-rk-deck] section.slide{position:relative!important;left:auto!important;top:auto!important;transform:none!important;zoom:1!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important;break-after:page;page-break-after:always}`,
   `html[data-rk-deck] section.slide:last-of-type{break-after:auto;page-break-after:auto}`,
   `html[data-rk-deck] *,html[data-rk-deck] *::before,html[data-rk-deck] *::after{animation:none!important;transition:none!important}`,
   `#${DECK_BAR_ID},#${THEME_BUTTON_ID},html[data-rk-deck] aside.notes{display:none!important}`,

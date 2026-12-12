@@ -164,6 +164,29 @@ export async function exportHtml(view: View, markdown: string): Promise<ExportRe
  * 取得も、高さの測りも、ない（サーバーへ読みに行かない）：すぐ終わる。検査が通らない・上限を超える、ときは、`ExportError`（保存しない）。コメント・番号・印は、作られない。
  */
 export function exportStandaloneHtml(view: View, source: string): ExportResult {
+  const { html, problems } = standaloneHtml(view, source);
+  return { blob: checkedBlob(html, problems), failed: { images: [], frames: [] } };
+}
+
+/**
+ * 「PDF で保存」（F76）が、印刷する文書：`exportStandaloneHtml` と**同じ書き出し・同じ検査・同じ上限**（ファイルにはせず、文字列で返す）。違いは `<title>` だけ：`title` に置き換える（資料自身の `<title>` に勝つ。
+ * Chrome は、印刷する文書の `<title>` を、「PDF に保存」の既定のファイル名にする）。スライドのあるページ（`hasDeck`）だけ。そうでなければ、`ExportError`
+ */
+export function exportStandaloneText(view: View, source: string, title: string): string {
+  const { html, problems, deck } = standaloneHtml(view, source, title);
+  if (!deck) throw new ExportError(NOT_DECK);
+  checkedBlob(html, problems);
+  return html;
+}
+
+const NOT_DECK = 'スライドのあるページだけ、PDF で保存できます';
+
+/** 書き出す文書の文字列と、その検査の結果（空なら安全）。`title` があれば、`<title>` を、それにする（`exportStandaloneText`） */
+function standaloneHtml(
+  view: View,
+  source: string,
+  title?: string,
+): { html: string; problems: string[]; deck: boolean } {
   const follows = followsTheme(source);
   const deck = hasDeck(source); // スライドのあるページ：実行部（◀ ▶・縦に並べる・印刷）を入れる。ないページの書き出しは、1 バイトも変わらない
   const doc = buildStandaloneDocument(source, {
@@ -172,8 +195,9 @@ export function exportStandaloneHtml(view: View, source: string): ExportResult {
     follows,
     ...(deck ? { deck } : {}),
   });
+  if (title !== undefined) doc.title = title;
   const html = serialize(doc);
-  return { blob: checkedBlob(html, auditStandaloneExport(html, follows, deck)), failed: { images: [], frames: [] } };
+  return { html, problems: auditStandaloneExport(html, follows, deck), deck };
 }
 
 /** 保存したファイルの大きさの表示（`12.3 MB`・1 MB 未満は `640 KB`） */

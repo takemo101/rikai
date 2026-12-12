@@ -16,6 +16,7 @@ import { sideAutoHidden, usePanelGeometry } from './geometry';
 import { NotifyBell } from './NotifyBell';
 import { SaveHtml } from './SaveHtml';
 import { SaveMarkdown, type SaveSource } from './SaveMarkdown';
+import { SavePdf, usePdfButton } from './SavePdf';
 import { SavePptx, usePptxButton } from './SavePptx';
 import type { ServerStatus } from './status';
 import { TurnPill, useTurn } from './TurnPill';
@@ -44,6 +45,7 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
   const themeLabel = `外観：${THEME_LABEL[theme]}。${nowIs}押すと、${THEME_LABEL[nextTheme(theme)]}にします`;
   const comparing = useUi((s) => s.compare !== null);
   const pptx = usePptxButton(view); // 狭い窓では、「表示」のメニューの中に出す（上のバーの `SavePptx` は、CSS で隠れる）
+  const pdf = usePdfButton(view, save); // 「PDF で保存」：スライドのあるページだけ。狭い窓では、「表示」のメニューの中に出す（上のバーの `SavePdf` は、CSS で隠れる）
   // スライドのあるページ（deck）：「HTML のソースを保存」（`SaveMarkdown`）は出さず、その場所に「PowerPoint で保存」を置く（ソースの `vN.html` は、橋・土台がなく、開くと 1920px 固定のスライドが縦に並んで崩れる）。
   // 枠が届く前から、ソースの字句の検査（`hasDeck`：枠が deck になる条件と同じ）で決める：枠が届くまで、崩れるソースのボタンを、出さない（出して、消さない）
   const sourceText = save?.text;
@@ -98,8 +100,9 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
       {view && save && !hideSource ? <SaveMarkdown view={view} source={save} /> : null}
       {view ? <SavePptx view={view} /> : null}
       {view && save ? <SaveHtml view={view} source={save} /> : null}
+      <SavePdf pdf={pdf} />
       <NotifyBell />
-      <ViewMenu canMax={!!view && !comparing} pptx={pptx.show ? pptx : null} />
+      <ViewMenu canMax={!!view && !comparing} pptx={pptx.show ? pptx : null} pdf={pdf.show ? pdf : null} />
       {view && !comparing ? (
         <button
           id="btn-max"
