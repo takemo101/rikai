@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, test } from './fixtures';
-import { EXPLAINER, SLIDES, TABS } from './page-samples';
+import { EXPLAINER, noDeck, SLIDES, TABS } from './page-samples';
 import {
   articleFrame,
   type Box,
@@ -268,7 +268,7 @@ test.describe('完全な HTML のページ：文字列のコメント', () => {
 
 test.describe('完全な HTML のページ：スライド・タブ・非対応の枠・新しい版', () => {
   test('スライド：文を選んで追加 → 強調・番号の丸', async ({ page, app }) => {
-    await openHtml(page, app, SLIDES, 'sl', 'スライド');
+    await openHtml(page, app, noDeck(SLIDES), 'sl', 'スライド');
     const u = ui(page);
     await addComment(page, '同じキーのキャッシュを消す', '消す前に、書き込みの完了を待つ？');
     await expect(u.bno).toHaveCount(1);

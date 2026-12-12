@@ -53,6 +53,7 @@ import {
   PAGE_TEXT_MAX,
 } from '../shared/htmlpage-bridge';
 import { SELECTOR_MAX } from '../shared/reveal';
+import { deckFragments } from './appframe-deck-bridge';
 
 /** `page-doc` を作り直す間隔の下限（ms）。画面は 1 秒に 4 回まで受ける（`PAGE_DOC_RATE`）：その下に収める */
 const DOC_GAP = 350;
@@ -63,7 +64,13 @@ const CONTEXT = 32;
 /** ブロックのラベルに使う、文字の先頭の長さ（`regionLabel` と同じ流儀） */
 const LABEL_TEXT = 40;
 
-export const PAGE_BRIDGE_SOURCE = String.raw`(function(){
+/**
+ * ページ用の橋のソース。`deck`（スライド表示：`?deck=1` の枠）が偽の出力は、スライドの断片を 1 文字も足さない（いままでの `PAGE_BRIDGE_SOURCE` と同じ文字列：`test/server/page-bridge-freeze.test.ts` が、ハッシュで守る）。
+ * 真のときだけ、`appframe-deck-bridge.ts` の断片を、同じ IIFE の決まった箇所（`${F.…}`）に差し込む
+ */
+export const pageBridgeSource = (deck: boolean): string => {
+  const F = deckFragments(deck);
+  return String.raw`(function(){
 'use strict';
 var MAXT=${PAGE_TEXT_MAX},MAXB=${PAGE_BLOCKS_MAX},MAXH=${PAGE_HEADINGS_MAX},MAXRECT=${PAGE_RECTS_MAX},MAXLOC=${PAGE_LOCATE_MAX},COORD=${PAGE_COORD_MAX};
 var QMAX=${PAGE_QUOTE_MAX},CTX=${CONTEXT},CTXMAX=${PAGE_CONTEXT_MAX},LABMAX=${PAGE_LABEL_MAX},HEADMAX=${PAGE_HEADING_TEXT_MAX},LABTXT=${LABEL_TEXT},SELMAX=${SELECTOR_MAX},PICKTXT=${TEXT_MAX};
@@ -85,7 +92,7 @@ var firstEC=getter(EP,'firstElementChild'),nextEC=getter(EP,'nextElementSibling'
 var docBody=getter(DOCP,'body'),docEl=getter(DOCP,'documentElement'),isConn=getter(NP,'isConnected');
 var rStartC=getter(RP,'startContainer'),rStartO=getter(RP,'startOffset'),rEndC=getter(RP,'endContainer'),rEndO=getter(RP,'endOffset');
 var selCount=SP?getter(SP,'rangeCount'):null,selCollapsed=SP?getter(SP,'isCollapsed'):null,selRange=SP?m1(SP,'getRangeAt'):null;
-var getAttr=m1(EP,'getAttribute'),hasAttr=m1(EP,'hasAttribute'),boxOf=m0(EP,'getBoundingClientRect'),contains=m1(NP,'contains'),cmpPos=m1(NP,'compareDocumentPosition'),visible=m0(EP,'checkVisibility');
+var getAttr=m1(EP,'getAttribute'),hasAttr=m1(EP,'hasAttribute'),boxOf=m0(EP,'getBoundingClientRect'),contains=m1(NP,'contains'),cmpPos=m1(NP,'compareDocumentPosition'),visible=m0(EP,'checkVisibility');${F.visible}
 var qsa=m1(DOCP,'querySelectorAll'),mkRange=m0(DOCP,'createRange'),caretRange=m2(DOCP,'caretRangeFromPoint'),caretPos=m2(DOCP,'caretPositionFromPoint'),atPoint=m2(DOCP,'elementsFromPoint');
 var rSetStart=m2(RP,'setStart'),rSetEnd=m2(RP,'setEnd'),rBox=m0(RP,'getBoundingClientRect'),rRects=m0(RP,'getClientRects');
 var gpv=typeof CSSStyleDeclaration==='function'?m1(CSSStyleDeclaration.prototype,'getPropertyValue'):null;
@@ -110,7 +117,7 @@ var SKIP=set('script style noscript template head textarea select iframe object 
 var NODESC=set('canvas video img');
 var R1=set('h1 h2 h3 h4 h5 h6 p li dt dd pre blockquote figcaption caption summary td th'),R2=set('img canvas video table figure');
 var MEDIA=set('svg img canvas video'),PRE=set('pre listing xmp plaintext');
-var PRI={resolved:0,cand:1,live:2,pending:3,active:4};
+var PRI={resolved:0,cand:1,live:2,pending:3,active:4};${F.vars}
 // ---- 文字の分類（手で書く：正規表現・組み込みの関数に頼らない） ----
 function isCW(c){return c===' '||c==='\n'||c==='\t'||c==='\r'||c==='\f';}
 function isUWS(c){return (c>=9&&c<=13)||c===32||c===160||c===0x1680||(c>=0x2000&&c<=0x200a)||c===0x2028||c===0x2029||c===0x202f||c===0x205f||c===0x3000||c===0xfeff;}
@@ -234,7 +241,7 @@ var out='',len=0,trunc=false,lastNL=true,pend=0,pendNode=null,pendOff=0,curSpan=
 var sN=[],sS=[],sE=[],nodeMap=new MapC(),elMap=new MapC();
 var bEls=[],bS=[],bE=[],bTag=[],bCount=0;
 var hS=[],hE=[],hL=[],hCount=0;
-var fEl=[],fBlk=[],fHd=[],fSep=[],fSvg=[],fB12=[],sp=0,svgDepth=0,b12=0;
+var fEl=[],fBlk=[],fHd=[],fSep=[],fSvg=[],fB12=[],sp=0,svgDepth=0,b12=0;${F.buildVars}
 function sep(){
 pend=0;
 if(len>0&&!lastNL){
@@ -294,7 +301,7 @@ else if(sepEnd)sep();
 function enter(el){
 var tag=lname(el),isSvg=svgDepth>0,kind=0,blk=-1,hd=-1,sepBoth=false,incSvg=0,incB12=0;
 if(SKIP[tag]===1||(isSvg&&SKIPSVG[tag]===1))return false;
-if(tag==='br'){newline();return false;}
+if(tag==='br'){newline();return false;}${F.enter}
 if(R1[tag]===1)kind=1;
 else if(tag==='svg'){if(svgDepth===0)kind=2;}
 else if(R2[tag]===1)kind=2;
@@ -306,20 +313,20 @@ if(kind===1||kind===2)incB12=1;
 if(tag==='svg')incSvg=1;
 if(kind>0||sepBoth)sep();
 if(kind>0&&bCount<MAXB){
-blk=bCount++;bEls[blk]=el;bS[blk]=len;bE[blk]=len;bTag[blk]=tag;mSet(elMap,el,blk);
+blk=bCount++;bEls[blk]=el;bS[blk]=len;bE[blk]=len;bTag[blk]=tag;mSet(elMap,el,blk);${F.block}
 }
 if(hCount<MAXH){
 var lv=headingLevel(el,tag,isSvg);
 if(lv>0){hd=hCount++;hS[hd]=len;hE[hd]=len;hL[hd]=lv;}
 }
 if(NODESC[tag]===1){finish(blk,hd,kind>0||sepBoth);return false;}
-fEl[sp]=el;fBlk[sp]=blk;fHd[sp]=hd;fSep[sp]=kind>0||sepBoth;fSvg[sp]=incSvg;fB12[sp]=incB12;sp++;
+fEl[sp]=el;fBlk[sp]=blk;fHd[sp]=hd;fSep[sp]=kind>0||sepBoth;fSvg[sp]=incSvg;fB12[sp]=incB12;${F.push}sp++;
 svgDepth+=incSvg;b12+=incB12;
 return true;
 }
 function leave(){
 sp--;
-svgDepth-=fSvg[sp];b12-=fB12[sp];
+svgDepth-=fSvg[sp];b12-=fB12[sp];${F.leave}
 finish(fBlk[sp],fHd[sp],fSep[sp]);
 return fEl[sp];
 }
@@ -362,16 +369,16 @@ if(!lab)lab=aria;
 if(!lab)lab=flat(slice(txt,0,LABTXT*8),LABTXT);
 bHash[i]=h;bLabel[i]=slice(flat(lab,LABMAX),0,LABMAX);
 var tagOut=validTag(tg)?tg:'custom';
-blocks[i]={id:'f'+i,hash:h,tag:tagOut,label:bLabel[i],s:bS[i],e:bE[i]};
-bk+=i+','+bS[i]+','+bE[i]+','+h+','+tagOut+','+bLabel[i]+';';
-}
+blocks[i]={id:'f'+i,hash:h,tag:tagOut,label:bLabel[i],s:bS[i],e:bE[i]${F.blockKey}};
+bk+=i+','+bS[i]+','+bE[i]+','+h+','+tagOut+','+bLabel[i]+';'${F.blockSig};
+}${F.items}
 var heads=[],hk='';
 for(i=0;i<hCount;i++){
 var ht=flat(slice(out,hS[i],hE[i]),HEADMAX);
 heads[i]={level:hL[i],text:ht,s:hS[i]};
 hk+=hL[i]+','+hS[i]+','+ht+';';
 }
-return{text:out,len:len,trunc:trunc,sN:sN,sS:sS,sE:sE,nodeMap:nodeMap,elMap:elMap,bEls:bEls,bS:bS,bE:bE,bHash:bHash,bLabel:bLabel,bTag:bTag,bCount:bCount,blocks:blocks,heads:heads,bk:bk,hk:hk,rev:0};
+return{text:out,len:len,trunc:trunc,sN:sN,sS:sS,sE:sE,nodeMap:nodeMap,elMap:elMap,bEls:bEls,bS:bS,bE:bE,bHash:bHash,bLabel:bLabel,bTag:bTag,bCount:bCount,blocks:blocks,heads:heads,bk:bk,hk:hk,rev:0${F.ret}};
 }
 // ---- 位置の変換：文字の位置 ⇄ ノードの位置 ----
 function spanOf(c){
@@ -425,7 +432,7 @@ return -1;
 // ---- 送る：page-doc ----
 var docTimer=0,docAt=-1e9;
 function sendDoc(){
-post({__rikai:1,type:'page-doc',rev:cur.rev,text:cur.text,truncated:cur.trunc,blocks:cur.blocks,headings:cur.heads,caps:{highlight:CAPS}});
+post({__rikai:1,type:'page-doc',rev:cur.rev,text:cur.text,truncated:cur.trunc,blocks:cur.blocks,headings:cur.heads,caps:{highlight:CAPS}});${F.sendDoc}
 }
 function rebuild(){
 var m;
@@ -433,7 +440,7 @@ try{m=build();}catch(e){cur={text:'',len:0,trunc:false,sN:[],sS:[],sE:[],nodeMap
 var changed=lastText===null||m.text!==lastText||m.bk!==lastBK||m.hk!==lastHK||m.trunc!==lastTrunc;
 if(changed){rev++;lastText=m.text;lastBK=m.bk;lastHK=m.hk;lastTrunc=m.trunc;}
 m.rev=rev;
-cur=m;
+cur=m;${F.rebuild}
 if(changed)sendDoc();
 else{if(hlMarks&&hlRev===rev)applyHl();onMoved();}
 if(selSent!==null)scheduleSel();
@@ -598,7 +605,7 @@ for(i=0;i<cur.bCount;i++){
 var b=boxRect(cur.bEls[i]),ix=mMin(b.x+b.w,d.x+d.w)-mMax(b.x,d.x),iy=mMin(b.y+b.h,d.y+d.h)-mMax(b.y,d.y);
 if(ix>0&&iy>0&&ix*iy>best){best=ix*iy;k=i;}
 }
-}
+}${F.probe}
 if(k>=0){
 var el=cur.bEls[k];
 base={id:'f'+k,hash:cur.bHash[k],tag:validTag(cur.bTag[k])?cur.bTag[k]:'custom',label:cur.bLabel[k],sel:selectorOf(el),rect:boxRect(el)};
@@ -778,7 +785,7 @@ var t=d.type;
 if(t==='hl')onHl(d);
 else if(t==='locate')onLocate(d);
 else if(t==='zones')onZones(d);
-else if(t==='probe')onProbe(d);
+else if(t==='probe')onProbe(d);${F.dispatch}
 }catch(x){}
 }
 // ---- 要素選択（pick）に足す：最も近いブロック ----
@@ -824,6 +831,9 @@ listen(W,'pointerdown',onDown,{capture:true,passive:true});
 listen(W,'click',onClick,{capture:true,passive:true});
 listen(W,'mouseover',onHover,{capture:true,passive:true});
 listen(W,'mousemove',onHover,{capture:true,passive:true});
-listen(W,'mouseout',onLeave,{capture:true,passive:true});
+listen(W,'mouseout',onLeave,{capture:true,passive:true});${F.wire}
 }
 })();`;
+};
+/** 通常の表示の枠（`?deck=1` なし）の橋：いままでと同じ文字列 */
+export const PAGE_BRIDGE_SOURCE = pageBridgeSource(false);

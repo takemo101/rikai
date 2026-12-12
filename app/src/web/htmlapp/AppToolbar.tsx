@@ -95,21 +95,26 @@ export function AppToolbar({
   frame,
   onFocus,
   canPick = true,
+  stage = false,
 }: {
   frame: AppFrame;
   onFocus?: (() => void) | undefined;
   canPick?: boolean;
+  /** スライド表示（F73）の舞台：枠は 1920 に固定。幅の切り替えは、出さない（外観・要素を選ぶは、そのまま） */
+  stage?: boolean;
 }) {
   const state = useSyncExternalStore(frame.subscribe, frame.get);
   return (
     <>
-      {/* biome-ignore lint/a11y/useSemanticElements: ツールバーの中の、ボタンの組（fieldset は、枠線・余白の、既定の見た目を持つ） */}
-      <span className="grp" role="group" aria-label="枠の幅（px）">
-        <span className="grp-l" aria-hidden="true">
-          幅
+      {stage ? null : (
+        // biome-ignore lint/a11y/useSemanticElements: ツールバーの中の、ボタンの組（fieldset は、枠線・余白の、既定の見た目を持つ）
+        <span className="grp" role="group" aria-label="枠の幅（px）">
+          <span className="grp-l" aria-hidden="true">
+            幅
+          </span>
+          <WidthButtons width={state.width} avail={state.avail} onWidth={(w) => frame.setWidth(w)} />
         </span>
-        <WidthButtons width={state.width} avail={state.avail} onWidth={(w) => frame.setWidth(w)} />
-      </span>
+      )}
       {/* biome-ignore lint/a11y/useSemanticElements: 同上 */}
       <span className="grp" role="group" aria-label="枠の外観">
         <span className="grp-l" aria-hidden="true">

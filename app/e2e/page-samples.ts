@@ -77,6 +77,9 @@ export const EXPLAINER = `<!doctype html>
 </html>
 `;
 
+/** 規約の `section.slide` が 2 枚以上のページを、スライド表示にしない（`<body data-no-deck>`）：通常の表示（F72）の試験用 */
+export const noDeck = (html: string): string => html.replace('<body', '<body data-no-deck');
+
 export const SLIDES = `<!doctype html>
 <html lang="ja">
 <head>

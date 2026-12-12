@@ -496,6 +496,7 @@ test('左の一覧の開閉・右の幅は、保存した設定から。#app に
       theme: 'system',
       notify: false,
       view: { width: 'normal', font: 'gothic', size: 'normal' },
+      notesH: 0.26,
     },
   });
   server([]);

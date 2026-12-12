@@ -5,7 +5,7 @@
 // 目次の見出しを押すと、その節へスクロール・窓の大きさ（1360→760→375）・幅ボタンの縮小・ダーク・循環でないページは自動の高さのまま・循環でなくなったら固定を解く・版を並べて比べる。
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { EXPLAINER, SLIDES } from './page-samples';
+import { EXPLAINER, noDeck, SLIDES } from './page-samples';
 import {
   articleFrame,
   type Box,
@@ -27,7 +27,7 @@ const slidesVh = (snap: boolean, minOnly = false): string =>
     '<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>全画面のスライド</title>',
     `<style>*{box-sizing:border-box}${snap ? 'html{scroll-snap-type:y mandatory}' : ''}body{margin:0;font:16px/1.7 sans-serif;background:var(--color-bg);color:var(--color-ink)}`,
     `.slide{${minOnly ? '' : 'height:100vh;'}min-height:100vh;${snap ? 'scroll-snap-align:start;' : ''}display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:0 8vw;text-align:center}`,
-    '.slide:nth-child(even){background:var(--color-surface)}h1{font-size:40px;margin:0}</style></head><body>',
+    '.slide:nth-child(even){background:var(--color-surface)}h1{font-size:40px;margin:0}</style></head><body data-no-deck>',
     ...[1, 2, 3, 4].map(
       (n) =>
         `<section class="slide" id="s${n}"><h1 id="h${n}">全画面 ${n}</h1><p id="p${n}">第 ${n} 節の本文です。</p></section>`,
@@ -38,7 +38,7 @@ const slidesVh = (snap: boolean, minOnly = false): string =>
 /** ボタンで、`100vh` の最小を、付ける・外す資料（循環になる・ならない）。外すと、中身は、枠より低い */
 const TOGGLE = [
   '<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>切り替え</title>',
-  '<style>body{margin:0;font:16px/1.7 sans-serif;background:var(--color-bg);color:var(--color-ink)}.loop .slide{min-height:100vh}.slide{padding:16px}</style></head><body>',
+  '<style>body{margin:0;font:16px/1.7 sans-serif;background:var(--color-bg);color:var(--color-ink)}.loop .slide{min-height:100vh}.slide{padding:16px}</style></head><body data-no-deck>',
   '<button id="tg" type="button">切り替え</button><div id="root" class="loop">',
   '<section class="slide"><h1 id="h1">一つ目</h1><p>本文です。</p></section><section class="slide"><h1 id="h2">二つ目</h1><p>本文です。</p></section>',
   '</div><script>document.getElementById("tg").onclick=function(){document.getElementById("root").classList.toggle("loop")}</script></body></html>',
@@ -312,7 +312,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     await app.open(page);
     for (const [slug, html] of [
       ['ex', EXPLAINER],
-      ['sl', SLIDES],
+      ['sl', noDeck(SLIDES)],
     ] as const) {
       await openHtml(page, app, html, slug, `図 ${slug}`);
       await page.waitForTimeout(1500);

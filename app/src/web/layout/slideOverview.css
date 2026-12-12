@@ -1,0 +1,38 @@
+/* スライドの縮小図（`SlideThumb.tsx`）・左の一覧の行の縮小図・概観（`SlideOverview.tsx`：窓いっぱい・`z-index` 80）。色はトークン（`light-dark()` 済み：ダークも同じ）。押す場所は 24px 以上。概観は、アニメーションを持たない。 */
+.slthumb { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--card); border: 1px solid var(--line-strong); border-radius: 3px; }
+.slthumb img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
+.slthumb[data-state="card"], .slthumb[data-state="wait"] { display: flex; align-items: center; justify-content: center; background: var(--hover); }
+.slthumb[data-state="wait"] { opacity: .75; }
+.slthumb-n { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.slide-list .sl-card .slthumb { flex: none; width: 64px; }
+.slide-list .sl-card[aria-current="true"] .slthumb { border-color: var(--accent); }
+
+#slide-overview { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); overflow: auto; }
+#slide-overview, #slide-overview * { animation: none !important; transition: none !important; }
+#slide-overview .ov-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 12px 28px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: var(--fs-s); }
+#slide-overview .ov-head strong { font-size: var(--fs); }
+#slide-overview .ov-legend { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: var(--muted); }
+#slide-overview .ov-close { margin-left: auto; height: 28px; min-width: 28px; padding: 0 10px; gap: 4px; }
+#slide-overview .ov-close svg.lucide { width: 14px; height: 14px; }
+#slide-overview .ov-grid { list-style: none; margin: 0; padding: 20px 28px 28px; flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; align-content: start; }
+#slide-overview .ov-cell { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 6px; text-align: left; color: var(--ink-2); background: transparent; border: 1px solid transparent; border-radius: var(--r-l); }
+#slide-overview .ov-cell:hover { background: var(--hover); color: var(--ink); }
+#slide-overview .ov-cell:focus-visible { outline-offset: 1px; }
+#slide-overview .ov-cell[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); }
+#slide-overview .ov-pic { position: relative; display: block; }
+#slide-overview .ov-thumb { width: 100%; }
+#slide-overview .ov-n { position: absolute; left: 4px; top: 3px; min-width: 20px; height: 20px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--card); border: 1px solid var(--line-strong); border-radius: 4px; }
+#slide-overview .ov-c { position: absolute; right: 4px; top: 3px; min-width: 20px; height: 20px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent-ink); background: var(--card); border: 1px solid var(--accent); border-radius: 999px; }
+#slide-overview .ov-c.confused { color: var(--warn); border-color: var(--warn); }
+#slide-overview .ov-c.done { color: var(--ok); border-color: var(--ok); }
+#slide-overview .ov-q { position: absolute; left: 4px; bottom: 3px; padding: 0 6px; font-size: 10px; font-weight: 700; color: var(--accent-ink); background: var(--card); border: 1px solid var(--line-strong); border-radius: 4px; }
+#slide-overview .ov-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-s); }
+#slide-overview .ov-cell[aria-current="true"] .ov-t { font-weight: 600; color: var(--accent-ink); }
+/* 理解の状態の語（色＋文字）：わからない＝琥珀・コメントあり＝青・解決済み＝緑 */
+#slide-overview .ov-s { align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 600; line-height: 18px; border: 1px solid currentColor; border-radius: 999px; }
+#slide-overview .ov-s.confused { color: var(--warn); }
+#slide-overview .ov-s.open { color: var(--accent-ink); }
+#slide-overview .ov-s.done { color: var(--ok); }
+#slide-overview .ov-cell[data-status="confused"] .ov-thumb { border-color: var(--warn); }
+#slide-overview .ov-cell[data-status="open"] .ov-thumb { border-color: var(--accent); }
+#slide-overview .ov-cell[data-status="done"] .ov-thumb { border-color: var(--ok); }

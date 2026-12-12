@@ -98,7 +98,8 @@ export async function locateSettled(page: Page): Promise<void> {
 
 /**
  * HTML のトピックを、`rikai new --html` で作り、画面で開く（本文の枠が出るまで）。枠の橋が動くところまでは待たない（読み込みの失敗・枠の中の安全など、橋に頼らない試験用）。
- * 文字の索引・位置づけまで要る試験は、`openHtml`
+ * 文字の索引・位置づけまで要る試験は、`openHtml`。
+ * **スライドのあるページ（規約の `section.slide` が 2 枚以上：`data-no-deck` なし）は、いつもスライドで開く**（F73：「通常」への切り替えはない）。F72 の通常の表示の試験は、規約のないページか、`<body data-no-deck>` のページ（`page-samples.ts` の `noDeck`）で行う。
  */
 export async function openHtmlTopic(
   page: Page,

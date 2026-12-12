@@ -9,6 +9,7 @@ import type { ResolvedTheme } from '../../lib/theme';
 import type { UiStore } from '../createUi';
 import type { UiDeps } from '../deps';
 import { unlinkThread } from './select';
+import { leaveMax } from './stage';
 import { cancelRegSelect } from './zoom';
 
 /**
@@ -71,11 +72,12 @@ export const createCompareSlice =
       const v = getView();
       const pair = v ? defaultPair(v.version, v.latest) : null;
       if (!v || !pair) return false;
-      // 入力欄・選んでいるスレッドは、そのまま持つ（右のコメント欄は隠れるだけ。下書きの文・添付の画像・対象も残る）。戻すのは、本文のスクロール位置だけ
+      // 入力欄・選んでいるスレッドは、そのまま持つ（右のコメント欄は隠れるだけ。下書きの文・添付の画像・対象も残る）。戻すのは、本文のスクロール位置だけ。最大表示（F74）は解く（比べる画面は、窓の幅を要る）
       set({
         compare: { ...pair, width: 'auto', mode: null, changesOnly: false, from: { key: v.key, scrollTop } },
         ...cancelRegSelect(),
         ...unlinkThread(),
+        ...leaveMax(),
       });
       return true;
     },

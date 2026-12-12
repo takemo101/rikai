@@ -19,7 +19,11 @@ import { MAX_HEIGHT } from '../shared/htmlapp-resize';
 import { BASE_STYLE, followsTheme } from '../shared/htmlapp-theme';
 import { PAGE_MAX_HEIGHT } from '../shared/htmlpage-bridge';
 import { SELECTOR_MAX } from '../shared/reveal';
-import { PAGE_BRIDGE_SOURCE } from './appframe-page-bridge'; // 完全な HTML のページの、文字の索引・強調・選択の橋（`frameDocument(…, { page: true })` だけが差し込む）
+import { SLIDE_BASE_CSS } from '../shared/slide-stage';
+import { PAGE_BRIDGE_SOURCE, pageBridgeSource } from './appframe-page-bridge'; // 完全な HTML のページの、文字の索引・強調・選択の橋（`frameDocument(…, { page: true })` だけが差し込む）
+
+/** スライド表示（`?deck=1`）の枠の、ページ用の橋（スライドの断片つき。`frameDocument(…, { page: true, deck: true })` だけが差し込む） */
+const DECK_BRIDGE_SOURCE = pageBridgeSource(true);
 
 export type FrameMode = 'light' | 'dark';
 
@@ -390,10 +394,19 @@ export const PAGE_FRAME_BRIDGE = bridgeSource(PAGE_MAX_HEIGHT, PAGE_LOOP);
  * `<head>` は、閉じない（従来の「文字コードのあとに、すぐ中身」と同じ構文木：中身の `<html>`・`<head>`・`<body>`・`<style>` は、これまでどおり、解釈される）
  * `opts.page`：完全な HTML のページ（`pages[page].kind` が `html`）。橋の高さの上限が `PAGE_MAX_HEIGHT` になり、ページ用の橋（`PAGE_BRIDGE_SOURCE`）が、続けて入る（html-app の枠は、変えない）。
  * 橋は、**いつも中身より前**（AI の中身が、`</body>` のあとに別の `<script>` を置いても・`<base>`・CSP の `<meta>` を置いても、隔離は、応答の CSP ヘッダー〔`APP_CSP`〕が守る：文書の中のタグでは、緩められない）
+ * `opts.deck`（`page` のときだけ。スライド表示：`?deck=1`）：`<html data-rk-deck>`・スライドの土台の CSS（`SLIDE_BASE_CSS`）：AI の中身より前・スライドの断片つきの橋（`pageBridgeSource(true)`）。**`deck` のない文書は、1 バイトも変わらない**
  */
-export function frameDocument(content: string, mode: FrameMode | null, opts: { page?: boolean } = {}): string {
+export function frameDocument(
+  content: string,
+  mode: FrameMode | null,
+  opts: { page?: boolean; deck?: boolean } = {},
+): string {
   const page = opts.page === true;
-  const bridge = `<script>${page ? PAGE_FRAME_BRIDGE : BRIDGE_SOURCE}</script>${page ? `\n<script>${PAGE_BRIDGE_SOURCE}</script>` : ''}`;
-  if (!followsTheme(content)) return `<!doctype html>\n<meta charset="utf-8">\n${bridge}\n${content}`;
-  return `<!doctype html>\n<html data-follow${mode ? ` data-theme="${mode}"` : ''}>\n<meta charset="utf-8">\n<style>${BASE_STYLE}</style>\n${bridge}\n${content}`;
+  const deck = page && opts.deck === true;
+  const bridge = `<script>${page ? PAGE_FRAME_BRIDGE : BRIDGE_SOURCE}</script>${page ? `\n<script>${deck ? DECK_BRIDGE_SOURCE : PAGE_BRIDGE_SOURCE}</script>` : ''}`;
+  if (!followsTheme(content))
+    return deck
+      ? `<!doctype html>\n<html data-rk-deck>\n<meta charset="utf-8">\n<style>${SLIDE_BASE_CSS}</style>\n${bridge}\n${content}`
+      : `<!doctype html>\n<meta charset="utf-8">\n${bridge}\n${content}`;
+  return `<!doctype html>\n<html data-follow${deck ? ' data-rk-deck' : ''}${mode ? ` data-theme="${mode}"` : ''}>\n<meta charset="utf-8">\n<style>${BASE_STYLE}</style>\n${deck ? `<style>${SLIDE_BASE_CSS}</style>\n` : ''}${bridge}\n${content}`;
 }

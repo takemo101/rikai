@@ -180,6 +180,7 @@ export function Article({ view, markdown, prevMarkdown }: ArticleProps) {
       const ui = useUi.getState();
       if (ui.solo) ui.closeSolo();
       ui.focusThread(thread);
+      ui.openPop(thread.id); // 最大表示：右の欄が畳まれているので、その場で（浮かぶカード）。通常の表示では、何もしない
     };
     // キーボードの入口（F43）：フォーカスした画像・図（`markFocusEntries`）で、Enter・Space → 個別表示。コメントの有無に関係なく開く（コメントは、右のドックにある）
     const onKey = (e: KeyboardEvent): void => {

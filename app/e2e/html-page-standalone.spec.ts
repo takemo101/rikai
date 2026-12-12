@@ -12,7 +12,7 @@ import { STANDALONE_CSP } from '../src/web/doc/export/exportStandaloneDoc';
 import { STANDALONE_HOST_SCRIPT } from '../src/web/doc/export/exportStandaloneScript';
 import { download, openFile, removeSaved } from './export-helpers';
 import { expect, test } from './fixtures';
-import { COMPARE, EXPLAINER, SLIDES, TABS } from './page-samples';
+import { COMPARE, EXPLAINER, noDeck, SLIDES, TABS } from './page-samples';
 import { openHtmlTopic } from './page-ui';
 import {
   docOpenProbe,
@@ -40,17 +40,17 @@ const fullSlides = (themed: boolean): string =>
   * { box-sizing: border-box; }
   html { scroll-snap-type: y mandatory; }
   body { margin: 0; padding: 0; font-family: -apple-system, "Hiragino Sans", sans-serif; ${themed ? 'background: var(--color-bg); color: var(--color-ink);' : 'background: #0f172a; color: #f1f5f9;'} }
-  .slide { height: 100vh; min-height: 100vh; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 0 8vw; text-align: center; }
-  .slide:nth-child(even) { ${themed ? 'background: var(--color-surface);' : 'background: #1e293b;'} }
-  .slide h1 { font-size: clamp(28px, 6vw, 64px); margin: 0; }
-  .slide p { font-size: clamp(14px, 2vw, 24px); margin: 0; }
+  .screen { height: 100vh; min-height: 100vh; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 0 8vw; text-align: center; }
+  .screen:nth-child(even) { ${themed ? 'background: var(--color-surface);' : 'background: #1e293b;'} }
+  .screen h1 { font-size: clamp(28px, 6vw, 64px); margin: 0; }
+  .screen p { font-size: clamp(14px, 2vw, 24px); margin: 0; }
 </style>
 </head>
 <body>
-<section class="slide" id="s1"><h1>全画面 1</h1><p>窓いっぱいに、1 枚ずつ。</p></section>
-<section class="slide" id="s2"><h1>全画面 2</h1><p>100vh の節。</p></section>
-<section class="slide" id="s3"><h1>全画面 3</h1><p>スクロールで、次へ。</p></section>
-<section class="slide" id="s4"><h1>全画面 4</h1><p>おしまい。</p></section>
+<section class="screen" id="s1"><h1>全画面 1</h1><p>窓いっぱいに、1 枚ずつ。</p></section>
+<section class="screen" id="s2"><h1>全画面 2</h1><p>100vh の節。</p></section>
+<section class="screen" id="s3"><h1>全画面 3</h1><p>スクロールで、次へ。</p></section>
+<section class="screen" id="s4"><h1>全画面 4</h1><p>おしまい。</p></section>
 </body>
 </html>
 `;
@@ -178,7 +178,7 @@ test.describe('ページそのものの書き出し：書き出した文書', ()
       ] as const) {
         await p.setViewportSize({ width: w, height: h });
         const m = await p.evaluate(() => ({
-          heights: [...document.querySelectorAll('.slide')].map((s) => Math.round(s.getBoundingClientRect().height)),
+          heights: [...document.querySelectorAll('.screen')].map((s) => Math.round(s.getBoundingClientRect().height)),
           doc: document.scrollingElement?.scrollHeight,
           inner: window.innerHeight,
           overflowX: document.documentElement.scrollWidth - window.innerWidth,
@@ -324,7 +324,8 @@ test.describe('ページそのものの書き出し：外観', () => {
     browser,
   }) => {
     test.setTimeout(120_000);
-    await openHtmlTopic(page, app, SLIDES);
+    // スライドの規約（`section.slide`）のページは、書き出しにスライドの実行部（スクリプト）が入る（F73）：ここは、配色の対応の試験なので、`data-no-deck`（スライドとして扱わない）で、いつもの書き出しにする
+    await openHtmlTopic(page, app, noDeck(SLIDES));
     const saved = await download(page);
     expect(saved.html).not.toContain('rk-theme');
     expect(saved.html).not.toContain(':where(');

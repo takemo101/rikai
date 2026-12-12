@@ -20,21 +20,23 @@ import { type PageCompareResult, renderPageCompare } from './comparePage';
 type ShownResult = ({ kind: 'md' } & CompareResult) | ({ kind: 'page' } & PageCompareResult);
 
 /** 比較用ツールバー：左右のすべての枠に、同じ幅・枠だけの外観を適用する（枠の状態は、共有しない） */
-function CompareToolbar() {
+function CompareToolbar({ deck }: { deck: boolean }) {
   const f = useCompareFrames();
   if (f.count === 0) return null;
   return (
     <div className="cmptools">
       <span className="cmptools-t">枠の表示（左右そろえて）</span>
       <fieldset className="cmptools-bar" aria-label="枠の表示（左右そろえて変更）">
-        <WidthButtons
-          width={f.width}
-          avail={f.avail}
-          onWidth={(w) => {
-            useUi.getState().setCompareWidth(w);
-            applyCompareWidth(w);
-          }}
-        />
+        {deck ? null : (
+          <WidthButtons
+            width={f.width}
+            avail={f.avail}
+            onWidth={(w) => {
+              useUi.getState().setCompareWidth(w);
+              applyCompareWidth(w);
+            }}
+          />
+        )}
         <ModeButton
           mode={f.mode}
           onMode={(m) => {
@@ -44,7 +46,9 @@ function CompareToolbar() {
         />
       </fieldset>
       <span className="cmpnote">
-        枠の中の状態（スライダーの位置など）は、左右で共有しません。それぞれ独立に動きます。
+        {deck
+          ? 'スライドは、1920×1080 の舞台を、欄の幅に縮めて並べています（幅は切り替えません）。'
+          : '枠の中の状態（スライダーの位置など）は、左右で共有しません。それぞれ独立に動きます。'}
       </span>
     </div>
   );
@@ -253,7 +257,7 @@ export function CompareView({ view, compare }: { view: View; compare: CompareSta
           </span>
         ) : null}
       </div>
-      <CompareToolbar />
+      <CompareToolbar deck={result?.kind === 'page' && result.deck} />
       <div className={`cmpgrid${ready ? '' : ' loading'}`} ref={gridRef} />
     </section>
   );

@@ -9,6 +9,13 @@ export interface Rect {
   h: number;
 }
 
+/** スライド全体（`slide`）を指す印（F73。`Anchor.slide`・`RoundAnchor.slide`）：`id`＝版をまたぐ安定した ID（`data-slide-id`・`id`。`SLIDE_ID` の形）・`n`＝作ったときの 1 始まりの位置（1〜999）・`title`＝作ったときの題（120 字まで。手がかり） */
+export interface SlideRef {
+  id: string;
+  n?: number;
+  title?: string;
+}
+
 export interface Anchor {
   blockId: string;
   blockHash: string;
@@ -21,6 +28,8 @@ export interface Anchor {
   rect?: Rect;
   /** 完全な HTML のページ（`PageKind` が `html`）の、枠の中の要素の selector（200 字まで。見える形にした文字。要素・範囲のコメントだけ）。ないものは、Markdown のページのコメントと同じ形 */
   sel?: string;
+  /** スライドのあるページ（F73）の、スライド表示で作ったコメントだけ：作った時点のスライド。ラベル・確認問題は、これだけで位置を表す（文・要素も、手がかりとして持つ）。ないものは、いままでと同じ形（`SCHEMA` は上げない） */
+  slide?: SlideRef;
 }
 
 export type AskType = 'single_choice' | 'multi_choice' | 'yes_no' | 'scale' | 'free_text';
@@ -198,6 +207,8 @@ export interface RoundAnchor {
   region?: Rect;
   /** 完全な HTML のページ（`kind: html`）の、要素・範囲のコメントだけ：枠の中の要素の selector（`Anchor.sel`。見える形・200 字まで）。ないものは、Markdown のページのコメントと同じ形 */
   sel?: string;
+  /** スライド表示で作ったコメントだけ（`Anchor.slide`）。ないものは、いままでと同じ形 */
+  slide?: SlideRef;
 }
 
 /**

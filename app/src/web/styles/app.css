@@ -525,7 +525,8 @@ body.hide-marks #density { display: none !important; }
 #actbar button + button { border-left: 1px solid rgba(255, 255, 255, 0.16); } /* 「拡大」「コメント」の仕切り（「コメント」が右端：バーの右端を、そろえる） */
 #actbar[hidden], #regsel[hidden], #toast[hidden], #regbtn[hidden] { display: none; }
 /* 範囲を選ぶボタン：本文の右下に浮かぶ（スクロールしても、同じ場所）。選んでいる間は、アクセントの色 */
-#regbtn { position: absolute; right: 20px; bottom: 20px; z-index: 12; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 112px; padding: 6px 12px; font-size: var(--fs); background: var(--card); color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow-pop); } /* 幅は、「やめる」でも、変わらない（押している間に、ボタンが縮まないように） */
+#regbtn { position: absolute; right: 20px; bottom: calc(20px + var(--deck-under, 0px)); z-index: 12; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 112px; padding: 6px 12px; font-size: var(--fs); background: var(--card); color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow-pop); } /* 幅は、「やめる」でも、変わらない（押している間に、ボタンが縮まないように）。スライド表示では、`--deck-under`（舞台の下の高さ：操作帯・解説欄。`htmlpage/deckLayout.ts` が `#doc` に入れる）の分だけ上げる：舞台の領域の右下の隅に置き、解説・操作帯に重ねない。通常のページでは、変数がない（0）：位置は変わらない */
+#app.max #regbtn { right: 32px; } /* 最大表示：右の端の取っ手（幅 24px：`.max-handle-r`）に、重ねない */
 #regbtn:hover { border-color: var(--accent); color: var(--accent-ink); }
 #regbtn.on { background: var(--fill); border-color: var(--fill); color: #fff; }
 /* 本文の、好きな範囲を選ぶ（ドラッグ）。#regsel は、本文の上に重ねる（#docscroll の中の絶対位置）。ヒントは、本文が長くても、見える所に付いてくる */
@@ -770,3 +771,85 @@ dialog p { margin: 0 0 12px; color: var(--ink-2); }
 .fm-h { color: var(--muted); }
 .fm-body pre { margin: 2px 0 0; max-height: 200px; overflow: auto; font: 11.5px/1.5 var(--mono); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-s); padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+
+/* ---- 最大表示（F74：全ページ。`App.tsx` が `#app.max` を付ける・状態は `stage` スライス〔保存しない〕）----
+   **このブロックだけが、最大表示の規則**（ほかの規則は、書き換えない）。左の一覧・右のコメント欄・上のバーを畳んで、本文を窓いっぱいに。
+   欄（`#side`・`#threads`）は、**消さない・複製しない**（状態を 2 つにしない）：`position: fixed`・画面の端・`transform` で、本文の上に重ねる。
+   → **本文の幅は、欄の開閉で変わらない**（`#doc` の列は、窓いっぱいのまま：印の位置がずれない。測り直し〔`useRemeasure`〕は、既存のまま）。`usePanelGeometry` は変えない（保存した開閉・幅は、書き換えない）。
+   層（z-index）：下の操作帯 `.max-float` 40・取っ手 45・（既存）拡大表示 `#lightbox` 50・重なる欄 55・小さな帯 60・浮かぶカード 70・トースト 80。`<dialog>` は、top layer で、いつも上。
+   **拡大表示（50）が開いている間（`.max-zoomed`）は、取っ手・重なる欄・小さな帯を、`visibility: hidden`**（F56：押せない・見えないものを、上に残さない）。 */
+#app.max { grid-template: minmax(0, 1fr) / minmax(0, 1fr); --article-w: calc(920px * var(--aw, 1)); }
+#app.max #top, #app.max #side-resizer, #app.max #panel-resizer, #app.max #docbar, #app.max .pagebar { display: none; }
+#app.max #doc { grid-column: 1; grid-row: 1; }
+#app.max #side, #app.max #threads { position: fixed; top: 0; bottom: 0; z-index: 55; visibility: hidden; overflow: auto; box-shadow: var(--shadow-pop); }
+#app.max #side { left: 0; width: min(320px, 86vw); padding: 8px 0 24px; border: 0; border-right: 1px solid var(--line); transform: translateX(-105%); }
+#app.max #threads { right: 0; width: min(var(--panel-w), 92vw); transform: translateX(105%); }
+#app.max.max-dr-side #side, #app.max.max-dr-panel #threads { visibility: visible; transform: none; }
+#app.max.max-ready #side, #app.max.max-ready #threads { transition: transform 0.22s ease, visibility 0s linear 0.22s; } /* 開閉の動きは、入って 2 フレームあと（`.max-ready`）から：入った瞬間に、畳まれる欄が、滑って消えない */
+#app.max.max-ready.max-dr-side #side, #app.max.max-ready.max-dr-panel #threads { transition: transform 0.22s ease, visibility 0s; }
+#app.max ~ #links { display: none; } /* 関連の線（カードと本文を結ぶ）：右の欄が畳まれている間は、結ぶ先がない */
+#app.max ~ #toast { z-index: 80; }
+/* 取っ手：左右の端（24×90px）。欄が開いている間は、欄の縁に付いてくる（欄の下に隠れず、もう一度押して閉じられる） */
+.max-handle { position: fixed; top: 50%; width: 24px; height: 90px; margin-top: -45px; z-index: 45; display: flex; align-items: center; justify-content: center; padding: 0; background: var(--card); color: var(--accent-ink); border: 1px solid var(--accent-line); transition: opacity 0.3s; }
+.max-handle svg.lucide { width: 16px; height: 16px; }
+.max-handle:hover:not(.open) { background: var(--accent-soft); }
+.max-handle-l { left: 0; border-left: 0; border-radius: 0 10px 10px 0; }
+.max-handle-r { right: 0; border-right: 0; border-radius: 10px 0 0 10px; }
+.max-handle-l.open { left: min(320px, 86vw); background: var(--accent-soft); }
+.max-handle-r.open { right: min(var(--panel-w), 92vw); background: var(--accent-soft); }
+#app.idle:not(.max-dr-side):not(.max-dr-panel) .max-handle:not(:focus-visible) { opacity: 0.15; pointer-events: none; } /* マウスを止めて 2 秒：薄く（動かすと戻る：`useIdle`。取っ手の上でマウスが動けば、押す前に戻る）。キーボードで選んでいる取っ手は、薄くしない */
+/* 小さな帯：右上。右の欄が開いている間は、欄の左へ避ける（欄の見出しの道具を、覆わない） */
+.max-bar { position: fixed; top: 12px; right: 14px; z-index: 60; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 2px; max-width: calc(100vw - 28px); padding: 3px; background: var(--card); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 20px; box-shadow: var(--shadow-pop); }
+.max-bar.shift { right: calc(min(var(--panel-w), 92vw) + 14px); }
+.max-btn { display: inline-flex; align-items: center; gap: 5px; min-width: 28px; min-height: 28px; padding: 0 10px; background: transparent; color: var(--ink-2); border: 0; border-radius: 16px; font-size: var(--fs-s); line-height: 1.4; white-space: nowrap; }
+.max-btn:hover { background: var(--hover); color: var(--ink); }
+.max-btn:disabled { opacity: .45; cursor: default; background: transparent; color: var(--ink-2); }
+.max-btn[aria-expanded="true"], .max-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.max-bar button.iconbtn { width: 28px; height: 28px; border-radius: 16px; }
+.max-n { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent-soft); color: var(--accent-ink); font-size: 11px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.max-pick-note { padding: 0 6px; color: var(--accent-ink); font-size: var(--fs-s); }
+.max-pick-note:empty { display: none; }
+@media (max-width: 760px) { .max-btn-t { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); } .max-btn { padding: 0 6px; } } /* 狭い窓：アイコンだけ（名前は、読み上げ・title に残る） */
+/* 浮かぶカード：入力欄・スレッド（選んだ場所の近く。位置は `interact/useFloat.ts` が `left`・`top` を書く） */
+.max-pop { position: fixed; z-index: 70; box-sizing: border-box; display: flex; flex-direction: column; width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); background: var(--card); border-radius: var(--r-l); box-shadow: var(--shadow-pop); outline: 0; }
+.max-pop-body { min-height: 0; overflow: auto; padding: 3px; } /* 3px：入力欄・選んだカードの、輪（box-shadow）を、スクロールの箱で、切らない */
+.max-pop-body > .thread, .max-pop-body > .undo-strip { margin: 0; }
+.max-pop-x { position: absolute; top: 8px; right: 8px; z-index: 1; width: 28px; height: 28px; }
+.max-pop .th-head { padding-right: 30px; } /* 閉じるボタンに、見出しの文字を、重ねない */
+/* 下の操作帯（スライドの `DeckBar`：SL1）の、浮かせ方（幅は、左右の取っ手〔24px〕に重ならないよう、両端 28px を空ける）：窓の下の中央・マウスを止めて 2 秒で消える（`#app.idle`）。フォーカス・タッチ・帯の上にいる間は、消えない（`useIdle`） */
+#app.max .deck .deckhost.deck-barhost { position: relative; z-index: 40; } /* 置き場：舞台の下の、高さ 0 の目印（中身の帯が、絶対位置なので、場所を取らない：舞台・ラベル・解説のシートは、帯の分も使える）。帯は、この目印の 18px 上＝舞台の下の端の近くに浮かぶ */
+#app.max .max-float { position: absolute; left: 50%; bottom: 18px; z-index: 40; width: min(560px, 92%, calc(100% - 56px)); transform: translateX(-50%); transition: opacity 0.3s; border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--shadow-pop); }
+#app.max.idle .max-float { opacity: 0; pointer-events: none; }
+#app.max.idle iframe.appframe, #app.max:has(.max-float:hover) iframe.appframe { pointer-events: none; }
+/* 枠（隔離した iframe）の上の動きは、親に届かない（親は、`pointermove` も、離れた知らせ〔`pointerleave`〕も受けない：`:hover` が古いまま残る）。
+   ① 帯の上にポインターがある間：枠は、ポインターを受けない → 帯から枠の上へ出ると、親が、離れたことを知る（`:hover` が外れ、数え直す）。外れたら、枠は、また受ける。
+   ② 消えている間：枠は、ポインターを受けない → 枠の上の動きを、親が受け、帯・取っ手が戻る（戻った時点で、枠は、また受ける） */
+#app.max.max-zoomed #side, #app.max.max-zoomed #threads, #app.max.max-zoomed .max-handle, #app.max.max-zoomed .max-bar { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  #app.max.max-ready #side, #app.max.max-ready #threads, #app.max.max-ready.max-dr-side #side, #app.max.max-ready.max-dr-panel #threads, .max-handle, #app.max .max-float { transition: none; }
+}
+/* 上のバーの「最大表示」：狭い窓（≤ 560px）では、バーに置かず（1 行・はみ出さない・ほかのボタンを隠さない）、「表示」のメニューの中のボタンにする */
+button.viewmax { display: none; align-self: flex-start; min-height: 26px; } /* `button.ghost` の `display` より後ろ・同じ詳しさ */
+@media (max-width: 560px) {
+  #btn-max { display: none; }
+  button.viewmax { display: inline-flex; }
+}
+/* 「PowerPoint で保存」（F75）：同じ流儀。狭い窓（≤ 560px）では、上のバーに置かず、「表示」のメニューの中のボタンにする。進み具合は、画面の上の中央に浮かぶ（上のバー・最大表示の帯の下：トーストと同じ色の札。押せるのは「やめる」だけ） */
+button.viewpptx { display: none; align-self: flex-start; min-height: 26px; }
+@media (max-width: 560px) {
+  #btn-save-pptx { display: none; }
+  button.viewpptx { display: inline-flex; }
+}
+#pptx-progress { position: fixed; top: 46px; left: 50%; transform: translateX(-50%); z-index: 62; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 6px 8px 6px 14px; background: var(--tip-bg); color: var(--tip-ink); border-radius: var(--r); box-shadow: var(--shadow-pop), 0 0 0 1px var(--tip-edge); font-size: var(--fs); white-space: nowrap; }
+#pptx-progress .pp-count { font-variant-numeric: tabular-nums; }
+#pptx-progress button.pp-cancel { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; min-width: 26px; background: transparent; color: var(--tip-ink); border-color: color-mix(in srgb, var(--tip-ink) 45%, transparent); }
+#pptx-progress button.pp-cancel:hover:not(:disabled) { background: color-mix(in srgb, var(--tip-ink) 18%, transparent); color: var(--tip-ink); }
+/* 「PDF で保存」（F76）：同じ流儀。狭い窓（≤ 560px）では、上のバーに置かず、「表示」のメニューの中のボタンにする。印刷の画面を開いている間は、画面の上の中央に札が浮かぶ（押せるのは「閉じる」だけ） */
+button.viewpdf { display: none; align-self: flex-start; min-height: 26px; }
+@media (max-width: 560px) {
+  #btn-save-pdf { display: none; }
+  button.viewpdf { display: inline-flex; }
+}
+#pdf-opened { position: fixed; top: 46px; left: 50%; transform: translateX(-50%); z-index: 62; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 24px); padding: 6px 8px 6px 14px; background: var(--tip-bg); color: var(--tip-ink); border-radius: var(--r); box-shadow: var(--shadow-pop), 0 0 0 1px var(--tip-edge); font-size: var(--fs); }
+#pdf-opened button.pdf-close { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 26px; min-width: 26px; white-space: nowrap; background: transparent; color: var(--tip-ink); border-color: color-mix(in srgb, var(--tip-ink) 45%, transparent); }
+#pdf-opened button.pdf-close:hover:not(:disabled) { background: color-mix(in srgb, var(--tip-ink) 18%, transparent); color: var(--tip-ink); }

@@ -18,4 +18,15 @@ export const FRAME_SANDBOX = 'allow-scripts';
 // 止められないもの（既知の限界）：**WebRTC**（STUN・TURN への通信。CSP の `connect-src` の対象でなく、`webrtc` ディレクティブも、Chrome 150 では効かない〔実測〕。枠の中に、`srcdoc` の iframe を作ると、
 // 子の文書は、新しい realm で、元の RTCPeerConnection を持つ。`frame-src` は、`about:srcdoc`・`about:blank` を止めない。直接呼ぶ道だけを塞ぐ補助は、迂回できるので、置かない）・（DNS の先読みの、一部）。
 // 枠の中には、画面の秘密は渡らない（上のとおり、触れない）。枠の中で、利用者が入力した文字は、外へ出せる（枠の見出しで、秘密を入れないよう伝える）
-export const APP_CSP = `sandbox ${FRAME_SANDBOX}; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+const frameCsp = (sandbox: string): string =>
+  `sandbox ${sandbox}; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+export const APP_CSP = frameCsp(FRAME_SANDBOX);
+
+/**
+ * 「PDF で保存」（F76）の**印刷用の使い捨ての枠**の `sandbox`：`allow-scripts` に、**`allow-modals` だけ**を足す。Chrome は、`sandbox` の枠の中の `window.print()` を、`allow-modals` なしでは無視する（印刷の画面は、モーダルのダイアログの一種）。
+ * `allow-same-origin`（画面の DOM・Cookie・合言葉・localStorage に触れる）・`allow-popups`・`allow-top-navigation`・`allow-forms`・`allow-downloads` は、足さない。**この値を使うのは、この枠だけ**（表示用の枠・比べる枠・書き出しは `FRAME_SANDBOX` のまま）。
+ */
+export const PRINT_SANDBOX = `${FRAME_SANDBOX} allow-modals`;
+
+/** 印刷用の枠の文書（`/appframe/print`）に付ける CSP：`sandbox` 以外は、`APP_CSP` と同じ（通信・外の読み込み・フレーム・フォームの送信を止める）。印刷の枠の `iframe` の `sandbox` 属性（`PRINT_SANDBOX`）と、同じ値 */
+export const PRINT_CSP = frameCsp(PRINT_SANDBOX);

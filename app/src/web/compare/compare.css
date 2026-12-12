@@ -74,3 +74,31 @@
 #compare .srcsign { font-weight: 700; user-select: none; }
 #compare .srcskip { padding: 2px 8px; font-size: var(--fs-s); color: var(--muted); background: var(--surface); border-block: 1px dashed var(--line); user-select: none; }
 #compare .srcsame { padding: 6px 2px; }
+
+/* スライドのある 2 つの版（F73・SL5）：枠はスライド表示（1920×1080 の舞台を、欄の幅に縮める）。その下に、スライドの一覧（変わったスライドに印）。色はトークン。押す場所は 24px 以上 */
+#compare .cmpcell.deckcell .appview { position: relative; aspect-ratio: 16 / 9; overflow: hidden; }
+#compare .cmpcell.deckcell .appscale { flex: none; position: relative; }
+#compare .cmpslides { margin: 16px 0 8px; }
+#compare .cmpslides .cs-title { margin: 0 0 4px; font-size: var(--fs); font-weight: 600; }
+#compare .cmpslides .cs-sum { margin: 0 0 10px; font-size: var(--fs-s); color: var(--ink-2); }
+#compare .cmpslides .cs-hint { margin-left: 8px; color: var(--muted); }
+#compare .cmpslides .cs-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#compare .cmpslides .cs-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr); align-items: center; column-gap: 12px; padding: 6px; border: 1px solid transparent; border-radius: var(--r-l); }
+#compare .cmpslides .cs-row[data-kind="changed"] { border-color: var(--change); background: var(--diff-add-bg); }
+#compare .cmpslides .cs-row[data-kind="added"] { border-color: var(--change-added); background: var(--diff-add-bg); }
+#compare .cmpslides .cs-row[data-kind="removed"] { border-color: var(--diff-del-ink); background: var(--diff-del-bg); }
+#compare .cmpslides .cs-row[data-kind="moved"] { border-color: var(--accent-line); background: var(--accent-soft); }
+#compare .cmpslides .cs-cell { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 24px; padding: 4px; text-align: left; color: var(--ink-2); background: transparent; border: 1px solid transparent; border-radius: var(--r); }
+#compare .cmpslides .cs-cell:hover { background: var(--hover); color: var(--ink); }
+#compare .cmpslides .cs-cell[aria-current="true"] { border-color: var(--accent); }
+#compare .cmpslides .cs-cell:focus-visible { outline-offset: 1px; }
+#compare .cmpslides .cs-thumb { flex: none; width: 160px; }
+#compare .cmpslides .cs-n { flex: none; min-width: 22px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+#compare .cmpslides .cs-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-s); }
+#compare .cmpslides .cs-gap { display: block; min-height: 24px; }
+#compare .cmpslides .cs-mark { justify-self: center; font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+#compare .cmpslides .cs-mark[data-kind="changed"], #compare .cmpslides .cs-mark[data-kind="added"] { color: var(--diff-add-ink); }
+#compare .cmpslides .cs-mark[data-kind="removed"] { color: var(--diff-del-ink); }
+#compare .cmpslides .cs-mark[data-kind="moved"] { color: var(--accent-ink); }
+#compare .cmpslides .cs-mark[data-kind="same"] { font-weight: 400; }
+@media (max-width: 760px) { #compare .cmpslides .cs-row { grid-template-columns: minmax(0, 1fr); row-gap: 4px; } #compare .cmpslides .cs-mark { justify-self: start; } #compare .cmpslides .cs-thumb { width: 112px; } }

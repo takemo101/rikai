@@ -11,14 +11,17 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import { apiBodies, type EndBody, type ProgressBody, type ProgressClearBody, topicQuery } from '../shared/api';
 import { FRESH_TOPICS_MAX, freshWindow } from '../shared/fresh';
-import { APP_CSP } from '../shared/htmlapp-csp';
+import { APP_CSP, PRINT_CSP } from '../shared/htmlapp-csp';
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge';
 import { IMG_MAX_BYTES } from '../shared/image';
+import { PRINT_FRAME_PATH } from '../shared/print-frame';
 import { normProgress } from '../shared/progressMsg';
+import { parseDeck } from '../shared/slides';
 import type { Meta, PageInfo } from '../shared/types';
 import type { Actions } from './actions';
 import { createAppFrames } from './appframe';
 import { frameDocument, parseMode } from './appframe-bridge';
+import { PRINT_FRAME_DOC } from './appframe-print';
 import { APP_MAX } from './htmlapp';
 import { createProgressBoard, PROGRESS_TTL_MS } from './progressBoard';
 import { checkSlug, isSupported, type Store, topicTitle } from './store';
@@ -460,7 +463,7 @@ export function createApp(opts: AppOptions) {
   // 中身の前に、橋と土台のスタイルを差し込む（appframe-bridge.ts）。`?mode=light|dark` は、検査して、その外観で始める（それ以外は、無視）
   // `/appframe/<トピック>/<ページ>/<版>/page`：**完全な HTML のページ**（`kind` が `html`）の全体。サーバーが `vN.html` を読み（リクエストの中身は使わない。解析しない）、同じ橋・同じ CSP・同じ防御で配る。
   // Markdown のページの `/n`・HTML のページの `/page` は、互いに 404（種類が違うものを、別の経路で配らない）
-  const frameResponse = (doc: string): Response =>
+  const frameResponse = (doc: string, csp: string = APP_CSP): Response =>
     new Response(doc, {
       status: 200,
       headers: {
@@ -468,9 +471,12 @@ export function createApp(opts: AppOptions) {
         ...BASE_HEADERS,
         'Referrer-Policy': 'no-referrer',
         'X-DNS-Prefetch-Control': 'off',
-        'Content-Security-Policy': APP_CSP,
+        'Content-Security-Policy': csp,
       },
     });
+  // 「PDF で保存」（F76）の、印刷用の使い捨ての枠の文書（`/appframe/print`）：**定数**（資料・トピックを読まない）。`allow-modals` を足した CSP（`PRINT_CSP`）は、この経路だけ（ほかの枠は `APP_CSP` のまま）。
+  // 書き出した HTML は、画面が `postMessage` で渡す（`shared/print-frame.ts`）。ここも、上の入口の検査（合言葉・Host・Origin）を通る
+  app.get(PRINT_FRAME_PATH, () => frameResponse(PRINT_FRAME_DOC, PRINT_CSP));
   app.get('/appframe/*', async (c) => {
     const m = /^\/appframe\/([^/]+)\/([^/]+)\/(\d+)\/(\d+|page)$/.exec(c.req.path);
     if (!m) return notFoundText();
@@ -499,7 +505,7 @@ export function createApp(opts: AppOptions) {
         if ((e as NodeJS.ErrnoException).code === 'ENOENT') return notFoundText();
         throw e;
       }
-      return frameResponse(frameDocument(html, mode, { page: true }));
+      return frameResponse(frameDocument(html, mode, { page: true, deck: parseDeck(c.req.queries('deck')) }));
     }
     if (pg.kind === 'html') return notFoundText();
     const apps = await frames.appsOfPage(slug, page, v);

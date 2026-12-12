@@ -6,7 +6,7 @@
  * トピック名・ページ ID は、サーバーが `checkSlug`（英小文字・数字・ハイフン）で検査済み。それでも、ファイル名に使うので、英数字以外（パス区切り・`.`・制御文字・空白・非 ASCII）は、連続をまとめて `-` にして、前後の `-` を落とす
  * （先頭の `.` で隠しファイルになる・`/` `\` で保存先が変わる・OS が嫌う文字、を作らない）。残らなければ、`topic`・`page` に置き換える。
  */
-function fileName(slug: string, page: string, version: number, ext: 'md' | 'html'): string {
+function fileName(slug: string, page: string, version: number, ext: 'md' | 'html' | 'pptx' | 'pdf'): string {
   const part = (s: string, fallback: string): string =>
     s.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
   const parts = [part(slug, 'topic')];
@@ -26,6 +26,21 @@ export const htmlFileName = (slug: string, page: string, version: number): strin
 /** 完全な HTML のページを、**枠なしの「ページそのもの」**で書き出したもの（F71・F72）の名前：`<トピック>-<ページ>-v<版>-page.html`。元のソースの保存（`htmlFileName`）と、名前が重ならない */
 export const standaloneFileName = (slug: string, page: string, version: number): string =>
   htmlFileName(slug, page, version).replace(/\.html$/, '-page.html');
+
+/** PowerPoint の保存の名前：`<トピック>-<ページ>-v<版>.pptx`（規則は、`markdownFileName` と同じ） */
+export const pptxFileName = (slug: string, page: string, version: number): string =>
+  fileName(slug, page, version, 'pptx');
+
+/**
+ * 「PDF で保存」（F76）の名前：`<トピック>-<ページ>-v<版>.pdf`（規則は、`markdownFileName` と同じ）。ファイルは、ブラウザの印刷の画面が作る：**印刷する文書の `<title>` を、ここから拡張子を除いたものにして、既定のファイル名にさせる**
+ * （`pdfTitle`。実際の既定の名前は、ブラウザ次第：自動では確かめられない）
+ */
+export const pdfFileName = (slug: string, page: string, version: number): string =>
+  fileName(slug, page, version, 'pdf');
+
+/** 印刷する文書の `<title>`：`pdfFileName` の拡張子なし */
+export const pdfTitle = (slug: string, page: string, version: number): string =>
+  pdfFileName(slug, page, version).replace(/\.pdf$/, '');
 
 /** `Blob` を、`name` のファイルとして、ブラウザに保存させる（ダウンロード）。作れなければ投げる（呼ぶ側が、失敗を知らせる） */
 export function saveBlob(name: string, blob: Blob): void {

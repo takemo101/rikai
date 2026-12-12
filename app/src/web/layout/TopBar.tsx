@@ -1,20 +1,23 @@
-// 上のバー（`#top`）：左の一覧の開閉・題・「Markdown を保存」・「HTML を保存」・状態の札（接続・あなたの番・AI の返信待ち…）・「AI に送る」（未送信の数つき）・終了。
+// 上のバー（`#top`）：左の一覧の開閉・題・「Markdown を保存」（HTML のページは「HTML のソースを保存」。**スライドのあるページでは、その場所が「PowerPoint で保存」**）・「HTML を保存」・状態の札（接続・あなたの番・AI の返信待ち…）・「AI に送る」（未送信の数つき）・終了。
 // 進み具合（解決 N/M・回答 K/L）は、ここには出さない（左のトピック行だけ）。未送信の数も、札ではなく、「AI に送る」のボタンが持つ。
-import { Copy, LogOut, Monitor, Moon, PanelLeft, Send, Sun, TriangleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Copy, LogOut, Maximize2, Monitor, Moon, PanelLeft, Send, Sun, TriangleAlert } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { hasDeck } from '../../shared/slides';
 import { VERSION } from '../../shared/version';
 import { trunc } from '../lib/dom';
 import { OFFLINE_HINT, STALE_SERVER_CHIP, STALE_SERVER_HINT } from '../lib/messages';
 import { loadSendHintSeen, saveSendHintSeen } from '../lib/storage';
 import { nextTheme, THEME_LABEL, useResolvedTheme } from '../lib/theme';
 import { submitOffReason } from '../lib/turn';
-import type { View } from '../lib/view';
+import { isHtmlPage, type View } from '../lib/view';
 import { toast, useUi } from '../store/ui';
 import { AiProgress } from './AiProgress';
 import { sideAutoHidden, usePanelGeometry } from './geometry';
 import { NotifyBell } from './NotifyBell';
 import { SaveHtml } from './SaveHtml';
 import { SaveMarkdown, type SaveSource } from './SaveMarkdown';
+import { SavePdf, usePdfButton } from './SavePdf';
+import { SavePptx, usePptxButton } from './SavePptx';
 import type { ServerStatus } from './status';
 import { TurnPill, useTurn } from './TurnPill';
 import { ViewMenu } from './ViewMenu';
@@ -40,6 +43,17 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
   const resolved = useResolvedTheme();
   const nowIs = theme === 'system' ? `いまは${THEME_LABEL[resolved]}。` : '';
   const themeLabel = `外観：${THEME_LABEL[theme]}。${nowIs}押すと、${THEME_LABEL[nextTheme(theme)]}にします`;
+  const comparing = useUi((s) => s.compare !== null);
+  const pptx = usePptxButton(view); // 狭い窓では、「表示」のメニューの中に出す（上のバーの `SavePptx` は、CSS で隠れる）
+  const pdf = usePdfButton(view, save); // 「PDF で保存」：スライドのあるページだけ。狭い窓では、「表示」のメニューの中に出す（上のバーの `SavePdf` は、CSS で隠れる）
+  // スライドのあるページ（deck）：「HTML のソースを保存」（`SaveMarkdown`）は出さず、その場所に「PowerPoint で保存」を置く（ソースの `vN.html` は、橋・土台がなく、開くと 1920px 固定のスライドが縦に並んで崩れる）。
+  // 枠が届く前から、ソースの字句の検査（`hasDeck`：枠が deck になる条件と同じ）で決める：枠が届くまで、崩れるソースのボタンを、出さない（出して、消さない）
+  const sourceText = save?.text;
+  const deckSource = useMemo(
+    () => !!view && isHtmlPage(view) && sourceText !== undefined && hasDeck(sourceText),
+    [view, sourceText],
+  );
+  const hideSource = pptx.show || deckSource;
   const topic = view?.topic;
   const unsent = topic?.unsent ?? 0;
   const pending = !!topic?.meta.pending?.length;
@@ -83,10 +97,24 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
       </div>
       <div id="top-title">{topic ? topic.meta.title : ''}</div>
       <div className="spacer" />
-      {view && save ? <SaveMarkdown view={view} source={save} /> : null}
+      {view && save && !hideSource ? <SaveMarkdown view={view} source={save} /> : null}
+      {view ? <SavePptx view={view} /> : null}
       {view && save ? <SaveHtml view={view} source={save} /> : null}
+      <SavePdf pdf={pdf} />
       <NotifyBell />
-      <ViewMenu />
+      <ViewMenu canMax={!!view && !comparing} pptx={pptx.show ? pptx : null} pdf={pdf.show ? pdf : null} />
+      {view && !comparing ? (
+        <button
+          id="btn-max"
+          type="button"
+          className="iconbtn"
+          title="最大表示：左の一覧・右のコメント欄・上のバーを畳んで、本文を窓いっぱいに広げます（一覧・コメントは、端の取っ手から、重ねて開けます）"
+          aria-label="最大表示"
+          onClick={() => useUi.getState().enterMax()}
+        >
+          <Maximize2 aria-hidden="true" focusable="false" />
+        </button>
+      ) : null}
       <button
         id="btn-theme"
         type="button"

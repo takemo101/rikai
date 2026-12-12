@@ -38,8 +38,8 @@ export interface PageProbe {
 /** 範囲の入口（`finishPageRegion`）が使う、枠 1 つぶんの窓口 */
 export interface PageRegionHandle {
   readonly frame: PageFrameRef;
-  /** 矩形（枠の座標）の左上を含むブロックを、枠の橋に問う。時間切れ・枠が古い・基準がない・検査に通らないときは null */
-  probe(rect: Rect): Promise<PageProbe | null>;
+  /** 矩形（枠の座標）の左上を含むブロックを、枠の橋に問う。枠が「基準がない」と答えたら `'none'`。時間切れ・枠が古い・検査に通らないときは null */
+  probe(rect: Rect): Promise<PageProbe | 'none' | null>;
 }
 
 export interface PageRegion {
@@ -62,9 +62,9 @@ export function createPageRegion(
   post: (msg: FrameMessage) => void,
 ): PageRegion {
   let seq = 0;
-  let waiting: { id: string; rev: number; done: (r: PageProbe | null) => void; timer: number } | null = null;
+  let waiting: { id: string; rev: number; done: (r: PageProbe | 'none' | null) => void; timer: number } | null = null;
 
-  const settle = (r: PageProbe | null): void => {
+  const settle = (r: PageProbe | 'none' | null): void => {
     const w = waiting;
     waiting = null;
     if (!w) return;
@@ -79,7 +79,7 @@ export function createPageRegion(
       if (!doc) return Promise.resolve(null);
       settle(null);
       const id = probeId(++seq);
-      const { promise, resolve: done } = Promise.withResolvers<PageProbe | null>();
+      const { promise, resolve: done } = Promise.withResolvers<PageProbe | 'none' | null>();
       waiting = { id, rev: doc.rev, done, timer: window.setTimeout(() => settle(null), PROBE_TIMEOUT_MS) };
       post({ type: 'probe', id, x: rect.x, y: rect.y, w: rect.w, h: rect.h });
       return promise;
@@ -95,9 +95,13 @@ export function createPageRegion(
       const r = parseProbed(data, waiting.id, doc);
       if (!r) return; // 出した要求の応答でない・形の誤り：待ち続ける（時間切れで終わる）
       const base = r.base;
+      if (!base) {
+        settle('none'); // 枠は、答えた：その範囲に、本文のブロックがない（読み込みの途中ではない）
+        return;
+      }
       const block = base ? doc.blocks.find((b) => b.id === base.id) : undefined;
       // 問い合わせてから、文字の索引が進んだ（ページが書き換わった）：基準の `id`・目印が、別のものを指しているかもしれない
-      settle(base && block && doc.rev === waiting.rev ? { base, block } : null);
+      settle(block && doc.rev === waiting.rev ? { base, block } : null);
     },
     dispose() {
       settle(null);
@@ -141,6 +145,10 @@ export async function finishPageRegion(vr: Box, deps: RegionDeps): Promise<void>
     return;
   }
   const probed = await h.probe(shot);
+  if (probed === 'none') {
+    toast(PAGE_REGION_NO_BASE, true);
+    return;
+  }
   if (!probed) {
     toast(frame.iframe.isConnected ? PAGE_REGION_NOT_READY : PAGE_REGION_NO_BASE, true);
     return;

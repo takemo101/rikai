@@ -15,6 +15,7 @@
 // 暗黙の要素・`html`/`head`/`body` を、簡易に補う（ブラウザの木と、細部は違いうる）。だから、**1 つに決まり、かつ、要素の文字が、枠が申告した文字と合うときだけ**使う。
 import { commonPrefix, commonSuffix, EXCERPT, similarity } from './anchor';
 import { PAGE_HTML_MAX } from './htmlpage-bridge';
+import { SLIDE_ID } from './slides';
 import type { Where } from './types';
 
 /** これより大きい HTML は、解析しない（1 版の上限 `PAGE_HTML_MAX`。UTF-8 のバイト数なので、文字数はこれ以下） */
@@ -39,6 +40,8 @@ interface HNode {
   /** 同じ親の中の、同じ名前の何番目か（1 始まり）：`:nth-of-type` */
   idx: number;
   parent: HNode | null;
+  /** スライド（`section.slide`）の安定した ID：`data-slide-id`、なければ `id`（枠の橋と同じ規則）。スライドでなければ空 */
+  slideId: string;
   /** 開始タグの始まり（`<` の位置） */
   start: number;
   /** 終わり（含まない）。閉じタグ・暗黙の終わりの位置（末尾の空白は含めない） */
@@ -78,6 +81,8 @@ export interface HtmlWhereAnchor {
   sel?: string | null;
   /** 描いたときのブロックの文字（要素の照合の手がかり） */
   blockText?: string | null;
+  /** スライド全体を指す印（F73。ラベル・確認問題）：`id` に当たる `section.slide` の行 */
+  slide?: { id: string } | null;
 }
 
 // ---- 字句 ----
@@ -180,7 +185,7 @@ export function indexHtml(html: string): HtmlIndex | null {
       idx = (parent.counts.get(tag) ?? 0) + 1;
       parent.counts.set(tag, idx);
     }
-    const node: HNode = { tag, id, cls, idx, parent, start, end: n, cFrom: len, cTo: len, counts: null };
+    const node: HNode = { tag, id, cls, idx, parent, slideId: '', start, end: n, cFrom: len, cTo: len, counts: null };
     const list = byTag.get(tag);
     if (list) list.push(node);
     else byTag.set(tag, [node]);
@@ -435,6 +440,7 @@ export function indexHtml(html: string): HtmlIndex | null {
     role: string,
     ariaLevel: string,
     selfClose: boolean,
+    sid: string,
   ): boolean => {
     if (tmpl > 0) {
       if (name === 'template') tmpl++;
@@ -468,6 +474,8 @@ export function indexHtml(html: string): HtmlIndex | null {
     const isForeignEl = foreign > 0 || name === 'svg' || name === 'math';
     if (!isForeignEl) prepare(name, start);
     const node = makeNode(name, top(), start, id, cls);
+    if (name === 'section' && foreign === 0 && cls.includes('slide'))
+      node.slideId = SLIDE_ID.test(sid) ? sid : SLIDE_ID.test(id) ? id : '';
     const closed = VOID.has(name) ? !isForeignEl : selfClose && isForeignEl;
     // 見出し・文字を数えない要素
     if (!closed || name === 'br') {
@@ -578,6 +586,7 @@ export function indexHtml(html: string): HtmlIndex | null {
     let cls: string[] = [];
     let role = '';
     let ariaLevel = '';
+    let sid = '';
     let selfClose = false;
     let closedTag = false;
     while (j < n) {
@@ -607,7 +616,7 @@ export function indexHtml(html: string): HtmlIndex | null {
         if (isSpace(c) || c === 47 || c === 62 || c === 61) break;
         j++;
       }
-      const an = j - a0 <= 10 ? html.slice(a0, j).toLowerCase() : '';
+      const an = j - a0 <= 13 ? html.slice(a0, j).toLowerCase() : '';
       while (j < n && isSpace(html.charCodeAt(j))) j++;
       let value = '';
       if (html.charCodeAt(j) === 61) {
@@ -629,12 +638,13 @@ export function indexHtml(html: string): HtmlIndex | null {
       else if (an === 'class') cls = value.split(/\s+/).filter(Boolean);
       else if (an === 'role') role = value;
       else if (an === 'aria-level') ariaLevel = value;
+      else if (an === 'data-slide-id') sid = value;
     }
     if (!closedTag) {
       i = n; // 閉じていないタグ：残りは、タグの中（ブラウザも、文書の終わりまでタグの中として捨てる）
       continue;
     }
-    const opened = openTag(name, i, j, id, cls, role, ariaLevel, selfClose);
+    const opened = openTag(name, i, j, id, cls, role, ariaLevel, selfClose, sid);
     i = j;
     if (RAW.has(name) && !selfClose) {
       // 中身が、タグを含まない文字：終了タグまで飛ばす
@@ -797,6 +807,16 @@ function elementOf(idx: HtmlIndex, sel: string | null | undefined, hints: readon
   return ok.length === 1 ? (ok[0] as HNode) : null;
 }
 
+/** `id` の `section.slide`（`data-slide-id`、なければ `id`）。ちょうど 1 つのときだけ（なければ・複数なら null） */
+function slideSectionOf(idx: HtmlIndex, id: string): HNode | null {
+  const found = (idx.byTag.get('section') ?? []).filter((nd) => nd.slideId === id);
+  return found.length === 1 ? (found[0] as HNode) : null;
+}
+
+/** このソースに、`id` のスライド（`section.slide`）があるか（AI が `threads[].anchor.slide` に書いた `id` の確かめ） */
+export const hasSlideSection = (idx: HtmlIndex, id: string): boolean =>
+  (idx.byTag.get('section') ?? []).some((nd) => nd.slideId === id);
+
 // ---- 位置 ----
 
 function lineAt(idx: HtmlIndex, offset: number): number {
@@ -892,7 +912,12 @@ export function whereOfHtml(
   const all = [...hints, a.blockText ?? ''];
   const quote = compact(a.quote || '');
   const el = elementOf(idx, a.sel, all);
-  if (!quote) return el ? whereAt(idx, version, el.start, el.end, false) : null;
+  if (!quote) {
+    if (el) return whereAt(idx, version, el.start, el.end, false);
+    // スライド全体（ラベル・確認問題）：`id` の `section.slide` が、ちょうど 1 つあるときだけ。自動の ID（`a-…`）・なくなったスライドは、ソースにない：出さない
+    const sec = a.sel || !a.slide ? null : slideSectionOf(idx, a.slide.id);
+    return sec ? whereAt(idx, version, sec.start, sec.end, false) : null;
+  }
 
   let hits = occurrencesOf(idx.cs, quote);
   if (!hits) return null;

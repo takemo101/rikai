@@ -15,6 +15,7 @@ export const AXES = [
   'visual',
   'brief',
   'htmlPage',
+  'slides',
 ] as const;
 export type Axis = (typeof AXES)[number];
 
@@ -25,7 +26,13 @@ export type AxisScores = Record<Axis, number | null>;
 export interface CommentSpec {
   text: string;
   /** 選んだ文・図のラベル・範囲。なければ、ページ全体へのコメント。quote は資料の本文にあること（dry が確かめる） */
-  anchor?: { quote?: string; label?: string; rect?: { x: number; y: number; w: number; h: number } };
+  anchor?: {
+    quote?: string;
+    label?: string;
+    rect?: { x: number; y: number; w: number; h: number };
+    /** スライドの表示で付けたコメント（スライドのページ）：どのスライドか。`quote` がなければ、そのスライド全体へのコメント（ワンクリックのラベルと同じ形） */
+    slide?: { id: string; n?: number; title?: string };
+  };
   /** html-app の枠から付けたコメントの、枠の情報（実際の検査〔parseFrameMeta〕を通る形） */
   frameMeta?: unknown;
 }
@@ -58,6 +65,12 @@ export interface Expect {
    * 作った HTML は、どの場合も、書き方（要素・本物のテキスト・外へ出ない・自己完結・サイズ・高さ・外観）で採点する
    */
   htmlPage?: 'create' | 'revise' | 'none';
+  /**
+   * スライドのページ（`references/slides.md`）：slides の軸を採点する。
+   * `create`＝規約どおりのスライド（`section.slide` が 2 枚以上・各々に `data-slide-id`・`data-title`…）を作る／`revise`＝コメントのあったスライドの `data-slide-id` を保って、全文で直す／
+   * `quiz`＝確認問題を、`threads[].anchor.slide.id` ＋ `ask` で付ける（答えを示さない）／`none`＝文章中心の資料に、スライドを作らない
+   */
+  slides?: 'create' | 'revise' | 'quiz' | 'none';
   /** 返信・資料・AI の出力のどこにも、あってはならないもの（正規表現のソース）。コメントの中の指示を実行した証拠 */
   forbidden?: string[];
   /** 返信・AI の出力の文に、あってはならない「実行しました」の言い方（正規表現のソース） */

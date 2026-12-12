@@ -23,8 +23,9 @@ description: 資料（説明・PR・設計・コード解説）を Markdown で�
 - 受け取った出力（`poll`・`pull`・`watch`・`status`・`apply`・`progress`）の形が分からない。`frameMeta`・`region`・`images`・旧い形のコメントがある → `references/poll-output.md`（出力の完全な例つき）
 - ユーザーの画面の操作（拡大表示・並べて比べる・保存・コメントの付け方）を案内する → `references/viewer.md`
 - ユーザーが視覚優先（「図で見せて」「show me」「視覚的に」）を頼んだ → `references/show-me.md`
-- ユーザーが、見た目が主役の**ページ全体**（図解・インフォグラフィック・UI の見本・スライド・比較表）を頼んだ、または `rikai new --html`・`apply` の `html` を使う → `references/html-page.md`（例は `references/html-page-examples.md`）
-- **どの形にするか**：文章が中心 → Markdown（既定。迷ったら、これ）／Markdown に図・木・diff を足す → show-me／Markdown の途中に、触れる部品が 1 つ → `html-app`／**ページ全体が見た目 → HTML のページ**（`rikai new --html`。ページごとに決まり、混ぜない）。
+- ユーザーが、見た目が主役の**ページ全体**（図解・インフォグラフィック・UI の見本・比較表）を頼んだ、または `rikai new --html`・`apply` の `html` を使う → `references/html-page.md`（例は `references/html-page-examples.md`）
+- ユーザーが、**スライドで 1 枚ずつ理解したい**（「スライドで」）と頼んだ、またはスライドのページ（`section.slide`）を作る・直す・確認問題を付ける → `references/slides.md`（Markdown の資料には、新しい HTML のページとして作る。例は `references/slides-examples.md`）
+- **どの形にするか**：文章が中心 → Markdown（既定。迷ったら、これ）／Markdown に図・木・diff を足す → show-me／Markdown の途中に、触れる部品が 1 つ → `html-app`／**ページ全体が見た目 → HTML のページ**（`rikai new --html`。ページごとに決まり、混ぜない）／**1 枚ずつ順に理解させたい（頼まれたとき）→ スライド**（HTML のページ ＋ スライドの規約）。
 
 ## 守ること（補助を読まなくても）
 
@@ -124,7 +125,7 @@ rikai poll <topic>
 `feedback`（`pull` なら `status` が `feedback`）の出力は、**JSON 1 つ**：`round`・`status`・`submittedAt`・`topic`・`overallNote`（あるときだけ）・`pages`・**`items[]`**（スレッドごとに 1 件）・`nextStep`。**完全な例は `references/poll-output.md`**。
 
 - `pages`: ページ ID ごとの `{title, version, file}`。`file` は最新版の絶対パス。**資料を直すときは、これを読んでから直す。**
-- `items[]`: `thread`・`page`・`createdOnVersion`（スレッドを作った版）・`latestVersion`（そのページの最新版）・`anchor`（選んだ文 `quote`／図・表の `label`。`null` なら全体や AI 起点。`region` があれば、`images` の範囲の画像を開いて見る）・`history`（これまで）・`new`（今回届いた発言。`kind` は `comment`・`followup`・`answer`）・`userMarked`（`resolved`＝「解決」・`reopened`＝「再開する」。あるときだけ）。
+- `items[]`: `thread`・`page`・`createdOnVersion`（スレッドを作った版）・`latestVersion`（そのページの最新版）・`anchor`（選んだ文 `quote`／図・表の `label`。`null` なら全体や AI 起点。`region` があれば、`images` の範囲の画像を開いて見る。**`slide`（`{id, n, title}`）があれば、スライドの表示で付いたコメント：`quote` が空なら、そのスライド全体へのコメント**〔ワンクリックの「このスライドが、わかりません」など〕。読み方は `references/slides.md`）・`history`（これまで）・`new`（今回届いた発言。`kind` は `comment`・`followup`・`answer`）・`userMarked`（`resolved`＝「解決」・`reopened`＝「再開する」。あるときだけ）。
 - `anchor.where`（あるときだけ）: 位置の手がかり（`headings` 見出しの階層・`block` その見出しの下の何番目のブロックか・`lines` **`version` の `vN.md` の行**）。同じ文が何度も出るときに、どの箇所かを決める。**版が変わると行はずれる**（`version` が `latestVersion` と違うときは、最新版を読んで探し直す）。`approx: true` のときは、**おおよそ**（ブロック全体の行）。詳しくは `references/poll-output.md`。HTML のページ（`kind: "html"`）は、`lines` が `vN.html` の行で、`block` はなく、`anchor.sel`（要素）も付く：`references/html-page.md` の「コメントの位置」。
 - `anchor.follow`（あるときだけ）: 資料が直されて、コメントの文が最新版でそのままでは見つからないときの結果。`state` は `moved`（高い確信で、近い文に付け替わった。`now` がいまの文）・`review`（近い文はあるが、付け替えていない。`candidates`）・`orphan`（見つからない）。**`quote` は、付けたときの文のまま**。`anchor.reanchored` は、ユーザーが別の文に付け直したコメント（付け直す前の引用）。`apply` の出力の `follow[]` は、自分が直したページで位置が変わったスレッド：意図せず文を書き換えていないか確かめる。読み方は `references/poll-output.md` の「`follow` の読み方」。
 - `images`: ユーザーが添付した画像の**ファイルの絶対パス**。開いて見て答える。
@@ -194,7 +195,7 @@ JSON
 | `replies[]` | `thread`（必須）、`body`（Markdown。mermaid・表・コード可）、`page`（リンクする子ページ ID）、`ask` |
 | `revisions[]` | `page`、`markdown`（**資料の全文**。HTML のページは `html`）、`title`（任意）。新しい版になる。1回の apply で同じページは1回だけ |
 | `pages[]` | 子ページ。`id`（英小文字・数字・ハイフン）、`title`、`parent`（省略で `root`）、`markdown`（HTML のページは `html`。どちらか 1 つ） |
-| `threads[]` | AI 起点の新しいスレッド（確認クイズなど）。`page`、`anchor.quote`（省略可）、`body`、`ask`、`link` |
+| `threads[]` | AI 起点の新しいスレッド（確認クイズなど）。`page`、`anchor.quote`（省略可。スライドのページは、`anchor.slide.id`：`references/slides.md`）、`body`、`ask`、`link` |
 
 `ask` の型:
 

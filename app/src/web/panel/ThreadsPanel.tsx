@@ -23,16 +23,22 @@ import { LostDraft } from '../compare/LostDraft';
 import type { ThreadsPanelProps } from '../contracts';
 import { ZoomModal } from '../focus/ZoomModal';
 import { noteMouseDown, zoomOnCardClick } from '../focus/zoomOpen';
+import { gotoSlide } from '../htmlpage/slideGoto';
+import { ComposerPopover } from '../interact/ComposerPopover';
+import { ThreadPopover } from '../interact/ThreadPopover';
 import { trunc } from '../lib/dom';
 import type { View } from '../lib/view';
 import { scrollToLoc } from '../overlay/locs';
 import { type DocModel, docOrder, locEl, locOrder, useDoc } from '../store/doc';
+import { composerPopoverOn } from '../store/slices/stage';
+import { useSlides } from '../store/slides';
 import { type Tab, useUi } from '../store/ui';
 import { Composer } from './Composer';
 import { LinksToggle } from './LinksToggle';
-import { composerSlot, composerSlotAt, lastSpeech, quoteOf } from './logic';
+import { composerSlot, composerSlotAt, isQuizThread, lastSpeech, quoteOf } from './logic';
 import { MarksToggle } from './MarksToggle';
 import { type PanelActions, PanelContext, usePanel } from './panelContext';
+import { SlideLabels } from './SlideLabels';
 import { ThreadCard } from './ThreadCard';
 import { UndoStrip, useStripFor } from './UndoStrip';
 import { preventFileDropOutside } from './useImageAttach';
@@ -40,6 +46,9 @@ import { preventFileDropOutside } from './useImageAttach';
 /** コメントがまだないときの案内：要点は 2 行（文を選ぶ・ブロックにマウスを置く）。ほかの付け方（範囲）は、畳む */
 const EMPTY_HINT = '本文の文を選ぶと「コメント」が出ます。';
 const EMPTY_HINT_BLOCK = '図や表は、マウスを置くと出る「コメント」から。';
+/** スライド表示のときの案内（文を選ぶ・ワンクリックのラベル）。「ブロックにマウスを置く」は、枠の中のスライドには、ない */
+const EMPTY_HINT_SLIDE = 'スライドの文を選ぶと「コメント」が出ます。';
+const EMPTY_HINT_SLIDE_LABEL = '上のボタンで、このスライド全体へのコメントを、1 クリックで作れます。';
 const EMPTY_HINT_MORE = '右下の「範囲を選ぶ」から、本文の好きな範囲を、ドラッグで選んでも、コメントできます。';
 
 export function ThreadsPanel({ view }: ThreadsPanelProps) {
@@ -85,8 +94,13 @@ export function ThreadsPanel({ view }: ThreadsPanelProps) {
       if (scrollDoc) docFocus.current = { tid, at: Date.now() };
       if (t) ui.focusThread(t);
       else ui.setActive(tid);
-      if (scrollDoc) scrollToLoc(useDoc.getState().model?.locs.get(tid));
-      else setScrollReq({ tid, until: Date.now() + 3000 });
+      if (scrollDoc) {
+        // スライド表示：カードの位置が別のスライドにあるとき、先にそのスライドへ移る（`goto` → `slide-state` → 測り直し：`htmlpage/slideGoto.ts`）。本文は、スクロールしない（舞台は、窓に収まる）
+        const model = useDoc.getState().model;
+        const at = model?.slideOf?.get(tid);
+        if (at !== undefined) void gotoSlide(at);
+        else scrollToLoc(model?.locs.get(tid));
+      } else setScrollReq({ tid, until: Date.now() + 3000 });
     },
     [slug],
   );
@@ -132,6 +146,9 @@ export function ThreadsPanel({ view }: ThreadsPanelProps) {
         {view ? <Threads view={view} panelRef={panelRef} /> : null}
       </aside>
       <ZoomModal />
+      {/* 最大表示（F74）の浮かぶカード：右の欄が畳まれている間の、入力欄・スレッド。同じ `PanelContext`（追加したあとの処理は、このパネルのもの） */}
+      {view ? <ComposerPopover view={view} /> : null}
+      {view ? <ThreadPopover view={view} /> : null}
     </PanelContext.Provider>
   );
 }
@@ -167,20 +184,33 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   const tab = useUi((s) => s.tab);
   const soloId = useUi((s) => s.solo);
   const composer = useUi((s) => s.composer);
+  const popoverOn = useUi((s) => composerPopoverOn(s)); // 最大表示の浮かぶ入力カードを出している間は、ここに出さない（入力欄は、1 つだけ）
   const rowOpen = useUi((s) => s.rowOpen);
   const setTab = useUi((s) => s.setTab);
   const closeSolo = useUi((s) => s.closeSolo);
   const editing = useUi((s) => s.editing);
+  // スライド表示（F73）：「このスライド｜すべて」。**スライドの一覧が、この版のものとして届いている**ときだけ
+  const deck = useSlides((s) => s.active && s.key === view.key && s.ready);
+  const curSlide = useSlides((s) => s.cur);
+  const slideFilter = useUi((s) => s.slideFilter);
+  const setSlideFilter = useUi((s) => s.setSlideFilter);
   // 見たものの一覧は、ここで読む（購読しない）：見たことになっても、パネルは、描き直さない。描き直すときの値を、カードに渡す
   const seen = useUi.getState().seen;
 
-  const list = view.topic.threads.filter((t) => t.page === view.page);
+  const everyThread = view.topic.threads.filter((t) => t.page === view.page);
+  // 「このスライド」：いまのスライドの、コメント（位置から導く：`DocModel.slideOf`。位置が決まらないものは、「すべて」にだけ出る）。位置づけが済む前（`slideOf` なし）は、絞らない
+  const slideOf = model?.slideOf;
+  const thisSlide = deck && slideFilter === 'this' && !!slideOf;
+  const list = thisSlide ? everyThread.filter((t) => slideOf.get(t.id) === curSlide) : everyThread;
   const order = (a: Thread, b: Thread): number => docOrder(model, a.id, b.id);
-  const live = list.filter((t) => !t.resolved).sort(order);
+  // 確認問題（未回答の質問）は、上に（スライド表示：答えの入力は、「このスライド」の先頭）
+  const quizFirst = (a: Thread, b: Thread): number =>
+    deck ? Number(isQuizThread(b)) - Number(isQuizThread(a)) || order(a, b) : order(a, b);
+  const live = list.filter((t) => !t.resolved).sort(quizFirst);
   const done = list.filter((t) => t.resolved).sort(order);
 
   // 別のページ・版へ移った：1 枚だけ見ている状態を解く（その間は、一覧として描く）
-  const solo = soloId ? list.find((t) => t.id === soloId) : undefined;
+  const solo = soloId ? everyThread.find((t) => t.id === soloId) : undefined;
   useEffect(() => {
     if (soloId && !solo) closeSolo();
   }, [soloId, solo, closeSolo]);
@@ -188,7 +218,9 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   const pending = model?.pending ?? null;
   // 終了したトピック（閲覧専用：F54）には、入力欄を出さない（開きかけだったものも）
   const composerNode =
-    composer && !view.readOnly ? <Composer key="composer" view={view} composer={composer} pending={pending} /> : null;
+    composer && !view.readOnly && !popoverOn ? (
+      <Composer key="composer" view={view} composer={composer} pending={pending} />
+    ) : null;
   const num = (t: Thread): number | undefined => model?.nums.get(t.id);
 
   const top: ReactNode[] = [
@@ -201,6 +233,34 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
     </div>,
   ];
   top.push(<LostDraft key="lost" />);
+  if (deck && !view.readOnly) top.push(<SlideLabels key="slabels" view={view} />);
+  if (deck && everyThread.length)
+    top.push(
+      <div className="tabs slfilter" role="tablist" aria-label="コメントの範囲" key="slfilter">
+        {(['this', 'all'] as const).map((k) => (
+          <button
+            type="button"
+            role="tab"
+            className={`tab${slideFilter === k ? ' on' : ''}`}
+            aria-selected={slideFilter === k}
+            data-slfilter={k}
+            key={k}
+            onClick={() => setSlideFilter(k)}
+          >
+            {k === 'this' ? 'このスライド' : 'すべて'}
+            <span className="n">
+              {String(
+                k === 'this'
+                  ? slideOf
+                    ? everyThread.filter((t) => slideOf.get(t.id) === curSlide).length
+                    : everyThread.length
+                  : everyThread.length,
+              )}
+            </span>
+          </button>
+        ))}
+      </div>,
+    );
   const body: ReactNode[] = [];
 
   // スレッドごと消した（F60）：消したカードの場所に、「元に戻す」の帯。次にあったカードの前へ（そのカードが、いまの切り替えにないときは、一覧の末尾・解決済みだけの切り替えでは、先頭）
@@ -231,7 +291,14 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
     if (composerNode) body.push(composerNode);
     body.push(<ThreadCard key={solo.id} view={view} thread={solo} full model={model} seen={seen} editing={editing} />);
   } else {
-    if (!list.length && !composerNode)
+    if (!list.length && !composerNode && thisSlide && everyThread.length)
+      body.push(
+        <div className="empty" key="empty-slide">
+          <p>このスライドには、コメントがありません。</p>
+          <p>「すべて」で、ほかのスライドのコメントを見られます。</p>
+        </div>,
+      );
+    else if (!list.length && !composerNode)
       body.push(
         view.readOnly ? (
           <div className="empty" key="empty">
@@ -239,8 +306,8 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
           </div>
         ) : (
           <div className="empty" key="empty">
-            <p>{EMPTY_HINT}</p>
-            <p>{EMPTY_HINT_BLOCK}</p>
+            <p>{deck ? EMPTY_HINT_SLIDE : EMPTY_HINT}</p>
+            <p>{deck ? EMPTY_HINT_SLIDE_LABEL : EMPTY_HINT_BLOCK}</p>
             <details className="empty-more">
               <summary>ほかの付け方</summary>
               <p>{EMPTY_HINT_MORE}</p>

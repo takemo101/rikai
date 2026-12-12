@@ -15,6 +15,11 @@ export const UPLOADING_NOW = '画像のアップロード中です。終わっ�
 export const saveFailed = (label: string): string => `保存できませんでした。もう一度、「${label}」を押してください`;
 /** HTML を、ファイルとして保存できない（作る途中の失敗・ブラウザがファイルを作れなかった） */
 export const HTML_SAVE_FAILED = 'HTML を保存できませんでした。もう一度、「HTML を保存」を押してください';
+/** PowerPoint を、ファイルとして保存できない（作る途中の失敗・ブラウザがファイルを作れなかった） */
+export const PPTX_SAVE_FAILED = 'PowerPoint を保存できませんでした。もう一度、「PowerPoint で保存」を押してください';
+/** スライドの表示が、まだ・もう、ない（保存を始められない） */
+export const PPTX_NOT_READY =
+  'スライドの表示の準備ができていません。少し待って、もう一度、「PowerPoint で保存」を押してください';
 
 /** 終了したトピックは、閲覧専用（F54）：上の帯の文言・コメントの入口を開こうとしたときのトースト（同じ文） */
 export const READ_ONLY_REASON = 'このトピックはレビューを終了しています（閲覧専用・コメントできません）';
@@ -39,6 +44,10 @@ export const UNDO_LABEL = '元に戻す';
 export const UNDO_STRIP_TEXT = '削除しました';
 export const UNDO_REPLACED = '1 つ前の削除は、戻せなくなりました';
 
+// 最大表示（F74）の全画面（ブラウザの Fullscreen API）
+export const FULLSCREEN_FAILED = '全画面にできませんでした';
+export const FULLSCREEN_EXIT_FAILED = '全画面を終えられませんでした（Esc で終えられます）';
+
 /**
  * サーバーが起動し直されて、この画面の合言葉が古くなった（サーバーが 403 を返す：F64）。古い画面は、新しい URL を同じブラウザで開くと（同じポートなら、Cookie が置き換わって）、書きかけの内容を残したまま、使えるようになる。
  * `ERROR`：操作が断られたときのトースト・取得の失敗の文言／`CHIP`：上のバーの札（短く）／`HINT`：札の title（やることを、順に）
@@ -51,3 +60,23 @@ export const STALE_SERVER_HINT =
 /** サーバーに接続できない（止まっている）：上のバーの札の title */
 export const OFFLINE_HINT =
   'rikai のサーバーが止まっているようです。`rikai open <トピック名>` を実行して（Claude Code には「rikai を開き直して」と頼んでください）、出力された URL を、このブラウザで開いてください。この画面も、つながり直します';
+
+// スライドのラベル（F73：ワンクリックのコメント）
+/** ラベルを押した：スライド全体を指す、未送信のコメントを作った（「元に戻す」は、もう一度押す） */
+export const slideLabelAdded = (label: string): string =>
+  `「${label}」をコメントに追加しました。まだ AI には送られません（もう一度押すと取り消せます）`;
+/** 送信済みのラベル：押せない理由（`title`） */
+export const SLIDE_LABEL_SENT = 'すでに AI に送っています（取り消せません）';
+/** カードを押して、スライドを移せなかった（枠が応えない・読み込み中） */
+export const SLIDE_GOTO_FAILED = 'スライドを切り替えられませんでした。もう一度、カードを押してください';
+/** PDF を、印刷の画面から保存できない（書き出しの組み立ての失敗） */
+export const PDF_SAVE_FAILED = 'PDF の保存を始められませんでした。もう一度、「PDF で保存」を押してください';
+/** 印刷の画面が出なかった（ブラウザが `print()` を止めた・枠を読み込めない。10 秒待っても、印刷の画面が始まらない） */
+export const PDF_PRINT_BLOCKED =
+  '印刷の画面を開けませんでした。ブラウザの印刷（Ctrl／⌘+P）を、書き出した HTML で、お使いください';
+/** 印刷の画面を開いている間の札（送り先の案内つき） */
+export const PDF_OPENED = '印刷の画面を開きました。送信先を「PDF に保存」にしてください';
+/** 資料のスクリプトを取り除いて印刷する（印刷の枠は、資料の JS を動かさない）：取り除いたものが 1 つ以上あったときの、始めのトースト・札の追記 */
+export const PDF_SCRIPTS_NOT_RUN =
+  '資料のスクリプトは、印刷では動かしません。JavaScript で描いた部分は、PDF に出ないことがあります';
+export const PDF_SCRIPTS_NOTE = '（資料のスクリプトは、動かしていません）';

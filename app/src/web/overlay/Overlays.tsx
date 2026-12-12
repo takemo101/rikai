@@ -111,6 +111,12 @@ export function Overlays({ view, scrollRef }: OverlaysProps) {
       const tid = tidOf(e);
       const thread = tid && tid !== 'pending' ? viewRef.current?.topic.threads.find((t) => t.id === tid) : undefined;
       if (!thread) return;
+      // 最大表示（F74）：右の欄が畳まれているので、その場で（浮かぶカード）開く。1 枚だけ見る状態（右の欄の切り替え）にはしない
+      if (useUi.getState().max) {
+        useUi.getState().focusThread(thread);
+        useUi.getState().openPop(thread.id);
+        return;
+      }
       // 順序：solo を決め、パネルを描き直してから、選ぶ（続けて呼ぶと、開いた直後の AI の発言の「●」〔未読〕が、消える）
       flushSync(() => useUi.getState().openSolo(thread.id));
       useUi.getState().focusThread(thread);

@@ -5,22 +5,38 @@
 import { type BlockInfo, findQuote } from '../../shared/anchor';
 import type { HlMark, HlState, LocateTarget, PageDoc, PageZone } from '../../shared/htmlpage-bridge';
 import { type Budget, locateQuote, newBudget, type Prepared, prepare } from '../../shared/reanchor';
+import { locateSlide, type SlideItem, slideOfOffset } from '../../shared/slides';
 import type { Anchor, Rect, Thread } from '../../shared/types';
 import { followViewOf } from '../lib/followView';
-import type { Approx, FollowView, PageFrameRef, ThreadLoc } from '../store/doc';
+import type { Approx, FollowView, PageFrameRef, SlideFollowView, ThreadLoc } from '../store/doc';
 import { elementSpot } from './pageReanchor';
 
 /** 位置：文＝見える形の文字の索引の [s, e)／ブロック＝枠のブロックの `id`（`sel`：要素の selector。付けたときのもの）と、その始まり。`probe`：ブロックが見つからず、`sel` だけを枠に探させる（`id` は空：`pageReanchor.ts`）／範囲＝ブロックと同じ（基準のブロック）に、その箱に対する比率（`Anchor.rect`）を添えたもの */
 export type FrameSpot =
   | { shape: 'text'; s: number; e: number }
   | { shape: 'block'; id: string; sel?: string; probe?: true; s: number }
-  | { shape: 'region'; id: string; sel?: string; probe?: true; s: number; ratio: Rect };
+  | { shape: 'region'; id: string; sel?: string; probe?: true; s: number; ratio: Rect }
+  /** スライド全体（スライド表示のラベル・確認問題：`anchor.slide` だけ）。`index`：0 始まりのスライド・`s`：そのスライドの最初のブロックの始まり（並びの順）。枠へは、何も頼まない（矩形・強調なし） */
+  | { shape: 'slide'; index: number; s: number };
 
 /** 各スレッドの位置づけ。`spots` が null のスレッドは、位置なし（見つからない） */
 export interface FrameLayout {
   spots: Map<string, FrameSpot | null>;
   approx: Map<string, Approx>;
   follow: Map<string, FollowView>;
+  /** スライド表示のとき（`layoutFrameThreads` に `slides` を渡した）：スレッド ID → いまのスライド（0 始まり）。位置から導く。決まらないものは、入らない */
+  slideOf: Map<string, number>;
+  /** スライド全体を指すスレッドの、探し直しの結果（見つかったものは、入らない） */
+  slideFollow: Map<string, SlideFollowView>;
+}
+
+/** スライド全体だけを指す位置（ラベル・確認問題）：`slide` があり、文・要素・範囲を持たない */
+export const isSlideAnchor = (a: Anchor): boolean =>
+  !!a.slide && !a.quote && !a.sel && !a.rect && !a.blockId && !a.blockHash;
+
+/** 前後の文脈を、引用と同じブロックの中だけにする（文字の索引は、ブロックの境に `\n` を持つ：その手前・向こうを、捨てる） */
+function withinBlock(a: Anchor): Anchor {
+  return { ...a, prefix: a.prefix.slice(a.prefix.lastIndexOf('\n') + 1), suffix: a.suffix.split('\n', 1)[0] ?? '' };
 }
 
 const infoCache = new WeakMap<PageDoc, BlockInfo[]>();
@@ -70,10 +86,22 @@ function sameBlockAs(doc: PageDoc, a: Pick<Anchor, 'blockId' | 'blockHash'>): (s
  * @param version 見ている版（これより新しい版で作ったスレッドは、位置なし）
  * 範囲（`anchor.rect`）は、基準のブロック（`blockId`・`blockHash`）の位置：ブロックと同じ探し方（`locateBlock`）で、枠の中の範囲の枠は、その箱 × 比率
  */
-export function layoutFrameThreads(doc: PageDoc, threads: readonly Thread[], version: number): FrameLayout {
+export function layoutFrameThreads(
+  doc: PageDoc,
+  threads: readonly Thread[],
+  version: number,
+  slides?: readonly Pick<SlideItem, 'id' | 'title'>[],
+): FrameLayout {
   const spots = new Map<string, FrameSpot | null>();
   const approx = new Map<string, Approx>();
   const follow = new Map<string, FollowView>();
+  const slideOf = new Map<string, number>();
+  const slideFollow = new Map<string, SlideFollowView>();
+  // スライド全体を指すスレッドの並び（スライドの最初のブロックの始まり）
+  const slideStart = new Map<number, number>();
+  if (slides)
+    for (const b of doc.blocks)
+      if (b.slide !== undefined && b.slide >= 0 && !slideStart.has(b.slide)) slideStart.set(b.slide, b.s);
   // 引用がそのままでは見つからないものだけ、近い文を探す（F70）。`prepare` は、本文の長さに比例：使うときだけ、1 回
   const budget: Budget = newBudget();
   let prepared: Prepared | undefined;
@@ -88,25 +116,56 @@ export function layoutFrameThreads(doc: PageDoc, threads: readonly Thread[], ver
       spots.set(t.id, null);
       continue;
     }
+    // スライド全体を指す（ラベル・確認問題）：`id` →（なければ）題で、スライドを探す（`locateSlide`）。`id`・題が決める 1 枚だけ付ける（moved）。近いだけのもの（review）は、付けない（候補を見せる）
+    if (slides && a.slide && isSlideAnchor(a)) {
+      const r = locateSlide(a.slide, slides);
+      const at = r.state === 'found' || r.state === 'moved' ? r.index : -1;
+      spots.set(t.id, at >= 0 ? { shape: 'slide', index: at, s: slideStart.get(at) ?? 0 } : null);
+      if (r.index >= 0) slideOf.set(t.id, r.index);
+      if (r.state !== 'found')
+        slideFollow.set(t.id, {
+          state: r.state === 'moved' ? 'moved' : r.state,
+          title: a.slide.title ?? '',
+          candidates:
+            r.state === 'moved'
+              ? [{ index: r.index, title: slides[r.index]?.title ?? '' }]
+              : r.candidates.map((i) => ({ index: i, title: slides[i]?.title ?? '' })),
+        });
+      continue;
+    }
     if (a.quote) {
       // 付けた版を見ているときだけ、ブロックの番号を決め手にする（版が違えば、番号は、ずれている）
       const prefer = t.version === version ? sameBlockAs(doc, a) : undefined;
-      const r = locateQuote(doc.text, preparedText, a, budget, prefer);
-      if (r.state === 'exact') {
-        spots.set(t.id, { shape: 'text', s: r.hit.start, e: r.hit.end });
-        continue;
+      let r = locateQuote(doc.text, preparedText, a, budget, prefer);
+      // スライド表示：前後の文脈が、ブロックの境（スライドの境）をまたぐと、スライドを並べ替えたとき、前後が変わって見つからなくなる。そのときだけ、同じブロックの中の文脈で、もう 1 度探す
+      if (slides && r.state !== 'exact') {
+        const hit = findQuote(doc.text, withinBlock(a), prefer);
+        if (hit) r = { state: 'exact', hit };
       }
-      // 付け替えた（moved）：高い確信で、1 か所に決まったときだけ。付けられなければ、孤児と同じ（位置なし）
-      const moved = r.state === 'moved' ? r.hit : null;
-      follow.set(t.id, followViewOf(r, doc.text, !!moved));
-      spots.set(t.id, moved ? { shape: 'text', s: moved.start, e: moved.end } : null);
+      if (r.state === 'exact') spots.set(t.id, { shape: 'text', s: r.hit.start, e: r.hit.end });
+      else {
+        // 付け替えた（moved）：高い確信で、1 か所に決まったときだけ。付けられなければ、孤児と同じ（位置なし）
+        const moved = r.state === 'moved' ? r.hit : null;
+        follow.set(t.id, followViewOf(r, doc.text, !!moved));
+        spots.set(t.id, moved ? { shape: 'text', s: moved.start, e: moved.end } : null);
+      }
     } else {
       const place = elementSpot(doc, infos, a); // 要素・範囲：基準のブロック（`blockHash`・近い内容・同じ位置）→ `sel` の `id`（`pageReanchor.ts`）
       if (place.approx) approx.set(t.id, place.approx);
       spots.set(t.id, a.rect ? asRegion(place.spot, a.rect) : place.spot);
     }
+    // スライド表示：いまのスライドは、**位置から導く**（並べ替えで付いてくる）。位置が決まらない（孤児・要確認）ものだけ、保存した `slide` の手がかりで探す
+    if (slides) {
+      const spot = spots.get(t.id);
+      const at = spot && spot.shape !== 'slide' ? slideOfOffset(doc, spot.s) : -1;
+      if (at >= 0) slideOf.set(t.id, at);
+      else if (!spot && a.slide) {
+        const r = locateSlide(a.slide, slides);
+        if (r.index >= 0) slideOf.set(t.id, r.index);
+      }
+    }
   }
-  return { spots, approx, follow };
+  return { spots, approx, follow, slideOf, slideFollow };
 }
 
 /** 入力中の対象（`composer.anchor`）の位置。文：`findQuote`（付けたときと同じブロックを決め手に）／ブロック・範囲：`elementSpot`。見つからなければ null */
@@ -176,6 +235,7 @@ export function locateTargetsOf(
 ): LocateTarget[] {
   const out: LocateTarget[] = [];
   const add = (tid: string, spot: FrameSpot): void => {
+    if (spot.shape === 'slide') return; // スライド全体：枠に測らせるものがない
     if (spot.shape === 'text') {
       const s = doc.map.toRaw(spot.s);
       const e = doc.map.toRaw(spot.e);
@@ -210,7 +270,7 @@ export function zonesOf(layout: FrameLayout, rects: ReadonlyMap<string, Rect[]>,
   };
   for (const [tid, spot] of layout.spots) {
     const rs = rects.get(tid);
-    if (!spot || spot.shape === 'text' || !rs?.length) continue;
+    if (!spot || spot.shape === 'text' || spot.shape === 'slide' || !rs?.length) continue;
     if (spot.shape === 'region') {
       const b = rs[0] as Rect;
       add(regions, tid, b.x + spot.ratio.x * b.w, b.y + spot.ratio.y * b.h, spot.ratio.w * b.w, spot.ratio.h * b.h);
@@ -237,7 +297,7 @@ export function locsOf(
   const order: { tid: string; at: number }[] = [];
   for (const t of threads) {
     const spot = layout.spots.get(t.id);
-    if (!spot || (spot.shape !== 'text' && spot.probe && rects.get(t.id)?.length === 0)) {
+    if (!spot || (spot.shape !== 'text' && spot.shape !== 'slide' && spot.probe && rects.get(t.id)?.length === 0)) {
       locs.set(t.id, { kind: 'none' });
       continue;
     }

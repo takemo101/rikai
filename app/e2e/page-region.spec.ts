@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
-import { EXPLAINER, SLIDES } from './page-samples';
+import { EXPLAINER, noDeck, SLIDES } from './page-samples';
 import { articleFrame, frameRect, innerFrame, openHtml, type Rc, toScreen, within } from './page-ui';
 import { near, readPng } from './png';
 import { box, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
@@ -244,7 +244,7 @@ test.describe('完全な HTML のページ：範囲のコメント', () => {
   }) => {
     await page.setViewportSize({ width: 760, height: 900 });
     await page.emulateMedia({ colorScheme: 'dark' });
-    await openHtml(page, app, SLIDES, 'sl', 'スライド');
+    await openHtml(page, app, noDeck(SLIDES), 'sl', 'スライド');
     const u = ui(page);
     const s2 = await frameRect(page, '#slide-steps');
     const drag = await dragRegion(page, { x: s2.x, y: s2.y, w: s2.w, h: Math.min(s2.h, 260) }, 6);
