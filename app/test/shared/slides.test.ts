@@ -120,6 +120,14 @@ describe('hasDeck：規約の検出（ソースの字句）', () => {
     expect(hasDeck(`<template>${sl()}</template>${sl()}${sl()}`)).toBe(true);
     expect(hasDeck(`<script>1</script>${sl()}<!-- c -->${sl()}`)).toBe(true);
   });
+  // 枠の橋は、スクリプトありの文書で `querySelectorAll('section.slide')` を数える。この 5 要素の中身は、文字として扱われ、要素にならない（`where-html.ts` の `indexHtml` も飛ばす）
+  test.each(['noscript', 'iframe', 'xmp', 'noembed', 'noframes'])('%s の中の section.slide は、数えない', (tag) => {
+    expect(scanDeck(`<${tag}>${sl()}${sl()}</${tag}>`).slides).toBe(0);
+    expect(hasDeck(`<${tag}>${sl()}${sl()}</${tag}>`)).toBe(false);
+    expect(hasDeck(`<${tag}>${sl()}</${tag}>${sl()}${sl()}`)).toBe(true); // 終了タグのあとは、数える
+    expect(hasDeck(`${sl()}<${tag}>x ${sl()}`)).toBe(false); // 閉じていない：以降は、数えない（script と同じ）
+    expect(hasDeck(`<${tag.toUpperCase()}>${sl()}${sl()}</${tag.toUpperCase()}>`)).toBe(false);
+  });
   test('script の終わりは、大文字・小文字を区別しない・閉じていない script 以降は、数えない', () => {
     expect(hasDeck(`<SCRIPT>x</SCRIPT>${sl()}${sl()}`)).toBe(true);
     expect(hasDeck(`${sl()}<script>x ${sl()}${sl()}`)).toBe(false);

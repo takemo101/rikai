@@ -108,11 +108,17 @@ export function prevSlide(count: number, cur: number): number | null {
  */
 export const parseDeck = (values: readonly string[] | undefined): boolean => values?.length === 1 && values[0] === '1';
 
+// スクリプトありの文書（枠）で、中身が要素にならず文字として扱われる要素。`where-html.ts` の `RAW` と同じ集合（枠の `querySelectorAll('section.slide')` が数えないものを、数えない）
 const RAW_END = {
   script: /<\/script[\s/>]/gi,
   style: /<\/style[\s/>]/gi,
   textarea: /<\/textarea[\s/>]/gi,
   title: /<\/title[\s/>]/gi,
+  noscript: /<\/noscript[\s/>]/gi,
+  iframe: /<\/iframe[\s/>]/gi,
+  xmp: /<\/xmp[\s/>]/gi,
+  noembed: /<\/noembed[\s/>]/gi,
+  noframes: /<\/noframes[\s/>]/gi,
 } as const;
 const TEMPLATE_TAG = /<(\/?)template(?=[\s/>])/gi;
 const WS = /[\s/]/;
@@ -153,7 +159,7 @@ function readTag(src: string, nameEnd: number): { attrs: Map<string, string>; en
 
 /**
  * ソースの字句の検査で、スライドの枚数（`SLIDE_RULE`：`section.slide`・入れ子は外側だけ・200 まで）と、`data-no-deck`（`<html>`・`<body>`）を数える。
- * **実行時に作られるもの・コメント・`script`・`style`・`textarea`・`title`・`template` の中は、数えない**。`hidden`・`display:none` のスライドは、数える（橋の `querySelectorAll` と同じ）。
+ * **実行時に作られるもの・コメント・`script`・`style`・`textarea`・`title`・`noscript`・`iframe`・`xmp`・`noembed`・`noframes`・`template` の中は、数えない**。`hidden`・`display:none` のスライドは、数える（橋の `querySelectorAll` と同じ）。
  * `class` は、空白で区切った語に `slide` がある（大文字・小文字を区別する：セレクターと同じ）。タグ名・属性名は、大文字・小文字を区別しない
  */
 export function scanDeck(source: string): { slides: number; noDeck: boolean } {
