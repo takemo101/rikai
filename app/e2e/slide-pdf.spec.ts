@@ -13,11 +13,7 @@ import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, openHtml, openHtmlTopic } from './page-ui';
 import { type Png, readPng } from './png';
 import { RICH_DECK, RICH_N } from './slide-export-samples';
-
-const SHOTS = process.env.PDF_SHOTS ?? '';
-const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
+import { openDeck, SHOTS, saveShot, shot } from './slide-ui';
 
 const tmpDirs: string[] = [];
 test.afterAll(() => {
@@ -113,10 +109,9 @@ const watchFrames = (page: Page) =>
 const maxFrames = (page: Page): Promise<number> =>
   page.evaluate(() => (window as unknown as { __maxFrames: number }).__maxFrames);
 
-async function openDeck(page: Page, app: RikaiApp, html = RICH_DECK, slug = 'pp', title = 'PDF の見本'): Promise<void> {
+async function openPdf(page: Page, app: RikaiApp, html = RICH_DECK, slug = 'pp', title = 'PDF の見本'): Promise<void> {
   await app.open(page);
-  await openHtml(page, app, html, slug, title);
-  await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
+  await openDeck(page, app, html, { slug, title });
   await expect(pdfBtn(page)).toBeVisible();
 }
 
@@ -165,7 +160,7 @@ function pdfPng(pdf: Buffer, pageNo: number, name: string, dpi = 24): { file: st
   const out = fs.readdirSync(dir).find((f) => f.startsWith(`${name}-`) && f.endsWith('.png'));
   if (!out) throw new Error('PNG ができません');
   const png = path.join(dir, out);
-  if (SHOTS) fs.copyFileSync(png, `${SHOTS}/${name}-p${pageNo}.png`);
+  saveShot(`${name}-p${pageNo}.png`, (to) => fs.copyFileSync(png, to));
   return { file: png, png: readPng(fs.readFileSync(png)) };
 }
 
@@ -181,7 +176,7 @@ test.describe('「PDF で保存」', () => {
     await openHtml(page, app, '<!doctype html><title>図</title><h1>図解</h1><p>本文</p>', 'plain', '図解');
     await expect(page.locator('#btn-save-html')).toBeVisible();
     await expect(pdfBtn(page)).toHaveCount(0);
-    await openDeck(page, app);
+    await openPdf(page, app);
     const b = pdfBtn(page);
     await expect(b).toHaveAttribute('aria-label', 'PDF で保存');
     await expect(b).toHaveAttribute(
@@ -221,7 +216,7 @@ test.describe('「PDF で保存」', () => {
     app,
   }) => {
     await recordPrint(page, 'auto');
-    await openDeck(page, app);
+    await openPdf(page, app);
     await watchFrames(page);
     const seen: string[] = [];
     page.on('framenavigated', (f) => seen.push(f.url()));
@@ -254,7 +249,7 @@ test.describe('「PDF で保存」', () => {
     app,
   }) => {
     await recordPrint(page, 'hold');
-    await openDeck(page, app);
+    await openPdf(page, app);
     await pdfBtn(page).click();
     await expect(opened(page)).toBeVisible();
     await expect(opened(page)).toHaveAttribute('role', 'status');
@@ -307,7 +302,7 @@ test.describe('「PDF で保存」', () => {
   }) => {
     test.setTimeout(60_000);
     await recordPrint(page, 'ignore');
-    await openDeck(page, app);
+    await openPdf(page, app);
     await pdfBtn(page).click();
     await expect(printFrames(page)).toHaveCount(1);
     await expect(pdfBtn(page)).toBeDisabled();
@@ -325,7 +320,7 @@ test.describe('「PDF で保存」', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app);
+    await openPdf(page, app);
     await pdfBtn(page).click();
     await expect(opened(page)).toBeVisible({ timeout: 15_000 });
     await opened(page).getByRole('button', { name: '印刷の画面の案内を閉じる' }).click();
@@ -339,11 +334,11 @@ test.describe('「PDF で保存」', () => {
     test.setTimeout(120_000);
     test.skip(!hasTool('pdftotext') || !hasTool('pdftoppm'), 'poppler がありません');
     await recordPrint(page, 'auto');
-    await openDeck(page, app);
+    await openPdf(page, app);
     await pdfBtn(page).click();
     const { html } = await lastPrint(page);
     const pdf = await printToPdf(page, html);
-    if (SHOTS) fs.writeFileSync(`${SHOTS}/rich.pdf`, pdf);
+    saveShot('rich.pdf', (to) => fs.writeFileSync(to, pdf));
     const info = pdfInfo(pdf);
     expect(info.pages).toBe(RICH_N);
     expect(info.w).toBeCloseTo(1440, 0);
@@ -380,7 +375,7 @@ test.describe('「PDF で保存」', () => {
       .map((c, i) => `<section class="slide" id="c${i}" style="background:${c}"><h2>色 ${i + 1}</h2></section>`)
       .join('')}</body></html>`;
     await recordPrint(page, 'auto');
-    await openDeck(page, app, deck, 'col', '色の見本');
+    await openPdf(page, app, deck, 'col', '色の見本');
     await pdfBtn(page).click();
     const { html } = await lastPrint(page);
     const pdf = await printToPdf(page, html, { printBackground: false });
@@ -404,7 +399,7 @@ test.describe('「PDF で保存」', () => {
     app,
   }) => {
     await recordPrint(page, 'hold');
-    await openDeck(page, app);
+    await openPdf(page, app);
     await pdfBtn(page).click();
     await expect(opened(page)).toBeVisible();
     const frame = printFrame(page);
@@ -567,7 +562,7 @@ test.describe('「PDF で保存」', () => {
     await shot(page, 'evil-opened');
     await opened(page).getByRole('button', { name: '印刷の画面の案内を閉じる' }).click();
     await expect(printFrames(page)).toHaveCount(0);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // 起きないこと（否定）の確認：ダイアログが、あとから出ない
     expect(dialogs).toEqual([]);
     expect(app.external).toEqual([]);
   });
@@ -627,7 +622,7 @@ test.describe('「PDF で保存」', () => {
     test.skip(!hasTool('pdftotext'), 'poppler がありません');
     const drawn = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>描く</title><style>body{margin:0}section.slide{width:1920px;height:1080px;font:72px sans-serif;padding:96px;box-sizing:border-box}</style></head><body><section class="slide"><h2>静的な見出し</h2><div id="a"></div></section><section class="slide"><div id="b"></div></section><script>document.getElementById('a').textContent='JSで描いた文字ＡＡＡ';document.getElementById('b').textContent='JSで描いた文字ＢＢＢ';</script></body></html>`;
     await recordPrint(page, 'hold');
-    await openDeck(page, app, drawn, 'drawn', '描く資料');
+    await openPdf(page, app, drawn, 'drawn', '描く資料');
     await pdfBtn(page).click();
     await expect(toastEl(page)).toContainText(
       '資料のスクリプトは、印刷では動かしません。JavaScript で描いた部分は、PDF に出ないことがあります',
@@ -681,7 +676,7 @@ test.describe('「PDF で保存」', () => {
     test.setTimeout(60_000);
     await page.emulateMedia({ colorScheme: 'dark' });
     await recordPrint(page, 'hold');
-    await openDeck(page, app);
+    await openPdf(page, app);
     await shot(page, 'button-dark');
     await pdfBtn(page).click();
     await expect(opened(page)).toBeVisible();
@@ -697,7 +692,7 @@ test.describe('「PDF で保存」', () => {
   }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await recordPrint(page, 'hold');
-    await openDeck(page, app);
+    await openPdf(page, app);
     await pdfBtn(page).click();
     await expect(opened(page)).toBeVisible();
     const frame = printFrame(page);

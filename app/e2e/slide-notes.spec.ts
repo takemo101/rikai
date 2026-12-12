@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, openHtmlTopic } from './page-ui';
+import { card, count, nextBtn, openDeck, prevBtn, settleBoxes, shot, stage } from './slide-ui';
 import { DECK } from './slides-samples';
 
 /** 解説の文（作り物）：1 文が 40 字ほど・全部で、600 字ほど（窓によっては、領域の中でスクロールが要る長さ） */
@@ -24,11 +25,6 @@ const DECK_LONG = DECK.replace('トークンの検証は、ハンドラーの手
   LONG2,
 );
 
-const SHOTS = process.env.NOTES_SHOTS ?? '';
-const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
-
 const WINDOWS = [
   { w: 1360, h: 800, folded: false },
   { w: 1360, h: 600, folded: true },
@@ -39,10 +35,6 @@ const WINDOWS = [
 const region = (page: Page): Locator => page.locator('.slide-notes');
 const head = (page: Page): Locator => region(page).getByRole('button', { name: /解説（AI の補足）/ });
 const body = (page: Page): Locator => region(page).locator('.sn-body');
-const count = (page: Page): Locator => page.locator('.deckbar .dk-count');
-const nextBtn = (page: Page): Locator => page.getByRole('button', { name: '次へ進む' });
-const prevBtn = (page: Page): Locator => page.getByRole('button', { name: '前へ戻る' });
-const stage = (page: Page): Locator => page.locator('#article.deck .stagewrap');
 const regbtn = (page: Page): Locator => page.locator('#regbtn');
 const appEl = (page: Page): Locator => page.locator('#app');
 
@@ -64,31 +56,16 @@ const overlap = (a: Rect, b: Rect): boolean =>
 const inside = (a: Rect, b: Rect): boolean =>
   a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
 
-async function openDeck(page: Page, app: RikaiApp, w = 1360, h = 800, html = DECK_LONG): Promise<void> {
+async function openNotes(page: Page, app: RikaiApp, w = 1360, h = 800, html = DECK_LONG): Promise<void> {
   await page.setViewportSize({ width: w, height: h });
   await app.open(page);
-  await openHtmlTopic(page, app, html, 'dk', '認証のスライド');
-  await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-  await expect(count(page)).toHaveText(/^1 \/ \d+$/);
+  await openDeck(page, app, html, { slug: 'dk', title: '認証のスライド', open: openHtmlTopic });
   await expect(region(page)).toBeVisible();
   await settle(page);
 }
 
 /** 舞台の枠・解説の領域が、窓に合わせた大きさで落ち着くまで */
-async function settle(page: Page): Promise<void> {
-  const f = articleFrame(page);
-  await expect(async () => {
-    const snap = async (): Promise<string> =>
-      JSON.stringify([
-        await f.boundingBox(),
-        await regbtn(page).boundingBox(),
-        (await region(page).count()) ? await region(page).boundingBox() : null,
-      ]);
-    const a = await snap();
-    await page.waitForTimeout(150);
-    expect(await snap()).toBe(a);
-  }).toPass();
-}
+const settle = (page: Page): Promise<void> => settleBoxes(articleFrame(page), regbtn(page), region(page));
 
 /** 解説の領域を、広げた状態にする（畳んでいるときだけ押す） */
 async function expand(page: Page): Promise<void> {
@@ -123,7 +100,7 @@ test.describe('解説欄（AI の補足）', () => {
       page,
       app,
     }) => {
-      await openDeck(page, app, w, h);
+      await openNotes(page, app, w, h);
       // 始まりの状態：高い窓は広げて・低い窓は畳んで（舞台が 360px 未満にならない）
       await expect(head(page)).toHaveAttribute('aria-expanded', folded ? 'false' : 'true');
       if (!folded) expect((await stage(page).boundingBox())?.height).toBeGreaterThanOrEqual(360);
@@ -162,7 +139,7 @@ test.describe('解説欄（AI の補足）', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 900);
+    await openNotes(page, app, 1360, 900);
     await expect(head(page)).toHaveAttribute('aria-expanded', 'true');
     await expect(head(page)).toContainText('解説（AI の補足）');
     await expect(head(page)).toContainText('1 枚目');
@@ -184,7 +161,7 @@ test.describe('解説欄（AI の補足）', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     const open = (await stage(page).boundingBox())?.height ?? 0;
     await head(page).click();
     await expect(head(page)).toHaveAttribute('aria-expanded', 'false');
@@ -215,7 +192,7 @@ test.describe('解説欄（AI の補足）', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     const withNotes = (await stage(page).boundingBox())?.height ?? 0;
     const reg = await rectOf(region(page));
     await nextBtn(page).click(); // 2 枚目：解説なし
@@ -232,11 +209,11 @@ test.describe('解説欄（AI の補足）', () => {
   });
 
   test('スライドを移ると、解説の先頭に戻る（長い解説を読み進めたあとでも）', async ({ page, app }) => {
-    await openDeck(page, app, 1360, 600);
+    await openNotes(page, app, 1360, 600);
     await expand(page);
     await body(page).evaluate((e) => e.scrollTo(0, e.scrollHeight));
     expect(await body(page).evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
-    await page.locator('.slide-list .sl-card').nth(8).click(); // 9 枚目へ、直接：別の長い解説（間の、解説のないスライドを通らない）
+    await card(page, 9).click(); // 9 枚目へ、直接：別の長い解説（間の、解説のないスライドを通らない）
     await expect(count(page)).toHaveText('9 / 10');
     await expect(head(page)).toHaveAttribute('aria-expanded', 'true'); // 選びは保つ
     expect(await body(page).evaluate((e) => e.scrollTop)).toBe(0);
@@ -251,7 +228,7 @@ test.describe('解説欄（AI の補足）', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await page.locator('#btn-max').click();
     await expect(appEl(page)).toHaveClass(/\bmax\b/);
     await expect(region(page)).toHaveCount(0); // 最大表示に入ると、解説は畳まれる
@@ -296,7 +273,7 @@ test.describe('解説欄（AI の補足）', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 375, 700);
+    await openNotes(page, app, 375, 700);
     await page.locator('#btn-view').click();
     await page.locator('#btn-max-menu').click();
     await expect(appEl(page)).toHaveClass(/\bmax\b/);
@@ -317,7 +294,7 @@ test.describe('解説欄（AI の補足）', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     const doc = page.locator('#doc');
     const under = (): Promise<string> => doc.evaluate((e) => e.style.getPropertyValue('--deck-under'));
     expect(parseFloat(await under())).toBeGreaterThan(100); // スライド表示：解説・操作帯の分だけ上がる
@@ -337,7 +314,7 @@ test.describe('解説欄（AI の補足）', () => {
       app,
     }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await openDeck(page, app, 1360, 900);
+      await openNotes(page, app, 1360, 900);
       await expect(articleFrame(page)).toHaveAttribute('data-mode', scheme);
       const css = (loc: Locator, prop: string): Promise<string> =>
         loc.first().evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);

@@ -1,45 +1,29 @@
-// 「PowerPoint で保存」（F75：ハイブリッド）の e2e：実際の Chrome・本物の隔離した枠。複雑な 18 枚のデッキ（`slide-export-samples.ts`・`/tmp/RichDeck/page.html`）で、ボタン → 進み具合 → ダウンロード → **ZIP を展開して**、
+// 「PowerPoint で保存」（F75：ハイブリッド）の e2e：実際の Chrome・本物の隔離した枠。複雑な 18 枚のデッキ（`slide-export-samples.ts`）で、ボタン → 進み具合 → ダウンロード → **ZIP を展開して**、
 // スライド数・各画像が 1920×1080 の PNG・画像がアプリの舞台の同じスライド（文字を透明にしたもの）と画素が近い・解説が発表者ノートに入る・代替テキスト・外への通信 0（fixtures が、どの試験の終わりにも確かめる）を確かめる。
 // 文字：①スライドの見える文字（`aside.notes` を除く）の 95% 以上が、テキストボックスに入っている ②テキストボックスが、舞台の中に収まる ③**背景の画像の、テキストボックスの矩形の中に、文字のインクがない**（矩形の外周の地の色との一致 98% 以上）
 // ④1 スライドの文字の行が上限（800）を超えたら、失敗。**壊して確認**：アプリの舞台（文字がある）に、同じ矩形を当てると、③が落ちる（この検査が、インクを見つけられること）。見ている窓の文書は、撮影で変わらない（文字は透明にならない）。
 // そのほか：やめる・撮っている最中の操作で壊れない（見ている位置は変わらない）・撮れないスライド（要素 1500 超）があればファイルを作らずエラー（番号と題）・スライドのないページにはボタンがない・狭い窓（「表示」のメニュー）・ダーク。
-// `PPTX_TEXT_OUT=<dir>` のときは、保存した .pptx を、そこへ残す（Keynote・python-pptx で、目で確かめる用）。
 import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, type RikaiApp, test } from './fixtures';
 import { EXPLAINER } from './page-samples';
 import { articleFrame, innerFrame, openHtml } from './page-ui';
 import { near, type Png, readPng } from './png';
 import { RICH_DECK, RICH_N, RICH_NO_NOTES, richNote } from './slide-export-samples';
-import { deckOf, SLIDE_1, SLIDE_2, SLIDE_HEAVY } from './slide-thumb-samples';
+import { deckOf, SLIDE_1, SLIDE_2, SLIDE_HEAVY, SLOW_COLORS, SLOW_DECK, SLOW_N } from './slide-fixtures';
+import { card, count, goTo, openDeck, pngDiff, shot } from './slide-ui';
 
-/** 撮るのに時間がかかる 8 枚（要素が 1400 個ずつ：1 枚 0.2 秒前後）。背景色が、スライドごとに決まっている：撮った画像の色で、どのスライドの絵かが分かる */
-const SLOW_COLORS = ['#ffcc00', '#00aa66', '#3366ff', '#aa33cc', '#cc3333', '#33aacc', '#888800', '#ff6600'] as const;
 const rgb = (hex: string): [number, number, number] => [
   Number.parseInt(hex.slice(1, 3), 16),
   Number.parseInt(hex.slice(3, 5), 16),
   Number.parseInt(hex.slice(5, 7), 16),
 ];
-const SLOW_DECK = deckOf(
-  ...SLOW_COLORS.map(
-    (c, i) =>
-      `  <section class="slide" id="w${i + 1}" data-slide-id="w${i + 1}" data-title="重い ${i + 1} 枚目" style="background:${c}"><h2>重い ${i + 1} 枚目</h2><div class="grid">${'<i></i>'.repeat(1400)}</div></section>\n`,
-  ),
-);
-const SLOW_N = SLOW_COLORS.length;
 
 import { stableBox } from './ui';
-
-const SHOTS = process.env.PPTX_SHOTS ?? '';
-const OUT = process.env.PPTX_TEXT_OUT ?? '';
-const REAL_DECK = '/tmp/RichDeck/page.html';
-const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
 
 const tmpDirs: string[] = [];
 test.afterAll(() => {
@@ -49,21 +33,8 @@ test.afterAll(() => {
 const saveBtn = (page: Page): Locator => page.locator('#btn-save-pptx');
 const progress = (page: Page): Locator => page.locator('#pptx-progress');
 const toastEl = (page: Page): Locator => page.locator('#toast');
-const count = (page: Page): Locator => page.locator('.deckbar .dk-count');
-const card = (page: Page, n: number): Locator => page.locator('.slide-list .sl-card').nth(n - 1);
-
-async function openDeck(page: Page, app: Parameters<typeof openHtml>[1], html = RICH_DECK, n = RICH_N): Promise<void> {
-  await openHtml(page, app, html, 'pp', 'PowerPoint の見本');
-  await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-  await expect(count(page)).toHaveText(`1 / ${n}`);
-  await stableBox(articleFrame(page));
-}
-
-/** n 枚目へ（左の一覧）。位置・枠が落ち着くまで待つ */
-async function goTo(page: Page, n: number, total = RICH_N): Promise<void> {
-  await card(page, n).click();
-  await expect(count(page)).toHaveText(`${n} / ${total}`);
-  await expect(innerFrame(page).locator('section.slide[data-rk-cur]')).toHaveCount(1);
+async function openRich(page: Page, app: RikaiApp, html = RICH_DECK, n = RICH_N): Promise<void> {
+  await openDeck(page, app, html, { slug: 'pp', title: 'PowerPoint の見本', n });
   await stableBox(articleFrame(page));
 }
 
@@ -78,11 +49,7 @@ interface Saved {
 }
 
 /** ボタン（`start`：押す動作）を押して、落ちたファイルを受け取り、実際の `unzip` で展開する */
-async function saveAndUnzip(
-  page: Page,
-  start: () => Promise<void> = () => saveBtn(page).click(),
-  keep = '',
-): Promise<Saved> {
+async function saveAndUnzip(page: Page, start: () => Promise<void> = () => saveBtn(page).click()): Promise<Saved> {
   const t0 = Date.now();
   const wait = page.waitForEvent('download', { timeout: 120_000 });
   await start();
@@ -96,10 +63,6 @@ async function saveAndUnzip(
   expect(t.status, t.stdout + t.stderr).toBe(0);
   const out = path.join(dir, 'x');
   execFileSync('/usr/bin/unzip', ['-o', '-q', file, '-d', out]);
-  if (OUT && keep) {
-    fs.mkdirSync(OUT, { recursive: true });
-    fs.copyFileSync(file, path.join(OUT, `${keep}.pptx`));
-  }
   return { name: dl.suggestedFilename(), dir: out, file, ms, size: fs.statSync(file).size };
 }
 
@@ -117,7 +80,7 @@ const alt = (s: Saved, n: number): string => {
     .replace(/&amp;/g, '&');
 };
 
-// ---- 画素の比較（`slide-still.spec.ts` の流儀：縮小・ずれ・縁の濃さの違いを吸収する） ----
+// ---- 画素の比較（`slide-export-parity.spec.ts` の流儀：縮小・ずれ・縁の濃さの違いを吸収する） ----
 
 /** `p`（1920×1080）を、`w`×`h` に縮める（箱の平均）。アプリの舞台は、窓に合わせて縮んでいる：同じ大きさで比べる */
 function shrink(p: Png, w: number, h: number): Png {
@@ -145,31 +108,6 @@ function shrink(p: Png, w: number, h: number): Png {
   return { width: w, height: h, pixel: (x, y) => px[y * w + x] as [number, number, number] };
 }
 
-/** 2 つの PNG（同じ大きさ）の、「相手に見つからない画素」の割合（両方向の大きい方）。周り `reach` px 以内に、色の差が `tol` 以下の画素があれば、「見つかった」 */
-function diff(a: Png, b: Png, tol: number, reach: number, inset = 0): number {
-  const w = Math.min(a.width, b.width) - inset * 2;
-  const h = Math.min(a.height, b.height) - inset * 2;
-  const near = (p: [number, number, number], q: [number, number, number]): boolean =>
-    Math.abs(p[0] - q[0]) <= tol && Math.abs(p[1] - q[1]) <= tol && Math.abs(p[2] - q[2]) <= tol;
-  const lost = (from: Png, to: Png): number => {
-    let bad = 0;
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const p = from.pixel(x + inset, y + inset);
-        let found = near(p, to.pixel(x + inset, y + inset));
-        for (let dy = -reach; dy <= reach && !found; dy++)
-          for (let dx = -reach; dx <= reach && !found; dx++) {
-            const xx = x + dx;
-            const yy = y + dy;
-            if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-            found = near(p, to.pixel(xx + inset, yy + inset));
-          }
-        if (!found) bad++;
-      }
-    return bad / (w * h);
-  };
-  return Math.max(lost(a, b), lost(b, a));
-}
 const TOL = 48;
 const REACH = 3;
 const MAX_RATIO = 0.02;
@@ -189,8 +127,8 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
   }) => {
     test.setTimeout(240_000);
     await app.open(page);
-    await openDeck(page, app);
-    await goTo(page, 7); // 見ている位置は、最初ではない：撮影が、ここを動かさない
+    await openRich(page, app);
+    await goTo(page, 7, RICH_N); // 見ている位置は、最初ではない：撮影が、ここを動かさない
     const btn = saveBtn(page);
     await expect(btn).toBeVisible();
     await expect(btn).toHaveAttribute('aria-label', 'PowerPoint で保存');
@@ -294,7 +232,7 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
   }) => {
     test.setTimeout(240_000);
     await app.open(page);
-    await openDeck(page, app);
+    await openRich(page, app);
     const saved = await saveAndUnzip(page);
     // 画像は、文字を透明にして撮ってある：見ている枠の文字も、透明にして（この試験の間だけ）比べる
     await innerFrame(page).evaluate(() => {
@@ -309,7 +247,7 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
       await page.mouse.move(2, 2);
       const app$ = readPng(await articleFrame(page).screenshot());
       const exp$ = shrink(readPng(media(saved, n)), app$.width, app$.height);
-      const ratio = diff(app$, exp$, TOL, REACH);
+      const { ratio } = pngDiff(app$, exp$, TOL, REACH);
       test.info().annotations.push({ type: `${n} 枚目：違う画素の割合`, description: ratio.toFixed(5) });
       expect(ratio, `${n} 枚目（${app$.width}×${app$.height}）`).toBeLessThan(MAX_RATIO);
     }
@@ -321,7 +259,7 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
   }) => {
     test.setTimeout(240_000);
     await app.open(page);
-    await openDeck(page, app, SLOW_DECK, SLOW_N);
+    await openRich(page, app, SLOW_DECK, SLOW_N);
     await goTo(page, 4, SLOW_N);
     let downloads = 0;
     page.on('download', () => downloads++);
@@ -347,7 +285,7 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
   }) => {
     test.setTimeout(240_000);
     await app.open(page);
-    await openDeck(page, app, SLOW_DECK, SLOW_N);
+    await openRich(page, app, SLOW_DECK, SLOW_N);
     const saved = await saveAndUnzip(page, async () => {
       await saveBtn(page).click();
       await expect(progress(page)).toContainText(/[1-4] \/ 8 枚を作成中…/);
@@ -370,7 +308,7 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
     test.setTimeout(240_000);
     await page.emulateMedia({ colorScheme: 'dark' });
     await app.open(page);
-    await openDeck(page, app);
+    await openRich(page, app);
     await shot(page, 'button-1360-dark');
     const saved = await saveAndUnzip(page);
     const dark = readPng(media(saved, 2));
@@ -387,7 +325,7 @@ test.describe('撮れないスライド', () => {
     test.setTimeout(120_000);
     await app.open(page);
     const html = deckOf(SLIDE_1, SLIDE_2, SLIDE_HEAVY);
-    await openDeck(page, app, html, 3);
+    await openRich(page, app, html, 3);
     let downloads = 0;
     page.on('download', () => downloads++);
     await saveBtn(page).click();
@@ -452,7 +390,7 @@ test.describe('ボタンが出る場所', () => {
   }) => {
     test.setTimeout(120_000);
     await app.open(page);
-    await openDeck(page, app);
+    await openRich(page, app);
     let h0 = 0;
     for (const w of [1360, 560, 420, 375, 360]) {
       await page.setViewportSize({ width: w, height: 800 });
@@ -490,7 +428,7 @@ test.describe('ボタンが出る場所', () => {
   }) => {
     test.setTimeout(240_000);
     await app.open(page);
-    await openDeck(page, app);
+    await openRich(page, app);
     // 広い窓：メニューの中のボタンは、見えない
     await page.locator('#btn-view').click();
     await expect(page.locator('#btn-pptx-menu')).toBeHidden();
@@ -655,31 +593,24 @@ function coverage(expected: string, actual: string): number {
   return all ? hit / all : 1;
 }
 
-const DECKS: Array<[string, () => { html: string; n: number } | null]> = [
-  ['RICH_DECK（e2e の見本：18 枚）', () => ({ html: RICH_DECK, n: RICH_N })],
-  [
-    'RichDeck（/tmp/RichDeck/page.html：18 枚）',
-    () => (fs.existsSync(REAL_DECK) ? { html: fs.readFileSync(REAL_DECK, 'utf8'), n: 18 } : null),
-  ],
-];
+const DECK_NAME = 'RICH_DECK（e2e の見本：18 枚）';
 
-for (const [name, load] of DECKS) {
+{
+  const name = DECK_NAME;
   test.describe(`文字（テキストボックス）：${name}`, () => {
     test('文字が、テキストボックスに入る（95% 以上）・舞台の中・背景の画像には、その矩形に、文字のインクがない（98% 以上）。見ている文書は、変わらない。壊して確認：文字のある舞台では、③が落ちる', async ({
       page,
       app,
     }) => {
-      const d = load();
-      test.skip(!d, `${REAL_DECK} がない`);
-      if (!d) return;
+      const d = { html: RICH_DECK, n: RICH_N };
       test.setTimeout(300_000);
       await app.open(page);
-      await openDeck(page, app, d.html, d.n);
+      await openRich(page, app, d.html, d.n);
       const before = await innerFrame(page).evaluate(() => document.documentElement.outerHTML);
       const colorBefore = await innerFrame(page).evaluate(
         () => getComputedStyle(document.querySelector('section.slide h2') as Element).color,
       );
-      const text = await saveAndUnzip(page, undefined, name.startsWith('RichDeck') ? 'real-text' : 'rich-text');
+      const text = await saveAndUnzip(page);
       await expect(toastEl(page)).toContainText('PowerPoint を保存しました');
       await expect(toastEl(page)).toContainText('を編集できます');
       // 見ている文書は、撮影で、変わらない（文字は、透明にならない）
@@ -772,7 +703,7 @@ test('文字の行が 1 枚に 800 を超えるスライドは、保存しない
 }) => {
   test.setTimeout(240_000);
   await app.open(page);
-  await openDeck(page, app, deckOf(manyLines(1, 801), manyLines(2, 5)), 2);
+  await openRich(page, app, deckOf(manyLines(1, 801), manyLines(2, 5)), 2);
   let downloads = 0;
   page.on('download', () => downloads++);
   await saveBtn(page).click();
@@ -788,60 +719,8 @@ test('文字の行が 1 枚に 800 を超えるスライドは、保存しない
 test('文字の行が 1 枚にちょうど 800 のスライドは、保存できる（上限の内側）', async ({ page, app }) => {
   test.setTimeout(240_000);
   await app.open(page);
-  await openDeck(page, app, deckOf(manyLines(1, 799), manyLines(2, 5)), 2); // 見出し 1 行 + 799 行 = 800 行
+  await openRich(page, app, deckOf(manyLines(1, 799), manyLines(2, 5)), 2); // 見出し 1 行 + 799 行 = 800 行
   const saved = await saveAndUnzip(page);
   expect(exists(saved, 'ppt/slides/slide2.xml')).toBe(true);
   expect(boxesOf(saved, 1)).toHaveLength(800);
-});
-
-// 目で確かめる用の撮影（`PPTX_SHOTS=<dir>` のときだけ：ダークの進み具合・エラー・狭い窓のメニュー）。見た目の確認で、assert は、最小
-test.describe('画面の撮影（PPTX_SHOTS）', () => {
-  test.skip(!SHOTS, 'PPTX_SHOTS が未指定');
-
-  test('ダーク：進み具合・エラーのトースト（1360）・狭い窓（375）のメニュー・進み具合・エラー', async ({
-    page,
-    app,
-  }) => {
-    test.setTimeout(240_000);
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await app.open(page);
-    await openDeck(page, app, SLOW_DECK, SLOW_N);
-    await saveBtn(page).click();
-    await expect(progress(page)).toBeVisible();
-    await shot(page, 'progress-1360-dark');
-    await page.getByRole('button', { name: 'PowerPoint の作成をやめる' }).click();
-    await expect(toastEl(page)).toContainText('やめました');
-    await shot(page, 'cancelled-1360-dark');
-    await page.setViewportSize({ width: 375, height: 800 });
-    await page.locator('#btn-view').click();
-    await shot(page, 'menu-375-dark');
-    await page.locator('#btn-pptx-menu').click();
-    await expect(progress(page)).toBeVisible();
-    await shot(page, 'progress-375-dark');
-    await page.getByRole('button', { name: 'PowerPoint の作成をやめる' }).click();
-    await expect(progress(page)).toHaveCount(0);
-    // エラー（撮れないスライド）
-    await app.addTopic('bad', '撮れないデッキ', '# 見出し');
-    await openHtml(page, app, deckOf(SLIDE_1, SLIDE_2, SLIDE_HEAVY), 'bd', '撮れないデッキ');
-    await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-    await page.locator('#btn-view').click();
-    await page.locator('#btn-pptx-menu').click();
-    await expect(toastEl(page)).toContainText('保存できませんでした', { timeout: 60_000 });
-    await shot(page, 'error-375-dark');
-    await page.setViewportSize({ width: 1360, height: 900 });
-    await saveBtn(page).click();
-    await expect(toastEl(page)).toContainText('保存できませんでした', { timeout: 60_000 });
-    await shot(page, 'error-1360-dark');
-  });
-
-  test('ライト：狭い窓（375）のエラー・取り消し', async ({ page, app }) => {
-    test.setTimeout(240_000);
-    await app.open(page);
-    await openDeck(page, app, deckOf(SLIDE_1, SLIDE_2, SLIDE_HEAVY), 3);
-    await page.setViewportSize({ width: 375, height: 800 });
-    await page.locator('#btn-view').click();
-    await page.locator('#btn-pptx-menu').click();
-    await expect(toastEl(page)).toContainText('保存できませんでした', { timeout: 60_000 });
-    await shot(page, 'error-375-light');
-  });
 });

@@ -1,20 +1,14 @@
-// スライドの縮小図（枠に撮らせた PNG）と概観（F73・SL5）の e2e：実際の Chrome・本物の隔離した枠・本物のマウスで確かめる。資料は作り物（`slide-thumb-samples.ts`：スライドごとに決まった背景色）。
+// スライドの縮小図（枠に撮らせた PNG）と概観（F73・SL5）の e2e：実際の Chrome・本物の隔離した枠・本物のマウスで確かめる。資料は作り物（`slide-fixtures.ts`：スライドごとに決まった背景色）。
 // 確かめること：縮小図が、そのスライドの実際の絵（画素：背景色）・要素が多すぎるスライドは、番号のカードのまま（失敗を、絵に見せない）・撮る間、現在のスライドの印が、1 フレームも動かない（ちらつき 0）・外観を変えると撮り直す・
 // 概観（開閉・Esc・外・「閉じる」・押して移動・状態の色と語・枠を動かさない）。
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from './fixtures';
-import { innerFrame, openHtml } from './page-ui';
-import { deckOf, SLIDE_1, SLIDE_2, SLIDE_3, THUMB_DECK } from './slide-thumb-samples';
+import { expect, type RikaiApp, test } from './fixtures';
+import { innerFrame } from './page-ui';
+import { deckOf, SLIDE_1, SLIDE_2, SLIDE_3, THUMB_DECK } from './slide-fixtures';
+import { card, count, goTo, openDeck, shot } from './slide-ui';
 import { ui } from './ui';
 
-const SHOTS = process.env.SL5_SHOTS ?? '';
-const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
-
-const count = (page: Page): Locator => page.locator('.deckbar .dk-count');
-const row = (page: Page, n: number): Locator => page.locator('.slide-list .sl-card').nth(n - 1);
-const rowThumb = (page: Page, n: number): Locator => row(page, n).locator('.slthumb');
+const rowThumb = (page: Page, n: number): Locator => card(page, n).locator('.slthumb');
 const cell = (page: Page, n: number): Locator => page.locator('#slide-overview .ov-cell').nth(n - 1);
 const overview = (page: Page): Locator => page.locator('#slide-overview');
 const openBtn = (page: Page): Locator => page.getByRole('button', { name: 'スライドの一覧（概観）を開く' });
@@ -22,11 +16,8 @@ const closeBtn = (page: Page): Locator => page.locator('#slide-overview .ov-clos
 
 test.use({ reducedMotion: 'reduce' });
 
-async function openDeck(page: Page, app: Parameters<typeof openHtml>[1], html = THUMB_DECK): Promise<void> {
-  await openHtml(page, app, html, 'th', '縮小図の見本');
-  await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-  await expect(count(page)).toHaveText(/^1 \/ \d+$/);
-}
+const openThumbs = (page: Page, app: RikaiApp, html = THUMB_DECK): Promise<void> =>
+  openDeck(page, app, html, { slug: 'th', title: '縮小図の見本' });
 
 /** 縮小図（`img`）の、画素（RGBA）。`fx`・`fy`：0〜1（画像の中の位置）。画像の大きさも返す */
 async function pixel(img: Locator, fx: number, fy: number): Promise<{ rgba: number[]; w: number; h: number }> {
@@ -53,7 +44,7 @@ test.describe('スライドの縮小図（枠に撮らせる）', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openThumbs(page, app);
     // 1・2・3・5・6 枚目は、絵になる。4 枚目（要素 1600 個）は、撮らない（カード）
     for (const n of [1, 2, 3, 5, 6])
       await expect(rowThumb(page, n)).toHaveAttribute('data-state', 'img', { timeout: 15000 });
@@ -123,7 +114,7 @@ test.describe('スライドの縮小図（枠に撮らせる）', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openThumbs(page, app);
     for (const n of [1, 2, 3, 5, 6])
       await expect(rowThumb(page, n)).toHaveAttribute('data-state', 'img', { timeout: 15000 });
     const before = await rowThumb(page, 6).locator('img').getAttribute('src');
@@ -177,7 +168,7 @@ test.describe('概観（スライドの一覧）', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openThumbs(page, app);
     await expect(overview(page)).toHaveCount(0);
     await openBtn(page).click();
     await expect(overview(page)).toBeVisible();
@@ -223,7 +214,7 @@ test.describe('概観（スライドの一覧）', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openThumbs(page, app);
     await openBtn(page).click();
     await expect(overview(page)).toBeVisible();
     // IME の Esc（`isComposing`）：何も起きない
@@ -247,11 +238,11 @@ test.describe('概観（スライドの一覧）', () => {
 
   test('縮小図を押すと、そのスライドへ移って閉じる。次の概観では、いまのスライドが現在', async ({ page, app }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openThumbs(page, app);
     await openBtn(page).click();
     await cell(page, 3).click();
     await expect(overview(page)).toHaveCount(0);
-    await expect(page.locator('.deckbar .dk-count')).toHaveText('3 / 6');
+    await expect(count(page)).toHaveText('3 / 6');
     await expect(innerFrame(page).locator('section.slide[data-rk-cur]')).toHaveAttribute('id', 'c3');
     await openBtn(page).click();
     await expect(cell(page, 3)).toHaveAttribute('aria-current', 'true');
@@ -264,23 +255,19 @@ test.describe('概観（スライドの一覧）', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app, deckOf3());
-    const goTo = async (n: number): Promise<void> => {
-      await row(page, n).click();
-      await expect(count(page)).toHaveText(new RegExp(`^${n} / 3$`));
-    };
-    await goTo(1);
+    await openThumbs(page, app, deckOf3());
+    await goTo(page, 1, 3);
     await page.locator('#threads .slabel[data-label="confused"]').click(); // わからない
     await expect(ui(page).threads).toHaveCount(1);
-    await goTo(2);
+    await goTo(page, 2, 3);
     await page.locator('#threads .slabel[data-label="example"]').click(); // コメントあり
     await expect(ui(page).threads).toHaveCount(1);
-    await goTo(3);
+    await goTo(page, 3, 3);
     await page.locator('#threads .slabel[data-label="example"]').click(); // → 解決する：解決済み
     await expect(ui(page).threads).toHaveCount(1);
     await ui(page).threads.first().locator('.th-head').click();
     await ui(page).threads.first().getByRole('button', { name: '解決' }).click();
-    await goTo(1);
+    await goTo(page, 1, 3);
     await openBtn(page).click();
     const want: Array<[number, string, string]> = [
       [1, 'confused', 'わからない'],
@@ -318,7 +305,7 @@ test.describe('概観（スライドの一覧）', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openThumbs(page, app);
     const snap = (): Promise<{ cur: string | undefined; y: number }> =>
       innerFrame(page).evaluate(() => ({
         cur: document.querySelector('section.slide[data-rk-cur]')?.id,
@@ -346,7 +333,7 @@ test.describe('概観（スライドの一覧）', () => {
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 760, height: 700 });
     await app.open(page);
-    await openDeck(page, app);
+    await openThumbs(page, app);
     await openBtn(page).click();
     await expect(overview(page)).toBeVisible();
     for (const n of [1, 2, 3, 5, 6])

@@ -2,6 +2,7 @@
 // 10 枚の仕掛け：1＝`data-title`・`id`・解説／2＝`data-title` なし（最初の見出しが題）／3＝見出しなし（題は「スライド 3」）／4＝`height: 100vh` の箱（枠の高さ 1080 に解決する）／
 // 5＝入れ子の `section.slide`（外側だけ数える）／6＝`hidden` の語（索引に入る）／7＝解説に `<b>` を含む（文字として出る）／8・9＝`data-slide-id` が重なる（後ろに `-2`）／10＝解説なし。
 // `template` の中の `section.slide` は、数えない。
+import { deckDoc } from './deck-sample';
 
 export const DECK_TITLES = [
   '認証の全体像',
@@ -22,16 +23,10 @@ export const DECK_NOTES: Record<number, string> = {
   8: '2 枚目の ID は、重なったので、後ろに -2 が付きます。',
 };
 
-export const DECK = `<!doctype html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<title>注文 API の認証（スライド）</title>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--color-bg); color: var(--color-ink); font: 44px/1.6 var(--font-sans); }
-  section.slide { width: 1920px; height: 1080px; padding: 96px 120px; display: flex; flex-direction: column; justify-content: center; gap: 28px; background: var(--color-bg); border-bottom: 4px solid var(--color-line); }
-  section.slide:nth-of-type(even) { background: var(--color-surface); }
+export const DECK = deckDoc({
+  title: '注文 API の認証（スライド）',
+  slideCss: 'background: var(--color-bg); border-bottom: 4px solid var(--color-line);',
+  css: `  section.slide:nth-of-type(even) { background: var(--color-surface); }
   h1 { font-size: 96px; line-height: 1.2; margin: 0; }
   h2 { font-size: 72px; line-height: 1.2; margin: 0; }
   p, li { margin: 0; color: var(--color-ink-2); }
@@ -39,11 +34,8 @@ export const DECK = `<!doctype html>
   .tall { flex: none; height: 100vh; border: 6px dashed var(--color-accent); display: flex; align-items: center; justify-content: center; }
   .inner { padding: 24px; border: 3px solid var(--color-line); border-radius: 12px; }
   aside.notes { font-size: 28px; }
-</style>
-</head>
-<body>
-<main>
-  <section class="slide" id="s1" data-title="認証の全体像">
+`,
+  slides: `  <section class="slide" id="s1" data-title="認証の全体像">
     <h1 id="h1">認証の全体像</h1>
     <p id="p1">不正なトークンは、ミドルウェアで止まる。</p>
     <aside class="notes">トークンの検証は、ハンドラーの手前で行います。</aside>
@@ -82,7 +74,5 @@ export const DECK = `<!doctype html>
     <p id="p10">質問は、コメントで。</p>
   </section>
   <template><section class="slide" id="tpl"><h2>テンプレートの中（数えない）</h2></section></template>
-</main>
-</body>
-</html>
-`;
+`,
+});

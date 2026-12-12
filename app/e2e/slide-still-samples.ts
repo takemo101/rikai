@@ -1,6 +1,5 @@
-// 「静止した 1 枚」の e2e 用の、複雑な資料（`/tmp/RichDeck/page.html` の 18 枚から、5 枚を抜いたもの：1920×1080 の px で書いた実物の資料）。
-// どのスライドにも、昔の「段階・動き」の属性（`data-step`・`data-anim`〔`draw`・`count-up`・`stagger`〕・`data-no-anim`・`data-delay`）が残っている：いまは**ただの属性**（無視される）。
-// 1＝表紙／2＝図（`draw`）／3＝数字（`count-up`・スライド全体に `data-no-anim`）／4＝コード（`stagger`）／5＝まとめ（`data-step` 3 つ・`data-delay`）。資料自身は、transition・animation を書いていない。
+// 書き出しとアプリの舞台の見た目を比べる e2e（`slide-export-parity.spec.ts`）用の、複雑な資料（5 枚：1920×1080 の px で書いた、実物に近い資料）。
+// 1＝表紙／2＝図／3＝数字／4＝コード／5＝まとめ。どのスライドも、静止した 1 枚（資料自身は、transition・animation を書いていない）。昔の「段階・動き」の属性は、持たない（残っていても無視されることは、`deck-bridge.test` が見る）。
 export const STILL_DECK = `<!doctype html>
 <html lang="ja">
 <head>
@@ -177,8 +176,8 @@ export const STILL_DECK = `<!doctype html>
         <text class="sub" x="585" y="520" text-anchor="middle" style="font-size: 26px;">26Q2</text>
         <text class="sub" x="675" y="520" text-anchor="middle" style="font-size: 26px;">26Q3</text>
         <text class="sub" x="765" y="520" text-anchor="middle" style="font-size: 26px;">26Q4</text>
-        <path data-step="2" data-anim="draw" pathLength="1" d="M135 322.5L225 305L315 287.5L405 270L495 252.5L585 217.5L675 182.5L765 147.5" style="fill: none; stroke: var(--color-accent); stroke-width: 7; stroke-linejoin: round;"/>
-        <g data-step="2" data-anim="fade-up">
+        <path pathLength="1" d="M135 322.5L225 305L315 287.5L405 270L495 252.5L585 217.5L675 182.5L765 147.5" style="fill: none; stroke: var(--color-accent); stroke-width: 7; stroke-linejoin: round;"/>
+        <g>
           <circle cx="135" cy="322.5" r="9" style="fill: var(--color-accent);"/>
           <circle cx="405" cy="270" r="9" style="fill: var(--color-accent);"/>
           <circle cx="765" cy="147.5" r="9" style="fill: var(--color-accent);"/>
@@ -192,23 +191,23 @@ export const STILL_DECK = `<!doctype html>
   <aside class="notes">左は、2026 年の障害 38 件を原因別に分けたもの。リリース作業（手順の漏れ・戻せない変更）が最多で、全体の約半分。右の「リードタイム」は、変更を依頼してから本番に届くまでの日数のこと。どちらも、全機能をまとめてリリースする作りが背景にある。数値は想定で、集計の元データは未確認。</aside>
 </section>
 
-<section class="slide mid" data-slide-id="s-kpi" data-no-anim data-title="効果の目標値">
+<section class="slide mid" data-slide-id="s-kpi" data-title="効果の目標値">
   <h2>デプロイは、週 1 回から毎日へ</h2>
   <ul class="kpis">
     <li>
       <h3>デプロイ頻度</h3>
       <p class="b">いま <b>1</b> 回／週</p>
-      <p class="a"><span class="big" data-step="2" data-anim="count-up" data-to="5">5</span><span class="unit" data-step="2">回／週</span></p>
+      <p class="a"><span class="big">5</span><span class="unit">回／週</span></p>
     </li>
     <li>
       <h3>障害の復旧時間</h3>
       <p class="b">いま <b>240</b> 分</p>
-      <p class="a"><span class="big" data-step="2" data-delay="300" data-anim="count-up" data-to="30">30</span><span class="unit" data-step="2">分</span></p>
+      <p class="a"><span class="big">30</span><span class="unit">分</span></p>
     </li>
     <li>
       <h3>リードタイム</h3>
       <p class="b">いま <b>19</b> 日</p>
-      <p class="a"><span class="big" data-step="2" data-anim="count-up" data-to="5">5</span><span class="unit" data-step="2">日</span></p>
+      <p class="a"><span class="big">5</span><span class="unit">日</span></p>
     </li>
   </ul>
   <p>目標値。移行開始から 12 か月後。</p>
@@ -228,7 +227,7 @@ export const STILL_DECK = `<!doctype html>
     to: legacy-app
     weight: 80</code></pre>
     </div>
-    <ol class="how" data-step="2" data-anim="stagger">
+    <ol class="how">
       <li>20 で、様子を見る</li>
       <li>エラー率と遅延を比べる</li>
       <li>問題なければ 100、異常なら 0 へ</li>
@@ -240,9 +239,9 @@ export const STILL_DECK = `<!doctype html>
 <section class="slide mid" data-slide-id="s-summary" data-title="まとめ">
   <h2>まとめ：小さく始め、戻れる形で進める</h2>
   <ul class="steps">
-    <li data-step="1">在庫と請求から、12 か月で切り出す</li>
-    <li data-step="2" data-delay="500">入口のルーターで、いつでも旧に戻せる</li>
-    <li data-step="3">3 年目に黒字化。最大のリスクはデータの不整合</li>
+    <li>在庫と請求から、12 か月で切り出す</li>
+    <li>入口のルーターで、いつでも旧に戻せる</li>
+    <li>3 年目に黒字化。最大のリスクはデータの不整合</li>
   </ul>
   <aside class="notes">持ち帰ってほしいのは、「全部を分ける」ではなく、「効果が大きい所を、戻せる形で、1 つずつ」という考え方。今日の判断は、C（段階的な分割）を進めてよいか、の 1 点。黒字化の数字は想定で、四半期ごとに見直す前提。</aside>
 </section>

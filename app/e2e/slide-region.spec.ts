@@ -5,52 +5,38 @@
 //   最大表示の浮かぶカード・1360／760・ライト／ダーク。
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
-import { articleFrame, openHtml, screenRect } from './page-ui';
+import { deckDoc } from './deck-sample';
+import { expect, type RikaiApp, test } from './fixtures';
+import { articleFrame, screenRect } from './page-ui';
 import { near, readPng } from './png';
+import { goTo, openDeck, saveShot, shot } from './slide-ui';
 import { box, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
 
 const SLUG = 'dk';
-const SHOTS = '/tmp/RegionDeck-shots';
-fs.mkdirSync(SHOTS, { recursive: true });
 
 const RED: [number, number, number] = [225, 29, 72]; // #e11d48
 const GREEN: [number, number, number] = [22, 163, 74]; // #16a34a
 const NAVY: [number, number, number] = [30, 41, 91]; // #1e295b
 const BLUE: [number, number, number] = [37, 99, 235]; // #2563eb
 
-const DECK = `<!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><title>範囲の見本</title>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 44px/1.6 sans-serif; color: #fff; }
-  section.slide { width: 1920px; height: 1080px; padding: 96px 120px; display: flex; flex-direction: column; justify-content: flex-start; gap: 28px; }
+const DECK = deckDoc({
+  title: '範囲の見本',
+  slideCss: 'justify-content: flex-start;',
+  css: `  body { color: #fff; }
   h2 { font-size: 72px; line-height: 1.2; margin: 0; }
   p { margin: 0; }
   #s1 { background: #e11d48; } #s2 { background: #16a34a; } #s3 { background: #1e295b; }
   #blue { width: 900px; height: 240px; background: #2563eb; margin-top: 40px; }
-</style></head>
-<body><main>
-<section class="slide" id="s1" data-slide-id="r1" data-title="赤の一枚目"><h2>赤の一枚目</h2><p>この下は、広い空きです。</p><div id="blue">青い箱</div></section>
-<section class="slide" id="s2" data-slide-id="r2" data-title="緑の二枚目"><h2>緑の二枚目</h2><p>ここも、下は空きです。</p></section>
-<section class="slide" id="s3" data-slide-id="r3" data-title="紺の三枚目"><h2>紺の三枚目</h2><p>最後の一枚。</p></section>
-</main></body></html>
-`;
+`,
+  slides: `  <section class="slide" id="s1" data-slide-id="r1" data-title="赤の一枚目"><h2>赤の一枚目</h2><p>この下は、広い空きです。</p><div id="blue">青い箱</div></section>
+  <section class="slide" id="s2" data-slide-id="r2" data-title="緑の二枚目"><h2>緑の二枚目</h2><p>ここも、下は空きです。</p></section>
+  <section class="slide" id="s3" data-slide-id="r3" data-title="紺の三枚目"><h2>紺の三枚目</h2><p>最後の一枚。</p></section>
+`,
+});
 
-const count = (page: Page) => page.locator('.deckbar .dk-count');
-const goTo = async (page: Page, n: number): Promise<void> => {
-  await page
-    .locator('.slide-list .sl-card')
-    .nth(n - 1)
-    .click();
-  await expect(count(page)).toHaveText(new RegExp(`^${n} / \\d+$`));
-};
-
-async function openDeck(page: Page, app: Parameters<typeof openHtml>[1]): Promise<void> {
+async function openRegion(page: Page, app: RikaiApp): Promise<void> {
   await app.open(page);
-  await openHtml(page, app, DECK, SLUG, '範囲の見本');
-  await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-  await expect(count(page)).toHaveText(/^1 \/ \d+$/);
+  await openDeck(page, app, DECK, { slug: SLUG, title: '範囲の見本' });
   await stableBox(articleFrame(page));
 }
 
@@ -83,7 +69,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app);
+    await openRegion(page, app);
     const u = ui(page);
     await goTo(page, 2);
     const region = await stageRect(page, 0.3, 0.62, 0.4, 0.25); // 緑の地の、空いた所（見出し・段落の下）
@@ -99,7 +85,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     expect(Math.abs(pb.y - region.y)).toBeLessThanOrEqual(2);
     expect(Math.abs(pb.width - region.w)).toBeLessThanOrEqual(2);
     expect(Math.abs(pb.height - region.h)).toBeLessThanOrEqual(2);
-    await page.screenshot({ path: `${SHOTS}/blank-pending.png` });
+    await shot(page, 'blank-pending');
 
     await fillAndAdd(page, '何も書いていない所です');
     await expect(u.bno).toHaveText(['1']);
@@ -110,7 +96,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     expect(Math.abs(rb.y - pb.y)).toBeLessThanOrEqual(2);
     expect(Math.abs(rb.width - pb.width)).toBeLessThanOrEqual(2);
     expect(Math.abs(rb.height - pb.height)).toBeLessThanOrEqual(2);
-    await page.screenshot({ path: `${SHOTS}/blank-placed.png` });
+    await shot(page, 'blank-placed');
 
     // 別のスライドでは、印（枠・丸）が出ない。戻ると、同じ位置に出る
     await goTo(page, 3);
@@ -141,7 +127,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app);
+    await openRegion(page, app);
     const u = ui(page);
     for (const [n] of [[1], [2], [3]] as const) {
       await goTo(page, n);
@@ -169,7 +155,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app);
+    await openRegion(page, app);
     const blue = await screenRect(page, '#blue');
     const region = { x: blue.x + blue.w * 0.5, y: blue.y + blue.h * 0.25, w: blue.w * 0.8, h: blue.h * 0.5 };
     await dragRegion(page, region);
@@ -183,7 +169,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     expect(Math.abs(a.region.y - 0.25)).toBeLessThan(0.02);
     expect(Math.abs(a.region.w - 0.8)).toBeLessThan(0.02);
     expect(Math.abs(a.region.h - 0.5)).toBeLessThan(0.02);
-    fs.copyFileSync(r.items[0].new[0].images[0], `${SHOTS}/blue-region.png`);
+    saveShot('blue-region.png', (path) => fs.copyFileSync(r.items[0].new[0].images[0], path));
     const png = await pngOf(r.items[0].new[0]);
     expect(near(at(png, 0.1, 0.5), BLUE), `左は青：${at(png, 0.1, 0.5)}`).toBe(true);
     expect(near(at(png, 0.9, 0.5), RED), `右は赤の地：${at(png, 0.9, 0.5)}`).toBe(true);
@@ -193,7 +179,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app);
+    await openRegion(page, app);
     const u = ui(page);
     const fb = await box(articleFrame(page));
     await u.regbtn.click();
@@ -207,7 +193,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app);
+    await openRegion(page, app);
     const u = ui(page);
     await goTo(page, 2);
     await page.locator('#btn-max').click();
@@ -216,7 +202,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     await dragRegion(page, await stageRect(page, 0.3, 0.6, 0.4, 0.25), true);
     const pop = page.locator('.max-pop-composer');
     await pop.locator('textarea').fill('最大表示の範囲');
-    await page.screenshot({ path: `${SHOTS}/max-pop.png` });
+    await shot(page, 'max-pop');
     await pop.getByRole('button', { name: 'コメントを追加' }).click();
     await expect(pop).toHaveCount(0);
     await page.locator('.max-bar').getByRole('button', { name: '通常へ' }).click();
@@ -234,7 +220,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     }) => {
       await page.setViewportSize({ width: w, height: h });
       await page.emulateMedia({ colorScheme: scheme });
-      await openDeck(page, app);
+      await openRegion(page, app);
       const u = ui(page);
       const region = await stageRect(page, 0.25, 0.65, 0.5, 0.25);
       await dragRegion(page, region);
@@ -247,7 +233,7 @@ test.describe('スライド表示：範囲のコメント', () => {
       expect(Math.abs(rb.y - region.y)).toBeLessThanOrEqual(2);
       expect(Math.abs(rb.width - region.w)).toBeLessThanOrEqual(2);
       expect(Math.abs(rb.height - region.h)).toBeLessThanOrEqual(2);
-      await page.screenshot({ path: `${SHOTS}/${w}-${scheme}.png` });
+      await shot(page, `${w}-${scheme}`);
       await submitAll(page);
       const r = await app.nextRound(SLUG);
       const png = await pngOf(r.items[0].new[0]);
