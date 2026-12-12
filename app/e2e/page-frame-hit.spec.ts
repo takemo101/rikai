@@ -6,6 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
   articleFrame,
+  calm,
   dragInFrame,
   fitted,
   frameRect,
@@ -13,15 +14,13 @@ import {
   innerFrame,
   openHtml,
   screenRect,
+  shot,
   toScreen,
   wheelFrame,
   within,
 } from './page-ui';
 import { readPng } from './png';
-import { box, clickAtUntilPicked, dragBox, fillAndAdd, settled, submitAll, ui } from './ui';
-
-const SHOTS = process.env.RIKAI_SHOTS ?? '/tmp/PageFrameHit-shots';
-fs.mkdirSync(SHOTS, { recursive: true });
+import { box, clickAtUntilPicked, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
 
 /** 4 つの節（それぞれ `height: 100vh`）。各節：見出し `#h<n>`・文 `#p<n>`（`texts[n-1]`） */
 const slidesVh = (texts: readonly string[]): string =>
@@ -81,7 +80,7 @@ test.describe('固定した枠（100vh）の中の範囲・候補', () => {
     within(rb.height, b.y - a.y, 2, '置いた枠の高さ');
     const nb = await box(u.bno.first());
     within(nb.y + nb.height / 2, rb.y, 18, '丸の高さ');
-    await page.screenshot({ path: `${SHOTS}/vh-region-placed.png` });
+    await shot(page, 'vh-region-placed');
     await submitAll(page);
     const r = await app.nextRound('vh');
     const msg = r.items[0].new[0];
@@ -96,7 +95,7 @@ test.describe('固定した枠（100vh）の中の範囲・候補', () => {
     await expect(u.bno).toHaveCount(0, { timeout: 5000 });
     await innerFrame(page).evaluate(() => document.getElementById('s3')?.scrollIntoView());
     await expect(placed).toHaveCount(1, { timeout: 5000 });
-    await page.waitForTimeout(400);
+    await stableBox(placed);
     const rb2 = await box(placed);
     const h3b = await toScreen(page, await frameRect(page, '#h3'));
     within(rb2.x, h3b.x - 8, 2, '戻ったあとの枠の左');
@@ -130,8 +129,7 @@ test.describe('固定した枠（100vh）の中の範囲・候補', () => {
     await expect(page.locator('.follow-note.review')).toBeVisible({ timeout: 15_000 });
     await fitted(page);
     await innerFrame(page).evaluate(() => scrollTo(0, 0)); // 候補（スライド 4）が、見えない所にいる
-    await page.waitForTimeout(500);
-    expect(await frameScrollY(page)).toBe(0);
+    await expect.poll(() => frameScrollY(page)).toBe(0);
     await page.locator('.follow-note.review button', { hasText: '本文で見る' }).first().click();
     await expect
       .poll(() => innerFrame(page).evaluate(() => CSS.highlights.get('rk-cand')?.size ?? 0), { timeout: 5000 })
@@ -140,12 +138,12 @@ test.describe('固定した枠（100vh）の中の範囲・候補', () => {
     await expect
       .poll(() => frameScrollY(page), { timeout: 3000, message: '枠の中がスクロールした' })
       .toBeGreaterThan(1000);
-    await page.waitForTimeout(800); // なめらかなスクロールの終わり
+    await calm(() => frameScrollY(page), 100); // なめらかなスクロールの終わり
     const p4 = await frameRect(page, '#p4');
     const h = await innerFrame(page).evaluate(() => innerHeight);
     expect(p4.y, '候補の文が、枠の見える範囲の中').toBeGreaterThan(0);
     expect(p4.y + p4.h).toBeLessThan(h);
-    await page.screenshot({ path: `${SHOTS}/vh-cand.png` });
+    await shot(page, 'vh-cand');
     expect(await page.locator('#docscroll').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1); // 本文の容器は、動かない
   });
 });
@@ -174,7 +172,7 @@ test.describe('Tab で移ったとき、固定のバー・枠の中の要素の�
     await sc.evaluate((e) => {
       e.scrollTop = 800;
     });
-    await page.waitForTimeout(300);
+    await expect.poll(() => sc.evaluate((e) => Math.round(e.scrollTop))).toBe(800);
     const buttons = page.locator('#article .pagebar button');
     const n = await buttons.count();
     expect(n).toBeGreaterThan(5);
@@ -184,17 +182,17 @@ test.describe('Tab で移ったとき、固定のバー・枠の中の要素の�
     // 前へ：バーの手前 → ボタン 1 つめ … 最後（要素を選ぶ）。1 回ごとに、スクロールの量を測る
     for (let i = 0; i < n; i++) {
       await page.keyboard.press('Tab');
-      await page.waitForTimeout(120);
+      await page.waitForTimeout(120); // 否定の確認：フォーカスの移動で、本文が「跳ねない」こと（橋の往復より長く待つ）
       expect(await sc.evaluate((e) => Math.round(e.scrollTop)), `Tab ${i + 1} 回目`).toBe(800);
       names.push(await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute('aria-label') ?? ''));
     }
     expect(names.at(-1)).toContain('要素を選ぶ');
     // 後ろへ：枠の中の要素から、バーへ戻る
     await page.keyboard.press('Tab'); // 枠の中の最初のリンクへ（バーの下）
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(200); // 否定の確認：本文が「跳ねない」こと
     const top = await sc.evaluate((e) => Math.round(e.scrollTop));
     await page.keyboard.press('Shift+Tab'); // 要素を選ぶへ戻る
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(200); // 否定の確認：本文が「跳ねない」こと
     expect(await sc.evaluate((e) => Math.round(e.scrollTop)), '枠の中からバーへ戻っても、跳ねない').toBe(top);
   });
 
@@ -209,46 +207,51 @@ test.describe('Tab で移ったとき、固定のバー・枠の中の要素の�
     await sc.evaluate((e) => {
       e.scrollTop = 1500;
     });
-    await page.waitForTimeout(300);
+    await expect.poll(() => sc.evaluate((e) => Math.round(e.scrollTop))).toBe(1500);
+    await stableBox(articleFrame(page));
     for (let i = 0; i < 8; i++) {
       await page.keyboard.press('Shift+Tab'); // 上へ（要素が、見える範囲の上へ出る）
-      await page.waitForTimeout(300);
-      const m = await page.evaluate(() => {
-        const bar = document.querySelector('#article .pagebar') as HTMLElement;
-        return {
-          bar: bar.getBoundingClientRect().bottom,
-          fr: (document.querySelector('#article iframe') as HTMLElement).getBoundingClientRect().top,
-        };
-      });
-      const inner = await innerFrame(page).evaluate(() => {
-        const a = document.activeElement as HTMLElement;
-        return { id: a.id, top: a.getBoundingClientRect().top };
-      });
-      expect(m.fr + inner.top, `${inner.id} の上端が、バーの下端（${Math.round(m.bar)}）より下`).toBeGreaterThanOrEqual(
-        m.bar - 1,
-      );
+      // 橋が、フォーカスのあった要素を、バーの下へ出す（スクロールする）まで
+      await expect(async () => {
+        const m = await page.evaluate(() => {
+          const bar = document.querySelector('#article .pagebar') as HTMLElement;
+          return {
+            bar: bar.getBoundingClientRect().bottom,
+            fr: (document.querySelector('#article iframe') as HTMLElement).getBoundingClientRect().top,
+          };
+        });
+        const inner = await innerFrame(page).evaluate(() => {
+          const a = document.activeElement as HTMLElement;
+          return { id: a.id, top: a.getBoundingClientRect().top };
+        });
+        expect(
+          m.fr + inner.top,
+          `${inner.id} の上端が、バーの下端（${Math.round(m.bar)}）より下`,
+        ).toBeGreaterThanOrEqual(m.bar - 1);
+      }).toPass({ timeout: 5000 });
     }
-    await page.screenshot({ path: `${SHOTS}/tab-backward.png` });
+    await shot(page, 'tab-backward');
     // 下へ（Tab）：見える範囲の下の端へ
     for (let i = 0; i < 12; i++) {
       await page.keyboard.press('Tab');
-      await page.waitForTimeout(250);
-      const m = await page.evaluate(() => {
-        const sc = document.getElementById('docscroll') as HTMLElement;
-        const bar = document.querySelector('#article .pagebar') as HTMLElement;
-        return {
-          bar: bar.getBoundingClientRect().bottom,
-          bottom: sc.getBoundingClientRect().top + sc.clientHeight,
-          fr: (document.querySelector('#article iframe') as HTMLElement).getBoundingClientRect().top,
-        };
-      });
-      const inner = await innerFrame(page).evaluate(() => {
-        const a = document.activeElement as HTMLElement;
-        const r = a.getBoundingClientRect();
-        return { id: a.id, top: r.top, bottom: r.bottom };
-      });
-      expect(m.fr + inner.top, `${inner.id}（前へ）の上端が、バーの下`).toBeGreaterThanOrEqual(m.bar - 1);
-      expect(m.fr + inner.bottom, `${inner.id}（前へ）の下端が、容器の中`).toBeLessThanOrEqual(m.bottom + 1);
+      await expect(async () => {
+        const m = await page.evaluate(() => {
+          const sc = document.getElementById('docscroll') as HTMLElement;
+          const bar = document.querySelector('#article .pagebar') as HTMLElement;
+          return {
+            bar: bar.getBoundingClientRect().bottom,
+            bottom: sc.getBoundingClientRect().top + sc.clientHeight,
+            fr: (document.querySelector('#article iframe') as HTMLElement).getBoundingClientRect().top,
+          };
+        });
+        const inner = await innerFrame(page).evaluate(() => {
+          const a = document.activeElement as HTMLElement;
+          const r = a.getBoundingClientRect();
+          return { id: a.id, top: r.top, bottom: r.bottom };
+        });
+        expect(m.fr + inner.top, `${inner.id}（前へ）の上端が、バーの下`).toBeGreaterThanOrEqual(m.bar - 1);
+        expect(m.fr + inner.bottom, `${inner.id}（前へ）の下端が、容器の中`).toBeLessThanOrEqual(m.bottom + 1);
+      }).toPass({ timeout: 5000 });
     }
   });
 });
@@ -280,7 +283,7 @@ async function placeRow(page: Page, at: 'top' | 'mid' | 'bottom'): Promise<void>
     },
     { at, row: row.y },
   );
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(500); // 番号の丸の追従は、橋の送信の間隔（130ms）と往復で決まる：観測できる完了の合図がない
 }
 
 for (const [w, h] of [
@@ -308,7 +311,14 @@ for (const [w, h] of [
       const more = page.locator('#badges .bno-more');
       if (!(await more.isVisible())) continue;
       await more.hover();
-      await page.waitForTimeout(250);
+      const pop = page.locator('#badges .bno-pop');
+      if (
+        await pop.waitFor({ state: 'visible', timeout: 2000 }).then(
+          () => true,
+          () => false,
+        )
+      )
+        await stableBox(pop); // 出ない置き方もある（下の `shown` で見る）
       const m = await page.evaluate(() => {
         const bar = (document.querySelector('#article .pagebar') as HTMLElement).getBoundingClientRect();
         const pop = document.querySelector('#badges .bno-pop') as HTMLElement;
@@ -326,7 +336,7 @@ for (const [w, h] of [
       });
       if (!m.shown) continue;
       checked.push(at);
-      await page.screenshot({ path: `${SHOTS}/pop-${w}x${h}-${at}.png` });
+      await shot(page, `pop-${w}x${h}-${at}`);
       expect(
         m.top,
         `${at}：ポップアップの上端が、バーの下端（${Math.round(m.barBottom)}）より下`,
@@ -390,7 +400,7 @@ async function commentAll(page: Page): Promise<HitCards> {
   await settled(page);
   await fillAndAdd(page, '範囲のコメント');
   await expect(u.bno).toHaveCount(4);
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(600); // 番号の丸の追従は、橋の送信の間隔（130ms）と往復で決まる：観測できる完了の合図がない
   const card = (t: string): Locator => u.threads.filter({ has: page.locator('.msg.user', { hasText: t }) });
   return {
     elem: card('要素のコメント'),
@@ -430,7 +440,7 @@ test.describe('枠の中の、範囲・要素の外枠の上のホバー・ク�
     // 範囲の枠（赤の箱の中・範囲の内側）→ 範囲のカード
     await move(red.x + 100, red.y + 50);
     await onlyLinked(cards.region);
-    await page.screenshot({ path: `${SHOTS}/hit-region-hover.png` });
+    await shot(page, 'hit-region-hover');
     // 範囲の外（赤の箱の、範囲に入らない右端）→ 光らない
     await move(red.x + 280, red.y + 105);
     await onlyLinked(null);
@@ -444,12 +454,12 @@ test.describe('枠の中の、範囲・要素の外枠の上のホバー・ク�
     const fb = await box(articleFrame(page));
     await move(fb.x + fb.width - 30, box1.y + 20); // 枠の右端の余白（右のパネルの上ではない）
     await onlyLinked(null);
-    await page.screenshot({ path: `${SHOTS}/hit-hover.png` });
+    await shot(page, 'hit-hover');
 
     // クリック：選ぶ（カードが active）。選んだ強調・外枠が出る
     const active = async (c: Locator): Promise<void> => {
       await expect(c).toHaveClass(/\bactive\b/, { timeout: 4000 });
-      await page.waitForTimeout(200); // 続けて押す間隔（橋は、130ms に 1 回まで）
+      await page.waitForTimeout(200); // 続けて押す間隔：橋は、130ms に 1 回までしか送らない（その時計を進める合図は、ない）
     };
     await move(empty.x, empty.y);
     await page.mouse.down();
@@ -464,7 +474,7 @@ test.describe('枠の中の、範囲・要素の外枠の上のホバー・ク�
     await page.mouse.down();
     await page.mouse.up();
     await active(cards.inner);
-    await page.screenshot({ path: `${SHOTS}/hit-click.png` });
+    await shot(page, 'hit-click');
 
     // 枠の中のボタン（要素の外枠の中）は、押せる：枠の中の操作を、止めない。カードも選ばれる（要素）
     const go = await screenRect(page, '#go');
@@ -477,18 +487,21 @@ test.describe('枠の中の、範囲・要素の外枠の上のホバー・ク�
     // F56：印を隠している間は、ホバーもクリックも、働かない（押して選んだカードは、そのまま）
     await page.locator('#marks-toggle').click();
     await expect(page.locator('body')).toHaveClass(/hide-marks/);
-    await page.waitForTimeout(400);
+    await expect(ui(page).bno).toHaveCount(0); // 印が隠れてから
     await move(red.x + 100, red.y + 50);
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(400); // 否定の確認：印を隠している間は、ホバーで何も「光らない」こと
     await onlyLinked(null);
     await page.mouse.down();
     await page.mouse.up();
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(400); // 否定の確認：印を隠している間は、押しても何も「選ばれない」こと
     await active(cards.elem); // 範囲のカードへは、移らない
     await page.locator('#marks-toggle').click();
     await expect(page.locator('body')).not.toHaveClass(/hide-marks/);
-    await page.waitForTimeout(600);
-    await move(red.x + 100, red.y + 50);
-    await onlyLinked(cards.region); // 戻すと、また働く
+    await expect(ui(page).bno).toHaveCount(4); // 印が戻ってから
+    // 戻すと、また働く：印が戻って、橋が矩形を受けたあとのマウスの動きで、ホバーが決まる（受ける前の動きは、効かない：動かし直す）
+    await expect(async () => {
+      await move(red.x + 100, red.y + 50);
+      await onlyLinked(cards.region);
+    }).toPass({ timeout: 20_000 });
   });
 });

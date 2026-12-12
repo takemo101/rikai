@@ -344,13 +344,13 @@ test.describe('ページそのものの書き出し：外観', () => {
   });
 });
 
-test.describe('ページそのものの書き出し：外へ出られない（実測）', () => {
-  /** 画面の枠（元のページ）が落ち着くのを待ち、そこまでに外のサーバーへ届いたものを、基準にする（書き出し以降だけを数える） */
-  async function baseline(page: Page, evil: Evil): Promise<{ requests: number; connections: number }> {
-    await page.waitForTimeout(2000);
-    return { requests: evil.requests.length, connections: evil.connections() };
-  }
+/** 画面の枠（元のページ）が落ち着くのを待ち、そこまでに外のサーバーへ届いたものを、基準にする（書き出し以降だけを数える） */
+async function baseline(page: Page, evil: Evil): Promise<{ requests: number; connections: number }> {
+  await page.waitForTimeout(2000); // 外への要求が「届かない」ことの確認の起点：枠の中の資料が、自分の要求を出し終える時間（観測できる終わりがない）
+  return { requests: evil.requests.length, connections: evil.connections() };
+}
 
+test.describe('ページそのものの書き出し：外へ出られない（実測）', () => {
   test('資料の JavaScript が、あらゆる道（fetch・XHR・画像・音声・動画・sendBeacon・WebSocket・EventSource・外部スクリプト・import()・link の先読み／preload／CSS・@import・url()・フレーム（srcdoc）・object／embed・ping・Worker・<base>）で外へ出ようとしても、外のサーバーへの要求も接続も 0。静的に書かれた外への参照も同じ。違反が報告される', async ({
     page,
     app,
@@ -417,7 +417,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       expect(text).toContain('connect-src'); // 消したあとも、違反として報告される：ポリシーは、文書に残っている
       expect(text).toContain('img-src');
       expect(text).toContain('script-src-elem');
-      await o.page.waitForTimeout(800);
+      await o.page.waitForTimeout(800); // 否定の確認：CSP の meta を消したあとも、遅れた要求が「出ない」こと
       expect(evil.requests.slice(base.requests), '外への要求').toEqual([]);
       expect(evil.connections() - base.connections).toBe(0);
       await o.ctx.close();
@@ -446,7 +446,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       const res = JSON.parse((await o.page.locator('#res').textContent()) ?? '{}') as Res;
       expect(res.log).toContain('fetch-blocked');
       for (const d of ['connect-src', 'img-src', 'script-src-elem', 'frame-src']) expect(res.viol, d).toContain(d);
-      await o.page.waitForTimeout(800);
+      await o.page.waitForTimeout(800); // 否定の確認：遅れた要求が「出ない」こと
       expect(evil.requests.slice(base.requests), '外への要求').toEqual([]);
       await o.ctx.close();
     } finally {
@@ -481,7 +481,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
         const saved = await download(page);
         const o = await openRaw(browser, saved.file);
         const res = await readRes(o.page);
-        await o.page.waitForTimeout(1200);
+        await o.page.waitForTimeout(1200); // 否定の確認：遅れた要求・接続が「出ない」こと
         // 書き出した文字列の先頭：CSP の meta が、head の最初の子（資料の probe は、実行時に head を差し替えるので、文字列で確かめる）
         const first =
           /^<!doctype html>\n<html[^>]*><head><meta http-equiv="Content-Security-Policy" content="([^"]*)"><meta charset="utf-8">(?:<script>|<meta name=)/.exec(
@@ -498,13 +498,15 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       }
     });
   }
+});
 
-  test('止められないもの（実測・Chrome 150）：prerender の要求・事前接続・フレーム／フォームの接続・location での移動・file:// の localStorage の共有。現状を固定する（直ったら落ちる：説明文に明記している）', async ({
-    page,
-    app,
-    browser,
-  }) => {
-    test.setTimeout(60_000);
+// Chrome の投機的な先読み・事前接続は、Chrome の判断と負荷で遅れる。製品の保証ではなく、Chrome の振る舞いの実測（版が変わる・遅れると落ちる）：
+// `--grep-invert @chrome-pin` で外せる。保護する振る舞い（CSP が外への要求を止める）は、上の describe の試験が見ている
+test.describe('ページそのものの書き出し：Chrome の実測', () => {
+  test('止められないもの（実測・Chrome 150）：prerender の要求・事前接続・フレーム／フォームの接続・location での移動・file:// の localStorage の共有。現状を固定する（直ったら落ちる：説明文に明記している）', {
+    tag: '@chrome-pin',
+  }, async ({ page, app, browser }) => {
+    test.setTimeout(120_000);
     const evil = await startEvil();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-limits-'));
     try {
@@ -516,7 +518,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       await readRes(o.page);
       // 実測（Chrome 150）：CSP で止められない：prerender（`<link rel=prerender>`）の要求が、外へ届く（直ったら、この検査が落ちる：説明文の「止められないもの」も直す）
       await expect
-        .poll(() => evil.requests.slice(base.requests), { message: 'prerender の要求' })
+        .poll(() => evil.requests.slice(base.requests), { message: 'prerender の要求', timeout: 30_000 })
         .toContain('GET /limit-prerender');
       expect(evil.connections() - base.connections, 'prerender・事前接続・フレーム・フォームの接続').toBeGreaterThan(0);
       // 同じコンテキストで、別のファイル（CSP のない、ふつうの HTML）が、書き出したファイルの localStorage を読めるか
@@ -537,7 +539,7 @@ test.describe('ページそのものの書き出し：外へ出られない（�
       const saved2 = await download(page);
       const o2 = await openRaw(browser, saved2.file);
       await expect
-        .poll(() => evil.requests.slice(evil2Start), { message: 'location での移動の要求' })
+        .poll(() => evil.requests.slice(evil2Start), { message: 'location での移動の要求', timeout: 30_000 })
         .toContain('GET /nav-location');
       await o2.ctx.close();
     } finally {

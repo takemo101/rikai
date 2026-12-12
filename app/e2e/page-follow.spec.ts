@@ -54,7 +54,8 @@ async function addComment(page: Page, needle: string, text: string): Promise<voi
 const bump = async (app: RikaiApp, html: string): Promise<void> => {
   await app.apply({ revisions: [{ page: 'root', html }] }, { topic: SLUG });
 };
-const version = (page: Page, v: number): Promise<void> => expect(page.locator('#docbar')).toContainText(`v${v}`);
+const version = (page: Page, v: number): Promise<void> =>
+  expect(page.locator('#docbar')).toContainText(`v${v}`, { timeout: 15_000 }); // 版を足すたび、枠が作り直される：負荷で、既定の 10 秒を超えうる
 
 const tocItem = (page: Page, name: string): Locator => toc(page).locator('.toc-item', { hasText: name });
 const tocRow = (page: Page, name: string): Locator =>
@@ -65,6 +66,7 @@ test.describe('版をまたぐ追従（文）', () => {
     page,
     app,
   }) => {
+    test.setTimeout(120_000); // 版 2〜5 を順に足す：段ごとの待ち（最大 15 秒）の合計が、既定の 60 秒を超えうる
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     await openHtml(page, app, EXPLAINER);
@@ -153,7 +155,7 @@ test.describe('版をまたぐ追従（文）', () => {
     await expect(page.locator('.follow-note.review')).toBeVisible({ timeout: 15_000 });
     await page.locator('#marks-toggle').click();
     await page.locator('.follow-note.review button', { hasText: '本文で見る' }).first().click();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 否定の確認：印を隠している間は、候補を「塗らない」こと
     expect(await highlightCount(page, 'rk-cand')).toBe(0);
     await page.locator('#marks-toggle').click();
     await page.locator('.follow-note.review button', { hasText: '本文で見る' }).first().click();
@@ -326,9 +328,8 @@ test.describe('左の目次', () => {
     const sc = page.locator('#docscroll');
     for (const name of ['有効期限', '止まる 3 つの場合', 'リクエストの流れ']) {
       await tocItem(page, name).click();
-      await page.waitForTimeout(400);
-      // 見出しの、画面での上端 ≒ 本文の容器の上端（＋上の余白）
-      await expectAtTop(page, name);
+      // 見出しの、画面での上端 ≒ 本文の容器の上端（＋上の余白）：スクロールが落ち着くまで
+      await expect(() => expectAtTop(page, name)).toPass({ timeout: 5000 });
       await expect(toc(page).locator('[aria-current="location"] .t')).toHaveText(name);
     }
     // 本文をスクロールすると、読んでいる見出しが追う
@@ -398,7 +399,7 @@ test.describe('左の目次', () => {
     });
     await expect(page.locator('#top-title')).toHaveText('見出しなし');
     await articleFrame(page).waitFor();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 否定の確認：見出しがなければ、目次は時間がたっても「出ない」こと
     await expect(toc(page)).toHaveCount(0);
   });
 
@@ -407,8 +408,7 @@ test.describe('左の目次', () => {
     await openHtml(page, app, many, SLUG, '長い資料');
     await expect(toc(page).locator('.toc-item')).toHaveCount(300);
     await tocItem(page, '節 250').click();
-    await page.waitForTimeout(400);
-    await expectAtTop(page, '節 250');
+    await expect(() => expectAtTop(page, '節 250')).toPass({ timeout: 5000 });
   });
 
   for (const width of [1360, 760]) {
@@ -424,8 +424,7 @@ test.describe('左の目次', () => {
       }
       await expect(toc(page).locator('.toc-item')).toHaveCount(HEADS.length);
       await tocItem(page, '有効期限').click({ force: true });
-      await page.waitForTimeout(500);
-      await expectAtTop(page, '有効期限');
+      await expect(() => expectAtTop(page, '有効期限')).toPass({ timeout: 5000 });
     });
   }
 });

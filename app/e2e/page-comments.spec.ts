@@ -21,7 +21,7 @@ import {
   textRects,
 } from './page-ui';
 import { readPng } from './png';
-import { fillAndAdd, selectCard, submitAll, ui } from './ui';
+import { fillAndAdd, selectCard, stableBox, submitAll, ui } from './ui';
 
 /** 文を選んで「コメント」→ 書いて追加（本物の画面の操作） */
 async function addComment(page: Page, needle: string, text: string): Promise<Box[]> {
@@ -110,7 +110,7 @@ test.describe('完全な HTML のページ：文字列のコメント', () => {
         return;
       }
     }, SENTENCE);
-    await page.waitForTimeout(700);
+    await page.waitForTimeout(700); // 否定の確認：利用者の操作なしの選択では、バーが「出ない」こと（橋の送信の間隔より長く待つ）
     await expect(u.actbar).toBeHidden();
     // ② 検査に通る形の selection（先頭の文字。rev は、いまの文字の索引のものを、順に試す）を、橋を使わず、親へ送る：枠にフォーカスがない（利用者が、枠の中を操作していない）ので、バーは出ない
     const forge = (): Promise<void> =>
@@ -134,14 +134,14 @@ test.describe('完全な HTML のページ：文字列のコメント', () => {
           );
       });
     await forge();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(500); // 否定の確認：偽造の知らせでは、バーが「出ない」こと
     await expect(u.actbar).toBeHidden();
     await expect(u.composer).toHaveCount(0);
     // 対照：利用者が、枠の中を押した（フォーカスが枠に移る）あとは、同じ偽造が通る。**これが、既知の制約**（資料の JS が、利用者の操作のあとに、偽の選択を送る）：
     // 入力欄に、引用が見える。コメントになるのは、利用者が「コメント」を押し、文を書いて送ったときだけ
     const o = await frameBox(page);
     await page.mouse.click(o.x + 20, o.y + 20);
-    await page.waitForTimeout(300);
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME'); // フォーカスが枠に移ってから
     await forge();
     await expect(u.actbar).toBeVisible();
     await u.actComment.click();
@@ -166,7 +166,7 @@ test.describe('完全な HTML のページ：文字列のコメント', () => {
     await scroller.evaluate((e) => {
       e.scrollTop = 0;
     });
-    await page.waitForTimeout(200);
+    await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBe(0);
     const lowerCard = u.threads.filter({ hasText: LOWER });
     await selectCard(lowerCard);
     await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(100);
@@ -219,24 +219,38 @@ test.describe('完全な HTML のページ：文字列のコメント', () => {
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await expect.poll(() => innerFrame(page).evaluate(() => document.documentElement.dataset.theme)).toBe(scheme);
-      await page.waitForTimeout(300);
       for (const c of cases) {
         const [r] = await textRects(page, c.needle);
         const rect = r as Box;
         await expect.poll(() => highlightTexts(page, c.name)).toContain(c.needle);
-        const png = readPng(await page.screenshot());
-        const inside = png.pixel(Math.round(rect.left + 1), Math.round(rect.top + 1));
-        const outside = png.pixel(Math.round(rect.left - 8), Math.round(rect.top + 1)); // 記事の余白（同じ地）
-        expect(rgb(inside), `${scheme}/${c.label}：強調が、画素に出る`).not.toBe(rgb(outside));
+        const sample = async (): Promise<{ inside: string; outside: string }> => {
+          const png = readPng(await page.screenshot());
+          return {
+            inside: rgb(png.pixel(Math.round(rect.left + 1), Math.round(rect.top + 1))),
+            outside: rgb(png.pixel(Math.round(rect.left - 8), Math.round(rect.top + 1))), // 記事の余白（同じ地）
+          };
+        };
+        // 外観を替えた直後の色が落ち着くまで：続けて 2 回、同じ画素になる
+        let px = await sample();
+        await expect
+          .poll(
+            async () => {
+              const next = await sample();
+              const same = next.inside === px.inside && next.outside === px.outside;
+              px = next;
+              return same;
+            },
+            { intervals: [100], timeout: 10_000 },
+          )
+          .toBe(true);
+        expect(px.inside, `${scheme}/${c.label}：強調が、画素に出る`).not.toBe(px.outside);
         const ink = await innerFrame(page).evaluate((n) => {
           const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
           for (let node = w.nextNode(); node; node = w.nextNode())
             if ((node.nodeValue ?? '').includes(n)) return getComputedStyle(node.parentElement as Element).color;
           return '';
         }, c.needle);
-        expect(contrast(rgb(inside), ink), `${scheme}/${c.label}：文字と強調のコントラスト`).toBeGreaterThanOrEqual(
-          4.5,
-        );
+        expect(contrast(px.inside, ink), `${scheme}/${c.label}：文字と強調のコントラスト`).toBeGreaterThanOrEqual(4.5);
       }
     }
   });
@@ -249,7 +263,7 @@ test.describe('完全な HTML のページ：文字列のコメント', () => {
     const u = ui(page);
     for (const width of [1360, 760]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.waitForTimeout(500);
+      await stableBox(articleFrame(page)); // 窓の大きさが変わったあと、枠の位置が落ち着くまで
       const rs = await dragInFrame(page, SENTENCE);
       await expect(u.actbar).toBeVisible();
       const bar = await u.actbar.boundingBox();
@@ -308,7 +322,7 @@ test.describe('完全な HTML のページ：スライド・タブ・非対応�
     });
     expect(r.status()).toBe(200);
     await expect(u.threads).toHaveCount(1);
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 否定の確認：隠れている文字には、丸が「出ない」こと
     await expect(u.bno).toHaveCount(0); // 隠れている：丸は出ない
     expect(await liveCount(page)).toBe(1); // 位置は、ある（強調の範囲を、枠へ送っている）
     await expect(u.threads.first()).not.toContainText('見つかりません');

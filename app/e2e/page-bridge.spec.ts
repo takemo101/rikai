@@ -16,7 +16,9 @@ import {
   parsePageSel,
   parseProbed,
 } from '../src/shared/htmlpage-bridge';
+import { contrast, lum, type Rgb } from './color';
 import { CHROME } from './env';
+import { readPng } from './png';
 
 test.skip(!CHROME, 'Chrome がない（RIKAI_CHROME）');
 
@@ -184,63 +186,53 @@ const near = (a: R, b: R, tol: number): boolean =>
   Math.abs(a.w - b.w) <= tol + 1 &&
   Math.abs(a.h - b.h) <= tol + 1;
 
-/** 画面の画素：切り出しの、平均の色と、背景（最頻の色）・文字（背景から最も遠い輝度）の WCAG コントラスト */
-async function pixels(page: Page, clip: R): Promise<{ avg: [number, number, number]; contrast: number }> {
-  const png = await page.screenshot({
-    clip: { x: Math.floor(clip.x), y: Math.floor(clip.y), width: Math.ceil(clip.w), height: Math.ceil(clip.h) },
+/** 枠の中が、次の描画を済ませるまで（枠に送った知らせ・DOM の変更が、画面に出てから、画素を読む） */
+const painted = (o: Opened): Promise<void> =>
+  o.frame.evaluate(() => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    return promise;
   });
-  return page.evaluate(async (b64) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${b64}`;
-    await img.decode();
-    const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
-    const g = c.getContext('2d') as CanvasRenderingContext2D;
-    g.drawImage(img, 0, 0);
-    const d = g.getImageData(0, 0, c.width, c.height).data;
-    const lum = (r: number, gg: number, b: number): number => {
-      const f = (v: number): number => {
-        const s = v / 255;
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-      };
-      return 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(b);
-    };
-    let sr = 0;
-    let sg = 0;
-    let sb = 0;
-    const count = new Map<number, number>();
-    for (let i = 0; i < d.length; i += 4) {
-      sr += d[i] as number;
-      sg += d[i + 1] as number;
-      sb += d[i + 2] as number;
-      const key = ((d[i] as number) << 16) | ((d[i + 1] as number) << 8) | (d[i + 2] as number);
-      count.set(key, (count.get(key) ?? 0) + 1);
+
+/** 画面の画素：切り出しの、平均の色と、背景（最頻の色）・文字（背景から最も遠い輝度）の WCAG コントラスト */
+async function pixels(page: Page, clip: R): Promise<{ avg: Rgb; contrast: number }> {
+  const png = readPng(
+    await page.screenshot({
+      clip: { x: Math.floor(clip.x), y: Math.floor(clip.y), width: Math.ceil(clip.w), height: Math.ceil(clip.h) },
+    }),
+  );
+  const sum: Rgb = [0, 0, 0];
+  const count = new Map<string, { c: Rgb; n: number }>();
+  for (let y = 0; y < png.height; y++) {
+    for (let x = 0; x < png.width; x++) {
+      const c = png.pixel(x, y);
+      for (const i of [0, 1, 2] as const) sum[i] += c[i];
+      const seen = count.get(c.join());
+      if (seen) seen.n++;
+      else count.set(c.join(), { c, n: 1 });
     }
-    let bg = 0;
-    let best = -1;
-    for (const [k, n] of count) {
-      if (n > best) {
-        best = n;
-        bg = k;
-      }
+  }
+  let bg: Rgb = [0, 0, 0];
+  let best = -1;
+  for (const { c, n } of count.values()) {
+    if (n > best) {
+      best = n;
+      bg = c;
     }
-    const bgL = lum((bg >> 16) & 255, (bg >> 8) & 255, bg & 255);
-    let far = 0;
-    let farL = bgL;
-    for (const k of count.keys()) {
-      const l = lum((k >> 16) & 255, (k >> 8) & 255, k & 255);
-      if (Math.abs(l - bgL) > Math.abs(farL - bgL)) {
-        farL = l;
-        far = k;
-      }
+  }
+  const bgL = lum(bg);
+  let far = bg;
+  let farL = bgL;
+  for (const { c } of count.values()) {
+    const l = lum(c);
+    if (Math.abs(l - bgL) > Math.abs(farL - bgL)) {
+      far = c;
+      farL = l;
     }
-    void far;
-    const n = d.length / 4;
-    const hi = Math.max(bgL, farL);
-    const lo = Math.min(bgL, farL);
-    return { avg: [sr / n, sg / n, sb / n] as [number, number, number], contrast: (hi + 0.05) / (lo + 0.05) };
-  }, png.toString('base64'));
+  }
+  const n = png.width * png.height;
+  const css = (c: Rgb): string => `rgb(${c.join(', ')})`;
+  return { avg: [sum[0] / n, sum[1] / n, sum[2] / n], contrast: contrast(css(bg), css(far)) };
 }
 
 // ---- 資料（3 種類） ----
@@ -408,7 +400,7 @@ test.describe('text model：目で見た内容と一致', () => {
       expect.arrayContaining(['128', '新規ユーザー']),
     );
     const before = (await o.msgs('page-doc')).length;
-    await page.waitForTimeout(2500); // アニメーション（CSS）：DOM は変わらない
+    await page.waitForTimeout(2500); // アニメーション（CSS）：DOM は変わらない（否定の確認：page-doc が「増えない」こと）
     expect((await o.msgs('page-doc')).length).toBe(before);
   });
 
@@ -484,7 +476,7 @@ test.describe('selection：実際のドラッグ', () => {
     await o.clear();
     await page.mouse.click(5, 5);
     await o.waitFor('selection', 'm.none === true');
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // 否定の確認：選択を外した知らせは、1 回だけ（続けて「届かない」こと）
     expect((await o.msgs('selection')).filter((m) => m.none === true)).toHaveLength(1);
     await o.clear();
     await page.mouse.dblclick(b.x + 4, b.y + b.h / 2);
@@ -507,7 +499,7 @@ test.describe('hl（強調）：画素で確かめる', () => {
     const domBefore = await o.frame.evaluate(() => document.body.outerHTML);
     for (const mode of ['light', 'dark'] as const) {
       await o.send({ __rikai: 1, type: 'theme', mode, by: 'user' });
-      await page.waitForTimeout(100);
+      await expect.poll(() => o.frame.evaluate(() => document.documentElement.dataset.theme)).toBe(mode);
       await o.send({ __rikai: 1, type: 'hl', rev: doc.rev, marks: [] });
       const none = await pixels(page, r);
       for (const st of ['live', 'resolved', 'active', 'pending', 'cand'] as const) {
@@ -517,7 +509,8 @@ test.describe('hl（強調）：画素で確かめる', () => {
           rev: doc.rev,
           marks: [{ tid: 't1', s: doc.map.toRaw(s), e: doc.map.toRaw(s + needle.length), st }],
         });
-        await page.waitForTimeout(100);
+        await expect.poll(() => o.frame.evaluate((n) => CSS.highlights.has(`rk-${n}`), st)).toBe(true);
+        await painted(o);
         const lit = await pixels(page, r);
         const delta =
           Math.abs(lit.avg[0] - none.avg[0]) + Math.abs(lit.avg[1] - none.avg[1]) + Math.abs(lit.avg[2] - none.avg[2]);
@@ -527,8 +520,8 @@ test.describe('hl（強調）：画素で確かめる', () => {
       expect(await o.frame.evaluate(() => CSS.highlights.size)).toBe(1);
       expect(await o.frame.evaluate(() => document.body.outerHTML)).toBe(domBefore);
       await o.send({ __rikai: 1, type: 'hl', rev: doc.rev, marks: [] });
-      await page.waitForTimeout(100);
-      expect(await o.frame.evaluate(() => CSS.highlights.size)).toBe(0);
+      await expect.poll(() => o.frame.evaluate(() => CSS.highlights.size)).toBe(0);
+      await painted(o);
       const back = await pixels(page, r);
       expect(
         Math.abs(back.avg[0] - none.avg[0]) + Math.abs(back.avg[1] - none.avg[1]) + Math.abs(back.avg[2] - none.avg[2]),
@@ -601,7 +594,7 @@ test.describe('locate・probe・hit：座標', () => {
     };
     const base = await check('l1');
     await o.frame.evaluate(() => window.scrollTo(0, 150));
-    await page.waitForTimeout(100);
+    await expect.poll(() => o.frame.evaluate(() => Math.round(scrollY))).toBe(150);
     const scrolled = await check('l2');
     expect(Math.round(base.rects[0]?.y ?? 0) - Math.round(scrolled.rects[0]?.y ?? 0)).toBe(150);
     // 幅を変える（375px）：折り返しが変わる。resize の後の索引（rev）で、もう一度
@@ -609,7 +602,8 @@ test.describe('locate・probe・hit：座標', () => {
     await page.evaluate(() => {
       (document.getElementById('f') as HTMLElement).style.width = '375px';
     });
-    await page.waitForTimeout(900);
+    await expect.poll(() => o.frame.evaluate(() => innerWidth)).toBe(375); // 枠の幅が変わって、折り返しが落ち着いてから
+    await painted(o);
     const narrow = await check('l3');
     expect(narrow.rects.length).toBeGreaterThanOrEqual(1);
   });
@@ -644,7 +638,7 @@ test.describe('locate・probe・hit：座標', () => {
     expect(items[3]).toMatchObject({ rects: [], ok: false });
     // 開くと、矩形が出る（索引は、変わらない：隠れていても、文字は入っている）
     await o.frame.evaluate(() => ((document.getElementById('d') as HTMLDetailsElement).open = true));
-    await page.waitForTimeout(100);
+    await painted(o);
     const again = await locateOf(o, 'l2', [
       { tid: 'more', k: 'text', s: doc.map.toRaw(more?.s ?? 0), e: doc.map.toRaw(more?.e ?? 0) },
     ]);
@@ -685,7 +679,8 @@ test.describe('locate・probe・hit：座標', () => {
           rev: doc.rev,
           marks: [{ tid: 't', s: doc.map.toRaw(s), e: doc.map.toRaw(s + needle.length), st: 'live' }],
         });
-        await page.waitForTimeout(100);
+        await expect.poll(() => o.frame.evaluate(() => CSS.highlights.has('rk-live'))).toBe(true);
+        await painted(o);
         const px = await pixels(page, r);
         expect(before.avg[2] - px.avg[2]).toBeGreaterThan(20);
         // ドラッグで選ぶと、選択の矩形が、実際の範囲に重なる
@@ -753,7 +748,7 @@ test.describe('locate・probe・hit：座標', () => {
     await page.mouse.click(narrow.x + narrow.w / 2, narrow.y + narrow.h / 2);
     const hit = await o.waitFor('hit');
     expect(parseHit(hit, new Set(['wide', 'narrow']))).toBe('narrow');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(200); // 続けて押す間隔：橋は、130ms に 1 回までしか送らない（その時計を進める合図は、ない）
     await o.clear();
     await page.mouse.click(wide.x + wide.w / 2, wide.y + wide.h / 2);
     expect(parseHit(await o.waitFor('hit'), new Set(['wide', 'narrow']))).toBe('wide');
@@ -762,7 +757,7 @@ test.describe('locate・probe・hit：座標', () => {
     const h1 = await textRect(o.frame, 'なぜ必要か');
     await page.mouse.click(h1.x + 3, h1.y + 3);
     await page.mouse.click(880, narrow.y + 2);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // 否定の確認：強調の外のクリックは、時間がたっても hit を「送らない」こと
     expect(await o.msgs('hit')).toHaveLength(0);
   });
 
@@ -844,15 +839,15 @@ test.describe('性能・洪水・敵対', () => {
     page,
   }) => {
     const html = `<!doctype html><body><p id="n">0</p><div id="box"></div><script>
-var i=0;function tick(){i++;document.getElementById('n').textContent='count '+i;var b=document.getElementById('box');b.innerHTML='<p>行 '+i+'</p><p>もう一行 '+i+'</p>';if(i<240)requestAnimationFrame(tick);else window.__done=true;}
+var i=0;function tick(){i++;window.__go=true;document.getElementById('n').textContent='count '+i;var b=document.getElementById('box');b.innerHTML='<p>行 '+i+'</p><p>もう一行 '+i+'</p>';if(i<240)requestAnimationFrame(tick);else window.__done=true;}
 setTimeout(function(){requestAnimationFrame(tick);},300);</script></body>`;
     const o = await openPage(page, html);
-    await page.waitForTimeout(300);
+    await o.frame.waitForFunction(() => (window as unknown as { __go?: boolean }).__go === true); // 洪水が始まってから
     await o.clear();
     await o.frame.waitForFunction(() => (window as unknown as { __done?: boolean }).__done === true, null, {
       timeout: 15_000,
     });
-    await page.waitForTimeout(800);
+    await expect.poll(async () => (await o.doc()).text).toContain('count 240'); // 最後の状態の page-doc が届くまで
     const docs = await o.msgs('page-doc');
     const at = await o.ats('page-doc');
     const span = ((at.at(-1) as number) - (at[0] as number)) / 1000;
@@ -967,7 +962,7 @@ setTimeout(function(){document.getElementById('x').textContent='壊された後�
         { tid: 'nan', s: Number.NaN, e: 3, st: 'live' },
       ],
     });
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(200); // 否定の確認：偽・古い rev・範囲外の hl は、強調を「作らない」こと
     expect(await o.frame.evaluate(() => CSS.highlights.size)).toBe(0);
     await o.send({
       __rikai: 1,

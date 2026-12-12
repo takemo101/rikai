@@ -9,17 +9,19 @@ import { EXPLAINER, noDeck, SLIDES } from './page-samples';
 import {
   articleFrame,
   type Box,
+  calm,
   dragInFrame,
   frameRect,
   innerFrame,
   locateSettled,
   openHtml,
+  shot,
   textRects,
   toc,
   wheelFrame,
 } from './page-ui';
 import { readPng } from './png';
-import { fillAndAdd, selectCard, submitAll, ui } from './ui';
+import { fillAndAdd, selectCard, stableBox, submitAll, ui } from './ui';
 
 /** 4 つの節（それぞれ `height: 100vh`）。各節：見出し `#h<n>`・文 `#p<n>`。`snap`：`scroll-snap`（資料が書く：AI がよく書く）。`minOnly`：`min-height: 100vh` だけ */
 const slidesVh = (snap: boolean, minOnly = false): string =>
@@ -143,7 +145,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     expect(h1.y + h1.h).toBeLessThan(s.h);
     expect(await notBlank(page), '真っ白でない').toBe(true);
     await expect(page.locator('#article .pagebar')).toBeVisible();
-    if (process.env.RIKAI_SHOTS) await page.screenshot({ path: `${process.env.RIKAI_SHOTS}/vh-1360-slide1.png` });
+    await shot(page, 'vh-1360-slide1');
   });
 
   test('枠の中を、ホイールでスクロールすると、スライド 2〜4 が見える（節は、窓の高さ）', async ({ page, app }) => {
@@ -167,7 +169,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     await openHtml(page, app, slidesVh(false, true), 'vh', '全画面');
     await expectFitted(page);
     await innerFrame(page).evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(300);
+    await calm(async () => (await frameScroll(page)).y, 100); // 末尾まで動いて、止まるまで
     const r = await frameRect(page, '#h4');
     const s = await frameScroll(page);
     expect(r.y).toBeGreaterThan(0);
@@ -193,8 +195,11 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     await expect(u.composer).toBeVisible();
     await fillAndAdd(page, '三枚目の指摘');
     await expect(u.bno).toHaveCount(1);
-    await page.waitForTimeout(500);
-    expect(overlapsRow(await u.bno.first().boundingBox(), first), '番号の丸が、文の行に重なる').toBe(true);
+    await expect
+      .poll(async () => overlapsRow(await u.bno.first().boundingBox(), first), {
+        message: '番号の丸が、文の行に重なる',
+      })
+      .toBe(true);
     // 強調（枠の中）：選んだ文
     const lit = await innerFrame(page).evaluate(() =>
       [...(CSS.highlights.get('rk-active') ?? []), ...(CSS.highlights.get('rk-live') ?? [])].map((r) => String(r)),
@@ -208,10 +213,11 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     // スライド 3 へ戻す：丸が、文に追従して戻る
     await innerFrame(page).evaluate(() => document.getElementById('s3')?.scrollIntoView());
     await expect(u.bno).toHaveCount(1, { timeout: 5000 });
-    await page.waitForTimeout(400);
-    expect(
-      overlapsRow(await u.bno.first().boundingBox(), (await textRects(page, '第 3 節の本文です。', false))[0]),
-    ).toBe(true);
+    await expect
+      .poll(async () =>
+        overlapsRow(await u.bno.first().boundingBox(), (await textRects(page, '第 3 節の本文です。', false))[0]),
+      )
+      .toBe(true);
     // 右のカードを押すと、枠の中の文へスクロールする（本文の容器は、動かない）
     await innerFrame(page).evaluate(() => document.getElementById('s1')?.scrollIntoView());
     await expect(u.bno).toHaveCount(0, { timeout: 5000 });
@@ -287,8 +293,10 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     await expectFitted(page);
     for (const label of ['1280', '375', 'auto']) {
-      await page.locator(`#article .pagebar button[data-width="${label}"]`).click();
-      await page.waitForTimeout(500);
+      const button = page.locator(`#article .pagebar button[data-width="${label}"]`);
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await stableBox(articleFrame(page)); // 縮小・拡大のあと、枠の位置が落ち着くまで
       await expectFitted(page);
       expect(await notBlank(page), label).toBe(true);
     }
@@ -298,12 +306,14 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     await app.open(page);
     await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     await expectFitted(page);
+    const f = articleFrame(page);
+    const mode = await f.getAttribute('data-mode');
     await page
       .locator('#article .pagebar')
       .getByRole('button', { name: /ライト|ダーク/ })
       .first()
       .click();
-    await page.waitForTimeout(400);
+    await expect(f).toHaveAttribute('data-mode', mode === 'dark' ? 'light' : 'dark');
     await expectFitted(page);
     expect(await notBlank(page)).toBe(true);
   });
@@ -315,7 +325,7 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
       ['sl', noDeck(SLIDES)],
     ] as const) {
       await openHtml(page, app, html, slug, `図 ${slug}`);
-      await page.waitForTimeout(1500);
+      await page.waitForTimeout(1500); // 否定の確認：循環でないページは、時間がたっても「固定されない」こと（橋の測りの予定：100・500・1500ms）
       const m = await metrics(page);
       expect(m.fit, `${slug}：固定しない`).toBeNull();
       expect(m.attr, `${slug}：中身の高さに合わせる`).not.toBe(200);
@@ -355,7 +365,8 @@ test.describe('版を並べて比べる', () => {
     await expect(frames).toHaveCount(2, { timeout: 10_000 });
     await expect(frames.nth(0)).toHaveAttribute('data-fit', 'window', { timeout: 8000 });
     await expect(frames.nth(1)).toHaveAttribute('data-fit', 'window', { timeout: 8000 });
-    await page.waitForTimeout(600);
+    await stableBox(frames.nth(0));
+    await stableBox(frames.nth(1));
     const sc = await page.locator('#docscroll').evaluate((e) => e.clientHeight);
     for (let i = 0; i < 2; i++) {
       const h = await frames.nth(i).evaluate((e) => e.getBoundingClientRect().height);
@@ -363,6 +374,6 @@ test.describe('版を並べて比べる', () => {
       expect(h, `枠 ${i}：見える高さ`).toBeGreaterThan(300);
       expect(await notBlank(page, frames.nth(i)), `枠 ${i}：真っ白でない`).toBe(true);
     }
-    if (process.env.RIKAI_SHOTS) await page.screenshot({ path: `${process.env.RIKAI_SHOTS}/vh-compare.png` });
+    await shot(page, 'vh-compare');
   });
 });

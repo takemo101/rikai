@@ -3,7 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
+import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
+import { shot } from './page-ui';
 import { addTextComment, dragSelect, selectCard, submitAll, ui } from './ui';
 
 const V1 = `# 認証の仕組み（見本）
@@ -67,12 +69,6 @@ const V2 = `# 認証の仕組み（見本）
 
 全体として、認証は 3 つの段階で成り立っています。
 `;
-
-const SHOTS = '/tmp/ReAnchor-shots';
-const shot = async (page: Page, name: string) => {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 
 const C = {
   moved: ['トークンの有効期限は 15 分で、期限が切れると再ログインが必要です', '期限のコメント'],
@@ -369,35 +365,30 @@ test.describe('コメントの位置の追従（F70）', () => {
           .map((r) => `${r.width}x${r.height}`),
       );
       expect(small, `${scheme}：小さい押す場所`).toEqual([]);
-      // 文字のコントラスト（背景は、いちばん近い、透明でない祖先）
-      const low = await page.evaluate(() => {
-        const lin = (v: number) => {
-          const c = v / 255;
-          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-        };
-        const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).map(Number);
-        const lumOf = (c: number[]) =>
-          0.2126 * lin(c[0] as number) + 0.7152 * lin(c[1] as number) + 0.0722 * lin(c[2] as number);
-        const out: string[] = [];
+      // 文字のコントラスト（背景は、いちばん近い、透明でない祖先）：色は、画面の中で読み、比は、外（`color.ts`）で計算する
+      const colors = await page.evaluate(() => {
+        const out: { cls: string; fg: string; bg: string }[] = [];
         for (const el of document.querySelectorAll<HTMLElement>(
           '#threads .follow-note, #threads .follow-note *, #threads .chip',
         )) {
           if (![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue?.trim())) continue;
-          let bg: number[] = [255, 255, 255];
+          let bg = 'rgb(255, 255, 255)';
           for (let e: HTMLElement | null = el; e; e = e.parentElement) {
-            const c = rgb(getComputedStyle(e).backgroundColor);
-            if ((c[3] ?? 1) > 0.9) {
+            const c = getComputedStyle(e).backgroundColor;
+            const alpha = (c.match(/[\d.]+/g) ?? [])[3];
+            if ((alpha === undefined ? 1 : Number(alpha)) > 0.9) {
               bg = c;
               break;
             }
           }
-          const fg = rgb(getComputedStyle(el).color);
-          const [a, b] = [lumOf(fg), lumOf(bg)];
-          const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-          if (ratio < 4.5) out.push(`${el.className} ${ratio.toFixed(2)}`);
+          out.push({ cls: el.className, fg: getComputedStyle(el).color, bg });
         }
         return out;
       });
+      const low = colors
+        .map((c) => ({ cls: c.cls, ratio: contrast(c.fg, c.bg) }))
+        .filter((c) => c.ratio < 4.5)
+        .map((c) => `${c.cls} ${c.ratio.toFixed(2)}`);
       expect(low, `${scheme}：コントラスト`).toEqual([]);
       const sw = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(sw, `${scheme}：横スクロール`).toBeLessThanOrEqual(0);
