@@ -34,24 +34,6 @@ var import_node_path11 = __toESM(require("node:path"), 1);
 var import_node_fs5 = __toESM(require("node:fs"), 1);
 var import_node_path3 = __toESM(require("node:path"), 1);
 
-// src/shared/progress.ts
-function progressOf(threads) {
-  const list = Array.isArray(threads) ? threads : [];
-  let resolved = 0;
-  let asks = 0;
-  let answered = 0;
-  for (const t of list) {
-    if (t.resolved) resolved++;
-    const messages = Array.isArray(t.messages) ? t.messages : [];
-    for (const m of messages) {
-      if (m.author !== "ai" || !m.ask) continue;
-      asks++;
-      if (messages.some((a) => a.kind === "answer" && a.to === m.id && a.sent)) answered++;
-    }
-  }
-  return { threads: { total: list.length, resolved, open: list.length - resolved }, asks: { total: asks, answered } };
-}
-
 // src/shared/anchor.ts
 function occurrences(text, quote) {
   const found = [];
@@ -166,6 +148,832 @@ function similarity(a, b) {
 var SIMILAR = 0.5;
 var HEADING_MAX = 100;
 var EXCERPT = 200;
+
+// src/shared/frame-check.ts
+var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var has = Object.prototype.hasOwnProperty;
+var exactKeys = (o, keys) => {
+  const own3 = Object.keys(o);
+  return own3.length === keys.length && keys.every((k) => has.call(o, k));
+};
+var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
+var int = (v2, min, max) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
+function rectOf(v2, max) {
+  if (!isObj(v2) || !exactKeys(v2, ["x", "y", "w", "h"])) return null;
+  const x2 = int(v2.x, -max, max);
+  const y2 = int(v2.y, -max, max);
+  const w2 = int(v2.w, 0, max);
+  const h = int(v2.h, 0, max);
+  return x2 === null || y2 === null || w2 === null || h === null ? null : { x: x2, y: y2, w: w2, h };
+}
+var flat = (s) => s.replace(/\s+/g, " ").trim();
+
+// src/shared/image.ts
+var IMG_MAX_MB = 5;
+var IMG_MAX_BYTES = IMG_MAX_MB * 1024 * 1024;
+var IMG_MAX_N = 4;
+var IMG_OUT_MAX_SIDE = 2400;
+
+// src/shared/reveal.ts
+var SELECTOR_MAX = 200;
+var HIDDEN = new RegExp("\\p{M}{3,}|(?!(?<=\\p{Extended_Pictographic})[\\uFE0E\\uFE0F])[\\p{Cc}\\p{Cf}\\p{Co}\\p{Cn}\\p{Cs}\\p{Default_Ignorable_Code_Point}\\u2800\\u2028\\u2029]", "gu");
+var ORDINARY_WS = /* @__PURE__ */ new Set(["	", "\n", "\r"]);
+var escapeChar = (ch) => {
+  const cp3 = ch.codePointAt(0);
+  const hex3 = cp3.toString(16).toUpperCase();
+  return cp3 > 65535 ? `\\u{${hex3}}` : `\\u${hex3.padStart(4, "0")}`;
+};
+var EMOJI_UNIT = "\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?";
+var SAFE_EMOJI = new RegExp(`[0-9#*]\\uFE0F?\\u20E3|${EMOJI_UNIT}(?:\\u200D${EMOJI_UNIT}){1,19}`, "gu");
+function revealEdits(s) {
+  const edits = [];
+  const plain = (a, b) => {
+    for (const m of s.slice(a, b).matchAll(HIDDEN)) {
+      let shown = "";
+      for (const ch of m[0]) shown += ORDINARY_WS.has(ch) ? ch : escapeChar(ch);
+      if (shown !== m[0]) edits.push({ start: a + m.index, end: a + m.index + m[0].length, shown });
+    }
+  };
+  let from = 0;
+  for (const m of s.matchAll(SAFE_EMOJI)) {
+    plain(from, m.index);
+    from = m.index + m[0].length;
+  }
+  plain(from, s.length);
+  return edits;
+}
+var reveal = (s) => {
+  const edits = revealEdits(s);
+  if (!edits.length) return s;
+  let out2 = "";
+  let from = 0;
+  for (const e of edits) {
+    out2 += s.slice(from, e.start) + e.shown;
+    from = e.end;
+  }
+  return out2 + s.slice(from);
+};
+var shownLength = (s) => s.replace(/\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g, ".").length;
+function normSel(v2) {
+  if (typeof v2 !== "string" || v2.length > SELECTOR_MAX * 10) return "";
+  const sel = flat(reveal(v2));
+  return shownLength(sel) <= SELECTOR_MAX ? sel : "";
+}
+
+// src/shared/htmlapp-bridge.ts
+var STATE_MAX_BYTES = 8192;
+var STATE_MAX_DEPTH = 8;
+var STATE_MAX_NODES = 500;
+var STATE_MAX_STRING = 1e3;
+var STATE_MAX_KEY = 100;
+var STYLE_KEYS = [
+  "display",
+  "position",
+  "width",
+  "height",
+  "margin",
+  "padding",
+  "border",
+  "border-radius",
+  "box-shadow",
+  "color",
+  "background-color",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "line-height",
+  "gap",
+  "opacity",
+  "justify-content",
+  "align-items",
+  "flex-direction"
+];
+var TAG = /^[a-z][a-z0-9-]{0,31}$/i;
+var KNOWN_TAGS = new Set(
+  "a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p param picture pre progress q rp rt ruby s samp script search section select slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg path circle rect g line text ellipse polygon polyline tspan defs use image symbol marker mask pattern stop clippath lineargradient radialgradient foreignobject".split(" ")
+);
+var STYLE_SET = new Set(STYLE_KEYS);
+var STYLE_VALUE_MAX = 300;
+var TEXT_MAX = 80;
+var COORD_MAX = 1e5;
+function revealDeep(v2) {
+  if (typeof v2 === "string") return reveal(v2);
+  if (Array.isArray(v2)) return v2.map(revealDeep);
+  if (isObj(v2)) {
+    const o = /* @__PURE__ */ Object.create(null);
+    for (const k of Object.keys(v2)) o[reveal(k)] = revealDeep(v2[k]);
+    return o;
+  }
+  return v2;
+}
+var PICK_FIELDS = ["selector", "tag", "text", "rect", "styles", "frame"];
+function pickFields(data, len) {
+  const { selector, tag, text, styles, frame } = data;
+  if (typeof selector !== "string" || !selector || len(selector) > SELECTOR_MAX) return null;
+  if (typeof tag !== "string" || !TAG.test(tag)) return null;
+  if (typeof text !== "string" || len(text) > TEXT_MAX) return null;
+  const rect = rectOf(data.rect, COORD_MAX);
+  if (rect === null) return null;
+  if (!isObj(styles) || Object.keys(styles).length > STYLE_KEYS.length) return null;
+  const outStyles = {};
+  for (const k of Object.keys(styles)) {
+    const v2 = styles[k];
+    if (!STYLE_SET.has(k) || typeof v2 !== "string" || len(v2) > STYLE_VALUE_MAX) return null;
+    outStyles[k] = reveal(v2);
+  }
+  if (!isObj(frame) || !exactKeys(frame, ["w", "h"])) return null;
+  const [fw, fh] = [int(frame.w, 0, COORD_MAX), int(frame.h, 0, COORD_MAX)];
+  if (fw === null || fh === null) return null;
+  return {
+    selector: flat(reveal(selector)),
+    tag,
+    text: flat(reveal(text)),
+    rect,
+    styles: outStyles,
+    frame: { w: fw, h: fh }
+  };
+}
+var byteLength = (s) => new TextEncoder().encode(s).length;
+function withinLimits(v2, len) {
+  let nodes = 0;
+  const walk = (x2, depth) => {
+    if (++nodes > STATE_MAX_NODES || depth > STATE_MAX_DEPTH) return false;
+    if (typeof x2 === "string") return len(x2) <= STATE_MAX_STRING;
+    if (Array.isArray(x2)) return x2.every((y2) => walk(y2, depth + 1));
+    if (isObj(x2)) return Object.keys(x2).every((k) => len(k) <= STATE_MAX_KEY && walk(x2[k], depth + 1));
+    return true;
+  };
+  return walk(v2, 1);
+}
+function checkState(v2, len) {
+  if (v2 === null || typeof v2 !== "object" || !withinLimits(v2, len)) return null;
+  const out2 = JSON.stringify(revealDeep(v2));
+  return byteLength(out2) <= STATE_MAX_BYTES ? out2 : null;
+}
+function stateText(json3, len) {
+  if (typeof json3 !== "string" || !json3 || byteLength(json3) > STATE_MAX_BYTES) return null;
+  let v2;
+  try {
+    v2 = JSON.parse(json3);
+  } catch {
+    return null;
+  }
+  return checkState(v2, len);
+}
+var FRAME_META_MAX_BYTES = 16384;
+var rejected = (reason) => ({ ok: false, reason });
+function parseFrameMeta(data) {
+  if (!isObj(data)) return rejected("frameMeta \u306F\u3001\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u9001\u3063\u3066\u304F\u3060\u3055\u3044");
+  if (!onlyKeys(data, ["pick", "state", "imageFromFrame"])) return rejected("frameMeta \u306B\u3001\u4F7F\u3048\u306A\u3044\u30AD\u30FC\u304C\u3042\u308A\u307E\u3059");
+  const meta3 = {};
+  if (data.pick !== void 0) {
+    const pick2 = isObj(data.pick) && exactKeys(data.pick, PICK_FIELDS) ? pickFields(data.pick, shownLength) : null;
+    if (!pick2)
+      return rejected(
+        "frameMeta.pick \u306E\u5F62\u304C\u4E0D\u6B63\u3067\u3059\uFF08selector\u30FBtag\u30FBtext\u30FBrect\u30FBstyles\u30FBframe\u3002\u9577\u3055\u30FB\u5024\u306E\u7BC4\u56F2\u306B\u53CE\u3081\u308B\uFF09"
+      );
+    meta3.pick = pick2;
+  }
+  if (data.state !== void 0) {
+    const out2 = stateText(data.state, shownLength);
+    if (out2 === null)
+      return rejected(
+        "frameMeta.state \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u304B\u914D\u5217\u306E JSON \u306E\u6587\u5B57\u5217\u30028KB\u30FB\u6DF1\u3055 8\u30FB\u8981\u7D20 500\u30FB\u6587\u5B57\u5217 1000 \u6587\u5B57\u307E\u3067\uFF09"
+      );
+    meta3.state = out2;
+  }
+  if (data.imageFromFrame !== void 0) {
+    if (data.imageFromFrame !== true) return rejected("frameMeta.imageFromFrame \u306F\u3001true \u3060\u3051\u3067\u3059");
+    meta3.imageFromFrame = true;
+  }
+  if (meta3.pick === void 0 && meta3.state === void 0 && !meta3.imageFromFrame)
+    return rejected("frameMeta \u304C\u7A7A\u3067\u3059");
+  if (byteLength(JSON.stringify(meta3)) > FRAME_META_MAX_BYTES)
+    return { ok: false, reason: `frameMeta \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${FRAME_META_MAX_BYTES / 1024}KB \u307E\u3067\uFF09`, tooBig: true };
+  return { ok: true, meta: meta3 };
+}
+var SNAPSHOT_SEND_MAX_CHARS = 15e5;
+var SNAPSHOT_MAX_SIDE = IMG_OUT_MAX_SIDE;
+var REQ_ID = /^s[0-9]{1,9}$/;
+var FROM_FRAME = "\u3010\u67A0\u304B\u3089\u3011";
+var PICK_HEAD = `${FROM_FRAME}\u8981\u7D20\u3092\u9078\u3073\u307E\u3057\u305F\uFF08\u67A0\u306E\u81EA\u5DF1\u7533\u544A\u3002\u4E0B\u306E JSON\uFF09\uFF1A`;
+
+// src/shared/htmlpage-bridge.ts
+var PAGE_TEXT_MAX = 512 * 1024;
+var PAGE_BLOCKS_MAX = 4e3;
+var PAGE_HEADINGS_MAX = 300;
+var PAGE_HTML_MAX = 2 * 1024 * 1024;
+var PAGE_MAX_HEIGHT = 3e4;
+var PAGE_QUOTE_MAX = 2e3;
+var PAGE_CONTEXT_MAX = 64;
+var PAGE_LABEL_MAX = 120;
+var PAGE_HEADING_TEXT_MAX = 200;
+var PAGE_RECTS_MAX = 8;
+var PAGE_LOCATE_MAX = 2e3;
+var BLOCK_KEYS = ["id", "hash", "tag", "label", "s", "e"];
+var DECK_BLOCK_KEYS = [...BLOCK_KEYS, "slide"];
+var THUMB_KEYS = ["__rikai", "type", "id", "slide", "png"];
+var THUMB_TEXT_KEYS = [...THUMB_KEYS, "runs"];
+var RUN_TEXT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+var RUN_FONT_BAD = new RegExp(RUN_TEXT_BAD.source);
+
+// src/shared/slide-stage.ts
+var SLIDE_W = 1920;
+var SLIDE_H = 1080;
+var SLIDE_BASE_CSS = `html[data-rk-deck]{overflow:hidden!important}
+html[data-rk-deck] body{margin:0!important;padding:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;overflow:hidden!important}
+html[data-rk-deck] section.slide:not([data-rk-cur]){display:none!important}
+html[data-rk-deck] section.slide[data-rk-cur]{position:absolute!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
+html[data-rk-deck] aside.notes{display:none!important}`;
+
+// src/shared/slides.ts
+var SLIDES_MAX = 200;
+var SLIDE_NOTE_MAX = 2e3;
+var SLIDE_TITLE_MAX = 120;
+var SLIDE_THUMB_CHARS = 12e4;
+var SLIDE_FULL_CHARS = 6 * 1024 * 1024;
+var SLIDE_STATE_RATE = 16;
+var SLIDE_NAV_RATE = 4;
+var SLIDE_KEY_RATE = 20;
+var SLIDE_KEY_REPEAT_MS = 200;
+var SLIDE_KEY_TAGS = ["input", "textarea", "select", "video", "audio"];
+var SLIDE_KEY_ROLES = [
+  "slider",
+  "tab",
+  "tablist",
+  "radio",
+  "radiogroup",
+  "menu",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "listbox",
+  "option",
+  "combobox",
+  "spinbutton",
+  "textbox",
+  "searchbox",
+  "scrollbar",
+  "separator",
+  "tree",
+  "treeitem",
+  "grid",
+  "gridcell"
+];
+var SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
+var SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+var SLIDE_THUMB_W = 480;
+var SLIDE_THUMB_H = 270;
+var SLIDE_RUNS_MAX = 800;
+var SLIDE_RUN_CHARS = 300;
+var SLIDE_RUNS_CHARS = 6e4;
+var SLIDE_THUMB_NODES = 1500;
+
+// src/shared/deck-scan.ts
+var RAW_TEXT_ELEMENTS = [
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "noscript",
+  "iframe",
+  "noembed",
+  "noframes",
+  "xmp"
+];
+var RAW_END = Object.fromEntries(
+  RAW_TEXT_ELEMENTS.map((name) => [name, new RegExp(`</${name}[\\s/>]`, "gi")])
+);
+
+// src/shared/html-index.ts
+var WHERE_HTML_MAX_CHARS = PAGE_HTML_MAX;
+var SCAN = 128;
+function isSpace(c) {
+  return c === 32 || c >= 9 && c <= 13 || c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288 || c === 65279;
+}
+var isAlpha = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
+var isHex = (c) => c >= 48 && c <= 57 || c >= 65 && c <= 70 || c >= 97 && c <= 102;
+var isNameEnd = (c) => c === 62 || c === 47 || c === 32 || c >= 9 && c <= 13;
+var NAMED = Object.fromEntries(
+  [
+    "amp=26 lt=3c gt=3e quot=22 apos=27 nbsp=a0 copy=a9 reg=ae trade=2122 hellip=2026 mdash=2014 ndash=2013",
+    "lsquo=2018 rsquo=2019 ldquo=201c rdquo=201d sbquo=201a bdquo=201e laquo=ab raquo=bb lsaquo=2039 rsaquo=203a",
+    "bull=2022 middot=b7 deg=b0 plusmn=b1 times=d7 divide=f7 frac12=bd frac14=bc frac34=be sup1=b9 sup2=b2 sup3=b3",
+    "micro=b5 para=b6 sect=a7 dagger=2020 Dagger=2021 permil=2030 prime=2032 Prime=2033 larr=2190 uarr=2191 rarr=2192",
+    "darr=2193 harr=2194 lArr=21d0 uArr=21d1 rArr=21d2 dArr=21d3 hArr=21d4 euro=20ac pound=a3 yen=a5 cent=a2",
+    "curren=a4 iexcl=a1 iquest=bf not=ac shy=ad ensp=2002 emsp=2003 thinsp=2009 zwnj=200c zwj=200d lrm=200e rlm=200f",
+    "infin=221e ne=2260 le=2264 ge=2265 asymp=2248 equiv=2261 sum=2211 prod=220f minus=2212 radic=221a part=2202",
+    "nabla=2207 isin=2208 notin=2209 cap=2229 cup=222a sub=2282 sup=2283 forall=2200 exist=2203 empty=2205 and=2227",
+    "or=2228 lowast=2217 there4=2234 hearts=2665 spades=2660 clubs=2663 diams=2666 check=2713 alpha=3b1 beta=3b2",
+    "gamma=3b3 delta=3b4 epsilon=3b5 zeta=3b6 eta=3b7 theta=3b8 iota=3b9 kappa=3ba lambda=3bb mu=3bc nu=3bd xi=3be",
+    "omicron=3bf pi=3c0 rho=3c1 sigma=3c3 tau=3c4 upsilon=3c5 phi=3c6 chi=3c7 psi=3c8 omega=3c9 Delta=394 Sigma=3a3",
+    "Omega=3a9 Pi=3a0 Theta=398 Lambda=39b Phi=3a6 Psi=3a8 Gamma=393 auml=e4 ouml=f6 uuml=fc Auml=c4 Ouml=d6 Uuml=dc",
+    "szlig=df eacute=e9 egrave=e8 agrave=e0 aacute=e1 ccedil=e7 ntilde=f1 oacute=f3 uacute=fa iacute=ed ecirc=ea",
+    "acirc=e2 ocirc=f4 ucirc=fb"
+  ].join(" ").split(" ").map((e) => [e.slice(0, e.indexOf("=")), Number.parseInt(e.slice(e.indexOf("=") + 1), 16)])
+);
+var UNKNOWN = 65535;
+var words = (s) => new Set(s.split(" "));
+var VOID = words("area base br col embed hr img input keygen link meta param source track wbr");
+var RAW = new Set(RAW_TEXT_ELEMENTS);
+var NO_TEXT = words("select object audio canvas video");
+var NO_TEXT_SVG = words("title desc metadata");
+var HEAD_TAGS = words("base link meta noscript script style template title");
+var CLOSES_P = words(
+  "address article aside blockquote center details dialog dir div dl dd dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li listing main menu nav ol p pre search section summary table ul xmp"
+);
+var P_SCOPE_STOP = words("applet button caption html marquee object table td template th");
+var SPECIAL = words(
+  "address applet article aside blockquote body button caption center dd details dir div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup html li listing main marquee menu nav object ol p pre section summary table tbody td template tfoot th thead tr ul"
+);
+var TABLE_PARTS = words("tbody thead tfoot");
+var END_STOP = words("html table td th caption");
+function lineStartsOf(text) {
+  const out2 = [0];
+  for (let at2 = text.indexOf("\n"); at2 !== -1; at2 = text.indexOf("\n", at2 + 1)) out2.push(at2 + 1);
+  return out2;
+}
+function indexHtml(html) {
+  const n = html.length;
+  if (n > WHERE_HTML_MAX_CHARS) return null;
+  const codes = new Uint16Array(n + 2);
+  const starts = new Int32Array(n + 2);
+  const ents = /* @__PURE__ */ new Map();
+  const headings = [];
+  const byTag = /* @__PURE__ */ new Map();
+  let len = 0;
+  const makeNode = (tag, parent, start, id, cls) => {
+    let idx = 1;
+    if (parent) {
+      parent.counts ??= /* @__PURE__ */ new Map();
+      idx = (parent.counts.get(tag) ?? 0) + 1;
+      parent.counts.set(tag, idx);
+    }
+    const node2 = { tag, id, cls, idx, parent, slideId: "", start, end: n, cFrom: len, cTo: len, counts: null };
+    const list = byTag.get(tag);
+    if (list) list.push(node2);
+    else byTag.set(tag, [node2]);
+    return node2;
+  };
+  const root = makeNode("html", null, 0, "", []);
+  const stack = [root];
+  let head = null;
+  let bodyStarted = false;
+  let foreign = 0;
+  let skipName = "";
+  let skipDepth = 0;
+  let tmpl = 0;
+  let hd = null;
+  const push = (node2) => {
+    stack.push(node2);
+    if (node2.tag === "svg" || node2.tag === "math") foreign++;
+  };
+  const trimEnd2 = (pos, floor) => {
+    let p = pos;
+    while (p > floor && isSpace(html.charCodeAt(p - 1))) p--;
+    return p;
+  };
+  const popTo = (k, at2, explicitEnd) => {
+    for (let j = stack.length - 1; j >= k; j--) {
+      const nd = stack[j];
+      nd.cTo = len;
+      nd.end = j === k && explicitEnd >= 0 ? explicitEnd : trimEnd2(at2, nd.start + 1);
+      if (nd.tag === "svg" || nd.tag === "math") foreign--;
+    }
+    stack.length = k;
+  };
+  const closeHead = (at2) => {
+    if (head && stack.includes(head)) popTo(stack.indexOf(head), at2, -1);
+  };
+  const startBody = (at2, id = "", cls = []) => {
+    if (bodyStarted) return;
+    closeHead(at2);
+    bodyStarted = true;
+    push(makeNode("body", root, at2, id, cls));
+  };
+  const finishHeading = () => {
+    if (!hd) return;
+    const chars = [...hd.buf.trim()];
+    headings.push({
+      level: hd.level,
+      at: hd.at,
+      text: chars.length > HEADING_MAX ? `${chars.slice(0, HEADING_MAX - 1).join("")}\u2026` : chars.join("")
+    });
+    hd = null;
+  };
+  const emit = (cp3, s, e) => {
+    if (isSpace(cp3)) {
+      if (hd?.buf && !hd.buf.endsWith(" ")) hd.buf += " ";
+      return;
+    }
+    if (!bodyStarted) startBody(s);
+    if (hd && hd.buf.length < 400) hd.buf += String.fromCodePoint(cp3);
+    if (cp3 > 65535) {
+      const c = cp3 - 65536;
+      codes[len] = 55296 + (c >> 10);
+      starts[len] = s;
+      ents.set(len, e);
+      len++;
+      codes[len] = 56320 + (c & 1023);
+      starts[len] = s;
+      ents.set(len, e);
+      len++;
+      return;
+    }
+    codes[len] = cp3;
+    starts[len] = s;
+    if (e !== s + 1) ents.set(len, e);
+    len++;
+  };
+  let entN = 0;
+  let entCp = 0;
+  const entity = (i2, to) => {
+    const c1 = html.charCodeAt(i2 + 1);
+    if (c1 === 35) {
+      const hex3 = html.charCodeAt(i2 + 2) === 120 || html.charCodeAt(i2 + 2) === 88;
+      let j2 = i2 + (hex3 ? 3 : 2);
+      const from = j2;
+      let v2 = 0;
+      while (j2 < to && j2 - from < 8) {
+        const c = html.charCodeAt(j2);
+        if (hex3 ? isHex(c) : c >= 48 && c <= 57) {
+          v2 = v2 * (hex3 ? 16 : 10) + (c <= 57 ? c - 48 : (c | 32) - 87);
+          j2++;
+        } else break;
+      }
+      if (j2 === from) return false;
+      if (j2 < to && html.charCodeAt(j2) === 59) j2++;
+      entN = j2 - i2;
+      entCp = v2 === 0 || v2 > 1114111 || v2 >= 55296 && v2 <= 57343 ? 65533 : v2;
+      return true;
+    }
+    if (!isAlpha(c1)) return false;
+    let j = i2 + 2;
+    while (j < to && j - i2 < 12) {
+      const c = html.charCodeAt(j);
+      if (isAlpha(c) || c >= 48 && c <= 57) j++;
+      else break;
+    }
+    if (j >= to || html.charCodeAt(j) !== 59) return false;
+    const name = html.slice(i2 + 1, j);
+    entN = j + 1 - i2;
+    entCp = NAMED[name] ?? UNKNOWN;
+    return true;
+  };
+  const text = (from, to) => {
+    if (skipDepth > 0 || tmpl > 0) return;
+    let i2 = from;
+    while (i2 < to) {
+      const c = html.charCodeAt(i2);
+      if (c === 38 && entity(i2, to)) {
+        emit(entCp, i2, i2 + entN);
+        i2 += entN;
+        continue;
+      }
+      if (c >= 55296 && c <= 56319 && i2 + 1 < to) {
+        const d = html.charCodeAt(i2 + 1);
+        if (d >= 56320 && d <= 57343) {
+          emit((c - 55296 << 10) + (d - 56320) + 65536, i2, i2 + 2);
+          i2 += 2;
+          continue;
+        }
+      }
+      emit(c, i2, i2 + 1);
+      i2++;
+    }
+  };
+  const closeP = (at2) => {
+    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+      const t = stack[j].tag;
+      if (t === "p") {
+        popTo(j, at2, -1);
+        return;
+      }
+      if (P_SCOPE_STOP.has(t)) return;
+    }
+  };
+  const closeNearest = (names, stop, at2) => {
+    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+      const t = stack[j].tag;
+      if (names.has(t)) {
+        popTo(j, at2, -1);
+        return;
+      }
+      if (stop.has(t)) return;
+    }
+  };
+  const TR = /* @__PURE__ */ new Set(["tr"]);
+  const CELL = /* @__PURE__ */ new Set(["td", "th"]);
+  const ROW_STOP = /* @__PURE__ */ new Set(["table", "template"]);
+  const CELL_STOP = /* @__PURE__ */ new Set(["tr", "table", "template"]);
+  const SECTION_PARTS = /* @__PURE__ */ new Set(["tr", "td", "th", "tbody", "thead", "tfoot", "caption", "colgroup"]);
+  const top = () => stack[stack.length - 1];
+  const implied = (tag, at2) => push(makeNode(tag, top(), at2, "", []));
+  const prepare2 = (name, at2) => {
+    if (CLOSES_P.has(name)) closeP(at2);
+    switch (name) {
+      case "li":
+        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+          const t = stack[j].tag;
+          if (t === "li") {
+            popTo(j, at2, -1);
+            return;
+          }
+          if (SPECIAL.has(t) && t !== "address" && t !== "div" && t !== "p") return;
+        }
+        return;
+      case "dd":
+      case "dt":
+        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+          const t = stack[j].tag;
+          if (t === "dd" || t === "dt") {
+            popTo(j, at2, -1);
+            return;
+          }
+          if (SPECIAL.has(t) && t !== "address" && t !== "div" && t !== "p") return;
+        }
+        return;
+      case "tr":
+        closeNearest(TR, ROW_STOP, at2);
+        if (top().tag === "table") implied("tbody", at2);
+        return;
+      case "td":
+      case "th":
+        closeNearest(CELL, CELL_STOP, at2);
+        if (top().tag === "table") implied("tbody", at2);
+        if (TABLE_PARTS.has(top().tag)) implied("tr", at2);
+        return;
+      case "thead":
+      case "tbody":
+      case "tfoot":
+      case "caption":
+      case "colgroup":
+        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+          const t = stack[j].tag;
+          if (t === "table") {
+            popTo(j + 1, at2, -1);
+            return;
+          }
+          if (!SECTION_PARTS.has(t)) return;
+        }
+        return;
+      case "option":
+        if (top().tag === "option") popTo(stack.length - 1, at2, -1);
+        return;
+      case "optgroup":
+        if (top().tag === "option") popTo(stack.length - 1, at2, -1);
+        if (top().tag === "optgroup") popTo(stack.length - 1, at2, -1);
+        return;
+      default:
+        if (/^h[1-6]$/.test(name) && /^h[1-6]$/.test(top().tag)) popTo(stack.length - 1, at2, -1);
+    }
+  };
+  const headingLevel = (name, role, ariaLevel) => {
+    if (name === "h1") return 1;
+    if (name === "h2") return 2;
+    if (name === "h3") return 3;
+    if (role !== "heading") return 0;
+    if (ariaLevel === "") return 2;
+    return ariaLevel === "1" ? 1 : ariaLevel === "2" ? 2 : ariaLevel === "3" ? 3 : 0;
+  };
+  const openTag = (name, start, end, id, cls, role, ariaLevel, selfClose, sid) => {
+    if (tmpl > 0) {
+      if (name === "template") tmpl++;
+      return false;
+    }
+    if (name === "html" && foreign === 0 && stack.length === 1 && !bodyStarted) {
+      root.start = start;
+      root.id = id;
+      root.cls = cls;
+      return false;
+    }
+    if (name === "head" && foreign === 0) {
+      if (!bodyStarted && !head) {
+        head = makeNode("head", root, start, id, cls);
+        push(head);
+      }
+      return false;
+    }
+    if (name === "body" && foreign === 0) {
+      startBody(start, id, cls);
+      return false;
+    }
+    if (!bodyStarted) {
+      if (HEAD_TAGS.has(name) && foreign === 0) {
+        if (!head) {
+          head = makeNode("head", root, start, "", []);
+          push(head);
+        }
+      } else startBody(start);
+    }
+    const isForeignEl = foreign > 0 || name === "svg" || name === "math";
+    if (!isForeignEl) prepare2(name, start);
+    const node2 = makeNode(name, top(), start, id, cls);
+    if (name === "section" && foreign === 0 && cls.includes("slide"))
+      node2.slideId = SLIDE_ID.test(sid) ? sid : SLIDE_ID.test(id) ? id : "";
+    const closed = VOID.has(name) ? !isForeignEl : selfClose && isForeignEl;
+    if (!closed || name === "br") {
+      if (hd && name === hd.name && !closed) hd.depth++;
+      if (hd && name === "br" && hd.buf && !hd.buf.endsWith(" ")) hd.buf += " ";
+    }
+    if (!closed) {
+      const level = foreign === 0 || name === "svg" ? headingLevel(name, role, ariaLevel) : 0;
+      if (level > 0 && !(hd && name === hd.name)) {
+        finishHeading();
+        hd = { name, depth: 1, level, at: start, buf: "" };
+      }
+      if (skipDepth === 0) {
+        if (foreign === 0 && NO_TEXT.has(name) || foreign > 0 && NO_TEXT_SVG.has(name)) {
+          skipName = name;
+          skipDepth = 1;
+        }
+      } else if (name === skipName) skipDepth++;
+    }
+    if (closed) {
+      node2.end = end;
+      return false;
+    }
+    push(node2);
+    if (name === "template") tmpl = 1;
+    return true;
+  };
+  const closeTag = (name, start, end) => {
+    if (tmpl > 0) {
+      if (name !== "template") return;
+      if (--tmpl > 0) return;
+    }
+    if (name === "body" || name === "html") return;
+    if (name === "head") {
+      closeHead(start);
+      return;
+    }
+    if (hd && name === hd.name && --hd.depth <= 0) finishHeading();
+    if (skipDepth > 0 && name === skipName) skipDepth--;
+    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+      const t = stack[j].tag;
+      if (t === name) {
+        popTo(j, start, end);
+        return;
+      }
+      if (END_STOP.has(t) && !END_STOP.has(name)) return;
+    }
+  };
+  let i = 0;
+  while (i < n) {
+    const lt2 = html.indexOf("<", i);
+    const textEnd = lt2 < 0 ? n : lt2;
+    if (textEnd > i) text(i, textEnd);
+    if (lt2 < 0) break;
+    i = lt2;
+    const c1 = html.charCodeAt(i + 1);
+    if (c1 === 33) {
+      if (html.startsWith("<!--", i)) {
+        if (html.startsWith(">", i + 4)) i += 5;
+        else if (html.startsWith("->", i + 4)) i += 6;
+        else {
+          const j2 = html.indexOf("-->", i + 4);
+          i = j2 < 0 ? n : j2 + 3;
+        }
+      } else {
+        const j2 = html.indexOf(">", i + 2);
+        i = j2 < 0 ? n : j2 + 1;
+      }
+      continue;
+    }
+    if (c1 === 63) {
+      const j2 = html.indexOf(">", i + 2);
+      i = j2 < 0 ? n : j2 + 1;
+      continue;
+    }
+    if (c1 === 47) {
+      const c2 = html.charCodeAt(i + 2);
+      if (!isAlpha(c2)) {
+        const j3 = html.indexOf(">", i + 2);
+        i = j3 < 0 ? n : j3 + 1;
+        continue;
+      }
+      let j2 = i + 2;
+      while (j2 < n && !isNameEnd(html.charCodeAt(j2))) j2++;
+      const name2 = html.slice(i + 2, j2).toLowerCase();
+      const gt2 = html.indexOf(">", j2);
+      const end = gt2 < 0 ? n : gt2 + 1;
+      closeTag(name2, i, end);
+      i = end;
+      continue;
+    }
+    if (!isAlpha(c1)) {
+      text(i, i + 1);
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    while (j < n && !isNameEnd(html.charCodeAt(j))) j++;
+    const name = html.slice(i + 1, j).toLowerCase();
+    let id = "";
+    let cls = [];
+    let role = "";
+    let ariaLevel = "";
+    let sid = "";
+    let selfClose = false;
+    let closedTag = false;
+    while (j < n) {
+      let c = html.charCodeAt(j);
+      while (j < n && (isSpace(c) || c === 47)) {
+        if (c === 47 && html.charCodeAt(j + 1) === 62) break;
+        j++;
+        c = html.charCodeAt(j);
+      }
+      if (j >= n) break;
+      if (c === 62) {
+        j++;
+        closedTag = true;
+        break;
+      }
+      if (c === 47) {
+        selfClose = true;
+        j += 2;
+        closedTag = true;
+        break;
+      }
+      const a0 = j;
+      j++;
+      while (j < n) {
+        c = html.charCodeAt(j);
+        if (isSpace(c) || c === 47 || c === 62 || c === 61) break;
+        j++;
+      }
+      const an = j - a0 <= 13 ? html.slice(a0, j).toLowerCase() : "";
+      while (j < n && isSpace(html.charCodeAt(j))) j++;
+      let value = "";
+      if (html.charCodeAt(j) === 61) {
+        j++;
+        while (j < n && isSpace(html.charCodeAt(j))) j++;
+        const q2 = html.charCodeAt(j);
+        if (q2 === 34 || q2 === 39) {
+          const close = html.indexOf(q2 === 34 ? '"' : "'", j + 1);
+          const v1 = close < 0 ? n : close;
+          if (an) value = html.slice(j + 1, v1);
+          j = close < 0 ? n : close + 1;
+        } else {
+          const v0 = j;
+          while (j < n && !isSpace(html.charCodeAt(j)) && html.charCodeAt(j) !== 62) j++;
+          if (an) value = html.slice(v0, j);
+        }
+      }
+      if (an === "id") id = value;
+      else if (an === "class") cls = value.split(/\s+/).filter(Boolean);
+      else if (an === "role") role = value;
+      else if (an === "aria-level") ariaLevel = value;
+      else if (an === "data-slide-id") sid = value;
+    }
+    if (!closedTag) {
+      i = n;
+      continue;
+    }
+    const opened = openTag(name, i, j, id, cls, role, ariaLevel, selfClose, sid);
+    i = j;
+    if (RAW.has(name) && !selfClose) {
+      const re = new RegExp(`</${name}(?=[\\s/>])`, "gi");
+      re.lastIndex = i;
+      const m = re.exec(html);
+      const contentEnd = m ? m.index : n;
+      if ((name === "xmp" || name === "title" && foreign === 0) && bodyStarted && opened) text(i, contentEnd);
+      i = contentEnd;
+      if (m) {
+        const gt2 = html.indexOf(">", i);
+        const end = gt2 < 0 ? n : gt2 + 1;
+        closeTag(name, i, end);
+        i = end;
+      }
+    }
+  }
+  finishHeading();
+  popTo(1, n, -1);
+  root.cTo = len;
+  root.end = n;
+  let cs = "";
+  for (let a = 0; a < len; a += 16384)
+    cs += String.fromCharCode.apply(null, codes.subarray(a, Math.min(len, a + 16384)));
+  return { html, lineStarts: lineStartsOf(html), cs, starts, ents, headings, byTag };
+}
+
+// src/shared/progress.ts
+function progressOf(threads) {
+  const list = Array.isArray(threads) ? threads : [];
+  let resolved = 0;
+  let asks = 0;
+  let answered = 0;
+  for (const t of list) {
+    if (t.resolved) resolved++;
+    const messages = Array.isArray(t.messages) ? t.messages : [];
+    for (const m of messages) {
+      if (m.author !== "ai" || !m.ask) continue;
+      asks++;
+      if (messages.some((a) => a.kind === "answer" && a.to === m.id && a.sent)) answered++;
+    }
+  }
+  return { threads: { total: list.length, resolved, open: list.length - resolved }, asks: { total: asks, answered } };
+}
 
 // src/shared/reanchor.ts
 var MOVED_MIN = 0.9;
@@ -1950,27 +2758,8 @@ var Bn = x.parseInline;
 var qn = P.parse;
 var vn = w.lex;
 
-// src/shared/frame-check.ts
-var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
-var has = Object.prototype.hasOwnProperty;
-var exactKeys = (o, keys) => {
-  const own3 = Object.keys(o);
-  return own3.length === keys.length && keys.every((k) => has.call(o, k));
-};
-var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
-var int = (v2, min, max) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
-function rectOf(v2, max) {
-  if (!isObj(v2) || !exactKeys(v2, ["x", "y", "w", "h"])) return null;
-  const x2 = int(v2.x, -max, max);
-  const y2 = int(v2.y, -max, max);
-  const w2 = int(v2.w, 0, max);
-  const h = int(v2.h, 0, max);
-  return x2 === null || y2 === null || w2 === null || h === null ? null : { x: x2, y: y2, w: w2, h };
-}
-var flat = (s) => s.replace(/\s+/g, " ").trim();
-
 // src/shared/mathLex.ts
-var isSpace = (c) => c !== void 0 && /\s/.test(c);
+var isSpace2 = (c) => c !== void 0 && /\s/.test(c);
 var DIGIT = /^\d$/;
 var hasBlankLine = (s) => /\n[ \t]*\n/.test(s);
 function codeSpanEnd(src, i) {
@@ -2009,10 +2798,10 @@ function matchInlineMath(src) {
     if (!tex2.trim() || hasBlankLine(tex2)) return null;
     return { raw: src.slice(0, end2 + 2), tex: tex2 };
   }
-  if (src.length < 3 || isSpace(src[1])) return null;
+  if (src.length < 3 || isSpace2(src[1])) return null;
   const end = findUnescaped(src, "$", 1);
   if (end < 0) return null;
-  if (isSpace(src[end - 1]) || DIGIT.test(src[end + 1] ?? "")) return null;
+  if (isSpace2(src[end - 1]) || DIGIT.test(src[end + 1] ?? "")) return null;
   const tex = src.slice(1, end);
   if (hasBlankLine(tex)) return null;
   return { raw: src.slice(0, end + 1), tex };
@@ -2154,7 +2943,7 @@ function memo(fn) {
     return v2;
   };
 }
-function lineStartsOf(text) {
+function lineStartsOf2(text) {
   const out2 = [0];
   for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) out2.push(i + 1);
   return out2;
@@ -2176,7 +2965,7 @@ function index(text, lexer, tokens) {
   const frontEnd = frontMatterEnd(text);
   const doc = {
     text,
-    lineStarts: lineStartsOf(text),
+    lineStarts: lineStartsOf2(text),
     frontEnd,
     starts: [],
     tops: [],
@@ -2323,782 +3112,9 @@ function whereOf(doc, a, version2) {
   return null;
 }
 
-// src/shared/image.ts
-var IMG_MAX_MB = 5;
-var IMG_MAX_BYTES = IMG_MAX_MB * 1024 * 1024;
-var IMG_MAX_N = 4;
-var IMG_OUT_MAX_SIDE = 2400;
-
-// src/shared/reveal.ts
-var SELECTOR_MAX = 200;
-var HIDDEN = new RegExp("\\p{M}{3,}|(?!(?<=\\p{Extended_Pictographic})[\\uFE0E\\uFE0F])[\\p{Cc}\\p{Cf}\\p{Co}\\p{Cn}\\p{Cs}\\p{Default_Ignorable_Code_Point}\\u2800\\u2028\\u2029]", "gu");
-var ORDINARY_WS = /* @__PURE__ */ new Set(["	", "\n", "\r"]);
-var escapeChar = (ch) => {
-  const cp3 = ch.codePointAt(0);
-  const hex3 = cp3.toString(16).toUpperCase();
-  return cp3 > 65535 ? `\\u{${hex3}}` : `\\u${hex3.padStart(4, "0")}`;
-};
-var EMOJI_UNIT = "\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?";
-var SAFE_EMOJI = new RegExp(`[0-9#*]\\uFE0F?\\u20E3|${EMOJI_UNIT}(?:\\u200D${EMOJI_UNIT}){1,19}`, "gu");
-function revealEdits(s) {
-  const edits = [];
-  const plain = (a, b) => {
-    for (const m of s.slice(a, b).matchAll(HIDDEN)) {
-      let shown = "";
-      for (const ch of m[0]) shown += ORDINARY_WS.has(ch) ? ch : escapeChar(ch);
-      if (shown !== m[0]) edits.push({ start: a + m.index, end: a + m.index + m[0].length, shown });
-    }
-  };
-  let from = 0;
-  for (const m of s.matchAll(SAFE_EMOJI)) {
-    plain(from, m.index);
-    from = m.index + m[0].length;
-  }
-  plain(from, s.length);
-  return edits;
-}
-var reveal = (s) => {
-  const edits = revealEdits(s);
-  if (!edits.length) return s;
-  let out2 = "";
-  let from = 0;
-  for (const e of edits) {
-    out2 += s.slice(from, e.start) + e.shown;
-    from = e.end;
-  }
-  return out2 + s.slice(from);
-};
-var shownLength = (s) => s.replace(/\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g, ".").length;
-function normSel(v2) {
-  if (typeof v2 !== "string" || v2.length > SELECTOR_MAX * 10) return "";
-  const sel = flat(reveal(v2));
-  return shownLength(sel) <= SELECTOR_MAX ? sel : "";
-}
-
-// src/shared/htmlapp-bridge.ts
-var STATE_MAX_BYTES = 8192;
-var STATE_MAX_DEPTH = 8;
-var STATE_MAX_NODES = 500;
-var STATE_MAX_STRING = 1e3;
-var STATE_MAX_KEY = 100;
-var STYLE_KEYS = [
-  "display",
-  "position",
-  "width",
-  "height",
-  "margin",
-  "padding",
-  "border",
-  "border-radius",
-  "box-shadow",
-  "color",
-  "background-color",
-  "font-family",
-  "font-size",
-  "font-weight",
-  "line-height",
-  "gap",
-  "opacity",
-  "justify-content",
-  "align-items",
-  "flex-direction"
-];
-var TAG = /^[a-z][a-z0-9-]{0,31}$/i;
-var KNOWN_TAGS = new Set(
-  "a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript object ol optgroup option output p param picture pre progress q rp rt ruby s samp script search section select slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr svg path circle rect g line text ellipse polygon polyline tspan defs use image symbol marker mask pattern stop clippath lineargradient radialgradient foreignobject".split(" ")
-);
-var STYLE_SET = new Set(STYLE_KEYS);
-var STYLE_VALUE_MAX = 300;
-var TEXT_MAX = 80;
-var COORD_MAX = 1e5;
-function revealDeep(v2) {
-  if (typeof v2 === "string") return reveal(v2);
-  if (Array.isArray(v2)) return v2.map(revealDeep);
-  if (isObj(v2)) {
-    const o = /* @__PURE__ */ Object.create(null);
-    for (const k of Object.keys(v2)) o[reveal(k)] = revealDeep(v2[k]);
-    return o;
-  }
-  return v2;
-}
-var PICK_FIELDS = ["selector", "tag", "text", "rect", "styles", "frame"];
-function pickFields(data, len) {
-  const { selector, tag, text, styles, frame } = data;
-  if (typeof selector !== "string" || !selector || len(selector) > SELECTOR_MAX) return null;
-  if (typeof tag !== "string" || !TAG.test(tag)) return null;
-  if (typeof text !== "string" || len(text) > TEXT_MAX) return null;
-  const rect = rectOf(data.rect, COORD_MAX);
-  if (rect === null) return null;
-  if (!isObj(styles) || Object.keys(styles).length > STYLE_KEYS.length) return null;
-  const outStyles = {};
-  for (const k of Object.keys(styles)) {
-    const v2 = styles[k];
-    if (!STYLE_SET.has(k) || typeof v2 !== "string" || len(v2) > STYLE_VALUE_MAX) return null;
-    outStyles[k] = reveal(v2);
-  }
-  if (!isObj(frame) || !exactKeys(frame, ["w", "h"])) return null;
-  const [fw, fh] = [int(frame.w, 0, COORD_MAX), int(frame.h, 0, COORD_MAX)];
-  if (fw === null || fh === null) return null;
-  return {
-    selector: flat(reveal(selector)),
-    tag,
-    text: flat(reveal(text)),
-    rect,
-    styles: outStyles,
-    frame: { w: fw, h: fh }
-  };
-}
-var byteLength = (s) => new TextEncoder().encode(s).length;
-function withinLimits(v2, len) {
-  let nodes = 0;
-  const walk = (x2, depth) => {
-    if (++nodes > STATE_MAX_NODES || depth > STATE_MAX_DEPTH) return false;
-    if (typeof x2 === "string") return len(x2) <= STATE_MAX_STRING;
-    if (Array.isArray(x2)) return x2.every((y2) => walk(y2, depth + 1));
-    if (isObj(x2)) return Object.keys(x2).every((k) => len(k) <= STATE_MAX_KEY && walk(x2[k], depth + 1));
-    return true;
-  };
-  return walk(v2, 1);
-}
-function checkState(v2, len) {
-  if (v2 === null || typeof v2 !== "object" || !withinLimits(v2, len)) return null;
-  const out2 = JSON.stringify(revealDeep(v2));
-  return byteLength(out2) <= STATE_MAX_BYTES ? out2 : null;
-}
-function stateText(json3, len) {
-  if (typeof json3 !== "string" || !json3 || byteLength(json3) > STATE_MAX_BYTES) return null;
-  let v2;
-  try {
-    v2 = JSON.parse(json3);
-  } catch {
-    return null;
-  }
-  return checkState(v2, len);
-}
-var FRAME_META_MAX_BYTES = 16384;
-var rejected = (reason) => ({ ok: false, reason });
-function parseFrameMeta(data) {
-  if (!isObj(data)) return rejected("frameMeta \u306F\u3001\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u9001\u3063\u3066\u304F\u3060\u3055\u3044");
-  if (!onlyKeys(data, ["pick", "state", "imageFromFrame"])) return rejected("frameMeta \u306B\u3001\u4F7F\u3048\u306A\u3044\u30AD\u30FC\u304C\u3042\u308A\u307E\u3059");
-  const meta3 = {};
-  if (data.pick !== void 0) {
-    const pick2 = isObj(data.pick) && exactKeys(data.pick, PICK_FIELDS) ? pickFields(data.pick, shownLength) : null;
-    if (!pick2)
-      return rejected(
-        "frameMeta.pick \u306E\u5F62\u304C\u4E0D\u6B63\u3067\u3059\uFF08selector\u30FBtag\u30FBtext\u30FBrect\u30FBstyles\u30FBframe\u3002\u9577\u3055\u30FB\u5024\u306E\u7BC4\u56F2\u306B\u53CE\u3081\u308B\uFF09"
-      );
-    meta3.pick = pick2;
-  }
-  if (data.state !== void 0) {
-    const out2 = stateText(data.state, shownLength);
-    if (out2 === null)
-      return rejected(
-        "frameMeta.state \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u304B\u914D\u5217\u306E JSON \u306E\u6587\u5B57\u5217\u30028KB\u30FB\u6DF1\u3055 8\u30FB\u8981\u7D20 500\u30FB\u6587\u5B57\u5217 1000 \u6587\u5B57\u307E\u3067\uFF09"
-      );
-    meta3.state = out2;
-  }
-  if (data.imageFromFrame !== void 0) {
-    if (data.imageFromFrame !== true) return rejected("frameMeta.imageFromFrame \u306F\u3001true \u3060\u3051\u3067\u3059");
-    meta3.imageFromFrame = true;
-  }
-  if (meta3.pick === void 0 && meta3.state === void 0 && !meta3.imageFromFrame)
-    return rejected("frameMeta \u304C\u7A7A\u3067\u3059");
-  if (byteLength(JSON.stringify(meta3)) > FRAME_META_MAX_BYTES)
-    return { ok: false, reason: `frameMeta \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${FRAME_META_MAX_BYTES / 1024}KB \u307E\u3067\uFF09`, tooBig: true };
-  return { ok: true, meta: meta3 };
-}
-var SNAPSHOT_SEND_MAX_CHARS = 15e5;
-var SNAPSHOT_MAX_SIDE = IMG_OUT_MAX_SIDE;
-var REQ_ID = /^s[0-9]{1,9}$/;
-var FROM_FRAME = "\u3010\u67A0\u304B\u3089\u3011";
-var PICK_HEAD = `${FROM_FRAME}\u8981\u7D20\u3092\u9078\u3073\u307E\u3057\u305F\uFF08\u67A0\u306E\u81EA\u5DF1\u7533\u544A\u3002\u4E0B\u306E JSON\uFF09\uFF1A`;
-
-// src/shared/slide-stage.ts
-var SLIDE_W = 1920;
-var SLIDE_H = 1080;
-var SLIDE_BASE_CSS = `html[data-rk-deck]{overflow:hidden!important}
-html[data-rk-deck] body{margin:0!important;padding:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;overflow:hidden!important}
-html[data-rk-deck] section.slide:not([data-rk-cur]){display:none!important}
-html[data-rk-deck] section.slide[data-rk-cur]{position:absolute!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
-html[data-rk-deck] aside.notes{display:none!important}`;
-
-// src/shared/slides.ts
-var SLIDES_MAX = 200;
-var SLIDE_NOTE_MAX = 2e3;
-var SLIDE_TITLE_MAX = 120;
-var SLIDE_THUMB_CHARS = 12e4;
-var SLIDE_FULL_CHARS = 6 * 1024 * 1024;
-var SLIDE_STATE_RATE = 16;
-var SLIDE_NAV_RATE = 4;
-var SLIDE_KEY_RATE = 20;
-var SLIDE_KEY_REPEAT_MS = 200;
-var SLIDE_KEY_TAGS = ["input", "textarea", "select", "video", "audio"];
-var SLIDE_KEY_ROLES = [
-  "slider",
-  "tab",
-  "tablist",
-  "radio",
-  "radiogroup",
-  "menu",
-  "menuitem",
-  "menuitemcheckbox",
-  "menuitemradio",
-  "listbox",
-  "option",
-  "combobox",
-  "spinbutton",
-  "textbox",
-  "searchbox",
-  "scrollbar",
-  "separator",
-  "tree",
-  "treeitem",
-  "grid",
-  "gridcell"
-];
-var SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
-var SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
-var parseDeck = (values) => values?.length === 1 && values[0] === "1";
-var SLIDE_THUMB_W = 480;
-var SLIDE_THUMB_H = 270;
-var SLIDE_RUNS_MAX = 800;
-var SLIDE_RUN_CHARS = 300;
-var SLIDE_RUNS_CHARS = 6e4;
-var SLIDE_THUMB_NODES = 1500;
-
-// src/shared/htmlpage-bridge.ts
-var PAGE_TEXT_MAX = 512 * 1024;
-var PAGE_BLOCKS_MAX = 4e3;
-var PAGE_HEADINGS_MAX = 300;
-var PAGE_HTML_MAX = 2 * 1024 * 1024;
-var PAGE_MAX_HEIGHT = 3e4;
-var PAGE_QUOTE_MAX = 2e3;
-var PAGE_CONTEXT_MAX = 64;
-var PAGE_LABEL_MAX = 120;
-var PAGE_HEADING_TEXT_MAX = 200;
-var PAGE_RECTS_MAX = 8;
-var PAGE_LOCATE_MAX = 2e3;
-var PAGE_COORD_MAX = 1e5;
-var BLOCK_KEYS = ["id", "hash", "tag", "label", "s", "e"];
-var DECK_BLOCK_KEYS = [...BLOCK_KEYS, "slide"];
-var THUMB_KEYS = ["__rikai", "type", "id", "slide", "png"];
-var THUMB_TEXT_KEYS = [...THUMB_KEYS, "runs"];
-var RUN_TEXT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
-var RUN_FONT_BAD = new RegExp(RUN_TEXT_BAD.source);
-
 // src/shared/where-html.ts
-var WHERE_HTML_MAX_CHARS = PAGE_HTML_MAX;
 var HITS_MAX = 200;
-var SCAN = 128;
 var CONTEXT_MIN = 2;
-function isSpace2(c) {
-  return c === 32 || c >= 9 && c <= 13 || c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288 || c === 65279;
-}
-var isAlpha = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
-var isHex = (c) => c >= 48 && c <= 57 || c >= 65 && c <= 70 || c >= 97 && c <= 102;
-var isNameEnd = (c) => c === 62 || c === 47 || c === 32 || c >= 9 && c <= 13;
-var NAMED = Object.fromEntries(
-  [
-    "amp=26 lt=3c gt=3e quot=22 apos=27 nbsp=a0 copy=a9 reg=ae trade=2122 hellip=2026 mdash=2014 ndash=2013",
-    "lsquo=2018 rsquo=2019 ldquo=201c rdquo=201d sbquo=201a bdquo=201e laquo=ab raquo=bb lsaquo=2039 rsaquo=203a",
-    "bull=2022 middot=b7 deg=b0 plusmn=b1 times=d7 divide=f7 frac12=bd frac14=bc frac34=be sup1=b9 sup2=b2 sup3=b3",
-    "micro=b5 para=b6 sect=a7 dagger=2020 Dagger=2021 permil=2030 prime=2032 Prime=2033 larr=2190 uarr=2191 rarr=2192",
-    "darr=2193 harr=2194 lArr=21d0 uArr=21d1 rArr=21d2 dArr=21d3 hArr=21d4 euro=20ac pound=a3 yen=a5 cent=a2",
-    "curren=a4 iexcl=a1 iquest=bf not=ac shy=ad ensp=2002 emsp=2003 thinsp=2009 zwnj=200c zwj=200d lrm=200e rlm=200f",
-    "infin=221e ne=2260 le=2264 ge=2265 asymp=2248 equiv=2261 sum=2211 prod=220f minus=2212 radic=221a part=2202",
-    "nabla=2207 isin=2208 notin=2209 cap=2229 cup=222a sub=2282 sup=2283 forall=2200 exist=2203 empty=2205 and=2227",
-    "or=2228 lowast=2217 there4=2234 hearts=2665 spades=2660 clubs=2663 diams=2666 check=2713 alpha=3b1 beta=3b2",
-    "gamma=3b3 delta=3b4 epsilon=3b5 zeta=3b6 eta=3b7 theta=3b8 iota=3b9 kappa=3ba lambda=3bb mu=3bc nu=3bd xi=3be",
-    "omicron=3bf pi=3c0 rho=3c1 sigma=3c3 tau=3c4 upsilon=3c5 phi=3c6 chi=3c7 psi=3c8 omega=3c9 Delta=394 Sigma=3a3",
-    "Omega=3a9 Pi=3a0 Theta=398 Lambda=39b Phi=3a6 Psi=3a8 Gamma=393 auml=e4 ouml=f6 uuml=fc Auml=c4 Ouml=d6 Uuml=dc",
-    "szlig=df eacute=e9 egrave=e8 agrave=e0 aacute=e1 ccedil=e7 ntilde=f1 oacute=f3 uacute=fa iacute=ed ecirc=ea",
-    "acirc=e2 ocirc=f4 ucirc=fb"
-  ].join(" ").split(" ").map((e) => [e.slice(0, e.indexOf("=")), Number.parseInt(e.slice(e.indexOf("=") + 1), 16)])
-);
-var UNKNOWN = 65535;
-var words = (s) => new Set(s.split(" "));
-var VOID = words("area base br col embed hr img input keygen link meta param source track wbr");
-var RAW = words("script style noscript iframe noembed noframes textarea title xmp");
-var NO_TEXT = words("select object audio canvas video");
-var NO_TEXT_SVG = words("title desc metadata");
-var HEAD_TAGS = words("base link meta noscript script style template title");
-var CLOSES_P = words(
-  "address article aside blockquote center details dialog dir div dl dd dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li listing main menu nav ol p pre search section summary table ul xmp"
-);
-var P_SCOPE_STOP = words("applet button caption html marquee object table td template th");
-var SPECIAL = words(
-  "address applet article aside blockquote body button caption center dd details dir div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup html li listing main marquee menu nav object ol p pre section summary table tbody td template tfoot th thead tr ul"
-);
-var TABLE_PARTS = words("tbody thead tfoot");
-var END_STOP = words("html table td th caption");
-function lineStartsOf2(text) {
-  const out2 = [0];
-  for (let at2 = text.indexOf("\n"); at2 !== -1; at2 = text.indexOf("\n", at2 + 1)) out2.push(at2 + 1);
-  return out2;
-}
-function indexHtml(html) {
-  const n = html.length;
-  if (n > WHERE_HTML_MAX_CHARS) return null;
-  const codes = new Uint16Array(n + 2);
-  const starts = new Int32Array(n + 2);
-  const ents = /* @__PURE__ */ new Map();
-  const headings = [];
-  const byTag = /* @__PURE__ */ new Map();
-  let len = 0;
-  const makeNode = (tag, parent, start, id, cls) => {
-    let idx = 1;
-    if (parent) {
-      parent.counts ??= /* @__PURE__ */ new Map();
-      idx = (parent.counts.get(tag) ?? 0) + 1;
-      parent.counts.set(tag, idx);
-    }
-    const node2 = { tag, id, cls, idx, parent, slideId: "", start, end: n, cFrom: len, cTo: len, counts: null };
-    const list = byTag.get(tag);
-    if (list) list.push(node2);
-    else byTag.set(tag, [node2]);
-    return node2;
-  };
-  const root = makeNode("html", null, 0, "", []);
-  const stack = [root];
-  let head = null;
-  let bodyStarted = false;
-  let foreign = 0;
-  let skipName = "";
-  let skipDepth = 0;
-  let tmpl = 0;
-  let hd = null;
-  const push = (node2) => {
-    stack.push(node2);
-    if (node2.tag === "svg" || node2.tag === "math") foreign++;
-  };
-  const trimEnd2 = (pos, floor) => {
-    let p = pos;
-    while (p > floor && isSpace2(html.charCodeAt(p - 1))) p--;
-    return p;
-  };
-  const popTo = (k, at2, explicitEnd) => {
-    for (let j = stack.length - 1; j >= k; j--) {
-      const nd = stack[j];
-      nd.cTo = len;
-      nd.end = j === k && explicitEnd >= 0 ? explicitEnd : trimEnd2(at2, nd.start + 1);
-      if (nd.tag === "svg" || nd.tag === "math") foreign--;
-    }
-    stack.length = k;
-  };
-  const closeHead = (at2) => {
-    if (head && stack.includes(head)) popTo(stack.indexOf(head), at2, -1);
-  };
-  const startBody = (at2, id = "", cls = []) => {
-    if (bodyStarted) return;
-    closeHead(at2);
-    bodyStarted = true;
-    push(makeNode("body", root, at2, id, cls));
-  };
-  const finishHeading = () => {
-    if (!hd) return;
-    const chars = [...hd.buf.trim()];
-    headings.push({
-      level: hd.level,
-      at: hd.at,
-      text: chars.length > HEADING_MAX ? `${chars.slice(0, HEADING_MAX - 1).join("")}\u2026` : chars.join("")
-    });
-    hd = null;
-  };
-  const emit = (cp3, s, e) => {
-    if (isSpace2(cp3)) {
-      if (hd?.buf && !hd.buf.endsWith(" ")) hd.buf += " ";
-      return;
-    }
-    if (!bodyStarted) startBody(s);
-    if (hd && hd.buf.length < 400) hd.buf += String.fromCodePoint(cp3);
-    if (cp3 > 65535) {
-      const c = cp3 - 65536;
-      codes[len] = 55296 + (c >> 10);
-      starts[len] = s;
-      ents.set(len, e);
-      len++;
-      codes[len] = 56320 + (c & 1023);
-      starts[len] = s;
-      ents.set(len, e);
-      len++;
-      return;
-    }
-    codes[len] = cp3;
-    starts[len] = s;
-    if (e !== s + 1) ents.set(len, e);
-    len++;
-  };
-  let entN = 0;
-  let entCp = 0;
-  const entity = (i2, to) => {
-    const c1 = html.charCodeAt(i2 + 1);
-    if (c1 === 35) {
-      const hex3 = html.charCodeAt(i2 + 2) === 120 || html.charCodeAt(i2 + 2) === 88;
-      let j2 = i2 + (hex3 ? 3 : 2);
-      const from = j2;
-      let v2 = 0;
-      while (j2 < to && j2 - from < 8) {
-        const c = html.charCodeAt(j2);
-        if (hex3 ? isHex(c) : c >= 48 && c <= 57) {
-          v2 = v2 * (hex3 ? 16 : 10) + (c <= 57 ? c - 48 : (c | 32) - 87);
-          j2++;
-        } else break;
-      }
-      if (j2 === from) return false;
-      if (j2 < to && html.charCodeAt(j2) === 59) j2++;
-      entN = j2 - i2;
-      entCp = v2 === 0 || v2 > 1114111 || v2 >= 55296 && v2 <= 57343 ? 65533 : v2;
-      return true;
-    }
-    if (!isAlpha(c1)) return false;
-    let j = i2 + 2;
-    while (j < to && j - i2 < 12) {
-      const c = html.charCodeAt(j);
-      if (isAlpha(c) || c >= 48 && c <= 57) j++;
-      else break;
-    }
-    if (j >= to || html.charCodeAt(j) !== 59) return false;
-    const name = html.slice(i2 + 1, j);
-    entN = j + 1 - i2;
-    entCp = NAMED[name] ?? UNKNOWN;
-    return true;
-  };
-  const text = (from, to) => {
-    if (skipDepth > 0 || tmpl > 0) return;
-    let i2 = from;
-    while (i2 < to) {
-      const c = html.charCodeAt(i2);
-      if (c === 38 && entity(i2, to)) {
-        emit(entCp, i2, i2 + entN);
-        i2 += entN;
-        continue;
-      }
-      if (c >= 55296 && c <= 56319 && i2 + 1 < to) {
-        const d = html.charCodeAt(i2 + 1);
-        if (d >= 56320 && d <= 57343) {
-          emit((c - 55296 << 10) + (d - 56320) + 65536, i2, i2 + 2);
-          i2 += 2;
-          continue;
-        }
-      }
-      emit(c, i2, i2 + 1);
-      i2++;
-    }
-  };
-  const closeP = (at2) => {
-    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-      const t = stack[j].tag;
-      if (t === "p") {
-        popTo(j, at2, -1);
-        return;
-      }
-      if (P_SCOPE_STOP.has(t)) return;
-    }
-  };
-  const closeNearest = (names, stop, at2) => {
-    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-      const t = stack[j].tag;
-      if (names.has(t)) {
-        popTo(j, at2, -1);
-        return;
-      }
-      if (stop.has(t)) return;
-    }
-  };
-  const TR = /* @__PURE__ */ new Set(["tr"]);
-  const CELL = /* @__PURE__ */ new Set(["td", "th"]);
-  const ROW_STOP = /* @__PURE__ */ new Set(["table", "template"]);
-  const CELL_STOP = /* @__PURE__ */ new Set(["tr", "table", "template"]);
-  const SECTION_PARTS = /* @__PURE__ */ new Set(["tr", "td", "th", "tbody", "thead", "tfoot", "caption", "colgroup"]);
-  const top = () => stack[stack.length - 1];
-  const implied = (tag, at2) => push(makeNode(tag, top(), at2, "", []));
-  const prepare2 = (name, at2) => {
-    if (CLOSES_P.has(name)) closeP(at2);
-    switch (name) {
-      case "li":
-        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-          const t = stack[j].tag;
-          if (t === "li") {
-            popTo(j, at2, -1);
-            return;
-          }
-          if (SPECIAL.has(t) && t !== "address" && t !== "div" && t !== "p") return;
-        }
-        return;
-      case "dd":
-      case "dt":
-        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-          const t = stack[j].tag;
-          if (t === "dd" || t === "dt") {
-            popTo(j, at2, -1);
-            return;
-          }
-          if (SPECIAL.has(t) && t !== "address" && t !== "div" && t !== "p") return;
-        }
-        return;
-      case "tr":
-        closeNearest(TR, ROW_STOP, at2);
-        if (top().tag === "table") implied("tbody", at2);
-        return;
-      case "td":
-      case "th":
-        closeNearest(CELL, CELL_STOP, at2);
-        if (top().tag === "table") implied("tbody", at2);
-        if (TABLE_PARTS.has(top().tag)) implied("tr", at2);
-        return;
-      case "thead":
-      case "tbody":
-      case "tfoot":
-      case "caption":
-      case "colgroup":
-        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-          const t = stack[j].tag;
-          if (t === "table") {
-            popTo(j + 1, at2, -1);
-            return;
-          }
-          if (!SECTION_PARTS.has(t)) return;
-        }
-        return;
-      case "option":
-        if (top().tag === "option") popTo(stack.length - 1, at2, -1);
-        return;
-      case "optgroup":
-        if (top().tag === "option") popTo(stack.length - 1, at2, -1);
-        if (top().tag === "optgroup") popTo(stack.length - 1, at2, -1);
-        return;
-      default:
-        if (/^h[1-6]$/.test(name) && /^h[1-6]$/.test(top().tag)) popTo(stack.length - 1, at2, -1);
-    }
-  };
-  const headingLevel = (name, role, ariaLevel) => {
-    if (name === "h1") return 1;
-    if (name === "h2") return 2;
-    if (name === "h3") return 3;
-    if (role !== "heading") return 0;
-    if (ariaLevel === "") return 2;
-    return ariaLevel === "1" ? 1 : ariaLevel === "2" ? 2 : ariaLevel === "3" ? 3 : 0;
-  };
-  const openTag = (name, start, end, id, cls, role, ariaLevel, selfClose, sid) => {
-    if (tmpl > 0) {
-      if (name === "template") tmpl++;
-      return false;
-    }
-    if (name === "html" && foreign === 0 && stack.length === 1 && !bodyStarted) {
-      root.start = start;
-      root.id = id;
-      root.cls = cls;
-      return false;
-    }
-    if (name === "head" && foreign === 0) {
-      if (!bodyStarted && !head) {
-        head = makeNode("head", root, start, id, cls);
-        push(head);
-      }
-      return false;
-    }
-    if (name === "body" && foreign === 0) {
-      startBody(start, id, cls);
-      return false;
-    }
-    if (!bodyStarted) {
-      if (HEAD_TAGS.has(name) && foreign === 0) {
-        if (!head) {
-          head = makeNode("head", root, start, "", []);
-          push(head);
-        }
-      } else startBody(start);
-    }
-    const isForeignEl = foreign > 0 || name === "svg" || name === "math";
-    if (!isForeignEl) prepare2(name, start);
-    const node2 = makeNode(name, top(), start, id, cls);
-    if (name === "section" && foreign === 0 && cls.includes("slide"))
-      node2.slideId = SLIDE_ID.test(sid) ? sid : SLIDE_ID.test(id) ? id : "";
-    const closed = VOID.has(name) ? !isForeignEl : selfClose && isForeignEl;
-    if (!closed || name === "br") {
-      if (hd && name === hd.name && !closed) hd.depth++;
-      if (hd && name === "br" && hd.buf && !hd.buf.endsWith(" ")) hd.buf += " ";
-    }
-    if (!closed) {
-      const level = foreign === 0 || name === "svg" ? headingLevel(name, role, ariaLevel) : 0;
-      if (level > 0 && !(hd && name === hd.name)) {
-        finishHeading();
-        hd = { name, depth: 1, level, at: start, buf: "" };
-      }
-      if (skipDepth === 0) {
-        if (foreign === 0 && NO_TEXT.has(name) || foreign > 0 && NO_TEXT_SVG.has(name)) {
-          skipName = name;
-          skipDepth = 1;
-        }
-      } else if (name === skipName) skipDepth++;
-    }
-    if (closed) {
-      node2.end = end;
-      return false;
-    }
-    push(node2);
-    if (name === "template") tmpl = 1;
-    return true;
-  };
-  const closeTag = (name, start, end) => {
-    if (tmpl > 0) {
-      if (name !== "template") return;
-      if (--tmpl > 0) return;
-    }
-    if (name === "body" || name === "html") return;
-    if (name === "head") {
-      closeHead(start);
-      return;
-    }
-    if (hd && name === hd.name && --hd.depth <= 0) finishHeading();
-    if (skipDepth > 0 && name === skipName) skipDepth--;
-    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-      const t = stack[j].tag;
-      if (t === name) {
-        popTo(j, start, end);
-        return;
-      }
-      if (END_STOP.has(t) && !END_STOP.has(name)) return;
-    }
-  };
-  let i = 0;
-  while (i < n) {
-    const lt2 = html.indexOf("<", i);
-    const textEnd = lt2 < 0 ? n : lt2;
-    if (textEnd > i) text(i, textEnd);
-    if (lt2 < 0) break;
-    i = lt2;
-    const c1 = html.charCodeAt(i + 1);
-    if (c1 === 33) {
-      if (html.startsWith("<!--", i)) {
-        if (html.startsWith(">", i + 4)) i += 5;
-        else if (html.startsWith("->", i + 4)) i += 6;
-        else {
-          const j2 = html.indexOf("-->", i + 4);
-          i = j2 < 0 ? n : j2 + 3;
-        }
-      } else {
-        const j2 = html.indexOf(">", i + 2);
-        i = j2 < 0 ? n : j2 + 1;
-      }
-      continue;
-    }
-    if (c1 === 63) {
-      const j2 = html.indexOf(">", i + 2);
-      i = j2 < 0 ? n : j2 + 1;
-      continue;
-    }
-    if (c1 === 47) {
-      const c2 = html.charCodeAt(i + 2);
-      if (!isAlpha(c2)) {
-        const j3 = html.indexOf(">", i + 2);
-        i = j3 < 0 ? n : j3 + 1;
-        continue;
-      }
-      let j2 = i + 2;
-      while (j2 < n && !isNameEnd(html.charCodeAt(j2))) j2++;
-      const name2 = html.slice(i + 2, j2).toLowerCase();
-      const gt2 = html.indexOf(">", j2);
-      const end = gt2 < 0 ? n : gt2 + 1;
-      closeTag(name2, i, end);
-      i = end;
-      continue;
-    }
-    if (!isAlpha(c1)) {
-      text(i, i + 1);
-      i++;
-      continue;
-    }
-    let j = i + 1;
-    while (j < n && !isNameEnd(html.charCodeAt(j))) j++;
-    const name = html.slice(i + 1, j).toLowerCase();
-    let id = "";
-    let cls = [];
-    let role = "";
-    let ariaLevel = "";
-    let sid = "";
-    let selfClose = false;
-    let closedTag = false;
-    while (j < n) {
-      let c = html.charCodeAt(j);
-      while (j < n && (isSpace2(c) || c === 47)) {
-        if (c === 47 && html.charCodeAt(j + 1) === 62) break;
-        j++;
-        c = html.charCodeAt(j);
-      }
-      if (j >= n) break;
-      if (c === 62) {
-        j++;
-        closedTag = true;
-        break;
-      }
-      if (c === 47) {
-        selfClose = true;
-        j += 2;
-        closedTag = true;
-        break;
-      }
-      const a0 = j;
-      j++;
-      while (j < n) {
-        c = html.charCodeAt(j);
-        if (isSpace2(c) || c === 47 || c === 62 || c === 61) break;
-        j++;
-      }
-      const an = j - a0 <= 13 ? html.slice(a0, j).toLowerCase() : "";
-      while (j < n && isSpace2(html.charCodeAt(j))) j++;
-      let value = "";
-      if (html.charCodeAt(j) === 61) {
-        j++;
-        while (j < n && isSpace2(html.charCodeAt(j))) j++;
-        const q2 = html.charCodeAt(j);
-        if (q2 === 34 || q2 === 39) {
-          const close = html.indexOf(q2 === 34 ? '"' : "'", j + 1);
-          const v1 = close < 0 ? n : close;
-          if (an) value = html.slice(j + 1, v1);
-          j = close < 0 ? n : close + 1;
-        } else {
-          const v0 = j;
-          while (j < n && !isSpace2(html.charCodeAt(j)) && html.charCodeAt(j) !== 62) j++;
-          if (an) value = html.slice(v0, j);
-        }
-      }
-      if (an === "id") id = value;
-      else if (an === "class") cls = value.split(/\s+/).filter(Boolean);
-      else if (an === "role") role = value;
-      else if (an === "aria-level") ariaLevel = value;
-      else if (an === "data-slide-id") sid = value;
-    }
-    if (!closedTag) {
-      i = n;
-      continue;
-    }
-    const opened = openTag(name, i, j, id, cls, role, ariaLevel, selfClose, sid);
-    i = j;
-    if (RAW.has(name) && !selfClose) {
-      const re = new RegExp(`</${name}(?=[\\s/>])`, "gi");
-      re.lastIndex = i;
-      const m = re.exec(html);
-      const contentEnd = m ? m.index : n;
-      if ((name === "xmp" || name === "title" && foreign === 0) && bodyStarted && opened) text(i, contentEnd);
-      i = contentEnd;
-      if (m) {
-        const gt2 = html.indexOf(">", i);
-        const end = gt2 < 0 ? n : gt2 + 1;
-        closeTag(name, i, end);
-        i = end;
-      }
-    }
-  }
-  finishHeading();
-  popTo(1, n, -1);
-  root.cTo = len;
-  root.end = n;
-  let cs = "";
-  for (let a = 0; a < len; a += 16384)
-    cs += String.fromCharCode.apply(null, codes.subarray(a, Math.min(len, a + 16384)));
-  return { html, lineStarts: lineStartsOf2(html), cs, starts, ents, headings, byTag };
-}
 function readIdent(sel, from) {
   let out2 = "";
   let i = from;
@@ -28028,7 +28044,7 @@ function createAppFrames(store) {
   return { appsOfPage };
 }
 
-// src/shared/htmlapp-resize.ts
+// src/shared/frame-size.ts
 var MAX_HEIGHT = 2400;
 
 // src/shared/htmlapp-theme.ts
@@ -28610,7 +28626,7 @@ var pageBridgeSource = (deck) => {
   const F2 = deckFragments(deck);
   return String.raw`(function(){
 'use strict';
-var MAXT=${PAGE_TEXT_MAX},MAXB=${PAGE_BLOCKS_MAX},MAXH=${PAGE_HEADINGS_MAX},MAXRECT=${PAGE_RECTS_MAX},MAXLOC=${PAGE_LOCATE_MAX},COORD=${PAGE_COORD_MAX};
+var MAXT=${PAGE_TEXT_MAX},MAXB=${PAGE_BLOCKS_MAX},MAXH=${PAGE_HEADINGS_MAX},MAXRECT=${PAGE_RECTS_MAX},MAXLOC=${PAGE_LOCATE_MAX},COORD=${COORD_MAX};
 var QMAX=${PAGE_QUOTE_MAX},CTX=${CONTEXT},CTXMAX=${PAGE_CONTEXT_MAX},LABMAX=${PAGE_LABEL_MAX},HEADMAX=${PAGE_HEADING_TEXT_MAX},LABTXT=${LABEL_TEXT},SELMAX=${SELECTOR_MAX},PICKTXT=${TEXT_MAX};
 var DOCGAP=${DOC_GAP},SELGAP=${SEL_GAP};
 var W=window,D=document,RA=Reflect.apply,EMPTY=[];
@@ -29378,6 +29394,7 @@ var PAGE_BRIDGE_SOURCE = pageBridgeSource(false);
 // src/server/appframe-bridge.ts
 var DECK_BRIDGE_SOURCE = pageBridgeSource(true);
 var parseMode = (values) => values?.length === 1 && (values[0] === "light" || values[0] === "dark") ? values[0] : null;
+var parseDeck = (values) => values?.length === 1 && values[0] === "1";
 var PAGE_TAIL = `function tail(b){
 var m=parseFloat(getComputedStyle(b).marginBottom)||0,e=b,i=0;
 for(;i<32;i++){
@@ -30348,7 +30365,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.3.0";
+var VERSION = "0.3.1";
 
 // src/cli/help.ts
 var ROOT_OPT = {
