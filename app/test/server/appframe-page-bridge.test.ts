@@ -2,12 +2,13 @@
 // 擬似（jsdom にないものを、試験が補う）：① レイアウト：文字の矩形は、テキストノードごとに「x = 文字の位置 × 10・y = 文書の順の番号 × 20・幅 = 文字数 × 10・高さ 16」・要素の矩形は `data-box="x,y,w,h"`
 // （`getClientRects`・`getBoundingClientRect`・`elementsFromPoint`・`caretRangeFromPoint`）② `CSS.highlights`・`Highlight`（Map と、範囲を持つだけの Set）③ タイマー・`Date.now`（試験が進める）
 // ④ 親の窓（`postMessage` を記録するだけ）。実際のレイアウト・Highlight の描画・実際のドラッグ選択・巨大な HTML・アニメーションの洪水は、実際の Chrome（`e2e/page-bridge.spec.ts`）で確かめる。
+
 import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, test } from 'vitest';
 import { PAGE_BRIDGE_SOURCE } from '../../src/server/appframe-page-bridge';
+import { COORD_MAX } from '../../src/shared/htmlapp-bridge';
 import {
   PAGE_BLOCKS_MAX,
-  PAGE_COORD_MAX,
   PAGE_TEXT_MAX,
   type PageDoc,
   parseHit,
@@ -811,7 +812,7 @@ describe('zones（要素の外枠・範囲の枠）：枠が、ポインター�
       { tid: 'frac', x: 0.5, y: 100, w: 400, h: 300 },
       { tid: 'nan', x: Number.NaN, y: 100, w: 400, h: 300 },
       { tid: 'zero', x: 0, y: 100, w: 0, h: 300 },
-      { tid: 'huge', x: PAGE_COORD_MAX + 1, y: 100, w: 400, h: 300 },
+      { tid: 'huge', x: COORD_MAX + 1, y: 100, w: 400, h: 300 },
       { tid: 'num', x: 0, y: 100, w: 400, h: 300 },
       null,
       7,
@@ -994,10 +995,10 @@ describe('locate（位置の矩形）', () => {
     const g = await opened('<div id="d" data-box="-9999999,-9999999,99999999,99999999">x</div>');
     const b = locate(g, [{ tid: 'b', k: 'blk', id: 'f0' }]);
     expect(b?.items[0]?.rects[0]).toEqual({
-      x: -PAGE_COORD_MAX,
-      y: -PAGE_COORD_MAX,
-      w: 2 * PAGE_COORD_MAX,
-      h: 2 * PAGE_COORD_MAX,
+      x: -COORD_MAX,
+      y: -COORD_MAX,
+      w: 2 * COORD_MAX,
+      h: 2 * COORD_MAX,
     });
   });
 

@@ -1,5 +1,5 @@
 // 実行できる枠（html-app）の「橋」の、画面の側（F28）。枠と画面の、狭い通信路：
-//   枠 → 画面（検査は `shared/htmlapp-bridge.ts`・`htmlapp-resize.ts`）：`{ __rikai: 1, type: 'resize', height }`（自動の高さ）・`pin`（完全な HTML のページだけ：窓の高さへの固定の依頼）・`pick`・`pick-cancel`・`state`・`esc`・`snapshot`（下の「書き戻し」「枠の画像」）。
+//   枠 → 画面（検査は `shared/htmlapp-bridge.ts`・`frame-size.ts`）：`{ __rikai: 1, type: 'resize', height }`（自動の高さ）・`pin`（完全な HTML のページだけ：窓の高さへの固定の依頼）・`pick`・`pick-cancel`・`state`・`esc`・`snapshot`（下の「書き戻し」「枠の画像」）。
 //   画面 → 枠：`{ __rikai: 1, type: 'theme', mode, by }`（ライト／ダーク）・`pick-start`・`pick-cancel`（選択モードの開始・中止）・`snapshot-req`（枠の画像の依頼）。
 // 枠は、オリジンのない文書（sandbox に allow-same-origin がない）なので、`e.origin` は `"null"` で、枠を特定できない。**検査は、送り元の窓で行う**：
 // `e.source` が、**この画面が置いた枠の `contentWindow` のどれか**でなければ、捨てる（ほかの窓・別のタブ・添付画像のプレビューなどの iframe は、受けない）。
@@ -11,8 +11,8 @@
 // 以下、状態は `frameState.ts`・登録簿は `frameRegistry.ts`・選択モードの Esc は `framePick.ts`・画像の検査は `frameSnapshot.ts`。
 
 import { parseBare } from '../../shared/frame-check';
+import { parsePin, parseResize } from '../../shared/frame-size';
 import { type PickInfo, parseEsc, parsePick, parseSnapshot, parseState, snapshotId } from '../../shared/htmlapp-bridge';
-import { parsePin, parseResize } from '../../shared/htmlapp-resize';
 import type { PickBlock } from '../../shared/htmlpage-bridge';
 import { rateWindow } from '../lib/rate';
 import { onPickKey, pickingFrames } from './framePick';

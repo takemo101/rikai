@@ -10,9 +10,9 @@
 //   コメント（文・要素・範囲・ラベル）は、通常の表示と同じ土台（`usePageComments`・`pageComments.ts` の `deck`）：隠れたスライドの文字にも付く（現在のスライドだけが、舞台に印として出る）。スライドの一覧・位置は `pageSlides.ts` が検査して `store/slides.ts` へ。外観のモードは、橋が枠へ送る（枠は、作り直さない）。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { type MutableRefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { hasDeck } from '../../shared/deck-scan';
 import { followsTheme } from '../../shared/htmlapp-theme';
 import { SLIDE_H, SLIDE_W } from '../../shared/slide-stage';
-import { hasDeck } from '../../shared/slides';
 import { queryClient } from '../api/queryClient';
 import type { ArticleProps } from '../contracts';
 import { APP_NOTICE } from '../htmlapp/appName';

@@ -5,8 +5,9 @@
 // （`sandbox`・`frame-ancestors` は、`<meta>` では効かない：除く。`sandbox` は、`<iframe>` の属性が持つ）。ヘッダの CSP は、サーバーの値を、そのまま使う（ここに、二重に書かない）。読めない・通信を止めていないときは、入れない（隔離を保てない）。
 // 書き出した文書（ホスト）には、CSP の `<meta>` も入れる（`HOST_CSP`：通信・画像・フォント・フレームを、`data:`・`about:` だけにする）。`srcdoc` の枠は、親の CSP も受け継ぐので、`script-src`・`default-src` は、親に書かない（書くと、枠の中のスクリプトが止まる）。
 // 実際の Chrome で、この構成（親：HOST_CSP・枠：`<meta>` の CSP＋`sandbox="allow-scripts"`）を試した：枠のスクリプトは動き、`fetch`・XHR・画像・`window.parent.document`・`top.location`・`window.open` は、外へ出られない。
+
+import { parseResize } from '../../../shared/frame-size';
 import { FRAME_SANDBOX } from '../../../shared/htmlapp-csp';
-import { parseResize } from '../../../shared/htmlapp-resize';
 import { appName } from '../../htmlapp/appName';
 import { h } from '../../lib/dom';
 import { FETCH_TIMEOUT_MS, metaCsp } from './exportCommon';

@@ -2,8 +2,8 @@
 // 実行できる枠（html-app）の橋（画面の側）：知らせの検査（送り元の窓・形・数・上下限）・別の枠の高さを変えられない・固定の高さは無視・rAF でまとめる・
 // 1 秒あたりの反映の上限・受け口の参照カウントと後始末（二重の効果でも漏れない）・外観（theme）の送信・幅・同じ版の中で覚える。
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { MAX_HEIGHT } from '../../../src/shared/frame-size';
 import { type PickInfo, parsePick } from '../../../src/shared/htmlapp-bridge';
-import { MAX_HEIGHT } from '../../../src/shared/htmlapp-resize';
 import {
   APPLY_LIMIT,
   type FrameHandlers,

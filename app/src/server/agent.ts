@@ -2,11 +2,12 @@
 // プロジェクトは、createAgent(store) の引数で渡す（モジュールの状態を持たない）。
 import fs from 'node:fs';
 import path from 'node:path';
+import { type HtmlIndex, indexHtml } from '../shared/html-index';
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import { newBudget } from '../shared/reanchor';
 import type { Anchor, FeedbackItem, FollowOut, Round, RoundItem, Thread, Where } from '../shared/types';
 import { type DocIndex, parseDoc, whereOf } from '../shared/where';
-import { type HtmlIndex, indexHtml, whereOfHtml } from '../shared/where-html';
+import { whereOfHtml } from '../shared/where-html';
 import { type ApplyResult, applyChanges } from './apply';
 import { followOut, type PlainDoc, plainDocFrom } from './follow';
 import { countUnsent, isSupported, type Store, schemaOf, topicTitle } from './store';

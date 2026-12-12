@@ -1,4 +1,4 @@
-// スライス G：スライド表示（スライドのあるページ：規約の `section.slide` が 2 枚以上：`shared/slides.ts` の `hasDeck`）の、右のパネルの絞り込み・概観・解説欄。
+// スライス G：スライド表示（スライドのあるページ：規約の `section.slide` が 2 枚以上：`shared/deck-scan.ts` の `hasDeck`）の、右のパネルの絞り込み・概観・解説欄。
 // スライドのあるページは、いつもスライドで見せる（「通常」へ戻す選び・その記憶は、持たない：`PageFrame` が `hasDeck` だけで決める）。ここの値は、保存しない（`rikai-ui` に入れない）。
 // ほかのスライスを知らない（1 つの操作は、1 回の `set`）。
 import type { StateCreator } from 'zustand';

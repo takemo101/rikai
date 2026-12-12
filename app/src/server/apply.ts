@@ -2,9 +2,10 @@
 // 標準出力には書かない：値を返す（出すのは cli/main.ts）。ロックの下（`store.mutate` の中）で呼ぶ。
 import fs from 'node:fs';
 import path from 'node:path';
+import { type HtmlIndex, indexHtml } from '../shared/html-index';
 import { newBudget } from '../shared/reanchor';
 import type { Anchor, Ask, FollowOut, Message, Meta, PageKind, Round, Thread, ThreadsFile } from '../shared/types';
-import { type HtmlIndex, hasSlideSection, indexHtml } from '../shared/where-html';
+import { hasSlideSection } from '../shared/where-html';
 import { normAnchor, normSlide } from './anchor';
 import { normAsk } from './ask';
 import { followOut, plainDocOf } from './follow';

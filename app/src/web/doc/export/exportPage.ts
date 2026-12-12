@@ -6,8 +6,9 @@
 // 手順：本文を、画面と同じ `mdToFragment`（`PURIFY` を通った DOM）で作る → 見えない置き場（画面の外）に置いて、図・数式を描く（Mermaid・draw.io は、ライトとダークの両方：配色が図に焼き付くので、
 // OS の設定で、書き出した文書が、どちらかを出す）→ 画像を `data:` に・枠を隔離したまま入れる（`finishBody`）→ 文書にして、画面の CSS から、当たる規則だけを入れる（`exportCss.ts`）・KaTeX のフォントを `data:` で入れる →
 // 文字列を検査して（`auditExport`）、大きさを確かめて、Blob にする。画面の本文（`#article`）には、触れない（コメントの印・番号・差分は、作られない）。
+
+import { hasDeck } from '../../../shared/deck-scan';
 import { followsTheme } from '../../../shared/htmlapp-theme';
-import { hasDeck } from '../../../shared/slides';
 import { VERSION } from '../../../shared/version';
 import { katexFontCss } from '../../interact/katexFonts';
 import { $$, h } from '../../lib/dom';

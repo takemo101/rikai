@@ -1,6 +1,6 @@
 // 枠が知らせた高さの検査（parseResize）：厳密な形・数・上下限。
 import { expect, test } from 'vitest';
-import { MAX_HEIGHT, MIN_HEIGHT, parseResize } from '../../src/shared/htmlapp-resize';
+import { MAX_HEIGHT, MIN_HEIGHT, parseResize } from '../../src/shared/frame-size';
 import { PAGE_MAX_HEIGHT } from '../../src/shared/htmlpage-bridge';
 
 const resize = (height: unknown) => ({ __rikai: 1, type: 'resize', height });

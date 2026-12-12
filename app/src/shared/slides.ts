@@ -1,11 +1,12 @@
 // スライドモード（F73）の契約：型・上限・位置の計算・規約の検出・コメントの結び付け・理解の状態。**純粋・依存なし**（DOM・ストア・Node の API に触れない。画面・サーバー・橋の試験が共有する）。
-// 枠の中の橋（`server/appframe-deck-bridge.ts`）が使う規則（`SLIDE_RULE`・上限）も、ここが正本：橋の文字列と、`hasDeck`（ソースの字句の検査）が、同じ数・同じ順を数える。
+// 枠の中の橋（`server/appframe-deck-bridge.ts`）が使う規則（`SLIDE_RULE`・上限）も、ここが正本：橋の文字列と、`deck-scan.ts` の `hasDeck`（ソースの字句の検査）が、同じ数・同じ順を数える。
 // 枠から来た値の検査（`parseSlides`・`parseSlideState`・`parseSlideThumb`・`parseSlideRuns`・`parseNav`・`parseKey`）は `htmlpage-bridge.ts`（S0 と同じ流儀）。ここは、検査済みの値だけを受ける。
 //
 // **位置**：現在のスライドの番号（0 始まり）だけ。スライドは、静止した 1 枚の絵：段階表示・動きはない。親が計算し（`nextSlide`・`prevSlide`）、`goto`（絶対の番号）で枠へ頼む。橋は、位置を計算しない。
 
 import { similarity } from './anchor';
-import { flat, has } from './frame-check';
+import { flat } from './frame-check';
+import { blockIndexAt } from './htmlpage-bridge';
 import { SLIDE_H, SLIDE_W } from './slide-stage';
 import type { SlideRef } from './types';
 
@@ -62,8 +63,6 @@ export const SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
 export const SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 /** スライドの数え方（橋の文字列と、`hasDeck` が使う）：セレクター・入れ子は外側だけ・上限 */
 export const SLIDE_RULE = { selector: 'section.slide', nested: 'outer', max: SLIDES_MAX } as const;
-/** 「このページを、スライドとして扱う」最小の枚数（1 枚だけなら、スライドではない） */
-export const DECK_MIN_SLIDES = 2;
 
 // ---- 型 ----
 
@@ -98,143 +97,6 @@ export function nextSlide(count: number, cur: number): number | null {
 /** ◀：前のスライドの番号。最初のスライド・範囲外・整数でない `cur`・枚数が正の整数でないときは null（何もしない） */
 export function prevSlide(count: number, cur: number): number | null {
   return Number.isInteger(count) && isIdx(cur, count) && cur > 0 ? cur - 1 : null;
-}
-
-// ---- 規約の検出（親が「スライドのあるページ」を決める） ----
-
-/**
- * クエリ `?deck=` の検査：値が、ちょうど `['1']` のときだけ真（`parseMode` と同じ厳しさ。`['1','1']`・`['true']`・なし・空は、偽）。
- * 文書へ埋め込むのは、ここを通った真偽だけ（クエリの文字列を、そのまま入れない）
- */
-export const parseDeck = (values: readonly string[] | undefined): boolean => values?.length === 1 && values[0] === '1';
-
-// スクリプトありの文書（枠）で、中身が要素にならず文字として扱われる要素。`where-html.ts` の `RAW` と同じ集合（枠の `querySelectorAll('section.slide')` が数えないものを、数えない）
-const RAW_END = {
-  script: /<\/script[\s/>]/gi,
-  style: /<\/style[\s/>]/gi,
-  textarea: /<\/textarea[\s/>]/gi,
-  title: /<\/title[\s/>]/gi,
-  noscript: /<\/noscript[\s/>]/gi,
-  iframe: /<\/iframe[\s/>]/gi,
-  xmp: /<\/xmp[\s/>]/gi,
-  noembed: /<\/noembed[\s/>]/gi,
-  noframes: /<\/noframes[\s/>]/gi,
-} as const;
-const TEMPLATE_TAG = /<(\/?)template(?=[\s/>])/gi;
-const WS = /[\s/]/;
-
-/** 開始タグの、属性（名前は小文字・値はそのまま。同じ名前は、最初のもの）。`nameEnd`：タグ名の終わりの位置。終わりの位置（`>` の次）も返す。閉じていなければ、`end` は長さ */
-function readTag(src: string, nameEnd: number): { attrs: Map<string, string>; end: number } {
-  const attrs = new Map<string, string>();
-  let p = nameEnd;
-  const n = src.length;
-  while (p < n) {
-    while (p < n && WS.test(src[p] as string)) p++;
-    if (p >= n) break;
-    if (src[p] === '>') return { attrs, end: p + 1 };
-    const ns = p;
-    while (p < n && !WS.test(src[p] as string) && src[p] !== '=' && src[p] !== '>') p++;
-    const name = src.slice(ns, p).toLowerCase();
-    while (p < n && /\s/.test(src[p] as string)) p++;
-    let value = '';
-    if (src[p] === '=') {
-      p++;
-      while (p < n && /\s/.test(src[p] as string)) p++;
-      const q = src[p];
-      if (q === '"' || q === "'") {
-        const close = src.indexOf(q, p + 1);
-        const stop = close === -1 ? n : close;
-        value = src.slice(p + 1, stop);
-        p = close === -1 ? n : close + 1;
-      } else {
-        const vs = p;
-        while (p < n && !/[\s>]/.test(src[p] as string)) p++;
-        value = src.slice(vs, p);
-      }
-    }
-    if (name && !attrs.has(name)) attrs.set(name, value);
-  }
-  return { attrs, end: n };
-}
-
-/**
- * ソースの字句の検査で、スライドの枚数（`SLIDE_RULE`：`section.slide`・入れ子は外側だけ・200 まで）と、`data-no-deck`（`<html>`・`<body>`）を数える。
- * **実行時に作られるもの・コメント・`script`・`style`・`textarea`・`title`・`noscript`・`iframe`・`xmp`・`noembed`・`noframes`・`template` の中は、数えない**。`hidden`・`display:none` のスライドは、数える（橋の `querySelectorAll` と同じ）。
- * `class` は、空白で区切った語に `slide` がある（大文字・小文字を区別する：セレクターと同じ）。タグ名・属性名は、大文字・小文字を区別しない
- */
-export function scanDeck(source: string): { slides: number; noDeck: boolean } {
-  let slides = 0;
-  let noDeck = false;
-  const stack: boolean[] = []; // 開いている `section`（真＝`section.slide`）
-  let open = 0; // 開いている `section.slide` の数
-  const n = source.length;
-  let i = 0;
-  while (i < n) {
-    const lt = source.indexOf('<', i);
-    if (lt === -1 || lt + 1 >= n) break;
-    const c = source[lt + 1] as string;
-    if (c === '!') {
-      if (source.startsWith('<!--', lt)) {
-        const close = source.indexOf('-->', lt + 4);
-        i = close === -1 ? n : close + 3;
-      } else {
-        const close = source.indexOf('>', lt + 2);
-        i = close === -1 ? n : close + 1;
-      }
-      continue;
-    }
-    if (c === '?') {
-      const close = source.indexOf('>', lt + 2);
-      i = close === -1 ? n : close + 1;
-      continue;
-    }
-    if (c === '/') {
-      const m = /^<\/([A-Za-z][^\s/>]*)/.exec(source.slice(lt, lt + 40));
-      const close = source.indexOf('>', lt + 2);
-      i = close === -1 ? n : close + 1;
-      if (m && (m[1] as string).toLowerCase() === 'section' && stack.length > 0 && stack.pop()) open--;
-      continue;
-    }
-    if (!/[A-Za-z]/.test(c)) {
-      i = lt + 1;
-      continue;
-    }
-    let ne = lt + 1;
-    while (ne < n && !/[\s/>]/.test(source[ne] as string)) ne++;
-    const name = source.slice(lt + 1, ne).toLowerCase();
-    const { attrs, end } = readTag(source, ne);
-    i = end;
-    if (has.call(RAW_END, name)) {
-      const re = RAW_END[name as keyof typeof RAW_END];
-      re.lastIndex = end;
-      const m = re.exec(source);
-      if (!m) break;
-      i = m.index; // 終了タグは、通常の走査で読む
-    } else if (name === 'template') {
-      let depth = 1;
-      TEMPLATE_TAG.lastIndex = end;
-      for (let m = TEMPLATE_TAG.exec(source); m; m = TEMPLATE_TAG.exec(source)) {
-        depth += m[1] ? -1 : 1;
-        if (depth === 0) break;
-      }
-      if (depth > 0) break;
-      i = TEMPLATE_TAG.lastIndex;
-      const close = source.indexOf('>', i);
-      i = close === -1 ? n : close + 1;
-    } else if (name === 'section') {
-      const isSlide = (attrs.get('class') ?? '').split(/[\t\n\f\r ]+/).includes('slide');
-      if (isSlide && open === 0 && slides < SLIDES_MAX) slides++;
-      stack.push(isSlide);
-      if (isSlide) open++;
-    } else if ((name === 'html' || name === 'body') && attrs.has('data-no-deck')) noDeck = true;
-  }
-  return { slides, noDeck };
-}
-
-/** このソース（HTML のページの最新版）が、「スライドのあるページ」か：スライドが 2 枚以上で、`data-no-deck` がない。**ソースの字句の検査**（実行時に作られた `section.slide` は、数えない） */
-export function hasDeck(source: string): boolean {
-  const d = scanDeck(source);
-  return d.slides >= DECK_MIN_SLIDES && !d.noDeck;
 }
 
 // ---- コメントと文字の索引 ----
@@ -280,22 +142,11 @@ export function slideBodyTexts(
 
 /**
  * 文字の位置（見える形）が属するスライド（0 始まり）。スライドの外・ブロックのない位置・deck でない文書は −1。
- * ブロックの探し方は `web/htmlpage/pageModel.ts` の `blockIndexAt` と同じ（始まりが `offset` 以下で最後のもののうち、`offset` を含むもの＝入れ子は、いちばん内側）
+ * ブロックの探し方は `htmlpage-bridge.ts` の `blockIndexAt`（始まりが `offset` 以下で最後のもののうち、`offset` を含むもの＝入れ子は、いちばん内側）
  */
 export function slideOfOffset(doc: SlideBlocks, offset: number): number {
-  const bs = doc.blocks;
-  let lo = 0;
-  let hi = bs.length - 1;
-  let k = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if ((bs[mid]?.s ?? 0) <= offset) {
-      k = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
-  for (; k >= 0; k--) if ((bs[k]?.e ?? 0) > offset) return bs[k]?.slide ?? -1;
-  return -1;
+  const k = blockIndexAt(doc, offset);
+  return k < 0 ? -1 : (doc.blocks[k]?.slide ?? -1);
 }
 
 /** `locateSlide` の結果：`found`（`id` が、ちょうど 1 つ一致）・`moved`（`id` は無いが、題が、ちょうど 1 つ一致：自動で付け替えて見せてよい）・`review`（近いものはあるが、確かめる）・`orphan`（見つからない）。`index`：`orphan` は −1。`candidates`：近いスライドの番号（3 つまで。`review`・`orphan` のとき） */

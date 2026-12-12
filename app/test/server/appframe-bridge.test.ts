@@ -5,10 +5,16 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createApp } from '../../src/server/app';
-import { BRIDGE_SOURCE, frameDocument, PAGE_FRAME_BRIDGE, parseMode } from '../../src/server/appframe-bridge';
+import {
+  BRIDGE_SOURCE,
+  frameDocument,
+  PAGE_FRAME_BRIDGE,
+  parseDeck,
+  parseMode,
+} from '../../src/server/appframe-bridge';
 import { PAGE_BRIDGE_SOURCE } from '../../src/server/appframe-page-bridge';
+import { MAX_HEIGHT, parsePin, parseResize } from '../../src/shared/frame-size';
 import { parsePick, TEXT_MAX } from '../../src/shared/htmlapp-bridge';
-import { MAX_HEIGHT, parsePin, parseResize } from '../../src/shared/htmlapp-resize';
 import { BASE_STYLE, BRIDGE_COLORS } from '../../src/shared/htmlapp-theme';
 import { SELECTOR_MAX } from '../../src/shared/reveal';
 import { makeTopic, type Project, removeProject, tempProject } from './helpers';
@@ -1042,4 +1048,10 @@ test('parsePin：{ __rikai: 1, type: "pin" } だけ（余分なキーは捨て�
     { __rikai: 1, type: 'resize' },
   ])
     assert.equal(parsePin(bad), false);
+});
+
+test("parseDeck：?deck=：['1'] だけが真", () => {
+  expect(parseDeck(['1'])).toBe(true);
+  for (const v of [undefined, [], ['1', '1'], ['true'], ['0'], [''], ['01'], [' 1'], ['1 '], ['2']])
+    expect(parseDeck(v)).toBe(false);
 });

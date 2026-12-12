@@ -7,7 +7,6 @@
 // **見えない・紛らわしい文字は、見える形にする**（`reveal`：`shared/reveal.ts`）。ここでは、検査の段階（`parsePick`・`parseState`）で、**枠から来た文字列（selector・text・styles の値・state の文字列とキー）に、一度だけ**かける。
 // 保存・送信の形の検査（`parseFrameMeta`）も、同じ関数を通す（すでに見える形のものは、そのまま：何度かけても同じ。サーバーは、画面を信用せず、もう一度かける）。長さの上限は、置き換えの前の長さで測り（`shownLength`）、置き換えのあとの `state` が 8KB を超えたら捨てる（置き換えで、上限を迂回できない）。
 import { exactKeys, flat, int, isObj, type Obj, onlyKeys, parseBare, rectOf } from './frame-check';
-import { FRAME_IMAGE_NOTE } from './htmlapp-note';
 import { IMG_OUT_MAX_SIDE } from './image';
 import { reveal, SELECTOR_MAX, shownLength } from './reveal';
 import type { Anchor, FrameMeta, FramePick } from './types';
@@ -68,6 +67,8 @@ export const STYLE_VALUE_MAX = 300;
 export const TEXT_MAX = 80;
 /** 座標（枠の座標・px。整数）の絶対値の上限。橋のスクリプトも、この値で見る（`sane()`） */
 export const COORD_MAX = 100_000;
+/** 範囲の画像に、枠自身が作った画像が入ったとき：錨のラベルの注記（F42・F45。画面のストア〔入力欄〕と、ここの検査が共有する。錨のラベルは、いまも使う。AI にも、錨として届く） */
+export const FRAME_IMAGE_NOTE = '（枠の画像は、枠自身が作ったもの）';
 
 /** 選んだ要素の情報（`parsePick` の出力。`frameMeta.pick` と同じ形） */
 export type PickInfo = FramePick;

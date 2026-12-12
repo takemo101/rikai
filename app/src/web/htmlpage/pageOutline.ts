@@ -1,8 +1,8 @@
 // 完全な HTML のページの、左の目次（F61）の見出し：枠の文字の索引（`PageDoc.headings`：H1〜H3・300 まで。橋が集める）を、目次（`layout/Outline.tsx`）が読む形にする（純粋な関数）。置き場（Zustand）は `store/pageOutline.ts`。
 // 本文（Markdown）の見出しは、目次が、本文の DOM から集める。枠の中の DOM は、親が読めない：見出しの位置は、枠が `locate`（`pageComments.ts` が、スレッドの矩形と一緒に求める）で返す矩形（枠の座標）を、画面の座標へ直して使う。
 import type { LocateTarget, PageDoc } from '../../shared/htmlpage-bridge';
+import { blockIndexAt } from '../../shared/htmlpage-bridge';
 import type { PageOutlineHeading } from '../store/pageOutline';
-import { blockIndexAt } from './pageModel';
 
 /** 見出しの矩形を求める `locate` の目標の `tid`（`h<n>`：`n` は `PageDoc.headings` の添字。スレッド ID は `t<n>`・入力中の対象は `pending`・候補は `cand`：重ならない） */
 export const headingTid = (i: number): string => `h${i}`;

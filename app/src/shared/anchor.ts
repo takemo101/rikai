@@ -189,7 +189,7 @@ export function similarity(a: unknown, b: unknown): number {
 
 /** 「同じブロック・同じ要素」と見なす、文字の近さ（`similarity`）の下限。ブロックの探し直し（`locateBlock`）・ブロックの対応づけ（`diff.ts`）・位置の計算（`where.ts`・`where-html.ts`）が、同じ値を使う */
 export const SIMILAR = 0.5;
-/** 見出しの題の長さの上限（文字数。`where.ts`・`where-html.ts` が、同じ値で切る。`marked` を引かない場所に置くため、ここ） */
+/** 見出しの題の長さの上限（文字数。`where.ts`・`html-index.ts` が、同じ値で切る。`marked` を引かない場所に置くため、ここ） */
 export const HEADING_MAX = 100;
 export const EXCERPT = 200;
 

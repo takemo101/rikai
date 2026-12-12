@@ -2,7 +2,7 @@
 // 入力欄の対象を、新しい版の本文で確かめる規則（`verify`：`moveComposer` が付け、本文を描いたあと `confirmComposer` が外す。見つからなければ `loseComposerDraft`）は、ここだけ。
 // 他のスライスは、トースト（`showToast`。複数の項目を変える操作は、`toastState` を自分の 1 回の `set` に合成する）だけを使う。`drafts` の形・`imgGen` の世代の規則（遅れて終わるアップロードを捨てる）は、ここだけが持つ。
 import type { StateCreator } from 'zustand';
-import { FRAME_IMAGE_NOTE } from '../../../shared/htmlapp-note';
+import { FRAME_IMAGE_NOTE } from '../../../shared/htmlapp-bridge';
 import type { Anchor, FrameMeta } from '../../../shared/types';
 import {
   COMMENT_LATEST_ONLY,

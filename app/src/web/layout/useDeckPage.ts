@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { hasDeck } from '../../shared/slides';
+import { hasDeck } from '../../shared/deck-scan';
 import { isHtmlPage, type View } from '../lib/view';
 
 /**

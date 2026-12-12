@@ -1,4 +1,4 @@
-// 枠（html-app・完全な HTML のページ）から来た値の、検査の道具（`htmlapp-bridge.ts`・`htmlapp-resize.ts`・`htmlpage-bridge.ts` と、画面の受け口が共有する）。
+// 枠（html-app・完全な HTML のページ）から来た値の、検査の道具（`htmlapp-bridge.ts`・`frame-size.ts`・`htmlpage-bridge.ts` と、画面の受け口が共有する）。
 // 検査の流儀：手で書く・**自分の持つキーだけを読む**・余分なキーは捨てる（過不足なし）・返す値は新しく作ったオブジェクト。DOM に触れない純粋な関数だけ。
 import type { Rect } from './types';
 

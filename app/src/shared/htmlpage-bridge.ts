@@ -9,7 +9,7 @@
 //   枠 → 画面：`page-doc`（文字の索引）・`selection`（選択）・`hit`（強調・範囲・要素の外枠を押した）・`located`（`locate` への応答）・`probed`（`probe` への応答）・`moved`（内容なしの知らせ：`parseBare`）・
 //             `over`（ポインターが枠の中の要素に入った・強調・範囲・要素の外枠に触れた/離れた：`parseOver`。`tid` は、省略できる）
 //             ＋ スライドのあるページ（F73。`?deck=1` で作った枠）：`slides`（一覧）・`slide-state`（現在の位置）・`slide-thumb`（縮小図。`full-text` への応答には文字の実行 `runs`：`parseSlideRuns`）・`nav`（スワイプ：`parseNav`）・`key`（← →：`parseKey`）
-//             ＋ 既存の `resize`（上限だけ違う：`parseResize(data, PAGE_MAX_HEIGHT)`）・`pin`（`htmlapp-resize.ts`）・`pick`・`state`・`esc`・`snapshot`（`htmlapp-bridge.ts`）・`pick-cancel`
+//             ＋ 既存の `resize`（上限だけ違う：`parseResize(data, PAGE_MAX_HEIGHT)`）・`pin`（`frame-size.ts`）・`pick`・`state`・`esc`・`snapshot`（`htmlapp-bridge.ts`）・`pick-cancel`
 //   画面 → 枠：`hl`・`locate`・`zones`・`probe`・`snapshot-req`・`scroll`・`theme`・`pick-start`・`pick-cancel`・`goto`・`thumb-req`（`size`：`thumb`｜`full-text`）（下の `PageToFrame`。**画面 → 枠の和は、そこが正本**）
 //
 // **文字の座標（オフセット）は、2 種類**：
@@ -21,7 +21,16 @@
 // 頻度の上限（受ける側が数える。1 秒あたり）は、ここの定数（`PAGE_DOC_RATE`・`PAGE_SELECTION_RATE`・`PAGE_HIT_RATE`）。`located`・`probed` は、**親が出した id の、その枠からの、1 回だけ**（受ける側が管理）。
 // `rev`（文字の索引の版）が前より新しいかは、検査しない（呼ぶ側が見る）：`selection`・`located` は、親が持つ `PageDoc.rev` と違えば、捨てる。
 import { exactKeys, fin, flat, has, int, isObj, rectOf } from './frame-check';
-import { isTagName, type PickInfo, PNG_DATA_URL, parsePick, REQ_ID, shownTag, TEXT_MAX } from './htmlapp-bridge';
+import {
+  COORD_MAX,
+  isTagName,
+  type PickInfo,
+  PNG_DATA_URL,
+  parsePick,
+  REQ_ID,
+  shownTag,
+  TEXT_MAX,
+} from './htmlapp-bridge';
 import { type RevealEdit, reveal, revealEdits, SELECTOR_MAX } from './reveal';
 import {
   SLIDE_ID,
@@ -60,8 +69,6 @@ export const PAGE_HEADING_TEXT_MAX = 200;
 /** 1 つの位置につき、返す矩形の個数の上限・1 回の `locate` の目標の個数の上限 */
 export const PAGE_RECTS_MAX = 8;
 export const PAGE_LOCATE_MAX = 2000;
-/** 座標（枠の座標・px。整数）の絶対値の上限 */
-export const PAGE_COORD_MAX = 100_000;
 /** 受ける頻度の上限（1 秒あたり。橋は、それより少なく送る） */
 export const PAGE_DOC_RATE = 4;
 export const PAGE_SELECTION_RATE = 8;
@@ -130,6 +137,25 @@ export interface PageDoc {
   /** 枠が送った、そのままの文字（`selection` の引用の照合に使う）と、そのオフセットの対応 */
   raw: string;
   map: RevealMap;
+}
+
+/**
+ * 文字の位置（見える形）を含むブロックの番号（`doc.blocks` の添字：`PageDoc`・`slideOfOffset` の `SlideBlocks` が読む）。入れ子のブロックは、いちばん内側（橋の `blockIdxAt` と同じ規則：始まりが `c` 以下で最後のもののうち、`c` を含むもの）。なければ -1
+ */
+export function blockIndexAt(doc: { blocks: ReadonlyArray<{ s: number; e: number }> }, c: number): number {
+  const bs = doc.blocks;
+  let lo = 0;
+  let hi = bs.length - 1;
+  let k = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if ((bs[mid]?.s ?? 0) <= c) {
+      k = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  for (; k >= 0; k--) if ((bs[k]?.e ?? 0) > c) return k;
+  return -1;
 }
 
 /** `selection`（検査済み）：`rev`・`s`・`e` は、**生のオフセット**（`PageDoc.map` で見える形にする）。文字列は `reveal` 済み */
@@ -416,7 +442,7 @@ export function parsePageSel(data: unknown, model: PageDoc): PageSelection | { n
     const block = model.blocks.find((b) => b.id === blockId);
     if (!block || block.hash !== blockHash) return null;
   }
-  const rect = rectOf(data.rect, PAGE_COORD_MAX);
+  const rect = rectOf(data.rect, COORD_MAX);
   if (!rect) return null;
   const shownQuote = reveal(quote);
   if (shownQuote.length > PAGE_QUOTE_MAX) return null;
@@ -487,7 +513,7 @@ export function parseLocated(
     seen.add(tid);
     const rects: Rect[] = [];
     for (let j = 0; j < rectList.length; j++) {
-      const r = rectOf(rectList[j], PAGE_COORD_MAX);
+      const r = rectOf(rectList[j], COORD_MAX);
       if (!r) return null;
       rects.push(r);
     }
@@ -517,7 +543,7 @@ export function parseProbed(
   const { id, hash, tag } = b;
   const label = strMax(b.label, PAGE_LABEL_MAX);
   const sel = strMax(b.sel, SELECTOR_MAX);
-  const rect = rectOf(b.rect, PAGE_COORD_MAX);
+  const rect = rectOf(b.rect, COORD_MAX);
   if (typeof id !== 'string' || typeof hash !== 'string' || typeof tag !== 'string' || !isTagName(tag)) return null;
   if (label === null || sel === null || !rect) return null;
   const block = model.blocks.find((x) => x.id === id);

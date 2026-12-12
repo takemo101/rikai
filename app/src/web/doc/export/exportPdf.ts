@@ -1,7 +1,7 @@
 // 「PDF で保存」（F76）が印刷する文書：スライドのあるページ（deck）の、いま見ている版を、**「HTML を保存」と同じ書き出し**（`exportStandaloneHtml`：CSP の `<meta>`・スライドの実行部・印刷の CSS〔`@page` 1920×1080・1 スライド 1 ページ〕・検査）にして、
 // ①印刷の画面の既定のファイル名になる `<title>`（`<トピック>-<ページ>-v<版>`）に差し替え、②**資料の JavaScript を、すべて取り除く**（`printInert.ts`：印刷の枠は `allow-modals` つき）。PDF 自体は作らない（ブラウザの印刷の画面が作る：文字は選べる・検索できる）。
 // 印刷する枠は `printFrame.ts`・始め方は `layout/pdfSave.ts`。
-import { hasDeck } from '../../../shared/slides';
+import { hasDeck } from '../../../shared/deck-scan';
 import { fileStem } from '../../lib/download';
 import type { View } from '../../lib/view';
 import { assertExportable, ExportError } from './exportCommon';

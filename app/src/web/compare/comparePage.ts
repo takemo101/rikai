@@ -6,10 +6,10 @@
 
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { hasDeck } from '../../shared/deck-scan';
 import { followsTheme } from '../../shared/htmlapp-theme';
 import { reveal } from '../../shared/reveal';
 import { SLIDE_H, SLIDE_W } from '../../shared/slide-stage';
-import { hasDeck } from '../../shared/slides';
 import { appFrameDom } from '../htmlapp/apps';
 import { registerFrame } from '../htmlapp/frameBridge';
 import { type AppFrame, framesIn, releaseApps } from '../htmlapp/frameRegistry';
