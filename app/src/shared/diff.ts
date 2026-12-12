@@ -1,7 +1,7 @@
 // 版どうしの差分。DOM に触れない純粋な関数だけ（サーバー・画面・テストが共有する）。
 //  - diffText: 2 つの文字列の、トークン単位の差分（同じ・追加・削除）
 //  - matchBlocks: 前の版と今の版のブロックの対応づけ（同じ・変更・追加・削除）。順序を保つ。内容が同じでも、種類（tag）が違えば「変更」
-import { similarity } from './anchor';
+import { SIMILAR, similarity } from './anchor';
 
 /** 半角の英数字の連続・空白の連続は 1 つ、それ以外（日本語など）は 1 文字ずつ */
 export function tokenize(s: unknown): string[] {
@@ -95,7 +95,6 @@ export function diffText(a: unknown, b: unknown): DiffOp[] {
   return ops;
 }
 
-const SIMILAR = 0.5;
 /** 順序を保つ対応づけの表（ブロック数の積）の上限。超えたら、同じ内容を先頭から対応づける */
 export const MAX_BLOCK_CELLS = 4_000_000;
 /** 近いブロックを探すとき、比べる組の数の、全体の上限。使い切ったら、残りの区間は、追加と削除にする（時間の保護） */

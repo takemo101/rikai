@@ -389,8 +389,8 @@ function snap(text: string, hit: { start: number; end: number }, a: QuoteAnchor)
 const none = (reason: FollowReason): Follow => ({ state: 'orphan', score: 0, hit: null, candidates: [], reason });
 
 /**
- * 引用が、そのままでは見つからない本文（`doc`）で、近い文を探して、状態を決める。引用がなければ（ブロックへのコメント）、対象外：null。
- * 呼ぶ側が、先に `findQuote` で exact を確かめる（`locateQuote`）。
+ * 引用が、そのままでは見つからない本文（`doc`）で、近い文を探して、状態を決める。**引用がない（空・省略）ときも `null` は返さず**、短すぎるもの（`MIN_QUOTE` 未満）と同じく、`orphan`（理由 `short`）になる。
+ * だから、ブロックへのコメント（引用のないアンカー）には、呼ばない（呼ぶ側が、先に `quote` の有無で分ける）。呼ぶ側が、先に `findQuote` で exact を確かめる（`locateQuote`）。
  */
 export function followQuote(doc: Prepared, a: QuoteAnchor, budget: Budget = newBudget()): Follow {
   const quote = prepare(a.quote ?? '');

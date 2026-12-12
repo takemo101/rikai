@@ -2,7 +2,6 @@
 import { describe, expect, test } from 'vitest';
 import {
   hasDeck,
-  isLabelThread,
   LABELS,
   labelOfText,
   locateSlide,
@@ -298,12 +297,14 @@ describe('locateSlide：版を進めたあとの、スライド全体のコメ�
     expect(locateSlide({ id: 'gone', title: '認可の流れ', n: Number.NaN }, v2).state).toBe('moved');
     expect(locateSlide({ id: '__proto__' }, v2).state).toBe('orphan');
   });
-  test('titleNear：同じ=1・空=0・1 文字は同じときだけ', () => {
+  test('titleNear：同じ=1・空=0・1 文字は同じときだけ・大文字小文字と空白の違いは無視', () => {
     expect(titleNear('abc', 'abc')).toBe(1);
     expect(titleNear('', 'abc')).toBe(0);
     expect(titleNear('a', 'b')).toBe(0);
     expect(titleNear('a', 'a')).toBe(1);
     expect(titleNear('abcd', 'abxd')).toBeCloseTo(1 / 3);
+    expect(titleNear('ABC', 'abc')).toBe(1);
+    expect(titleNear('  Hello \n World ', 'hello world')).toBe(1);
   });
 });
 
@@ -326,28 +327,6 @@ describe('ラベルと理解の状態', () => {
     expect(labelOfText(` ${LABELS[1].text}`)).toBeNull();
     expect(labelOfText(undefined)).toBeNull();
     expect(labelOfText('')).toBeNull();
-  });
-  test('isLabelThread：人が作った・未解決・メッセージ 1 つ・本文が文と同じ', () => {
-    expect(isLabelThread(t(), 'confused')).toBe(true);
-    expect(isLabelThread(t(), 'skip')).toBe(false);
-    expect(isLabelThread(t({ resolved: true }), 'confused')).toBe(false);
-    expect(isLabelThread(t({ origin: 'ai' }), 'confused')).toBe(false);
-    expect(
-      isLabelThread(t({ messages: [{ author: 'user', text: 'このスライドが、わかりません！' }] }), 'confused'),
-    ).toBe(false);
-    expect(
-      isLabelThread(
-        t({
-          messages: [
-            { author: 'user', text: LABELS[0].text },
-            { author: 'ai', text: 'はい' },
-          ],
-        }),
-        'confused',
-      ),
-    ).toBe(false);
-    expect(isLabelThread(t({ messages: [{ author: 'ai', text: LABELS[0].text }] }), 'confused')).toBe(false);
-    expect(isLabelThread(t({ messages: [] }), 'confused')).toBe(false);
   });
   test('slideStatus の優先順：confused ＞ open ＞ done ＞ none', () => {
     expect(slideStatus([])).toBe('none');
@@ -391,6 +370,11 @@ describe('slideBodyTexts（PowerPoint の代替テキストの本文）', () => 
       '二枚目 本文2',
       '',
     ]);
+  });
+
+  test('解説（note）の前後・途中の空白が違っても、同じ文字として本文から除く（空白は 1 つに整えて比べる）', () => {
+    const d = doc([blk('表紙', 0), blk('解説:ここは補足', 0)]);
+    expect(slideBodyTexts(d, [{ note: ' 解説:ここは補足\n' }])).toEqual(['表紙 はじめに']);
   });
 
   test('入れ子（外側と内側のブロック）を二重に数えない。スライドの外（−1・undefined）・範囲外の番号は、無視する', () => {

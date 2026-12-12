@@ -13,7 +13,7 @@
 //   ・どの文字がソースのどこから来たかを、文字ごとに覚える（`starts`）：タグ・実体参照をまたぐ引用も、最初の文字と最後の文字のソースの位置から、行が決まる。
 // 要素（`sel`）：橋の `selectorOf`（`tag#id`・`tag.class.class2:nth-of-type(n)` を、` > ` でつないだもの）を、ソースから作った木で探す。木は、省略できる終了タグ・`tbody` などの
 // 暗黙の要素・`html`/`head`/`body` を、簡易に補う（ブラウザの木と、細部は違いうる）。だから、**1 つに決まり、かつ、要素の文字が、枠が申告した文字と合うときだけ**使う。
-import { commonPrefix, commonSuffix, EXCERPT, similarity } from './anchor';
+import { commonPrefix, commonSuffix, EXCERPT, HEADING_MAX, SIMILAR, similarity } from './anchor';
 import { PAGE_HTML_MAX } from './htmlpage-bridge';
 import { SLIDE_ID } from './slides';
 import type { Where } from './types';
@@ -21,10 +21,6 @@ import type { Where } from './types';
 /** これより大きい HTML は、解析しない（1 版の上限 `PAGE_HTML_MAX`。UTF-8 のバイト数なので、文字数はこれ以下） */
 export const WHERE_HTML_MAX_CHARS = PAGE_HTML_MAX;
 
-/** 見出しの題の長さ（`shared/where.ts` と同じ） */
-const HEADING_MAX = 100;
-/** 同じ要素と見なす、文字の近さ（`shared/where.ts` の `SAME_BLOCK` と同じ） */
-const SAME_BLOCK = 0.5;
 /** 引用の出現が、これを超えたら、決められないものとして断る（最悪の入力で、遅くならない） */
 const HITS_MAX = 200;
 /** 省略できる終了タグ・閉じタグが、開いている要素を探す深さの上限（ふつうの文書は、数段。深い入れ子の入力でも、線形の時間で終わる） */
@@ -790,7 +786,7 @@ function related(idx: HtmlIndex, node: HNode, hints: readonly string[], strict: 
   if (!own || !hs.length) return true;
   const head = own.slice(0, EXCERPT);
   return hs.some(
-    (h) => own.includes(h) || h.includes(own) || (!strict && similarity(head, h.slice(0, EXCERPT)) >= SAME_BLOCK),
+    (h) => own.includes(h) || h.includes(own) || (!strict && similarity(head, h.slice(0, EXCERPT)) >= SIMILAR),
   );
 }
 

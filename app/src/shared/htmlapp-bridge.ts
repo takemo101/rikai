@@ -6,7 +6,7 @@
 
 // **見えない・紛らわしい文字は、見える形にする**（`reveal`：`shared/reveal.ts`）。ここでは、検査の段階（`parsePick`・`parseState`）で、**枠から来た文字列（selector・text・styles の値・state の文字列とキー）に、一度だけ**かける。
 // 保存・送信の形の検査（`parseFrameMeta`）も、同じ関数を通す（すでに見える形のものは、そのまま：何度かけても同じ。サーバーは、画面を信用せず、もう一度かける）。長さの上限は、置き換えの前の長さで測り（`shownLength`）、置き換えのあとの `state` が 8KB を超えたら捨てる（置き換えで、上限を迂回できない）。
-import { exactKeys, flat, int, isObj, type Obj, onlyKeys, parseBare } from './frame-check';
+import { exactKeys, flat, int, isObj, type Obj, onlyKeys, parseBare, rectOf } from './frame-check';
 import { FRAME_IMAGE_NOTE } from './htmlapp-note';
 import { IMG_OUT_MAX_SIDE } from './image';
 import { reveal, SELECTOR_MAX, shownLength } from './reveal';
@@ -92,18 +92,12 @@ const rawLength: Len = (s) => s.length;
 
 /** `pick` の中身（selector・tag・text・rect・styles・frame）の検査。キーの過不足は、呼ぶ側が見る。厳密：型違い・長すぎる・NaN・許可リストにないスタイルは、全体を捨てる（null）。文字列には `reveal` をかける */
 function pickFields(data: Obj, len: Len): PickInfo | null {
-  const { selector, tag, text, rect, styles, frame } = data;
+  const { selector, tag, text, styles, frame } = data;
   if (typeof selector !== 'string' || !selector || len(selector) > SELECTOR_MAX) return null;
   if (typeof tag !== 'string' || !TAG.test(tag)) return null;
   if (typeof text !== 'string' || len(text) > TEXT_MAX) return null;
-  if (!isObj(rect) || !exactKeys(rect, ['x', 'y', 'w', 'h'])) return null;
-  const [x, y, w, h] = [
-    int(rect.x, -COORD_MAX, COORD_MAX),
-    int(rect.y, -COORD_MAX, COORD_MAX),
-    int(rect.w, 0, COORD_MAX),
-    int(rect.h, 0, COORD_MAX),
-  ];
-  if (x === null || y === null || w === null || h === null) return null;
+  const rect = rectOf(data.rect, COORD_MAX);
+  if (rect === null) return null;
   if (!isObj(styles) || Object.keys(styles).length > STYLE_KEYS.length) return null;
   const outStyles: Record<string, string> = {};
   for (const k of Object.keys(styles)) {
@@ -118,7 +112,7 @@ function pickFields(data: Obj, len: Len): PickInfo | null {
     selector: flat(reveal(selector)),
     tag,
     text: flat(reveal(text)),
-    rect: { x, y, w, h },
+    rect,
     styles: outStyles,
     frame: { w: fw, h: fh },
   };
@@ -230,8 +224,9 @@ export const parseEsc = (data: unknown): boolean => parseBare(data, 'esc');
 export const SNAPSHOT_MAX_CHARS = 1_600_000;
 export const SNAPSHOT_SEND_MAX_CHARS = 1_500_000;
 export const SNAPSHOT_MAX_SIDE = IMG_OUT_MAX_SIDE;
-const PNG_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
-/** 画面が出す、画像の要求の印の形（`snapshotId`）。橋のスクリプトも、この正規表現で、`snapshot-req` の `id` を確かめる */
+/** 枠が返す PNG の data URL の形（`snapshot`・`slide-thumb` の `png`。`g` を付けない：`test` が `lastIndex` を持たない）。長さの上限は、受ける側が別に見る */
+export const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+/** 画面が出す、画像の要求の印の形（`snapshotId`。スライドの縮小図の `thumb-req` の `id` も同じ形）。橋のスクリプトも、この正規表現で、`snapshot-req` の `id` を確かめる */
 export const REQ_ID = /^s[0-9]{1,9}$/;
 
 /** 画面が、枠に頼む画像の、要求の印（`snapshot-req` の id。応答を結びつける） */
@@ -252,7 +247,7 @@ export function parseSnapshot(data: unknown): { id: string; png: string | null }
   const { id, png } = data;
   if (typeof id !== 'string' || !REQ_ID.test(id)) return null;
   if (png === null) return { id, png: null };
-  if (typeof png !== 'string' || png.length > SNAPSHOT_MAX_CHARS || !PNG_URL.test(png)) return null;
+  if (typeof png !== 'string' || png.length > SNAPSHOT_MAX_CHARS || !PNG_DATA_URL.test(png)) return null;
   return { id, png };
 }
 

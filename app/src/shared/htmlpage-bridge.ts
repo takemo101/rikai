@@ -8,9 +8,9 @@
 // 枠が送るのは `{ __rikai: 1, type, … }`：
 //   枠 → 画面：`page-doc`（文字の索引）・`selection`（選択）・`hit`（強調・範囲・要素の外枠を押した）・`located`（`locate` への応答）・`probed`（`probe` への応答）・`moved`（内容なしの知らせ：`parseBare`）・
 //             `over`（ポインターが枠の中の要素に入った・強調・範囲・要素の外枠に触れた/離れた：`parseOver`。`tid` は、省略できる）
-//             ＋ スライドのあるページ（F73。`?deck=1` で作った枠）：`slides`（一覧）・`slide-state`（現在の位置）・`slide-thumb`（縮小図）・`nav`（スワイプ）
+//             ＋ スライドのあるページ（F73。`?deck=1` で作った枠）：`slides`（一覧）・`slide-state`（現在の位置）・`slide-thumb`（縮小図。`full-text` への応答には文字の実行 `runs`：`parseSlideRuns`）・`nav`（スワイプ：`parseNav`）・`key`（← →：`parseKey`）
 //             ＋ 既存の `resize`（上限だけ違う：`parseResize(data, PAGE_MAX_HEIGHT)`）・`pin`（`htmlapp-resize.ts`）・`pick`・`state`・`esc`・`snapshot`（`htmlapp-bridge.ts`）・`pick-cancel`
-//   画面 → 枠：`hl`・`locate`・`zones`・`probe`・`snapshot-req`・`scroll`・`theme`・`pick-start`・`pick-cancel`・`goto`・`thumb-req`（`size`：`thumb`｜`full`）（下の `PageToFrame`。**画面 → 枠の和は、そこが正本**）
+//   画面 → 枠：`hl`・`locate`・`zones`・`probe`・`snapshot-req`・`scroll`・`theme`・`pick-start`・`pick-cancel`・`goto`・`thumb-req`（`size`：`thumb`｜`full-text`）（下の `PageToFrame`。**画面 → 枠の和は、そこが正本**）
 //
 // **文字の座標（オフセット）は、2 種類**：
 //   ・生（raw）：枠が送った `text` の UTF-16 の位置。枠とやり取りする位置（`selection` の `s`・`e`、`hl`・`locate` の `s`・`e`）は、すべて生。
@@ -20,8 +20,8 @@
 //
 // 頻度の上限（受ける側が数える。1 秒あたり）は、ここの定数（`PAGE_DOC_RATE`・`PAGE_SELECTION_RATE`・`PAGE_HIT_RATE`）。`located`・`probed` は、**親が出した id の、その枠からの、1 回だけ**（受ける側が管理）。
 // `rev`（文字の索引の版）が前より新しいかは、検査しない（呼ぶ側が見る）：`selection`・`located` は、親が持つ `PageDoc.rev` と違えば、捨てる。
-import { exactKeys, flat, int, isObj } from './frame-check';
-import { isTagName, type PickInfo, parsePick, shownTag, TEXT_MAX } from './htmlapp-bridge';
+import { exactKeys, fin, flat, has, int, isObj, rectOf } from './frame-check';
+import { isTagName, type PickInfo, PNG_DATA_URL, parsePick, REQ_ID, shownTag, TEXT_MAX } from './htmlapp-bridge';
 import { type RevealEdit, reveal, revealEdits, SELECTOR_MAX } from './reveal';
 import {
   SLIDE_ID,
@@ -204,23 +204,13 @@ export type PageToFrame =
   | { __rikai: 1; type: 'pick-cancel' }
   /** スライド表示の枠だけ：スライドの番号へ移る（`next`／`prev` の計算は親：`shared/slides.ts`）。`rev` が違う・範囲外は、枠が無視する */
   | { __rikai: 1; type: 'goto'; rev: number; slide: number }
-  /** スライド表示の枠だけ：`slide` 番のスライドを、`size`（`thumb`＝480×270・`full`＝1920×1080）の PNG に撮らせる（`id`：`snapshotId` と同じ形。応答は `slide-thumb`） */
+  /** スライド表示の枠だけ：`slide` 番のスライドを、`size`（`thumb`＝480×270・`full-text`＝1920×1080＋文字の実行 `runs`）の PNG に撮らせる（`id`：`snapshotId` と同じ形。応答は `slide-thumb`） */
   | { __rikai: 1; type: 'thumb-req'; id: string; slide: number; size: SlideThumbSize };
 
 // ---- 検査の道具 ----
 
-const has = Object.prototype.hasOwnProperty;
 /** 枠の文字列（長さは、見える形にする前の長さで測る）。上限を超える・文字列でないものは null */
 const strMax = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length <= max ? v : null);
-
-function rectOf(v: unknown): Rect | null {
-  if (!isObj(v) || !exactKeys(v, ['x', 'y', 'w', 'h'])) return null;
-  const x = int(v.x, -PAGE_COORD_MAX, PAGE_COORD_MAX);
-  const y = int(v.y, -PAGE_COORD_MAX, PAGE_COORD_MAX);
-  const w = int(v.w, 0, PAGE_COORD_MAX);
-  const h = int(v.h, 0, PAGE_COORD_MAX);
-  return x === null || y === null || w === null || h === null ? null : { x, y, w, h };
-}
 
 /** 長さ（配列の `length`）が上限の内側の配列か（要素を読む前に確かめる：巨大な疎の配列で、回らない） */
 const arrayOf = (v: unknown, max: number): unknown[] | null => (Array.isArray(v) && v.length <= max ? v : null);
@@ -426,7 +416,7 @@ export function parsePageSel(data: unknown, model: PageDoc): PageSelection | { n
     const block = model.blocks.find((b) => b.id === blockId);
     if (!block || block.hash !== blockHash) return null;
   }
-  const rect = rectOf(data.rect);
+  const rect = rectOf(data.rect, PAGE_COORD_MAX);
   if (!rect) return null;
   const shownQuote = reveal(quote);
   if (shownQuote.length > PAGE_QUOTE_MAX) return null;
@@ -497,7 +487,7 @@ export function parseLocated(
     seen.add(tid);
     const rects: Rect[] = [];
     for (let j = 0; j < rectList.length; j++) {
-      const r = rectOf(rectList[j]);
+      const r = rectOf(rectList[j], PAGE_COORD_MAX);
       if (!r) return null;
       rects.push(r);
     }
@@ -527,7 +517,7 @@ export function parseProbed(
   const { id, hash, tag } = b;
   const label = strMax(b.label, PAGE_LABEL_MAX);
   const sel = strMax(b.sel, SELECTOR_MAX);
-  const rect = rectOf(b.rect);
+  const rect = rectOf(b.rect, PAGE_COORD_MAX);
   if (typeof id !== 'string' || typeof hash !== 'string' || typeof tag !== 'string' || !isTagName(tag)) return null;
   if (label === null || sel === null || !rect) return null;
   const block = model.blocks.find((x) => x.id === id);
@@ -586,11 +576,9 @@ const RUN_KEYS = ['t', 'x', 'y', 'w', 'h', 'fs', 'fw', 'it', 'c', 'ff', 'al', 'u
 const RUN_COLOR = /^#[0-9a-fA-F]{6}$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: 制御文字・行区切り・双方向の制御を除くのが目的
 const RUN_TEXT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
-// biome-ignore lint/suspicious/noControlCharactersInRegex: 書体の名前に、制御文字を許さない
-const RUN_FONT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+// `test` に使うので、`g` を付けない（`g` つきの `test` は `lastIndex` を持ち、呼ぶたびに結果が変わる）。文字クラスは `RUN_TEXT_BAD` と同じ
+const RUN_FONT_BAD = new RegExp(RUN_TEXT_BAD.source);
 const RUN_FONT_MAX = 64;
-const THUMB_ID = /^s[0-9]{1,9}$/;
-const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
 
 /**
  * 枠のメッセージの `rev`（整数・0 以上）だけを読む（自分の持つキーだけ。ほかは見ない。検査ではない）。**`slides`・`slide-state` が、`page-doc` より先に届いた**とき（`rev` が、親の持つ `PageDoc.rev` より大きい）に、
@@ -660,7 +648,7 @@ export function parseSlideThumb(
   )
     return null;
   const { id, png } = data;
-  if (typeof id !== 'string' || !THUMB_ID.test(id) || id !== expectId) return null;
+  if (typeof id !== 'string' || !REQ_ID.test(id) || id !== expectId) return null;
   const slide = int(data.slide, 0, slides.items.length - 1);
   if (slide === null) return null;
   if (png === null)
@@ -723,9 +711,6 @@ export function parseSlideRuns(data: unknown): SlideRun[] | null {
   return out;
 }
 
-/** 有限の数で、`[min, max]` の中（それ以外は null） */
-const fin = (v: unknown, min: number, max: number): number | null =>
-  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null;
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 
 /** `{ __rikai: 1, type: 'nav', dir }` の検査（タッチのスワイプ。`next`｜`prev`）。前後の計算は、親（`nextSlide`・`prevSlide`）。余分なキー・知らない値は null */
