@@ -39,7 +39,7 @@ export function DeckBar() {
         type="button"
         className="tbtn dk-prev"
         aria-label="前へ戻る"
-        title="前のスライドへ戻ります"
+        title="前のスライドへ戻ります（←）"
         disabled={prev === null}
         onClick={() => move?.('prev')}
       >
@@ -56,7 +56,7 @@ export function DeckBar() {
         type="button"
         className="tbtn dk-next"
         aria-label="次へ進む"
-        title="次のスライドへ進みます"
+        title="次のスライドへ進みます（→）"
         disabled={next === null}
         onClick={() => move?.('next')}
       >
