@@ -6,7 +6,7 @@
 // 読み込みの失敗：枠の中身（サーバーの応答）が読み込めないと、橋が動かず、高さの知らせ（`resize`）が届かない：読み込みが終わって 4 秒たっても届かないとき、説明と「もう一度読み込む」を出す。
 // **コメント**（文字列：S3）：文を選ぶ・強調・番号の丸は、`usePageComments`（`pageComments.ts`）が、枠につなぐ。要素のコメント（S2）：上のバー（`PageBar.tsx`）の「要素を選ぶ」→ `pagePick.ts`。範囲のコメント（S4）：本文の右下の「範囲を選ぶ」→ `pageRegion.ts`。
 // **スライド表示**（F73）：規約のページ（`hasDeck`：`<section class="slide">` が 2 枚以上）は、いつもスライド表示（枠を `?deck=1` で作る：`deck`）。「通常」へ戻す切り替えは、ない（規約のないページ・`data-no-deck` のページが、通常の表示）。
-//   本文は、上のバー（幅は出さない）・舞台（枠を 1920×1080 に固定して、窓に合わせて縮める：`frameBridge.ts` の `stage`）・操作帯（`layout/DeckBar.tsx`）・解説欄（`layout/SlideNotes.tsx`：中身に応じて伸び、本文の領域の 40% まで。解説のないスライドでは出ない。高さの決まり事・浮かぶ「範囲を選ぶ」の置き場：`deckLayout.ts`）。`auto=false` で登録し、`resize`・`pin` は無視する。
+//   本文は、上のバー（幅は出さない）・舞台（枠を 1920×1080 に固定して、窓に合わせて縮める：`frameBridge.ts` の `stage`）・操作帯（`layout/DeckBar.tsx`）・解説欄（`layout/SlideNotes.tsx`：**高さは固定**〔本文の領域に対する割合：仕切りで変える〕。解説のないスライドでは、同じ高さで「解説がありません」。デッキのどこにも解説がなければ出ない。高さの測り方・浮かぶ「範囲を選ぶ」の置き場：`deckLayout.ts`）。`auto=false` で登録し、`resize`・`pin` は無視する。
 //   コメント（文・要素・範囲・ラベル）は、通常の表示と同じ土台（`usePageComments`・`pageComments.ts` の `deck`）：隠れたスライドの文字にも付く（現在のスライドだけが、舞台に印として出る）。スライドの一覧・位置は `pageSlides.ts` が検査して `store/slides.ts` へ。外観のモードを切り替えると、枠を作り直す。
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,7 +28,7 @@ import { escapeStep } from '../lib/escape';
 import { resolvedTheme } from '../lib/theme';
 import { DeckLabels } from '../panel/SlideLabels';
 import { useUi } from '../store/ui';
-import { notesFit, trackDeckUnder } from './deckLayout';
+import { trackDeckUnder } from './deckLayout';
 import { mountPageBar, type PageBarHandle } from './PageBar';
 import { padWhileFramed } from './pageFocus';
 import { createPageLoad } from './pageLoad';
@@ -109,7 +109,7 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
       const stagewrap = h('div', { class: 'stagewrap' }, wrapEl); // 舞台の置き場（枠の縮小の基準：`.appview`）
       const deckbar = h('div', { class: 'deckhost deck-barhost' }); // 操作帯の置き場（最大表示では、高さ 0 の目印：帯は、舞台の下に浮かぶ：`styles/app.css` の `.max-float`）
       const labels = h('div', { class: 'deckhost deck-labels' }); // ワンクリックのラベル（最大表示のあいだだけ見える：`panel/slides.css`）
-      const notes = h('div', { class: 'deckhost deck-notes' }); // 解説欄（中身に応じて伸び、本文の領域の 40% まで：`htmlpage.css`）
+      const notes = h('div', { class: 'deckhost deck-notes' }); // 解説欄（高さは固定：本文の領域に対する割合。仕切りで変える：`htmlpage.css`・`layout/SlideNotes.tsx`）
       // 読み込みの失敗の帯：高さの知らせは、スライド表示の枠では無視する（`auto=false`）ので、最初の `slides` が届いたことを、読み込めたしるしにする
       const load = createPageLoad(frameEl, {
         fit: { visible: () => null },
@@ -139,7 +139,7 @@ export function PageFrame({ view, markdown: source }: ArticleProps) {
           <DeckLabels />
         </QueryClientProvider>,
       );
-      mountDeckPart(notes, frame, <SlideNotes fits={() => notesFit(host, stagewrap, notes)} />);
+      mountDeckPart(notes, frame, <SlideNotes deck={{ host, stage: stagewrap, notes }} />);
       const untrack = trackDeckUnder(host, stagewrap); // 浮かぶ「範囲を選ぶ」の置き場：舞台の領域の隅（解説・操作帯の上）
       return () => {
         untrack();

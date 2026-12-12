@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 最大表示の小さな帯（`layout/MaxBar.tsx`）の「解説」：スライドのあるページ（枠が出ていて、どこかに解説がある）だけ出る・このスライドに解説がなければ押せない・押すと `stage.notes` が切り替わる（`aria-expanded`）。
+// 最大表示の小さな帯（`layout/MaxBar.tsx`）の「解説」：スライドのあるページ（枠が出ていて、どこかに解説がある）だけ出る・解説のないスライドでも押せる（シートは、同じ高さで「解説がありません」を出す）・押すと `stage.notes` が切り替わる（`aria-expanded`）。
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { MaxBar } from '../../../src/web/layout/MaxBar';
@@ -36,7 +36,7 @@ test('スライドのあるページ（解説がある）だけ出す：枠が�
   expect(button()).not.toBeNull();
 });
 
-test('押すと `stage.notes` が切り替わる（`aria-expanded`）。このスライドに解説がなければ、押せない', () => {
+test('押すと `stage.notes` が切り替わる（`aria-expanded`）。解説のないスライドでも、押せる（シートは、「解説がありません」で、同じ高さ）。シートが開いたままスライドを移っても、開いたまま', () => {
   publish(withNotes);
   render(<MaxBar view={null} />);
   expect(button()?.getAttribute('aria-expanded')).toBe('false');
@@ -46,8 +46,16 @@ test('押すと `stage.notes` が切り替わる（`aria-expanded`）。この�
   expect(button()?.getAttribute('aria-controls')).toBe('slide-notes-body');
   fireEvent.click(button() as HTMLButtonElement);
   expect(useUi.getState().notes).toBe(false);
-  // 2 枚目：解説なし
+  // 2 枚目：解説なし：押せる。開いたシートは、そのまま（本文は「解説がありません」）
   act(() => useSlides.getState().setCur(1));
-  expect(button()?.disabled).toBe(true);
+  expect(button()?.disabled).toBe(false);
   expect(button()?.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(button() as HTMLButtonElement);
+  expect(useUi.getState().notes).toBe(true);
+  expect(button()?.getAttribute('aria-expanded')).toBe('true');
+  expect(button()?.getAttribute('title')).toContain('このスライドには、解説がありません');
+  act(() => useSlides.getState().setCur(0)); // 解説のあるスライドへ戻っても、開いたまま
+  expect(button()?.getAttribute('aria-expanded')).toBe('true');
+  act(() => useSlides.getState().setCur(1));
+  expect(button()?.getAttribute('aria-expanded')).toBe('true'); // 解説のないスライドへ移っても、開いたまま
 });

@@ -1,6 +1,6 @@
 // スライド表示（F73）の解説欄（AI の補足）の e2e：実際の Chrome・本物の隔離した枠で、見え方を**実測**する。資料は、作り物（`slides-samples.ts` の 10 枚の、1 枚目と 9 枚目の解説を長くしたもの）。
-// 確かめること：解説の領域が、**舞台の下**に出て、文が切れずに読める（領域の中でスクロールすれば、最後の文まで見える）・領域は、本文の領域（`#article.deck`）の 40% 以下・窓が低いときは、畳んだ状態で始まる（舞台が 360px 未満にならない）・
-// 見出し行は、ボタン（`aria-expanded`）で、畳む／広げるができ、スライドを移っても、その選びを保つ・解説のないスライドでは、領域を出さない（空の枠を出さない）・スライドを移ると、解説の先頭に戻る・
+// 確かめること：解説の領域が、**舞台の下**に出て、文が切れずに読める（領域の中でスクロールすれば、最後の文まで見える）・領域は、本文の領域（`#article.deck`）の 60% 以下（高さは固定：既定は約 26%：`slide-notes-resize.spec.ts`）・窓が低いときは、畳んだ状態で始まる（舞台が 360px 未満にならない）・
+// 見出し行は、ボタン（`aria-expanded`）で、畳む／広げるができ、スライドを移っても、その選びを保つ・解説のないスライドでは、欄は残って「解説がありません」（同じ高さ）・スライドを移ると、解説の先頭に戻る・
 // **浮かぶ「範囲を選ぶ」（`#regbtn`）が、解説・操作帯・上のバーと、矩形で重ならない**（窓 1360×800・1360×600・760×800・375×700：通常・最大表示）・最大表示では、解説は、小さな帯の「解説」で開くシート（Esc で閉じる）・
 // 文字（15px 以上・行間 1.8・1 行の長さの上限）・ライト／ダークの配色（AA）・外への通信 0。
 import type { Locator, Page } from '@playwright/test';
@@ -133,10 +133,10 @@ test.describe('解説欄（AI の補足）', () => {
       await expectNoOverlap(page);
       await shot(page, `${w}x${h}-open`);
 
-      // 文が切れない：領域は、列の 40% 以下で、はみ出す分は、領域の中でスクロール。最後の文まで、見える所へ持ってこられる
+      // 文が切れない：領域は、列の 60% 以下で、はみ出す分は、領域の中でスクロール。最後の文まで、見える所へ持ってこられる
       const col = await rectOf(page.locator('#article.deck'));
       const reg = await rectOf(region(page));
-      expect(reg.bottom - reg.top).toBeLessThanOrEqual((col.bottom - col.top) * 0.4 + 2);
+      expect(reg.bottom - reg.top).toBeLessThanOrEqual((col.bottom - col.top) * 0.6 + 2);
       expect(reg.bottom).toBeLessThanOrEqual(col.bottom + 1); // 窓の外へ出ない
       const b = body(page);
       const m = await b.evaluate((e) => ({
@@ -198,9 +198,10 @@ test.describe('解説欄（AI の補足）', () => {
     await expect(body(page)).toHaveCount(0);
     await head(page).click();
     await expect(head(page)).toHaveAttribute('aria-expanded', 'true');
-    await nextBtn(page).click(); // 10 枚目：解説なし → 領域が消える
+    await nextBtn(page).click(); // 10 枚目：解説なし → 欄は残る（同じ高さで「解説がありません」）
     await expect(count(page)).toHaveText('10 / 10');
-    await expect(region(page)).toHaveCount(0);
+    await expect(region(page)).toHaveCount(1);
+    await expect(body(page)).toHaveText('このスライドには、解説がありません');
     await prevBtn(page).click(); // 9 枚目へ戻る：広げたまま
     await expect(count(page)).toHaveText('9 / 10');
     await expect(head(page)).toHaveAttribute('aria-expanded', 'true');
@@ -210,23 +211,24 @@ test.describe('解説欄（AI の補足）', () => {
     await expect(head(page)).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('解説のないスライドでは、領域を出さない（空の枠を出さない）。操作帯は残り、「範囲を選ぶ」は舞台の隅', async ({
+  test('解説のないスライドでも、欄は残る（同じ高さ：舞台は揺れない）。操作帯は残り、「範囲を選ぶ」は舞台の隅', async ({
     page,
     app,
   }) => {
     await openDeck(page, app, 1360, 800);
     const withNotes = (await stage(page).boundingBox())?.height ?? 0;
+    const reg = await rectOf(region(page));
     await nextBtn(page).click(); // 2 枚目：解説なし
     await expect(count(page)).toHaveText('2 / 10');
-    await expect(region(page)).toHaveCount(0);
+    await expect(region(page)).toHaveCount(1);
     await expect(page.locator('.deckbar')).toBeVisible();
     await settle(page);
-    expect((await stage(page).boundingBox())?.height ?? 0).toBeGreaterThan(withNotes);
+    expect((await stage(page).boundingBox())?.height ?? 0).toBeCloseTo(withNotes, 0);
+    expect(await rectOf(region(page))).toEqual(reg);
     await expectNoOverlap(page);
-    // 領域が消えた分の高さの、空の枠がない：操作帯が、本文の領域の最下部に接する
+    // 欄は、本文の領域の最下部に接する
     const col = await rectOf(page.locator('#article.deck'));
-    const bar = await rectOf(page.locator('.deckbar'));
-    expect(col.bottom - bar.bottom).toBeLessThan(2);
+    expect(col.bottom - (await rectOf(region(page))).bottom).toBeLessThan(2);
   });
 
   test('スライドを移ると、解説の先頭に戻る（長い解説を読み進めたあとでも）', async ({ page, app }) => {
@@ -269,7 +271,7 @@ test.describe('解説欄（AI の補足）', () => {
     await shot(page, 'max-open');
     const col = await rectOf(page.locator('#article.deck'));
     const reg = await rectOf(region(page));
-    expect(reg.bottom - reg.top).toBeLessThanOrEqual((col.bottom - col.top) * 0.4 + 2);
+    expect(reg.bottom - reg.top).toBeLessThanOrEqual((col.bottom - col.top) * 0.6 + 2);
     await body(page).evaluate((e) => e.scrollTo(0, e.scrollHeight));
     expect(inside(await rectOf(body(page).getByText(LAST.slice(0, 12)).last()), await rectOf(body(page)))).toBe(true);
     // 見出し行のボタンでも、閉じる

@@ -138,12 +138,12 @@ test('枠の `slides`・`slide-state`：左の一覧（題と番号のカード�
   await waitFor(() => expect(count()).toBe('2 / 3'));
   expect(document.querySelector('.slide-notes p')?.textContent).toBe('<b>強い</b>解説');
   expect(document.querySelector('.slide-notes b')).toBeNull();
-  // 3 枚目（最後）：次へが無効・解説なし（領域を出さない）
+  // 3 枚目（最後）：次へが無効・解説なし（欄は残して「解説がありません」）
   fromFrame(slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   expect(buttons().next.disabled).toBe(true);
   expect(buttons().prev.disabled).toBe(false);
-  expect(document.querySelector('.slide-notes')).toBeNull(); // 解説のないスライドでは、領域を出さない
+  expect(document.querySelector('.slide-notes .sn-body')?.textContent).toBe('このスライドには、解説がありません'); // 解説のないスライドでも、欄は残る（同じ高さ）
   expect(
     document.querySelector('.deckbar .dk-count')?.closest('[aria-live]')?.getAttribute('aria-live') ??
       document.querySelector('.dk-count')?.getAttribute('aria-live'),

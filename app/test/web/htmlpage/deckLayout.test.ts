@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-// 舞台まわりの高さ（`htmlpage/deckLayout.ts`）：解説欄を広げて始めてよいか（`notesFit`：最大の解説欄を出しても、舞台が 360px 以上）・舞台の下の高さを `#doc` の `--deck-under` に入れ、止めると外す（`trackDeckUnder`）。
+// 舞台まわりの高さ（`htmlpage/deckLayout.ts`）：寸法を測る（`measureDeck`：本文の領域の高さと、舞台・解説欄を除いた高さ）・変化を見る（`observeDeck`）・解説欄を広げて始めてよいか（`notesFit`：設定した高さの欄を出しても、舞台が 360px 以上）・舞台の下の高さを `#doc` の `--deck-under` に入れ、止めると外す（`trackDeckUnder`）。
 // jsdom にはレイアウトがない：寸法は、要素の `clientHeight`・`offsetHeight`・`getBoundingClientRect` を差し替えて与える。実際の寸法は、実際の Chrome の e2e（`e2e/slide-notes.spec.ts`）。
 import { afterEach, expect, test } from 'vitest';
 import {
   DECK_UNDER_VAR,
-  NOTES_MAX_RATIO,
+  type DeckBox,
+  measureDeck,
   notesFit,
+  observeDeck,
   STAGE_MIN_H,
   trackDeckUnder,
 } from '../../../src/web/htmlpage/deckLayout';
@@ -31,32 +33,93 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test('notesFit：最大の解説欄（本文の領域の 40%）を出しても、舞台が 360px 以上のときだけ、広げて始める', () => {
-  const host = document.createElement('div');
-  const stage = document.createElement('div');
-  const notes = document.createElement('div');
-  const set = (total: number, stageH: number, notesH: number): void => {
-    size(host, { clientHeight: total });
-    size(stage, { offsetHeight: stageH });
-    size(notes, { offsetHeight: notesH });
+function boxOf(): { box: DeckBox; set: (total: number, stageH: number, notesH: number) => void } {
+  const box: DeckBox = {
+    host: document.createElement('div'),
+    stage: document.createElement('div'),
+    notes: document.createElement('div'),
   };
-  // 舞台以外（上のバー・操作帯）が 73px：total × 0.6 − 73 ≥ 360 ⇔ total ≥ 721.7
-  expect(NOTES_MAX_RATIO).toBe(0.4);
-  expect(STAGE_MIN_H).toBe(360);
-  set(722, 722 - 73, 0);
-  expect(notesFit(host, stage, notes)).toBe(true);
-  set(721, 721 - 73, 0);
-  expect(notesFit(host, stage, notes)).toBe(false);
-  // 解説欄の今の高さに、よらない（畳んで 32px・広げて 280px：舞台は、その分だけ小さい）
-  set(756, 756 - 73 - 32, 32);
-  expect(notesFit(host, stage, notes)).toBe(true);
-  set(756, 756 - 73 - 280, 280);
-  expect(notesFit(host, stage, notes)).toBe(true);
-  set(600, 600 - 73 - 32, 32);
-  expect(notesFit(host, stage, notes)).toBe(false);
-  // 測れない（レイアウトのない環境）：広げる
+  return {
+    box,
+    set: (total, stageH, notesH) => {
+      size(box.host, { clientHeight: total });
+      size(box.stage, { offsetHeight: stageH });
+      size(box.notes, { offsetHeight: notesH });
+    },
+  };
+}
+
+test('measureDeck：本文の領域の高さと、舞台・解説欄を除いた高さ。解説欄の今の高さ（畳む・広げる）に、よらない。測れない（高さ 0）なら null', () => {
+  const { box, set } = boxOf();
+  set(800, 800 - 73, 0); // 解説欄なし
+  expect(measureDeck(box)).toEqual({ total: 800, other: 73 });
+  set(800, 800 - 73 - 32, 32); // 畳んだ（見出し行だけ）
+  expect(measureDeck(box)).toEqual({ total: 800, other: 73 });
+  set(800, 800 - 73 - 208, 208); // 広げた
+  expect(measureDeck(box)).toEqual({ total: 800, other: 73 });
   set(0, 0, 0);
-  expect(notesFit(host, stage, notes)).toBe(true);
+  expect(measureDeck(box)).toBeNull();
+});
+
+test('notesFit：設定した割合の解説欄を出しても、舞台が 360px 以上のときだけ、広げて始める', () => {
+  const { box, set } = boxOf();
+  expect(STAGE_MIN_H).toBe(360);
+  // 舞台以外が 73px・割合 0.26：total − 73 − round(0.26 × total) ≥ 360 ⇔ total ≥ 585.1（0.26 × total が 96 以上のとき）
+  set(586, 586 - 73, 0);
+  expect(notesFit(box, 0.26)).toBe(true);
+  set(584, 584 - 73, 0);
+  expect(notesFit(box, 0.26)).toBe(false);
+  // 解説欄の今の高さに、よらない（畳んで 32px・広げて 208px：舞台は、その分だけ小さい）
+  set(700, 700 - 73 - 32, 32);
+  expect(notesFit(box, 0.26)).toBe(true);
+  set(700, 700 - 73 - 208, 208);
+  expect(notesFit(box, 0.26)).toBe(true);
+  // 割合を大きくすると、広げて始められる窓が、狭まる（最大 60%・舞台 280px まで）
+  set(800, 800 - 73, 0);
+  expect(notesFit(box, 0.26)).toBe(true);
+  expect(notesFit(box, 0.5)).toBe(false); // 欄 400px（上限 447 の内）：舞台は 800 − 73 − 400 = 327 < 360
+  // 最小 96px：割合が小さくても、96px 未満にはならない（低い窓：舞台 = total − other − 96）
+  set(520, 520 - 73, 0);
+  expect(notesFit(box, 0.05)).toBe(false); // 欄は 96px：舞台は 520 − 73 − 96 = 351 < 360
+  set(540, 540 - 73, 0);
+  expect(notesFit(box, 0.05)).toBe(true); // 540 − 73 − 96 = 371
+});
+
+test('notesFit：測れない（レイアウトのない環境）ときは、広げる', () => {
+  const { box, set } = boxOf();
+  set(0, 0, 0);
+  expect(notesFit(box, 0.26)).toBe(true);
+});
+
+test('observeDeck：本文の領域・舞台・解説欄の大きさの変化を、`ResizeObserver` で見る。止めると外れる', () => {
+  const seen: Element[] = [];
+  let disconnected = 0;
+  let fire: () => void = () => {};
+  class FakeRO {
+    constructor(cb: () => void) {
+      fire = cb;
+    }
+    observe(e: Element): void {
+      seen.push(e);
+    }
+    disconnect(): void {
+      disconnected++;
+    }
+  }
+  const prev = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = FakeRO as unknown as typeof ResizeObserver;
+  try {
+    const { box } = boxOf();
+    let calls = 0;
+    const stop = observeDeck(box, () => calls++);
+    expect(seen).toEqual([box.host, box.stage, box.notes]);
+    fire();
+    expect(calls).toBe(1);
+    stop();
+    expect(disconnected).toBe(1);
+  } finally {
+    globalThis.ResizeObserver = prev;
+  }
 });
 
 test('trackDeckUnder：`#doc` に、舞台の下の高さ（doc の下端 − 舞台の下端）を入れ、止めると外す。`#doc` がなければ何もしない', () => {

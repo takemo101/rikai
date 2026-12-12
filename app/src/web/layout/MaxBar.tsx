@@ -11,7 +11,7 @@ import { isHtmlPage, type View } from '../lib/view';
 import { MarksToggle } from '../panel/MarksToggle';
 import { useSlides } from '../store/slides';
 import { toast, useUi } from '../store/ui';
-import { NOTES_BODY_ID } from './SlideNotes';
+import { NO_NOTE_TEXT, NOTES_BODY_ID } from './SlideNotes';
 
 const subscribeFullscreen = (onChange: () => void): (() => void) => {
   document.addEventListener('fullscreenchange', onChange);
@@ -139,21 +139,23 @@ function PickButton() {
   );
 }
 
-/** スライド表示の「解説」：下のシート（`layout/SlideNotes.tsx`）を開く・閉じる（`stage.notes`：Esc でも閉じる）。スライドのあるページだけ。このスライドに解説がなければ、押せない */
+/** スライド表示の「解説」：下のシート（`layout/SlideNotes.tsx`）を開く・閉じる（`stage.notes`：Esc でも閉じる）。スライドのあるページ（どこかに解説がある）だけ。シートは、解説のないスライドでも、同じ高さで開いたまま（「解説がありません」を出す）：ボタンは、いつも押せる */
 function NotesButton() {
   const deck = useSlides((s) => s.active && s.ready && s.items.some((i) => i.note !== ''));
   const has = useSlides((s) => (s.items[s.cur]?.note ?? '') !== '');
   const notes = useUi((s) => s.notes);
   if (!deck) return null;
-  const open = notes && has;
   return (
     <button
       type="button"
       className="max-btn"
-      aria-expanded={open}
-      aria-controls={open ? NOTES_BODY_ID : undefined}
-      disabled={!has}
-      title={has ? 'このスライドの解説（AI の補足）を、舞台の下に開きます' : 'このスライドには、解説がありません'}
+      aria-expanded={notes}
+      aria-controls={notes ? NOTES_BODY_ID : undefined}
+      title={
+        has
+          ? 'このスライドの解説（AI の補足）を、舞台の下に開きます'
+          : `${NO_NOTE_TEXT}（解説のあるスライドで読めます）`
+      }
       onClick={() => useUi.getState().setNotes(!notes)}
     >
       <FileText aria-hidden="true" focusable="false" />
