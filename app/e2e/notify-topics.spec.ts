@@ -64,6 +64,29 @@ const reply = (app: App, topic: string, body = '返信です。', ask?: unknown)
     { topic },
   );
 
+interface ListRow {
+  slug: string;
+  fresh?: { window: number };
+}
+/**
+ * 画面が、一覧（GET /api/topics）を取り直して、`ok` を満たす答えを受けるのを待つ（固定の秒数では待たない）。取り直しのきっかけの前に呼んで、あとで await する。
+ * 答えを受けたあと、画面が描き直す 2 フレームぶんだけ進めてから返る
+ */
+const listSeen = (page: Page, ok: (rows: ListRow[]) => boolean): Promise<void> =>
+  page
+    .waitForResponse(
+      async (r) =>
+        r.request().method() === 'GET' &&
+        new URL(r.url()).pathname === '/api/topics' &&
+        ok((await r.json()) as ListRow[]),
+      { timeout: 10_000 },
+    )
+    .then(() =>
+      page.evaluate(
+        () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+      ),
+    );
+
 test.describe('ほかのトピックの新着の通知（F46）', () => {
   test('開いていないトピックに AI の返信が届くと、通知が 1 回出る（トピック名と件数・tag はそのトピック）。返信の本文は載せない。同じ取り直しでは、増えない。押すと、そのトピックが開く', async ({
     page,
@@ -79,7 +102,7 @@ test.describe('ほかのトピックの新着の通知（F46）', () => {
     expect(n?.options.body).toBe('別の観察日記：AI から返信が届きました（返信 1）');
     expect(n?.options.tag).toBe('rikai-other');
     expect(JSON.stringify(n)).not.toContain('秘密の本文');
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(1200); // 起きないことの確認：取り直しが入るまで
     expect(await notes(page)).toHaveLength(1); // 取り直しでは、増えない
     // 押すと、そのトピックが開く
     await click(page, 0);
@@ -127,7 +150,7 @@ test.describe('ほかのトピックの新着の通知（F46）', () => {
     await reply(app, 'demo', '開いているトピックへの返信です。');
     await reply(app, OTHER, 'ほかのトピックへの返信です。');
     await expect.poll(() => notes(page).then((n) => n.length), { timeout: 2000 }).toBe(2);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1500); // 起きないことの確認：3 つ目が出ない（定期の取得の周期 1.5 秒と同じ長さ）
     const all = await notes(page);
     expect(all).toHaveLength(2);
     expect(all.map((n) => n.options.tag).sort()).toEqual(['rikai-demo', 'rikai-other']);
@@ -143,24 +166,24 @@ test.describe('ほかのトピックの新着の通知（F46）', () => {
     await app.addTopic(OTHER, OTHER_TITLE, DOC_BASIC);
     await reply(app, OTHER, '切り替える前から、ある返信です。');
     await prepare(page, { hidden: true });
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 起きないことの確認：最初の読み込みのあと、取り直しが入るまで
     expect(await notes(page)).toHaveLength(0); // 最初の読み込み：ベースライン
     await page.evaluate(() => (location.hash = '#/other/root'));
     await expect(page.locator('#top-title')).toHaveText(OTHER_TITLE);
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 起きないことの確認：トピックを開いたあと、取り直しが入るまで
     expect(await notes(page)).toHaveLength(0); // 開いた：すでにある返信は、新着でない
     // other を開いている：demo は一覧から・other は取得から
     await reply(app, 'demo', 'demo への返信です。');
     await reply(app, OTHER, 'other への返信です。');
     await expect.poll(() => notes(page).then((n) => n.length), { timeout: 2000 }).toBe(2);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1500); // 起きないことの確認：3 つ目が出ない（定期の取得の周期 1.5 秒と同じ長さ）
     const all = await notes(page);
     expect(all).toHaveLength(2);
     expect(all.map((n) => n.options.tag).sort()).toEqual(['rikai-demo', 'rikai-other']);
     // もう一度 demo へ戻る：すでに通知した返信は、もう一度、出ない
     await page.evaluate(() => (location.hash = '#/demo/root'));
     await expect(page.locator('#top-title')).toHaveText('猫の観察日記');
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1000); // 起きないことの確認：戻ったあと、取り直しが入るまで
     expect(await notes(page)).toHaveLength(2);
   });
 
@@ -173,12 +196,16 @@ test.describe('ほかのトピックの新着の通知（F46）', () => {
     await reply(app, OTHER, '読み込み前から、ある返信です。');
     await prepare(page, { hidden: false });
     await reply(app, OTHER, '見ている間に届く返信です。'); // 画面を見ている
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(1200); // 起きないことの確認：見ている間は、取り直しが入っても出ない
     expect(await notes(page)).toHaveLength(0);
     await setHidden(page, true); // 離れた：さっきの分は、出さない
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1000); // 起きないことの確認：離れたあと、取り直しが入っても出ない
     expect(await notes(page)).toHaveLength(0);
     // 閉じたトピック（終了）：新着がない扱い
+    const closedSeen = listSeen(
+      page,
+      (rows) => rows.some((r) => r.slug === 'old') && !rows.find((r) => r.slug === 'old')?.fresh,
+    );
     expect(
       (
         await app.http('/api/end', {
@@ -189,9 +216,9 @@ test.describe('ほかのトピックの新着の通知（F46）', () => {
         })
       ).status,
     ).toBe(200);
-    await page.waitForTimeout(600);
+    await closedSeen; // ページが、閉じたトピックの一覧（fresh なし）を取り込んでから、返信を送る
     await reply(app, 'old', '終わったあとに届く返信です。');
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(1200); // 起きないことの確認：閉じたトピックへの返信が、取り直しで、新着にならない
     expect(await notes(page)).toHaveLength(0);
     // ベルがオフ
     await page.evaluate(() => localStorage.setItem('rikai-ui', JSON.stringify({ notify: false })));
@@ -199,7 +226,7 @@ test.describe('ほかのトピックの新着の通知（F46）', () => {
     await ui(page).article.locator('.blk').first().waitFor();
     await setHidden(page, true);
     await reply(app, OTHER, 'ベルがオフのときの返信です。');
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(1200); // 起きないことの確認：ベルがオフなら、取り直しが入っても出ない
     expect(await notes(page)).toHaveLength(0);
     // オンに戻して、離れたまま、次の返信：出る（ベースラインは、進んでいる）
     await page.evaluate(() => localStorage.setItem('rikai-ui', JSON.stringify({ notify: true })));
@@ -262,16 +289,18 @@ test.describe('ほかのトピックの新着の通知（F46）', () => {
     expect(all.every((t) => t.fresh?.window === 190)).toBe(true);
     expect(all.find((t) => t.slug === 'z20')?.fresh?.replies).toHaveLength(190); // 後ろのトピックにも、付く
     // 増える（窓が縮む）：誤通知なし
+    const grown = listSeen(page, (rows) => rows.length === 41 && rows.every((r) => r.fresh?.window === 97));
     for (let i = 21; i <= 40; i++) await app.addTopic(slugOf(i), `資料 ${slugOf(i)}`, DOC_BASIC); // 空のトピック（z01〜z20 の窓が縮む）
-    await page.waitForTimeout(1500);
+    await grown; // ページが、トピックが増えた一覧（41 件・窓 97）を取り込むまで
     all = await topics();
     expect(all).toHaveLength(41);
     expect(all.every((t) => t.fresh?.window === 97)).toBe(true);
     expect(await notes(page)).toHaveLength(0);
     // 減る（窓が広がる）：古い ID が、新しく窓に入っても、誤通知なし
+    const shrunk = listSeen(page, (rows) => rows.length === 21 && rows.every((r) => r.fresh?.window === 190));
     for (let i = 21; i <= 40; i++)
       fs.rmSync(path.join(app.root, '.rikai', slugOf(i)), { recursive: true, force: true });
-    await page.waitForTimeout(1500);
+    await shrunk; // ページが、トピックが減った一覧（21 件・窓 190）を取り込むまで
     all = await topics();
     expect(all).toHaveLength(21);
     expect(all.every((t) => t.fresh?.window === 190)).toBe(true);
@@ -279,7 +308,7 @@ test.describe('ほかのトピックの新着の通知（F46）', () => {
     // 本当の新着は、1 回出る
     await reply(app, 'z02', '本当の新着です。');
     await expect.poll(() => notes(page).then((n) => n.length), { timeout: 3000 }).toBe(1);
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1000); // 起きないことの確認：同じ新着が、取り直しで、もう一度出ない
     const all2 = await notes(page);
     expect(all2).toHaveLength(1);
     expect(all2[0]?.options.body).toBe('資料 z02：AI から返信が届きました（返信 1）');

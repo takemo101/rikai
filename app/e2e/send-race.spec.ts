@@ -56,6 +56,7 @@ test.describe('競合（応答が遅い）', () => {
     // 操作のあとの取り直し（`since` なし）の、最初の 1 回だけ、応答を遅らせる（取った時点の、古い状態のまま）
     const g = gate();
     const { promise: captured, resolve: onCaptured } = Promise.withResolvers<void>();
+    const { promise: delivered, resolve: onDelivered } = Promise.withResolvers<void>();
     let armed = false;
     await page.route(`**/api/topic/${app.slug}`, async (route) => {
       if (!armed) return route.continue(); // `since` 付きの取得（通知・ポーリング）の URL には、一致しない
@@ -64,6 +65,7 @@ test.describe('競合（応答が遅い）', () => {
       onCaptured();
       await g.closed;
       await route.fulfill({ response: res });
+      onDelivered();
     });
 
     await selectCard(one); // 返信欄は、選んでいないカードでは畳まれている（P5）
@@ -76,7 +78,8 @@ test.describe('競合（応答が遅い）', () => {
     await two.getByRole('button', { name: '追加', exact: true }).click();
     await expect(two.locator('.msg.user')).toHaveCount(1); // 2 つ目の取り直しで、新しい表示になる
     g.open(); // 古い応答（二つ目の返信を含まない）が、あとから届く
-    await page.waitForTimeout(300); // 届いて、画面に入るまで
+    await delivered; // 古い応答が、画面に渡された
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // 画面が、それを受けて描き直す 2 フレームぶん
     // 待ち直さずに見る（古い表示が入っても、次の通知・取得で、すぐ直ってしまうので）
     expect(await two.locator('.msg.user').count()).toBe(1); // 古い表示に、戻らない
     await expect(two).toContainText('二つ目の返信');
@@ -104,7 +107,7 @@ test.describe('競合（応答が遅い）', () => {
     await u.bno.first().click();
     await expect(page.locator('.solobar')).toBeVisible(); // 1 枚だけ見る
     g.open(); // 最初のトピックの追加が、いま、画面に届く
-    await page.waitForTimeout(4600); // 4 秒後の完了処理
+    await page.waitForTimeout(4600); // 起きないことの確認：最初のトピックの追加の、4 秒後の完了処理（4 秒より少し長く）が、移った先を変えない
     await expect(page.locator('.solobar')).toBeVisible();
     await expect(u.threads).toHaveCount(1);
   });

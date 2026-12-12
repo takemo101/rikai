@@ -399,7 +399,7 @@ test.describe('質問の任意項目（おすすめ・理由・札・良い点�
       expect(r.ok).toBe(false);
       expect(r.errors.length).toBeGreaterThan(0);
     }
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(200); // 起きないことの確認：断られた apply のあと、カードが出ない
     await expect(ui(page).threads).toHaveCount(0);
   });
 
