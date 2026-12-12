@@ -4,7 +4,17 @@
 // 版 2（並べ替え・追加・削除・`id` の変更）→付いてくる／要確認／要素・範囲のコメント／最大表示（浮かぶカード）／ダーク・1360／760／スライドのないページ・通常の表示が変わらない。
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { articleFrame, type Box, dragInFrame, openHtml, pickBtn, screenRect, textRects } from './page-ui';
+import {
+  articleFrame,
+  type Box,
+  dragInFrame,
+  highlightTexts,
+  innerFrame,
+  openHtml,
+  pickBtn,
+  screenRect,
+  textRects,
+} from './page-ui';
 import { CDECK, deckOf, S_EXPIRED, S_INTRO, S_TOKEN, withId } from './slide-comments-samples';
 import { clickAtUntilPicked, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
 
@@ -43,7 +53,7 @@ async function addComment(page: Page, needle: string, text: string): Promise<voi
   await fillAndAdd(page, text);
 }
 
-// 切り替えの動き（SL4）の最中は、文の位置が動く：位置を測る試験は、動きなし（OS の「視差効果を減らす」）で行う
+// 動きなし（OS の「視差効果を減らす」）：UI の部品（番号の丸・パネルの出入り）のフェードを待たずに、位置を測る
 test.use({ reducedMotion: 'reduce' });
 
 test.describe('スライド表示：コメント', () => {
@@ -111,6 +121,40 @@ test.describe('スライド表示：コメント', () => {
     await expect(u.bno).toHaveCount(1);
     await page.waitForTimeout(1200);
     await expect(count(page)).toHaveText('3 / 4'); // 前のカードの待ちが、あとから戻さない
+  });
+
+  test('カードを押して別のスライドへ移ったあと：番号の丸と強調（文の範囲）が、対象の文の近くに見える。強調の動きはない（動きも、動きの印も、枠の中にない）', async ({
+    page,
+    app,
+  }) => {
+    await app.open(page);
+    await openDeck(page, app);
+    const u = ui(page);
+    await goTo(page, 3);
+    await addComment(page, '更新用の鍵で', '期限の質問');
+    await goTo(page, 1);
+    await expect(u.bno).toHaveCount(0);
+    await page.locator('#threads [data-slfilter="all"]').click();
+    await u.threads.nth(0).locator('.th-head').click();
+    await expect(count(page)).toHaveText('3 / 4');
+    // 印：番号の丸が、窓の中に見えていて、対象の文の行に（上下 2px 以内で）重なる
+    await expect(u.bno).toHaveCount(1);
+    await expect(u.bno.first()).toBeInViewport();
+    const rs = (await textRects(page, '更新用の鍵で', false)) as Box[];
+    const r0 = rs[0] as Box;
+    const badge = await u.bno.first().boundingBox();
+    if (!badge) throw new Error('番号の丸が見えません');
+    expect(badge.y <= r0.bottom + 2).toBe(true);
+    expect(badge.y + badge.height >= r0.top - 2).toBe(true);
+    // 強調：対象の文が、枠の中で強調されている（印だけで、どこが対象か分かる）
+    await expect.poll(() => highlightTexts(page, 'rk-active')).toContain('更新用の鍵で');
+    // 強調の動きは、ない：枠の中に、動き・動きの印がない（資料に動きを足さない）
+    const fx = await innerFrame(page).evaluate(() => ({
+      anims: document.getAnimations().length,
+      marks: document.querySelectorAll('[data-rk-pulse],[data-rk-in],[data-rk-hide],[data-rk-tr]').length,
+    }));
+    expect(fx).toEqual({ anims: 0, marks: 0 });
+    await shot(page, 'jump-card-mark');
   });
 
   test('「このスライド｜すべて」：既定は、このスライド。未解決・解決済み・すべて、の切り替えと組み合わせる', async ({

@@ -77,7 +77,7 @@ describe('references/ のスライドの例：規約（slides.md）を、自分�
 describe('readSlides：HTML の字句から、section.slide を読む', () => {
   const page = (body: string): string => `<!doctype html><html><body><main>${body}</main></body></html>`;
 
-  test('解説は、文字数に入れない。見出しの数・段階・動きを、枚ごとに数える', () => {
+  test('解説は、文字数に入れない。見出しの数・動きと段階表示の属性を、枚ごとに数える', () => {
     const [a] = readSlides(
       page(
         '<section class="slide" data-slide-id="a" data-title="A"><h2>見出し</h2><p data-step="1" data-anim="zoom">本文です</p><aside class="notes">解説の文章は、長くても数えない。</aside></section>',
@@ -86,9 +86,17 @@ describe('readSlides：HTML の字句から、section.slide を読む', () => {
     assert.ok(a);
     assert.equal(a.chars, '見出し本文です'.length);
     assert.equal(a.headings, 1);
-    assert.deepEqual(a.steps, ['1']);
-    assert.deepEqual(a.anims, ['zoom']);
+    assert.deepEqual(a.motion, ['data-step', 'data-anim']);
     assert.deepEqual(a.notes, [{ raw: '解説の文章は、長くても数えない。', direct: true }]);
+  });
+
+  test('動きの属性は、大文字・引用符なし・単一引用符でも読む。コメント・template・script の中と、スライドの外は、数えない', () => {
+    const slides = readSlides(
+      page(
+        '<p DATA-STEP="1">外</p><section class="slide" data-slide-id="a"><p DATA-Step=2>一</p><p data-anim=\'zoom\'>二</p><p data-no-anim>三</p><p data-delay="200">四</p><!-- <p data-step="1"></p> --><template><p data-anim="fade-up"></p></template><script>var s = \'<p data-step="1">\';</script></section>',
+      ),
+    );
+    assert.deepEqual(slides[0]?.motion, ['data-step', 'data-anim', 'data-no-anim', 'data-delay']);
   });
 
   test('template・コメント・script の中の section.slide は、数えない。クラスは、語で見る（slides は別）', () => {
@@ -163,10 +171,15 @@ describe('slideChecks：悪い見本は、規則ごとに、その理由で落�
       (h) => h.replace('data-slide-id="s-cover"', 'data-slide-id="s cover!"'),
       /形が不正/,
     ],
-    ['知らない data-anim', (h) => h.replace('data-anim="stagger"', 'data-anim="wobble"'), /data-anim/],
-    ['data-step が 0', (h) => h.replace('data-step="2"', 'data-step="0"'), /data-step/],
-    ['data-step が 51', (h) => h.replace('data-step="2"', 'data-step="51"'), /data-step/],
-    ['data-step が数でない', (h) => h.replace('data-step="2"', 'data-step="next"'), /data-step/],
+    ['data-step を書く', (h) => h.replace('<li>署名と有効期限', '<li data-step="2">署名と有効期限'), /data-step/],
+    ['data-anim を書く', (h) => h.replace('<ul class="cards">', '<ul class="cards" data-anim="stagger">'), /data-anim/],
+    ['data-no-anim を書く', (h) => h.replace('<h1>不正', '<h1 data-no-anim>不正'), /data-no-anim/],
+    ['data-delay を書く', (h) => h.replace('<h1>不正', '<h1 data-delay="300">不正'), /data-delay/],
+    [
+      '大文字の DATA-STEP を書く',
+      (h) => h.replace('<li>署名と有効期限', '<li DATA-STEP=2>署名と有効期限'),
+      /data-step/,
+    ],
     [
       '解説が、スライドの外',
       (h) => h.replace('</main>', '<aside class="notes">外の補足</aside></main>'),
@@ -257,12 +270,13 @@ describe('slideChecks：悪い見本は、規則ごとに、その理由で落�
       );
     });
 
-  test('良い書き方は、落ちない：data-no-anim と一緒の @keyframes・小さい解説（aside.notes）・SVG の xmlns', () => {
+  test('良い書き方は、落ちない：動きの属性を、コメント・template・script の中に書く・小さい解説（aside.notes）・SVG の xmlns', () => {
+    assert.deepEqual(failed(GOOD), []);
     assert.deepEqual(
       failed(
-        GOOD.replace('</style>', '@keyframes pop { to { opacity: 1; } }\n</style>').replace(
-          '<section class="slide" data-slide-id="s-cover"',
-          '<section class="slide" data-no-anim data-slide-id="s-cover"',
+        GOOD.replace(
+          '</main>',
+          '<!-- <p data-step="1"></p> --><template><p data-anim="zoom"></p></template><script>var s = \'<p data-step="1">\';</script></main>',
         ),
       ),
       [],

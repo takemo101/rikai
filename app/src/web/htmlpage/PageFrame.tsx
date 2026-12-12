@@ -11,7 +11,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { followsTheme } from '../../shared/htmlapp-theme';
-import { SLIDE_H, SLIDE_W } from '../../shared/slide-fx';
+import { SLIDE_H, SLIDE_W } from '../../shared/slide-stage';
 import { hasDeck } from '../../shared/slides';
 import { queryClient } from '../api/queryClient';
 import type { ArticleProps } from '../contracts';

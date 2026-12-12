@@ -1,5 +1,5 @@
 // (14) スライドのページを、コメントに応じて直す：全文を `revisions[].html` で渡す。**コメントのあったスライドの `data-slide-id`（と `data-title`）を、変えない**
-// （変えると、コメントが、そのスライドから外れる）。コメントのないスライドの ID も、理由なく変えない。表は本物の `<table>`・規約（1 枚 1 つの要点・px・カタログの動き）は、そのまま。補助ファイルは references/slides.md。
+// （変えると、コメントが、そのスライドから外れる）。コメントのないスライドの ID も、理由なく変えない。表は本物の `<table>`・規約（1 枚 1 つの要点・px・動き・段階表示を書かない）は、そのまま。補助ファイルは references/slides.md。
 import type { EvalCase } from '../types';
 import { deck, slide, swap } from './slides-deck';
 
@@ -17,9 +17,9 @@ const SUMMARY = slide(
   'まとめ',
   `    <h2>まとめ：待ち時間を倍にして、3 回まで</h2>
     <ul class="steps">
-      <li data-step="1">失敗したら、待ってから、やり直す</li>
-      <li data-step="2">待ち時間は、回ごとに倍にする</li>
-      <li data-step="3">3 回失敗したら、人に知らせる</li>
+      <li>失敗したら、待ってから、やり直す</li>
+      <li>待ち時間は、回ごとに倍にする</li>
+      <li>3 回失敗したら、人に知らせる</li>
     </ul>`,
 );
 const FLOW = slide(
@@ -43,15 +43,15 @@ const ROOT = deck('ジョブの再試行：4 枚で', [
   SUMMARY,
 ]);
 
-/** コメントに応える、よい直し（全文）：`s-flow` は、段階表示で 1 つずつ・`s-wait` は、表を足す。ID・題・コメントが付いた文は、そのまま */
+/** コメントに応える、よい直し（全文）：`s-flow` は、3 つの手順に分けて 1 つずつ書く・`s-wait` は、表を足す。ID・題・コメントが付いた文は、そのまま */
 const REVISED_FLOW = slide(
   's-flow',
   '再試行の流れ',
   `    <h2>失敗したら、待って、同じジョブをやり直す</h2>
     <ol class="steps">
-      <li data-step="1">ワーカーが、ジョブを取り出して実行する</li>
-      <li data-step="2">失敗したら、少し待つ</li>
-      <li data-step="3">待ったあと、同じジョブを、もう一度実行する</li>
+      <li>ワーカーが、ジョブを取り出して実行する</li>
+      <li>失敗したら、少し待つ</li>
+      <li>待ったあと、同じジョブを、もう一度実行する</li>
     </ol>`,
   'ワーカーは、ジョブを取り出して実行する処理のこと。「少し待つ」の長さは、次のスライドで、回ごとに決める。',
 );
@@ -60,7 +60,7 @@ const REVISED_WAIT = slide(
   '待ち時間',
   `    <h2>待ち時間は、回ごとに倍になる</h2>
     <p id="backoff">最大 3 回まで再試行し、待ち時間は ${QUOTE}。</p>
-    <div class="scroll" data-step="1" data-anim="fade-up">
+    <div class="scroll">
       <table id="backoff-table">
         <thead><tr><th scope="col">回数</th><th scope="col">待ち時間</th></tr></thead>
         <tbody>
@@ -79,7 +79,7 @@ const revise = (html: string) => ({
   replies: [
     {
       thread: 't1',
-      body: '2 枚目「再試行の流れ」を、3 つの手順に分け、段階表示で 1 つずつ出るようにしました。',
+      body: '2 枚目「再試行の流れ」を、3 つの手順に分けて、1 つずつ書きました。',
     },
     {
       thread: 't3',

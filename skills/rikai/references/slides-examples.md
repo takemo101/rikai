@@ -1,10 +1,10 @@
 # slides の例：8 枚のスライド（説明・図解・比較・表・数値・確認問題・まとめ）
 
-`references/slides.md` の規約に沿った、**実際に `rikai new … --html` で作り、Chrome で開いて確かめた** HTML（スライド表示：8 枚を ◀ ▶ で・段階表示と動き・ダーク）。内容は作り物。名前・値は、実際には、読んで確かめたものを使う。
+`references/slides.md` の規約に沿った、**実際に `rikai new … --html` で作り、Chrome で開いて確かめた** HTML（スライド表示：8 枚を ◀ ▶ で・ダーク）。内容は作り物。名前・値は、実際には、読んで確かめたものを使う。
 
 - 全部のスライドに `data-slide-id`・`data-title`。1 枚 1 つの要点・見出しは主張の文（96px）・本文 44px 以上。
-- 段階表示：`data-step`（説明は 1 つずつ・図は、矢印 → 枝の順・数値は `count-up`・並列は `stagger`）。**1 段階目は、スライドに入ったとき、すぐ出ている**ので、動きで出したい部品は、`data-step="2"` 以降。動きは、どれも、説明の順を作るためだけ。
-- 図（`s-flow`）：矢印は、1 本の `<path>` ごとに `marker-end`・実線は `draw`（`data-step` の `path` に直接）・点線は `g` に `fade-up`・見出しは 1 行。表（`s-options`）：40px・3 行。
+- 静止した 1 枚の絵：動き・段階表示の属性は、書かない。**全部の部品が、最初から見える**（数字は最終値を、そのまま書く）。
+- 図（`s-flow`）：矢印は、1 本の `<path>` ごとに `marker-end`・実線は普通の `<path>`・点線は `stroke-dasharray`（`.dash`）・見出しは 1 行。表（`s-options`）：40px・3 行。
 - `aside.notes`：前提・例・つまずく所（確認問題は、ヒントだけ）。`.slide` は `min-height: 1080px`・解説は `margin-top: auto`（書き出しの「全部を縦に並べる」で、スライドの下に寄る）。
 - 確認問題（`s-check`）の答えは、`apply` の `threads[]` で受ける（`slides.md`）。
 
@@ -62,9 +62,9 @@
 <section class="slide" data-slide-id="s-why" data-title="認証で止まる">
   <h2>リクエストは、まず認証で止まる</h2>
   <ol class="steps">
-    <li data-step="1">ヘッダーのトークンを読む</li>
-    <li data-step="2">署名と有効期限を確かめる</li>
-    <li data-step="3">通ったときだけ、ハンドラーに渡す</li>
+    <li>ヘッダーのトークンを読む</li>
+    <li>署名と有効期限を確かめる</li>
+    <li>通ったときだけ、ハンドラーに渡す</li>
   </ol>
   <aside class="notes">「ミドルウェア」は、リクエストがハンドラー（注文を読む処理など）に届く前に、必ず通る処理のこと。ここで止めれば、ハンドラーは、認証済みのリクエストだけを相手にできる。つまずきやすいのは、「署名」と「期限」が別の確認であること：署名は、改ざんされていないか、期限は、古すぎないかを見る。</aside>
 </section>
@@ -86,9 +86,9 @@
       <rect class="box" x="1200" y="40" width="400" height="140" rx="16"/>
       <text x="1400" y="100" text-anchor="middle">ハンドラー</text>
       <text class="sub" x="1400" y="150" text-anchor="middle">注文を読んで 200</text>
-      <path class="line" data-step="2" data-anim="draw" pathLength="1" marker-end="url(#arrow)" d="M400 110H596"/>
-      <path class="line" data-step="2" data-anim="draw" pathLength="1" marker-end="url(#arrow)" d="M1000 110H1196"/>
-      <g data-step="3" data-anim="fade-up">
+      <path class="line" marker-end="url(#arrow)" d="M400 110H596"/>
+      <path class="line" marker-end="url(#arrow)" d="M1000 110H1196"/>
+      <g>
         <path class="line dash" marker-end="url(#arrow)" d="M800 180V296"/>
         <rect class="stop" x="600" y="300" width="400" height="120" rx="16"/>
         <text x="800" y="375" text-anchor="middle">401 を返して終わり</text>
@@ -100,7 +100,7 @@
 
 <section class="slide" data-slide-id="s-cases" data-title="止まる 3 つの場合">
   <h2>止まる場合は、3 つある</h2>
-  <ul class="cards" data-step="2" data-anim="stagger">
+  <ul class="cards">
     <li><h3>ヘッダーがない</h3><p>Authorization が付いていない。</p></li>
     <li><h3>形が不正</h3><p>署名が合わない、または壊れている。</p></li>
     <li><h3>期限切れ</h3><p>有効期限の 15 分を過ぎている。</p></li>
@@ -123,8 +123,8 @@
 
 <section class="slide" data-slide-id="s-expiry" data-title="有効期限 15 分">
   <h2>トークンの有効期限は、15 分</h2>
-  <div class="num"><span class="big" data-step="2" data-anim="count-up" data-to="15">15</span><span class="unit" data-step="2">分</span></div>
-  <p data-step="3">切れたトークンは、不正なトークンと同じ扱いで、401 になる。</p>
+  <div class="num"><span class="big">15</span><span class="unit">分</span></div>
+  <p>切れたトークンは、不正なトークンと同じ扱いで、401 になる。</p>
   <aside class="notes">15 分は、この資料の例の値（実際のシステムでは、設定で決まる：未確認）。短いほど、盗まれたときの被害は小さいが、更新の手間が増える。期限が切れたら、リフレッシュ用の別のトークンで、新しいトークンをもらう仕組みが、よく使われる。</aside>
 </section>
 
@@ -143,9 +143,9 @@
 <section class="slide" data-slide-id="s-summary" data-title="まとめ">
   <h2>まとめ：検証は、入口で 1 回だけ</h2>
   <ul class="steps">
-    <li data-step="1">トークンの検証は、ハンドラーの前に置く</li>
-    <li data-step="2">失敗は、すべて 401 で、ハンドラーは呼ばない</li>
-    <li data-step="3">有効期限は 15 分。切れたら、不正と同じ</li>
+    <li>トークンの検証は、ハンドラーの前に置く</li>
+    <li>失敗は、すべて 401 で、ハンドラーは呼ばない</li>
+    <li>有効期限は 15 分。切れたら、不正と同じ</li>
   </ul>
   <aside class="notes">ここまでで、認証ミドルウェアの役目は、「入口で、通してよいリクエストだけを選ぶ」こと。次に読むなら、トークンを更新する仕組み（リフレッシュ）。</aside>
 </section>

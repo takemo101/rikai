@@ -1,6 +1,6 @@
 // スライドのあるページの書き出し・印刷（F73・SL5）の e2e：実際の Chrome。「HTML を保存」で落ちたファイルを `file://` で開く。
-// 確かめること：現在の 1 枚だけが出る（1920×1080 を窓に縮める：1360・760）・◀ ▶・段階・「n / N」・端で無効・「全部を縦に並べる」（読み物：カード・見出し行・解説は、カードの外・すぐ下：複雑な 18 枚のデッキ）・タッチのスワイプ・矢印キー（1 枚ずつ：← →）・ライト／ダーク・OS の「視差効果を減らす」・
-// JavaScript なしでは資料のまま（縦に並ぶ）・外へ出られない（資料の試みを、CSP が止める：外のサーバーへの要求 0）・`page.pdf()` のページ数＝スライド数（全段階が見える・操作帯が出ない）・**スライドのないページの書き出しは変わらない**。
+// 確かめること：現在の 1 枚だけが出る（1920×1080 を窓に縮める：1360・760）・◀ ▶・「n / N」・端で無効・「全部を縦に並べる」（読み物：カード・見出し行・解説は、カードの外・すぐ下：複雑な 18 枚のデッキ）・タッチのスワイプ・矢印キー（1 枚ずつ：← →）・ライト／ダーク・動きの仕掛けがない（OS の「視差効果を減らす」のどちらでも）・
+// JavaScript なしでは資料のまま（縦に並ぶ）・外へ出られない（資料の試みを、CSP が止める：外のサーバーへの要求 0）・`page.pdf()` のページ数＝スライド数（操作帯が出ない）・**スライドのないページの書き出しは変わらない**。
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
 import { STANDALONE_DECK_STYLE } from '../src/web/doc/export/exportStandaloneDoc';
@@ -19,7 +19,7 @@ const shot = async (page: Page, name: string): Promise<void> => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
 
-/** 3 枚（1 枚目は段階 2・入場の動きつき・解説つき）。配色の変数を使う（配色への対応を示す）。`extra`：資料自身のスクリプトなど */
+/** 3 枚（1 枚目は解説つき）。配色の変数を使う（配色への対応を示す）。`extra`：資料自身のスクリプトなど */
 const deck = (extra = ''): string => `<!doctype html>
 <html lang="ja">
 <head>
@@ -40,8 +40,8 @@ const deck = (extra = ''): string => `<!doctype html>
 <main>
   <section class="slide" id="s1" data-title="一枚目">
     <h1 id="h1">一枚目</h1>
-    <p id="a" data-step="1">段階 1</p>
-    <p id="b" data-step="2" data-anim="zoom">段階 2</p>
+    <p id="a">本文 1</p>
+    <p id="b">本文 2</p>
     <aside class="notes" id="note">解説は、スライドの中に出さない。</aside>
   </section>
   <section class="slide" id="s2" data-title="二枚目"><h2 id="h2">二枚目</h2><p>本文</p></section>
@@ -63,8 +63,6 @@ const shown = (p: Page): Promise<string[]> =>
       .filter((e) => e.getBoundingClientRect().width > 0)
       .map((e) => e.id),
   );
-const hiddenSteps = (p: Page): Promise<string[]> =>
-  p.evaluate(() => [...document.querySelectorAll('[data-rk-hide]')].map((e) => e.id));
 
 /** 縦に並べたときの、各スライドの幾何（ページの座標：スクロール量を足す）。見出し行（`[data-rk-head]`）はカードの直前・解説（`aside.notes`）はカードの直後の兄弟 */
 interface Geo {
@@ -148,7 +146,7 @@ const contrast = (p: Page, sel: string): Promise<number> =>
     });
 
 test.describe('スライドのあるページの書き出し', () => {
-  test('書き出し：実行部（定数と一致）・<style id="rk-deck">・操作帯が入る。`file://` で開くと、現在の 1 枚だけ・段階 1・「1 / 3（段階 1/2）」。解説はスライドの中に出ない。◀ は押せない', async ({
+  test('書き出し：実行部（定数と一致）・<style id="rk-deck">・操作帯が入る。`file://` で開くと、現在の 1 枚だけ・全部の部品が見える・「1 / 3」。解説はスライドの中に出ない。◀ は押せない', async ({
     page,
     app,
     browser,
@@ -164,9 +162,10 @@ test.describe('スライドのあるページの書き出し', () => {
       const p = o.page;
       await expect(p.locator('html')).toHaveAttribute('data-rk-deck', '');
       await expect(bar(p)).toBeVisible();
-      await expect(count(p)).toHaveText('1 / 3（段階 1/2）');
+      await expect(count(p)).toHaveText('1 / 3');
       expect(await shown(p)).toEqual(['s1']);
-      expect(await hiddenSteps(p)).toEqual(['b']);
+      await expect(p.locator('#a')).toBeVisible();
+      await expect(p.locator('#b')).toBeVisible();
       await expect(p.locator('#note')).toBeHidden(); // 解説は、1 枚表示の中に出さない
       await expect(prev(p)).toBeDisabled();
       await expect(next(p)).toBeEnabled();
@@ -183,7 +182,7 @@ test.describe('スライドのあるページの書き出し', () => {
     }
   });
 
-  test('◀ ▶：段階を先に進め、出し終えたら次のスライドへ。最後で ▶ は押せない。戻ると、前のスライドの出し終えた状態。「全部を縦に並べる」で全部が縦に・もう一度で 1 枚表示へ。矢印以外のキーでは動かない', async ({
+  test('◀ ▶：前／次のスライドへ。最後で ▶ は押せない・最初で ◀ は押せない。「全部を縦に並べる」で全部が縦に・もう一度で 1 枚表示へ。矢印以外のキーでは動かない', async ({
     page,
     app,
     browser,
@@ -195,29 +194,24 @@ test.describe('スライドのあるページの書き出し', () => {
     try {
       const p = o.page;
       await next(p).click();
-      await expect(count(p)).toHaveText('1 / 3（段階 2/2）');
-      expect(await hiddenSteps(p)).toEqual([]);
-      await next(p).click();
       await expect(count(p)).toHaveText('2 / 3');
       expect(await shown(p)).toEqual(['s2']);
       await next(p).click();
       await expect(count(p)).toHaveText('3 / 3');
       await expect(next(p)).toBeDisabled();
       await prev(p).click();
+      await expect(count(p)).toHaveText('2 / 3');
       await prev(p).click();
-      await expect(count(p)).toHaveText('1 / 3（段階 2/2）'); // 戻ると、出し終えた状態
-      await prev(p).click();
-      await expect(count(p)).toHaveText('1 / 3（段階 1/2）');
-      expect(await hiddenSteps(p)).toEqual(['b']);
+      await expect(count(p)).toHaveText('1 / 3');
+      await expect(prev(p)).toBeDisabled();
       // 矢印キー以外のショートカットはない（矢印は、下の専用の試験）
       for (const key of ['Space', 'PageDown', 'Home', 'End', 'n', 'p', 'ArrowUp', 'ArrowDown'])
         await p.keyboard.press(key);
-      await expect(count(p)).toHaveText('1 / 3（段階 1/2）');
+      await expect(count(p)).toHaveText('1 / 3');
       // 全部を縦に並べる
       await allBtn(p).click();
       await expect(allBtn(p)).toHaveAttribute('aria-pressed', 'true');
       expect(await shown(p)).toEqual(['s1', 's2', 's3']);
-      expect(await hiddenSteps(p)).toEqual([]);
       const ys = await p.evaluate(() =>
         [...document.querySelectorAll('section.slide')].map((e) => Math.round(e.getBoundingClientRect().top)),
       );
@@ -230,7 +224,6 @@ test.describe('スライドのあるページの書き出し', () => {
       await shot(p, 'export-all');
       await allBtn(p).click();
       expect(await shown(p)).toEqual(['s1']);
-      expect(await hiddenSteps(p)).toEqual(['b']);
     } finally {
       await o.close();
     }
@@ -252,7 +245,7 @@ test.describe('スライドのあるページの書き出し', () => {
     try {
       const p = await ctx.newPage();
       await p.goto(`file://${saved.file}`);
-      await expect(count(p)).toHaveText('1 / 3（段階 1/2）');
+      await expect(count(p)).toHaveText('1 / 3');
       const cdp = await ctx.newCDPSession(p);
       const swipe = async (x0: number, y0: number, x1: number, y1: number): Promise<void> => {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] });
@@ -263,14 +256,14 @@ test.describe('スライドのあるページの書き出し', () => {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x1, y: y1 }] });
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       };
-      await swipe(600, 300, 400, 300); // 左へ：次（段階）
-      await expect(count(p)).toHaveText('1 / 3（段階 2/2）');
+      await swipe(600, 300, 400, 300); // 左へ：次
+      await expect(count(p)).toHaveText('2 / 3');
       await swipe(600, 300, 560, 500); // 縦の成分が大きい：動かない
       await swipe(600, 300, 580, 300); // 短い：動かない
       await p.waitForTimeout(150);
-      await expect(count(p)).toHaveText('1 / 3（段階 2/2）');
-      await swipe(300, 300, 500, 300); // 右へ：前（段階）
-      await expect(count(p)).toHaveText('1 / 3（段階 1/2）');
+      await expect(count(p)).toHaveText('2 / 3');
+      await swipe(300, 300, 500, 300); // 右へ：前
+      await expect(count(p)).toHaveText('1 / 3');
     } finally {
       await ctx.close();
     }
@@ -291,7 +284,7 @@ test.describe('スライドのあるページの書き出し', () => {
       const o = await openFile(browser, saved.file, { ready: 'body', width: w, height: h });
       try {
         const p = o.page;
-        await expect(count(p)).toHaveText('1 / 3（段階 1/2）');
+        await expect(count(p)).toHaveText('1 / 3');
         const s = (await p.locator('#s1').boundingBox()) as { x: number; y: number; width: number; height: number };
         const b = (await bar(p).boundingBox()) as { y: number; height: number };
         expect(s.x + s.width).toBeLessThanOrEqual(w + 0.5);
@@ -332,7 +325,7 @@ test.describe('スライドのあるページの書き出し', () => {
     }
   });
 
-  test('OS の「視差効果を減らす」：入場の動きが付かない（`animation: none`）。標準では、新しく出る部品に、動きが付く', async ({
+  test('書き出した文書に、動きの仕掛けがない：OS の「視差効果を減らす」のどちらでも、動き・遷移が起きない（`getAnimations()` が空・`animation-name` は none）。部品の出し入れの印もない', async ({
     page,
     app,
     browser,
@@ -340,23 +333,27 @@ test.describe('スライドのあるページの書き出し', () => {
     test.setTimeout(120_000);
     await openHtmlTopic(page, app, deck(), 'ex', '書き出しの見本');
     const saved = await download(page);
-    const animOf = (p: Page): Promise<string> => p.locator('#b').evaluate((e) => getComputedStyle(e).animationName);
-    const calm = await openFile(browser, saved.file, { ready: 'body', reducedMotion: 'reduce' });
-    try {
-      await next(calm.page).click();
-      await expect(count(calm.page)).toHaveText('1 / 3（段階 2/2）');
-      expect(await animOf(calm.page)).toBe('none');
-    } finally {
-      await calm.close();
+    // 実行部・土台の CSS に、動きの記述が入っていない（印刷の `animation: none` は、動きを止める側：残る）
+    for (const src of [STANDALONE_DECK_SCRIPT, STANDALONE_DECK_STYLE]) {
+      expect(src).not.toMatch(/@keyframes|prefers-reduced-motion|data-rk-in|data-rk-hide|data-step|data-anim/);
     }
-    const full = await openFile(browser, saved.file, { ready: 'body', reducedMotion: 'no-preference' });
-    try {
-      await next(full.page).click();
-      expect(await animOf(full.page)).toBe('rk-zoom');
-      // 動きが終わると、印は外れる（残らない）
-      await expect(full.page.locator('#b')).not.toHaveAttribute('data-rk-in', /.*/, { timeout: 5000 });
-    } finally {
-      await full.close();
+    for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+      const o = await openFile(browser, saved.file, { ready: 'body', reducedMotion });
+      try {
+        const p = o.page;
+        await next(p).click();
+        await expect(count(p)).toHaveText('2 / 3');
+        await prev(p).click();
+        await expect(count(p)).toHaveText('1 / 3');
+        const st = await p.evaluate(() => ({
+          anims: document.getAnimations().length,
+          animName: getComputedStyle(document.querySelector('#b') as Element).animationName,
+          marks: document.querySelectorAll('[data-rk-hide],[data-rk-in],[data-rk-tr],[data-rk-pulse]').length,
+        }));
+        expect(st, reducedMotion).toEqual({ anims: 0, animName: 'none', marks: 0 });
+      } finally {
+        await o.close();
+      }
     }
   });
 
@@ -374,7 +371,6 @@ test.describe('スライドのあるページの書き出し', () => {
       await expect(p.locator('html')).not.toHaveAttribute('data-rk-deck', /.*/);
       await expect(bar(p)).toBeHidden();
       expect(await shown(p)).toEqual(['s1', 's2', 's3']);
-      expect(await hiddenSteps(p)).toEqual([]);
     } finally {
       await o.close();
     }
@@ -400,7 +396,7 @@ test.describe('スライドのあるページの書き出し', () => {
         expect(evil.connections(), '外のサーバーへの TCP 接続').toBe(0);
         expect(new Set(res.viol)).toContain('connect-src');
         await next(p).click(); // 実行部は、動く
-        await expect(count(p)).toHaveText('1 / 3（段階 2/2）');
+        await expect(count(p)).toHaveText('2 / 3');
       } finally {
         await ctx.close();
       }
@@ -409,7 +405,7 @@ test.describe('スライドのあるページの書き出し', () => {
     }
   });
 
-  test('印刷：`page.pdf()` のページ数＝スライド数（1 スライド 1 ページ・1920×1080）。すべての段階が見える・操作帯・外観ボタン・解説は出ない。画面の表示（1 枚だけ）は、印刷の規則に影響されない', async ({
+  test('印刷：`page.pdf()` のページ数＝スライド数（1 スライド 1 ページ・1920×1080）。操作帯・外観ボタン・解説は出ない。画面の表示（1 枚だけ）は、印刷の規則に影響されない', async ({
     page,
     app,
     browser,
@@ -420,7 +416,7 @@ test.describe('スライドのあるページの書き出し', () => {
     const o = await openFile(browser, saved.file, { ready: 'body', reducedMotion: 'reduce' });
     try {
       const p = o.page;
-      await expect(count(p)).toHaveText('1 / 3（段階 1/2）');
+      await expect(count(p)).toHaveText('1 / 3');
       const pdf = await p.pdf({ preferCSSPageSize: true, printBackground: true });
       const text = pdf.toString('latin1');
       const pages = (text.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length;
@@ -430,7 +426,7 @@ test.describe('スライドのあるページの書き出し', () => {
       const box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(text);
       expect(Number(box?.[1])).toBeCloseTo(1440, 0);
       expect(Number(box?.[2])).toBeCloseTo(810, 0);
-      // 印刷の見た目（emulateMedia）：段階が見える・操作帯・外観ボタン・解説は出ない・スライドは 3 枚とも、1920×1080
+      // 印刷の見た目（emulateMedia）：全部の部品が見える・操作帯・外観ボタン・解説は出ない・スライドは 3 枚とも、1920×1080
       await p.emulateMedia({ media: 'print' });
       expect(await shown(p)).toEqual(['s1', 's2', 's3']);
       expect(await p.locator('#b').evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
@@ -733,8 +729,7 @@ test.describe('スライドのあるページの書き出し', () => {
     test.setTimeout(120_000);
     const extra =
       '<input id="q"><select id="sel"><option>a</option><option>b</option></select><div id="ce" contenteditable="true">編集</div>';
-    const plain = deck(extra).replace(/ data-step="\d"( data-anim="\w+")?/g, '');
-    await openHtmlTopic(page, app, plain, 'ex', '書き出しの見本');
+    await openHtmlTopic(page, app, deck(extra), 'ex', '書き出しの見本');
     const saved = await download(page);
     const o = await openFile(browser, saved.file, { ready: 'body', reducedMotion: 'reduce' });
     try {

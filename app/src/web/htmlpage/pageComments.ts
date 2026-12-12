@@ -27,11 +27,9 @@ import {
   parsePageDoc,
   parsePageSel,
 } from '../../shared/htmlpage-bridge';
-import { fxWaitMs } from '../../shared/slide-fx';
 import type { Anchor, Rect, Thread } from '../../shared/types';
 import { selBarSpot } from '../interact/geometry';
 import { linkThread } from '../interact/hoverLink';
-import { prefersReduced, resolveMotion } from '../lib/motion';
 import { type DocModel, nextEpoch, useDoc } from '../store/doc';
 import { usePageSel } from '../store/pageSel';
 import { useSlides } from '../store/slides';
@@ -100,12 +98,6 @@ function limiter(perSec: number): Limiter {
 const sameRects = (a: readonly Rect[] | undefined, b: readonly Rect[] | undefined): boolean =>
   (a?.length ?? 0) === (b?.length ?? 0) &&
   (a ?? []).every((r, i) => r.x === b?.[i]?.x && r.y === b?.[i]?.y && r.w === b?.[i]?.w && r.h === b?.[i]?.h);
-
-/** スライドを切り替えたあと、矩形を測り直す、もう 1 度の遅れ（ms）：切り替えの動きが終わったあとの位置を使う（動きの途中の矩形は、ずれている）。動きなしは 0（測り直さない） */
-const settleMs = (): number => {
-  const ui = useUi.getState().ui;
-  return fxWaitMs(resolveMotion(ui.motion, prefersReduced()), ui.transition, 'transition');
-};
 
 /**
  * `opts.deck`：スライド表示（F73：`?deck=1` の枠）。`page-doc` を、`slide` つきのブロックで検査する・スライドの一覧（`store/slides.ts`）が届いてから位置づける・
@@ -447,9 +439,7 @@ export function createPageComments(
     if (s.active !== prev.active || s.linkedTid !== prev.linkedTid || s.ui.marks !== prev.ui.marks) schedule('hl');
   });
 
-  // スライド表示：スライドの一覧が届いた・変わった（版を進めた）：位置づけ直す。現在のスライドが変わった：矩形を測り直す（隠れたスライドは空・現れたスライドは、いま測れる）。
-  // 切り替えの動きが終わったあとにも、もう 1 度（動きの途中の矩形は、ずれている）。動きの長さは、枠の側（`moved`：`animationend`）も知らせる
-  let settleTimer = 0;
+  // スライド表示：スライドの一覧が届いた・変わった（版を進めた）：位置づけ直す。現在のスライドが変わった：矩形を測り直す（隠れたスライドは空・現れたスライドは、いま測れる：動きはないので、1 度でよい）。
   const unstamp = deck
     ? registerSlideStamp((blockId) => {
         const st = useSlides.getState();
@@ -459,12 +449,7 @@ export function createPageComments(
   const unsubSlides = deck
     ? useSlides.subscribe((s, prev) => {
         if (s.items !== prev.items || s.ready !== prev.ready || s.key !== prev.key) relayout();
-        if (s.cur !== prev.cur) {
-          schedule('locate');
-          window.clearTimeout(settleTimer);
-          const wait = settleMs();
-          if (wait > 0) settleTimer = window.setTimeout(() => schedule('locate'), wait + 50);
-        }
+        if (s.cur !== prev.cur) schedule('locate');
       })
     : () => {};
 
@@ -514,7 +499,6 @@ export function createPageComments(
       unsubUi();
       unsubSlides();
       unstamp();
-      window.clearTimeout(settleTimer);
       ro.disconnect();
       window.removeEventListener('resize', onWindowResize);
       iframe.removeEventListener('load', onWindowResize);

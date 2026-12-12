@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from 'vitest';
 import { type AppType, createApp } from '../../src/server/app';
 import { frameDocument } from '../../src/server/appframe-bridge';
 import { PAGE_BRIDGE_SOURCE, pageBridgeSource } from '../../src/server/appframe-page-bridge';
-import { SLIDE_BASE_CSS } from '../../src/shared/slide-fx';
+import { SLIDE_BASE_CSS } from '../../src/shared/slide-stage';
 import { makeTopic, type Project, removeProject, tempProject } from './helpers';
 import { PUBLIC_DIR } from './http-helpers';
 
@@ -63,9 +63,16 @@ test('frameDocument（deck）：`<html data-rk-deck>`（配色の対応があれ
       '橋は、中身の前',
     );
   }
+  // 枠が足す `<style>` は、土台（と、配色の対応があるときの `BASE_STYLE`）だけ。動きの CSS は、ない
+  assert.equal(plain.split('<style>').length - 1, 1);
+  assert.equal(follow.split('<style>').length - 1, 3); // `BASE_STYLE` ＋ 土台 ＋ AI の中身の `<style>`
+  for (const doc of [plain, follow]) {
+    assert.ok(!doc.includes('@keyframes'));
+    assert.ok(!doc.includes('rk-fade-up'));
+  }
 });
 
-test('土台の CSS：外へ読みに行かない（`@import`・`url(`・`http`・`expression`）・`!important` は、スライドの幾何だけ・`transform` に付けない（切り替えの動きが使う）', () => {
+test('土台の CSS：外へ読みに行かない（`@import`・`url(`・`http`・`expression`）・`!important` は、スライドの幾何だけ・`transform` に付けない（AI の見た目を取り上げない）', () => {
   for (const bad of ['@import', 'url(', 'http', 'expression', 'javascript:'])
     assert.ok(!SLIDE_BASE_CSS.includes(bad), bad);
   const props = new Set<string>();

@@ -32,7 +32,6 @@ beforeEach(() => {
     items: [],
     ready: false,
     cur: 0,
-    step: 0,
     go: null,
     move: null,
   });
@@ -93,7 +92,7 @@ async function openDeck(html = DECK_SRC) {
   const fx = deckFixture(SPECS);
   fromFrame(fx.docMessage);
   fromFrame(fx.slidesMsg);
-  fromFrame(slideStateMessage(1, 0, 0));
+  fromFrame(slideStateMessage(1, 0));
   return { sent, fx };
 }
 
@@ -135,12 +134,12 @@ test('枠の `slides`・`slide-state`：左の一覧（題と番号のカード�
   expect(document.querySelector('.slide-notes p')?.textContent).toBe('一枚目の解説');
   expect(document.querySelector('nav.toc')).toBeNull(); // 目次の見出しは、出さない（同じ場所の入れ替え）
   // 2 枚目：`<b>` は文字のまま（要素にならない）
-  fromFrame(slideStateMessage(1, 1, 0));
+  fromFrame(slideStateMessage(1, 1));
   await waitFor(() => expect(count()).toBe('2 / 3'));
   expect(document.querySelector('.slide-notes p')?.textContent).toBe('<b>強い</b>解説');
   expect(document.querySelector('.slide-notes b')).toBeNull();
   // 3 枚目（最後）：次へが無効・解説なし（領域を出さない）
-  fromFrame(slideStateMessage(1, 2, 0));
+  fromFrame(slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   expect(buttons().next.disabled).toBe(true);
   expect(buttons().prev.disabled).toBe(false);
@@ -155,22 +154,48 @@ test('◀ ▶ は、`goto`（絶対の位置・`rev`）で頼む。位置は、�
   const { sent } = await openDeck();
   await waitFor(() => expect(count()).toBe('1 / 3'));
   fireEvent.click(buttons().next);
-  expect(sent.filter((m) => m.type === 'goto')).toEqual([{ __rikai: 1, type: 'goto', rev: 1, slide: 1, step: 0 }]);
+  expect(sent.filter((m) => m.type === 'goto')).toEqual([{ __rikai: 1, type: 'goto', rev: 1, slide: 1 }]);
   expect(count()).toBe('1 / 3'); // 楽観的に、書き換えない
   fireEvent.click(buttons().next); // 枠の応答の前に、もう一度：頼んだ位置（2 枚目）から数える
   expect(sent.filter((m) => m.type === 'goto').at(-1)).toMatchObject({ slide: 2 });
-  fromFrame(slideStateMessage(1, 2, 0));
+  fromFrame(slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   fireEvent.click(buttons().prev);
   expect(sent.filter((m) => m.type === 'goto').at(-1)).toMatchObject({ slide: 1 });
+});
+
+test('枠へ送るのは `goto`（`{rev, slide}`）などだけ：`fx`・`pulse` は 1 度も送らない（◀ ▶・一覧・OS の「視差効果を減らす」の切り替えをしても）', async () => {
+  const { sent } = await openDeck();
+  await waitFor(() => expect(count()).toBe('1 / 3'));
+  for (const reduced of [true, false]) {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('reduce') ? reduced : false,
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    fireEvent.click(buttons().next);
+    fromFrame(slideStateMessage(1, 1));
+    await waitFor(() => expect(count()).toBe('2 / 3'));
+    fireEvent.click(document.querySelectorAll('.slide-list .sl-card')[0] as HTMLElement);
+    fromFrame(slideStateMessage(1, 0));
+    await waitFor(() => expect(count()).toBe('1 / 3'));
+  }
+  const types = new Set(sent.map((m) => m.type));
+  expect(types.has('goto')).toBe(true);
+  expect(types.has('fx')).toBe(false);
+  expect(types.has('pulse')).toBe(false);
+  for (const m of sent.filter((x) => x.type === 'goto')) {
+    expect(Object.keys(m).sort()).toEqual(['__rikai', 'rev', 'slide', 'type']);
+  }
 });
 
 test('一覧のカードを押すと、そのスライドへ（`goto`）。タッチのスワイプ（`nav`）は ▶ ◀ と同じ。端では、何も送らない', async () => {
   const { sent } = await openDeck();
   await waitFor(() => expect(cardTitles()).toHaveLength(3));
   fireEvent.click(document.querySelectorAll('.slide-list .sl-card')[2] as HTMLElement);
-  expect(sent.filter((m) => m.type === 'goto').at(-1)).toEqual({ __rikai: 1, type: 'goto', rev: 1, slide: 2, step: 0 });
-  fromFrame(slideStateMessage(1, 2, 0));
+  expect(sent.filter((m) => m.type === 'goto').at(-1)).toEqual({ __rikai: 1, type: 'goto', rev: 1, slide: 2 });
+  fromFrame(slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   const n = sent.filter((m) => m.type === 'goto').length;
   fromFrame(navMessage('next')); // 最後：進めない
@@ -194,11 +219,11 @@ test('`rev` の競合：`page-doc` より先に届いた `slides` は、覚え�
   );
   fromFrame(next.slidesMsg); // `page-doc`（rev 2）より先
   expect(cardTitles()).toEqual(['一枚目', '二枚目', '三枚目']); // まだ、古い一覧
-  fromFrame(slideStateMessage(2, 1, 0)); // 同じく、先に届いた位置
+  fromFrame(slideStateMessage(2, 1)); // 同じく、先に届いた位置
   fromFrame(next.docMessage);
   await waitFor(() => expect(cardTitles()).toEqual(['新 1', '新 2']));
   await waitFor(() => expect(count()).toBe('2 / 2')); // 覚えていた位置も、処理された
-  fromFrame(slideStateMessage(1, 0, 0)); // 古い rev
+  fromFrame(slideStateMessage(1, 0)); // 古い rev
   expect(count()).toBe('2 / 2');
   void sent;
 });
@@ -209,6 +234,13 @@ test.each([
     (m: Record<string, unknown>) => ({ ...m, items: (m.items as object[]).map((i) => ({ ...i, id: 'same' })) }),
   ],
   ['余分なキー', (m: Record<string, unknown>) => ({ ...m, extra: 1 })],
+  [
+    '古い形の `steps`（各要素の余分なキー）：検査は緩めず、全体を捨てる',
+    (m: Record<string, unknown>) => ({
+      ...m,
+      items: (m.items as Array<Record<string, unknown>>).map((i) => ({ ...i, steps: 0 })),
+    }),
+  ],
   [
     '件数が、ブロックの `slide` に足りない',
     (m: Record<string, unknown>) => ({ ...m, items: (m.items as object[]).slice(0, 1) }),
@@ -232,12 +264,12 @@ test.each([
   ['範囲外の `cur`', { cur: 3 }],
   ['小数', { cur: 1.5 }],
   ['負', { cur: -1 }],
-  ['段階が範囲外（steps は 0）', { step: 1 }],
+  ['古い形の `step`（余分なキー）', { step: 0 }],
   ['余分なキー', { extra: 1 }],
 ])('偽の `slide-state`（%s）は、捨てる：位置は、変わらない', async (_n, over) => {
   await openDeck();
   await waitFor(() => expect(count()).toBe('1 / 3'));
-  fromFrame(slideStateMessage(1, 1, 0, over));
+  fromFrame(slideStateMessage(1, 1, over));
   expect(count()).toBe('1 / 3');
 });
 

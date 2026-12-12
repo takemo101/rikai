@@ -241,7 +241,6 @@ test('キャッシュの上限：超えたら、古いものから捨てる（�
     items: Array.from({ length: SLIDE_THUMB_CACHE + 5 }, (_, i) => ({
       id: `s${i}`,
       title: `t${i}`,
-      steps: 0,
       note: '',
       hash: `h${i}`,
     })),

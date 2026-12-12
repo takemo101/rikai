@@ -1,6 +1,6 @@
 // スライドの縮小図・概観・比較・書き出し（F73・SL5）の e2e 用の、作り物の資料。**1920×1080 の px で書く**。
 // 縮小図の画素を確かめられるよう、スライドごとに、**決まった背景色**（全面）を持つ：1＝黄 #ffcc00・2＝緑 #00aa66・3＝青 #3366ff・4＝要素が 1600 個（撮らない：カードのまま）・5＝要素が 1200 個（撮れる）・6＝配色に従う（ライト／ダークで色が変わる）。
-// すべて、決まった文字（`data-title`）を持つ。**段階表示**（`data-step`）は 3 枚目に持つ。
+// すべて、決まった文字（`data-title`）を持つ。どのスライドも、静止した 1 枚（最初から、全部の部品が見える）。
 
 const HEAD = `<!doctype html>
 <html lang="ja">
@@ -35,9 +35,9 @@ const TAIL = `</main>
 
 const cells = (n: number): string => `<div class="grid">${'<i></i>'.repeat(n)}</div>`;
 
-export const SLIDE_1 = `  <section class="slide" id="c1" data-slide-id="t1" data-title="黄色の 1 枚目"><h1>黄色の 1 枚目</h1><p>文字は、黒。</p><p data-step="1">段階 1（出ている）</p><p data-step="2" id="late" style="color:#d00000;font-weight:700">段階 2（まだ出ていない：縮小図には、見える）</p></section>\n`;
+export const SLIDE_1 = `  <section class="slide" id="c1" data-slide-id="t1" data-title="黄色の 1 枚目"><h1>黄色の 1 枚目</h1><p>文字は、黒。</p><p>後ろの文（見えている）</p><p id="late" style="color:#d00000;font-weight:700">赤い文字（縮小図にも、見える）</p></section>\n`;
 export const SLIDE_2 = `  <section class="slide" id="c2" data-slide-id="t2" data-title="緑の 2 枚目"><h2>緑の 2 枚目</h2><p>文字は、白。</p></section>\n`;
-export const SLIDE_3 = `  <section class="slide" id="c3" data-slide-id="t3" data-title="青の 3 枚目（段階）"><h2>青の 3 枚目</h2><p data-step="1" id="st1">段階 1</p><p data-step="2" id="st2">段階 2</p><p data-step="3" id="st3">段階 3</p></section>\n`;
+export const SLIDE_3 = `  <section class="slide" id="c3" data-slide-id="t3" data-title="青の 3 枚目"><h2>青の 3 枚目</h2><p id="st1">一つ目</p><p id="st2">二つ目</p><p id="st3">三つ目</p></section>\n`;
 /** 要素が 1600 個：上限（1500）を超える：撮らない（カードのまま） */
 export const SLIDE_HEAVY = `  <section class="slide" id="c4" data-slide-id="t4" data-title="要素が多い 4 枚目（撮らない）"><h2>要素が多い</h2>${cells(1600)}</section>\n`;
 /** 要素が 1200 個：撮れる（時間は、実測） */

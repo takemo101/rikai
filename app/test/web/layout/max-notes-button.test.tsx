@@ -47,7 +47,7 @@ test('押すと `stage.notes` が切り替わる（`aria-expanded`）。この�
   fireEvent.click(button() as HTMLButtonElement);
   expect(useUi.getState().notes).toBe(false);
   // 2 枚目：解説なし
-  act(() => useSlides.getState().setPos(1, 0));
+  act(() => useSlides.getState().setCur(1));
   expect(button()?.disabled).toBe(true);
   expect(button()?.getAttribute('aria-expanded')).toBe('false');
 });

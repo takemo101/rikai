@@ -49,8 +49,6 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
-    motion: 'auto',
-    transition: 'slide',
   });
   saveUi({
     sideOpen: false,
@@ -63,8 +61,6 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
-    motion: 'auto',
-    transition: 'slide',
   });
   expect(loadUi()).toEqual({
     sideOpen: false,
@@ -77,8 +73,6 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
-    motion: 'auto',
-    transition: 'slide',
   });
   localStorage.setItem(UI_KEY, 'not json');
   expect(loadUi()).toEqual(DEFAULT_UI);
@@ -96,8 +90,6 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
-    motion: 'auto',
-    transition: 'slide',
   });
   // コメントの印（marks）：真偽値だけ。古い保存（なし）・壊れた値は、表示（既定）。ほかの設定は、読める
   expect(DEFAULT_UI.marks).toBe(true);
@@ -118,6 +110,23 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
   expect(loadUi().marks).toBe(true);
   saveUi({ ...DEFAULT_UI, marks: false }); // 保存は、新しい名前だけ
   expect(Object.keys(JSON.parse(localStorage.getItem(UI_KEY) ?? '{}'))).not.toContain('regionBoxes');
+});
+
+// 古い版が保存した `motion`・`transition`（スライドの動きの量・切り替え：廃止）は、読まずに捨てる。ほかの設定は読む。次に保存した JSON にも、キーはない
+test('ui：古い保存の `motion`・`transition` は、読まずに捨てる（返す ui にキーがない・次の保存にも残らない）。ほかの設定は読める', () => {
+  localStorage.setItem(UI_KEY, JSON.stringify({ motion: 'full', transition: 'zoom', sideOpen: false }));
+  const ui = loadUi();
+  expect(ui.sideOpen).toBe(false);
+  expect('motion' in ui).toBe(false);
+  expect('transition' in ui).toBe(false);
+  expect(ui).toEqual({ ...DEFAULT_UI, sideOpen: false });
+  saveUi(ui);
+  const saved = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}') as Record<string, unknown>;
+  expect(saved.sideOpen).toBe(false);
+  expect('motion' in saved).toBe(false);
+  expect('transition' in saved).toBe(false);
+  expect('motion' in DEFAULT_UI).toBe(false);
+  expect('transition' in DEFAULT_UI).toBe(false);
 });
 
 // 右の幅を、利用者が決めた印（`panelUser`）：幅の値（380）でなく、印で、「既定のまま」と「わざと 380」を見分ける
@@ -155,8 +164,6 @@ test('ui：外観のモード（theme）は、light・dark・system だけ。壊
       theme: t,
       notify: false,
       view: { width: 'normal', font: 'gothic', size: 'normal' },
-      motion: 'auto',
-      transition: 'slide',
     });
     expect(loadUi()).toEqual({
       sideOpen: false,
@@ -169,8 +176,6 @@ test('ui：外観のモード（theme）は、light・dark・system だけ。壊
       theme: t,
       notify: false,
       view: { width: 'normal', font: 'gothic', size: 'normal' },
-      motion: 'auto',
-      transition: 'slide',
     });
   }
   // 古い保存（theme がない）：既定
@@ -186,8 +191,6 @@ test('ui：外観のモード（theme）は、light・dark・system だけ。壊
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
-    motion: 'auto',
-    transition: 'slide',
   });
   // 知らない値・型違い：system。ほかの設定は、読める
   for (const bad of ['Dark', 'auto', 1, null, {}, true]) {
@@ -210,8 +213,6 @@ test('ui：通知（notify）は、真偽値だけ。既定・古い保存・壊
     theme: 'dark',
     notify: true,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
-    motion: 'auto',
-    transition: 'slide',
   });
   expect(loadUi()).toEqual({
     sideOpen: false,
@@ -224,8 +225,6 @@ test('ui：通知（notify）は、真偽値だけ。既定・古い保存・壊
     theme: 'dark',
     notify: true,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
-    motion: 'auto',
-    transition: 'slide',
   });
   localStorage.setItem(UI_KEY, JSON.stringify({ sideOpen: false, panelW: 420 })); // 古い保存
   expect(loadUi().notify).toBe(false);

@@ -9,7 +9,7 @@ import { useUi } from '../../../src/web/store/ui';
 import { deckFixture } from '../../support/page-frame';
 
 const fx = deckFixture([{ blocks: ['a'] }, { blocks: ['b'] }, { blocks: ['c'] }, { blocks: ['d'] }]);
-const gos: Array<{ cur: number; step: number }> = [];
+const gos: number[] = [];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -26,8 +26,8 @@ afterEach(() => {
 describe('gotoSlide', () => {
   test('移るよう頼み、枠が slide-state で知らせたら、終わる（成功）', async () => {
     const p = gotoSlide(2);
-    expect(gos).toEqual([{ cur: 2, step: 0 }]);
-    useSlides.getState().setPos(2, 0);
+    expect(gos).toEqual([2]);
+    useSlides.getState().setCur(2);
     expect(await p).toBe(true);
   });
 
@@ -46,25 +46,27 @@ describe('gotoSlide', () => {
   test('続けて別のカードを押した：最後だけが勝つ（前の待ちは、トーストなしで取り消される）', async () => {
     const first = gotoSlide(1);
     const second = gotoSlide(3);
-    useSlides.getState().setPos(1, 0); // 前の目標へ移った知らせが、あとから届いても、前の待ちは終わっている
+    useSlides.getState().setCur(1); // 前の目標へ移った知らせが、あとから届いても、前の待ちは終わっている
     expect(await first).toBe(false);
-    useSlides.getState().setPos(3, 0);
+    useSlides.getState().setCur(3);
     expect(await second).toBe(true);
     expect(useUi.getState().toast).toBeNull();
-    expect(gos.map((g) => g.cur)).toEqual([1, 3]);
+    expect(gos).toEqual([1, 3]);
   });
 
   test('待つ間に、別の操作（◀ ▶・一覧）で、別のスライドへ移った：何もしない（トーストも出さない）', async () => {
     const p = gotoSlide(3);
-    useSlides.getState().setPos(1, 0);
+    useSlides.getState().setCur(1);
     expect(await p).toBe(false);
     await vi.advanceTimersByTimeAsync(SLIDE_GOTO_WAIT_MS + 5);
     expect(useUi.getState().toast).toBeNull();
   });
 
-  test('範囲外・枠がない・スライドが届く前：頼まない', async () => {
+  test('範囲外・整数でない・枠がない・スライドが届く前：頼まない（false）', async () => {
     expect(await gotoSlide(9)).toBe(false);
     expect(await gotoSlide(-1)).toBe(false);
+    expect(await gotoSlide(1.5)).toBe(false);
+    expect(await gotoSlide(Number.NaN)).toBe(false);
     useSlides.getState().clear('k');
     expect(await gotoSlide(1)).toBe(false);
     expect(gos).toEqual([]);

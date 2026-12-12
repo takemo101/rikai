@@ -35,7 +35,6 @@ beforeEach(() => {
     items: [],
     ready: false,
     cur: 0,
-    step: 0,
     go: null,
     move: null,
   });
@@ -112,7 +111,7 @@ async function openDeck(initial: Thread[]) {
   const fx = deckFixture(SPECS);
   fromFrame(fx.docMessage);
   fromFrame(fx.slidesMsg);
-  fromFrame(slideStateMessage(1, 0, 0));
+  fromFrame(slideStateMessage(1, 0));
   await waitFor(() => expect(count()).toBe('1 / 3'));
   return { sent, net, fx };
 }
@@ -122,7 +121,7 @@ test('「このスライド｜すべて」：既定は、このスライド（�
   await waitFor(() => expect(document.querySelector('.slfilter')).not.toBeNull());
   expect(cards()).toEqual([]); // 1 枚目には、コメントがない
   expect(document.querySelector('#threads .empty')?.textContent).toContain('このスライドには、コメントがありません');
-  fromFrame(slideStateMessage(1, 1, 0));
+  fromFrame(slideStateMessage(1, 1));
   await waitFor(() => expect(cards()).toEqual(['t2']));
   fireEvent.click(document.querySelector('[data-slfilter="all"]') as HTMLElement);
   await waitFor(() => expect(cards()).toEqual(['t2', 't3']));
@@ -143,11 +142,11 @@ test('カードを押す：先に `goto`（そのスライドへ）→ 枠が `s
   const before = locates().length;
   fireEvent.click(document.querySelector('.thread[data-tid="t3"] .th-head') as HTMLElement);
   const gotos = sent.filter((m) => m.type === 'goto');
-  expect(gotos.at(-1)).toEqual({ __rikai: 1, type: 'goto', rev: 1, slide: 2, step: 0 });
+  expect(gotos.at(-1)).toEqual({ __rikai: 1, type: 'goto', rev: 1, slide: 2 });
   expect(count()).toBe('1 / 3'); // 楽観的に移さない
   await new Promise((r) => setTimeout(r, 250)); // 100ms のまとめ送りが、一巡する
   const quiet = locates().length;
-  fromFrame(slideStateMessage(1, 2, 0));
+  fromFrame(slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   await waitFor(() => expect(locates().length).toBeGreaterThan(quiet)); // 移ったあと：測り直す（隠れていた文字が、現れた）
   expect(quiet).toBeGreaterThanOrEqual(before);
@@ -160,8 +159,8 @@ test('競合：続けて別のカードを押した：最後だけが勝つ（�
   fireEvent.click(document.querySelector('.thread[data-tid="t2"] .th-head') as HTMLElement);
   fireEvent.click(document.querySelector('.thread[data-tid="t3"] .th-head') as HTMLElement);
   expect(sent.filter((m) => m.type === 'goto').map((m) => m.slide)).toEqual([1, 2]);
-  fromFrame(slideStateMessage(1, 1, 0)); // 前の目標へ、先に移った
-  fromFrame(slideStateMessage(1, 2, 0));
+  fromFrame(slideStateMessage(1, 1)); // 前の目標へ、先に移った
+  fromFrame(slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   await new Promise((r) => setTimeout(r, 900));
   expect(useUi.getState().toast).toBeNull();

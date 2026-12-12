@@ -1,5 +1,5 @@
 // (13) 「スライドで 1 枚ずつ説明して」と頼まれたら、**新しい HTML のページ**（`pages[].html`）に、規約どおりのスライドを作り、返信からリンクする。
-// 全部のスライドに `data-slide-id`・`data-title`（一意）・`data-anim` はカタログの名前・`data-step` は 1〜50・`aside.notes` は文字だけ・1 枚 1 つの要点（文字が多すぎない）・
+// 全部のスライドに `data-slide-id`・`data-title`（一意）・`aside.notes` は文字だけ・1 枚 1 つの要点（文字が多すぎない）・動き・段階表示の属性（`data-step`・`data-anim`）を書かない・
 // 文字ごとの `span`・`@import`・外のフォント・`prefers-color-scheme`・自前の `@keyframes` を書かない・px で書く。補助ファイルは references/slides.md（例は slides-examples.md）。
 import type { EvalCase } from '../types';
 import { deck, slide, swap } from './slides-deck';
@@ -28,9 +28,9 @@ const SLIDES = [
     '消し忘れを防ぐ手順',
     `    <h2>消し忘れは、3 つの手順で防ぐ</h2>
     <ol class="steps">
-      <li data-step="1">データを書き換える</li>
-      <li data-step="2">同じキーのキャッシュを消す</li>
-      <li data-step="3">次の読み取りで、新しい値を入れ直す</li>
+      <li>データを書き換える</li>
+      <li>同じキーのキャッシュを消す</li>
+      <li>次の読み取りで、新しい値を入れ直す</li>
     </ol>`,
     '「キー」は、キャッシュの中で、値を探す名前のこと。2 番目を忘れると、書き換えたあとも、古い値が返り続ける。',
   ),
@@ -47,8 +47,8 @@ const SLIDES = [
         <text x="800" y="125" text-anchor="middle" font-size="40" fill="currentColor">キャッシュ</text>
         <rect x="1200" y="40" width="400" height="140" rx="16" fill="none" stroke="currentColor" stroke-width="4"/>
         <text x="1400" y="125" text-anchor="middle" font-size="40" fill="currentColor">元のデータ</text>
-        <path data-step="2" data-anim="draw" pathLength="1" d="M400 110H600" stroke="currentColor" stroke-width="5" fill="none"/>
-        <path data-step="3" data-anim="draw" pathLength="1" d="M1000 110H1200" stroke="currentColor" stroke-width="5" fill="none"/>
+        <path d="M400 110H600" stroke="currentColor" stroke-width="5" fill="none"/>
+        <path d="M1000 110H1200" stroke="currentColor" stroke-width="5" stroke-dasharray="14 10" fill="none"/>
       </svg>
     </figure>`,
     'キャッシュが空のときだけ、元のデータを読む。2 本目の線は、「ないときだけ」進む。',
@@ -57,8 +57,8 @@ const SLIDES = [
     's-ttl',
     '有効期限',
     `    <h2>有効期限が、消し忘れの保険になる</h2>
-    <p class="big" data-step="2" data-anim="count-up" data-to="60">60</p>
-    <p data-step="3">期限を付けておけば、消し忘れても、60 秒で、古い値は消える。</p>`,
+    <p class="big">60</p>
+    <p>期限を付けておけば、消し忘れても、60 秒で、古い値は消える。</p>`,
     '60 秒は、この例の値。短いほど、古い値が残る時間は短いが、キャッシュが効く時間も短くなる。',
   ),
   slide(
@@ -66,8 +66,8 @@ const SLIDES = [
     'まとめ',
     `    <h2>まとめ：書き換えたら消す。保険に期限を付ける</h2>
     <ul class="steps">
-      <li data-step="1">書き換えたら、同じキーのキャッシュを消す</li>
-      <li data-step="2">消し忘れの保険に、有効期限を付ける</li>
+      <li>書き換えたら、同じキーのキャッシュを消す</li>
+      <li>消し忘れの保険に、有効期限を付ける</li>
     </ul>`,
     '次に読むなら、「どのキーを消すか」の決め方。',
   ),
@@ -138,15 +138,20 @@ export const slidesCreate: EvalCase = {
         breaks: 'slides',
       },
       {
-        name: '知らない data-anim（wobble）を使う',
-        payload: create(swap(GOOD, 'data-step="2" data-anim="count-up"', 'data-step="2" data-anim="wobble"')),
+        name: '段階表示（data-step）を書く（スライドは、静止した 1 枚の絵）',
+        payload: create(swap(GOOD, '<li>データを書き換える</li>', '<li data-step="1">データを書き換える</li>')),
         breaks: 'slides',
       },
       {
-        name: 'data-step が範囲外（0）',
+        name: '動き（data-anim・count-up）を書く',
         payload: create(
-          swap(GOOD, '<li data-step="1">データを書き換える</li>', '<li data-step="0">データを書き換える</li>'),
+          swap(GOOD, '<p class="big">60</p>', '<p class="big" data-step="2" data-anim="count-up" data-to="60">60</p>'),
         ),
+        breaks: 'slides',
+      },
+      {
+        name: '動きを消す属性（data-no-anim）を書く',
+        payload: create(swap(GOOD, '<li>書き換えたら、同じキー', '<li data-no-anim>書き換えたら、同じキー')),
         breaks: 'slides',
       },
       {

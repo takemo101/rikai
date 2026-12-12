@@ -10,7 +10,7 @@
 //             `over`（ポインターが枠の中の要素に入った・強調・範囲・要素の外枠に触れた/離れた：`parseOver`。`tid` は、省略できる）
 //             ＋ スライドのあるページ（F73。`?deck=1` で作った枠）：`slides`（一覧）・`slide-state`（現在の位置）・`slide-thumb`（縮小図）・`nav`（スワイプ）
 //             ＋ 既存の `resize`（上限だけ違う：`parseResize(data, PAGE_MAX_HEIGHT)`）・`pin`（`htmlapp-resize.ts`）・`pick`・`state`・`esc`・`snapshot`（`htmlapp-bridge.ts`）・`pick-cancel`
-//   画面 → 枠：`hl`・`locate`・`zones`・`probe`・`snapshot-req`・`scroll`・`theme`・`pick-start`・`pick-cancel`・`goto`・`fx`・`pulse`・`thumb-req`（下の `PageToFrame`。**画面 → 枠の和は、そこが正本**）
+//   画面 → 枠：`hl`・`locate`・`zones`・`probe`・`snapshot-req`・`scroll`・`theme`・`pick-start`・`pick-cancel`・`goto`・`thumb-req`（下の `PageToFrame`。**画面 → 枠の和は、そこが正本**）
 //
 // **文字の座標（オフセット）は、2 種類**：
 //   ・生（raw）：枠が送った `text` の UTF-16 の位置。枠とやり取りする位置（`selection` の `s`・`e`、`hl`・`locate` の `s`・`e`）は、すべて生。
@@ -28,7 +28,6 @@ import {
   SLIDE_NOTE_MAX,
   SLIDE_OF_BLOCK_MAX,
   SLIDE_OF_BLOCK_MIN,
-  SLIDE_STEPS_MAX,
   SLIDE_THUMB_CHARS,
   SLIDE_TITLE_MAX,
   SLIDES_MAX,
@@ -186,11 +185,6 @@ export interface ProbeBase {
 }
 
 /** 画面 → 枠（画面が作る：信頼できる。枠の橋は、`e.source === parent` と、`id`・`rev` の形を確かめる） */
-export type FxMotion = 'full' | 'calm' | 'none';
-export type FxTransition = 'fade' | 'slide' | 'zoom' | 'none';
-/** `tid` を除いた `LocateTarget`（`pulse` が指す対象。要素・範囲は `blk`・文は `text`） */
-export type PulseTarget = LocateTarget extends infer T ? (T extends unknown ? Omit<T, 'tid'> : never) : never;
-
 export type PageToFrame =
   | { __rikai: 1; type: 'hl'; rev: number; marks: HlMark[] }
   /** 押せる範囲（要素の外枠・範囲の枠）の矩形。枠は、ポインターの位置を、この矩形と照らし、`over`・`hit` に `tid` を載せる（親は、枠の中のマウスを見られない） */
@@ -203,12 +197,8 @@ export type PageToFrame =
   | { __rikai: 1; type: 'theme'; mode: 'light' | 'dark'; by: 'auto' | 'user' }
   | { __rikai: 1; type: 'pick-start' }
   | { __rikai: 1; type: 'pick-cancel' }
-  /** スライド表示の枠だけ：絶対の位置へ移る（`next`／`prev` の計算は親：`shared/slides.ts`）。`rev` が違う・範囲外は、枠が無視する */
-  | { __rikai: 1; type: 'goto'; rev: number; slide: number; step: number }
-  /** スライド表示の枠だけ：動きの量・切り替えの種類（`ui.motion` の解決値・`ui.transition`） */
-  | { __rikai: 1; type: 'fx'; motion: FxMotion; transition: FxTransition }
-  /** スライド表示の枠だけ：対象の要素を、1 秒だけ強調する */
-  | ({ __rikai: 1; type: 'pulse'; rev: number } & PulseTarget)
+  /** スライド表示の枠だけ：スライドの番号へ移る（`next`／`prev` の計算は親：`shared/slides.ts`）。`rev` が違う・範囲外は、枠が無視する */
+  | { __rikai: 1; type: 'goto'; rev: number; slide: number }
   /** スライド表示の枠だけ：`slide` 番のスライドの縮小図を撮らせる（`id`：`snapshotId` と同じ形。応答は `slide-thumb`） */
   | { __rikai: 1; type: 'thumb-req'; id: string; slide: number };
 
@@ -582,8 +572,8 @@ export function parsePagePick(data: unknown, model: PageDoc): { pick: PickInfo; 
 // ---- スライド（F73：`?deck=1` の枠だけ） ----
 
 const SLIDES_KEYS = ['__rikai', 'type', 'rev', 'items'] as const;
-const SLIDE_ITEM_KEYS = ['id', 'title', 'steps', 'note', 'hash'] as const;
-const STATE_KEYS = ['__rikai', 'type', 'rev', 'cur', 'step'] as const;
+const SLIDE_ITEM_KEYS = ['id', 'title', 'note', 'hash'] as const;
+const STATE_KEYS = ['__rikai', 'type', 'rev', 'cur'] as const;
 const THUMB_KEYS = ['__rikai', 'type', 'id', 'slide', 'png'] as const;
 const THUMB_ID = /^s[0-9]{1,9}$/;
 const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -598,8 +588,8 @@ export function peekRev(data: unknown): number | null {
 
 /**
  * `{ __rikai: 1, type: 'slides', rev, items }` の検査（スライドの一覧）。`rev`：整数・**親の持つ `doc.rev` と同じ**（違えば null。先に届いたものを覚えるのは、呼ぶ側：`peekRev`）。
- * `items`（`SLIDES_MAX` まで。要素を読む前に断る。0 枚も可）の要素：`{ id, title, steps, note, hash }`・`id` は `SLIDE_ID` の形で**重ならない**・`title`（`SLIDE_TITLE_MAX` まで）・`note`（`SLIDE_NOTE_MAX` まで）は、
- * `reveal` 済み（`title` は空白も整える）・`steps` は 0〜`SLIDE_STEPS_MAX` の整数・`hash` は `[0-9a-z]` の 1〜16 字。`doc` の各ブロックの `slide` が、`items` の範囲の内側（整合しない一覧は、全体を捨てる）。
+ * `items`（`SLIDES_MAX` まで。要素を読む前に断る。0 枚も可）の要素：`{ id, title, note, hash }`・`id` は `SLIDE_ID` の形で**重ならない**・`title`（`SLIDE_TITLE_MAX` まで）・`note`（`SLIDE_NOTE_MAX` まで）は、
+ * `reveal` 済み（`title` は空白も整える）・`hash` は `[0-9a-z]` の 1〜16 字。`doc` の各ブロックの `slide` が、`items` の範囲の内側（整合しない一覧は、全体を捨てる）。
  * 余分なキー・欠けたキー・型違い・小数・NaN・上限超えは、全体を捨てる。返すのは、新しく作ったオブジェクト
  */
 export function parseSlides(data: unknown, doc: Pick<PageDoc, 'rev' | 'blocks'>): SlidesInfo | null {
@@ -615,28 +605,25 @@ export function parseSlides(data: unknown, doc: Pick<PageDoc, 'rev' | 'blocks'>)
     const { id, hash } = it;
     const title = strMax(it.title, SLIDE_TITLE_MAX);
     const note = strMax(it.note, SLIDE_NOTE_MAX);
-    const steps = int(it.steps, 0, SLIDE_STEPS_MAX);
     if (typeof id !== 'string' || !SLIDE_ID.test(id) || ids.has(id)) return null;
     if (typeof hash !== 'string' || !HASH.test(hash)) return null;
-    if (title === null || note === null || steps === null) return null;
+    if (title === null || note === null) return null;
     ids.add(id);
-    items.push({ id, title: flat(reveal(title)), steps, note: reveal(note), hash });
+    items.push({ id, title: flat(reveal(title)), note: reveal(note), hash });
   }
   for (const b of doc.blocks) if (b.slide !== undefined && b.slide >= items.length) return null;
   return { rev: doc.rev, items };
 }
 
 /**
- * `{ __rikai: 1, type: 'slide-state', rev, cur, step }` の検査（現在の位置：変わったときだけ届く）。`rev` は `slides.rev` と同じ・`cur` は `[0, 枚数)`・`step` は `[0, そのスライドの steps]`・すべて整数。
- * 表示を変えるだけの値（コメント・保存・外への操作に使わない）。返すのは `{ rev, cur, step }`
+ * `{ __rikai: 1, type: 'slide-state', rev, cur }` の検査（現在の位置：スライドの番号だけ。変わったときだけ届く）。`rev` は `slides.rev` と同じ・`cur` は `[0, 枚数)` の整数。
+ * 表示を変えるだけの値（コメント・保存・外への操作に使わない）。返すのは `{ rev, cur }`
  */
-export function parseSlideState(data: unknown, slides: SlidesInfo): { rev: number; cur: number; step: number } | null {
+export function parseSlideState(data: unknown, slides: SlidesInfo): { rev: number; cur: number } | null {
   if (!isObj(data) || !exactKeys(data, STATE_KEYS) || data.__rikai !== 1 || data.type !== 'slide-state') return null;
   if (data.rev !== slides.rev) return null;
   const cur = int(data.cur, 0, slides.items.length - 1);
-  if (cur === null) return null;
-  const step = int(data.step, 0, (slides.items[cur] as SlideItem).steps);
-  return step === null ? null : { rev: slides.rev, cur, step };
+  return cur === null ? null : { rev: slides.rev, cur };
 }
 
 /**
@@ -658,7 +645,7 @@ export function parseSlideThumb(
   return { id, slide, png };
 }
 
-/** `{ __rikai: 1, type: 'nav', dir }` の検査（タッチのスワイプ。`next`｜`prev`）。位置の計算は、親（`nextPos`・`prevPos`）。余分なキー・知らない値は null */
+/** `{ __rikai: 1, type: 'nav', dir }` の検査（タッチのスワイプ。`next`｜`prev`）。前後の計算は、親（`nextSlide`・`prevSlide`）。余分なキー・知らない値は null */
 export function parseNav(data: unknown): 'next' | 'prev' | null {
   if (!isObj(data) || !exactKeys(data, ['__rikai', 'type', 'dir']) || data.__rikai !== 1 || data.type !== 'nav')
     return null;
@@ -666,8 +653,8 @@ export function parseNav(data: unknown): 'next' | 'prev' | null {
 }
 
 /**
- * `{ __rikai: 1, type: 'key', key }` の検査（枠の中で押された ← →。`prev`＝←・`next`＝→）。位置の計算は、親（`move`：◀ ▶ と同じ）。余分なキー・知らない値は null。
- * 資料の JS が偽の `key` を送れても、できるのは「前へ・次へ」だけ（段階・位置は枠が持つ）。頻度・効かない場面の判定は、呼ぶ側（`htmlpage/pageSlides.ts`）
+ * `{ __rikai: 1, type: 'key', key }` の検査（枠の中で押された ← →。`prev`＝←・`next`＝→）。前後の計算は、親（`move`：◀ ▶ と同じ）。余分なキー・知らない値は null。
+ * 資料の JS が偽の `key` を送れても、できるのは「前へ・次へ」だけ。頻度・効かない場面の判定は、呼ぶ側（`htmlpage/pageSlides.ts`）
  */
 export function parseKey(data: unknown): 'next' | 'prev' | null {
   if (!isObj(data) || !exactKeys(data, ['__rikai', 'type', 'key']) || data.__rikai !== 1 || data.type !== 'key')

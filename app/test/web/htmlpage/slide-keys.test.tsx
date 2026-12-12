@@ -32,7 +32,6 @@ const EMPTY_SLIDES = {
   items: [],
   ready: false,
   cur: 0,
-  step: 0,
   go: null,
   move: null,
 };
@@ -158,7 +157,7 @@ describe('slideKeysBlocked：画面の状態', () => {
     useSlides.setState({
       active: true,
       ready: true,
-      items: [{ id: 'a', title: 'a', steps: 0, note: '', hash: 'h' }],
+      items: [{ id: 'a', title: 'a', note: '', hash: 'h' }],
       move: () => {},
     });
   test('枠がある・読み込み済み・スライドがある：動かしてよい', () => {
@@ -262,7 +261,7 @@ async function openDeck(html = DECK_SRC) {
   const fx = deckFixture(SPECS);
   fromFrame(fx.docMessage);
   fromFrame(fx.slidesMsg);
-  fromFrame(slideStateMessage(1, 0, 0));
+  fromFrame(slideStateMessage(1, 0));
   await waitFor(() => expect(document.querySelector('.deckbar .dk-count')?.textContent).toBe('1 / 3'));
   const gotos = () => sent.filter((m) => m.type === 'goto');
   return { sent, gotos, view };
@@ -279,12 +278,12 @@ describe('画面の keydown（フォーカスが、枠の外）', () => {
     const { gotos } = await openDeck();
     press({ key: 'ArrowRight' });
     expect(gotos().at(-1)).toMatchObject({ __rikai: 1, type: 'goto', rev: 1, slide: 1 });
-    fromFrame(slideStateMessage(1, 1, 0));
+    fromFrame(slideStateMessage(1, 1));
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 1000);
     press({ key: 'ArrowRight' });
     expect(gotos().at(-1)).toMatchObject({ slide: 2 });
-    fromFrame(slideStateMessage(1, 2, 0));
+    fromFrame(slideStateMessage(1, 2));
     const last = gotos().length;
     vi.setSystemTime(Date.now() + 1000);
     press({ key: 'ArrowRight' }); // 最後：何も起きない
@@ -292,11 +291,11 @@ describe('画面の keydown（フォーカスが、枠の外）', () => {
     vi.setSystemTime(Date.now() + 1000);
     press({ key: 'ArrowLeft' });
     expect(gotos().at(-1)).toMatchObject({ slide: 1 });
-    fromFrame(slideStateMessage(1, 1, 0));
+    fromFrame(slideStateMessage(1, 1));
     vi.setSystemTime(Date.now() + 1000);
     press({ key: 'ArrowLeft' });
     expect(gotos().at(-1)).toMatchObject({ slide: 0 });
-    fromFrame(slideStateMessage(1, 0, 0));
+    fromFrame(slideStateMessage(1, 0));
     const n = gotos().length;
     vi.setSystemTime(Date.now() + 1000);
     press({ key: 'ArrowLeft' }); // 最初：何も起きない
@@ -399,7 +398,7 @@ describe('画面の keydown（フォーカスが、枠の外）', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     press({ key: 'ArrowRight' });
     expect(gotos()).toHaveLength(1);
-    fromFrame(slideStateMessage(1, 1, 0));
+    fromFrame(slideStateMessage(1, 1));
     vi.setSystemTime(Date.now() + 50);
     press({ key: 'ArrowRight', repeat: true });
     expect(gotos()).toHaveLength(1);
@@ -421,7 +420,7 @@ describe('枠の中のキー（`key`）：親が検査して、`move`', () => {
     const { gotos } = await openDeck();
     fromFrame(keyMessage('next'));
     expect(gotos().at(-1)).toMatchObject({ __rikai: 1, type: 'goto', rev: 1, slide: 1 });
-    fromFrame(slideStateMessage(1, 1, 0));
+    fromFrame(slideStateMessage(1, 1));
     fromFrame(keyMessage('prev'));
     expect(gotos().at(-1)).toMatchObject({ slide: 0 });
   });
@@ -458,7 +457,6 @@ describe('枠の中のキー（`key`）：親が検査して、`move`', () => {
     await openDeck();
     fromFrame(keyMessage('next'));
     expect(useSlides.getState().cur).toBe(0);
-    expect(useSlides.getState().step).toBe(0);
   });
 });
 
@@ -492,7 +490,7 @@ describe('版を並べて比べる画面の枠（`compare: true`）：`key` で�
     const fx = deckFixture(SPECS);
     ps.onMessage(fx.docMessage);
     ps.onMessage(fx.slidesMsg);
-    ps.onMessage(slideStateMessage(1, 0, 0));
+    ps.onMessage(slideStateMessage(1, 0));
     // 画面の本文の置き場も「動かしてよい」状態にして、比べる枠の判定だけを見る
     useSlides.setState({ active: true, ready: true, items: fx.slides.items, move: () => {} });
     return { ps, posted, gotos: () => posted.filter((m) => (m as { type?: string }).type === 'goto') };

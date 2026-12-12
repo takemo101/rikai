@@ -8,8 +8,8 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { followsTheme } from '../../shared/htmlapp-theme';
 import { reveal } from '../../shared/reveal';
-import { SLIDE_H, SLIDE_W } from '../../shared/slide-fx';
-import { hasDeck, jumpPos } from '../../shared/slides';
+import { SLIDE_H, SLIDE_W } from '../../shared/slide-stage';
+import { hasDeck } from '../../shared/slides';
 import { appFrameDom } from '../htmlapp/apps';
 import { registerFrame } from '../htmlapp/frameBridge';
 import { type AppFrame, framesIn, releaseApps } from '../htmlapp/frameRegistry';
@@ -134,8 +134,7 @@ export function renderPageCompare(el: HTMLElement, input: CompareInput): PageCom
     const pick = (id: string): void => {
       for (const st of [stores.l.getState(), stores.r.getState()]) {
         const at = st.items.findIndex((it) => it.id === id);
-        const pos = at < 0 ? null : jumpPos(st.items, at);
-        if (pos) st.go?.(pos);
+        if (at >= 0) st.go?.(at);
       }
     };
     const root = createRoot(host);

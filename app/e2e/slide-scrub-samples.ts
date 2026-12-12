@@ -1,5 +1,5 @@
 // 進み具合の線（シークバー）の e2e 用の、作り物の資料（F73）：**1920×1080 の px で書く**。スライドごとに、決まった背景色（縮小図の画素を確かめられる）・題（`data-title`）。
-// 3 枚目＝段階 3・7 枚目＝段階 2（先頭から入る：最初の段階が出た状態）。`SCRUB_COLORS[i]`＝`i + 1` 枚目の背景色（#rrggbb）。
+// すべてのスライドが、静止した 1 枚（`<p>本文</p>`）。`SCRUB_COLORS[i]`＝`i + 1` 枚目の背景色（#rrggbb）。
 
 export const SCRUB_COLORS = [
   '#e6194b',
@@ -45,24 +45,19 @@ export const LONG_NOTE = Array.from(
   (_, i) => `${i + 1} 番目の補足です。長い解説は、シートの中でスクロールして読みます。`,
 ).join('');
 
-/** n 枚（最大 12）のスライド。3 枚目は段階 3・7 枚目は段階 2。`notes`：2 枚目に短い解説・5 枚目に長い解説 */
+/** n 枚（最大 12）のスライド。`notes`：2 枚目に短い解説・5 枚目に長い解説 */
 export function scrubDeck(n = 12, notes = false): string {
   let body = '';
   for (let i = 1; i <= n; i++) {
     const color = SCRUB_COLORS[i - 1] ?? '#444444';
-    const steps =
-      i === 3
-        ? '<p data-step="1">段階 1</p><p data-step="2">段階 2</p><p data-step="3">段階 3</p>'
-        : i === 7
-          ? '<p data-step="1">段階 1</p><p data-step="2">段階 2</p>'
-          : '<p>本文</p>';
+    const lead = '<p>本文</p>';
     const note =
       notes && i === 2
         ? `<aside class="notes">${SHORT_NOTE}</aside>`
         : notes && i === 5
           ? `<aside class="notes">${LONG_NOTE}</aside>`
           : '';
-    body += `  <section class="slide${i === 8 ? ' light' : ''}" id="c${i}" data-slide-id="k${i}" data-title="第 ${i} 枚：${SCRUB_TITLES[(i - 1) % SCRUB_TITLES.length]}" style="background:${color}"><h1>第 ${i} 枚</h1>${steps}${note}</section>\n`;
+    body += `  <section class="slide${i === 8 ? ' light' : ''}" id="c${i}" data-slide-id="k${i}" data-title="第 ${i} 枚：${SCRUB_TITLES[(i - 1) % SCRUB_TITLES.length]}" style="background:${color}"><h1>第 ${i} 枚</h1>${lead}${note}</section>\n`;
   }
   return HEAD + body + TAIL;
 }
@@ -70,11 +65,11 @@ export function scrubDeck(n = 12, notes = false): string {
 export const SCRUB_TITLES = [
   'はじめに',
   '背景',
-  '段階のあるスライド',
+  '論点の多いスライド',
   '課題',
   '方針',
   '比べる',
-  '段階の少ないスライド',
+  '論点の少ないスライド',
   '決まりごと',
   '実装',
   '確かめる',

@@ -1,15 +1,15 @@
 // スライドの進み具合の線（動画のシークバーのように、スライドを選ぶ：操作帯 `DeckBar` の中央）。ポインターで押す（クリック）・つかんで動かす（ドラッグ）と、その位置のスライドへ移る。
-// 線は、スライドの枚数 n で等分（左から i 番目の区間が i 番目のスライド：`scrubMath.ts`）。区間の境に、細い目盛り（枚数が多ければ、間引く）・現在のスライドの区間の真ん中に、つまみ（丸）。塗りは、いまの進み具合（段階も入る：`progress`）。
+// 線は、スライドの枚数 n で等分（左から i 番目の区間が i 番目のスライド：`scrubMath.ts`）。区間の境に、細い目盛り（枚数が多ければ、間引く）・現在のスライドの区間の真ん中に、つまみ（丸）。塗りは、いまの進み具合（`(現在 + 1) / n`）。
 // 「わからない」（琥珀）・コメントあり（青）のスライドは、区間の真ん中の上に、小さな点（概観・左の一覧と同じ `slideStatus`。「解決済み」「なし」は出さない）。点は色だけの手がかりにしない：文字は、プレビュー・概観・左の一覧に出す。
-// 移る：`go`（`jumpPos` ではなく `seekPos`：そのスライドの先頭＝最初の段階から。◀ ▶ と同じ規則）。**表示は、楽観的に書き換えない**（`aria-valuenow`・「n / N」は、枠の `slide-state`）：ただし、**ドラッグ中のつまみ・塗りだけ**は、ポインターの位置のスライド（頼んだ位置）に出す（枠の応えを待つと、つまみが、手から遅れる）。
-// **頼む回数**：1 フレーム（`requestAnimationFrame`）に 1 回まで・同じ位置は、重ねて頼まない・待っているあいだに動いたら、最後の 1 つだけ。離した時点で、最後の位置が違えば、すぐ頼む。枠の切り替えの動きは、つかんでいる間、止める（`scrubbing` → `pageSlides.ts` が `fx` に反映）。
+// 移る：`go`（そのスライドの番号）。**表示は、楽観的に書き換えない**（`aria-valuenow`・「n / N」は、枠の `slide-state`）：ただし、**ドラッグ中のつまみ・塗りだけ**は、ポインターの位置のスライド（頼んだ位置）に出す（枠の応えを待つと、つまみが、手から遅れる）。
+// **頼む回数**：1 フレーム（`requestAnimationFrame`）に 1 回まで・同じ位置は、重ねて頼まない・待っているあいだに動いたら、最後の 1 つだけ。離した時点で、最後の位置が違えば、すぐ頼む。つかんでいる間は、最大表示の操作帯を消さない（`scrubbing` → `useIdle`）。
 // プレビュー（動画のシークバーの形）：**マウス**が線の上にあるとき（押した状態も）、その位置の「n / N・題」と縮小図を、`document.body` へポータルで浮かせる（帯の `transform`・`overflow` の影響を受けない）。縮小図は、**すでにある絵（キャッシュ）だけ**：なければ、番号のカード（このために、撮影を頼まない）。
 //   タッチ・ペンでは、縮小図は出さず、押している間だけ、「n / N・題」の札を出す。プレビューは、読み上げに出さない・操作を奪わない（`aria-hidden`・`pointer-events: none`）。
 // キーボード（フォーカスがあるときだけ：スライダーの標準）：← →（1 枚）・Home End（最初・最後）・PageUp PageDown（5 枚）。IME の変換中・修飾キーつきは無視。**全体のショートカットではない**（この要素にフォーカスがあるときだけ）。
 // 命令的な島（`PageFrame.tsx` → `mountDeckPart`）の中の別の React の根：`useView`（コメントの数）が要るので、呼ぶ側（`DeckBar`）が `QueryClientProvider` で包む。
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { SLIDE_GOTO_WAIT_MS, type SlidePos, type SlideStatus, seekPos } from '../../shared/slides';
+import { SLIDE_GOTO_WAIT_MS, type SlideStatus } from '../../shared/slides';
 import { isImeKey } from '../lib/keys';
 import { useView } from '../lib/view';
 import { useDoc } from '../store/doc';
@@ -52,11 +52,10 @@ function useSeeker(): {
     st.want = -1;
     if (idx < 0 || idx === base()) return;
     const { items, go } = slidesStore.getState();
-    const pos: SlidePos | null = seekPos(items, idx);
-    if (!pos || !go) return;
+    if (idx >= items.length || !go) return;
     st.last = idx;
     st.lastAt = performance.now();
-    go(pos);
+    go(idx);
   }, [base]);
 
   const request = useCallback(
@@ -89,7 +88,6 @@ interface Preview {
 export function DeckScrub() {
   const items = useSlides((s) => s.items);
   const cur = useSlides((s) => s.cur);
-  const step = useSlides((s) => s.step);
   const n = items.length;
   const view = useView();
   const model = useDoc((s) => s.model);
@@ -147,11 +145,9 @@ export function DeckScrub() {
     const r = grabbed.current ?? trackRef.current?.getBoundingClientRect();
     return r ? slideAt(clientX, r, n) : 0;
   };
-  const pos = { cur, step };
-  // つかんでいる間は、ポインターの位置（頼んだ位置：先頭＝最初の段階）に、つまみ・塗りを出す
-  const shown = (drag !== null ? seekPos(items, drag) : null) ?? pos;
-  const steps = items[shown.cur]?.steps ?? 0;
-  const progress = Math.min(1, (shown.cur + (steps ? shown.step / steps : 1)) / n);
+  // つかんでいる間は、ポインターの位置（頼んだ位置）に、つまみ・塗りを出す
+  const shown = drag !== null ? drag : cur;
+  const progress = Math.min(1, (shown + 1) / n);
   const title = items[cur]?.title ?? '';
 
   const stride = tickStride(n, trackW);
@@ -256,7 +252,7 @@ export function DeckScrub() {
             <s key={i} className="dk-dot" data-status={sum.status} style={{ left: pct(i, 0.5, n) }} />
           ) : null,
         )}
-        <span className="dk-thumb" style={{ left: pct(shown.cur, 0.5, n) }} />
+        <span className="dk-thumb" style={{ left: pct(shown, 0.5, n) }} />
       </span>
       {pv && hovered ? (
         <ScrubPreview

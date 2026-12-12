@@ -142,12 +142,11 @@ export function pageDoc(
 
 // ---- スライド（F73：`?deck=1` の枠） ----
 
-/** スライド 1 枚の指定：`blocks` が、そのスライドのブロック（文字・`BlockSpec`。`slide` は自動で付く）。省略した項目は、既定（`id`＝`s<n>`・`title`＝`スライド <n+1>`・`steps`＝0・`note`＝''・`hash`＝ブロックの文字から） */
+/** スライド 1 枚の指定：`blocks` が、そのスライドのブロック（文字・`BlockSpec`。`slide` は自動で付く）。省略した項目は、既定（`id`＝`s<n>`・`title`＝`スライド <n+1>`・`note`＝''・`hash`＝ブロックの文字から） */
 export interface SlideSpec {
   blocks: ReadonlyArray<string | BlockSpec>;
   id?: string;
   title?: string;
-  steps?: number;
   note?: string;
   hash?: string;
 }
@@ -167,10 +166,9 @@ export function slidesMessage(
 export function slideStateMessage(
   rev: number,
   cur: number,
-  step: number,
   over: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  const msg: Record<string, unknown> = wire('slide-state', { rev, cur, step, ...over });
+  const msg: Record<string, unknown> = wire('slide-state', { rev, cur, ...over });
   for (const k of Object.keys(msg)) if (msg[k] === undefined) delete msg[k];
   return msg;
 }
@@ -232,7 +230,6 @@ export function deckFixture(
     return {
       id: spec.id ?? `s${i}`,
       title: spec.title ?? `スライド ${i + 1}`,
-      steps: spec.steps ?? 0,
       note: spec.note ?? '',
       hash: spec.hash ?? blockHash(own.map((b) => b.text).join('\n')),
     };

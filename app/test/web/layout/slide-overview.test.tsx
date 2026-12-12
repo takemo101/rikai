@@ -31,8 +31,8 @@ vi.mock('../../../src/web/lib/view', () => ({
   useView: () => ({ key: 'k', slug: 's', page: 'root', topic: { threads }, pages: {} }),
 }));
 
-const fx = deckFixture([{ blocks: ['a'] }, { blocks: ['b'], steps: 2 }, { blocks: ['c'] }, { blocks: ['d'] }]);
-const gos: Array<{ cur: number; step: number }> = [];
+const fx = deckFixture([{ blocks: ['a'] }, { blocks: ['b'] }, { blocks: ['c'] }, { blocks: ['d'] }]);
+const gos: number[] = [];
 const wants: number[] = [];
 
 beforeEach(() => {
@@ -95,11 +95,11 @@ describe('概観', () => {
     expect(cells[2]?.querySelector('.ov-c')?.textContent).toBe('✓');
   });
 
-  test('押すと、そのスライドへ移って（`go`：一覧から飛ぶ＝出し終えた状態）、閉じる', async () => {
+  test('押すと、そのスライドへ移って（`go`：スライドの番号）、閉じる', async () => {
     render(<SlideOverview />);
     open();
     await userEvent.click(screen.getByRole('button', { name: /^2 枚目/ }));
-    expect(gos).toEqual([{ cur: 1, step: 2 }]);
+    expect(gos).toEqual([1]);
     expect(useUi.getState().overview).toBe(false);
     expect(screen.queryByRole('dialog')).toBeNull();
   });

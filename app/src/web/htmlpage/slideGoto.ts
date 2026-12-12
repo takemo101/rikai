@@ -1,8 +1,8 @@
 // カードを押す → そのスライドへ移る（F73：設計書 §2.6）。**カードの位置が、隠れたスライドの文字にある**とき、先にスライドを移す（`goto`）：枠が `slide-state` で、移ったことを知らせてから、位置を測り直す
-// （`pageComments.ts` が、現在のスライドの変化を見て `locate` を送る：矩形・番号の丸・強調が、現れる）。順序：`goto` → `slide-state(cur === 目標)` → `locate`。
+// （`pageComments.ts` が、現在のスライドの変化を見て `locate` を送る：矩形・番号の丸が、現れる。**強調の動き（`pulse`）はない**：場所は、コメントの印〔番号の丸・枠〕が示す）。順序：`goto` → `slide-state(cur === 目標)` → `locate`。
 // 競合：続けて別のカードを押した（最後だけが勝つ：`seq`）・待つ間に ◀ ▶・一覧で別のスライドへ移った（利用者が、別の操作をした：何もしない）・枠が応えない（`SLIDE_GOTO_WAIT_MS` のあと、トースト）。
 // `rev` の競合（`slides` が新しい `rev` で届いた）は、`pageSlides.ts` の `go` が、1 度、頼み直す。
-import { jumpPos, SLIDE_GOTO_WAIT_MS } from '../../shared/slides';
+import { SLIDE_GOTO_WAIT_MS } from '../../shared/slides';
 import { SLIDE_GOTO_FAILED } from '../lib/messages';
 import { useSlides } from '../store/slides';
 import { toast } from '../store/ui';
@@ -19,8 +19,7 @@ export function gotoSlide(target: number): Promise<boolean> {
     seq++; // 前の待ちは、取り消す（すでに、ここにいる）
     return Promise.resolve(true);
   }
-  const pos = jumpPos(st.items, target);
-  if (!pos) return Promise.resolve(false);
+  if (!Number.isInteger(target) || target < 0 || target >= st.items.length) return Promise.resolve(false);
   const mine = ++seq;
   const from = st.cur;
   asked.add(target);
@@ -40,6 +39,6 @@ export function gotoSlide(target: number): Promise<boolean> {
       done(false); // 頼んでいないスライドへ移った：別の操作（◀ ▶・一覧）が割り込んだ
     });
     const timer = window.setTimeout(() => done(false, mine === seq), SLIDE_GOTO_WAIT_MS);
-    st.go?.(pos);
+    st.go?.(target);
   });
 }

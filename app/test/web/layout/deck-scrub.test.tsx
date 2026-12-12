@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 進み具合の線（`DeckBar` の `.dk-bar`：動画のシークバーのように、スライドを選ぶ）：`role="slider"` の属性・クリックで `goto`（スライドの先頭＝最初の段階から）・ドラッグの間引き（1 フレーム 1 回・同じ位置は重ねて頼まない・最後の 1 つが効く）・
+// 進み具合の線（`DeckBar` の `.dk-bar`：動画のシークバーのように、スライドを選ぶ）：`role="slider"` の属性・クリックで `goto`（スライドの番号）・ドラッグの間引き（1 フレーム 1 回・同じ位置は重ねて頼まない・最後の 1 つが効く）・
 // キー（← →・Home End・PageUp PageDown：フォーカスがあるときだけ・IME 中・修飾キーつきは無視）・ホバーのプレビュー（マウスだけ・撮っていない縮小図を、頼まない）・目盛りの間引き・状態の点。実際の位置・画素・枠は、Chrome（`e2e/slide-scrub.spec.ts`）。
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -30,9 +30,10 @@ vi.mock('../../../src/web/lib/view', () => ({
   useView: () => ({ key: 'k', slug: 's', page: 'root', topic: { threads }, pages: {} }),
 }));
 
-// 4 枚：2 枚目だけ段階あり（3 段階）。題は「スライド n」
-const fx = deckFixture([{ blocks: ['a'] }, { blocks: ['b'], steps: 3 }, { blocks: ['c'] }, { blocks: ['d'] }]);
-const gos: Array<{ cur: number; step: number }> = [];
+// 4 枚（スライドは静止した 1 枚の絵：段階を持たない）。題は「スライド n」
+const fx = deckFixture([{ blocks: ['a'] }, { blocks: ['b'] }, { blocks: ['c'] }, { blocks: ['d'] }]);
+const gos: number[] = [];
+const moves: Array<'prev' | 'next'> = [];
 const wants: number[] = [];
 let frames: Array<() => void> = [];
 const frame = (): void => {
@@ -52,6 +53,7 @@ beforeAll(installPointerCapture);
 beforeEach(() => {
   Object.assign(TRACK, { left: 100, right: 500 });
   gos.length = 0;
+  moves.length = 0;
   wants.length = 0;
   frames = [];
   vi.stubGlobal('requestAnimationFrame', (cb: () => void) => frames.push(cb));
@@ -66,7 +68,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'innerHeight', { value: 700, configurable: true });
   useSlides.getState().begin('k', {
     go: (p) => void gos.push(p),
-    move: () => {},
+    move: (dir) => void moves.push(dir),
     want: (i) => void wants.push(i),
     unwant: () => {},
   });
@@ -136,40 +138,37 @@ describe('role="slider"（a11y）', () => {
     down(X(2));
     up(X(2));
     expect(slider().getAttribute('aria-valuenow')).toBe('1');
-    act(() => useSlides.getState().setPos(2, 0));
+    act(() => useSlides.getState().setCur(2));
     expect(slider().getAttribute('aria-valuenow')).toBe('3');
     expect(slider().getAttribute('aria-valuetext')).toBe('3 / 4：スライド 3');
   });
 
-  test('塗りは、いまの進み具合（`progress`：段階も入る）のまま', () => {
+  test('塗りは、いまの進み具合（`(現在 + 1) / n`）のまま', () => {
     render(<DeckBar />);
     const fill = (): string | null =>
       document.querySelector('.deckbar .dk-bar .dk-fill')?.getAttribute('style') ?? null;
-    expect(fill()).toContain('width: 25%'); // 1 枚目（段階なし）：1 / 4
-    act(() => useSlides.getState().setPos(1, 1));
-    expect(fill()).toContain('width: 33%'); // 2 枚目の 1 / 3 段階：(1 + 1/3) / 4
-    act(() => useSlides.getState().setPos(1, 3));
+    expect(fill()).toContain('width: 25%'); // 1 枚目：1 / 4
+    act(() => useSlides.getState().setCur(1));
     expect(fill()).toContain('width: 50%');
+    act(() => useSlides.getState().setCur(3));
+    expect(fill()).toContain('width: 100%');
   });
 });
 
 describe('クリック・ドラッグ', () => {
-  test('クリック：その位置のスライドの先頭へ（`goto`）。段階のあるスライドは、最初の段階から（▶ と同じ規則）', () => {
+  test('クリック：その位置のスライドへ（`goto`：スライドの番号だけを頼む）', () => {
     render(<DeckBar />);
     down(X(3));
     up(X(3));
-    expect(gos).toEqual([{ cur: 3, step: 0 }]);
+    expect(gos).toEqual([3]);
     down(X(1));
     up(X(1));
-    expect(gos).toEqual([
-      { cur: 3, step: 0 },
-      { cur: 1, step: 1 },
-    ]);
+    expect(gos).toEqual([3, 1]);
   });
 
-  test('いまのスライドを押しても、頼まない（段階を、巻き戻さない）。主ボタン以外・知らない種類の押下も、頼まない', () => {
+  test('いまのスライドを押しても、頼まない。主ボタン以外・知らない種類の押下も、頼まない', () => {
     render(<DeckBar />);
-    act(() => useSlides.getState().setPos(1, 2));
+    act(() => useSlides.getState().setCur(1));
     down(X(1));
     up(X(1));
     down(X(3), { button: 2, buttons: 2 });
@@ -184,28 +183,28 @@ describe('クリック・ドラッグ', () => {
     up(9999);
     down(-50);
     up(-50);
-    expect(gos.map((g) => g.cur)).toEqual([3, 0]);
+    expect(gos).toEqual([3, 0]);
   });
 
   test('ドラッグ：押した位置から、動かしながら移る。1 フレームに 1 回まで・最後の位置だけが効く・同じ位置は重ねて頼まない', () => {
     render(<DeckBar />);
-    act(() => useSlides.getState().setPos(0, 0));
+    act(() => useSlides.getState().setCur(0));
     down(X(1));
     move(X(1, 0.9));
     move(X(2, 0.1));
     move(X(2, 0.8)); // 同じフレームの中の 3 つ：最後の 1 つ（3 枚目）だけ
     expect(gos).toEqual([]);
     frame();
-    expect(gos).toEqual([{ cur: 2, step: 0 }]);
+    expect(gos).toEqual([2]);
     move(X(2, 0.2));
     move(X(2, 0.9)); // 同じ位置：頼まない
     frame();
     expect(gos).toHaveLength(1);
     move(X(3));
     frame();
-    expect(gos.map((g) => g.cur)).toEqual([2, 3]);
+    expect(gos).toEqual([2, 3]);
     up(X(3)); // 離した：同じ位置なので、頼み直さない
-    expect(gos.map((g) => g.cur)).toEqual([2, 3]);
+    expect(gos).toEqual([2, 3]);
   });
 
   test('離した位置が、最後の頼みと違えば、離した時点で、すぐ頼む（次のフレームを待たない）', () => {
@@ -214,9 +213,9 @@ describe('クリック・ドラッグ', () => {
     frame();
     move(X(3));
     up(X(3));
-    expect(gos.map((g) => g.cur)).toEqual([1, 3]);
+    expect(gos).toEqual([1, 3]);
     frame(); // 待っていたフレームは、取り消されている：増えない
-    expect(gos.map((g) => g.cur)).toEqual([1, 3]);
+    expect(gos).toEqual([1, 3]);
   });
 
   test('スライド 10 枚を端から端へドラッグしても、`goto` は、枚数（10）を超えない', () => {
@@ -230,8 +229,8 @@ describe('クリック・ドラッグ', () => {
     }
     up(499);
     expect(gos.length).toBeLessThanOrEqual(10);
-    expect(gos.at(-1)).toEqual({ cur: 9, step: 0 });
-    expect(new Set(gos.map((g) => g.cur)).size).toBe(gos.length); // 単調な往路：同じスライドを 2 度は頼まない
+    expect(gos.at(-1)).toBe(9);
+    expect(new Set(gos).size).toBe(gos.length); // 単調な往路：同じスライドを 2 度は頼まない
   });
 
   test('ドラッグの間は、枠の切り替えの動きを抑える（`scrubbing`）。離す・取り消す（pointercancel）・外れる（アンマウント）と、戻る', () => {
@@ -252,11 +251,11 @@ describe('クリック・ドラッグ', () => {
   test('つかんでいる間に、帯の中身が変わって、線が動いても、つかんだ時点の線で位置を決める（つかんだまま、つまみが、手からずれない）', () => {
     render(<DeckBar />);
     down(X(1));
-    TRACK.left = 160; // 線が、60px 右へずれた（段階の札が出たなど）
+    TRACK.left = 160; // 線が、60px 右へずれた（帯の中身が変わったなど）
     TRACK.right = 560;
     move(X(2, 0.5)); // つかんだ時点の線では 3 枚目の区間（x = 350）。ずれた線では、2 枚目（350 − 160 = 190 → 区間 1）
     up(X(2, 0.5));
-    expect(gos.at(-1)).toEqual({ cur: 2, step: 0 });
+    expect(gos.at(-1)).toBe(2);
   });
 
   test('ドラッグの間、つまみは、ポインターの位置のスライドに出る（枠の `slide-state` を待たない）。離すと、枠の位置に戻る', () => {
@@ -267,7 +266,7 @@ describe('クリック・ドラッグ', () => {
     expect(left()).toBe('62.5%');
     up(X(2));
     expect(left()).toBe('12.5%'); // 枠の位置（まだ 1 枚目）
-    act(() => useSlides.getState().setPos(2, 0));
+    act(() => useSlides.getState().setCur(2));
     expect(left()).toBe('62.5%');
   });
 
@@ -285,23 +284,23 @@ describe('キーボード（フォーカスがあるときの、スライダー�
   const key = (k: string, over: Record<string, unknown> = {}): boolean =>
     fireEvent.keyDown(slider(), { key: k, ...over });
 
-  test('→ ← は 1 枚・Home End は端・PageUp PageDown は 5 枚。先頭から入る（段階のあるスライドは、最初の段階から）', () => {
+  test('→ ← は 1 枚・Home End は端・PageUp PageDown は 5 枚', () => {
     render(<DeckBar />);
     key('ArrowRight');
     frame();
-    expect(gos.at(-1)).toEqual({ cur: 1, step: 1 });
+    expect(gos.at(-1)).toBe(1);
     key('End');
     frame();
-    expect(gos.at(-1)).toEqual({ cur: 3, step: 0 });
+    expect(gos.at(-1)).toBe(3);
     key('Home');
     frame();
-    expect(gos.at(-1)).toEqual({ cur: 0, step: 0 });
+    expect(gos.at(-1)).toBe(0);
     key('PageUp'); // 4 枚しかないので、最後で止まる
     frame();
-    expect(gos.at(-1)).toEqual({ cur: 3, step: 0 });
+    expect(gos.at(-1)).toBe(3);
     key('PageDown');
     frame();
-    expect(gos.at(-1)).toEqual({ cur: 0, step: 0 });
+    expect(gos.at(-1)).toBe(0);
     expect(gos).toHaveLength(5);
   });
 
@@ -313,14 +312,14 @@ describe('キーボード（フォーカスがあるときの、スライダー�
     frame();
     key('ArrowRight');
     frame();
-    expect(gos.map((g) => g.cur)).toEqual([1, 2, 3]);
+    expect(gos).toEqual([1, 2, 3]);
     key('ArrowRight');
     frame();
     expect(gos).toHaveLength(3);
     key('ArrowLeft');
     key('ArrowLeft'); // 同じフレームの中：最後の 1 つ（1 枚だけ戻って 2 枚目）だけ。途中の位置は、頼まない
     frame();
-    expect(gos.map((g) => g.cur)).toEqual([1, 2, 3, 1]);
+    expect(gos).toEqual([1, 2, 3, 1]);
   });
 
   test('IME の変換中・修飾キー（Ctrl・Meta・Alt・Shift）つき・知らないキーは、無視する（既定の動作も止めない）', () => {
@@ -456,22 +455,30 @@ describe('目盛り・状態の点', () => {
   });
 });
 
-describe('操作帯の場所取り', () => {
-  test('段階のあるスライドが、デッキのどこかにあれば、段階のないスライドでも「段階 a/b」の場所を空ける（見えず・読み上げず）。段階のあるスライドでは、本物の札', () => {
+describe('操作帯：◀ ▶ と「段階」の表示がないこと', () => {
+  test('◀ ▶ は、`move(prev | next)` だけを呼ぶ（段階では止まらない・番号の `go` は呼ばない）', () => {
     render(<DeckBar />);
-    const empty = (): Element | null => document.querySelector('.deckbar .dk-slot');
-    expect(empty()?.getAttribute('aria-hidden')).toBe('true'); // 1 枚目：段階なし
-    act(() => useSlides.getState().setPos(1, 1)); // 2 枚目：3 段階
-    expect(empty()).toBeNull();
-    expect(document.querySelector('.deckbar .dk-step')?.textContent).toBe('段階 1/3');
+    act(() => useSlides.getState().setCur(1)); // 端（1 枚目）では ◀ が押せない
+    fireEvent.click(document.querySelector('.deckbar .dk-prev') as HTMLElement);
+    fireEvent.click(document.querySelector('.deckbar .dk-next') as HTMLElement);
+    fireEvent.click(document.querySelector('.deckbar .dk-next') as HTMLElement);
+    expect(moves).toEqual(['prev', 'next', 'next']);
+    expect(gos).toEqual([]);
   });
 
-  test('段階のあるスライドが 1 枚もなければ、場所は空けない（これまでの帯と同じ）', () => {
-    const plain = deckFixture([{ blocks: ['a'] }, { blocks: ['b'] }]);
-    act(() => useSlides.getState().publish(plain.slides.rev, plain.slides.items));
+  test('「段階」の表示（`.dk-step`・`.dk-slot`・「段階」の文字）が DOM にない。どのスライドにいても', () => {
     render(<DeckBar />);
-    expect(document.querySelector('.deckbar .dk-step')).toBeNull();
-    expect(document.querySelector('.deckbar .dk-slot')).toBeNull();
+    for (let cur = 0; cur < 4; cur++) {
+      act(() => useSlides.getState().setCur(cur));
+      const bar = document.querySelector('.deckbar') as HTMLElement;
+      expect(bar.querySelector('.dk-step')).toBeNull();
+      expect(bar.querySelector('.dk-slot')).toBeNull();
+      expect(bar.textContent).not.toContain('段階');
+      for (const el of bar.querySelectorAll('[aria-label],[title]')) {
+        expect(`${el.getAttribute('aria-label') ?? ''}${el.getAttribute('title') ?? ''}`).not.toContain('段階');
+      }
+      expect(document.querySelector('.dk-count')?.textContent).toBe(`${cur + 1} / 4`);
+    }
   });
 });
 

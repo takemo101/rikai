@@ -290,12 +290,12 @@ test.describe('スライド表示', () => {
     expect(slideOf('入れ子の内側（数えない）')).toBe(4); // 内側でなく、外側のスライド
     expect(slideOf('ひみつの語尾ホゲホゲ')).toBe(5);
     expect(slideOf('質問は、コメントで')).toBe(9);
-    // 検査済みの一覧：10 枚（入れ子・`template` は数えない）・段階は、まだ 0（SL4）
+    // 検査済みの一覧：10 枚（入れ子・`template` は数えない）。要素のキーは、id・title・note・hash だけ（余計なものを足さない）
     const slides = (await recorded(page, 'slides')).pop() as {
-      items: Array<{ id: string; steps: number; title: string }>;
+      items: Array<{ id: string; title: string }>;
     };
     expect(slides.items).toHaveLength(10);
-    expect(slides.items.every((i) => i.steps === 0)).toBe(true);
+    expect(slides.items.every((i) => Object.keys(i).sort().join() === 'hash,id,note,title')).toBe(true);
     expect(slides.items.map((i) => i.id).slice(7, 9)).toEqual(['dup', 'dup-2']);
   });
 
@@ -415,14 +415,13 @@ test.describe('スライド表示', () => {
         );
       }, m);
     const curId = () => innerFrame(page).evaluate(() => document.querySelector('section.slide[data-rk-cur]')?.id);
-    await send({ rev: slides.rev + 1, slide: 3, step: 0 }); // 古い／新しい `rev`
-    await send({ rev: slides.rev, slide: 10, step: 0 }); // 範囲外
-    await send({ rev: slides.rev, slide: -1, step: 0 });
-    await send({ rev: slides.rev, slide: 2.5, step: 0 }); // 整数でない
-    await send({ rev: slides.rev, slide: 2, step: 1 }); // 段階が範囲外（steps=0）
-    await send({ rev: slides.rev, slide: '2', step: 0 });
+    await send({ rev: slides.rev + 1, slide: 3 }); // 古い／新しい `rev`
+    await send({ rev: slides.rev, slide: 10 }); // 範囲外
+    await send({ rev: slides.rev, slide: -1 });
+    await send({ rev: slides.rev, slide: 2.5 }); // 整数でない
+    await send({ rev: slides.rev, slide: '2' });
     expect(await curId()).toBe('s1');
-    await send({ rev: slides.rev, slide: 2, step: 0 }); // 正しい
+    await send({ rev: slides.rev, slide: 2 }); // 正しい
     await expect.poll(curId).toBe('s3');
     await expect(count(page)).toHaveText('3 / 10');
   });

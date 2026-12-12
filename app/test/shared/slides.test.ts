@@ -1,162 +1,71 @@
-// スライドモード（F73）の契約（`shared/slides.ts`）：位置の計算（端・段階・jump）・規約の検出（`hasDeck`）・`parseDeck`・`locateSlide`・`slideStatus`・ラベル・`slideOfOffset`。敵意のある入力を含む。
+// スライドモード（F73）の契約（`shared/slides.ts`）：位置の計算（前／次のスライド・端）・規約の検出（`hasDeck`）・`parseDeck`・`locateSlide`・`slideStatus`・ラベル・`slideOfOffset`。敵意のある入力を含む。
 import { describe, expect, test } from 'vitest';
 import {
-  entryStep,
   hasDeck,
   isLabelThread,
-  jumpPos,
   LABELS,
   labelOfText,
   locateSlide,
-  nextPos,
+  nextSlide,
   parseDeck,
-  prevPos,
-  SLIDE_STEPS_MAX,
+  prevSlide,
   SLIDES_MAX,
   type SlideThreadLike,
   scanDeck,
-  seekPos,
   slideOfOffset,
   slideStatus,
   titleNear,
 } from '../../src/shared/slides';
 import { QUICK_LABELS } from '../../src/web/panel/logic';
 
-const items = (...steps: number[]) => steps.map((n) => ({ steps: n }));
-
-describe('entryStep：スライドに入るときの段階', () => {
-  test('▶（next）は最初の段階（段階なしは 0）・◀（prev）と一覧（jump）は出し終えた状態', () => {
-    expect(entryStep(3, 'next')).toBe(1);
-    expect(entryStep(1, 'next')).toBe(1);
-    expect(entryStep(0, 'next')).toBe(0);
-    expect(entryStep(3, 'prev')).toBe(3);
-    expect(entryStep(3, 'jump')).toBe(3);
-    expect(entryStep(0, 'jump')).toBe(0);
+describe('nextSlide：▶', () => {
+  test('次のスライドの番号（段階では止まらない）', () => {
+    expect(nextSlide(4, 0)).toBe(1);
+    expect(nextSlide(4, 1)).toBe(2);
+    expect(nextSlide(4, 2)).toBe(3);
   });
-  test('敵意のある steps（負・小数・NaN・Infinity・巨大）は、段階なしか上限に丸める', () => {
-    for (const bad of [-1, 0.5, Number.NaN, Number.NEGATIVE_INFINITY, -1e9]) {
-      expect(entryStep(bad, 'jump')).toBe(0);
-      expect(entryStep(bad, 'next')).toBe(0);
-    }
-    expect(entryStep(Number.POSITIVE_INFINITY, 'jump')).toBe(0); // 整数でない
-    expect(entryStep(10_000, 'jump')).toBe(SLIDE_STEPS_MAX);
-    expect(entryStep('3' as unknown as number, 'jump')).toBe(0);
+  test('最後のスライドでは null（何もしない）', () => {
+    expect(nextSlide(4, 3)).toBeNull();
+    expect(nextSlide(1, 0)).toBeNull();
+  });
+  test('範囲外・小数・NaN・Infinity・負・文字・巨大な cur は null', () => {
+    for (const cur of [-1, 4, 5, 1.5, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1e12, -1e12])
+      expect(nextSlide(4, cur)).toBeNull();
+    for (const cur of ['1', null, undefined, {}, [], true] as unknown[]) expect(nextSlide(4, cur as number)).toBeNull();
+  });
+  test('枚数が 0・負・小数・NaN のときは null', () => {
+    for (const count of [0, -1, 1.5, Number.NaN, Number.NEGATIVE_INFINITY]) expect(nextSlide(count, 0)).toBeNull();
   });
 });
 
-describe('nextPos：▶', () => {
-  const it = items(0, 3, 1, 0);
-  test('段階が残っていれば、同じスライドの次の段階（段階表示が先に進む）', () => {
-    expect(nextPos(it, { cur: 1, step: 1 })).toEqual({ cur: 1, step: 2 });
-    expect(nextPos(it, { cur: 1, step: 2 })).toEqual({ cur: 1, step: 3 });
-    expect(nextPos(it, { cur: 1, step: 0 })).toEqual({ cur: 1, step: 1 });
+describe('prevSlide：◀', () => {
+  test('前のスライドの番号（段階では止まらない）', () => {
+    expect(prevSlide(4, 3)).toBe(2);
+    expect(prevSlide(4, 2)).toBe(1);
+    expect(prevSlide(4, 1)).toBe(0);
   });
-  test('出し終えたら、次のスライドの最初の段階（段階なしは 0・段階ありは 1）', () => {
-    expect(nextPos(it, { cur: 0, step: 0 })).toEqual({ cur: 1, step: 1 });
-    expect(nextPos(it, { cur: 1, step: 3 })).toEqual({ cur: 2, step: 1 });
-    expect(nextPos(it, { cur: 2, step: 1 })).toEqual({ cur: 3, step: 0 });
+  test('最初のスライドでは null（何もしない）', () => {
+    expect(prevSlide(4, 0)).toBeNull();
+    expect(prevSlide(1, 0)).toBeNull();
   });
-  test('端：最後のスライドの最後の段階は null（動かない）', () => {
-    expect(nextPos(it, { cur: 3, step: 0 })).toBeNull();
-    expect(nextPos(items(2), { cur: 0, step: 2 })).toBeNull();
-    expect(nextPos(items(2), { cur: 0, step: 1 })).toEqual({ cur: 0, step: 2 });
+  test('範囲外・小数・NaN・Infinity・負・文字・巨大な cur は null', () => {
+    for (const cur of [-1, 4, 5, 1.5, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1e12, -1e12])
+      expect(prevSlide(4, cur)).toBeNull();
+    for (const cur of ['1', null, undefined, {}, [], true] as unknown[]) expect(prevSlide(4, cur as number)).toBeNull();
   });
-  test('段階を超えた step は、出し終えたものとして扱う', () => {
-    expect(nextPos(it, { cur: 1, step: 99 })).toEqual({ cur: 2, step: 1 });
-  });
-  test('1 枚だけ・0 枚', () => {
-    expect(nextPos(items(0), { cur: 0, step: 0 })).toBeNull();
-    expect(nextPos([], { cur: 0, step: 0 })).toBeNull();
-  });
-  test('敵意のある位置（範囲外・負・小数・NaN・巨大・null）は null', () => {
-    for (const cur of [-1, 4, 1.5, Number.NaN, 1e12, Number.POSITIVE_INFINITY])
-      expect(nextPos(it, { cur, step: 0 })).toBeNull();
-    for (const step of [0.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(nextPos(it, { cur: 1, step })).toBeNull();
-    expect(nextPos(it, null as never)).toBeNull();
-    expect(nextPos(it, { cur: '1', step: 0 } as never)).toBeNull();
-  });
-  test('負の step は 0 として進める（1 になる）', () => {
-    expect(nextPos(it, { cur: 1, step: -5 })).toEqual({ cur: 1, step: 1 });
-  });
-  test('steps が壊れた要素（負・小数・継承・無い）は、段階なし', () => {
-    const bad = [{ steps: -3 }, { steps: 1.5 }, Object.create({ steps: 9 }), {}, null] as never;
-    expect(nextPos(bad, { cur: 0, step: 0 })).toEqual({ cur: 1, step: 0 });
-    expect(nextPos(bad, { cur: 2, step: 0 })).toEqual({ cur: 3, step: 0 });
-    expect(nextPos(bad, { cur: 3, step: 0 })).toEqual({ cur: 4, step: 0 });
-  });
-  test('入力を書き換えない・新しいオブジェクトを返す', () => {
-    const pos = { cur: 1, step: 1 };
-    const out = nextPos(it, pos);
-    expect(out).not.toBe(pos);
-    expect(pos).toEqual({ cur: 1, step: 1 });
+  test('枚数が 0・負・小数・NaN のときは null', () => {
+    for (const count of [0, -1, 1.5, Number.NaN, Number.NEGATIVE_INFINITY]) expect(prevSlide(count, 0)).toBeNull();
   });
 });
 
-describe('prevPos：◀', () => {
-  const it = items(0, 3, 1, 0);
-  test('2 段階目以降なら、同じスライドの前の段階', () => {
-    expect(prevPos(it, { cur: 1, step: 3 })).toEqual({ cur: 1, step: 2 });
-    expect(prevPos(it, { cur: 1, step: 2 })).toEqual({ cur: 1, step: 1 });
-  });
-  test('最初の段階（か段階なし）なら、前のスライドの出し終えた状態（動きを連発しない）', () => {
-    expect(prevPos(it, { cur: 1, step: 1 })).toEqual({ cur: 0, step: 0 });
-    expect(prevPos(it, { cur: 2, step: 1 })).toEqual({ cur: 1, step: 3 });
-    expect(prevPos(it, { cur: 3, step: 0 })).toEqual({ cur: 2, step: 1 });
-    expect(prevPos(it, { cur: 1, step: 0 })).toEqual({ cur: 0, step: 0 });
-  });
-  test('端：最初のスライドの最初の段階は null', () => {
-    expect(prevPos(it, { cur: 0, step: 0 })).toBeNull();
-    expect(prevPos(items(3), { cur: 0, step: 1 })).toBeNull();
-    expect(prevPos(items(3), { cur: 0, step: 2 })).toEqual({ cur: 0, step: 1 });
-  });
-  test('段階を超えた step は、上限に丸めて 1 つ戻す', () => {
-    expect(prevPos(it, { cur: 1, step: 99 })).toEqual({ cur: 1, step: 2 });
-  });
-  test('敵意のある位置は null・負の step は、前のスライドへ', () => {
-    for (const cur of [-1, 4, 1.5, Number.NaN, 1e12]) expect(prevPos(it, { cur, step: 0 })).toBeNull();
-    expect(prevPos(it, { cur: 1, step: Number.NaN })).toBeNull();
-    expect(prevPos(it, { cur: 1, step: -3 })).toEqual({ cur: 0, step: 0 });
-    expect(prevPos([], { cur: 0, step: 0 })).toBeNull();
-  });
-  test('next と prev は、行き来で元に戻る（段階つきの連なり）', () => {
-    let p: { cur: number; step: number } = { cur: 0, step: 0 };
-    const seen = [p];
-    for (let n = nextPos(it, p); n; n = nextPos(it, p)) {
-      p = n;
-      seen.push(p);
-    }
-    expect(seen).toEqual([
-      { cur: 0, step: 0 },
-      { cur: 1, step: 1 },
-      { cur: 1, step: 2 },
-      { cur: 1, step: 3 },
-      { cur: 2, step: 1 },
-      { cur: 3, step: 0 },
-    ]);
-  });
-});
-
-describe('jumpPos：一覧・カードから', () => {
-  test('出し終えた状態で入る・範囲外は null', () => {
-    const it = items(0, 3);
-    expect(jumpPos(it, 1)).toEqual({ cur: 1, step: 3 });
-    expect(jumpPos(it, 0)).toEqual({ cur: 0, step: 0 });
-    for (const cur of [-1, 2, 0.5, Number.NaN, 1e12]) expect(jumpPos(it, cur)).toBeNull();
-  });
-});
-
-describe('seekPos：進み具合の線（シークバー）で選んだとき', () => {
-  test('段階のあるスライドも、最初の段階から入る（◀ ▶ の ▶ と同じ規則：`entryStep(…, "next")`）。一覧の jump とは違う', () => {
-    const it = items(0, 3, 1);
-    expect(seekPos(it, 0)).toEqual({ cur: 0, step: 0 });
-    expect(seekPos(it, 1)).toEqual({ cur: 1, step: 1 });
-    expect(seekPos(it, 2)).toEqual({ cur: 2, step: 1 });
-    expect(seekPos(it, 1)).not.toEqual(jumpPos(it, 1));
-  });
-  test('範囲外・整数でないものは null', () => {
-    const it = items(0, 3);
-    for (const cur of [-1, 2, 0.5, Number.NaN, 1e12, Number.POSITIVE_INFINITY]) expect(seekPos(it, cur)).toBeNull();
-    expect(seekPos([], 0)).toBeNull();
+describe('nextSlide・prevSlide：端から端まで', () => {
+  test('▶ を繰り返すと、全部のスライドを 1 枚ずつ通って止まる。◀ で、同じ道を戻る', () => {
+    const seen = [0];
+    for (let n = nextSlide(5, 0); n !== null; n = nextSlide(5, seen.at(-1) as number)) seen.push(n);
+    expect(seen).toEqual([0, 1, 2, 3, 4]);
+    const back = [4];
+    for (let n = prevSlide(5, 4); n !== null; n = prevSlide(5, back.at(-1) as number)) back.push(n);
+    expect(back).toEqual([4, 3, 2, 1, 0]);
   });
 });
 

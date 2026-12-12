@@ -165,7 +165,7 @@ export async function exportHtml(view: View, markdown: string): Promise<ExportRe
  */
 export function exportStandaloneHtml(view: View, source: string): ExportResult {
   const follows = followsTheme(source);
-  const deck = hasDeck(source); // スライドのあるページ：実行部（◀ ▶・段階・縦に並べる・印刷）を入れる。ないページの書き出しは、1 バイトも変わらない
+  const deck = hasDeck(source); // スライドのあるページ：実行部（◀ ▶・縦に並べる・印刷）を入れる。ないページの書き出しは、1 バイトも変わらない
   const doc = buildStandaloneDocument(source, {
     title: view.pages[view.page]?.title ?? view.slug,
     generator: `rikai ${VERSION}`,

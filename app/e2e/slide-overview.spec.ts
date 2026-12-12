@@ -69,7 +69,7 @@ test.describe('スライドの縮小図（枠に撮らせる）', () => {
     expect(near(green.rgba, [0, 170, 102, 255]), JSON.stringify(green)).toBe(true);
     const blue = await pixel(rowThumb(page, 3).locator('img'), 0.04, 0.04);
     expect(near(blue.rgba, [51, 102, 255, 255]), JSON.stringify(blue)).toBe(true);
-    // 3 枚目は、段階表示（まだ出ていない段階）を含むが、縮小図は、すべての段階が見える絵（黄色の文字ではなく、白い文字の画素が、どこかにある）
+    // 3 枚目の縮小図は、文字（白い文字の画素が、どこかにある）まで写っている
     const lit = await rowThumb(page, 3)
       .locator('img')
       .evaluate(async (el) => {
@@ -87,12 +87,12 @@ test.describe('スライドの縮小図（枠に撮らせる）', () => {
         return whites;
       });
     expect(lit).toBeGreaterThan(100);
-    // 1 枚目（現在のスライド）は、段階 2 がまだ出ていない（枠の中では見えない）が、縮小図には、すべての段階が見える（赤い文字の画素がある）
+    // 1 枚目（現在のスライド）の、赤い文字：枠の中でも見えていて、縮小図にも写る（赤い文字の画素がある）
     expect(
       await innerFrame(page)
         .locator('#late')
         .evaluate((e) => getComputedStyle(e).visibility),
-    ).toBe('hidden');
+    ).toBe('visible');
     const reds = await rowThumb(page, 1)
       .locator('img')
       .evaluate(async (el) => {
@@ -109,7 +109,7 @@ test.describe('スライドの縮小図（枠に撮らせる）', () => {
           if ((d[i] ?? 0) > 150 && (d[i + 1] ?? 0) < 90 && (d[i + 2] ?? 0) < 90) n++;
         return n;
       });
-    expect(reds, '段階 2 の赤い文字が、縮小図に見える').toBeGreaterThan(20);
+    expect(reds, '赤い文字が、縮小図に見える').toBeGreaterThan(20);
     await shot(page, 'thumbs-list');
     // 撮ったあとも、現在のスライド・位置は、そのまま（付け替えは、戻っている）
     await expect(count(page)).toHaveText('1 / 6');
@@ -245,10 +245,7 @@ test.describe('概観（スライドの一覧）', () => {
     await expect(overview(page)).toHaveCount(0);
   });
 
-  test('縮小図を押すと、そのスライドへ移って閉じる（段階のあるスライドは、出し終えた状態：一覧から飛ぶとき）。次の概観では、いまのスライドが現在', async ({
-    page,
-    app,
-  }) => {
+  test('縮小図を押すと、そのスライドへ移って閉じる。次の概観では、いまのスライドが現在', async ({ page, app }) => {
     await app.open(page);
     await openDeck(page, app);
     await openBtn(page).click();
@@ -256,7 +253,6 @@ test.describe('概観（スライドの一覧）', () => {
     await expect(overview(page)).toHaveCount(0);
     await expect(page.locator('.deckbar .dk-count')).toHaveText('3 / 6');
     await expect(innerFrame(page).locator('section.slide[data-rk-cur]')).toHaveAttribute('id', 'c3');
-    await expect(page.locator('.deckbar .dk-step')).toHaveText('段階 3/3');
     await openBtn(page).click();
     await expect(cell(page, 3)).toHaveAttribute('aria-current', 'true');
     await expect(cell(page, 1)).not.toHaveAttribute('aria-current', 'true');
@@ -317,20 +313,16 @@ test.describe('概観（スライドの一覧）', () => {
     await closeBtn(page).click();
   });
 
-  test('開いている間、枠は動かさない：現在のスライド・段階・スクロールは、そのまま。`slide-state` も新しく届かない。枠の動きは止まり（`motion: none`）、閉じると設定へ戻る', async ({
+  test('開いている間、枠は動かさない：現在のスライド・スクロールは、そのまま。`slide-state` も新しく届かない', async ({
     page,
     app,
   }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await app.open(page);
     await openDeck(page, app);
-    const motion = (): Promise<string | null> =>
-      innerFrame(page).evaluate(() => document.documentElement.getAttribute('data-rk-motion'));
-    await expect.poll(motion).toBe('full');
-    const snap = (): Promise<{ cur: string | undefined; hidden: number }> =>
+    const snap = (): Promise<{ cur: string | undefined; y: number }> =>
       innerFrame(page).evaluate(() => ({
         cur: document.querySelector('section.slide[data-rk-cur]')?.id,
-        hidden: document.querySelectorAll('[data-rk-hide]').length,
+        y: Math.round(scrollY),
       }));
     const before = await snap();
     await page.evaluate(() => {
@@ -342,12 +334,11 @@ test.describe('概観（スライドの一覧）', () => {
     });
     await openBtn(page).click();
     await expect(overview(page)).toBeVisible();
-    await expect.poll(motion).toBe('none');
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // 起きないこと（否定）の確認
     expect(await snap()).toEqual(before);
     expect(await page.evaluate(() => (window as unknown as { __n: number }).__n)).toBe(0);
     await page.keyboard.press('Escape');
-    await expect.poll(motion).toBe('full');
+    await expect(overview(page)).toHaveCount(0);
     expect(await snap()).toEqual(before);
   });
 

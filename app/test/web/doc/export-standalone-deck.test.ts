@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // スライドのあるページ（`hasDeck`）の書き出し（F73・SL5）：実行部（`STANDALONE_DECK_SCRIPT`）・CSS（`STANDALONE_DECK_STYLE`）・操作帯（`#rk-deck-bar`）と、その検査（`auditStandaloneExport` の deck）。
-// **deck でないページの書き出しは、1 バイトも変わらない**（作り物の資料の書き出しの sha256：このファイルを足す前の実装で求めた値）。実行部は、jsdom で動かして、◀ ▶・段階・縦に並べる（読み物：見出し行・解説を、カードの外へ移す・元に戻す・スクロールの追従）・端・矢印キー（1 枚ずつだけ）・`data-no-deck` で動かないことを確かめる。
+// **deck でないページの書き出しは、1 バイトも変わらない**（作り物の資料の書き出しの sha256：このファイルを足す前の実装で求めた値）。実行部は、jsdom で動かして、◀ ▶・縦に並べる（読み物：見出し行・解説を、カードの外へ移す・元に戻す・スクロールの追従）・端・矢印キー（1 枚ずつだけ）・`data-no-deck` で動かないことを確かめる。スライドは静止した 1 枚の絵：段階・動きはない（資料に `data-step`・`data-anim` が残っていても、ただの属性：最初から全部が見える）。
 // 実際の Chrome（`file://`・スワイプ・印刷・外へ出られない）は `e2e/slide-export.spec.ts`。
 import { createHash } from 'node:crypto';
 import { JSDOM } from 'jsdom';
@@ -25,13 +25,12 @@ const FOLLOW =
 const PLAIN =
   '<!doctype html><html><head><title>t</title><style>body{background:#fff;color:#111}section{height:100vh}</style></head><body><section class="slide" id="s1">1</section><section class="slide" id="s2">2</section></body></html>';
 const FRAG = '<h1>断片</h1><section class="slide">a</section><section class="slide">b</section>';
+// 資料に残っている `data-step`・`data-anim` は、ただの属性（無視される）：書き出しは、最初から全部を出し、◀ ▶ は次のスライドへ進む
 const DECK = `<!doctype html><html><head><meta charset="utf-8"><title>d</title><style>body{background:var(--color-bg)}</style></head><body><main>
 <section class="slide" id="a"><h2>一</h2><p data-step="1">段 1</p><p data-step="2" data-anim="zoom">段 2</p></section>
 <section class="slide" id="b"><h2>二</h2></section>
 <section class="slide" id="c"><h2>三</h2><aside class="notes">解説</aside></section>
 </main></body></html>`;
-
-const STEPLESS = DECK.replace(/ data-step="\d"( data-anim="\w+")?/g, '');
 
 const build = (src: string, follows: boolean, deck?: boolean): string =>
   serialize(buildStandaloneDocument(src, { ...PARTS, follows, ...(deck === undefined ? {} : { deck }) }));
@@ -85,7 +84,7 @@ describe('deck の書き出し：組み立てと検査', () => {
     });
   }
 
-  test('`exportStandaloneHtml`：複雑な 18 枚・2 枚だけ・解説も段階もない・`data-anim`・`data-no-deck`・断片でも、検査が通る（deck の部品は 1 組だけ・`data-no-deck` は入らない）', async () => {
+  test('`exportStandaloneHtml`：複雑な 18 枚・2 枚だけ・解説がない・資料に残った `data-anim`（無視される属性）・`data-no-deck`・断片でも、検査が通る（deck の部品は 1 組だけ・`data-no-deck` は入らない）', async () => {
     const view = { slug: 's', page: 'p', pages: { p: { title: 'T' } } } as unknown as View;
     const two =
       '<!doctype html><html><head><title>x</title></head><body><section class="slide">1</section><section class="slide">2</section></body></html>';
@@ -143,15 +142,27 @@ describe('deck の書き出し：組み立てと検査', () => {
     expect(auditStandaloneExport(withBase, true, true)).not.toEqual([]);
   });
 
-  test('CSS：外部の読み込みを持たない（@import・url(・http）。印刷は 1920×1080・1 ページ 1 スライド・全部の段階・操作帯と解説を出さない。動きは prefers-reduced-motion で止める', () => {
+  test('CSS：外部の読み込みを持たない（@import・url(・http）。印刷は 1920×1080・1 ページ 1 スライド・操作帯と解説を出さない・アニメーションを止める。段階・動き（`data-step`・`data-rk-hide`・`data-rk-in`・`@keyframes`・`prefers-reduced-motion`）は持たない', () => {
     expect(STANDALONE_DECK_STYLE).not.toMatch(/@import|url\(|https?:|expression/i);
     expect(STANDALONE_DECK_STYLE).toContain('@page{size:1920px 1080px;margin:0}');
     expect(STANDALONE_DECK_STYLE).toContain('break-after:page');
-    expect(STANDALONE_DECK_STYLE).toMatch(/\[data-rk-hide\]\{opacity:1!important;visibility:visible!important\}/);
     expect(STANDALONE_DECK_STYLE).toMatch(
       /@media print\{[\s\S]*#rk-deck-bar,#rk-theme,html\[data-rk-deck\] aside\.notes\{display:none!important\}/,
     );
-    expect(STANDALONE_DECK_STYLE).toContain('@media (prefers-reduced-motion:reduce)');
+    expect(STANDALONE_DECK_STYLE).toContain('animation:none!important;transition:none!important'); // 印刷：資料自身の動きも止める
+    for (const gone of [
+      'data-step',
+      'data-anim',
+      'data-no-anim',
+      'data-rk-hide',
+      'data-rk-in',
+      'data-rk-tr',
+      '@keyframes',
+      'prefers-reduced-motion',
+    ]) {
+      expect(STANDALONE_DECK_STYLE, gone).not.toContain(gone);
+      expect(STANDALONE_DECK_SCRIPT, gone).not.toContain(gone);
+    }
     expect(STANDALONE_DECK_SCRIPT).not.toMatch(
       /\beval\b|fetch|XMLHttpRequest|WebSocket|sendBeacon|localStorage|keyup|keypress|\bnew Function/,
     );
@@ -178,7 +189,7 @@ describe('deck の書き出し：組み立てと検査', () => {
     expect(css).toMatch(/max-width:72ch/);
     expect(css).toMatch(/@media print\{[\s\S]*html\[data-rk-deck\] \[data-rk-head\]\{display:none!important\}/);
     // 画面の規則（@media screen）の中だけ：印刷には効かない
-    const screen = css.slice(0, css.indexOf('@keyframes'));
+    const screen = css.slice(0, css.indexOf('#rk-deck-bar{'));
     expect(screen.startsWith('@media screen{')).toBe(true);
     expect(screen).toContain('[data-rk-head]');
     expect(css.slice(css.indexOf('@media print'))).not.toContain('--rk-kw');
@@ -194,29 +205,27 @@ describe('実行部（jsdom で動かす）', () => {
   }
   const cur = (doc: Document): string => doc.querySelector('section.slide[data-rk-cur]')?.id ?? '';
   const click = (doc: Document, id: string): void => (doc.getElementById(id) as HTMLElement).click();
-  const hidden = (doc: Document): string[] =>
-    [...doc.querySelectorAll('[data-rk-hide]')].map((e) => e.textContent ?? '');
+  const rkAttrs = (doc: Document): number => doc.querySelectorAll('[data-rk-hide],[data-rk-in],[data-rk-tr]').length;
 
-  test('動くと `data-rk-deck`・最初のスライドだけ `data-rk-cur`・最初の段階だけ出ている。「1 / 3（段階 1/2）」。◀ は押せない', async () => {
+  test('動くと `data-rk-deck`・最初のスライドだけ `data-rk-cur`。資料に `data-step`・`data-anim` が残っていても、最初から全部が見える（段階も動きもない）。「1 / 3」。◀ は押せない', async () => {
     const { doc } = await run(DECK);
     expect(doc.documentElement.hasAttribute('data-rk-deck')).toBe(true);
     expect(doc.querySelectorAll('[data-rk-cur]')).toHaveLength(1);
     expect(cur(doc)).toBe('a');
-    expect(hidden(doc)).toEqual(['段 2']);
-    expect(doc.getElementById('rk-deck-count')?.textContent).toBe('1 / 3（段階 1/2）');
+    expect(rkAttrs(doc)).toBe(0);
+    expect(doc.getElementById('rk-deck-count')?.textContent).toBe('1 / 3');
     expect((doc.getElementById('rk-deck-prev') as HTMLButtonElement).disabled).toBe(true);
     expect((doc.getElementById('rk-deck-next') as HTMLButtonElement).disabled).toBe(false);
   });
 
-  test('▶：段階を先に進め、出し終えたら次のスライドへ。最後で押せない。◀：段階を戻し、前のスライドへ（出し終えた状態）', async () => {
+  test('▶：次のスライドへ（`data-step` のある 1 枚目でも止まらない）。最後で押せない。◀：前のスライドへ。資料の属性には、触れない', async () => {
     const { doc } = await run(DECK);
-    click(doc, 'rk-deck-next');
-    expect(cur(doc)).toBe('a');
-    expect(hidden(doc)).toEqual([]);
-    expect(doc.querySelector('[data-step="2"]')?.getAttribute('data-rk-in')).toBe('zoom'); // 新しく出た部品だけ、入場の動き
-    expect(doc.getElementById('rk-deck-count')?.textContent).toBe('1 / 3（段階 2/2）');
+    const attrs = (): string[] => [...(doc.querySelector('[data-step="2"]')?.getAttributeNames() ?? [])].sort();
+    const before = attrs();
+    expect(before).toEqual(['data-anim', 'data-step']);
     click(doc, 'rk-deck-next');
     expect(cur(doc)).toBe('b');
+    expect(doc.getElementById('rk-deck-count')?.textContent).toBe('2 / 3');
     click(doc, 'rk-deck-next');
     expect(cur(doc)).toBe('c');
     expect((doc.getElementById('rk-deck-next') as HTMLButtonElement).disabled).toBe(true);
@@ -225,27 +234,27 @@ describe('実行部（jsdom で動かす）', () => {
     click(doc, 'rk-deck-prev');
     click(doc, 'rk-deck-prev');
     expect(cur(doc)).toBe('a');
-    expect(hidden(doc)).toEqual([]); // 戻ると、出し終えた状態
-    click(doc, 'rk-deck-prev'); // 段階 2 → 1
-    expect(hidden(doc)).toEqual(['段 2']);
+    expect(doc.getElementById('rk-deck-count')?.textContent).toBe('1 / 3');
     expect((doc.getElementById('rk-deck-prev') as HTMLButtonElement).disabled).toBe(true);
+    expect(rkAttrs(doc)).toBe(0); // 入場の動き・隠しの印は、付かない
+    expect(attrs()).toEqual(before);
   });
 
-  test('「全部を縦に並べる」：`data-rk-all`・現在の印なし・すべての段階が見える。もう一度で、1 枚表示へ戻る', async () => {
+  test('「全部を縦に並べる」：`data-rk-all`・現在の印なし。もう一度で、1 枚表示へ戻る', async () => {
     const { doc } = await run(DECK);
     click(doc, 'rk-deck-all');
     expect(doc.documentElement.hasAttribute('data-rk-all')).toBe(true);
     expect(doc.querySelectorAll('[data-rk-cur]')).toHaveLength(0);
-    expect(hidden(doc)).toEqual([]);
+    expect(rkAttrs(doc)).toBe(0);
     expect(doc.getElementById('rk-deck-all')?.getAttribute('aria-pressed')).toBe('true');
     click(doc, 'rk-deck-all');
     expect(doc.documentElement.hasAttribute('data-rk-all')).toBe(false);
     expect(cur(doc)).toBe('a');
-    expect(hidden(doc)).toEqual(['段 2']);
+    expect(doc.getElementById('rk-deck-count')?.textContent).toBe('1 / 3');
   });
 
   test('矢印キー：1 枚ずつの表示では ← → が ◀ ▶ と同じ。Space・PageDown・↑ ↓・n・p などでは動かない', async () => {
-    const { doc, win } = await run(STEPLESS);
+    const { doc, win } = await run(DECK);
     const key = (k: string, init: KeyboardEventInit = {}, target: EventTarget = doc.body): KeyboardEvent => {
       const e = new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
       target.dispatchEvent(e);
@@ -268,7 +277,7 @@ describe('実行部（jsdom で動かす）', () => {
 
   test('矢印キーを無視する：修飾キーつき・IME 中・入力欄・選択・contenteditable・video。縦に並べているときも、何もしない', async () => {
     const { doc, win } = await run(
-      STEPLESS.replace(
+      DECK.replace(
         '</main>',
         '<input id="q"><textarea id="ta"></textarea><select id="sel"><option>x</option></select><div id="ce" contenteditable="true"><b id="in">中</b></div><video id="v"></video></main>',
       ),

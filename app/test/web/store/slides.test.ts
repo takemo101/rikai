@@ -16,7 +16,6 @@ beforeEach(() => {
     items: [],
     ready: false,
     cur: 0,
-    step: 0,
     go: null,
     move: null,
   });
@@ -43,19 +42,21 @@ test('絞り込み・概観：既定は、このスライドだけ・概観は�
   expect(localStorage.length).toBe(0); // 保存しない（`rikai-ui`・`rikai-seen` も作らない）
 });
 
-test('スライドの置き場：`begin` で前の枠のものを消す・`publish` で一覧（現在の位置は、範囲に収める）・`setPos` は同じ値で通知しない・`clear` は同じ版のものだけ', () => {
+test('スライドの置き場：`begin` で前の枠のものを消す・`publish` で一覧（現在の位置は、範囲に収める）・`setCur` は同じ値で通知しない・位置はスライドの番号だけ（段階を持たない）・`clear` は同じ版のものだけ', () => {
   const go = vi.fn();
   const move = vi.fn();
   const st = useSlides;
-  const items = [0, 1, 2].map((i) => ({ id: `s${i}`, title: `題${i}`, steps: 0, note: '', hash: 'a' }));
+  const items = [0, 1, 2].map((i) => ({ id: `s${i}`, title: `題${i}`, note: '', hash: 'a' }));
   st.getState().begin('demo/root/1', { go, move });
   expect(st.getState()).toMatchObject({ key: 'demo/root/1', active: true, ready: false, items: [] });
   st.getState().publish(1, items);
-  st.getState().setPos(2, 0);
+  st.getState().setCur(2);
   expect(st.getState()).toMatchObject({ ready: true, cur: 2 });
+  expect('step' in st.getState()).toBe(false);
+  expect('setPos' in st.getState()).toBe(false);
   const fn = vi.fn();
   const off = st.subscribe(fn);
-  st.getState().setPos(2, 0);
+  st.getState().setCur(2);
   expect(fn).not.toHaveBeenCalled();
   off();
   st.getState().publish(2, items.slice(0, 1)); // 一覧が減った：現在の位置を、範囲に収める

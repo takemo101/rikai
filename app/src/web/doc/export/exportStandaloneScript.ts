@@ -42,14 +42,14 @@ export const STANDALONE_HOST_SCRIPT = `(function () {
 })();`;
 
 /**
- * スライドのあるページ（`hasDeck`）の書き出しに、**もう 1 つだけ**入れる、実行部（F73・SL5）：現在の 1 枚だけを出す（`data-rk-cur`）・段階表示（`data-step`：まだ出ていない部品に `data-rk-hide`）・◀ ▶ のボタン・「n / N」・
+ * スライドのあるページ（`hasDeck`）の書き出しに、**もう 1 つだけ**入れる、実行部（F73・SL5）：現在の 1 枚だけを出す（`data-rk-cur`）・◀ ▶ のボタン・「n / N」・
  * 「全部を縦に並べる」の切り替え（`data-rk-all`：**読み物**）・タッチのスワイプ・矢印キー（1 枚ずつの表示だけ：← →＝◀ ▶）。資料自身のレイアウトは、スクリプトが動かないとき（`data-rk-deck` が付かない）は、そのまま：縦に並んで読める。
  * **縦に並べる（読み物）**：各スライドを、窓の幅に合わせて縮めた 16:9 の「カード」（スライド自身：枠・角丸・影：`overflow:hidden`：最大幅 1100px）にして、**カードの直前に見出し行**（`[data-rk-head]`：「n / N」＋題〔`data-title`・なければ見出し〕＋「1 枚で見る」ボタン）、
  * **直後に解説**（`aside.notes` を、スライドの中から、カードの直後へ**移す**：`data-rk-note`。スライドの中は、固定の高さ 1080 で、解説を入れると、はみ出して、次のスライドに重なったため）を置く。**元の位置には、空のコメントの目印を残し、1 枚ずつの表示へ戻るとき、解説・見出し行を、元どおりにする**（DOM は、縦に並べている間だけ変わる）。
- * ◀ ▶ は、縦に並べているとき、前／次のスライドへスクロールする（現在のスライドは、スクロール位置から決める：窓の上から 4 割の位置〔読む線〕にある見出し行までのスライド）。◀ ▶ で動くとき、見出し行は、窓の上から 52px に置く（右上の外観ボタンの下）。段階の部品は、全部出す・動きは出さない（CSS）。
- * 付けるのは、属性（`data-rk-deck`・`data-rk-all`・`data-rk-cur`・`data-rk-hide`・`data-rk-in`・`data-rk-head`・`data-rk-note`）と、CSS の変数（`--rk-k`：1 枚表示の縮小率・`--rk-h`：舞台の高さ・`--rk-cw`：カードの幅・`--rk-kw`：カードの縮小率）と、縦に並べている間だけの見出し行・コメントの目印だけ。
- * 通信しない・`eval` しない。`auditStandaloneExport` が、この定数と完全に一致する `<script>` を、`<style id="rk-deck">` の次の子として、ちょうど 1 つだけ許す（`exportStandaloneDoc.ts`）。画面の `ui.motion` は持ち込まない（動きの止め方は、読む人の OS の設定：`prefers-reduced-motion`：CSS）。
- * 規則は、画面（`shared/slides.ts` の `SLIDE_RULE`・`nextPos`・`prevPos`・`entryStep`）と同じ：入れ子は外側だけ・200 枚まで・2 枚以上・`data-no-deck` なら動かない・▶ は段階を先に進め、出し終えたら次のスライドへ（最初の段階が出た状態で入る）・◀ は前の段階へ、最初なら前のスライドの出し終えた状態へ。
+ * ◀ ▶ は、縦に並べているとき、前／次のスライドへスクロールする（現在のスライドは、スクロール位置から決める：窓の上から 4 割の位置〔読む線〕にある見出し行までのスライド）。◀ ▶ で動くとき、見出し行は、窓の上から 52px に置く（右上の外観ボタンの下）。
+ * 付けるのは、属性（`data-rk-deck`・`data-rk-all`・`data-rk-cur`・`data-rk-head`・`data-rk-note`）と、CSS の変数（`--rk-k`：1 枚表示の縮小率・`--rk-h`：舞台の高さ・`--rk-cw`：カードの幅・`--rk-kw`：カードの縮小率）と、縦に並べている間だけの見出し行・コメントの目印だけ。
+ * 通信しない・`eval` しない。`auditStandaloneExport` が、この定数と完全に一致する `<script>` を、`<style id="rk-deck">` の次の子として、ちょうど 1 つだけ許す（`exportStandaloneDoc.ts`）。**段階表示・動きはない**（スライドは、静止した 1 枚の絵：アプリで見るものと、同じ。`data-step`・`data-anim` は、ただの属性：無視される）。
+ * 規則は、画面（`shared/slides.ts` の `SLIDE_RULE`・`nextSlide`・`prevSlide`）と同じ：入れ子は外側だけ・200 枚まで・2 枚以上・`data-no-deck` なら動かない・▶ は次のスライドへ・◀ は前のスライドへ。
  * 矢印キーは、`input`・`textarea`・`select`・`contenteditable`・`video`・`audio` の中・修飾キーつき・IME 中は、無視する（縦に並べているときは、何もしない：スクロールの標準を壊さない）。ほかのキー（Space・PageUp/Down・↑ ↓・Home/End）は、持たない。
  */
 export const STANDALONE_DECK_SCRIPT = `(function () {
@@ -60,7 +60,6 @@ export const STANDALONE_DECK_SCRIPT = `(function () {
   var BAR = 44;
   var CARD_MAX = 1100;
   var HEAD_TOP = 52;
-  var ANIMS = ' fade-up fade-right fade-left zoom blur-in ';
   function init() {
     if (root.hasAttribute('data-no-deck') || (document.body && document.body.hasAttribute('data-no-deck'))) return;
     var found = document.querySelectorAll('section.slide');
@@ -76,60 +75,22 @@ export const STANDALONE_DECK_SCRIPT = `(function () {
     var count = document.getElementById('rk-deck-count');
     var all = document.getElementById('rk-deck-all');
     if (slides.length < 2 || !bar || !prev || !next || !count || !all) return;
-    function stepOf(el) {
-      var n = parseInt(el.getAttribute('data-step'), 10);
-      return n >= 1 && n <= 50 ? n : 0;
-    }
-    var steps = [];
-    for (i = 0; i < slides.length; i++) {
-      var list = slides[i].querySelectorAll('[data-step]');
-      var m = 0;
-      for (var j = 0; j < list.length; j++) m = Math.max(m, stepOf(list[j]));
-      steps.push(m);
-    }
     var cur = 0;
-    var step = steps[0] > 0 ? 1 : 0;
     var vertical = false;
-    var enteredAt = 0;
     var lockY = -1;
     var heads = [];
     var moved = [];
-    function enter(el) {
-      if (el.closest('[data-no-anim]')) return;
-      var a = el.getAttribute('data-anim');
-      if (!a || ANIMS.indexOf(' ' + a + ' ') < 0) a = 'fade-up';
-      el.setAttribute('data-rk-in', a);
-    }
     function paint() {
       all.setAttribute('aria-pressed', vertical ? 'true' : 'false');
-      if (vertical) {
-        count.textContent = cur + 1 + ' / ' + slides.length;
-        prev.disabled = cur === 0;
-        next.disabled = cur === slides.length - 1;
-      } else {
-        count.textContent = cur + 1 + ' / ' + slides.length + (steps[cur] ? '（段階 ' + step + '/' + steps[cur] + '）' : '');
-        prev.disabled = cur === 0 && !(steps[0] > 0 && step > 1);
-        next.disabled = cur === slides.length - 1 && step >= steps[cur];
-      }
+      count.textContent = cur + 1 + ' / ' + slides.length;
+      prev.disabled = cur === 0;
+      next.disabled = cur === slides.length - 1;
     }
-    function render(from) {
+    function render() {
       var k;
       for (k = 0; k < slides.length; k++) {
         if (!vertical && k === cur) slides[k].setAttribute('data-rk-cur', '');
         else slides[k].removeAttribute('data-rk-cur');
-      }
-      var items = document.querySelectorAll('[data-step]');
-      for (k = 0; k < items.length; k++) {
-        var n = stepOf(items[k]);
-        if (!n) continue;
-        var inCur = slides[cur].contains(items[k]);
-        if (!vertical && inCur && n > step) {
-          items[k].setAttribute('data-rk-hide', '');
-          items[k].removeAttribute('data-rk-in');
-        } else if (items[k].hasAttribute('data-rk-hide') && (vertical || inCur)) {
-          items[k].removeAttribute('data-rk-hide');
-          if (!vertical && from >= 0 && n > from) enter(items[k]);
-        }
       }
       paint();
       fit();
@@ -216,57 +177,34 @@ export const STANDALONE_DECK_SCRIPT = `(function () {
       if (on === vertical) return;
       vertical = on;
       if (on) {
-        enteredAt = cur;
         build();
         root.setAttribute('data-rk-all', '');
         all.textContent = '1 枚ずつ見る';
         all.setAttribute('aria-label', '1 枚ずつ見る（縦に並べるのをやめる）');
         all.setAttribute('aria-pressed', 'true');
         count.setAttribute('aria-live', 'off');
-        render(-1);
+        render();
         scrollToSlide(cur);
       } else {
         root.removeAttribute('data-rk-all');
         unbuild();
-        if (cur !== enteredAt) step = steps[cur] > 0 ? 1 : 0;
         all.textContent = '全部を縦に並べる';
         all.setAttribute('aria-label', '全部のスライドを縦に並べる');
         all.setAttribute('aria-pressed', 'false');
         count.setAttribute('aria-live', 'polite');
-        render(-1);
+        render();
         window.scrollTo(0, 0);
       }
     }
     function go(dir) {
+      var to = cur + dir;
+      if (to < 0 || to >= slides.length) return;
+      cur = to;
       if (vertical) {
-        var to = cur + dir;
-        if (to < 0 || to >= slides.length) return;
-        cur = to;
         scrollToSlide(cur);
         paint();
-        return;
-      }
-      var from = step;
-      if (dir > 0) {
-        if (step < steps[cur]) {
-          step++;
-          render(from);
-          return;
-        }
-        if (cur + 1 >= slides.length) return;
-        cur++;
-        step = steps[cur] > 0 ? 1 : 0;
-        render(-1);
       } else {
-        if (steps[cur] > 0 && step > 1) {
-          step--;
-          render(-1);
-          return;
-        }
-        if (cur === 0) return;
-        cur--;
-        step = steps[cur];
-        render(-1);
+        render();
       }
     }
     function pick() {
@@ -312,13 +250,6 @@ export const STANDALONE_DECK_SCRIPT = `(function () {
     all.addEventListener('click', function () {
       setVertical(!vertical);
     });
-    document.addEventListener(
-      'animationend',
-      function (e) {
-        if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-rk-in')) e.target.removeAttribute('data-rk-in');
-      },
-      true
-    );
     document.addEventListener('keydown', function (e) {
       if (vertical || e.defaultPrevented) return;
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -365,7 +296,7 @@ export const STANDALONE_DECK_SCRIPT = `(function () {
       lockY = window.pageYOffset || root.scrollTop;
     });
     root.setAttribute('data-rk-deck', '');
-    render(-1);
+    render();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

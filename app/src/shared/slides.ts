@@ -2,7 +2,7 @@
 // 枠の中の橋（`server/appframe-deck-bridge.ts`）が使う規則（`SLIDE_RULE`・上限）も、ここが正本：橋の文字列と、`hasDeck`（ソースの字句の検査）が、同じ数・同じ順を数える。
 // 枠から来た値の検査（`parseSlides`・`parseSlideState`・`parseSlideThumb`・`parseNav`）は `htmlpage-bridge.ts`（S0 と同じ流儀）。ここは、検査済みの値だけを受ける。
 //
-// **位置**：`SlidePos = { cur, step }`。`cur`＝現在のスライド（0 始まり）・`step`＝出ている段階の数（0〜そのスライドの `steps`）。親が計算し、`goto`（絶対の位置）で枠へ頼む。橋は、位置を計算しない。
+// **位置**：現在のスライドの番号（0 始まり）だけ。スライドは、静止した 1 枚の絵：段階表示・動きはない。親が計算し（`nextSlide`・`prevSlide`）、`goto`（絶対の番号）で枠へ頼む。橋は、位置を計算しない。
 
 import type { SlideRef } from './types';
 
@@ -10,8 +10,6 @@ import type { SlideRef } from './types';
 
 /** スライドの枚数の上限（超えた分は、数えない） */
 export const SLIDES_MAX = 200;
-/** 1 枚の、段階（`data-step`）の上限 */
-export const SLIDE_STEPS_MAX = 50;
 /** 解説（`aside.notes`）の文字の上限・題の文字の上限（`Anchor.label` と同じ） */
 export const SLIDE_NOTE_MAX = 2000;
 export const SLIDE_TITLE_MAX = 120;
@@ -70,8 +68,6 @@ export interface SlideItem {
   id: string;
   /** 題（見える形・空白は 1 つに整える。`SLIDE_TITLE_MAX` まで） */
   title: string;
-  /** 段階の数（0〜`SLIDE_STEPS_MAX`。0＝段階表示なし） */
-  steps: number;
   /** 解説（`aside.notes` の文字。見える形。`SLIDE_NOTE_MAX` まで。なければ空） */
   note: string;
   /** スライドの内容の目印（橋が、ブロックの `hash` から計算）。サムネイルのキャッシュの鍵・比べる画面の「変わった」の判定 */
@@ -84,75 +80,19 @@ export interface SlidesInfo {
   items: SlideItem[];
 }
 
-/** 現在の位置 */
-export interface SlidePos {
-  cur: number;
-  step: number;
-}
-
-/** 位置の計算に要る部分だけ（`SlideItem` が、そのまま渡せる） */
-export type StepCounts = ReadonlyArray<{ readonly steps: number }>;
-
-/** スライドに入る向き：`next`（▶）・`prev`（◀）・`jump`（一覧・カードを押した） */
-export type EntryDir = 'next' | 'prev' | 'jump';
-
 // ---- 位置の計算 ----
 
-const has = Object.prototype.hasOwnProperty;
 const isIdx = (n: unknown, len: number): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < len;
-/** そのスライドの段階数（自分の持つ `steps` が 0〜上限の整数のときだけ。それ以外は 0：段階なし） */
-const stepsAt = (items: StepCounts, i: number): number => {
-  const it = items[i] as { steps?: unknown } | undefined;
-  if (!it || typeof it !== 'object' || !has.call(it, 'steps')) return 0;
-  const s = it.steps;
-  return typeof s === 'number' && Number.isInteger(s) && s > 0 ? Math.min(s, SLIDE_STEPS_MAX) : 0;
-};
 
-/**
- * スライドに入るときの段階：`next`（▶ で入る）＝最初の段階が出た状態（段階なしは 0）・`prev`（◀）・`jump`（一覧・カード）＝出し終えた状態（動きを連発しない）。
- * `steps`：そのスライドの段階数（整数でない・負・上限超えは、段階なしか上限に丸める）
- */
-export function entryStep(steps: number, dir: EntryDir): number {
-  const s = typeof steps === 'number' && Number.isInteger(steps) && steps > 0 ? Math.min(steps, SLIDE_STEPS_MAX) : 0;
-  return dir === 'next' ? Math.min(1, s) : s;
+/** ▶：次のスライドの番号。最後のスライド・範囲外・整数でない `cur`・枚数が正の整数でないときは null（何もしない） */
+export function nextSlide(count: number, cur: number): number | null {
+  return Number.isInteger(count) && isIdx(cur, count) && cur + 1 < count ? cur + 1 : null;
 }
 
-/**
- * ▶：段階が残っていれば、同じスライドの次の段階（段階表示が先に進む）・なければ次のスライドの `entryStep(…, 'next')`。最後のスライドの最後の段階は null（端）。
- * `pos` が範囲外・整数でない（`cur`・`step`）ときも null（何もしない）。`pos.step` が段階数を超えていれば、出し終えたものとして扱う
- */
-export function nextPos(items: StepCounts, pos: SlidePos): SlidePos | null {
-  if (!pos || !isIdx(pos.cur, items.length) || !Number.isInteger(pos.step)) return null;
-  const steps = stepsAt(items, pos.cur);
-  if (pos.step < steps) return { cur: pos.cur, step: Math.max(0, pos.step) + 1 };
-  if (pos.cur + 1 >= items.length) return null;
-  return { cur: pos.cur + 1, step: entryStep(stepsAt(items, pos.cur + 1), 'next') };
-}
-
-/**
- * ◀：2 段階目以降なら、同じスライドの前の段階（戻る向きは、動きなし）・最初の段階（か段階なし）なら、前のスライドの `entryStep(…, 'prev')`（出し終えた状態）。最初のスライドの最初の段階は null（端）。
- * `pos` が範囲外・整数でないときも null
- */
-export function prevPos(items: StepCounts, pos: SlidePos): SlidePos | null {
-  if (!pos || !isIdx(pos.cur, items.length) || !Number.isInteger(pos.step)) return null;
-  const steps = stepsAt(items, pos.cur);
-  if (steps > 0 && pos.step > 1) return { cur: pos.cur, step: Math.min(pos.step, steps) - 1 };
-  if (pos.cur === 0) return null;
-  return { cur: pos.cur - 1, step: entryStep(stepsAt(items, pos.cur - 1), 'prev') };
-}
-
-/** 一覧・カードから、`cur` へ飛ぶ位置（`entryStep(…, 'jump')`）。`cur` が範囲外・整数でないときは null */
-export function jumpPos(items: StepCounts, cur: number): SlidePos | null {
-  return isIdx(cur, items.length) ? { cur, step: entryStep(stepsAt(items, cur), 'jump') } : null;
-}
-
-/**
- * 進み具合の線（シークバー）で選んだスライドへ移る位置：そのスライドの先頭＝`entryStep(…, 'next')`（◀ ▶ の ▶ と同じ。段階のあるスライドは、最初の段階が出た状態から）。
- * 一覧・カード（`jumpPos`：出し終えた状態）とは違う：線は、動画のように、頭から見る。`cur` が範囲外・整数でないときは null
- */
-export function seekPos(items: StepCounts, cur: number): SlidePos | null {
-  return isIdx(cur, items.length) ? { cur, step: entryStep(stepsAt(items, cur), 'next') } : null;
+/** ◀：前のスライドの番号。最初のスライド・範囲外・整数でない `cur`・枚数が正の整数でないときは null（何もしない） */
+export function prevSlide(count: number, cur: number): number | null {
+  return Number.isInteger(count) && isIdx(cur, count) && cur > 0 ? cur - 1 : null;
 }
 
 // ---- 規約の検出（親が「スライドのあるページ」を決める） ----
@@ -163,6 +103,7 @@ export function seekPos(items: StepCounts, cur: number): SlidePos | null {
  */
 export const parseDeck = (values: readonly string[] | undefined): boolean => values?.length === 1 && values[0] === '1';
 
+const has = Object.prototype.hasOwnProperty;
 const RAW_END = {
   script: /<\/script[\s/>]/gi,
   style: /<\/style[\s/>]/gi,

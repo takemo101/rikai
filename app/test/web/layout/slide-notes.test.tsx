@@ -16,7 +16,7 @@ const fx = deckFixture([
   { blocks: ['c'], note: '<b>強い</b>解説' },
 ]);
 
-const go = (cur: number): void => void act(() => useSlides.getState().setPos(cur, 0));
+const go = (cur: number): void => void act(() => useSlides.getState().setCur(cur));
 const head = (): HTMLElement => screen.getByRole('button', { name: /解説（AI の補足）/ });
 const body = (): HTMLElement | null => document.getElementById(NOTES_BODY_ID);
 
@@ -123,7 +123,7 @@ describe('解説欄', () => {
   test('スライドを移ると、本文は作り直される（スクロールが先頭に戻る）。同じスライドの再描画では、作り直さない', () => {
     render(<SlideNotes />);
     const first = body();
-    act(() => useSlides.getState().setPos(0, 0)); // 同じ位置：作り直さない
+    act(() => useSlides.getState().setCur(0)); // 同じ位置：作り直さない
     expect(body()).toBe(first);
     go(2);
     expect(body()).not.toBe(first);

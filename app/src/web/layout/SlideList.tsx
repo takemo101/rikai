@@ -1,8 +1,8 @@
-// 左の一覧（`SideNav.tsx`）の「見出し」の位置に差し込む、スライドの一覧（F73）：1 枚 1 行の「題と番号のカード」。現在のスライドは枠（`aria-current="true"`）。押すと、そのスライドへ移る（`go`：`jumpPos`＝出し終えた状態）。
+// 左の一覧（`SideNav.tsx`）の「見出し」の位置に差し込む、スライドの一覧（F73）：1 枚 1 行の「題と番号のカード」。現在のスライドは枠（`aria-current="true"`）。押すと、そのスライドへ移る（`go`）。
 // 理解の状態（`slideStatus`：わからない＞コメントあり＞解決済み）・未解決のコメントの数・「？確認問題」（AI の未回答の質問）を、カードの縁・丸・印で出す（色だけに頼らない：文字・`aria-label`）。コメントは、位置から導いたスライド（`DocModel.slideOf`）で数える。
 // 題は、枠が送った `title`（検査済み・見える形・120 字まで）を、**文字として**出す。長い題は、1 行に省く（`title` 属性で全文）。縮小図（サムネイル）は、枠に撮らせた PNG（`SlideThumb.tsx`）：撮れるまで・撮れなかったときは、番号のカード。
 // スライド表示の枠が出ていて、スライドが届いているときだけ描く（それ以外は、`SideNav.tsx` が、これまでどおり目次を出す）。
-import { jumpPos, type SlideStatus, slideStatus } from '../../shared/slides';
+import { type SlideStatus, slideStatus } from '../../shared/slides';
 import type { Thread } from '../../shared/types';
 import type { View } from '../lib/view';
 import { isQuizThread } from '../panel/logic';
@@ -75,8 +75,7 @@ export function SlideList({ view }: { view: View }) {
                 aria-label={`${i + 1} 枚目 ${it.title}${note ? `（${note}）` : ''}`}
                 title={it.title}
                 onClick={() => {
-                  const pos = jumpPos(items, i);
-                  if (pos) go?.(pos);
+                  go?.(i);
                   useUi.getState().closeSideDrawer(); // 重ねて出している一覧（ドロワー）は、移ったら、しまう
                 }}
               >

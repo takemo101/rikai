@@ -2,9 +2,9 @@
 
 `references/html-page.md` の書き方に沿った、**実際に `rikai new … --html` で作り、Chrome で開いて確かめた** HTML（幅 375・768・1280 で横にはみ出さない・外への読み込みなし・文字が、すべて選べる文字。**スライドの例は、スライド表示（1920×1080 の舞台）で確かめた**）。内容は作り物。名前・値は、実際には、読んで確かめたものを使う。
 
-## スライド（`section.slide`・`data-slide-id`・`data-step`・`aside.notes`・1920×1080 の px）
+## スライド（`section.slide`・`data-slide-id`・`aside.notes`・1920×1080 の px）
 
-スライドの規約は `references/slides.md`（8 枚の、全体の例は `references/slides-examples.md`）。最小の 3 枚：全部に `data-slide-id`（版を直しても変えない）と `data-title`・見出しは主張の文（96px）・本文 44px 以上・**1 枚 1 つの要点**・段階表示は `data-step`（1 段階目は、すぐ出る：動きは 2 から）・解説は `aside.notes`（文字だけ）。大きさは、`vw`・`aspect-ratio` ではなく、**px**（`100vh` も使わない）。
+スライドの規約は `references/slides.md`（8 枚の、全体の例は `references/slides-examples.md`）。最小の 3 枚：全部に `data-slide-id`（版を直しても変えない）と `data-title`・見出しは主張の文（96px）・本文 44px 以上・**1 枚 1 つの要点**・解説は `aside.notes`（文字だけ）。スライドは、静止した 1 枚の絵（動き・段階表示は、使わない）。大きさは、`vw`・`aspect-ratio` ではなく、**px**（`100vh` も使わない）。
 
 ````html
 <!doctype html>
@@ -39,16 +39,16 @@
   <section class="slide" data-slide-id="s-steps" data-title="消し忘れを防ぐ手順">
     <h2>消し忘れは、3 つの手順で防ぐ</h2>
     <ol class="steps">
-      <li data-step="1">データを書き換える</li>
-      <li data-step="2">同じキーのキャッシュを消す</li>
-      <li data-step="3">次の読み取りで、新しい値を入れ直す</li>
+      <li>データを書き換える</li>
+      <li>同じキーのキャッシュを消す</li>
+      <li>次の読み取りで、新しい値を入れ直す</li>
     </ol>
     <aside class="notes">「キー」は、キャッシュの中で、値を探す名前のこと。2 番目を忘れると、書き換えたあとも、古い値が返り続ける。</aside>
   </section>
 
   <section class="slide" data-slide-id="s-ttl" data-title="消し忘れの保険">
     <h2>有効期限が、消し忘れの保険になる</h2>
-    <p class="big" data-step="2" data-anim="zoom">最大 60 秒</p>
+    <p class="big">最大 60 秒</p>
     <p>期限を付けておけば、消し忘れても、古い値は、その時間で消える。</p>
     <aside class="notes">60 秒は、この例の値。短いほど、古い値が残る時間は短いが、キャッシュが効く時間も短くなる。</aside>
   </section>

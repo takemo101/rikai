@@ -3,7 +3,7 @@
 // 現在の位置は、枠が持つ（truth）。ここは、**表示のための写し**：親は `go`（`goto` を頼む）で頼み、`slide-state` で確かめる（楽観的に、書き換えない）。
 // ブラウザの状態は `store/` に置く（機能フォルダと層が、互いに import しない向きにする）。
 import { createStore, type StoreApi, useStore } from 'zustand';
-import type { SlideItem, SlidePos } from '../../shared/slides';
+import type { SlideItem } from '../../shared/slides';
 
 export interface SlidesStore {
   /** どの版の本文か（`View.key`）。いまの版のものだけを読む（別のページのスライドを、出さない） */
@@ -16,14 +16,13 @@ export interface SlidesStore {
   items: readonly SlideItem[];
   /** `slides` が 1 度でも届いたか（空のページと、まだ届かないあいだを、分ける） */
   ready: boolean;
-  /** 現在のスライド（0 始まり）と、出ている段階（枠の `slide-state`） */
+  /** 現在のスライド（0 始まり。枠の `slide-state`）。スライドは静止した 1 枚の絵：段階はない */
   cur: number;
-  step: number;
-  /** `goto` を頼む（`pageSlides.ts` が登録する。検査済みの位置だけ）。枠がなければ null */
-  go: ((pos: SlidePos) => void) | null;
+  /** `goto` を頼む（`pageSlides.ts` が登録する。スライドの番号：検査してから送る）。枠がなければ null */
+  go: ((cur: number) => void) | null;
   /** ◀ ▶ を 1 回進める。**頼んだ位置（まだ `slide-state` で確かめていない）から**数える：続けて押しても、押した分だけ進む（表示の位置は、書き換えない）。枠がなければ null */
   move: ((dir: 'next' | 'prev') => void) | null;
-  /** 進み具合の線（`layout/DeckScrub.tsx`）を、つかんで動かしている間：真。枠の切り替えの動きを止める（`pageSlides.ts` が `fx` に反映）・最大表示の操作帯を消さない（`useIdle`）。枠・ページが変われば、偽に戻る */
+  /** 進み具合の線（`layout/DeckScrub.tsx`）を、つかんで動かしている間：真。最大表示の操作帯を消さない（`useIdle`）。枠・ページが変われば、偽に戻る */
   scrubbing: boolean;
   setScrubbing: (on: boolean) => void;
   /** 縮小図（枠に撮らせた PNG：`htmlpage/slideThumbs.ts` が検査して入れる）。鍵は `thumbKey`（版・外観・`id`・`hash`）。値：PNG の data URL・null＝撮れなかった（「題と番号のカード」を出す）。ないもの＝まだ（要求していない・待っている） */
@@ -39,14 +38,14 @@ export interface SlidesStore {
   begin: (
     key: string,
     ctl: {
-      go: (pos: SlidePos) => void;
+      go: (cur: number) => void;
       move: (dir: 'next' | 'prev') => void;
       want?: (index: number) => void;
       unwant?: (index: number) => void;
     },
   ) => void;
   publish: (rev: number, items: readonly SlideItem[]) => void;
-  setPos: (cur: number, step: number) => void;
+  setCur: (cur: number) => void;
   /** この版のものを消す（枠を消すとき。別の版のものが、すでに入っていれば、残す） */
   clear: (key: string) => void;
 }
@@ -56,7 +55,6 @@ const EMPTY = {
   items: [] as readonly SlideItem[],
   ready: false,
   cur: 0,
-  step: 0,
   scrubbing: false,
   thumbs: {} as Readonly<Record<string, string | null>>,
 };
@@ -83,9 +81,9 @@ export function createSlidesStore(): StoreApi<SlidesStore> {
         ...EMPTY,
       }),
     publish: (rev, items) =>
-      set((s) => ({ rev, items, ready: true, cur: Math.min(s.cur, Math.max(0, items.length - 1)), step: 0 })),
+      set((s) => ({ rev, items, ready: true, cur: Math.min(s.cur, Math.max(0, items.length - 1)) })),
     setScrubbing: (on) => set((s) => (s.scrubbing === on ? s : { scrubbing: on })),
-    setPos: (cur, step) => set((s) => (s.cur === cur && s.step === step ? s : { cur, step })),
+    setCur: (cur) => set((s) => (s.cur === cur ? s : { cur })),
     setThumb: (key, png) => set((s) => (s.thumbs[key] === png ? s : { thumbs: { ...s.thumbs, [key]: png } })),
     setMode: (mode) => set((s) => (s.mode === mode ? s : { mode })),
     clear: (key) =>

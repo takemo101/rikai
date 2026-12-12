@@ -1,5 +1,5 @@
-// 進み具合の線（動画のシークバーのように、スライドを選ぶ：F73・`layout/DeckScrub.tsx`）の e2e：実際の Chrome・本物の隔離した枠・本物のマウス／キー／タッチで確かめる。資料は作り物（`slide-scrub-samples.ts`：12 枚・背景色・3 枚目は段階 3・7 枚目は段階 2）。
-// 確かめること：クリックでその位置のスライドの先頭（段階のあるスライドは最初の段階）へ・ドラッグで動かしながら移る（枠への `goto` は、枚数を超えない・同じ位置を重ねない・離すと最後の位置に落ち着く・つかんでいる間は枠の動きが止まり、離すと戻る・
+// 進み具合の線（動画のシークバーのように、スライドを選ぶ：F73・`layout/DeckScrub.tsx`）の e2e：実際の Chrome・本物の隔離した枠・本物のマウス／キー／タッチで確かめる。資料は作り物（`slide-scrub-samples.ts`：12 枚・背景色。どれも静止した 1 枚）。
+// 確かめること：クリックでその位置のスライドへ・ドラッグで動かしながら移る（枠への `goto` は、枚数を超えない・同じ位置を重ねない・離すと最後の位置に落ち着く・枠へは、移る頼み（`goto`）と縮小図の頼み（`thumb-req`）のほかは送らない・
 // 線の外へ出ても続く）・連打・往復しても最後の位置に落ち着く・`role="slider"` の属性とキー（← →・Home End・PageUp PageDown：フォーカスのあるときだけ・IME・修飾キーは無視）・押せる高さ 24px 以上・
 // ホバーのプレビュー（n / N・題・縮小図〔撮れていれば絵の画素・撮っていなければカード：**このために撮影を頼まない**〕・窓の端で切れない・マウスだけ：タッチは札だけ）・最大表示（帯・ドラッグ中は消えない）・窓 1360／760／375・ライト／ダーク・外への通信 0。
 import type { CDPSession, Locator, Page } from '@playwright/test';
@@ -27,7 +27,6 @@ const count = (page: Page): Locator => page.locator('.deckbar .dk-count');
 const bar = (page: Page): Locator => page.getByRole('slider', { name: 'スライドを選ぶ' });
 const track = (page: Page): Locator => page.locator('.deckbar .dk-track');
 const preview = (page: Page): Locator => page.locator('.dk-pv');
-const stepText = (page: Page): Locator => page.locator('.deckbar .dk-step');
 
 async function openDeck(page: Page, app: Parameters<typeof openHtml>[1], html = scrubDeck(N)): Promise<void> {
   await openHtml(page, app, html, 'sc', 'シークバーの見本');
@@ -43,7 +42,7 @@ async function at(page: Page, n: number, frac = 0.5): Promise<{ x: number; y: nu
   return { x: b.x + ((n - 1 + frac) / N) * b.width, y: b.y + b.height / 2 };
 }
 
-/** 枠の中で、親から届いた `goto`・`fx`、枠が親へ頼まれた `thumb-req` を記録する（枠の中の `message` を数える：親の `postMessage` は、枠を越えて差し替えられない） */
+/** 枠の中で、親から届いた `goto`（と、送ってはならない `fx`・`pulse`）、枠が親へ頼まれた `thumb-req` を記録する（枠の中の `message` を数える：親の `postMessage` は、枠を越えて差し替えられない） */
 async function record(page: Page): Promise<void> {
   await innerFrame(page).evaluate(() => {
     const w = window as unknown as { __log?: Array<Record<string, unknown>> };
@@ -52,7 +51,7 @@ async function record(page: Page): Promise<void> {
     w.__log = log;
     window.addEventListener('message', (e) => {
       const d = e.data;
-      if (d && typeof d === 'object' && (d.type === 'goto' || d.type === 'fx' || d.type === 'thumb-req'))
+      if (d && typeof d === 'object' && ['goto', 'fx', 'pulse', 'thumb-req'].includes(d.type))
         log.push({ ...d, t: performance.now() });
     });
   });
@@ -67,8 +66,6 @@ const logged = (page: Page, type: string): Promise<Array<Record<string, number |
   );
 const curSlide = (page: Page): Promise<string | undefined> =>
   innerFrame(page).evaluate(() => document.querySelector('section.slide[data-rk-cur]')?.id);
-const motionOf = (page: Page): Promise<string | null> =>
-  innerFrame(page).evaluate(() => document.documentElement.getAttribute('data-rk-motion'));
 
 const go = async (page: Page, n: number): Promise<void> => {
   const p = await at(page, n);
@@ -76,7 +73,7 @@ const go = async (page: Page, n: number): Promise<void> => {
   await expect(count(page)).toHaveText(`${n} / ${N}`);
 };
 
-test.use({ reducedMotion: 'reduce' }); // 切り替えの動きを待たない（枠の位置の確認を、安定させる）
+test.use({ reducedMotion: 'reduce' }); // プレビューの出入り・操作帯のフェードを待たない（位置の確認を、安定させる）
 
 test.describe('進み具合の線：クリック', () => {
   test('線の上を押すと、その位置のスライドへ移る（先頭から）：中ほど・左端・右端。「n / N」・つまみ・`aria-valuenow`・枠の現在のスライドが、そろう', async ({
@@ -103,25 +100,26 @@ test.describe('進み具合の線：クリック', () => {
     await shot(page, 'click-1360-light');
   });
 
-  test('段階のあるスライド（3 枚目：3 段階）を押すと、最初の段階から（「段階 1/3」）。◀ ▶ の ▶ と同じ。いまのスライドを押しても、段階は、巻き戻らない', async ({
+  test('いまのスライドを押しても、何も頼まない（枠への `goto` は 0）。◀ ▶ は、前／次のスライドへ進む', async ({
     page,
     app,
   }) => {
     await app.open(page);
     await openDeck(page, app);
     await go(page, 3);
-    await expect(stepText(page)).toHaveText('段階 1/3');
     await page.getByRole('button', { name: '次へ進む' }).click();
-    await expect(stepText(page)).toHaveText('段階 2/3');
+    await expect(count(page)).toHaveText(`4 / ${N}`);
+    await page.getByRole('button', { name: '前へ戻る' }).click();
+    await expect(count(page)).toHaveText(`3 / ${N}`);
     await record(page);
     const p = await at(page, 3, 0.2);
     await page.mouse.click(p.x, p.y); // いまのスライド：何も頼まない
     await page.waitForTimeout(300); // 起きないこと（否定）の確認
-    await expect(stepText(page)).toHaveText('段階 2/3');
+    await expect(count(page)).toHaveText(`3 / ${N}`);
     expect(await logged(page, 'goto')).toHaveLength(0);
   });
 
-  test('帯の中身（「段階 a/b」の札）が変わっても、線の幅は変わらない：段階のあるスライド（3・7 枚目）を通っても、つかんだつまみが、手からずれない', async ({
+  test('帯の中身（「n / N」の桁）が変わっても、線の幅は変わらない：1 桁から 2 桁へ変わっても、つかんだつまみが、手からずれない', async ({
     page,
     app,
   }) => {
@@ -217,7 +215,7 @@ test.describe('進み具合の線：ドラッグ', () => {
     expect(gotos.map((g) => g.slide)).toEqual([8]);
   });
 
-  test('つかんでいる間は、枠の動きを止める（`fx`：none）。離すと、設定の値に戻る。つまみは、ポインターに付いてくる', async ({
+  test('つかんでいる間も、枠へは、移る頼み（`goto`）のほかは送らない（`fx`・`pulse` は 0）。つまみは、ポインターに付いてくる', async ({
     page,
     app,
   }) => {
@@ -228,7 +226,6 @@ test.describe('進み具合の線：ドラッグ', () => {
     const z = await at(page, 9);
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
-    await expect.poll(() => motionOf(page)).toBe('none');
     await page.mouse.move(z.x, z.y, { steps: 12 });
     // つまみは、ポインターのスライド（9 枚目の区間）に、すぐ出る
     const t = await track(page).boundingBox();
@@ -238,11 +235,9 @@ test.describe('進み具合の線：ドラッグ', () => {
     await shot(page, 'drag-1360-light');
     await page.mouse.up();
     await expect(count(page)).toHaveText(`9 / ${N}`);
-    await expect.poll(() => motionOf(page)).toBe('none'); // この見本は reducedMotion：設定の値（auto → none）に戻っても、none
-    const fx = await logged(page, 'fx');
-    expect(fx.length).toBeGreaterThanOrEqual(2); // つかむ（none）→ 離す（設定の値）
-    expect(fx.at(-1)).toMatchObject({ motion: 'none', transition: 'slide' }); // 戻った値（切り替えは、利用者の設定）
-    expect(fx.some((m) => m.transition === 'none' && m.motion === 'none')).toBe(true);
+    expect(await logged(page, 'fx')).toHaveLength(0);
+    expect(await logged(page, 'pulse')).toHaveLength(0);
+    expect((await logged(page, 'goto')).length).toBeGreaterThan(0);
   });
 
   test('つかんだまま、線の外（上・下・窓の外）へ出ても、続く。離した位置の x のスライドに落ち着く', async ({
@@ -295,7 +290,7 @@ test.describe('進み具合の線：ドラッグ', () => {
 });
 
 test.describe('進み具合の線：キーボード', () => {
-  test('Tab でフォーカスが入る（フォーカスの輪）。→ ← は 1 枚・Home End は端・PageUp PageDown は 5 枚。段階のあるスライドへは、最初の段階から', async ({
+  test('Tab でフォーカスが入る（フォーカスの輪）。→ ← は 1 枚・Home End は端・PageUp PageDown は 5 枚', async ({
     page,
     app,
   }) => {
@@ -315,12 +310,10 @@ test.describe('進み具合の線：キーボード', () => {
     await shot(page, 'focus-1360-light');
     await page.keyboard.press('ArrowRight');
     await expect(count(page)).toHaveText(`3 / ${N}`);
-    await expect(stepText(page)).toHaveText('段階 1/3');
     await page.keyboard.press('ArrowLeft');
     await expect(count(page)).toHaveText(`2 / ${N}`);
     await page.keyboard.press('PageUp');
     await expect(count(page)).toHaveText(`7 / ${N}`);
-    await expect(stepText(page)).toHaveText('段階 1/2');
     await page.keyboard.press('PageDown');
     await expect(count(page)).toHaveText(`2 / ${N}`);
     await page.keyboard.press('End');

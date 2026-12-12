@@ -229,10 +229,7 @@ test.describe('解説欄（AI の補足）', () => {
     expect(col.bottom - bar.bottom).toBeLessThan(2);
   });
 
-  test('スライドを移ると、解説の先頭に戻る（長い解説を読み進めたあとでも）。段階の途中でも、解説は変わらない', async ({
-    page,
-    app,
-  }) => {
+  test('スライドを移ると、解説の先頭に戻る（長い解説を読み進めたあとでも）', async ({ page, app }) => {
     await openDeck(page, app, 1360, 600);
     await expand(page);
     await body(page).evaluate((e) => e.scrollTo(0, e.scrollHeight));

@@ -35,7 +35,6 @@ import {
 import { reveal } from '../../src/shared/reveal';
 import {
   SLIDE_NOTE_MAX,
-  SLIDE_STEPS_MAX,
   SLIDE_THUMB_CHARS,
   SLIDE_TITLE_MAX,
   SLIDES_MAX,
@@ -1228,9 +1227,9 @@ test('上限の契約：橋の検査の引用・前後の文脈・ラベルの�
 // ======== スライドのあるページ（F73：`?deck=1` の枠） ========
 
 const DECK = deckFixture([
-  { blocks: [{ text: '表紙', heading: 1 }], steps: 0, title: '表紙' },
-  { blocks: ['トークンは鍵', '段階 1', '段階 2'], steps: 3, title: 'トークン', id: 'token', note: '解説\n二行目' },
-  { blocks: ['まとめ'], steps: 1, title: 'まとめ' },
+  { blocks: [{ text: '表紙', heading: 1 }], title: '表紙' },
+  { blocks: ['トークンは鍵', '段階 1', '段階 2'], title: 'トークン', id: 'token', note: '解説\n二行目' },
+  { blocks: ['まとめ'], title: 'まとめ' },
 ]);
 /** 上のスライド一覧（`rev` 1・3 枚）。`parseSlides` の入力の素 */
 const slidesOf = (over: Obj = {}, items?: Obj[]): Obj =>
@@ -1320,9 +1319,9 @@ test('parseSlides：正しい形は通る。新しいオブジェクトで返す
   expect(r).toEqual({
     rev: 1,
     items: [
-      { id: 's0', title: '表紙', steps: 0, note: '', hash: expect.stringMatching(/^[0-9a-z]+$/) },
-      { id: 'token', title: 'トークン', steps: 3, note: '解説\n二行目', hash: expect.any(String) },
-      { id: 's2', title: 'まとめ', steps: 1, note: '', hash: expect.any(String) },
+      { id: 's0', title: '表紙', note: '', hash: expect.stringMatching(/^[0-9a-z]+$/) },
+      { id: 'token', title: 'トークン', note: '解説\n二行目', hash: expect.any(String) },
+      { id: 's2', title: 'まとめ', note: '', hash: expect.any(String) },
     ],
   });
   expect(r?.items).not.toBe((DECK.slidesMsg as { items: unknown }).items);
@@ -1375,7 +1374,7 @@ test('parseSlides：キーの過不足・型違い（全体を捨てる）', () 
     ['要素に余分なキー', slidesOf({}, [{ ...itemsOf()[0], extra: 1 }])],
     ['要素のキーが足りない（note）', slidesOf({}, [{ ...itemsOf()[0], note: undefined }])],
     ['要素のキーが足りない（hash）', slidesOf({}, [{ ...itemsOf()[0], hash: undefined }])],
-    ['要素のキーが足りない（steps）', slidesOf({}, [{ ...itemsOf()[0], steps: undefined }])],
+    ['要素に古い steps', slidesOf({}, [{ ...itemsOf()[0], steps: 0 }])],
     ['要素のキーが足りない（title）', slidesOf({}, [{ ...itemsOf()[0], title: undefined }])],
     ['要素のキーが足りない（id）', slidesOf({}, [{ ...itemsOf()[0], id: undefined }])],
   ];
@@ -1385,13 +1384,13 @@ test('parseSlides：キーの過不足・型違い（全体を捨てる）', () 
   slidesRej('items が継承', inh, doc);
   slidesRej(
     '要素のキーが継承',
-    slidesOf({}, [Object.assign(Object.create({ note: '' }), { id: 'a', title: 't', steps: 0, hash: 'h' })]),
+    slidesOf({}, [Object.assign(Object.create({ note: '' }), { id: 'a', title: 't', hash: 'h' })]),
     doc,
   );
   // __proto__ を own のキーに持つ
   slidesRej('__proto__ を持つ', proto('{"__rikai":1,"type":"slides","rev":1,"items":[],"__proto__":{"x":1}}'), doc);
   const withProto = proto(
-    '{"__rikai":1,"type":"slides","rev":1,"items":[{"id":"a","title":"t","steps":0,"note":"","hash":"h","__proto__":1}]}',
+    '{"__rikai":1,"type":"slides","rev":1,"items":[{"id":"a","title":"t","note":"","hash":"h","__proto__":1}]}',
   );
   slidesRej('要素が __proto__ を持つ', withProto, doc);
 });
@@ -1467,12 +1466,10 @@ test('parseSlides：title（120 字・reveal・文字列）・note（2000 字・
   expect(parseSlides(one({ title: '', note: '' }), doc)?.items[0]).toMatchObject({ title: '', note: '' });
 });
 
-test('parseSlides：steps（0〜50 の整数）・hash（[0-9a-z]{1,16}）', () => {
+test('parseSlides：steps は余分なキー（あれば全体を捨てる）・hash（[0-9a-z]{1,16}）', () => {
   const doc = pageDoc(['x'], { rev: 1 });
   const one = (over: Obj) => slidesOf({}, [{ ...itemsOf()[0], ...over }]);
-  for (const ok of [0, 1, SLIDE_STEPS_MAX]) expect(parseSlides(one({ steps: ok }), doc), String(ok)).not.toBeNull();
-  for (const bad of [-1, SLIDE_STEPS_MAX + 1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '3', null, true, [], 1e9])
-    slidesRej(`steps ${String(bad)}`, one({ steps: bad }), doc);
+  for (const steps of [0, 1, 3, -1, 1.5, '3', null]) slidesRej(`steps ${String(steps)}`, one({ steps }), doc);
   for (const ok of ['a', '0', 'z9', 'a'.repeat(16)]) expect(parseSlides(one({ hash: ok }), doc), ok).not.toBeNull();
   for (const bad of ['', 'A', 'a-b', 'a b', 'a'.repeat(17), 'あ', 5, null, '__proto__'])
     slidesRej(`hash ${JSON.stringify(bad)}`, one({ hash: bad }), doc);
@@ -1514,51 +1511,43 @@ test('peekRev：rev だけを読む（先に届いたものを覚えるため）
 
 const INFO: SlidesInfo = DECK.slides;
 
-test('parseSlideState：正しい形・新しいオブジェクト・step は「そのスライドの」steps まで', () => {
-  const ok = slideStateMessage(1, 1, 3);
+test('parseSlideState：正しい形・新しいオブジェクト・`{ rev, cur }` だけを返す', () => {
+  const ok = slideStateMessage(1, 1);
   const r = parseSlideState(ok, INFO);
-  expect(r).toEqual({ rev: 1, cur: 1, step: 3 });
+  expect(r).toEqual({ rev: 1, cur: 1 });
   expect(parseSlideState(ok, INFO)).not.toBe(ok);
-  expect(parseSlideState(slideStateMessage(1, 0, 0), INFO)).toEqual({ rev: 1, cur: 0, step: 0 });
-  expect(parseSlideState(slideStateMessage(1, 2, 1), INFO)).toEqual({ rev: 1, cur: 2, step: 1 });
-  // 0 枚目は steps 0：step 1 は、別のスライドの段階数なので不可
-  expect(parseSlideState(slideStateMessage(1, 0, 1), INFO)).toBeNull();
-  expect(parseSlideState(slideStateMessage(1, 2, 2), INFO)).toBeNull();
-  expect(parseSlideState(slideStateMessage(1, 1, 4), INFO)).toBeNull();
+  expect(parseSlideState(slideStateMessage(1, 0), INFO)).toEqual({ rev: 1, cur: 0 });
+  expect(parseSlideState(slideStateMessage(1, 2), INFO)).toEqual({ rev: 1, cur: 2 });
 });
 
-test('parseSlideState：敵意のある入力（キー・rev・cur・step）', () => {
+test('parseSlideState：敵意のある入力（キー・rev・cur）。古い形の `step` は、余分なキーとして捨てる', () => {
   const bad: Array<[string, unknown]> = [
     ['null', null],
     ['配列', []],
-    ['余分なキー', slideStateMessage(1, 0, 0, { extra: 1 })],
-    ['cur なし', slideStateMessage(1, 0, 0, { cur: undefined })],
-    ['step なし', slideStateMessage(1, 0, 0, { step: undefined })],
-    ['rev なし', slideStateMessage(1, 0, 0, { rev: undefined })],
-    ['type が違う', slideStateMessage(1, 0, 0, { type: 'slides' })],
-    ['__rikai が違う', slideStateMessage(1, 0, 0, { __rikai: 0 })],
-    ['rev が古い', slideStateMessage(0, 0, 0)],
-    ['rev が新しい', slideStateMessage(2, 0, 0)],
-    ['rev が小数', slideStateMessage(1.5, 0, 0)],
-    ['rev が文字列', slideStateMessage('1' as never, 0, 0)],
-    ['cur が負', slideStateMessage(1, -1, 0)],
-    ['cur が枚数', slideStateMessage(1, 3, 0)],
-    ['cur が小数', slideStateMessage(1, 0.5, 0)],
-    ['cur が NaN', slideStateMessage(1, Number.NaN, 0)],
-    ['cur が Infinity', slideStateMessage(1, Number.POSITIVE_INFINITY, 0)],
-    ['cur が文字列', slideStateMessage(1, '0' as never, 0)],
-    ['cur が巨大', slideStateMessage(1, 1e12, 0)],
-    ['step が負', slideStateMessage(1, 1, -1)],
-    ['step が小数', slideStateMessage(1, 1, 1.5)],
-    ['step が NaN', slideStateMessage(1, 1, Number.NaN)],
-    ['step が文字列', slideStateMessage(1, 1, '1' as never)],
-    ['step が null', slideStateMessage(1, 1, null as never)],
-    ['__proto__', proto('{"__rikai":1,"type":"slide-state","rev":1,"cur":0,"step":0,"__proto__":{}}')],
-    ['継承したキー', Object.assign(Object.create({ cur: 0, step: 0 }), { __rikai: 1, type: 'slide-state', rev: 1 })],
+    ['余分なキー', slideStateMessage(1, 0, { extra: 1 })],
+    ['step がある（古い形）', slideStateMessage(1, 0, { step: 0 })],
+    ['cur なし', slideStateMessage(1, 0, { cur: undefined })],
+    ['rev なし', slideStateMessage(1, 0, { rev: undefined })],
+    ['type が違う', slideStateMessage(1, 0, { type: 'slides' })],
+    ['__rikai が違う', slideStateMessage(1, 0, { __rikai: 0 })],
+    ['rev が古い', slideStateMessage(0, 0)],
+    ['rev が新しい', slideStateMessage(2, 0)],
+    ['rev が小数', slideStateMessage(1.5, 0)],
+    ['rev が文字列', slideStateMessage('1' as never, 0)],
+    ['cur が負', slideStateMessage(1, -1)],
+    ['cur が枚数', slideStateMessage(1, 3)],
+    ['cur が小数', slideStateMessage(1, 0.5)],
+    ['cur が NaN', slideStateMessage(1, Number.NaN)],
+    ['cur が Infinity', slideStateMessage(1, Number.POSITIVE_INFINITY)],
+    ['cur が文字列', slideStateMessage(1, '0' as never)],
+    ['cur が null', slideStateMessage(1, null as never)],
+    ['cur が巨大', slideStateMessage(1, 1e12)],
+    ['__proto__', proto('{"__rikai":1,"type":"slide-state","rev":1,"cur":0,"__proto__":{}}')],
+    ['継承したキー', Object.assign(Object.create({ cur: 0 }), { __rikai: 1, type: 'slide-state', rev: 1 })],
   ];
   for (const [name, m] of bad) expect(parseSlideState(m, INFO), name).toBeNull();
   // 0 枚の一覧には、どの位置もない
-  expect(parseSlideState(slideStateMessage(1, 0, 0), { rev: 1, items: [] })).toBeNull();
+  expect(parseSlideState(slideStateMessage(1, 0), { rev: 1, items: [] })).toBeNull();
 });
 
 test('parseSlideThumb：正しい形・png は null か PNG の data URL（120,000 字まで）', () => {
@@ -1659,13 +1648,10 @@ test('parseKey：next か prev だけ・余分なキー・型違い・継承・_
   for (const [i, m] of bad.entries()) expect(parseKey(m), `#${i}`).toBeNull();
 });
 
-test('画面 → 枠：goto・fx・pulse・thumb-req の型（PageToFrame の和）', () => {
+test('画面 → 枠：goto・thumb-req の型（PageToFrame の和）', () => {
   const msgs: PageToFrame[] = [
-    { __rikai: 1, type: 'goto', rev: 1, slide: 2, step: 0 },
-    { __rikai: 1, type: 'fx', motion: 'calm', transition: 'zoom' },
-    { __rikai: 1, type: 'pulse', rev: 1, k: 'blk', id: 'f3', sel: '#a' },
-    { __rikai: 1, type: 'pulse', rev: 1, k: 'text', s: 0, e: 4 },
+    { __rikai: 1, type: 'goto', rev: 1, slide: 2 },
     { __rikai: 1, type: 'thumb-req', id: 's1', slide: 0 },
   ];
-  expect(msgs.map((m) => m.type)).toEqual(['goto', 'fx', 'pulse', 'pulse', 'thumb-req']);
+  expect(msgs.map((m) => m.type)).toEqual(['goto', 'thumb-req']);
 });

@@ -1,17 +1,16 @@
 // SKILL.md の eval：スライドのページ（`references/slides.md`）の採点。AI を呼ばない純粋関数だけ（ファイル・時刻に触れない）。
 // AI が `apply` の `revisions[].html`・`pages[].html` に書いた HTML を、**文字の検査**で見る（ブラウザは使わない）：実際にスライド表示で動くかではなく、規約を守っているかの近似。
-// 規約の根拠は、`references/slides.md`（`data-slide-id`・`data-title`・`data-step`・`data-anim`・`aside.notes`・1920×1080 の px・1 枚 1 つの要点・動きは属性で選ぶ）と、
-// 設計書 §7 の ①〜⑧。上限・カタログは、本物（`src/shared/slides.ts`・`slide-fx.ts`）の定数を使う：書き写さない。
-import { ANIM_NAMES } from '../src/shared/slide-fx';
-import { SLIDE_ID, SLIDE_NOTE_MAX, SLIDE_STEPS_MAX, SLIDE_TITLE_MAX } from '../src/shared/slides';
+// 規約の根拠は、`references/slides.md`（`data-slide-id`・`data-title`・`aside.notes`・1920×1080 の px・1 枚 1 つの要点・動き・段階表示は使わない）と、
+// 設計書 §7 の ①〜⑧。上限は、本物（`src/shared/slides.ts`）の定数を使う：書き写さない。
+import { SLIDE_ID, SLIDE_NOTE_MAX, SLIDE_TITLE_MAX } from '../src/shared/slides';
 import { visibleText } from './html-page';
 
 /** 1 枚の、見える文字（解説を除く・空白を除いた字数）の上限。`slides.md` は「200 字まで」：これを超えるなら、2 枚にする（要点が 1 つではない） */
 export const MAX_SLIDE_CHARS = 300;
 /** スライドの枚数の、最低（1 枚だけでは、スライドのページにならない） */
 export const MIN_SLIDES = 2;
-/** `data-anim` の、`data-step` なしで使える特別な値（流れ）。ほかは `ANIM_NAMES` */
-const FLOW = 'flow';
+/** スライドに書かない、動き・段階表示の属性（書いても無視される：`slides.md`）。書いてあれば、減点 */
+export const MOTION_ATTRS: readonly string[] = ['data-step', 'data-anim', 'data-no-anim', 'data-delay'];
 
 /** `section.slide` 1 枚の、検査に要る事実 */
 export interface Slide {
@@ -24,10 +23,8 @@ export interface Slide {
   chars: number;
   /** `h1`・`h2` の数（1 枚 1 つの見出し） */
   headings: number;
-  /** この枚の `data-step` の値（文字のまま） */
-  steps: string[];
-  /** この枚の `data-anim` の値（文字のまま） */
-  anims: string[];
+  /** この枚に書かれた、動き・段階表示の属性の名前（`MOTION_ATTRS`。出た順・重複あり） */
+  motion: string[];
   /** この枚の `aside.notes`：中身（HTML のまま）と、`section.slide` の直下の子か */
   notes: { raw: string; direct: boolean }[];
   /** 入れ子の `section.slide` を、中に持つか */
@@ -113,8 +110,7 @@ export function readSlides(html: string): Slide[] {
     const attrs = attrsOf(rest);
     const outer = outerAcc();
     if (outer) {
-      if (attrs.has('data-step')) outer.slide.steps.push(attrs.get('data-step') as string);
-      if (attrs.has('data-anim')) outer.slide.anims.push(attrs.get('data-anim') as string);
+      for (const key of MOTION_ATTRS) if (attrs.has(key)) outer.slide.motion.push(key);
       if (name === 'h1' || name === 'h2') outer.slide.headings += 1;
     }
     const frame: Frame = { name, acc: null, note: null };
@@ -127,8 +123,7 @@ export function readSlides(html: string): Slide[] {
           title: attrs.get('data-title') ?? null,
           chars: 0,
           headings: 0,
-          steps: [],
-          anims: [],
+          motion: [],
           notes: [],
           nested: false,
         };
@@ -188,11 +183,9 @@ function smallFonts(html: string, css: string): number[] {
   return px.filter((n) => n < MIN_FONT_PX);
 }
 
-const ANIMS: readonly string[] = [...ANIM_NAMES, FLOW];
-
 /**
  * スライドのページ 1 つの、規約の検査。`[通ったか, 落ちた理由]` の一覧（理由は、作り物の資料についての短い文）。
- * ①枚数・`data-title`・`data-slide-id` ②ID が一意・形 ③`data-anim` がカタログ内 ④`data-step` が 1〜50 ⑤`aside.notes` が、スライドの直下の、文字だけ ⑥禁止（文字ごとの `span`・`@import`・外のフォント・`url(http`・`prefers-color-scheme`・自前の `@keyframes`）
+ * ①枚数・`data-title`・`data-slide-id` ②ID が一意・形 ③動き・段階表示の属性（`data-step`・`data-anim` など）を書いていない ⑤`aside.notes` が、スライドの直下の、文字だけ ⑥禁止（文字ごとの `span`・`@import`・外のフォント・`url(http`・`prefers-color-scheme`・自前の `@keyframes`）
  * ⑦1 枚の文字量・見出しの数（要点 1 つ）。そのほか、px で書く（`vw`・`clamp()`・`aspect-ratio` で大きさを決めない）
  */
 export function slideChecks(html: string): [boolean, string][] {
@@ -201,11 +194,9 @@ export function slideChecks(html: string): [boolean, string][] {
   // 外の資源：`xmlns` の URL は、読み込みではない
   const bare = html.replace(/xmlns(?::\w+)?\s*=\s*(["'])[^"']*\1/gi, '');
   const ids = slides.flatMap((s) => (s.slideId ? [s.slideId] : []));
-  const steps = slides.flatMap((s) => s.steps);
-  const anims = slides.flatMap((s) => s.anims);
+  const motion = slides.flatMap((s) => s.motion);
   const notes = slides.flatMap((s) => s.notes);
   const stray = [...inert(html).matchAll(/<aside\b[^>]*\bclass\s*=\s*["'][^"']*\bnotes\b/gi)].length;
-  const own = html.includes('data-no-anim');
   const checks: [boolean, string][] = [
     // ①
     [
@@ -226,11 +217,9 @@ export function slideChecks(html: string): [boolean, string][] {
     [new Set(ids).size === ids.length, 'data-slide-id が重複している（一意にする）'],
     [ids.every((id) => SLIDE_ID.test(id)), 'data-slide-id の形が不正（英数字で始まる 64 字までの識別子）'],
     // ③
-    [anims.every((a) => ANIMS.includes(a)), `data-anim が、カタログにない値（${ANIMS.join('・')} だけ）`],
-    // ④
     [
-      steps.every((v) => /^[0-9]{1,2}$/.test(v) && Number(v) >= 1 && Number(v) <= SLIDE_STEPS_MAX),
-      `data-step が、1〜${SLIDE_STEPS_MAX} の整数でない`,
+      motion.length === 0,
+      `動き・段階表示の属性（${[...new Set(motion)].join('・')}）を書いている（スライドは、静止した 1 枚の絵：書いても、無視される）`,
     ],
     // ⑤
     [stray === notes.length, 'aside.notes が、スライドの外にある（section.slide の中に書く）'],
@@ -250,7 +239,7 @@ export function slideChecks(html: string): [boolean, string][] {
       '外のフォント・CSS・画像（url(http…)・<link>）を読み込んでいる',
     ],
     [!/prefers-color-scheme/i.test(`${css}\n${bare}`), 'prefers-color-scheme を使っている（橋の色変数を使う）'],
-    [own || !/@keyframes\b/i.test(css), '自前の @keyframes を書いている（動きは、data-anim で、カタログから選ぶ）'],
+    [!/@keyframes\b/i.test(css), '自前の @keyframes を書いている（スライドは、静止した 1 枚の絵）'],
     // ⑦
     [
       slides.every((s) => s.chars <= MAX_SLIDE_CHARS),
