@@ -2,19 +2,25 @@
 // 親から `contentWindow.print()` は、呼べない（枠は、別オリジン）：枠の中の実行部（`server/appframe-print.ts`）が呼ぶ。**なぜ `srcdoc` でなく `/appframe/print` か**は、`shared/print-frame.ts` の先頭（画面の CSP が、`srcdoc` に引き継がれて、インラインのスクリプトが止まる）。
 //
 // 安全（N3）：
+//   - **枠の中で動く JS は、こちらの実行部だけ**：渡す HTML は、資料の `<script>`・`on*`・`javascript:`・枠などを、取り除いたもの（`printInert.ts`）。`allow-modals` を持つ枠で、資料の JS を動かさない（子 `iframe` の `alert`・知らせの偽造を、起こさせない）。以下は、多層防御。
 //   - `sandbox` は、**ちょうど `allow-scripts allow-modals`**（`PRINT_SANDBOX`）。`allow-same-origin` を付けない（オリジンのない文書：この画面の DOM・Cookie・合言葉・localStorage に触れない）・ポップアップ・移動・フォーム・ダウンロードを許さない。
-//     `allow-modals` は、**この枠だけ**（Chrome は、これがないと、`sandbox` の枠の `print()` を無視する）。資料の JS が、`alert` などを呼べるようになる：枠の中の実行部が、ふつうの呼び出しを止め、**印刷が終わったら、すぐ、枠ごと片付ける**。
+//     `allow-modals` は、**この枠だけ**（Chrome は、これがないと、`sandbox` の枠の `print()` を無視する）：枠の中の実行部が、`alert` などを止め、**印刷が終わったら、すぐ、枠ごと片付ける**。
 //   - 外への通信・外の読み込みは、枠の CSP（`PRINT_CSP`）と、書き出した HTML の `<meta>` の CSP が止める。
-//   - 枠から来る知らせは、**`e.source`（この枠の窓）と形**（`parsePrintEvent`）を検査して受ける。枠の窓以外・形が違うものは、捨てる。渡すのは、書き出した HTML だけ（画面の秘密は、渡らない）。
+//   - 枠から来る知らせは、**`e.source`（この枠の窓）と形**（`parsePrintEvent`）を検査して受ける。枠の窓以外・形が違うものは、捨てる。**各知らせは、1 回だけ効く**（見張りを、偽の知らせで延ばせない）。渡すのは、書き出した HTML だけ（画面の秘密は、渡らない）。
 //
-// 片付け（作りっぱなしにしない）：`afterprint`（`print-end`）・やめる（`cancel`）・**10 秒たっても印刷の画面が出ない**（`print-begin` も `print-end` も来ない：ブラウザが `print()` を止めた・枠が読めない）・
-// **`print()` が返ってから 60 秒**（`afterprint` を出さない環境の取りこぼし）。印刷の画面を開いている間（`print()` が返らない間）は、時間では片付けない：開いたままの印刷の画面を、壊さない。
+// 片付け（作りっぱなしにしない）。見張りは、**段ごと**（`shared/print-frame.ts` の時間）：作成 → `print-ready`（10 秒）→ `print-call`（60 秒：読み込みの重さを、誤報にしない）→ `print-begin`／`print-end`（10 秒：来なければ、ブラウザが `print()` を止めた：`blocked`）。
+// `print-begin` のあとは、段の見張りを解き、**枠の寿命の上限**（10 分：開いている印刷の画面を壊さない長さ。上限は、偽の知らせでも、延びない）。そのほか：`afterprint`（`print-end`）・やめる（`cancel`）・
+// **`print()` が返ってから 60 秒**（`afterprint` を出さない環境の取りこぼし）。作成から `print-begin` までの寿命の上限は 5 分。
 // 同時に 1 つだけ（DOM の `iframe[data-rikai-print]` を見る：状態を、モジュールの変数に持たない）。
 import { PRINT_SANDBOX } from '../../../shared/htmlapp-csp';
 import {
   PRINT_BEGIN_MS,
   PRINT_FRAME_PATH,
   PRINT_KEEP_MS,
+  PRINT_LIFE_MS,
+  PRINT_LOAD_MS,
+  PRINT_OPEN_MS,
+  PRINT_READY_MS,
   parsePrintEvent,
   printDocMessage,
 } from '../../../shared/print-frame';
@@ -57,44 +63,54 @@ export function openPrintFrame(html: string, hooks: PrintHooks = {}): PrintSessi
 
   const { promise, resolve } = Promise.withResolvers<PrintResult>();
   let over = false;
-  let sent = false;
-  let begun = false;
-  let startTimer: number | undefined;
-  let keepTimer: number | undefined;
+  /** すでに受けた知らせ（各知らせは、1 回だけ効く：偽の知らせで、見張りを延ばさせない） */
+  const seen = new Set<string>();
+  let stage: number | undefined; // 段の見張り
+  let life: number | undefined; // 枠の寿命の上限
+  let keep: number | undefined; // `print()` が返ってからの保険
 
   const finish = (result: PrintResult): void => {
     if (over) return;
     over = true;
-    window.clearTimeout(startTimer);
-    window.clearTimeout(keepTimer);
+    window.clearTimeout(stage);
+    window.clearTimeout(life);
+    window.clearTimeout(keep);
     window.removeEventListener('message', onMessage);
     frame.remove();
     resolve(result);
+  };
+  /** 段の見張りを、`ms` 後に切れるものに替える（切れたら `blocked`） */
+  const watch = (ms: number): void => {
+    window.clearTimeout(stage);
+    stage = window.setTimeout(() => finish('blocked'), ms);
   };
 
   function onMessage(e: MessageEvent): void {
     const win = frame.contentWindow;
     if (over || !win || e.source !== win) return;
     const type = parsePrintEvent(e.data);
-    if (!type) return;
+    if (!type || seen.has(type)) return;
+    seen.add(type);
     if (type === 'print-ready') {
-      if (sent) return;
-      sent = true;
       win.postMessage(printDocMessage(html), '*'); // 枠のオリジンは null：送り先は `*`（渡すのは、枠が受け取る、書き出した HTML だけ）
+      if (!seen.has('print-call')) watch(PRINT_LOAD_MS);
+    } else if (type === 'print-call') {
+      if (!seen.has('print-begin')) watch(PRINT_BEGIN_MS);
     } else if (type === 'print-begin') {
-      window.clearTimeout(startTimer);
-      if (begun) return;
-      begun = true;
+      window.clearTimeout(stage);
+      window.clearTimeout(life);
+      life = window.setTimeout(() => finish('timeout'), PRINT_OPEN_MS); // 開いている印刷の画面を壊さない長さ。2 回目の `print-begin` は、ここへ来ない（`seen`）：延びない
       hooks.onBegin?.();
     } else if (type === 'print-end') {
       finish('done');
-    } else if (!keepTimer) {
-      keepTimer = window.setTimeout(() => finish('timeout'), PRINT_KEEP_MS); // `print-returned`
+    } else {
+      keep = window.setTimeout(() => finish('timeout'), PRINT_KEEP_MS); // `print-returned`
     }
   }
 
   window.addEventListener('message', onMessage);
-  startTimer = window.setTimeout(() => finish('blocked'), PRINT_BEGIN_MS);
+  watch(PRINT_READY_MS);
+  life = window.setTimeout(() => finish('timeout'), PRINT_LIFE_MS);
   document.body.append(frame);
   return { done: promise, cancel: () => finish('cancelled') };
 }

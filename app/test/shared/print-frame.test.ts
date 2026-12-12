@@ -46,9 +46,9 @@ describe('sandbox', () => {
 });
 
 describe('枠からの知らせ', () => {
-  test('4 つの知らせだけを受ける（`{__rikai:1, type}` の 2 つのキーだけ）', () => {
+  test('5 つの知らせだけを受ける（`{__rikai:1, type}` の 2 つのキーだけ）', () => {
     for (const type of PRINT_EVENTS) expect(parsePrintEvent({ __rikai: 1, type })).toBe(type);
-    expect([...PRINT_EVENTS]).toEqual(['print-ready', 'print-begin', 'print-end', 'print-returned']);
+    expect([...PRINT_EVENTS]).toEqual(['print-ready', 'print-call', 'print-begin', 'print-end', 'print-returned']);
   });
 
   test('余分なキー・別の型・値・配列・null・継承したキーは、捨てる', () => {

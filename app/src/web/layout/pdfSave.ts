@@ -5,7 +5,7 @@
 import { ExportError } from '../doc/export/exportPage';
 import { exportPdfDocument } from '../doc/export/exportPdf';
 import { openPrintFrame } from '../doc/export/printFrame';
-import { PDF_PRINT_BLOCKED, PDF_SAVE_FAILED } from '../lib/messages';
+import { PDF_PRINT_BLOCKED, PDF_SAVE_FAILED, PDF_SCRIPTS_NOT_RUN } from '../lib/messages';
 import type { View } from '../lib/view';
 import { usePdfSave } from '../store/pdfSave';
 import { toast } from '../store/ui';
@@ -14,17 +14,19 @@ import { toast } from '../store/ui';
 export function startPdfSave(view: View, source: string): void {
   const store = usePdfSave.getState();
   if (store.run) return;
-  let html: string;
+  let doc: { html: string; removed: number };
   try {
-    html = exportPdfDocument(view, source).html;
+    doc = exportPdfDocument(view, source);
   } catch (e) {
     toast(e instanceof ExportError ? e.message : PDF_SAVE_FAILED, true);
     return;
   }
   // `onBegin`（印刷の画面が出た）は、`session.done` の前に来うる：置き場の `run` は、すぐ下で、同じ同期の流れの中で作る（`opened` は、`run` があるときだけ効く）
-  const session = openPrintFrame(html, { onBegin: () => usePdfSave.getState().opened() });
+  const session = openPrintFrame(doc.html, { onBegin: () => usePdfSave.getState().opened() });
   if (!session) return; // 枠が、すでにある（別の経路で作られた）：作らない
-  store.begin(session.cancel);
+  store.begin(session.cancel, doc.removed > 0);
+  // 資料のスクリプトを取り除いたときだけ、印刷の前に、知らせる（スクリプトで描く資料は、空白になりうる）
+  if (doc.removed > 0) toast(PDF_SCRIPTS_NOT_RUN);
   void session.done.then((result) => {
     usePdfSave.getState().end();
     if (result === 'blocked') toast(PDF_PRINT_BLOCKED, true);

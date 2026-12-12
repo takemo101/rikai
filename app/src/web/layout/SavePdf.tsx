@@ -6,7 +6,7 @@
 import { FileDown, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { hasDeck } from '../../shared/slides';
-import { PDF_OPENED } from '../lib/messages';
+import { PDF_OPENED, PDF_SCRIPTS_NOTE } from '../lib/messages';
 import { isHtmlPage, type View } from '../lib/view';
 import { usePdfSave } from '../store/pdfSave';
 import { useUi } from '../store/ui';
@@ -66,7 +66,10 @@ export function SavePdf({ pdf }: { pdf: PdfButton }) {
       ) : null}
       {run?.phase === 'open' ? (
         <div id="pdf-opened" role="status">
-          <span>{PDF_OPENED}</span>
+          <span>
+            {PDF_OPENED}
+            {run.scripts ? PDF_SCRIPTS_NOTE : ''}
+          </span>
           <button
             type="button"
             className="ghost small pdf-close"

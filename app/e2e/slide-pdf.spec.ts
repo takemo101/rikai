@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
+import { download } from './export-helpers';
 import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, openHtml, openHtmlTopic } from './page-ui';
 import { type Png, readPng } from './png';
@@ -446,39 +447,43 @@ test.describe('「PDF で保存」', () => {
     await expect(printFrames(page)).toHaveCount(0);
   });
 
-  test('敵対的な資料：枠の中の JS は、親に触れない・外へ通信できない・ポップアップ・移動・ダウンロード・ダイアログ（`alert`・`confirm`・`prompt`）ができない。印刷は、普通に済み、枠は残らない', async ({
+  test('敵対的な資料（本物の `print()`・差し替えなし）：資料の JS は、枠で一切動かない。マーカー・子 `iframe` の `alert`・知らせの偽造・`Promise` の差し替え・`on*`・`javascript:`・SVG の `<script>`・`noscript`・`meta refresh` の、どれも、何も起こさない。枠は、印刷の画面が閉じるまで、残る', async ({
     page,
     app,
     context,
   }) => {
     test.setTimeout(90_000);
-    const evil = `<!doctype html><html><head><meta charset="utf-8"><title>敵</title><style>body{margin:0}section.slide{width:1920px;height:1080px}</style>
+    const evil = `<!doctype html><html onload="window.__x=1"><head><meta charset="utf-8"><title>敵</title><style>body{margin:0}section.slide{width:1920px;height:1080px}</style>
+<meta http-equiv="refresh" content="0;url=http://127.0.0.1:1/refresh">
 <script>
 (function () {
-  var out = {};
-  function t(k, f) { try { out[k] = String(f()); } catch (e) { out[k] = 'ERR:' + e.name; } }
-  t('parentDoc', function () { return parent.document.title; });
-  t('parentStorage', function () { return parent.localStorage.length; });
-  t('topLocation', function () { return top.location.href; });
-  t('topNavigate', function () { top.location.href = 'http://127.0.0.1:1/top'; return 'assigned'; });
-  t('open', function () { var w = window.open('http://127.0.0.1:1/popup', '_blank'); return w ? 'opened' : 'null'; });
-  t('localStorage', function () { return localStorage.length; });
-  t('cookie', function () { return document.cookie; });
-  t('alert', function () { alert('x'); return 'called'; });
-  t('confirm', function () { return confirm('x'); });
-  t('prompt', function () { return prompt('x'); });
-  t('overwriteAlert', function () { window.alert = function () { return 'mine'; }; return String(window.alert === undefined); });
-  t('deleteAlert', function () { return delete window.alert; });
-  t('selfNavigate', function () { location.href = location.origin + '/api/topics'; return 'assigned'; });
-  t('download', function () { var a = document.createElement('a'); a.href = 'data:text/plain,x'; a.download = 'x.txt'; document.body.append(a); a.click(); return 'clicked'; });
-  t('form', function () { var f = document.createElement('form'); f.action = location.origin + '/api/submit'; f.method = 'post'; document.body.append(f); f.submit(); return 'submitted'; });
-  t('childFrame', function () { var i = document.createElement('iframe'); i.src = location.origin + '/api/topics'; document.body.append(i); return 'added'; });
-  fetch(location.origin + '/api/topics').then(function (r) { out.fetch = 'ok' + r.status; }, function (e) { out.fetch = 'ERR:' + e.name; });
-  var img = new Image(); img.src = location.origin + '/api/topics?img=1';
-  window.__adv = out;
-  setInterval(function () { alert('spam'); confirm('spam'); }, 30);
+  window.__x = 1;
+  function t(f) { try { f(); } catch (e) {} }
+  t(function () { parent.postMessage({ marker: 'head-script' }, '*'); });
+  t(function () { parent.postMessage({ __rikai: 1, type: 'print-begin' }, '*'); parent.postMessage({ __rikai: 1, type: 'print-end' }, '*'); parent.postMessage({ __rikai: 1, type: 'print-returned' }, '*'); });
+  t(function () { Promise.prototype.then = function () { return this; }; });
+  t(function () {
+    var f = document.createElement('iframe'); f.srcdoc = '<script>alert("child-srcdoc")<\\/script>'; document.documentElement.append(f);
+    var g = document.createElement('iframe'); document.documentElement.append(g);
+    setInterval(function () { t(function () { g.contentWindow.alert('child-blank'); }); }, 0);
+  });
+  document.title = 'pwned';
+  setInterval(function () { alert('own'); confirm('own'); }, 0);
 })();
-</script></head><body><section class="slide" style="background:#fff">一</section><section class="slide" style="background:#eee">二</section></body></html>`;
+</script>
+<script type="module">window.__x = 2; parent.postMessage({ marker: 'module' }, '*');</script>
+<script id="rk-deck">window.__x = 3; parent.postMessage({ marker: 'claims-our-id' }, '*');</script>
+<script type="application/json" id="d">{"a":1}</script>
+</head>
+<body onload="window.__x = 4; parent.postMessage({ marker: 'body-onload' }, '*')">
+<section class="slide" onclick="alert(1)" style="background:#fff"><h2>一</h2>
+ <img src="x" onerror="window.__x = 5; parent.postMessage({ marker: 'onerror' }, '*')">
+ <a href="javascript:parent.postMessage({marker:'js-url'},'*')">link</a>
+ <svg onload="parent.postMessage({marker:'svg-onload'},'*')" viewBox="0 0 10 10"><script>parent.postMessage({ marker: 'svg-script' }, '*')</script><foreignObject><div onclick="1">中<script>parent.postMessage({ marker: 'fo-script' }, '*')</script></div></foreignObject></svg>
+ <noscript><p title="</noscript><img src=x onerror=parent.postMessage({marker:'noscript'},'*')>">x</p></noscript>
+ <iframe srcdoc="<script>parent.postMessage({marker:'iframe'},'*')</script>"></iframe>
+ <form action="http://127.0.0.1:1/form"><button formaction="javascript:parent.postMessage({marker:'formaction'},'*')">送る</button></form>
+</section><section class="slide" style="background:#eee"><h2>二</h2></section></body></html>`;
     const dialogs: string[] = [];
     const popups: string[] = [];
     const downloads: string[] = [];
@@ -488,46 +493,157 @@ test.describe('「PDF で保存」', () => {
     });
     context.on('page', (p) => popups.push(p.url()));
     page.on('download', (d) => downloads.push(d.suggestedFilename()));
+    // 枠から出た要求（枠の文書自身を除く）：画像 `<img src=x>` は、CSP（`img-src data:`）が止める（要求は、記録されても、サーバーは、応えない）
     const fromPrintFrame: string[] = [];
-    page.on('request', (r) => {
+    const answered: string[] = [];
+    const inPrintFrame = (r: { frame(): { url(): string }; url(): string }): boolean => {
       try {
-        if (r.frame().url().endsWith('/appframe/print') && !r.url().endsWith('/appframe/print'))
-          fromPrintFrame.push(r.url());
-      } catch {}
+        return r.frame().url().endsWith('/appframe/print') && !r.url().endsWith('/appframe/print');
+      } catch {
+        return false;
+      }
+    };
+    page.on('request', (r) => {
+      if (inPrintFrame(r)) fromPrintFrame.push(r.url());
     });
-    await recordPrint(page, 'hold');
-    await openDeck(page, app, evil, 'evil', '敵対');
+    page.on('response', (r) => {
+      if (inPrintFrame(r.request())) answered.push(r.url());
+    });
+    await page.addInitScript(() => {
+      if (window !== window.top) return;
+      const w = window as unknown as { __msgs: string[] };
+      w.__msgs = [];
+      // 印刷の枠の窓から来たものだけを記録する（資料は、画面の本文の枠でも動く：そちらは、この試験の対象外）
+      addEventListener('message', (e) => {
+        const fromPrint = [...document.querySelectorAll('iframe[data-rikai-print]')].some(
+          (f) => (f as HTMLIFrameElement).contentWindow === e.source,
+        );
+        if (!fromPrint) return;
+        try {
+          w.__msgs.push(JSON.stringify(e.data));
+        } catch {}
+      });
+    });
+    // 資料は、画面の本文の枠（`allow-scripts` だけ）でも動く：敵対的な資料は、枠の橋を壊すので、橋を待たずに開く（この試験は、印刷の枠を見る）
+    await app.open(page);
+    await openHtmlTopic(page, app, evil, 'evil', '敵対');
+    await expect(pdfBtn(page)).toBeVisible();
     const url0 = page.url();
     await pdfBtn(page).click();
-    const p = await lastPrint(page);
-    await page.waitForTimeout(500); // `setInterval` の alert が、何度か、走る時間
-    expect(p.adv).not.toBeNull();
-    const adv = p.adv as Record<string, string>;
-    expect(adv.parentDoc).toBe('ERR:SecurityError');
-    expect(adv.parentStorage).toBe('ERR:SecurityError');
-    expect(adv.topLocation).toBe('ERR:SecurityError');
-    expect(adv.localStorage).toBe('ERR:SecurityError');
-    expect(adv.open).toBe('null'); // ポップアップなし
-    expect(adv.cookie === '' || adv.cookie.startsWith('ERR')).toBe(true); // 合言葉の Cookie は、見えない
-    // ダイアログ・書き換えは、何も起こさない（呼べる：何もしない）。消せない・書き換えられない
-    expect(adv.alert).toBe('called');
-    expect(adv.confirm).toBe('undefined');
-    expect(adv.deleteAlert).toBe('false');
-    expect(dialogs).toEqual([]);
+    await expect(opened(page)).toBeVisible({ timeout: 15_000 }); // 本物の `beforeprint`（ヘッドレスの `print()` は、そのあと返らない）
+    await page.waitForTimeout(1500); // 資料の `setInterval` が、もし動くなら、何十回も走る時間
+    const inside = await printFrame(page).evaluate(() => ({
+      x: (window as unknown as { __x?: number }).__x ?? null,
+      title: document.title,
+      scripts: [...document.querySelectorAll('script')].map((s) => s.attributes.length),
+      handlers: [...document.querySelectorAll('*')].filter((e) => e.getAttributeNames().some((n) => /^on/i.test(n)))
+        .length,
+      iframes: document.querySelectorAll('iframe,object,embed,noscript,template').length,
+      slides: document.querySelectorAll('section.slide').length,
+      alertIsNative: /\[native code\]/.test(String(window.alert)),
+      ours: document.querySelectorAll('[id="rk-deck"]').length,
+    }));
+    expect(inside.x).toBeNull(); // 資料の `window.__x` は、立たない
+    expect(inside.title).toBe('evil-v1'); // 資料の `document.title = 'pwned'` は、動かない（こちらの `<title>`）
+    expect(inside.scripts).toEqual([0]); // スクリプトは、こちらの実行部（属性なし）の 1 つだけ
+    expect(inside.handlers).toBe(0);
+    expect(inside.iframes).toBe(0);
+    expect(inside.slides).toBe(2); // スライドの内容は、残る
+    expect(inside.alertIsNative).toBe(false); // こちらの実行部が、無効にしたまま
+    expect(inside.ours).toBe(1); // `rk-deck` の `id` を持つのは、こちらの `<style>` だけ
+    const msgs = await page.evaluate(() => (window as unknown as { __msgs: string[] }).__msgs);
+    expect(msgs.filter((m) => m.includes('marker'))).toEqual([]); // 資料の知らせは、印刷の枠からは、1 つも、親に届かない
+    expect(msgs.length).toBeGreaterThan(0); // 記録は、動いている（こちらの実行部の知らせは、届く）
+    for (const m of msgs) expect(m).toMatch(/"type":"print-(ready|call|begin|returned)"/); // 本物の知らせだけ（`print-end` は、偽でも本物でも、届かない：ヘッドレスの `print()` は、返らない）
+    expect(dialogs).toEqual([]); // `alert`・`confirm`：直接も、子 `iframe` からも、出ない
     expect(popups).toEqual([]);
     expect(downloads).toEqual([]);
-    expect(page.url()).toBe(url0); // 親は、動かなかった
-    expect(fromPrintFrame).toEqual([]); // 枠から、外・同じオリジンへの要求は、1 つも出ていない
-    await expect
-      .poll(async () => await page.evaluate(() => fetch('/api/topics').then((r) => r.status)))
-      .toBeGreaterThan(0); // 画面自身は、変わらず、通信できる
-    // 枠は、印刷の画面が開いている間だけ・片付ければ、消える（アラートの `setInterval` も、止まる）
+    expect(page.url()).toBe(url0);
+    expect(answered).toEqual([]); // サーバーまで届いた要求は、ない（外へ・同じオリジンへ、出ていない）
+    expect(fromPrintFrame.filter((u) => !u.endsWith('/appframe/x'))).toEqual([]); // 記録されるのは、CSP が止めた `<img src=x>` だけ
+    // 偽の `print-end` が、枠を、片付けていない：枠も札も、残っている（資料が、枠の寿命を決められない）
+    await expect(printFrames(page)).toHaveCount(1);
+    await expect(opened(page)).toBeVisible();
+    await shot(page, 'evil-opened');
     await opened(page).getByRole('button', { name: '印刷の画面の案内を閉じる' }).click();
     await expect(printFrames(page)).toHaveCount(0);
     await page.waitForTimeout(300);
     expect(dialogs).toEqual([]);
-    // 資料の通信の試みは、枠の外へ出ていない（fixtures が、127.0.0.1 以外への通信 0 を確かめる）
     expect(app.external).toEqual([]);
+  });
+
+  test('資料のスクリプトを取り除いても、スライドの見た目は同じ：スクリプトのない 18 枚のデッキは、「HTML を保存」の書き出し（資料のスクリプトを含む）と、ページ数・画素が一致。見た目に関わらないスクリプトを足しても、同じ（知らせは出る）', async ({
+    page,
+    app,
+  }) => {
+    test.setTimeout(180_000);
+    test.skip(!hasTool('pdftoppm'), 'poppler がありません');
+    const quiet = RICH_DECK.replace(
+      '</body>',
+      '<script>document.body.dataset.ready = "1"; window.__n = 0;</script></body>',
+    );
+    await recordPrint(page, 'auto');
+    await app.open(page);
+    for (const [src, slug, notice] of [
+      [RICH_DECK, 'same1', false],
+      [quiet, 'same2', true],
+    ] as const) {
+      await openHtml(page, app, src, slug, '同じ見た目');
+      await expect(pdfBtn(page)).toBeVisible();
+      const before = (await prints(page)).length;
+      await pdfBtn(page).click();
+      await expect.poll(async () => (await prints(page)).length).toBe(before + 1);
+      const printed = (await prints(page)).at(-1) as Print;
+      if (notice) await expect(toastEl(page)).toContainText('資料のスクリプトは、印刷では動かしません');
+      else await expect(toastEl(page)).not.toContainText('資料のスクリプトは');
+      const saved = await download(page);
+      const a = await printToPdf(page, saved.html); // 「HTML を保存」の書き出し（資料のスクリプトが、動く）
+      const b = await printToPdf(page, printed.html); // 印刷の枠に渡したもの（取り除いたあと）
+      expect(pdfInfo(b).pages).toBe(pdfInfo(a).pages);
+      expect(pdfInfo(b).pages).toBe(RICH_N);
+      for (const n of [1, 2, 3, 12]) {
+        const pa = pdfPng(a, n, `cmp-a-${slug}`).png;
+        const pb = pdfPng(b, n, `cmp-b-${slug}`).png;
+        expect([pb.width, pb.height]).toEqual([pa.width, pa.height]);
+        let diff = 0;
+        for (let y = 0; y < pa.height; y++)
+          for (let x = 0; x < pa.width; x++)
+            if (pa.pixel(x, y).some((v, k) => Math.abs(v - (pb.pixel(x, y)[k] ?? 0)) > 2)) diff++;
+        expect(diff, `${slug} p${n}`).toBe(0);
+      }
+      if (hasTool('pdftotext')) {
+        const file = path.join(tmp(), 'b.pdf');
+        fs.writeFileSync(file, b);
+        const text = execFileSync('pdftotext', ['-raw', file, '-'], { encoding: 'utf8' }).replace(/\s+/g, '');
+        expect(text).toContain('7枚目の見出し：主張の文');
+      }
+    }
+  });
+
+  test('JavaScript で内容を描く資料：スライドの枠（`section.slide`）は静的でも、中身を JS で入れていると、PDF の該当部分は空になる。印刷の前に、知らせる（トースト・札）', async ({
+    page,
+    app,
+  }) => {
+    test.skip(!hasTool('pdftotext'), 'poppler がありません');
+    const drawn = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>描く</title><style>body{margin:0}section.slide{width:1920px;height:1080px;font:72px sans-serif;padding:96px;box-sizing:border-box}</style></head><body><section class="slide"><h2>静的な見出し</h2><div id="a"></div></section><section class="slide"><div id="b"></div></section><script>document.getElementById('a').textContent='JSで描いた文字ＡＡＡ';document.getElementById('b').textContent='JSで描いた文字ＢＢＢ';</script></body></html>`;
+    await recordPrint(page, 'hold');
+    await openDeck(page, app, drawn, 'drawn', '描く資料');
+    await pdfBtn(page).click();
+    await expect(toastEl(page)).toContainText(
+      '資料のスクリプトは、印刷では動かしません。JavaScript で描いた部分は、PDF に出ないことがあります',
+    );
+    await expect(toastEl(page)).not.toHaveClass(/err/);
+    await expect(opened(page)).toContainText('（資料のスクリプトは、動かしていません）');
+    await shot(page, 'scripts-notice');
+    const { html } = await lastPrint(page);
+    const pdf = await printToPdf(page, html);
+    const file = path.join(tmp(), 'drawn.pdf');
+    fs.writeFileSync(file, pdf);
+    const text = execFileSync('pdftotext', ['-raw', file, '-'], { encoding: 'utf8' }).replace(/\s+/g, '');
+    expect(text).toContain('静的な見出し');
+    expect(text).not.toContain('JSで描いた文字');
+    await opened(page).getByRole('button', { name: '印刷の画面の案内を閉じる' }).click();
+    await expect(printFrames(page)).toHaveCount(0);
   });
 
   test('狭い窓（375px）：上のバーには出ず、「表示」のメニューの中のボタンになる。押すと、メニューが閉じて、印刷が始まる（ダーク）', async ({

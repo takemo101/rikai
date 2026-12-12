@@ -226,3 +226,37 @@ test('狭い窓の「表示」のメニュー：`pdf` があれば「PDF で保�
   fireEvent.click(byId('btn-view'));
   expect(document.getElementById('btn-pdf-menu')).toBeNull();
 });
+
+const DECK_WITH_JS = `${DECK_SRC}<script>document.title = "x"</script>`;
+
+test('資料に、スクリプトがあったとき（取り除いた：`removed > 0`）だけ、「資料のスクリプトは、印刷では動かしません」を、トーストと札で知らせる。渡す HTML に、資料のスクリプトはない', async () => {
+  await openPage(DECK_WITH_JS);
+  fireEvent.click(btn() as HTMLButtonElement);
+  await waitFor(() =>
+    expect(byId('toast')).toHaveTextContent(
+      '資料のスクリプトは、印刷では動かしません。JavaScript で描いた部分は、PDF に出ないことがあります',
+    ),
+  );
+  expect(byId('toast')).not.toHaveClass('err');
+  const f = printFrames()[0] as HTMLIFrameElement;
+  const post = vi.spyOn(f.contentWindow as Window, 'postMessage');
+  say(f, 'print-ready');
+  const html = (post.mock.calls[0] as [{ html: string }])[0].html;
+  expect(html).not.toContain('document.title = "x"');
+  say(f, 'print-call');
+  say(f, 'print-begin');
+  expect(byId('pdf-opened').textContent).toContain('資料のスクリプトは、動かしていません');
+  say(f, 'print-end');
+  await waitFor(() => expect(btn()).toBeEnabled());
+});
+
+test('スクリプトのない資料では、知らせない（トースト・札の追記なし）', async () => {
+  await openPage(DECK_SRC);
+  fireEvent.click(btn() as HTMLButtonElement);
+  const f = printFrames()[0] as HTMLIFrameElement;
+  say(f, 'print-ready');
+  say(f, 'print-begin');
+  expect(document.getElementById('toast')?.textContent ?? '').toBe('');
+  expect(byId('pdf-opened').textContent).not.toContain('スクリプト');
+  fireEvent.click(byId('pdf-opened').querySelector('button') as HTMLButtonElement);
+});

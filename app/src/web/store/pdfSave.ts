@@ -7,19 +7,21 @@ export interface PdfRun {
   phase: 'building' | 'open';
   /** 枠を片付ける（やめる） */
   cancel: () => void;
+  /** 資料のスクリプトを、取り除いた（印刷では動かさない）：札で、知らせる */
+  scripts: boolean;
 }
 
 interface PdfSaveStore {
   /** 実行中のもの（なければ null）。同時に 1 つだけ */
   run: PdfRun | null;
-  begin: (cancel: () => void) => void;
+  begin: (cancel: () => void, scripts: boolean) => void;
   opened: () => void;
   end: () => void;
 }
 
 export const usePdfSave = create<PdfSaveStore>()((set) => ({
   run: null,
-  begin: (cancel) => set({ run: { phase: 'building', cancel } }),
+  begin: (cancel, scripts) => set({ run: { phase: 'building', cancel, scripts } }),
   opened: () => set((s) => (s.run ? { run: { ...s.run, phase: 'open' } } : s)),
   end: () => set({ run: null }),
 }));

@@ -4,7 +4,15 @@
 // 枠の中の実行部は `test/server/appframe-print.test.ts`、実際の Chrome は `e2e/slide-pdf.spec.ts`。
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { PRINT_SANDBOX } from '../../../src/shared/htmlapp-csp';
-import { PRINT_BEGIN_MS, PRINT_FRAME_PATH, PRINT_KEEP_MS } from '../../../src/shared/print-frame';
+import {
+  PRINT_BEGIN_MS,
+  PRINT_FRAME_PATH,
+  PRINT_KEEP_MS,
+  PRINT_LIFE_MS,
+  PRINT_LOAD_MS,
+  PRINT_OPEN_MS,
+  PRINT_READY_MS,
+} from '../../../src/shared/print-frame';
 import { openPrintFrame } from '../../../src/web/doc/export/printFrame';
 
 const HTML = '<!doctype html><title>t</title><p>本文</p>';
@@ -131,33 +139,87 @@ test('`afterprint` が来なくても、`print()` が返ってから 60 秒で�
   await expect(s?.done).resolves.toBe('timeout');
 });
 
-test('10 秒たっても、印刷の画面が出ない（`print-begin`・`print-end` が来ない）：ブラウザが止めた。片付けて、`blocked`', async () => {
-  const s = openPrintFrame(HTML);
+test('見張りは、段ごと：枠の作成から `print-ready` まで 10 秒・`print-ready` から `print-call` まで 60 秒（重いデッキの読み込みを、誤報にしない）・`print-call` から `print-begin` まで 10 秒。どこで切れても `blocked`', async () => {
+  // 枠が、何も言わない（読み込めない・実行部が動かない）
+  const a = openPrintFrame(HTML);
+  vi.advanceTimersByTime(PRINT_READY_MS - 1);
+  expect(frames()).toHaveLength(1);
+  vi.advanceTimersByTime(1);
+  expect(frames()).toHaveLength(0);
+  await expect(a?.done).resolves.toBe('blocked');
+  // `print-ready` のあと、読み込みが終わらない（`print-call` が来ない）
+  const b = openPrintFrame(HTML);
+  say(only(), evt('print-ready'));
+  vi.advanceTimersByTime(PRINT_LOAD_MS - 1);
+  expect(frames()).toHaveLength(1);
+  vi.advanceTimersByTime(1);
+  await expect(b?.done).resolves.toBe('blocked');
+  // `print-call` のあと、印刷の画面が出ない（`print()` が、何もせず返った）
+  const c = openPrintFrame(HTML);
   const f = only();
   say(f, evt('print-ready'));
-  say(f, evt('print-returned')); // `print()` が、何もせずに返った
+  say(f, evt('print-call'));
+  say(f, evt('print-returned'));
   vi.advanceTimersByTime(PRINT_BEGIN_MS - 1);
   expect(frames()).toHaveLength(1);
   vi.advanceTimersByTime(1);
   expect(frames()).toHaveLength(0);
-  await expect(s?.done).resolves.toBe('blocked');
+  await expect(c?.done).resolves.toBe('blocked');
 });
 
-test('枠が、何も言わなくても（読み込めない・実行部が動かない）、10 秒で `blocked`', async () => {
-  const s = openPrintFrame(HTML);
-  vi.advanceTimersByTime(PRINT_BEGIN_MS);
-  expect(frames()).toHaveLength(0);
-  await expect(s?.done).resolves.toBe('blocked');
-});
-
-test('`print-begin` が来れば、10 秒では片付かない（`print-end` が先に来ても、`done`）', async () => {
+test('重いデッキ：`print-ready` から `print-call` まで 50 秒かかっても、誤報にならない（`print-call` から数え直す）', async () => {
   const s = openPrintFrame(HTML);
   const f = only();
   say(f, evt('print-ready'));
-  say(f, evt('print-begin'));
-  vi.advanceTimersByTime(PRINT_BEGIN_MS * 3);
+  vi.advanceTimersByTime(PRINT_LOAD_MS - 1000);
   expect(frames()).toHaveLength(1);
-  s?.cancel();
+  say(f, evt('print-call'));
+  vi.advanceTimersByTime(PRINT_BEGIN_MS - 1000);
+  expect(frames()).toHaveLength(1);
+  say(f, evt('print-begin'));
+  say(f, evt('print-end'));
+  await expect(s?.done).resolves.toBe('done');
+});
+
+test('`print-begin` が来れば、段の見張りは解ける。でも、枠の寿命の上限（10 分）は、解けない：`print-begin` を何度送っても、延びない', async () => {
+  const s = openPrintFrame(HTML);
+  const f = only();
+  say(f, evt('print-ready'));
+  say(f, evt('print-call'));
+  say(f, evt('print-begin'));
+  vi.advanceTimersByTime(PRINT_OPEN_MS - 2000);
+  say(f, evt('print-begin')); // 2 回目は、上限を延ばさない
+  say(f, evt('print-call'));
+  say(f, evt('print-ready'));
+  vi.advanceTimersByTime(1999);
+  expect(frames()).toHaveLength(1);
+  vi.advanceTimersByTime(1);
+  expect(frames()).toHaveLength(0);
+  await expect(s?.done).resolves.toBe('timeout');
+});
+
+test('偽の知らせを、何度送っても、見張りは延びない：`print-ready`・`print-call` は 1 回だけ効く。`print-begin` なしでは、寿命の上限（5 分）の前に、段の見張りで必ず片付く', async () => {
+  const s = openPrintFrame(HTML);
+  const f = only();
+  for (let t = 0; t < PRINT_LIFE_MS; t += 1000) {
+    say(f, evt('print-ready'));
+    say(f, evt('print-call'));
+    say(f, evt('print-returned'));
+    vi.advanceTimersByTime(1000);
+    if (!frames().length) break;
+  }
+  expect(frames()).toHaveLength(0);
+  await expect(s?.done).resolves.toMatch(/blocked|timeout/);
+});
+
+test('`print-begin` が来れば、印刷の画面が、開いている：札の合図（`onBegin`）が、1 回。`print-begin` を送らない環境（`print-end` だけ）も、`done`', async () => {
+  const s = openPrintFrame(HTML);
+  const f = only();
+  say(f, evt('print-ready'));
+  say(f, evt('print-call'));
+  vi.advanceTimersByTime(PRINT_BEGIN_MS * 3);
+  expect(frames()).toHaveLength(0);
+  await expect(s?.done).resolves.toBe('blocked');
   const t = openPrintFrame(HTML);
   const g = only();
   say(g, evt('print-end')); // `print-begin` を出さない環境

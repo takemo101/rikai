@@ -76,3 +76,7 @@ export const PDF_PRINT_BLOCKED =
   '印刷の画面を開けませんでした。ブラウザの印刷（Ctrl／⌘+P）を、書き出した HTML で、お使いください';
 /** 印刷の画面を開いている間の札（送り先の案内つき） */
 export const PDF_OPENED = '印刷の画面を開きました。送信先を「PDF に保存」にしてください';
+/** 資料のスクリプトを取り除いて印刷する（印刷の枠は、資料の JS を動かさない）：取り除いたものが 1 つ以上あったときの、始めのトースト・札の追記 */
+export const PDF_SCRIPTS_NOT_RUN =
+  '資料のスクリプトは、印刷では動かしません。JavaScript で描いた部分は、PDF に出ないことがあります';
+export const PDF_SCRIPTS_NOTE = '（資料のスクリプトは、動かしていません）';

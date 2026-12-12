@@ -25,6 +25,7 @@ import { FALLBACK_HEIGHT, fetchFrameDoc, HOST_CSP, measureFrameHeight } from './
 import { auditExport, buildDocument, type ExportDeps, type Failed, finishBody, pairThemes } from './exportHtml';
 import { auditStandaloneExport, buildStandaloneDocument } from './exportStandaloneDoc';
 import { prepareToc } from './exportToc';
+import { activeContentProblems, stripActiveContent } from './printInert';
 
 /** 描画（図・数式）を待つ上限（ms）。超えたら、描けたところまでで保存せず、エラー */
 export const RENDER_TIMEOUT_MS = 15_000;
@@ -169,24 +170,26 @@ export function exportStandaloneHtml(view: View, source: string): ExportResult {
 }
 
 /**
- * 「PDF で保存」（F76）が、印刷する文書：`exportStandaloneHtml` と**同じ書き出し・同じ検査・同じ上限**（ファイルにはせず、文字列で返す）。違いは `<title>` だけ：`title` に置き換える（資料自身の `<title>` に勝つ。
- * Chrome は、印刷する文書の `<title>` を、「PDF に保存」の既定のファイル名にする）。スライドのあるページ（`hasDeck`）だけ。そうでなければ、`ExportError`
+ * 「PDF で保存」（F76）が、印刷する文書：`exportStandaloneHtml` と**同じ書き出し・同じ検査・同じ上限**（ファイルにはせず、文字列で返す）。違いは 2 つ：
+ *   - `<title>` を `title` に置き換える（資料自身の `<title>` に勝つ。Chrome は、印刷する文書の `<title>` を、「PDF に保存」の既定のファイル名にする）
+ *   - **資料の JavaScript を、すべて取り除く**（`printInert.ts`：印刷の枠は `allow-modals` つきなので、資料の JS を動かさない）。取り除いたあと、解釈し直して検査する：1 つでも残れば、`ExportError`。`removed`：取り除いた、動かすものの数
+ * スライドのあるページ（`hasDeck`）だけ。そうでなければ、`ExportError`
  */
-export function exportStandaloneText(view: View, source: string, title: string): string {
-  const { html, problems, deck } = standaloneHtml(view, source, title);
+export function exportStandaloneText(view: View, source: string, title: string): { html: string; removed: number } {
+  const { html, problems, deck, removed } = standaloneHtml(view, source, { title, inert: true });
   if (!deck) throw new ExportError(NOT_DECK);
   checkedBlob(html, problems);
-  return html;
+  return { html, removed };
 }
 
 const NOT_DECK = 'スライドのあるページだけ、PDF で保存できます';
 
-/** 書き出す文書の文字列と、その検査の結果（空なら安全）。`title` があれば、`<title>` を、それにする（`exportStandaloneText`） */
+/** 書き出す文書の文字列と、その検査の結果（空なら安全）。`title` があれば、`<title>` を、それにする。`inert`：資料の JS を取り除く（`exportStandaloneText`） */
 function standaloneHtml(
   view: View,
   source: string,
-  title?: string,
-): { html: string; problems: string[]; deck: boolean } {
+  opts: { title?: string; inert?: boolean } = {},
+): { html: string; problems: string[]; deck: boolean; removed: number } {
   const follows = followsTheme(source);
   const deck = hasDeck(source); // スライドのあるページ：実行部（◀ ▶・縦に並べる・印刷）を入れる。ないページの書き出しは、1 バイトも変わらない
   const doc = buildStandaloneDocument(source, {
@@ -195,9 +198,12 @@ function standaloneHtml(
     follows,
     ...(deck ? { deck } : {}),
   });
-  if (title !== undefined) doc.title = title;
+  if (opts.title !== undefined) doc.title = opts.title;
+  const removed = opts.inert ? stripActiveContent(doc) : 0;
   const html = serialize(doc);
-  return { html, problems: auditStandaloneExport(html, follows, deck), deck };
+  const problems = auditStandaloneExport(html, follows, deck);
+  if (opts.inert) problems.push(...activeContentProblems(html));
+  return { html, problems, deck, removed };
 }
 
 /** 保存したファイルの大きさの表示（`12.3 MB`・1 MB 未満は `640 KB`） */

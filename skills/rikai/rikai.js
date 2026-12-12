@@ -27874,6 +27874,8 @@ var PRINT_CSP = frameCsp(PRINT_SANDBOX);
 // src/shared/print-frame.ts
 var PRINT_FRAME_PATH = "/appframe/print";
 var PRINT_DOC_TYPE = "print-doc";
+var PRINT_LIFE_MS = 5 * 6e4;
+var PRINT_OPEN_MS = 10 * 6e4;
 
 // src/shared/progressMsg.ts
 var PROGRESS_MAX = 60;
@@ -29695,6 +29697,7 @@ var PRINT_HOST_SCRIPT = `(function (w) {
       started = true;
       var fonts = doc.fonts && doc.fonts.ready;
       var fire = function () {
+        say('print-call');
         try { print(); } catch (err) {}
         say('print-returned');
       };

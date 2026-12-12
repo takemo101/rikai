@@ -151,7 +151,7 @@ describe('実行部（偽の window）', () => {
     assert.equal(evt(f, 'print-end'), 1, '`afterprint`');
     assert.equal(evt(f, 'print-returned'), 1, '`print()` が返った');
     const order = f.posts.map((x) => (x.msg as { type: string }).type);
-    assert.deepEqual(order, ['print-ready', 'print-begin', 'print-end', 'print-returned']);
+    assert.deepEqual(order, ['print-ready', 'print-call', 'print-begin', 'print-end', 'print-returned']);
     f.fire('message', doc('<p>2 回目</p>', f.win.parent));
     await flush();
     assert.equal(f.calls.filter((c) => c.startsWith('write:')).length, 1, '1 回だけ受ける');
@@ -237,7 +237,7 @@ describe('実行部（偽の window）', () => {
     await flush();
     assert.deepEqual(
       f.posts.map((x) => (x.msg as { type: string }).type),
-      ['print-ready', 'print-returned'],
+      ['print-ready', 'print-call', 'print-returned'],
     );
     const g = fakeWindow();
     g.win.print = () => {
@@ -246,6 +246,10 @@ describe('実行部（偽の window）', () => {
     run(g);
     g.fire('message', doc('<p>x</p>', g.win.parent));
     await flush();
-    expect(g.posts.map((x) => (x.msg as { type: string }).type)).toEqual(['print-ready', 'print-returned']);
+    expect(g.posts.map((x) => (x.msg as { type: string }).type)).toEqual([
+      'print-ready',
+      'print-call',
+      'print-returned',
+    ]);
   });
 });
