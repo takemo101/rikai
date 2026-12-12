@@ -7,7 +7,6 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
 import { VIEW_CHOICES, VIEW_LABEL, type ViewPrefs } from '../lib/viewPrefs';
 import { useUi } from '../store/ui';
-import { PPTX_MODES } from './pptxSave';
 
 const KEYS = ['width', 'font', 'size'] as const satisfies readonly (keyof ViewPrefs)[];
 
@@ -22,7 +21,7 @@ export function ViewMenu({
   pdf = null,
 }: {
   canMax?: boolean;
-  pptx?: { running: boolean; title: string; start: (text: boolean) => void } | null;
+  pptx?: { running: boolean; title: string; start: () => void } | null;
   pdf?: { running: boolean; building: boolean; title: string; start: () => void } | null;
 }) {
   const view = useUi((s) => s.ui.view);
@@ -112,26 +111,23 @@ export function ViewMenu({
             <RotateCcw aria-hidden="true" focusable="false" />
             既定に戻す
           </button>
-          {pptx
-            ? PPTX_MODES.map((m) => (
-                <button
-                  key={m.id}
-                  id={`btn-pptx-menu-${m.id}`}
-                  type="button"
-                  className="ghost small viewpptx"
-                  title={`${m.note}。${pptx.title}`}
-                  aria-busy={pptx.running || undefined}
-                  disabled={pptx.running}
-                  onClick={() => {
-                    setOpen(false);
-                    pptx.start(m.text);
-                  }}
-                >
-                  <Presentation aria-hidden="true" focusable="false" />
-                  PowerPoint で保存：{m.label}
-                </button>
-              ))
-            : null}
+          {pptx ? (
+            <button
+              id="btn-pptx-menu"
+              type="button"
+              className="ghost small viewpptx"
+              title={pptx.title}
+              aria-busy={pptx.running || undefined}
+              disabled={pptx.running}
+              onClick={() => {
+                setOpen(false);
+                pptx.start();
+              }}
+            >
+              <Presentation aria-hidden="true" focusable="false" />
+              PowerPoint で保存
+            </button>
+          ) : null}
           {pdf ? (
             <button
               id="btn-pdf-menu"

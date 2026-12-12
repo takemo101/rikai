@@ -14,6 +14,8 @@ import {
 import { clearThumbCache, createSlideThumbs, decodesThumb } from '../../../src/web/htmlpage/slideThumbs';
 import { deckFixture, PNG_1PX, slideThumbMessage } from '../../support/page-frame';
 
+const baseThumbMessage = slideThumbMessage; // フルサイズの応答の組み立て（下の `capture`）が、同じ名前で、上書きする
+
 const fx = deckFixture([{ blocks: ['a'] }, { blocks: ['b'] }, { blocks: ['c'] }, { blocks: ['d'] }]);
 const info: SlidesInfo = fx.slides;
 
@@ -276,21 +278,30 @@ test('キャッシュの上限：超えたら、古いものから捨てる（�
 });
 
 describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
+  /** フルサイズ（`full-text`）の応答：撮れた PNG には、文字の実行（`runs`：既定は空）が付く。撮れなかった（`png: null`）は `runs: null` */
+  const slideThumbMessage = (
+    id: string,
+    slide: number,
+    png: string | null = PNG_1PX,
+    over: Record<string, unknown> = {},
+  ): Record<string, unknown> => baseThumbMessage(id, slide, png, { runs: png === null ? null : [], ...over });
   const id = (i: number): string => info.items[i]?.id ?? 'none';
   const full = (r: Rig, at = 0): Rig['sent'][0] => r.sent[at] as Rig['sent'][0];
 
-  test('`size: full` の `thumb-req` を出し、応答の PNG を返す。結果は、縮小図のキャッシュにも、`setThumb` にも入れない（1 度だけ撮る）', async () => {
+  test('`size: full-text` の `thumb-req` を出し、応答の PNG（と、文字の実行）を返す。結果は、縮小図のキャッシュにも、`setThumb` にも入れない（1 度だけ撮る）', async () => {
     const r = rig();
     const p = r.th.capture(2, id(2));
-    expect(r.sent).toEqual([{ type: 'thumb-req', id: expect.stringMatching(/^s[0-9]{1,9}$/), slide: 2, size: 'full' }]);
+    expect(r.sent).toEqual([
+      { type: 'thumb-req', id: expect.stringMatching(/^s[0-9]{1,9}$/), slide: 2, size: 'full-text' },
+    ]);
     r.th.onMessage(slideThumbMessage(full(r).id, 2));
     await flush();
-    expect(await p).toEqual({ ok: true, png: PNG_1PX });
-    expect(r.decode).toHaveBeenCalledWith(PNG_1PX, 'full');
+    expect(await p).toEqual({ ok: true, png: PNG_1PX, runs: [] });
+    expect(r.decode).toHaveBeenCalledWith(PNG_1PX, 'full-text');
     expect(r.stored.size).toBe(0);
   });
 
-  test('`text: true`：`size: full-text` の要求を出し、応答の `runs`（検査済み）つきで返す。画像の寸法の検査は、`full` と同じ（1920×1080）', async () => {
+  test('応答の `runs`（検査済み）を、そのまま返す。画像の寸法の検査は、1920×1080', async () => {
     const run = {
       t: '行',
       x: 10,
@@ -307,7 +318,7 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
       ls: 0,
     };
     const r = rig();
-    const p = r.th.capture(1, id(1), undefined, true);
+    const p = r.th.capture(1, id(1));
     expect(r.sent).toEqual([
       { type: 'thumb-req', id: expect.stringMatching(/^s[0-9]{1,9}$/), slide: 1, size: 'full-text' },
     ]);
@@ -317,7 +328,7 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     expect(r.decode).toHaveBeenCalledWith(PNG_1PX, 'full-text');
   });
 
-  test('`text: true`：`runs` がない・検査に落ちる（範囲外・余分なキー）・`png` が null で `runs` が配列、は、`invalid`（撮れなかった）。`png: null`・`runs: null` は `unavailable`。縮小図・`full` の応答に `runs` が付いても、`invalid`', async () => {
+  test('`runs` がない・検査に落ちる（範囲外・余分なキー）・`png` が null で `runs` が配列、は、`invalid`（撮れなかった）。`png: null`・`runs: null` は `unavailable`。縮小図の応答に `runs` が付いても、受けない（縮小図の検査は、キーが固定）', async () => {
     const run = {
       t: '行',
       x: 10,
@@ -334,7 +345,7 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
       ls: 0,
     };
     const cases: Array<[string, Record<string, unknown>, string | null, string]> = [
-      ['runs なし', {}, PNG_1PX, 'invalid'],
+      ['runs なし', { runs: undefined }, PNG_1PX, 'invalid'],
       ['範囲外', { runs: [{ ...run, x: 5000 }] }, PNG_1PX, 'invalid'],
       ['余分なキー', { runs: [{ ...run, extra: 1 }] }, PNG_1PX, 'invalid'],
       ['色が #rgb', { runs: [{ ...run, c: 'red' }] }, PNG_1PX, 'invalid'],
@@ -343,18 +354,17 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     ];
     for (const [name, over, png, reason] of cases) {
       const r = rig();
-      const p = r.th.capture(0, id(0), undefined, true);
+      const p = r.th.capture(0, id(0));
       r.th.onMessage(slideThumbMessage(full(r).id, 0, png, over));
       await flush();
       expect(await p, name).toEqual({ ok: false, reason });
     }
-    for (const text of [false, true]) {
-      const r = rig();
-      const p = r.th.capture(0, id(0), undefined, text);
-      r.th.onMessage(slideThumbMessage(full(r).id, 0, PNG_1PX, text ? { extra: 1 } : { runs: [run] }));
-      await flush();
-      expect(await p).toEqual({ ok: false, reason: 'invalid' });
-    }
+    // 縮小図の応答に `runs` が付いた：受けない（カードに戻す）
+    const r = rig();
+    r.th.want(0);
+    r.th.onMessage(baseThumbMessage(full(r).id, 0, PNG_1PX, { runs: [run] }));
+    await flush();
+    expect(r.stored.get(keyOf(0))).toBeNull();
   });
 
   test('フルサイズの上限は、縮小図の上限（120,000 字）より大きい：それを超える PNG も、フルサイズなら受ける（逆に、縮小図は受けない）', async () => {
@@ -362,10 +372,10 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     const r = rig();
     const p = r.th.capture(0, id(0));
     r.th.onMessage(slideThumbMessage(full(r).id, 0, big));
-    expect(await p).toEqual({ ok: true, png: big });
+    expect(await p).toEqual({ ok: true, png: big, runs: [] });
     const r2 = rig();
     r2.th.want(0);
-    r2.th.onMessage(slideThumbMessage(full(r2).id, 0, big));
+    r2.th.onMessage(baseThumbMessage(full(r2).id, 0, big));
     await flush();
     expect(r2.stored.get(keyOf(0))).toBeNull(); // 縮小図の上限（120,000 字）を超える：カードに戻す
   });
@@ -379,15 +389,15 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     expect(r.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['thumb0']);
     r.th.onMessage(slideThumbMessage(full(r, 0).id, 0));
     await flush();
-    expect(r.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['thumb0', 'full2']); // thumb1 より、full2
+    expect(r.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['thumb0', 'full-text2']); // thumb1 より、full2
     r.th.onMessage(slideThumbMessage(full(r, 1).id, 2));
     await flush();
     expect((await a).ok).toBe(true);
-    expect(r.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['thumb0', 'full2', 'full3']);
+    expect(r.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['thumb0', 'full-text2', 'full-text3']);
     r.th.onMessage(slideThumbMessage(full(r, 2).id, 3));
     await flush();
     expect((await b).ok).toBe(true);
-    expect(r.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['thumb0', 'full2', 'full3', 'thumb1']);
+    expect(r.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['thumb0', 'full-text2', 'full-text3', 'thumb1']);
   });
 
   test('枠が `png: null`：`unavailable`。時間切れ（10 秒。縮小図の 2 秒では、切れない）：`timeout`。そのあとに届いた応答は、捨てる', async () => {
@@ -431,7 +441,7 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     r.th.onMessage(slideThumbMessage(full(r).id, 0));
     r.th.onMessage(slideThumbMessage(full(r).id, 0, null));
     await flush();
-    expect(await p).toEqual({ ok: true, png: PNG_1PX });
+    expect(await p).toEqual({ ok: true, png: PNG_1PX, runs: [] });
   });
 
   test('撮っている間に、そのスライドの `id` が変わった（並びが変わった）：`changed`。順番待ちの間に変わったものも `changed`（別のスライドの絵を返さない）。呼ぶ側が渡した `id` が、いまの一覧と違えば、すぐ `changed`', async () => {
@@ -456,7 +466,7 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     expect(await x).toEqual({ ok: false, reason: 'changed' });
     r2.th.onMessage(slideThumbMessage(full(r2, 1).id, 1)); // 1 は変わっていない：撮る
     await flush();
-    expect(await y).toEqual({ ok: true, png: PNG_1PX });
+    expect(await y).toEqual({ ok: true, png: PNG_1PX, runs: [] });
     expect(r2.sent).toHaveLength(2); // 変わってしまった 0 は、枠へ送っていない
     expect(await rig().th.capture(0, 'z0')).toEqual({ ok: false, reason: 'changed' }); // 渡した id が、いまの 0 番と違う
     expect(r2.sent.filter((m) => m.slide === 0)).toHaveLength(1);
@@ -476,7 +486,7 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     r.th.onMessage(slideThumbMessage(full(r).id, 0));
     r.setInfo(rehashed);
     await flush();
-    expect(await a).toEqual({ ok: true, png: PNG_1PX });
+    expect(await a).toEqual({ ok: true, png: PNG_1PX, runs: [] });
     const b = r.th.capture(1, id(1));
     r.setMode('dark'); // 外観が変わった：枠は作り直される（それまで、撮った絵は、古い外観）
     r.th.onMessage(slideThumbMessage(full(r, 1).id, 1));
@@ -501,7 +511,7 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     expect(r.sent).toHaveLength(2);
     r.th.onMessage(slideThumbMessage(full(r, 1).id, 1)); // 次の要求は、ふつうに、最後まで通る
     await flush();
-    expect(await b).toEqual({ ok: true, png: PNG_1PX });
+    expect(await b).toEqual({ ok: true, png: PNG_1PX, runs: [] });
   });
 
   test('枠の再読み込み（reset）・破棄（dispose）：撮っている最中・順番待ちを、すべて `closed` で解く。破棄したあとの capture も `closed`。時計は残らない', async () => {
@@ -535,7 +545,7 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     expect(r.sent).toHaveLength(1);
     r.th.onMessage(slideThumbMessage(full(r).id, 0)); // 捨てる
     await flush();
-    expect(r.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['full0', 'thumb3']);
+    expect(r.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['full-text0', 'thumb3']);
     // 中止済み
     const done = new AbortController();
     done.abort();
@@ -550,7 +560,7 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     expect(await p).toEqual({ ok: false, reason: 'aborted' });
     expect(r2.sent).toHaveLength(1);
     vi.advanceTimersByTime(SLIDE_FULL_MS);
-    expect(r2.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['full0', 'thumb1']);
+    expect(r2.sent.map((m) => `${m.size}${m.slide}`)).toEqual(['full-text0', 'thumb1']);
   });
 });
 
@@ -600,7 +610,7 @@ describe('decodesThumb（画像として読めるか・寸法）', () => {
       [-1, -1, false],
     ] as const) {
       fakeImage(w, h);
-      expect(await decodesThumb('data:image/png;base64,AAAA', 'full'), `${w}×${h}`).toBe(want);
+      expect(await decodesThumb('data:image/png;base64,AAAA', 'full-text'), `${w}×${h}`).toBe(want);
     }
   });
 });

@@ -3,7 +3,7 @@
 // 枠が送れる値は非信頼：**親が出した id の・その枠からの・1 回だけ**の応答を受け（偽・古い・2 回目は捨てる）、`parseSlideThumb`（形・上限）→ 要求した `slide` との一致 → 画像として読めるか（`decodesThumb`）の順に確かめる。
 // 撮れない（`png: null`・時間切れ〔`SLIDE_THUMB_MS`〕・検査に落ちる・読めない）は、**「題と番号のカード」に戻す**（`setThumb(key, null)`）：失敗を成功に見せない・同じ鍵を、撮り直し続けない。
 // キャッシュ：鍵 `thumbKey`（版・外観・`id`・`hash`）。内容（`hash`）が変われば、鍵が変わり、撮り直す。メモリだけ（`SLIDE_THUMB_CACHE` 枚まで）。遅延：見えている行だけが `want` する（`unwant` で外せる）。
-// **フルサイズ（`capture`：PowerPoint の書き出し。F75）**：同じ仕組みで、`size: 'full'`（1920×1080）を撮らせる。**要求は、縮小図と合わせて、同時に 1 つ**（枠が、撮っている最中の次の要求に `png: null` を返すため）：撮らせる順番は、フルサイズが先。
+// **フルサイズ（`capture`：PowerPoint の書き出し。F75）**：同じ仕組みで、`size: 'full-text'`（1920×1080：画像は文字を透明にして撮り、文字の実行〔`runs`〕を付ける）を撮らせる。**要求は、縮小図と合わせて、同時に 1 つ**（枠が、撮っている最中の次の要求に `png: null` を返すため）：撮らせる順番は、フルサイズが先。
 // 検査は、要求した `size` の表（`SLIDE_THUMB_SIZES`）で行う（長さの上限・寸法：フルサイズは、ちょうど 1920×1080）：枠（資料の JS）が、巨大な画像・別のスライド・別の大きさを返しても、受け取らない。
 // 1 枚の時間切れは `SLIDE_FULL_MS`・結果は、キャッシュしない（1 度だけ撮る）。**「同じスライドか」は、`id` と外観で見る**（縮小図の鍵に入る `hash` は、見ない：読み込みの直後に、1 度、変わる〔最初の 1 枚が現在のスライドになると、文字の「見える」状態が変わる〕：それで、書き出しを失敗させない。資料の中身の更新は、版が変わる＝枠が作り直される〔`closed`〕）。中止（`AbortSignal`）：すぐ解く。枠は、撮り終えるまで、次の要求に答えられないので、撮っている最中の要求は、応答か時間切れまで、枠を「使用中」のままにする。
 // 命令的（React の外）：1 つの枠につき 1 つ。書き込み先（`setThumb`）・送り先（`post`）は、呼ぶ側が渡す（本文は `store/slides.ts`・比べる画面は左右それぞれの置き場）。
@@ -77,8 +77,8 @@ export interface SlideThumbs {
   /** この行が見えなくなった：まだ頼んでいなければ、頼まない */
   unwant(index: number): void;
   /** フルサイズ（1920×1080）の PNG を、1 枚、撮らせる（PowerPoint の書き出し）。`index` 番のスライドが、`id` のスライドであること（違えば `changed`）。順番を待って、1 つずつ。キャッシュしない。`signal` が中止されたら、すぐ `aborted` で解く。
-   * `text`：文字の実行（`runs`）も撮る（`size: 'full-text'`：画像は、文字を透明にして撮る。結果の `runs` は検査済み） */
-  capture(index: number, id: string, signal?: AbortSignal, text?: boolean): Promise<CaptureResult>;
+   * 結果は、PNG（文字は透明）と、文字の実行（`runs`：検査済み） */
+  capture(index: number, id: string, signal?: AbortSignal): Promise<CaptureResult>;
   /** 枠から届いたメッセージ（`slide-thumb`。ほかの `type` は、見ない） */
   onMessage(data: unknown): void;
   /** 枠を作り直した・一覧を捨てた：待ち・順番を、捨てる（覚えた縮小図は、残る） */
@@ -89,8 +89,6 @@ export interface SlideThumbs {
 /** フルサイズの要求 1 つ。`settled`：もう解いた（中止・結果）。撮っている最中に解いたものは、応答か時間切れまで、枠を使用中にしておく（結果は捨てる） */
 interface FullReq {
   index: number;
-  /** 文字の実行も撮る（`size: 'full-text'`：PowerPoint の「文字を編集できる」方式） */
-  text: boolean;
   /** 撮ろうとしているスライドの `id`・外観（`getMode`）：撮り終えるまで、同じでなければ、`changed` */
   id: string;
   mode: string;
@@ -103,7 +101,7 @@ interface Pending {
   slide: number;
   key: string;
   size: SlideThumbSize;
-  /** `size` が `full`・`full-text` のときの、要求（縮小図は null） */
+  /** `size` が `full-text` のときの、要求（縮小図は null） */
   full: FullReq | null;
   timer: number;
   /** 応答を受けて、画像として読めるか確かめている間：この id の、次の応答は、受けない（1 回だけ） */
@@ -135,7 +133,7 @@ export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
   /** 1 つ、枠へ送る（`pending` を置く。時間切れの印つき）。`full`：フルサイズの要求（なければ縮小図） */
   const send = (slide: number, key: string, full: FullReq | null): void => {
     const id = snapshotId(++seq);
-    const size: SlideThumbSize = full ? (full.text ? 'full-text' : 'full') : 'thumb';
+    const size: SlideThumbSize = full ? 'full-text' : 'thumb';
     const timer = window.setTimeout(
       () => {
         const p = pending;
@@ -205,7 +203,7 @@ export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
     unwant(index) {
       queue.delete(index);
     },
-    capture(index, id, signal, text = false) {
+    capture(index, id, signal) {
       return new Promise<CaptureResult>((resolve) => {
         const item = disposed ? undefined : opts.getInfo()?.items[index];
         if (!item) return resolve({ ok: false, reason: 'closed' });
@@ -218,7 +216,6 @@ export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
         };
         const f: FullReq = {
           index,
-          text,
           id,
           mode: opts.getMode(),
           settled: false,
@@ -264,7 +261,7 @@ export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
             return;
           }
           if (ok) {
-            if (p.full) p.full.settle(r.runs ? { ok: true, png, runs: r.runs } : { ok: true, png });
+            if (p.full) p.full.settle(r.runs ? { ok: true, png, runs: r.runs } : { ok: false, reason: 'invalid' });
             else {
               remember(p.key, png);
               opts.setThumb(p.key, png);

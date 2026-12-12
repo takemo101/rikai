@@ -35,7 +35,7 @@ export interface SlidesStore {
   want: ((index: number) => void) | null;
   unwant: ((index: number) => void) | null;
   /** フルサイズ（1920×1080）の PNG を、1 枚撮らせる（PowerPoint の書き出し：`doc/export/exportPptx.ts`）。枠がなければ null */
-  capture: ((index: number, id: string, signal?: AbortSignal, text?: boolean) => Promise<CaptureResult>) | null;
+  capture: ((index: number, id: string, signal?: AbortSignal) => Promise<CaptureResult>) | null;
   setThumb: (key: string, png: string | null) => void;
   setMode: (mode: string) => void;
   /** 枠を作った：前の枠のスライドを、残さない */
@@ -46,7 +46,7 @@ export interface SlidesStore {
       move: (dir: 'next' | 'prev') => void;
       want?: (index: number) => void;
       unwant?: (index: number) => void;
-      capture?: (index: number, id: string, signal?: AbortSignal, text?: boolean) => Promise<CaptureResult>;
+      capture?: (index: number, id: string, signal?: AbortSignal) => Promise<CaptureResult>;
     },
   ) => void;
   publish: (rev: number, items: readonly SlideItem[], bodies?: readonly string[]) => void;

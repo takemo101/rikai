@@ -642,7 +642,7 @@ export function parseSlideState(data: unknown, slides: SlidesInfo): { rev: numbe
 
 /**
  * `{ __rikai: 1, type: 'slide-thumb', id, slide, png }` の検査（`thumb-req` への応答）。`id` は、親が出した要求の印（`expectId`）と同じで、`snapshotId` の形・`slide` は `[0, 枚数)`・
- * `png` は、`data:image/png;base64,` の PNG（長さは、**要求した `size` の上限**〔`SLIDE_THUMB_SIZES`：`thumb` は 120,000 字・`full` は 6 MB〕まで）か、null（撮れなかった）。
+ * `png` は、`data:image/png;base64,` の PNG（長さは、**要求した `size` の上限**〔`SLIDE_THUMB_SIZES`：`thumb` は 120,000 字・`full-text` は 6 MB〕まで。`full-text` の応答には、`runs`（`parseSlideRuns`）が付く）か、null（撮れなかった）。
  * 応答は、`size` を持たない：親は、自分が出した要求の `size` で検査する（枠が、別の大きさを名乗れない）。「1 回だけ」・要求した `slide` との一致・画像として読めるか・寸法（`decodesWithinLimit`）は、呼ぶ側が見る
  */
 export function parseSlideThumb(

@@ -553,6 +553,11 @@ describe('矢印キー（`key`：← → ＝ prev・next）', () => {
   });
 });
 
+/** jsdom には、レイアウトがない：文字のない（矩形が空の）スライドとして、`full-text` を動かす（`Range.getClientRects` を、空にする：橋が、組み込みを退避する前に） */
+const noRects = (win: Win): void => {
+  win.Range.prototype.getClientRects = (() => []) as never;
+};
+
 describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に足すのは、現在のスライドの印の付け替えと戻しだけ', () => {
   const req = (f: Awaited<ReturnType<typeof mk>>, id: unknown, slide: unknown, size: unknown = 'thumb'): void =>
     f.toBridge({ __rikai: 1, type: 'thumb-req', id, slide, size });
@@ -641,19 +646,22 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
     expect(plain.marked()).toBe(0);
   });
 
-  test('`size`：`thumb`・`full` だけ。ない・知らない値・型違い（`__proto__`・`toString`・配列・大文字）の要求は、答えない・触らない', async () => {
+  test('`size`：`thumb`・`full-text` だけ（`full` も、答えない）。ない・知らない値・型違い（`__proto__`・`toString`・配列・大文字）の要求は、答えない・触らない', async () => {
     const f = await mk(DECK3);
     const done = watch(f);
     f.toBridge({ __rikai: 1, type: 'thumb-req', id: 's1', slide: 1 }); // size なし
     for (const size of [
       null,
       'FULL',
+      'full',
       'full ',
+      'FULL-TEXT',
+      'full-text ',
       'large',
       'constructor',
       '__proto__',
-      ['full'],
-      { toString: () => 'full' },
+      ['full-text'],
+      { toString: () => 'full-text' },
       1,
       true,
     ])
@@ -663,11 +671,11 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
     expect(done()).toEqual({ attrs: [], structural: 0 });
   });
 
-  test('`full`：別のスライドは、同期の中で `data-rk-cur` を付け替え、戻す（見ている位置は変えない）。撮れなければ（jsdom は画像を読まない）、9 秒（THUMB_FULL_GIVE_UP_MS）で `png: null`。`thumb` の 1.8 秒では、答えない', async () => {
-    const f = await mk(DECK3);
+  test('`full-text`：別のスライドは、同期の中で `data-rk-cur` を付け替え、戻す（見ている位置は変えない）。撮れなければ（jsdom は画像を読まない）、9 秒（THUMB_FULL_GIVE_UP_MS）で `png: null`。`thumb` の 1.8 秒では、答えない', async () => {
+    const f = await mk(DECK3, true, '', noRects);
     expect(f.curId()).toBe('a');
     const done = watch(f);
-    req(f, 's21', 2, 'full');
+    req(f, 's21', 2, 'full-text');
     expect(f.curId()).toBe('a'); // 戻っている
     expect(f.marked()).toBe(1);
     const m = done();
@@ -676,11 +684,13 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
     f.advance(2000);
     expect(f.of('slide-thumb')).toHaveLength(0); // 縮小図の時間（1.8 秒）では、諦めない
     f.advance(7500);
-    expect(f.of('slide-thumb')).toEqual([{ __rikai: 1, type: 'slide-thumb', id: 's21', slide: 2, png: null }]);
+    expect(f.of('slide-thumb')).toEqual([
+      { __rikai: 1, type: 'slide-thumb', id: 's21', slide: 2, png: null, runs: null },
+    ]);
   });
 
-  test('`full` の SVG は、1920×1080 の等倍（`thumb` は 480×270 で、viewBox は 1920×1080）', async () => {
-    const f = await mk(DECK3);
+  test('`full-text` の SVG は、1920×1080 の等倍（`thumb` は 480×270 で、viewBox は 1920×1080）', async () => {
+    const f = await mk(DECK3, true, '', noRects);
     const shown: string[] = [];
     const proto = f.win.HTMLImageElement.prototype;
     const orig = Object.getOwnPropertyDescriptor(proto, 'src') as PropertyDescriptor;
@@ -692,14 +702,14 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
     });
     req(f, 's1', 0, 'thumb');
     f.advance(2000);
-    req(f, 's2', 0, 'full');
+    req(f, 's2', 0, 'full-text');
     expect(shown).toHaveLength(2);
     expect(shown[0]).toMatch(/^<svg [^>]*width="480" height="270" viewBox="0 0 1920 1080"/);
     expect(shown[1]).toMatch(/^<svg [^>]*width="1920" height="1080" viewBox="0 0 1920 1080"/);
   });
 
-  test('PNG にする大きさ：`thumb` は 480×270（上限を超えたら半分の 240×135 で 1 度だけ撮り直す）・`full` は 1920×1080 の 1 度だけ（半分にしない・上限を超えたら `png: null`）。上限以内なら、その PNG をそのまま返す', async () => {
-    const f = await mk(DECK3);
+  test('PNG にする大きさ：`thumb` は 480×270（上限を超えたら半分の 240×135 で 1 度だけ撮り直す）・`full-text` は 1920×1080 の 1 度だけ（半分にしない・上限を超えたら `png: null`）。上限以内なら、その PNG をそのまま返す', async () => {
+    const f = await mk(DECK3, true, '', noRects);
     const w = f.win;
     // jsdom は、画像を読まず・canvas も描かない：読み込みの成功・描画・PNG の文字列を、作り物にする
     const imgSrc = Object.getOwnPropertyDescriptor(w.HTMLImageElement.prototype, 'src') as PropertyDescriptor;
@@ -741,14 +751,14 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
 
     dims.length = 0;
     make = () => png(SLIDE_FULL_CHARS - 'data:image/png;base64,'.length); // ちょうど上限
-    req(f, 's3', 0, 'full');
+    req(f, 's3', 0, 'full-text');
     await flush();
     expect(dims).toEqual([[1920, 1080]]);
     expect(String(lastPng()).length).toBe(SLIDE_FULL_CHARS);
 
     dims.length = 0;
     make = () => png(SLIDE_FULL_CHARS); // 上限超え：半分にしない（1 度だけ）・null
-    req(f, 's4', 0, 'full');
+    req(f, 's4', 0, 'full-text');
     await flush();
     expect(dims).toEqual([[1920, 1080]]);
     expect(lastPng()).toBeNull();
@@ -764,7 +774,7 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
   });
 });
 
-describe('文字の実行（`thumb-req` の `size: "full-text"`：PowerPoint の「文字を編集できる」方式）', () => {
+describe('文字の実行（`thumb-req` の `size: "full-text"`：PowerPoint の書き出し）', () => {
   const req = (f: Awaited<ReturnType<typeof mk>>, id: string, slide: number, size: string): void =>
     f.toBridge({ __rikai: 1, type: 'thumb-req', id, slide, size });
   const flush = async (): Promise<void> => {
@@ -932,12 +942,10 @@ describe('文字の実行（`thumb-req` の `size: "full-text"`：PowerPoint の
     expect(svg).toContain('color:transparent!important');
   });
 
-  test('`full`・`thumb` の応答は、`runs` を持たない（いままでの形のまま）。`full-text` で撮れなければ `png: null`・`runs: null`', async () => {
-    for (const size of ['full', 'thumb']) {
-      const { msg } = await runsOf(0, SLIDE, size);
-      expect(Object.keys(msg ?? {})).toEqual(['__rikai', 'type', 'id', 'slide', 'png']);
-    }
-    const f = await mk(DECK3); // 作り物なし：jsdom は、画像を読まない → 9 秒で諦める
+  test('`thumb` の応答は、`runs` を持たない（いままでの形のまま）。`full-text` で撮れなければ `png: null`・`runs: null`', async () => {
+    const { msg } = await runsOf(0, SLIDE, 'thumb');
+    expect(Object.keys(msg ?? {})).toEqual(['__rikai', 'type', 'id', 'slide', 'png']);
+    const f = await mk(DECK3, true, '', noRects); // 画像は、読み込まれない（jsdom）→ 9 秒で諦める
     req(f, 's1', 0, 'full-text');
     f.advance(9500);
     expect(f.of('slide-thumb')).toEqual([
@@ -954,7 +962,7 @@ describe('文字の実行（`thumb-req` の `size: "full-text"`：PowerPoint の
     ]);
   });
 
-  test('画像に撮る複製は、文字を透明にする（color・text-fill・影・線・下線）・リストの印は残す（`--rk-mc`）。`full` の複製は、いままでどおり（透明にしない）。見ている窓の文書は、変えない（付け替えの属性だけ）', async () => {
+  test('画像に撮る複製は、文字を透明にする（color・text-fill・影・線・下線）・リストの印は残す（`--rk-mc`）。縮小図（`thumb`）の複製は、いままでどおり（透明にしない）。見ている窓の文書は、変えない（付け替えの属性だけ）', async () => {
     const shown: string[] = [];
     const body = `<main><section class="slide" id="a"><ul style="font-size:30px;color:#123456"><li style="display:list-item;color:#123456">項目</li></ul><svg><text x="1" y="2" style="fill:#f00">図</text></svg></section><section class="slide" id="b"><p style="font-size:30px">二</p></section></main>`;
     const f = await mk(body, true, '', (w) => {
@@ -970,7 +978,7 @@ describe('文字の実行（`thumb-req` の `size: "full-text"`：PowerPoint の
       });
     });
     const before = f.win.document.body.innerHTML;
-    req(f, 's1', 0, 'full');
+    req(f, 's1', 0, 'thumb');
     await flush();
     req(f, 's2', 0, 'full-text');
     await flush();

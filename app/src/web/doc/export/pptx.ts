@@ -1,4 +1,4 @@
-// PowerPoint（.pptx）の組み立て（F75）：**純粋な関数**（DOM・通信・ストアに触れない）。各スライドは、**1920×1080 の PNG 1 枚を全面に貼った**スライド（画像方式：文字は編集できない）・解説は、**発表者ノート**に入る。
+// PowerPoint（.pptx）の組み立て（F75）：**純粋な関数**（DOM・通信・ストアに触れない）。各スライドは、**1920×1080 の PNG 1 枚を全面に貼った**スライド（図・枠・色・画像。文字は透明にして撮ってある）の上に、**文字を、テキストボックスで重ねる**（文字は編集できる）・解説は、**発表者ノート**に入る。
 // 入口は `buildPptx`（zip のバイト列）。部品の一覧が要るとき（試験）は `pptxEntries`（zip にする前の `{ name, data }`）。
 //
 // ## 構成（OOXML の最小の、しかし PowerPoint が開ける構成：python-pptx 1.0.2 が作る参照のファイルの XML〔名前空間・必須の要素・関係の型〕に合わせてある）
@@ -7,8 +7,8 @@
 //   （ノートがあるときだけ）`ppt/notesMasters/notesMaster1.xml`＋`_rels`・`ppt/theme/theme2.xml`・`ppt/notesSlides/notesSlideN.xml`＋`_rels`（解説があるスライドだけ）。
 //   `[Content_Types].xml` を、zip の先頭に置く。画像は、スライドごとに 1 つ（`image1.png`…：同じ内容でも、共有しない）。
 //
-// ## 文字を編集できる方式（ハイブリッド：試験的）
-//   `PptxSlide.runs` があるスライドは、背景の画像（全面・文字は透明にして撮ってある）の上に、**表示上の 1 行ごとに、テキストボックス**（`p:sp txBox="1"`）を重ねる。画像のみの方式（`runs` なし）の出力は、1 バイトも変えない。
+// ## 文字（ハイブリッド）
+//   各スライドは、背景の画像（全面・文字は透明にして撮ってある）の上に、**表示上の 1 行ごとに、テキストボックス**（`p:sp txBox="1"`）を重ねる。
 //   EMU：1px＝6350（12192000／1920）・文字の大きさ：1px＝0.5pt（1920px の舞台＝960pt）：`sz`（1/100 pt）＝`fs`×50・字間 `spc`（1/100 pt）＝`ls`×50。
 //   箱：左揃えは行の矩形の左端・中央／右揃えは、矩形の幅の箱を `algn` で（書体が入れ替わって幅が変わっても、中央・右端が保たれる）。`wrap="none"`・余白 0・上寄せ・`noAutofit`（`spAutoFit` は付けない）。上端は、`fs`×`TEXT_TOP_EM` だけずらす（Keynote で測った補正）。
 //   書体：`ff` があれば、`latin`・`ea`・`cs` ともそれ。なければ（sans）・`monospace`・`serif` は、`TEXT_FONTS` の置き換え（環境差：その書体がない環境では、PowerPoint が別の書体にする）。
@@ -40,8 +40,8 @@ export interface PptxSlide {
   body: string;
   /** 1920×1080 の PNG のバイト列。「文字を編集できる」方式では、文字を透明にして撮った背景（図・枠・色・画像） */
   png: Uint8Array;
-  /** 「文字を編集できる」方式（試験的）：表示上の 1 行ごとの文字（検査済み：`parseSlideRuns`）。画像の上に、テキストボックスとして重ねる。なければ（画像のみの方式）、テキストボックスは作らない */
-  runs?: readonly SlideRun[];
+  /** 表示上の 1 行ごとの文字（検査済み：`parseSlideRuns`）。画像の上に、テキストボックスとして重ねる（空なら、画像だけ） */
+  runs: readonly SlideRun[];
 }
 
 export interface PptxMeta {
@@ -296,7 +296,7 @@ function textBoxXml(id: number, k: number, r: SlideRun): string {
 }
 
 /** スライド 1 枚：画像（`p:pic`）が、全面（0,0 〜 `SLIDE_CX`×`SLIDE_CY`）。`name`：スライドの名前（「n. 題」）・`alt`：代替テキスト。`runs`：文字を編集できる方式の、1 行ごとのテキストボックス（画像の上。id は 3 から） */
-function slideXml(n: number, name: string, alt: string, runs: readonly SlideRun[] = []): string {
+function slideXml(n: number, name: string, alt: string, runs: readonly SlideRun[]): string {
   const texts = runs.map((r, i) => textBoxXml(3 + i, i + 1, r)).join('');
   return `${DECL}<p:sld ${NSES}><p:cSld name="${xmlAttr(name)}"><p:spTree>${GROUP_HEAD}<p:pic><p:nvPicPr><p:cNvPr id="2" name="スライド ${n}" descr="${xmlAttr(alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${SLIDE_CX}" cy="${SLIDE_CY}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>${texts}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
 }

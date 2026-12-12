@@ -34,6 +34,7 @@ const slide = (over: Partial<PptxSlide> = {}): PptxSlide => ({
   note: '',
   body: '本文',
   png: PNG,
+  runs: [],
   ...over,
 });
 const SLIDES: PptxSlide[] = [

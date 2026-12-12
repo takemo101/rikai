@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// PowerPoint の「文字を編集できる」方式（ハイブリッド：試験的）の組み立て（`doc/export/pptx.ts`）：背景の画像（全面）＋ 表示上の 1 行ごとのテキストボックス（`p:sp txBox="1"`）。
-// 個数・EMU（1px＝6350）・文字の大きさ（`sz`＝fs×50）・揃え（`algn`）・太さ・斜体・下線・字間・色・書体（総称の置き換え）・エスケープ（XML に入れる前）・`rels` の整合・整形式・画像のみの方式が変わらないこと。
+// PowerPoint の書き出し（ハイブリッド）の、文字の組み立て（`doc/export/pptx.ts`）：背景の画像（全面）＋ 表示上の 1 行ごとのテキストボックス（`p:sp txBox="1"`）。
+// 個数・EMU（1px＝6350）・文字の大きさ（`sz`＝fs×50）・揃え（`algn`）・太さ・斜体・下線・字間・色・書体（総称の置き換え）・エスケープ（XML に入れる前）・`rels` の整合・整形式。
 import { describe, expect, test } from 'vitest';
 import type { SlideRun } from '../../../src/shared/slides';
 import {
@@ -35,6 +35,7 @@ const run = (over: Partial<SlideRun> = {}): SlideRun => ({
 const slide = (over: Partial<PptxSlide> = {}): PptxSlide => ({
   title: '題',
   note: '',
+  runs: [],
   body: '本文',
   png: PNG,
   ...over,
@@ -175,29 +176,20 @@ describe('エスケープ・注入・整形式', () => {
   });
 });
 
-describe('画像のみの方式は、変わらない・関係（rels）の整合', () => {
-  test('`runs` がなければ、いままでと同じスライド（`p:sp` なし・画像 1 つ）。`runs: []` は、文字なし（画像だけ）', () => {
-    for (const s of [slide(), slide({ runs: [] })]) {
-      const d = slideDoc([s]);
-      expect(all(d, 'pic')).toHaveLength(1);
-      expect(boxes(d)).toHaveLength(0);
-    }
-    const a = pptxEntries(META, [slide()]);
-    const b = pptxEntries(META, [slide({ runs: undefined })]);
-    expect(a.map((e) => [e.name, text(e).length])).toEqual(b.map((e) => [e.name, text(e).length]));
+describe('文字のないスライド・関係（rels）の整合', () => {
+  test('`runs: []` は、文字なし（画像だけ：`p:pic` 1 つ・`p:sp` なし）', () => {
+    const d = slideDoc([slide({ runs: [] })]);
+    expect(all(d, 'pic')).toHaveLength(1);
+    expect(boxes(d)).toHaveLength(0);
   });
 
-  test('`rels` は、画像のみの方式と同じ（テキストボックスは、関係を増やさない）・スライド・画像・ノートの数が同じ', () => {
-    const slides = [slide({ runs: [run(), run()], note: '解説' }), slide({ runs: [run()] })];
-    const withText = pptxEntries(META, slides);
-    const plain = pptxEntries(
-      META,
-      slides.map((s) => ({ ...s, runs: undefined })),
-    );
-    expect(withText.map((e) => e.name)).toEqual(plain.map((e) => e.name));
-    for (const e of withText) {
+  test('`rels`・`[Content_Types]` は、テキストボックスの数に関係しない（関係を増やさない）・スライド・画像・ノートの数が同じ', () => {
+    const one = pptxEntries(META, [slide({ runs: [run(), run()], note: '解説' }), slide({ runs: [run()] })]);
+    const none = pptxEntries(META, [slide({ runs: [], note: '解説' }), slide({ runs: [] })]);
+    expect(one.map((e) => e.name)).toEqual(none.map((e) => e.name));
+    for (const e of one) {
       if (!e.name.endsWith('.rels') && e.name !== '[Content_Types].xml') continue;
-      expect(text(e), e.name).toBe(text(plain.find((p) => p.name === e.name) as { data: Uint8Array }));
+      expect(text(e), e.name).toBe(text(none.find((p) => p.name === e.name) as { data: Uint8Array }));
     }
   });
 });

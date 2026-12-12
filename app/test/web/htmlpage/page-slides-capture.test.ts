@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// `pageSlides.ts` が、PowerPoint の書き出し（F75）のために、スライドの置き場へ入れるもの：各スライドの本文の文字（代替テキスト：`bodies`）と、フルサイズを撮る口（`capture`：枠へ `thumb-req`〔`size: 'full'`〕を送り、応答を `slide-thumb` で受ける）。
+// `pageSlides.ts` が、PowerPoint の書き出し（F75）のために、スライドの置き場へ入れるもの：各スライドの本文の文字（代替テキスト：`bodies`）と、フルサイズを撮る口（`capture`：枠へ `thumb-req`〔`size: 'full-text'`〕を送り、応答を `slide-thumb` で受ける）。
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createPageSlides } from '../../../src/web/htmlpage/pageSlides';
 import { createSlidesStore } from '../../../src/web/store/slides';
@@ -62,9 +62,9 @@ test('`capture`：枠へ `thumb-req`（`size: full`）を送り、`slide-thumb` 
   expect(capture).not.toBeNull();
   const p = capture?.(1, fx.slides.items[1]?.id ?? '');
   const req = posted.find((m) => m.type === 'thumb-req');
-  expect(req).toMatchObject({ type: 'thumb-req', slide: 1, size: 'full', id: expect.stringMatching(/^s\d+$/) });
-  ps.onMessage(slideThumbMessage(req?.id as string, 1, PNG_1PX));
-  expect(await p).toEqual({ ok: true, png: PNG_1PX });
+  expect(req).toMatchObject({ type: 'thumb-req', slide: 1, size: 'full-text', id: expect.stringMatching(/^s\d+$/) });
+  ps.onMessage(slideThumbMessage(req?.id as string, 1, PNG_1PX, { runs: [] }));
+  expect(await p).toEqual({ ok: true, png: PNG_1PX, runs: [] });
   const waiting = capture?.(0, fx.slides.items[0]?.id ?? '');
   ps.dispose();
   expect(await waiting).toEqual({ ok: false, reason: 'closed' });

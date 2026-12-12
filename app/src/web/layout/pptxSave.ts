@@ -17,24 +17,8 @@ export const canSavePptx = (view: Pick<View, 'key'>): boolean => {
   return s.key === view.key && s.ready && s.capture !== null && s.items.length > 0;
 };
 
-/** 保存のしかた（押すと出る選択）：`text`＝文字を編集できる（ハイブリッド：試験的。図は画像・文字はテキストボックス）・画像のみ（見た目をそのまま：各スライドが 1 枚の画像）。上のバーのポップオーバーと、狭い窓の「表示」のメニューが、同じ表を使う */
-export const PPTX_MODES = [
-  {
-    id: 'text',
-    text: true,
-    label: '文字を編集できる（試験的）',
-    note: '図は画像、文字は編集できます。書体が入っていない環境では、位置や折り返しがずれることがあります',
-  },
-  {
-    id: 'image',
-    text: false,
-    label: '画像のみ（見た目をそのまま）',
-    note: '各スライドは画像です。文字は編集できません。見た目は、そのまま保たれます',
-  },
-] as const;
-
-/** 保存を始める。`text`：文字を編集できる方式（既定：画像のみ）。始められなければ（すでに作っている・枠がない）、何もしないか、理由をトーストで言う */
-export function startPptxSave(view: View, text = false): void {
+/** 保存を始める（図は画像・文字はテキストボックス）。始められなければ（すでに作っている・枠がない）、何もしないか、理由をトーストで言う */
+export function startPptxSave(view: View): void {
   const store = usePptxSave.getState();
   if (store.run) return;
   const s = useSlides.getState();
@@ -51,12 +35,12 @@ export function startPptxSave(view: View, text = false): void {
   void exportPptx(
     view,
     { items, bodies, capture },
-    { text, signal: ac.signal, onProgress: (current, total) => usePptxSave.getState().progress(current, total) },
+    { signal: ac.signal, onProgress: (current, total) => usePptxSave.getState().progress(current, total) },
   )
     .then(({ blob, name, slides, notes, lines }) => {
       saveBlob(name, blob);
       toast(
-        `PowerPoint を保存しました（${slides} 枚・${formatSize(blob.size)}${text ? `・文字 ${lines} 行を編集できます` : ''}${notes ? `・発表者ノート ${notes} 枚` : ''}）`,
+        `PowerPoint を保存しました（${slides} 枚・${formatSize(blob.size)}・文字 ${lines} 行を編集できます${notes ? `・発表者ノート ${notes} 枚` : ''}）`,
       );
     })
     .catch((e: unknown) => {

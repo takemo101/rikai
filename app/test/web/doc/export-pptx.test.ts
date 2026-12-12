@@ -45,14 +45,14 @@ function rig(n: number, script: Record<number, CaptureResult | (() => CaptureRes
       calls.push(i);
       ids.push(id);
       const s = script[i];
-      return typeof s === 'function' ? s() : (s ?? { ok: true, png: OK });
+      return typeof s === 'function' ? s() : (s ?? { ok: true, png: OK, runs: [] });
     },
   };
   return { calls, ids, src };
 }
 const FIXED = () => new Date('2026-12-12T00:00:00Z');
 
-describe('文字を編集できる方式（`text: true`）', () => {
+describe('文字（テキストボックス）', () => {
   const run = {
     t: '行',
     x: 1,
@@ -69,38 +69,19 @@ describe('文字を編集できる方式（`text: true`）', () => {
     ls: 0,
   };
 
-  test('`capture` に `text: true` を渡す（画像のみは、渡さない）。runs は、そのスライドの `p:sp` になる。行数・方式を返す', async () => {
-    const texts: Array<boolean | undefined> = [];
-    const mk = () => {
-      texts.length = 0;
-      const base = rig(3).src;
-      return {
-        ...base,
-        capture: async (i: number, id: string, _s?: AbortSignal, text?: boolean): Promise<CaptureResult> => {
-          texts.push(text);
-          void i;
-          void id;
-          return text ? { ok: true, png: OK, runs: i === 1 ? [run, run, run] : [run] } : { ok: true, png: OK };
-        },
-      };
-    };
-    const t = await exportPptx(view(), mk(), { text: true, now: FIXED });
-    expect(texts).toEqual([true, true, true]);
-    expect([t.text, t.lines, t.slides]).toEqual([true, 5, 3]);
-    const body = new TextDecoder('latin1').decode(new Uint8Array(await t.blob.arrayBuffer()));
-    expect(body).toContain('ppt/slides/slide3.xml');
-    const p = await exportPptx(view(), mk(), { now: FIXED });
-    expect(texts.every((x) => !x)).toBe(true);
-    expect([p.text, p.lines]).toEqual([false, 0]);
-  });
-
-  test('文字の実行が付いていない応答は、そのスライドの失敗（番号と題を言う・ファイルは作らない）', async () => {
+  test('撮った応答の `runs` は、そのスライドのテキストボックス（`p:sp`）になる。行数を返す', async () => {
     const src = {
       ...rig(3).src,
-      capture: async (i: number): Promise<CaptureResult> =>
-        i === 1 ? { ok: true, png: OK } : { ok: true, png: OK, runs: [] },
+      capture: async (i: number): Promise<CaptureResult> => ({
+        ok: true,
+        png: OK,
+        runs: i === 1 ? [run, run, run] : [run],
+      }),
     };
-    await expect(exportPptx(view(), src, { text: true, now: FIXED })).rejects.toThrow(/2「題2」/);
+    const t = await exportPptx(view(), src, { now: FIXED });
+    expect([t.lines, t.slides]).toEqual([5, 3]);
+    const body = new TextDecoder('latin1').decode(new Uint8Array(await t.blob.arrayBuffer()));
+    expect(body).toContain('ppt/slides/slide3.xml');
   });
 });
 
@@ -188,7 +169,7 @@ describe('1 枚でも撮れなければ、ファイルを作らない', () => {
 
   test('撮れた画像が、1920×1080 の PNG でない（寸法が違う）：ファイルを作らず、投げる（部分的なファイルにしない）', async () => {
     const small = dataUrl(solidPng(480, 270));
-    const { src } = rig(2, { 1: { ok: true, png: small } });
+    const { src } = rig(2, { 1: { ok: true, png: small, runs: [] } });
     await expect(exportPptx(view(), src)).rejects.toThrow(/スライド 2 の画像/);
   });
 });
@@ -207,7 +188,7 @@ describe('中止', () => {
           return { ok: false, reason: 'aborted' } as CaptureResult; // `slideThumbs.capture` は、中止で `aborted` を返す
         }
         expect(signal).toBe(ac.signal);
-        return { ok: true, png: OK };
+        return { ok: true, png: OK, runs: [] };
       },
     };
     await expect(exportPptx(view(), src, { signal: ac.signal })).rejects.toBeInstanceOf(ExportCancelled);
@@ -226,7 +207,7 @@ describe('中止', () => {
       bodies: [],
       capture: async (i) => {
         if (i === 1) ac.abort(); // 撮れたが、そのあとで、中止された
-        return { ok: true, png: OK };
+        return { ok: true, png: OK, runs: [] };
       },
     };
     await expect(exportPptx(view(), src, { signal: ac.signal })).rejects.toBeInstanceOf(ExportCancelled);
@@ -245,7 +226,7 @@ describe('上限', () => {
   test(`画像の合計が ${MAX_BYTES / 1024 / 1024} MB を超える：撮るのをやめて、` +
     '`ExportError`（残りを撮らない）', async () => {
     const huge = `data:image/png;base64,${'A'.repeat(Math.ceil(((MAX_BYTES / 3) * 4) / 2) + 8)}`; // 約 26 MB × 2 枚
-    const { calls, src } = rig(4, { 0: { ok: true, png: huge }, 1: { ok: true, png: huge } });
+    const { calls, src } = rig(4, { 0: { ok: true, png: huge, runs: [] }, 1: { ok: true, png: huge, runs: [] } });
     await expect(exportPptx(view(), src)).rejects.toThrow(/大きすぎます/);
     expect(calls).toEqual([0, 1]);
   }, 60_000);

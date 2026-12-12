@@ -1605,32 +1605,35 @@ test('parseSlideThumb：敵意のある入力（id・slide・png・キー）', (
   expect(parseSlideThumb(slideThumbMessage('s3', 1), 's3', { rev: 1, items: [] }, 'thumb')).toBeNull();
 });
 
-test('parseSlideThumb：size ごとの上限（thumb は 120,000 字・full は 6 MB）。要求した size で検査する（枠が、大きさを名乗れない）', () => {
+test('parseSlideThumb：size ごとの上限（thumb は 120,000 字・full-text は 6 MB）。要求した size で検査する（枠が、大きさを名乗れない）', () => {
   const head = 'data:image/png;base64,';
   const at = (n: number) => `${head}${'A'.repeat(n - head.length)}`;
+  const withRuns = (png: string | null, over: Record<string, unknown> = {}) =>
+    slideThumbMessage('s3', 1, png, { runs: png === null ? null : [], ...over });
   expect(SLIDE_FULL_CHARS).toBe(6 * 1024 * 1024);
-  // full の上限ちょうどは通り、1 字超えは捨てる
-  expect(parseSlideThumb(slideThumbMessage('s3', 1, at(SLIDE_FULL_CHARS)), 's3', INFO, 'full')).not.toBeNull();
-  expect(parseSlideThumb(slideThumbMessage('s3', 1, at(SLIDE_FULL_CHARS + 1)), 's3', INFO, 'full')).toBeNull();
+  // full-text の上限ちょうどは通り、1 字超えは捨てる
+  expect(parseSlideThumb(withRuns(at(SLIDE_FULL_CHARS)), 's3', INFO, 'full-text')).not.toBeNull();
+  expect(parseSlideThumb(withRuns(at(SLIDE_FULL_CHARS + 1)), 's3', INFO, 'full-text')).toBeNull();
   // thumb を頼んだのに、フルサイズの長さの PNG が来た：捨てる（thumb の上限は、変わらない）
   expect(parseSlideThumb(slideThumbMessage('s3', 1, at(SLIDE_THUMB_CHARS + 1)), 's3', INFO, 'thumb')).toBeNull();
-  expect(parseSlideThumb(slideThumbMessage('s3', 1, at(SLIDE_THUMB_CHARS + 1)), 's3', INFO, 'full')).not.toBeNull();
-  // full でも、null（撮れなかった）・形の検査（JPEG・余分なキー・別の id・別の slide の範囲）は、同じ
-  expect(parseSlideThumb(slideThumbMessage('s3', 1, null), 's3', INFO, 'full')).toEqual({
+  expect(parseSlideThumb(withRuns(at(SLIDE_THUMB_CHARS + 1)), 's3', INFO, 'full-text')).not.toBeNull();
+  // full-text でも、null（撮れなかった）・形の検査（JPEG・余分なキー・別の id・別の slide の範囲）は、同じ
+  expect(parseSlideThumb(withRuns(null), 's3', INFO, 'full-text')).toEqual({
     id: 's3',
     slide: 1,
     png: null,
+    runs: null,
   });
   for (const m of [
-    slideThumbMessage('s3', 1, 'data:image/jpeg;base64,AAAA'),
-    slideThumbMessage('s3', 1, PNG_1PX, { size: 'full' }), // 応答に size を足しても、受けない（キーは固定）
-    slideThumbMessage('s4', 1),
-    slideThumbMessage('s3', 3),
+    withRuns('data:image/jpeg;base64,AAAA'),
+    withRuns(PNG_1PX, { size: 'full-text' }), // 応答に size を足しても、受けない（キーは固定）
+    slideThumbMessage('s4', 1, PNG_1PX, { runs: [] }),
+    slideThumbMessage('s3', 3, PNG_1PX, { runs: [] }),
   ])
-    expect(parseSlideThumb(m, 's3', INFO, 'full')).toBeNull();
+    expect(parseSlideThumb(m, 's3', INFO, 'full-text')).toBeNull();
 });
 
-// ---- 文字の実行（`full-text`：「文字を編集できる」PowerPoint。枠〔資料の JS〕が偽造しうる：厳密に検査する） ----
+// ---- 文字の実行（`full-text`：PowerPoint の書き出し。枠〔資料の JS〕が偽造しうる：厳密に検査する） ----
 
 const RUN = {
   t: 'こんにちは',
@@ -1767,7 +1770,7 @@ test('parseSlideRuns：getter は、1 回だけ読む（読むたびに値を変
   expect(n).toBeLessThanOrEqual(1);
 });
 
-test('parseSlideThumb（full-text）：runs が必須（png があるとき）・png が null なら runs も null・runs の検査に落ちたら全体を捨てる。thumb・full は、runs を受けない', () => {
+test('parseSlideThumb（full-text）：runs が必須（png があるとき）・png が null なら runs も null・runs の検査に落ちたら全体を捨てる。thumb は、runs を受けない', () => {
   const r = parseSlideThumb(textThumb(), 's3', INFO, 'full-text');
   expect(r).toEqual({ id: 's3', slide: 1, png: PNG_1PX, runs: [RUN] });
   expect(parseSlideThumb(textThumb({ runs: [] }), 's3', INFO, 'full-text')).toEqual({
@@ -1792,10 +1795,9 @@ test('parseSlideThumb（full-text）：runs が必須（png があるとき）�
     ['runs が多すぎる', textThumb({ runs: Array.from({ length: SLIDE_RUNS_MAX + 1 }, () => RUN) })],
   ] as const)
     expect(parseSlideThumb(m, 's3', INFO, 'full-text'), name).toBeNull();
-  // thumb・full は、runs のキーを持つ応答を受けない（キーは固定）
-  expect(parseSlideThumb(textThumb(), 's3', INFO, 'full')).toBeNull();
+  // thumb は、runs のキーを持つ応答を受けない（キーは固定）
   expect(parseSlideThumb(textThumb(), 's3', INFO, 'thumb')).toBeNull();
-  // full-text でも、png の上限・形の検査は full と同じ
+  // png の上限・形の検査
   const head = 'data:image/png;base64,';
   const at = (n: number) => `${head}${'A'.repeat(n - head.length)}`;
   expect(parseSlideThumb(textThumb({ png: at(SLIDE_FULL_CHARS) }), 's3', INFO, 'full-text')).not.toBeNull();
@@ -1859,7 +1861,7 @@ test('画面 → 枠：goto・thumb-req の型（PageToFrame の和）', () => {
   const msgs: PageToFrame[] = [
     { __rikai: 1, type: 'goto', rev: 1, slide: 2 },
     { __rikai: 1, type: 'thumb-req', id: 's1', slide: 0, size: 'thumb' },
-    { __rikai: 1, type: 'thumb-req', id: 's2', slide: 1, size: 'full' },
+    { __rikai: 1, type: 'thumb-req', id: 's2', slide: 1, size: 'full-text' },
   ];
   expect(msgs.map((m) => m.type)).toEqual(['goto', 'thumb-req', 'thumb-req']);
 });

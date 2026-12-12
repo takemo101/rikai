@@ -44,7 +44,7 @@ const KEY_GAP = Math.ceil(1000 / SLIDE_KEY_RATE);
 const SWIPE_MIN = 40;
 /** 縮小図（`thumb-req`）：撮り始めから、枠の側で諦めるまでの時間（ms）。親は、`SLIDE_THUMB_MS`（2000）で時間切れにする：その前に、枠が「撮れなかった」と答える */
 const THUMB_GIVE_UP_MS = 1800;
-/** フルサイズ（`size: 'full'`：PowerPoint の書き出し）：同じく、枠が諦めるまでの時間（ms）。親は、`SLIDE_FULL_MS`（10000）で時間切れにする */
+/** フルサイズ（`size: 'full-text'`：PowerPoint の書き出し）：同じく、枠が諦めるまでの時間（ms）。親は、`SLIDE_FULL_MS`（10000）で時間切れにする */
 const THUMB_FULL_GIVE_UP_MS = 9000;
 
 export interface DeckFragments {
@@ -83,7 +83,7 @@ export interface DeckFragments {
 }
 
 /**
- * 文字の実行（`thumb-req` の `size: 'full-text'`：PowerPoint の「文字を編集できる」方式〔試験的〕）を集める断片。`THUMB_FRAGMENT` の一部（同じ走査の対象）。
+ * 文字の実行（`thumb-req` の `size: 'full-text'`：PowerPoint の書き出し：画像は文字を透明にして撮り、文字はテキストボックスにする）を集める断片。`THUMB_FRAGMENT` の一部（同じ走査の対象）。
  * 同期の 1 タスクの中（`data-rk-cur` を付け替えた間）に、**生きている**スライドの、見えるテキストノードを、表示上の 1 行ごとに分けて `{ t, x, y, w, h, fs, fw, it, c, ff, al, ul, ls }`（`SlideRun`）にする：
  * テキストノードごとに `Range.getClientRects()`（1 つなら、その 1 行。複数・`pre` は、1 文字ずつ矩形を見て、行〔矩形の縦の中心が、いまの行の中〕で分ける）・スタイルは親の計算済みスタイル。
  * SVG の `<text>` も、同じ（テキストノードの `Range`・`fill`・`text-anchor`・大きさは `getScreenCTM` の倍率）。**DOM は読むだけ**（書かない）。上限（行・1 行の字数・合計）を超えたら、`null`（撮れなかった扱い）。
@@ -329,12 +329,12 @@ return rnBad?null:o;
 `;
 
 /**
- * 縮小図・フルサイズ（`thumb-req` の `size`：`thumb`＝480×270・`full`＝1920×1080 の PowerPoint の書き出し〔F75〕→ `slide-thumb`）の断片。`size` は、この 2 つだけ（ほかは、答えない）。**切り離した複製だけに触れる**：要素を作るのは、画像にするための canvas（`createElement`・切り離したまま）だけ。生きている DOM に足す・付けるものはない
+ * 縮小図・フルサイズ（`thumb-req` の `size`：`thumb`＝480×270・`full-text`＝1920×1080 の PowerPoint の書き出し〔F75〕→ `slide-thumb`）の断片。`size` は、この 2 つだけ（ほかは、答えない）。**切り離した複製だけに触れる**：要素を作るのは、画像にするための canvas（`createElement`・切り離したまま）だけ。生きている DOM に足す・付けるものはない
  * （現在のスライドの印〔`data-rk-cur`〕の付け替えと、すぐの戻しだけ）。試験（`appframe-deck-bridge.test.ts`）は、この断片を、ほかの断片とは別に走査する。
  */
 export const THUMB_FRAGMENT = `// ---- 縮小図（thumb-req → slide-thumb）：対象のスライドだけを複製して、画像にする。生きている DOM に足すのは、現在のスライドの印（data-rk-cur）の付け替え（と、すぐの戻し）だけ。
 // 付け替え・複製・戻しは、**同期の 1 つのタスクの中**（描画を挟まない：ちらつかない）。複製・シリアライズ・画像化は、複製（切り離した木）に対してだけ行う。
-function thumbDone(id,slide,png,text,runs){var m={__rikai:1,type:'slide-thumb',id:id,slide:slide,png:png};if(text)m.runs=png===null?null:runs;post(m);}
+function thumbDone(id,slide,png,full,runs){var m={__rikai:1,type:'slide-thumb',id:id,slide:slide,png:png};if(full)m.runs=png===null?null:runs;post(m);}
 function cssTextOf(cs,gt){
 var t='';
 try{t=gt?gt(cs):'';}catch(e){}
@@ -353,7 +353,7 @@ var c=gpv?gpv(RA(GCS,W,[el]),'background-color'):'';
 return c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent'?c:'';
 }
 /** 同期の 1 タスク：対象のスライドを、計算済みスタイルごと複製して、シリアライズした SVG の文字列にする（full：1920×1080 の等倍・そうでなければ縮小図の大きさ）。撮れなければ null */
-function thumbPrep(k,full,text){
+function thumbPrep(k,full){
 var el=slEls[k];
 if(!el||isConn(el)===false||!gpv||!cloneNodeFn)return null;
 var all=qsaE(el,'*');
@@ -365,7 +365,7 @@ if(!same){if(ocur)rmAttr(ocur,'data-rk-cur');setAttr(el,'data-rk-cur','');}
 try{
 if(!same&&animsFn){var an=RA(animsFn,el,[{subtree:true}]),ai;for(ai=0;ai<an.length;ai++){try{an[ai].finish();}catch(e){}}}
 thKeep=null;
-if(text){thRuns=collectRuns(el);if(thRuns===null)return null;}
+if(full){thRuns=collectRuns(el);if(thRuns===null)return null;}
 var c=RA(cloneNodeFn,el,[true]),cl=qsaE(c,'*'),i,s,d,cs;
 if(cl.length!==all.length)return null;
 bg=thumbBg(el)||thumbBg(docBody(D))||thumbBg(docEl(D))||'rgb(255, 255, 255)';
@@ -375,7 +375,7 @@ cs=RA(GCS,W,[s]);
 var css=cssTextOf(cs,cssTextGet),t=lname(d);
 if(i<0)css+='position:absolute;left:0;top:0;margin:0;box-sizing:border-box;overflow:hidden;opacity:1;transform:none;background-color:'+bg+';width:'+THSW+'px;height:'+THSH+'px;max-width:none;max-height:none;';
 css+='animation:none;transition:none;outline:none;';
-if(text&&t!=='input'&&t!=='textarea'&&t!=='select'&&!(thKeep&&mGet(thKeep,s)===1)){
+if(full&&t!=='input'&&t!=='textarea'&&t!=='select'&&!(thKeep&&mGet(thKeep,s)===1)){
 css+='color:transparent!important;-webkit-text-fill-color:currentcolor!important;-webkit-text-stroke-width:0!important;text-shadow:none!important;text-decoration-color:transparent!important;';
 if(t==='text'||t==='tspan'||t==='textPath')css+='fill:transparent!important;stroke:none!important;';
 if(gpv(cs,'display')==='list-item')css+='--rk-mc:'+gpv(cs,'color')+';';
@@ -388,7 +388,7 @@ else if(t==='img'){rmAttr(d,'srcset');var sv=getAttr(d,'src');if(typeof sv!=='st
 setAttr(c,'xmlns','http://www.w3.org/1999/xhtml');
 var xml=RA(sReplace,new XMLS().serializeToString(c),[XMLBAD,'']);
 if(xml.length>40000000)return null;
-out='<svg xmlns="http://www.w3.org/2000/svg" width="'+(full?THSW:THW)+'" height="'+(full?THSH:THH)+'" viewBox="0 0 '+THSW+' '+THSH+'"><foreignObject x="0" y="0" width="'+THSW+'" height="'+THSH+'">'+(text?MKSTYLE:'')+xml+'</foreignObject></svg>';
+out='<svg xmlns="http://www.w3.org/2000/svg" width="'+(full?THSW:THW)+'" height="'+(full?THSH:THH)+'" viewBox="0 0 '+THSW+' '+THSH+'"><foreignObject x="0" y="0" width="'+THSW+'" height="'+THSH+'">'+(full?MKSTYLE:'')+xml+'</foreignObject></svg>';
 }finally{
 if(!same){rmAttr(el,'data-rk-cur');if(ocur)setAttr(ocur,'data-rk-cur','');}
 }
@@ -411,13 +411,13 @@ cb(u);
 }
 if(full)go(THSW,THSH);else go(THW,THH);
 }
-function thumbRun(id,slide,full,text){
+function thumbRun(id,slide,full){
 var fin=false,runs=null;
-function done(png){if(fin)return;fin=true;thBusy=false;thumbDone(id,slide,png,text,runs);}
+function done(png){if(fin)return;fin=true;thBusy=false;thumbDone(id,slide,png,full,runs);}
 var svg=null;
 thBusy=true;
 thRuns=null;
-try{svg=thumbPrep(slide,full,text);}catch(e){svg=null;}
+try{svg=thumbPrep(slide,full);}catch(e){svg=null;}
 runs=thRuns;thRuns=null;
 if(svg===null||!IMG||!mkEl||!ENC){done(null);return;}
 later(function(){done(null);},full?THFGIVE:THGIVE);
@@ -430,9 +430,9 @@ im.src='data:image/svg+xml;charset=utf-8,'+ENC(svg);
 }
 function onThumbReq(d){
 if(!cur||!idOf(d.id,'s')||!isInt(d.slide)||d.slide<0||d.slide>=slEls.length)return;
-if(d.size!=='thumb'&&d.size!=='full'&&d.size!=='full-text')return;
+if(d.size!=='thumb'&&d.size!=='full-text')return;
 if(thBusy){thumbDone(d.id,d.slide,null,d.size==='full-text',null);return;}
-thumbRun(d.id,d.slide,d.size!=='thumb',d.size==='full-text');
+thumbRun(d.id,d.slide,d.size==='full-text');
 }
 `;
 
