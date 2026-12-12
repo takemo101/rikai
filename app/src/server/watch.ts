@@ -54,7 +54,9 @@ export function createChangeFeed(store: Store, opts: FeedOptions = {}): ChangeFe
     let dirs: fs.Dirent[] = [];
     try {
       dirs = fs.readdirSync(store.base, { withFileTypes: true });
-    } catch {}
+    } catch {
+      // `.rikai/` がまだない（最初の `new` の前）・読めない：トピックなし。出来たら、次の走査が拾う
+    }
     for (const d of dirs) {
       if (!(d.isDirectory() && SLUG_RE.test(d.name))) continue;
       const file = path.join(store.base, d.name, 'meta.json');

@@ -159,7 +159,8 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
   }
 
   return {
-    // 画像を assets/ に保存し、名前を返す。名前は、中身から決める（同じ画像は、同じ名前＝重ならない）。ロックの下で書く
+    // 画像を assets/ に保存し、名前を返す。名前は、中身から決める（同じ画像は、同じ名前＝重ならない）。ロックの下で書く。
+    // `written` を通さない（失敗しても、戻さない）：名前が中身のハッシュなので、書けたファイルが残っても、どのトピックのデータからも参照されず、同じ画像を送り直せば、そのまま使われる（無害）
     attach(b: AttachBody): { name: string } {
       const { buf, name } = decodeImage(b.data);
       return mutate(b.topic, (meta) => {

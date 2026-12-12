@@ -1,8 +1,7 @@
 // CLI の引数の解釈（cli/args.ts）：値を取るオプションと、取らないオプション（--help・--version・-h・-v・--no-open）の区別。
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { parseArgs, pollTimeoutSec } from '../../src/cli/args';
-import { WAIT_TIMEOUT_SEC } from '../../src/server/agent';
+import { parseArgs, pollTimeoutSec, WAIT_TIMEOUT_SEC } from '../../src/cli/args';
 import { httpError } from './helpers';
 
 test('--help・-h・--version・-v は、値を取らない（次の引数を、飲み込まない）', () => {

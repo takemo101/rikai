@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, expect, test } from 'vitest';
 import { type Applied, extractPayload, type ScoreSpec, scoreRun, summarize } from '../../eval/score';
 import type { Axis, Expect } from '../../eval/types';
-import type { ApplyResult } from '../../src/server/agent';
+import type { ApplyResult } from '../../src/server/apply';
 
 const ROOT = `# 題\n\n${'本文です。'.repeat(40)}\n\nアクセストークンの有効期限は 15 分。\n`;
 

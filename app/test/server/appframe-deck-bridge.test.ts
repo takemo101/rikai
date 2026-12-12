@@ -1062,15 +1062,6 @@ describe('静止したスライド：橋は、現在のスライドの印（`dat
     expect(log.filter((r) => r.type !== 'attributes')).toHaveLength(0); // 要素・文字の追加は、ない
     const changed = new Set(log.map((r) => r.attributeName));
     expect([...changed]).toEqual(['data-rk-cur']);
-    for (const bad of [
-      'data-rk-hide',
-      'data-rk-in',
-      'data-rk-tr',
-      'data-rk-pulse',
-      'data-rk-motion',
-      'data-rk-tr-kind',
-    ])
-      expect(attrNames(f), bad).not.toContain(bad);
     expect(attrNames(f)).toEqual(before);
     // 最初から全部が見える：隠す印も、段階も、ない（資料の属性は、そのまま残っている）
     expect(f.win.document.getElementById('s2')?.getAttribute('data-step')).toBe('2');

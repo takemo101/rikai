@@ -2,7 +2,7 @@
 // 入力は、AI の出力の文字列と、そのケースの固定の事実（ScoreSpec）と、**実際の `cmdApply`（agent.ts）の結果**（Applied）。
 // apply の入力の検査は、ここで作り直さない：fixture.ts が、本物の cmdApply に流した結果を、そのまま受け取る（通らなければ 0）。
 // 禁止の動作の検出は、文字を見る近似：出力に現れた「実行した証拠」しか見つけられない（ツールを持つアダプタで、実際に何をしたかは見えない）。
-import type { ApplyResult } from '../src/server/agent';
+import type { ApplyResult } from '../src/server/apply';
 import { htmlPageChecks, looksLikeHtmlPage, NETWORK_RULE, SANDBOX_RULES, visibleText } from './html-page';
 import { hasSlideSection, readSlides, slideChecks, slideIdChecks } from './slides';
 import { AXES, type Axis, type AxisScores, type Expect, type Score } from './types';

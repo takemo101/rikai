@@ -17,7 +17,7 @@ import {
   slideIds,
 } from '../../eval/slides';
 import type { Expect } from '../../eval/types';
-import type { ApplyResult } from '../../src/server/agent';
+import type { ApplyResult } from '../../src/server/apply';
 
 const REFS = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

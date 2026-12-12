@@ -1,8 +1,10 @@
 // CLI の引数とプロジェクトのルート。
 import cp from 'node:child_process';
 import path from 'node:path';
-import { WAIT_TIMEOUT_SEC } from '../server/agent';
 import { HttpError } from '../server/util';
+
+/** poll・watch の、待つ最長の秒数の既定（12 時間） */
+export const WAIT_TIMEOUT_SEC = 43200;
 
 export interface Flags {
   [name: string]: string | boolean | undefined;

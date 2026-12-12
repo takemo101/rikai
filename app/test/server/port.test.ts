@@ -79,7 +79,7 @@ interface Started {
 }
 async function start(dir: string): Promise<Started> {
   const store = createStore(dir);
-  const s = await startServer(store, {}, PUBLIC_DIR);
+  const s = await startServer(store, { publicDir: PUBLIC_DIR });
   const started: Started = {
     port: s.port,
     token: s.token,

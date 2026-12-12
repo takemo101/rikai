@@ -1,4 +1,4 @@
-// 実行できる枠（html-app）の文書に、AI の中身より前に差し込む「橋」と「土台のスタイル」（F28・F40）。文字列を作る、純粋な関数だけ（`appframe.ts` が使う）。
+// 実行できる枠（html-app）の文書に、AI の中身より前に差し込む「橋」と「土台のスタイル」（F28・F40）。文字列を作る、純粋な関数だけ（`app.ts` が使う。橋の文字列に加えて、枠の文書の組み立て〔`frameDocument`〕も、ここ）。
 // 橋は、枠と画面の通信路（どれも `postMessage`）：枠 → 画面は `resize`（高さ）・`pin`・`pick`・`pick-cancel`・`state`・`esc`・`snapshot`、画面 → 枠は `theme`（ライト／ダーク）・`pick-start`・`pick-cancel`・`snapshot-req`・`scroll`（完全な HTML のページの枠だけ）。
 // 完全な HTML のページの枠は、続けて入る別の橋（`appframe-page-bridge.ts`）とも、やり取りする（形の正本は `shared/htmlpage-bridge.ts` の先頭と `docs/features/html-page.md`）。枠は、オリジンのない文書（sandbox に allow-same-origin がない）なので、送り先のオリジンは、指定できない（`'*'`）。送るのは、枠が自分で作った値（高さ・選んだ要素・状態・画像。画面の秘密は、渡らない）。
 // **受ける側（画面）が、送り元の窓（`contentWindow`）で、検査する**（画面の側の `web/htmlapp/frameBridge.ts`）。枠が受けるのも、`e.source === parent` と、値の形を確かめてから。

@@ -7,8 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
+import { WAIT_TIMEOUT_SEC } from '../../src/cli/args';
 import { COMMAND_NAMES, infoReply, topHelp } from '../../src/cli/help';
-import { WAIT_TIMEOUT_SEC } from '../../src/server/agent';
 import { addComment, cliResult, makeTopic, removeProject, runCli, singleAsk, submit, tempProject } from './helpers';
 
 interface ServerInfo {

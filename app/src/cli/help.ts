@@ -438,7 +438,7 @@ function unknown(name: string, style: Style): Reply {
  * ヘルプ・バージョンの要求なら、出す文字と終了コードを返す（そうでなければ null：コマンドを実行する）。
  * ここで返すものは、ストアを作らず、プロジェクトに何も書かない。
  *  - `--help`・`-h`・`help [コマンド]`・引数なし → ヘルプ（標準出力・終了コード 0）。`<コマンド> --help` は、そのコマンドの詳しい説明
- *  - `--version`・`-v`・`version` → `rikai 0.1.2`（標準出力・終了コード 0）
+ *  - `--version`・`-v`・`version` → `rikai <VERSION>`（標準出力・終了コード 0）
  *  - 未知のコマンド（`--help` を付けても）→ 「未知のコマンド: xxx」とヘルプを、標準エラー・終了コード 1
  */
 export function infoReply(pos: string[], flags: Flags, style: Style): Reply | null {

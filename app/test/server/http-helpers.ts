@@ -31,7 +31,7 @@ export interface TestServer {
 }
 
 export async function startTestServer(p: Project): Promise<TestServer> {
-  const { server, port, token } = await startServer(p.store, p.hooks, PUBLIC_DIR);
+  const { server, port, token } = await startServer(p.store, { hooks: p.hooks, publicDir: PUBLIC_DIR });
   return {
     port,
     token,

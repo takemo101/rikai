@@ -2,9 +2,9 @@
 // 何を出すか（round の重複・取りこぼし・closed の条件）は、server/agent.ts の `watch`。ここは、プロセスの側：引数の検査・出力の書き込み・
 // 標準出力が閉じたとき（EPIPE）と、親が死んだときの終了・診断（標準エラー）。合言葉・サーバーには触れない（poll と同じく、`.rikai/` のファイルだけを見る）。
 import fs from 'node:fs';
-import { type Agent, WAIT_TIMEOUT_SEC } from '../server/agent';
+import type { Agent } from '../server/agent';
 import { HttpError } from '../server/util';
-import type { Flags } from './args';
+import { type Flags, WAIT_TIMEOUT_SEC } from './args';
 
 /** `--timeout <秒>`：0 より大きい数だけ（poll〔`cli/args.ts` の `pollTimeoutSec`〕と違い、0・数でない値・値なしを、黙って既定に戻さず、400 で拒む）。指定がなければ、既定（12 時間） */
 export function timeoutSec(flags: Flags): number {

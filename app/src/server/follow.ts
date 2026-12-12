@@ -1,6 +1,6 @@
 // 出力用の、コメントの位置の探し直し（F70）：poll・pull の `anchor.follow`・apply の `follow[]`。**保存しない**（毎回、保存した `anchor` と、版の Markdown から求める）。
 // 画面は、描いた本文（`textIndex`）で探す。ここは、Markdown から作った本文（`plainTextOf`）で探す近似なので、境目の近いものは、画面と食い違うことがある。
-import { type Budget, type Follow, locateQuote, newBudget, type Prepared, prepare } from '../shared/reanchor';
+import { type Budget, type Follow, locateQuote, type Prepared, prepare } from '../shared/reanchor';
 import type { Anchor, FollowOut } from '../shared/types';
 import { type DocIndex, parseDoc, plainTextOf } from '../shared/where';
 
@@ -57,5 +57,3 @@ export function followOut(
   const r = locateQuote(doc.text, doc.prepared, anchor, budget);
   return r.state === 'exact' ? null : toOut(r, doc.text);
 }
-
-export { newBudget };

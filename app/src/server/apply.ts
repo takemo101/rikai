@@ -1,0 +1,353 @@
+// apply（AI の返信・新しい版・子ページを反映する）：入力の検査と、書き込み。入力の形は SKILL.md の「apply」の節と 1 対 1（`agent.ts` は、届いた round の出力・待ち方で、変わる理由が違う）。
+// 標準出力には書かない：値を返す（出すのは cli/main.ts）。ロックの下（`store.mutate` の中）で呼ぶ。
+import fs from 'node:fs';
+import path from 'node:path';
+import { newBudget } from '../shared/reanchor';
+import type { Anchor, Ask, FollowOut, Message, Meta, PageKind, Round, Thread, ThreadsFile } from '../shared/types';
+import { type HtmlIndex, hasSlideSection, indexHtml } from '../shared/where-html';
+import { normAnchor, normSlide } from './anchor';
+import { normAsk } from './ask';
+import { followOut, plainDocOf } from './follow';
+import { htmlTooBigMessage, nextId, SLUG_RE, type Store } from './store';
+import { HttpError, now } from './util';
+import type { Written } from './written';
+
+export interface ApplyResult {
+  ok: true;
+  handledRounds: number[];
+  newPages: string[];
+  revised: Record<string, number>;
+  repliedThreads: string[];
+  newThreads: string[];
+  unansweredThreads?: string[];
+  /** 資料を直したページの、位置が変わったコメント（F70）：そのまま見つからないもの（解決済みは除く）。`state`＝moved（自動で付け替わる）・review（要確認）・orphan（見つからない）。なければ省く */
+  follow?: { thread: string; page: string; state: FollowOut['state']; reason: string; score: number }[];
+  warning?: string;
+}
+
+// apply の入力は、AI が書く JSON。境界（applyChanges の検査）で、一度だけ型を確かめる：以降は、検査済みの形（下の 4 つ）だけを使う
+type Loose = Record<string, unknown>;
+interface NewPage {
+  id: string;
+  title: string;
+  /** ページの種類（`html` を渡したときだけ `html`。`markdown` と排他） */
+  kind: PageKind;
+  /** 資料の本文：`kind` が `md` なら Markdown・`html` なら HTML */
+  body: string;
+  parent: string;
+}
+interface Revision {
+  page: string;
+  /** 資料の新しい版の全文：ページの種類（`meta.pages[page].kind`）に合う形（Markdown か HTML） */
+  body: string;
+  title: string | null;
+}
+interface Reply {
+  thread: string;
+  body: string;
+  page: string | null;
+  ask: Ask | null;
+}
+interface NewThread {
+  page: string;
+  body: string;
+  link: string | null;
+  anchor: Anchor | null;
+  ask: Ask | null;
+}
+
+const isObj = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** 配列の項目（pages など）。null・省略は「なし」。配列でないもの・オブジェクトでない項目は、断る（黙って空にすると、返信が失われる）。断った項目は null（添字を保つ） */
+function itemsOf(v: unknown, key: string, errs: string[]): (Loose | null)[] {
+  if (v == null) return [];
+  if (!Array.isArray(v)) {
+    errs.push(`${key} は配列で指定してください`);
+    return [];
+  }
+  return v.map((x, i) => {
+    if (isObj(x)) return x;
+    errs.push(`${key}[${i}] はオブジェクトで指定してください`);
+    return null;
+  });
+}
+
+/** 文字列の項目。省略（null）は ''（空かどうかは、呼ぶ側が断る）。文字列でない値は、断って undefined */
+function textOf(o: Loose, key: string, w: string, errs: string[]): string | undefined {
+  const v = o[key];
+  if (v == null) return '';
+  if (typeof v === 'string') return v;
+  errs.push(`${w}.${key} は文字列で指定してください`);
+  return undefined;
+}
+
+/**
+ * 資料の本文の項目：`markdown`（Markdown）か `html`（完全な HTML のページ）の、**どちらか 1 つ**（両方は断る）。
+ * `want`：渡す先のページの種類（既存のページの新しい版。種類は、作ったときに決まり、変えない：合わないものは断る）。新しいページ（null）は、渡した項目で決まる（どちらもなければ Markdown：従来の「markdown が空」）。
+ * HTML は、1 版 `PAGE_HTML_MAX`（UTF-8 のバイト数）まで。誤りは `errs` に集める（呼ぶ側が、まとめて 400）
+ */
+function bodyOf(o: Loose, w: string, want: PageKind | null, errs: string[]): { kind: PageKind; body: string } {
+  const hasMd = o.markdown != null;
+  const hasHtml = o.html != null;
+  const kind: PageKind = want ?? (hasHtml ? 'html' : 'md');
+  if (hasMd && hasHtml) {
+    errs.push(`${w} は、markdown と html の、どちらか 1 つだけ指定してください`);
+    return { kind, body: '' };
+  }
+  const key = kind === 'html' ? 'html' : 'markdown';
+  const wrong = kind === 'html' ? 'markdown' : 'html';
+  if (o[wrong] != null) {
+    errs.push(
+      `${w}.${wrong} は渡せません。このページは ${kind === 'html' ? 'HTML' : 'Markdown'} のページです。${key} で渡してください`,
+    );
+    return { kind, body: '' };
+  }
+  const body = textOf(o, key, w, errs);
+  if (body !== undefined && !body.trim()) errs.push(`${w}.${key} が空`);
+  else if (kind === 'html' && body !== undefined) {
+    const tooBig = htmlTooBigMessage(body, `${w}.html`);
+    if (tooBig) errs.push(tooBig);
+  }
+  return { kind, body: body ?? '' };
+}
+
+/** applyChanges が、ストアから使うもの。`listRounds` は、agent が peek・watch と共有する */
+export type ApplyDeps = Pick<Store, 'tdir' | 'pageFileOf'> & { listRounds(slug: string): Round[] };
+
+/** 検査（すべての誤りを集めて、あれば、何も書かずに 400）→ 書き込み。書き込みは、written を通す。ロックの下（mutate の中）で呼ぶ */
+export function applyChanges(
+  { tdir, pageFileOf, listRounds }: ApplyDeps,
+  slug: string,
+  payload: unknown,
+  meta: Meta,
+  th: ThreadsFile,
+  written: Written,
+): ApplyResult {
+  if (payload != null && !isObj(payload)) throw new HttpError(400, '入力は JSON のオブジェクトで指定してください');
+  const P: Loose = payload ?? {};
+  const errs: string[] = [];
+  const known = new Set(Object.keys(meta.pages));
+  const created = new Set<string>();
+  const hasPage = (id: string) => known.has(id) || created.has(id);
+
+  const newPages: NewPage[] = [];
+  itemsOf(P.pages, 'pages', errs).forEach((p, i) => {
+    if (!p) return;
+    const w = `pages[${i}]`;
+    const id = typeof p.id === 'string' ? p.id : '';
+    if (!SLUG_RE.test(id)) errs.push(`${w}.id は英小文字・数字・ハイフン`);
+    else if (hasPage(id)) errs.push(`${w}.id が既存: ${id}`);
+    const title = textOf(p, 'title', w, errs);
+    if (title !== undefined && !title.trim()) errs.push(`${w}.title が空`);
+    const { kind, body } = bodyOf(p, w, null, errs);
+    const rawParent = p.parent || 'root';
+    const parent = typeof rawParent === 'string' ? rawParent : null;
+    if (parent === null || !hasPage(parent)) errs.push(`${w}.parent が存在しない: ${rawParent}`);
+    if (SLUG_RE.test(id)) created.add(id);
+    newPages.push({ id, title: (title ?? '').trim(), kind, body, parent: parent ?? 'root' });
+  });
+
+  const revised: Record<string, number> = {};
+  const revisions: Revision[] = [];
+  itemsOf(P.revisions, 'revisions', errs).forEach((r, i) => {
+    if (!r) return;
+    const w = `revisions[${i}]`;
+    const page = typeof r.page === 'string' ? r.page : '';
+    if (!known.has(page)) errs.push(`${w}.page が既存ページではない: ${r.page}`);
+    else if (revised[page]) errs.push(`${w}.page を1回の apply で2回直せない: ${r.page}`);
+    else revised[page] = (meta.pages[page]?.versions ?? 0) + 1;
+    const { body } = bodyOf(r, w, known.has(page) ? (meta.pages[page]?.kind ?? 'md') : null, errs);
+    const title = textOf(r, 'title', w, errs);
+    revisions.push({ page, body, title: title ? title.trim() : null });
+  });
+
+  const replies: Reply[] = [];
+  itemsOf(P.replies, 'replies', errs).forEach((r, i) => {
+    if (!r) return;
+    const w = `replies[${i}]`;
+    const thread = typeof r.thread === 'string' ? r.thread : '';
+    if (!th.threads.some((t) => t.id === thread)) errs.push(`${w}.thread が存在しない: ${r.thread}`);
+    const body = textOf(r, 'body', w, errs);
+    if (body !== undefined && !body.trim()) errs.push(`${w}.body が空`);
+    if (r.page != null && !(typeof r.page === 'string' && hasPage(r.page)))
+      errs.push(`${w}.page が存在しない: ${r.page}`);
+    replies.push({
+      thread,
+      body: body ?? '',
+      page: typeof r.page === 'string' && r.page ? r.page : null,
+      ask: normAsk(r.ask, w, errs),
+    });
+  });
+  // スライド全体を指す位置（確認問題：F73）：`{ id }`。HTML のページの、この apply のあとの最新の版にある `section.slide` の `id` だけ（自動の ID `a-…` は、ソースにないので、確かめられない：通す）
+  const slideIndex = new Map<string, HtmlIndex | null>();
+  const slideSource = (page: string): string | null => {
+    const rev = revisions.find((x) => x.page === page);
+    if (rev) return rev.body;
+    const created = newPages.find((x) => x.id === page);
+    if (created) return created.body;
+    try {
+      return fs.readFileSync(pageFileOf(meta, page, meta.pages[page]?.versions ?? 1), 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      return null;
+    }
+  };
+  const slideErrors = (raw: unknown, page: string, w: string): void => {
+    if (!isObj(raw)) {
+      errs.push(`${w} はオブジェクトで指定してください`);
+      return;
+    }
+    const slide = normSlide(raw);
+    if (!slide) {
+      errs.push(`${w}.id が不正です（英数字で始まる、64 字までの識別子。スライドの data-slide-id か id）`);
+      return;
+    }
+    const kind = newPages.find((x) => x.id === page)?.kind ?? meta.pages[page]?.kind ?? 'md';
+    if (!hasPage(page)) return; // page の誤りは、別に出す
+    if (kind !== 'html') {
+      errs.push(`${w} は、HTML のページにだけ付けられます（${page} は Markdown のページです）`);
+      return;
+    }
+    if (slide.id.startsWith('a-')) return;
+    if (!slideIndex.has(page)) {
+      const src = slideSource(page);
+      slideIndex.set(page, src === null ? null : indexHtml(src));
+    }
+    const idx = slideIndex.get(page);
+    if (idx && !hasSlideSection(idx, slide.id))
+      errs.push(`${w}.id が存在しない: ${slide.id}（このページの section.slide の data-slide-id か id）`);
+  };
+  const newThreads: NewThread[] = [];
+  itemsOf(P.threads, 'threads', errs).forEach((r, i) => {
+    if (!r) return;
+    const w = `threads[${i}]`;
+    const page = typeof r.page === 'string' ? r.page : '';
+    if (!hasPage(page)) errs.push(`${w}.page が存在しない: ${r.page}`);
+    const body = textOf(r, 'body', w, errs);
+    if (body !== undefined && !body.trim()) errs.push(`${w}.body が空`);
+    if (r.link != null && !(typeof r.link === 'string' && hasPage(r.link)))
+      errs.push(`${w}.link が存在しない: ${r.link}`);
+    if (r.anchor != null && !isObj(r.anchor)) errs.push(`${w}.anchor はオブジェクトで指定してください`);
+    else if (r.anchor?.slide != null) slideErrors(r.anchor.slide, page, `${w}.anchor.slide`);
+    newThreads.push({
+      page,
+      body: body ?? '',
+      link: typeof r.link === 'string' && r.link ? r.link : null,
+      anchor: normAnchor(r.anchor),
+      ask: normAsk(r.ask, w, errs),
+    });
+  });
+
+  const pendingRounds = listRounds(slug).filter((r) => r.status === 'pending');
+  let handle = pendingRounds;
+  if (P.round != null) {
+    handle = pendingRounds.filter((r) => r.round === Number(P.round));
+    if (!handle.length) errs.push(`round ${P.round} は未処理ではありません`);
+  } else if (pendingRounds.length > 1) {
+    // poll・pull が出すのは、いちばん古い round だけ。省略して全部を処理済みにすると、読んでいない round の発言に、返信せずに済ませてしまう
+    errs.push(
+      `未処理の round が複数あります（${pendingRounds.map((r) => r.round).join('・')}）。poll・pull が出すのは、いちばん古い round だけです。読んだ round を、round に指定して、1 つずつ処理してください`,
+    );
+  }
+  if (errs.length) throw new HttpError(400, errs.join('\n'));
+
+  // ここから書き込み
+  for (const p of newPages) {
+    written.makeDir(path.join(tdir(slug), 'pages', p.id));
+    meta.pages[p.id] = {
+      title: p.title,
+      parent: p.parent,
+      versions: 1,
+      createdAt: now(),
+      ...(p.kind === 'html' ? { kind: 'html' as const } : {}),
+    };
+    written.save(pageFileOf(meta, p.id, 1), p.body);
+  }
+  for (const r of revisions) {
+    const pg = meta.pages[r.page];
+    if (!pg) continue; // 検証済み（known にある）ので、ここには来ない
+    pg.versions += 1;
+    if (r.title) pg.title = r.title;
+    written.save(pageFileOf(meta, r.page, pg.versions), r.body);
+  }
+  const replied: string[] = [];
+  for (const r of replies) {
+    const t = th.threads.find((x) => x.id === r.thread);
+    if (!t) continue; // 検証済み
+    const msg: Message = {
+      id: nextId(th, 'm'),
+      author: 'ai',
+      kind: 'reply',
+      at: now(),
+      text: r.body,
+      sent: true,
+      ...(r.ask ? { ask: r.ask } : {}),
+      ...(r.page ? { page: r.page } : {}),
+      ...(revised[t.page] ? { revision: revised[t.page] } : {}),
+    };
+    t.messages.push(msg);
+    replied.push(t.id);
+  }
+  const started: string[] = [];
+  for (const r of newThreads) {
+    const pg = meta.pages[r.page] || { versions: 1 };
+    const t: Thread = {
+      id: nextId(th, 't'),
+      page: r.page,
+      version: pg.versions,
+      anchor: r.anchor,
+      resolved: false,
+      resolveSent: true,
+      createdAt: now(),
+      origin: 'ai',
+      messages: [
+        {
+          id: nextId(th, 'm'),
+          author: 'ai',
+          kind: 'reply',
+          at: now(),
+          text: r.body,
+          sent: true,
+          ...(r.ask ? { ask: r.ask } : {}),
+          ...(r.link ? { page: r.link } : {}),
+        },
+      ],
+    };
+    th.threads.push(t);
+    started.push(t.id);
+  }
+  const handledNos = handle.map((r) => r.round);
+  const unanswered: string[] = [];
+  for (const r of handle) {
+    r.status = 'handled';
+    r.handledAt = now();
+    written.saveJson(path.join(tdir(slug), 'rounds', `${String(r.round).padStart(3, '0')}.json`), r);
+    // 返信が要るのは、新しい発言があるとき、または再開されたとき（「解決」だけの通知には、返信しなくてよい）
+    for (const it of r.items)
+      if (!replied.includes(it.thread) && (it.new.length || it.userMarked === 'reopened')) unanswered.push(it.thread);
+  }
+  meta.pending = (meta.pending || []).filter((n) => !handledNos.includes(n));
+  // 資料を直したページの、位置が変わったコメント（F70）：新しい版の本文で、引用がそのままでは見つからないもの（解決済みは除く）。AI が、次の返信で、位置を確かめられるように
+  const followed: NonNullable<ApplyResult['follow']> = [];
+  const budget = newBudget();
+  for (const r of revisions) {
+    const pg = meta.pages[r.page];
+    const doc = pg && pg.kind !== 'html' ? plainDocOf(r.body) : null; // HTML のページの `follow` は、出さない（サーバーの文字は、ブラウザが描く文字と一致しない。画面で見る）
+    if (!pg || !doc) continue;
+    for (const t of th.threads) {
+      if (t.page !== r.page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
+      const f = followOut(doc, t.anchor, budget);
+      if (f) followed.push({ thread: t.id, page: r.page, state: f.state, reason: f.reason, score: f.score });
+    }
+  }
+  return {
+    ok: true,
+    handledRounds: handledNos,
+    newPages: [...created],
+    revised,
+    repliedThreads: replied,
+    newThreads: started,
+    ...(followed.length ? { follow: followed } : {}),
+    ...(unanswered.length ? { unansweredThreads: unanswered, warning: '返信していないスレッドがあります' } : {}),
+  };
+}
