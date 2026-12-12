@@ -178,7 +178,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
     comment(b: CommentBody): { thread: string } {
       return mutate(b.topic, (meta, th) => {
         assertOpen(meta);
-        const pg = meta.pages[b.page];
+        const pg = store.pageOf(meta, b.page);
         if (!pg) throw new HttpError(400, 'ページがありません');
         if (Number(b.version) !== pg.versions) throw new HttpError(400, '最新版にだけコメントできます');
         const text = str(b.text).trim();

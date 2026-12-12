@@ -105,17 +105,21 @@ export async function ensureServer(store: Store): Promise<ServerInfo> {
   throw new Error(`サーバーを起動できませんでした。${path.join(store.base, '.server.log')} を確認してください`);
 }
 
-/** サーバーを止める。止めたか（動いていなかったら false） */
-export function stopServer(store: Store): boolean {
-  const info = readServerInfo(store);
-  if (!info) return false;
-  try {
-    process.kill(info.pid, 'SIGTERM');
-  } catch {
-    // すでに終わっている・送れない：下で、.server.json を消す
+/**
+ * サーバーを止める。止めたか（動いていなかったら false）。動いているかは、`runningServer` と同じ（pid が生きていて、合言葉で疎通する）：
+ * 強制終了のあとに残った `.server.json` の pid は、別のプロセスに使い回されうるので、疎通しないものには、何も送らない（残りは、消す）。
+ */
+export async function stopServer(store: Store): Promise<boolean> {
+  const info = await runningServer(store);
+  if (info) {
+    try {
+      process.kill(info.pid, 'SIGTERM');
+    } catch {
+      // 疎通のあと、送る前に終わった：下で、.server.json を消す
+    }
   }
   removeServerInfo(store);
-  return true;
+  return info !== null;
 }
 
 export function openBrowser(url: string): void {

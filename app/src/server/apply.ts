@@ -147,15 +147,16 @@ export function applyChanges(
     newPages.push({ id, title: (title ?? '').trim(), kind, body, parent: parent ?? 'root' });
   });
 
-  const revised: Record<string, number> = {};
+  // ページ ID は、`constructor` でもよい：`{}` に引くと、継承の名前が「直した」に見える（`Map`）
+  const revised = new Map<string, number>();
   const revisions: Revision[] = [];
   itemsOf(P.revisions, 'revisions', errs).forEach((r, i) => {
     if (!r) return;
     const w = `revisions[${i}]`;
     const page = typeof r.page === 'string' ? r.page : '';
     if (!known.has(page)) errs.push(`${w}.page が既存ページではない: ${r.page}`);
-    else if (revised[page]) errs.push(`${w}.page を1回の apply で2回直せない: ${r.page}`);
-    else revised[page] = (meta.pages[page]?.versions ?? 0) + 1;
+    else if (revised.has(page)) errs.push(`${w}.page を1回の apply で2回直せない: ${r.page}`);
+    else revised.set(page, (meta.pages[page]?.versions ?? 0) + 1);
     const { body } = bodyOf(r, w, known.has(page) ? (meta.pages[page]?.kind ?? 'md') : null, errs);
     const title = textOf(r, 'title', w, errs);
     revisions.push({ page, body, title: title ? title.trim() : null });
@@ -283,7 +284,7 @@ export function applyChanges(
       sent: true,
       ...(r.ask ? { ask: r.ask } : {}),
       ...(r.page ? { page: r.page } : {}),
-      ...(revised[t.page] ? { revision: revised[t.page] } : {}),
+      ...(revised.has(t.page) ? { revision: revised.get(t.page) } : {}),
     };
     t.messages.push(msg);
     replied.push(t.id);
@@ -344,7 +345,7 @@ export function applyChanges(
     ok: true,
     handledRounds: handledNos,
     newPages: [...created],
-    revised,
+    revised: Object.fromEntries(revised),
     repliedThreads: replied,
     newThreads: started,
     ...(followed.length ? { follow: followed } : {}),

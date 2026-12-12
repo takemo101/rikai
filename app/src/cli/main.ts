@@ -12,7 +12,7 @@ import { allTopicsClosed, createStore, type Store } from '../server/store';
 import { HttpError, now } from '../server/util';
 import { createChangeFeed } from '../server/watch';
 import { normProgress } from '../shared/progressMsg';
-import { type Flags, parseArgs, pollTimeoutSec, projectRoot } from './args';
+import { type Flags, parseArgs, pollTimeoutSec, projectRoot, requireTopic, TOPIC_COMMANDS } from './args';
 import { infoReply } from './help';
 import { readStdin } from './stdin';
 import { ensureServer, openBrowser, postServer, runningServer, stopServer } from './viewer';
@@ -59,7 +59,8 @@ async function cmdOpen(store: Store, slug: string, flags: Flags): Promise<void> 
   const meta = store.loadMeta(slug); // 存在しない・読めない形のトピックは、サーバーを起動する前に断る（失敗した open が、サーバーも .rikai/ も残さない）
   const view = !!flags.view && meta.closed; // --view：終了したトピックを、開き直さず（`closed` を変えず）、閲覧専用で見る
   const info = await ensureServer(store);
-  if (!view)
+  // 閉じていないトピックは、書かない（`mutate` は、`rev` を進め、画面に「変わった」を送る）。サーバーを起こしている間に閉じられたかもしれないので、読み直す
+  if (!view && store.loadMeta(slug).closed)
     store.mutate(slug, (m) => {
       m.closed = false;
       return {};
@@ -130,6 +131,8 @@ async function main(): Promise<void> {
   const agent = createAgent(store);
   const slug = pos[1] as string;
   try {
+    // トピック名が要るコマンドは、省略を、ここで断る（`checkSlug` は、省略を想定しない）。`watch` は、自分の形（1 行の error）で断る（`cmdWatch`）
+    if (cmd && TOPIC_COMMANDS.has(cmd)) requireTopic(cmd, pos[1]);
     switch (cmd) {
       case 'serve':
         return cmdServe(store);
@@ -176,7 +179,7 @@ async function main(): Promise<void> {
       case 'status':
         return out(agent.status(slug));
       case 'stop':
-        return out({ ok: true, stopped: stopServer(store) });
+        return out({ ok: true, stopped: await stopServer(store) });
     }
   } catch (e) {
     out({ ok: false, errors: String((e as Error).message).split('\n') });
