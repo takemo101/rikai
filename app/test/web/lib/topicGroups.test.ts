@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import {
+  buildRows,
+  buildSections,
   byTitle,
   foldQuery,
   GROUP_LIMIT,
@@ -9,6 +11,10 @@ import {
   pagesToShow,
   visibleOf,
 } from '../../../src/web/layout/topicGroups';
+import { parseHash } from '../../../src/web/lib/route';
+import { DEFAULT_SIDE_FOLD } from '../../../src/web/lib/storage';
+import { buildView } from '../../../src/web/lib/view';
+import { meta, msg, summary, thread, topicState } from '../helpers';
 
 test('グループ：終了→終了・あなたの番と未送信→あなたの番・そのほか（読めない形式も）→進行中。終了は、あなたの番より先', () => {
   expect(groupOf({ closed: true }, { kind: 'closed' })).toBe('closed');
@@ -89,4 +95,86 @@ test('ページの木：先頭の上限＋いまのページとその祖先（�
   const loop = pagesToShow(['x', 'y', 'z'], (id) => (id === 'x' ? 'y' : 'x'), 'x', 1, false);
   expect(loop.has('x')).toBe(true);
   expect(PAGES_LIMIT).toBe(8);
+});
+
+// ---- 行と区画（`TopicList` から出した、純粋な組み立て） ----
+
+const noneSeen: ReadonlySet<string> = new Set();
+
+test('buildRows：開いているトピックは、画面が持つ最新のスレッド・終了から決める（一覧の要約より優先）。ほかは要約だけ。題の順', () => {
+  // 一覧の要約は「進行中・終了していない」と言うが、画面は、AI の新着返信と、終了を知っている
+  const aiReply = thread({ messages: [msg({ id: 'q', author: 'user' }), msg({ id: 'r', author: 'ai' })] });
+  const view = buildView(
+    parseHash('#/a/root'),
+    topicState({ meta: meta({ slug: 'a', closed: false }), threads: [aiReply] }),
+  );
+  const rows = buildRows([summary('b', { title: 'ビー' }), summary('a', { title: 'エー' })], 'a', view, noneSeen);
+  expect(rows.map((r) => [r.t.slug, r.group])).toEqual([
+    ['a', 'yours'],
+    ['b', 'active'],
+  ]);
+  expect(rows[0]?.progress?.threads.total).toBe(1); // 要約の進み具合は null：画面のスレッドから数える
+  expect(rows[1]?.progress).toBeNull();
+
+  // 見た（`seen`）AI の返信は、あなたの番にしない
+  const seen = new Set(['r']);
+  expect(buildRows([summary('a')], 'a', view, seen)[0]?.group).toBe('active');
+
+  // 開いているトピックが、画面で終了していれば、要約が終了していなくても、終了
+  const closed = buildView(parseHash('#/a/root'), topicState({ meta: meta({ slug: 'a', closed: true }) }));
+  expect(buildRows([summary('a')], 'a', closed, noneSeen)[0]).toMatchObject({ closed: true, group: 'closed' });
+  // 読めない形式は、進行中・進み具合なし
+  expect(buildRows([summary('x', { unsupported: true })], null, null, noneSeen)[0]).toMatchObject({
+    turn: null,
+    progress: null,
+    group: 'active',
+  });
+});
+
+const topics = (n: number, over: (i: number) => Record<string, unknown> = () => ({})) =>
+  Array.from({ length: n }, (_, i) =>
+    summary(`t${String(i).padStart(2, '0')}`, { title: `資料 ${i + 1}`, ...over(i) }),
+  );
+
+test('buildSections：グループごとに、見せる数だけ（いまのトピックは、いつも見せる）。終了は、開くまで、いまのトピックだけ。見出しは、2 つ以上のグループがあるときだけ', () => {
+  const rows = buildRows(
+    topics(12, (i) => (i >= 9 ? { closed: true } : {})),
+    't07',
+    null,
+    noneSeen,
+  );
+  const { sections, flat, labelled } = buildSections(rows, DEFAULT_SIDE_FOLD, 't07', '');
+  expect(flat).toBeNull();
+  expect(labelled).toBe(true); // 進行中・終了
+  const active = sections.find((x) => x.key === 'active');
+  expect(active).toMatchObject({ total: 9, hidden: 2, expanded: false, open: true });
+  expect(active?.shown.map((r) => r.t.slug)).toEqual(['t00', 't01', 't02', 't03', 't04', 't05', 't07']); // 6 件＋いまのトピック（元の順）
+  const closed = sections.find((x) => x.key === 'closed');
+  expect(closed).toMatchObject({ total: 3, hidden: 3, open: false });
+  expect(closed?.shown).toEqual([]); // 畳んだ終了：いまのトピックがここになければ、何も見せない
+
+  // 「ほか n 件」を開く・終了を開く
+  const open = buildSections(rows, { ...DEFAULT_SIDE_FOLD, activeMore: true, closedOpen: true }, 't07', '').sections;
+  expect(open.find((x) => x.key === 'active')?.hidden).toBe(0);
+  expect(open.find((x) => x.key === 'closed')).toMatchObject({ open: true, hidden: 0, total: 3 });
+
+  // グループが 1 つだけなら、見出しなし
+  expect(buildSections(buildRows(topics(3), null, null, noneSeen), DEFAULT_SIDE_FOLD, null, '').labelled).toBe(false);
+});
+
+test('buildSections：絞り込み中は、グループを分けず、一致したものをすべて（グループの順）。区画は空', () => {
+  const rows = buildRows(
+    [
+      summary('c', { title: '終わった資料', closed: true }),
+      summary('a', { title: '資料 A' }),
+      summary('b', { title: '別の物' }),
+    ],
+    null,
+    null,
+    noneSeen,
+  );
+  const r = buildSections(rows, DEFAULT_SIDE_FOLD, null, foldQuery('資料'));
+  expect(r.sections).toEqual([]);
+  expect(r.flat?.map((x) => x.t.slug)).toEqual(['a', 'c']);
+  expect(buildSections(rows, DEFAULT_SIDE_FOLD, null, foldQuery('ない')).flat).toEqual([]);
 });

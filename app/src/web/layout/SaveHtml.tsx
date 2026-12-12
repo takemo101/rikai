@@ -13,7 +13,7 @@ import { HTML_SAVE_FAILED } from '../lib/messages';
 import { isHtmlPage, type View } from '../lib/view';
 import { useDoc } from '../store/doc';
 import { toast, useUi } from '../store/ui';
-import type { SaveSource } from './SaveMarkdown';
+import type { SaveSource } from './exportButton';
 
 export function SaveHtml({ view, source }: { view: View; source: SaveSource }) {
   const comparing = useUi((s) => s.compare !== null);

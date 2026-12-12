@@ -1,8 +1,9 @@
 // 右のコメントの幅を変える取っ手（コメントの左端の線の上）。F23：ドラッグ・左右の矢印キー・ダブルクリック（もとの幅）。幅は localStorage に覚える。
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { PANEL_DEFAULT } from '../lib/storage';
 import { useUi } from '../store/ui';
 import { defaultPanelWidth, isNarrow, KEY_STEP, panelMax, panelMin, sideShown, usePanelGeometry } from './geometry';
+import { useBodyClass } from './useBodyClass';
 
 /** 取っ手で変えた幅：広い窓は、保存した幅（save: false は、ドラッグの途中）と、「利用者が決めた」印（幅が 380 でも、既定のままと見分ける）。狭い窓（〜900px）は、保存せず、その窓の間だけ（F23(3)：窓の大きさでは、保存した幅を、書き換えない） */
 function setWidth(w: number, save = true): void {
@@ -22,11 +23,7 @@ export function Resizer() {
   const { w, min, max, side } = usePanelGeometry();
   const [drag, setDrag] = useState(false);
 
-  // ドラッグの間、全体を、選択できない・左右リサイズのカーソルにする（body.resizing）
-  useEffect(() => {
-    document.body.classList.toggle('resizing', drag);
-    return () => document.body.classList.remove('resizing');
-  }, [drag]);
+  useBodyClass('resizing', drag); // ドラッグの間、全体を、選択できない・左右リサイズのカーソルにする
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: 縦の分割線（ARIA の separator）。<hr> は、フォーカスを受けられない

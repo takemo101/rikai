@@ -8,9 +8,10 @@ import type { View } from '../lib/view';
 import { useUi } from '../store/ui';
 import { Outline } from './Outline';
 import { SectionHead } from './SectionHead';
-import { SlideList, useShowSlideList } from './SlideList';
+import { SlideList } from './SlideList';
 import { TopicList } from './TopicList';
 import { PAGES_LIMIT, pagesToShow } from './topicGroups';
+import { useShowSlideList } from './useShowSlideList';
 
 export interface SideNavProps {
   topics: readonly TopicSummary[];

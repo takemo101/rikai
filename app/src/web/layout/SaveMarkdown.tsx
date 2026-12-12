@@ -10,13 +10,7 @@ import { htmlFileName, markdownFileName, saveBlob, saveText } from '../lib/downl
 import { saveFailed } from '../lib/messages';
 import { isHtmlPage, type View } from '../lib/view';
 import { toast, useUi } from '../store/ui';
-
-export interface SaveSource {
-  /** いま見ているページ・版の本文：Markdown のページは Markdown、HTML のページは HTML のソース（届くまで undefined。空の本文は ''：空のファイルとして、保存できる） */
-  text: string | undefined;
-  /** 本文の取得に失敗している */
-  failed: boolean;
-}
+import type { SaveSource } from './exportButton';
 
 export function SaveMarkdown({ view, source }: { view: View; source: SaveSource }) {
   const comparing = useUi((s) => s.compare !== null);

@@ -1,18 +1,17 @@
 // スライドの概観（F73・SL5）：窓いっぱいのレイヤー（`z-index` 80）に、すべてのスライドを縮小図の格子で並べる。操作帯の「一覧」で開く。
 // 1 枚ごとに：縮小図（枠に撮らせた PNG：撮れなければ番号のカード）・番号・題・コメントの丸・**理解の状態**（`slideStatus`：わからない＝琥珀・コメントあり＝青・解決済み＝緑。**色だけにせず、文字でも出す**：`aria-label` にも状態の語）。
 // 押すと、そのスライドへ移って閉じる（`goto`）。閉じる手段：「閉じる」ボタン・Esc（`lib/escape.ts`）・外（格子の外の余白）を押す。開いている間、枠は動かさない：位置は変えない。
-// 枠を覆う要素なので、隠す手段を持つ（F56：閉じる）。ダイアログ（`aria-modal`）：開いたら、いまのスライドへフォーカス・閉じたら、開いたボタンへ戻す・Tab は、レイヤーの中で回る。アニメーションは持たない。
+// 枠を覆う要素なので、隠す手段を持つ（F56：閉じる）。ダイアログ（`aria-modal`）：開いたら、いまのスライドへフォーカス・閉じたら、開いたボタンへ戻す・Tab は、レイヤーの中で回る。
 // 本文は命令的な島（`PageFrame.tsx`）：操作帯（`DeckBar.tsx`）の中から `document.body` へ、ポータルで出す（枠・本文の `transform`・`overflow` の影響を受けない）。
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { isImeKey } from '../lib/keys';
 import { useView } from '../lib/view';
-import { useDoc } from '../store/doc';
 import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';
-import { STATUS_TEXT, summaryOf } from './SlideList';
 import { SlideThumb } from './SlideThumb';
+import { STATUS_TEXT, summaryNote, useSlideSummaries } from './slideSummary';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
@@ -27,9 +26,7 @@ function Layer() {
   const cur = useSlides((s) => s.cur);
   const go = useSlides((s) => s.go);
   const view = useView();
-  const model = useDoc((s) => s.model);
-  const slideOf = view && model && model.key === view.key ? model.slideOf : undefined;
-  const sums = summaryOf(view ? view.topic.threads.filter((t) => t.page === view.page) : [], slideOf, items.length);
+  const sums = useSlideSummaries(view);
   const root = useRef<HTMLDivElement>(null);
 
   // 開いたら、いまのスライドへフォーカス。閉じたら、開いたボタンへ戻す
@@ -87,10 +84,7 @@ function Layer() {
       <ol className="ov-grid">
         {items.map((it, i) => {
           const sum = sums[i];
-          const state = sum ? STATUS_TEXT[sum.status] : '';
-          const note = [state, sum?.open ? `未解決 ${sum.open} 件` : '', sum?.quiz ? '確認問題あり' : '']
-            .filter(Boolean)
-            .join('、');
+          const note = summaryNote(sum);
           return (
             <li key={it.id}>
               <button
@@ -124,7 +118,7 @@ function Layer() {
                 <span className="ov-t">{it.title}</span>
                 {sum && sum.status !== 'none' ? (
                   <span className={`ov-s ${sum.status}`} aria-hidden="true">
-                    {state}
+                    {STATUS_TEXT[sum.status]}
                   </span>
                 ) : null}
               </button>

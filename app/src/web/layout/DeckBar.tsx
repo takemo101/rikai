@@ -16,7 +16,7 @@ import { DeckScrub } from './DeckScrub';
 import { SlideOverview } from './SlideOverview';
 
 export function DeckBar() {
-  // スライド表示を離れる（通常へ・ページを移る・枠の作り直し）とき、概観を、開いたままにしない
+  // スライド表示を離れる（ページを移る・枠の作り直し）とき、概観を、開いたままにしない
   useEffect(() => () => useUi.getState().closeOverview(), []);
   const items = useSlides((s) => s.items);
   const cur = useSlides((s) => s.cur);
@@ -33,50 +33,49 @@ export function DeckBar() {
   const prev = n ? prevSlide(n, cur) : null;
   const next = n ? nextSlide(n, cur) : null;
   return (
-    // biome-ignore lint/a11y/useSemanticElements: ボタンを連ねた操作帯（fieldset にすると、行の中で余白が崩れる）
-    <div className="deckbar max-float" role="group" aria-label="スライドの操作">
-      <button
-        type="button"
-        className="tbtn dk-prev"
-        aria-label="前へ戻る"
-        title="前のスライドへ戻ります（←）"
-        disabled={prev === null}
-        onClick={() => move?.('prev')}
-      >
-        <ChevronLeft aria-hidden="true" focusable="false" />
-        戻る
-      </button>
-      <QueryClientProvider client={queryClient}>
+    // 命令的な島の中の別の React の根：外の `QueryClientProvider` は届かない。中の `DeckScrub`・`SlideOverview` が `useView`（TanStack Query）を使うので、ここで 1 回包む
+    <QueryClientProvider client={queryClient}>
+      {/* biome-ignore lint/a11y/useSemanticElements: ボタンを連ねた操作帯（fieldset にすると、行の中で余白が崩れる） */}
+      <div className="deckbar max-float" role="group" aria-label="スライドの操作">
+        <button
+          type="button"
+          className="tbtn dk-prev"
+          aria-label="前へ戻る"
+          title="前のスライドへ戻ります（←）"
+          disabled={prev === null}
+          onClick={() => move?.('prev')}
+        >
+          <ChevronLeft aria-hidden="true" focusable="false" />
+          戻る
+        </button>
         <DeckScrub />
-      </QueryClientProvider>
-      <span className="dk-count" aria-live="polite">
-        {n ? `${cur + 1} / ${n}` : '…'}
-      </span>
-      <button
-        type="button"
-        className="tbtn dk-next"
-        aria-label="次へ進む"
-        title="次のスライドへ進みます（→）"
-        disabled={next === null}
-        onClick={() => move?.('next')}
-      >
-        次へ
-        <ChevronRight aria-hidden="true" focusable="false" />
-      </button>
-      <button
-        type="button"
-        className="tbtn dk-list"
-        aria-label="スライドの一覧（概観）を開く"
-        aria-haspopup="dialog"
-        title="すべてのスライドを、縮小図で並べて開きます"
-        onClick={() => useUi.getState().openOverview()}
-      >
-        <LayoutGrid aria-hidden="true" focusable="false" />
-        一覧
-      </button>
-      <QueryClientProvider client={queryClient}>
+        <span className="dk-count" aria-live="polite">
+          {n ? `${cur + 1} / ${n}` : '…'}
+        </span>
+        <button
+          type="button"
+          className="tbtn dk-next"
+          aria-label="次へ進む"
+          title="次のスライドへ進みます（→）"
+          disabled={next === null}
+          onClick={() => move?.('next')}
+        >
+          次へ
+          <ChevronRight aria-hidden="true" focusable="false" />
+        </button>
+        <button
+          type="button"
+          className="tbtn dk-list"
+          aria-label="スライドの一覧（概観）を開く"
+          aria-haspopup="dialog"
+          title="すべてのスライドを、縮小図で並べて開きます"
+          onClick={() => useUi.getState().openOverview()}
+        >
+          <LayoutGrid aria-hidden="true" focusable="false" />
+          一覧
+        </button>
         <SlideOverview />
-      </QueryClientProvider>
-    </div>
+      </div>
+    </QueryClientProvider>
   );
 }

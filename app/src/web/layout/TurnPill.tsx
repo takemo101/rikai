@@ -3,30 +3,10 @@
 // **未送信は、この札に出さない**（「AI に送る」ボタンが、未送信の数を持つ）：上のバーに出すのは、未送信を除いた状態（`useTurn(view, true)`）。
 // 読み上げ：`role="status"`・`aria-live="polite"`。読み上げる文字は、状態の名前だけ（`.turn-sr`）：中の件数が変わっても、状態が同じなら、読み上げない。見える文字は `aria-hidden`
 import { CircleCheck, CircleDot, CircleUser, Hourglass } from 'lucide-react';
-import { useMemo } from 'react';
 import { navigate } from '../lib/route';
-import { firstTarget, showsTurn, type Turn, turnDetail, turnLabel, turnOfTopic, turnStateName } from '../lib/turn';
+import { firstTarget, showsTurn, type Turn, turnDetail, turnLabel, turnStateName } from '../lib/turn';
 import type { View } from '../lib/view';
 import { useUi } from '../store/ui';
-
-/** 開いているトピックの、いまの状態（見たものの一覧が変わっても、取り直す）。`withoutUnsent`：未送信を数えない（上のバーの札：未送信は「AI に送る」の数で言う） */
-export function useTurn(view: View | null, withoutUnsent = false): Turn | null {
-  const seen = useUi((s) => s.seen);
-  const topic = view?.topic;
-  return useMemo(
-    () =>
-      topic
-        ? turnOfTopic({
-            threads: topic.threads,
-            unsent: withoutUnsent ? 0 : topic.unsent,
-            pending: topic.meta.pending?.length ?? 0,
-            closed: topic.meta.closed,
-            seen,
-          })
-        : null,
-    [topic, seen, withoutUnsent],
-  );
-}
 
 const ICON = {
   'waiting-ai': Hourglass,

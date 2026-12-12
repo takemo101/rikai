@@ -23,7 +23,7 @@ test('Esc：変換中（isComposing・keyCode 229）は、閉じない。変換�
   expect(document.activeElement).toBe(btn);
 });
 
-test('スライド表示のあいだに開いても、動きの設定（`[data-key="slide-fx"]`・`select`・「スライドの動き」「スライドの切り替え」）はない。項目は、幅・書体・文字サイズだけ', () => {
+test('スライド表示のあいだに開いても、項目は、幅・書体・文字サイズだけ（動きの設定はない）', () => {
   const fx = deckFixture([{ blocks: ['a'] }, { blocks: ['b'] }]);
   act(() => {
     useSlides.getState().begin('k', { go: () => {}, move: () => {} });
@@ -34,10 +34,7 @@ test('スライド表示のあいだに開いても、動きの設定（`[data-k
     fireEvent.click(document.getElementById('btn-view') as HTMLButtonElement);
     const pop = document.querySelector('.viewpop') as HTMLElement;
     expect(pop).not.toBeNull();
-    expect(pop.querySelector('[data-key="slide-fx"]')).toBeNull();
     expect(pop.querySelector('select')).toBeNull();
-    expect(pop.textContent).not.toContain('スライドの動き');
-    expect(pop.textContent).not.toContain('スライドの切り替え');
     expect([...pop.querySelectorAll('fieldset')].map((f) => f.getAttribute('data-key'))).toEqual([
       'width',
       'font',

@@ -2,10 +2,11 @@
 // **狭めすぎると畳まれる**：ドラッグで 140px 未満まで狭めて離すと、一覧を閉じる（☰ と同じ `sideOpen`）。ドラッグ中は、取っ手が琥珀色になり、「離すと畳まれます」と出る（色だけにしない）。
 // 畳んだあと、開き直すと、ドラッグを始めたときの幅に戻る（畳む直前の幅を、保つ）。矢印キーでは、畳まない（下限で止まる：畳むのは、☰）。
 // 出すのは、一覧を、本文の列の横に並べているときだけ（1100px 以下の自動で隠れる窓・ドロワーでは出さない：ドロワーの幅は、固定）。
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { SIDE_COLLAPSE_BELOW, SIDE_DEFAULT } from '../lib/storage';
 import { useUi } from '../store/ui';
 import { KEY_STEP, usePanelGeometry } from './geometry';
+import { useBodyClass } from './useBodyClass';
 
 const COLLAPSE_NOTE = '離すと畳まれます';
 
@@ -16,11 +17,7 @@ export function SideResizer() {
   const start = useRef(SIDE_DEFAULT); // ドラッグを始めたときの幅（畳んだあと、開き直すと、この幅）
   const willCollapse = useRef(false);
 
-  // ドラッグの間、全体を、選択できない・左右リサイズのカーソルにする（body.resizing）
-  useEffect(() => {
-    document.body.classList.toggle('resizing', drag);
-    return () => document.body.classList.remove('resizing');
-  }, [drag]);
+  useBodyClass('resizing', drag); // ドラッグの間、全体を、選択できない・左右リサイズのカーソルにする
 
   const classes = [drag ? 'drag' : '', collapse ? 'willfold' : ''].filter(Boolean).join(' ');
   return (

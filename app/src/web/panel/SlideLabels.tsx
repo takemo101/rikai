@@ -12,7 +12,7 @@ import { useView, type View } from '../lib/view';
 import { useDoc } from '../store/doc';
 import { useSlides } from '../store/slides';
 import { toast, useUi } from '../store/ui';
-import { labelThreadOf, labelUndoable, slideLabelAnchor } from './logic';
+import { labelThreadOf, labelUndoable, slideLabelAnchor } from './slideLogic';
 import { nextCardTid } from './UndoStrip';
 
 /** 押したあと、結果（取り直したスレッド）が届くまで、同じラベルを押せなくする最長の時間（ms） */
@@ -42,7 +42,6 @@ export function SlideLabels({ view }: { view: View }) {
     busyRef.current.delete(id);
     setBusy(new Set(busyRef.current.keys()));
   };
-  // 結果が届いた（押した状態が変わった）：押せるようにする
   // このスライドの、スレッド：位置から導いたスライド（`DocModel.slideOf`）。版を進めて、スライドの `id` が変わっても、付いてくる。要確認（近いだけ）のものは、数えない
   const slideOf = model && model.key === view.key ? model.slideOf : undefined;
   const threads = view.topic.threads.filter(
@@ -53,6 +52,7 @@ export function SlideLabels({ view }: { view: View }) {
         : t.anchor?.slide?.id === slide?.id),
   );
   const sig = LABELS.map((l) => (slide ? (labelThreadOf(threads, l.id)?.id ?? '') : '')).join('|');
+  // 結果が届いた（押した状態が変わった）：押せるようにする
   // biome-ignore lint/correctness/useExhaustiveDependencies: sig が、押した状態の変化
   useEffect(() => {
     if (busyRef.current.size) {

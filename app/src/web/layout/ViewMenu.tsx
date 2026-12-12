@@ -7,13 +7,14 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
 import { VIEW_CHOICES, VIEW_LABEL, type ViewPrefs } from '../lib/viewPrefs';
 import { useUi } from '../store/ui';
+import { busyOf, type ExportButton } from './exportButton';
 
 const KEYS = ['width', 'font', 'size'] as const satisfies readonly (keyof ViewPrefs)[];
 
 /**
  * `canMax`：「最大表示」を出せるか（トピックを開いている・比べていない）。狭い窓（≤ 560px）では、上のバーに置かず、ここへ入れる（上のバーは、1 行・はみ出さない）。
- * `pptx`：「PowerPoint で保存」（スライドのあるページを見ているときだけ：`SavePptx.tsx` の `usePptxButton`）。「最大表示」と同じ流儀で、狭い窓だけ、ここに出る
- * `pdf`：「PDF で保存」（スライドのあるページを見ているときだけ：`SavePdf.tsx` の `usePdfButton`）。同じ流儀
+ * `pptx`：「PowerPoint で保存」（スライドのあるページを見ているときだけ：`exportButton.ts` の `usePptxButton`）。「最大表示」と同じ流儀で、狭い窓だけ、ここに出る
+ * `pdf`：「PDF で保存」（スライドのあるページを見ているときだけ：`exportButton.ts` の `usePdfButton`）。同じ流儀
  */
 export function ViewMenu({
   canMax = false,
@@ -21,8 +22,8 @@ export function ViewMenu({
   pdf = null,
 }: {
   canMax?: boolean;
-  pptx?: { running: boolean; title: string; start: () => void } | null;
-  pdf?: { running: boolean; building: boolean; title: string; start: () => void } | null;
+  pptx?: ExportButton | null;
+  pdf?: ExportButton | null;
 }) {
   const view = useUi((s) => s.ui.view);
   const [open, setOpen] = useState(false);
@@ -30,6 +31,10 @@ export function ViewMenu({
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const id = useId();
+  const exportItems = [
+    { btn: pptx, buttonId: 'btn-pptx-menu', className: 'viewpptx', Icon: Presentation, label: 'PowerPoint で保存' },
+    { btn: pdf, buttonId: 'btn-pdf-menu', className: 'viewpdf', Icon: FileDown, label: 'PDF で保存' },
+  ];
 
   // 開いたら、選んでいる幅のラジオへ（Tab・矢印で、ほかの項目へ）。閉じるときは、呼ぶ側が焦点を戻す
   useEffect(() => {
@@ -111,40 +116,26 @@ export function ViewMenu({
             <RotateCcw aria-hidden="true" focusable="false" />
             既定に戻す
           </button>
-          {pptx ? (
-            <button
-              id="btn-pptx-menu"
-              type="button"
-              className="ghost small viewpptx"
-              title={pptx.title}
-              aria-busy={pptx.running || undefined}
-              disabled={pptx.running}
-              onClick={() => {
-                setOpen(false);
-                pptx.start();
-              }}
-            >
-              <Presentation aria-hidden="true" focusable="false" />
-              PowerPoint で保存
-            </button>
-          ) : null}
-          {pdf ? (
-            <button
-              id="btn-pdf-menu"
-              type="button"
-              className="ghost small viewpdf"
-              title={pdf.title}
-              aria-busy={pdf.building || undefined}
-              disabled={pdf.running}
-              onClick={() => {
-                setOpen(false);
-                pdf.start();
-              }}
-            >
-              <FileDown aria-hidden="true" focusable="false" />
-              PDF で保存
-            </button>
-          ) : null}
+          {exportItems.map(({ btn, buttonId, className, Icon, label }) =>
+            btn ? (
+              <button
+                key={buttonId}
+                id={buttonId}
+                type="button"
+                className={`ghost small ${className}`}
+                title={btn.title}
+                aria-busy={busyOf(btn)}
+                disabled={btn.running}
+                onClick={() => {
+                  setOpen(false);
+                  btn.start();
+                }}
+              >
+                <Icon aria-hidden="true" focusable="false" />
+                {label}
+              </button>
+            ) : null,
+          )}
           {canMax ? (
             <button
               id="btn-max-menu"

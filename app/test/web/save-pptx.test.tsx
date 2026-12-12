@@ -207,7 +207,7 @@ test('撮れないスライドがある：保存しない・エラーのトー�
 
 test('狭い窓の「表示」のメニュー：`pptx` があれば「PowerPoint で保存」のボタン 1 つ（広い窓では CSS で隠れる：選択はない）。押すと、メニューを閉じて、始める。進行中は押せない。`pptx` がなければ、ない', () => {
   const start = vi.fn();
-  const { unmount } = render(<ViewMenu pptx={{ running: false, title: '説明', start }} />);
+  const { unmount } = render(<ViewMenu pptx={{ show: true, running: false, title: '説明', start }} />);
   fireEvent.click(byId('btn-view'));
   const item = byId('btn-pptx-menu') as HTMLButtonElement;
   expect(item.textContent).toBe('PowerPoint で保存');
@@ -218,7 +218,7 @@ test('狭い窓の「表示」のメニュー：`pptx` があれば「PowerPoint
   expect(start).toHaveBeenCalledTimes(1);
   expect(document.querySelector('.viewpop')).toBeNull();
   unmount();
-  const busy = render(<ViewMenu pptx={{ running: true, title: '作成中', start }} />);
+  const busy = render(<ViewMenu pptx={{ show: true, running: true, title: '作成中', start }} />);
   fireEvent.click(byId('btn-view'));
   expect(byId('btn-pptx-menu')).toBeDisabled();
   busy.unmount();

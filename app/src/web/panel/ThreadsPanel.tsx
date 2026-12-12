@@ -35,10 +35,11 @@ import { useSlides } from '../store/slides';
 import { type Tab, useUi } from '../store/ui';
 import { Composer } from './Composer';
 import { LinksToggle } from './LinksToggle';
-import { composerSlot, composerSlotAt, isQuizThread, lastSpeech, quoteOf } from './logic';
+import { composerSlot, composerSlotAt, lastSpeech, quoteOf, scopeToSlide } from './logic';
 import { MarksToggle } from './MarksToggle';
 import { type PanelActions, PanelContext, usePanel } from './panelContext';
 import { SlideLabels } from './SlideLabels';
+import { isQuizThread } from './slideLogic';
 import { ThreadCard } from './ThreadCard';
 import { UndoStrip, useStripFor } from './UndoStrip';
 import { preventFileDropOutside } from './useImageAttach';
@@ -201,7 +202,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   // 「このスライド」：いまのスライドの、コメント（位置から導く：`DocModel.slideOf`。位置が決まらないものは、「すべて」にだけ出る）。位置づけが済む前（`slideOf` なし）は、絞らない
   const slideOf = model?.slideOf;
   const thisSlide = deck && slideFilter === 'this' && !!slideOf;
-  const list = thisSlide ? everyThread.filter((t) => slideOf.get(t.id) === curSlide) : everyThread;
+  const list = thisSlide ? scopeToSlide(everyThread, slideOf, curSlide) : everyThread;
   const order = (a: Thread, b: Thread): number => docOrder(model, a.id, b.id);
   // 確認問題（未回答の質問）は、上に（スライド表示：答えの入力は、「このスライド」の先頭）
   const quizFirst = (a: Thread, b: Thread): number =>
@@ -249,13 +250,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
           >
             {k === 'this' ? 'このスライド' : 'すべて'}
             <span className="n">
-              {String(
-                k === 'this'
-                  ? slideOf
-                    ? everyThread.filter((t) => slideOf.get(t.id) === curSlide).length
-                    : everyThread.length
-                  : everyThread.length,
-              )}
+              {(k === 'this' ? scopeToSlide(everyThread, slideOf, curSlide) : everyThread).length}
             </span>
           </button>
         ))}

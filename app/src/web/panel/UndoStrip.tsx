@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { UNDO_WINDOW_MS } from '../../shared/undo';
 import { useMutations } from '../api/mutations';
 import { UNDO_DONE, UNDO_LABEL, UNDO_REPLACED, UNDO_STRIP_TEXT } from '../lib/messages';
-import { type UndoStrip as Strip, toast as showToast, useUi } from '../store/ui';
+import { type UndoStrip as Strip, toast, useUi } from '../store/ui';
 
 /**
  * この面（右のパネル・ドック）に出す帯。削除ボタンがドックにあったときは、ドックが開いている間だけドックに（`where`）。ドックが閉じたら、パネルに
@@ -67,7 +67,7 @@ export function UndoStrip({ strip, inCard = false }: { strip: Strip; inCard?: bo
     const r = await restore({ topic: strip.topic, undo: strip.undo });
     useUi.getState().clearUndo(id); // 失敗（理由は、エラーのトーストが言う）でも、サーバーが断ったものを、帯に残さない
     if (!r) return;
-    showToast(UNDO_DONE);
+    toast(UNDO_DONE);
     if (hadFocus) focusRestored(r.thread);
   };
 

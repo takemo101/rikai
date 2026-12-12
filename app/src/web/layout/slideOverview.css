@@ -1,4 +1,4 @@
-/* スライドの縮小図（`SlideThumb.tsx`）・左の一覧の行の縮小図・概観（`SlideOverview.tsx`：窓いっぱい・`z-index` 80）。色はトークン（`light-dark()` 済み：ダークも同じ）。押す場所は 24px 以上。概観は、アニメーションを持たない。 */
+/* スライドの縮小図（`SlideThumb.tsx`）・左の一覧の行の縮小図・概観（`SlideOverview.tsx`：窓いっぱい・`z-index` 80）。色はトークン（`light-dark()` 済み：ダークも同じ）。押す場所は 24px 以上。 */
 .slthumb { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--card); border: 1px solid var(--line-strong); border-radius: 3px; }
 .slthumb img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; pointer-events: none; }
 .slthumb[data-state="card"], .slthumb[data-state="wait"] { display: flex; align-items: center; justify-content: center; background: var(--hover); }
@@ -8,7 +8,6 @@
 .slide-list .sl-card[aria-current="true"] .slthumb { border-color: var(--accent); }
 
 #slide-overview { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); overflow: auto; }
-#slide-overview, #slide-overview * { animation: none !important; transition: none !important; }
 #slide-overview .ov-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 12px 28px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: var(--fs-s); }
 #slide-overview .ov-head strong { font-size: var(--fs); }
 #slide-overview .ov-legend { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: var(--muted); }

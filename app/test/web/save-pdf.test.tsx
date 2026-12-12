@@ -207,7 +207,7 @@ test('ほかの枠の `sandbox` は、変わらない（表示用の枠は `allo
 
 test('狭い窓の「表示」のメニュー：`pdf` があれば「PDF で保存」のボタン（広い窓では CSS で隠れる）。押すと、メニューを閉じて、始める。実行中は押せない。`pdf` がなければ、ない', () => {
   const start = vi.fn();
-  const { unmount } = render(<ViewMenu pdf={{ running: false, building: false, title: '説明', start }} />);
+  const { unmount } = render(<ViewMenu pdf={{ show: true, running: false, building: false, title: '説明', start }} />);
   fireEvent.click(byId('btn-view'));
   const item = byId('btn-pdf-menu') as HTMLButtonElement;
   expect(item.textContent).toBe('PDF で保存');
@@ -217,11 +217,17 @@ test('狭い窓の「表示」のメニュー：`pdf` があれば「PDF で保�
   expect(start).toHaveBeenCalledTimes(1);
   expect(document.querySelector('.viewpop')).toBeNull();
   unmount();
-  const busy = render(<ViewMenu pdf={{ running: true, building: true, title: '準備中', start }} />);
+  const busy = render(<ViewMenu pdf={{ show: true, running: true, building: true, title: '準備中', start }} />);
   fireEvent.click(byId('btn-view'));
   expect(byId('btn-pdf-menu')).toBeDisabled();
   expect(byId('btn-pdf-menu')).toHaveAttribute('aria-busy', 'true');
   busy.unmount();
+  // 印刷の画面を開いている（準備は終わった）：押せないが、`aria-busy` は付けない（待ちは、準備の間だけ）
+  const opened = render(<ViewMenu pdf={{ show: true, running: true, building: false, title: '開いている', start }} />);
+  fireEvent.click(byId('btn-view'));
+  expect(byId('btn-pdf-menu')).toBeDisabled();
+  expect(byId('btn-pdf-menu')).not.toHaveAttribute('aria-busy');
+  opened.unmount();
   render(<ViewMenu />);
   fireEvent.click(byId('btn-view'));
   expect(document.getElementById('btn-pdf-menu')).toBeNull();

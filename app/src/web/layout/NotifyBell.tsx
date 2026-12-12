@@ -26,7 +26,7 @@ export function NotifyBell() {
         status = s;
         s.onchange = refresh;
       })
-      .catch(() => {});
+      .catch(() => {}); // `permissions.query` が、この種類の許可を知らない・使えない環境：変化の購読ができないだけ（`focus`・`visibilitychange` の取り直しで足りる）
     return () => {
       live = false;
       window.removeEventListener('focus', refresh);
