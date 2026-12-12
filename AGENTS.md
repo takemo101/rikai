@@ -13,7 +13,7 @@
 
 | 書くもの | 書く場所 |
 |---|---|
-| 新しい機能の要件・要件の変更 | 属するグループの `docs/features/<group>.md` に、`### F<次の番号> <題>` の見出しで足す（いまの最後は F76。**F-ID は付け替えず、再利用しない**：コード・テストの参照が 400 件超ある）。複数のグループにまたがる機能は、1 か所に置き、ほかの文書からリンクする。SPEC.md の機能一覧（§3）に、**1 行**足す |
+| 新しい機能の要件・要件の変更 | 属するグループの `docs/features/<group>.md` に、`### F<次の番号> <題>` の見出しで足す（いまの最後は F76。**F-ID は付け替えず、再利用しない**：コード・テストの参照が多数ある）。複数のグループにまたがる機能は、1 か所に置き、ほかの文書からリンクする。SPEC.md の機能一覧（§3）に、**1 行**足す |
 | 非機能要件・用語・対象外・未決事項 | SPEC.md の該当の節（N 番号は §4・用語は §2・対象外は §5・未決事項は §7）。未決が決まったら、その行は [docs/decisions/user-decisions.md](docs/decisions/user-decisions.md) へ移す |
 | 実装の状態（確認済み・未確認・確認した範囲） | [docs/status.md](docs/status.md) の表の「状態」列に書く（**書くのはここ**。SPEC.md の機能一覧の「状態」は、その列の語を写したものなので、同じ変更で合わせる） |
 | 利用者の決定（依頼・指摘・選択） | [docs/decisions/user-decisions.md](docs/decisions/user-decisions.md) の表の末尾に、日付つきの行で |
@@ -66,7 +66,7 @@
 
 [構成説明](docs/architecture.md) と、変更対象の SPEC の節を読み、次の 4 点を確認する。原則は [参考にした設計原則](docs/references.md)、具体的な規則は [コーディング指針](docs/coding-guidelines.md)。
 
-1. **変更理由と所有権**：コマンドの入口は `app/src/cli/main.ts`（ビルドしたバンドルが `skills/rikai/rikai.js`）、サーバー・ストア・検査・操作は `app/src/server/`、共有の純粋関数・型は `app/src/shared/`、画面は `app/src/web/`（ビルドした出力が `skills/rikai/public/`。生成物なので手で編集しない）、AI への指示は `skills/rikai/SKILL.md`。**状態の所有者は、構成説明の表で 1 か所に決める**（データは `.rikai/` のファイルで、書くのは `app/src/server/store.ts` の `mutate()` を通るものだけ。ブラウザの状態は `app/src/web/store/`〔Zustand〕と TanStack Query だけ）。
+1. **変更理由と所有権**：どのファイルが何を持つかは、[構成説明](docs/architecture.md#ファイルの責務)の表で決める（ディレクトリの配置は [docs/README.md](docs/README.md#配置)）。ビルドした出力（`skills/rikai/rikai.js`・`skills/rikai/public/`）は生成物なので、手で編集しない。AI への指示は `skills/rikai/SKILL.md`。**状態の所有者は、構成説明の表で 1 か所に決める**（データは `.rikai/` のファイルで、書くのは `app/src/server/store.ts` の `mutate()` を通るものだけ。ブラウザの状態は `app/src/web/store/`〔Zustand〕と TanStack Query だけ）。
 2. **型付きの境界**：外（HTTP の本体・`apply` の JSON・コマンドの引数・ファイル）からの値は、必要な境界で一度だけ検査・正規化する（`normAsk`・`normAnswer`・`normAnchor`・`checkSlug`）。内側で再検証しない。
 3. **信頼の境界**：AI が書いた Markdown/HTML・資料・返信は、非信頼のデータとして、必ず DOMPurify を通して描く。人間のコメントは、文字として表示する（`textContent`）。**`innerHTML` へ、検査していない文字を入れない**。
 4. **明示的な失敗**：失敗は、HTTP の状態（`HttpError`）と、コマンドの `{ok:false, errors:[…]}`・終了コード 1 で返す。握り潰さない。失敗を、成功に見える代用品に置き換えない。`apply` は、すべて検証してから書く。
