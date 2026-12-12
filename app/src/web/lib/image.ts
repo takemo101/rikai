@@ -1,4 +1,4 @@
-// 画像を付ける前の検査と、読み込み（base64）。入力欄への貼り付け・ドラッグ・選択（`panel/useImageAttach.ts`）と、範囲の画像（`interact/region.ts`）が、同じ検査を通す。
+// 画像を付ける前の検査と、読み込み（base64）。入力欄への貼り付け・ドラッグ・選択（`panel/useImageAttach.ts`）と、範囲の画像（`interact/regionImage.ts`）が、同じ検査を通す。
 // 形式・大きさ・枚数の最終の検査は、サーバー（`server/image.ts`）。値は `shared/image.ts`。
 import { IMG_MAX_BYTES, IMG_MAX_MB, IMG_MAX_N, IMG_TYPES } from '../../shared/image';
 

@@ -6,7 +6,7 @@
 // プレビュー（動画のシークバーの形）：**マウス**が線の上にあるとき（押した状態も）、その位置の「n / N・題」と縮小図を、`document.body` へポータルで浮かせる（帯の `transform`・`overflow` の影響を受けない）。縮小図は、**すでにある絵（キャッシュ）だけ**：なければ、番号のカード（このために、撮影を頼まない）。
 //   タッチ・ペンでは、縮小図は出さず、押している間だけ、「n / N・題」の札を出す。プレビューは、読み上げに出さない・操作を奪わない（`aria-hidden`・`pointer-events: none`）。
 // キーボード（フォーカスがあるときだけ：スライダーの標準）：← →（1 枚）・Home End（最初・最後）・PageUp PageDown（5 枚）。IME の変換中・修飾キーつきは無視。**全体のショートカットではない**（この要素にフォーカスがあるときだけ）。
-// 命令的な島（`PageFrame.tsx` → `mountDeckPart`）の中の別の React の根：`useView`（コメントの数）が要るので、呼ぶ側（`DeckBar`）が `QueryClientProvider` で包む。
+// 命令的な島（`PageFrame.tsx` → `mountOnFrame`）の中の別の React の根：`useView`（コメントの数）が要るので、呼ぶ側（`DeckBar`）が `QueryClientProvider` で包む。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SLIDE_GOTO_WAIT_MS, type SlideStatus } from '../../shared/slides';
