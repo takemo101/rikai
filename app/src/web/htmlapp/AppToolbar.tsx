@@ -5,12 +5,12 @@
 // 本文は、命令的な島（`apps.ts`）なので、ここは、枠ごとに、小さな React の根を作って載せる（`mountToolbar`）。状態は、橋（`frameBridge.ts`）が持つ。
 import { Crosshair, Expand, Moon, Sun } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
-import { createRoot } from 'react-dom/client';
 import { FRAME_WIDTHS, type FrameWidth } from '../lib/frameWidth';
 import type { ResolvedTheme } from '../lib/theme';
 import { useUi } from '../store/ui';
 import type { AppFrame } from './frameRegistry';
 import { frameScale, frameScrolls } from './frameState';
+import { mountOnFrame } from './mountOnFrame';
 
 // 幅：名前・px。aria-label は「枠の幅：名前（px）」。title は、本文より広いとき、縮小率を足す（枠の中のレイアウトは、選んだ幅で計算して、本文の幅に収まるよう縮小して見せる）
 const WIDTH_UI: Record<FrameWidth, { text: string; name: string; px?: number }> = {
@@ -164,7 +164,5 @@ export function AppToolbar({
 
 /** `host`（見出しの行の中の空の要素）に、ツールバーを載せる。外す（`releaseApps`）と、根も外れる（React の描画の最中に、外さないよう、あとで） */
 export function mountToolbar(host: HTMLElement, frame: AppFrame, onFocus?: () => void, canPick = true): void {
-  const root = createRoot(host);
-  root.render(<AppToolbar frame={frame} onFocus={onFocus} canPick={canPick} />);
-  frame.onRelease(() => queueMicrotask(() => root.unmount()));
+  mountOnFrame(host, frame, <AppToolbar frame={frame} onFocus={onFocus} canPick={canPick} />);
 }

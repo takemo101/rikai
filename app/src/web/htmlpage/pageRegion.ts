@@ -13,7 +13,8 @@ import type { Anchor, Rect } from '../../shared/types';
 import { frameMetaOf } from '../htmlapp/frameMeta';
 import { latestStateOf, requestFrameSnapshot } from '../htmlapp/frameRegistry';
 import { ratioRect } from '../interact/geometry';
-import { commentOnRegion, type RegionDeps, UserError } from '../interact/region';
+import { commentOnRegion, type RegionDeps } from '../interact/region';
+import { UserError } from '../interact/regionImage';
 import { trunc } from '../lib/dom';
 import type { Box } from '../lib/geom';
 import { RANGE_TOO_SMALL } from '../lib/messages';
@@ -99,7 +100,7 @@ export function createPageRegion(
         settle('none'); // 枠は、答えた：その範囲に、本文のブロックがない（読み込みの途中ではない）
         return;
       }
-      const block = base ? doc.blocks.find((b) => b.id === base.id) : undefined;
+      const block = doc.blocks.find((b) => b.id === base.id);
       // 問い合わせてから、文字の索引が進んだ（ページが書き換わった）：基準の `id`・目印が、別のものを指しているかもしれない
       settle(block && doc.rev === waiting.rev ? { base, block } : null);
     },

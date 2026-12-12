@@ -531,6 +531,15 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     expect(await rig().th.capture(99, id(99))).toEqual({ ok: false, reason: 'closed' }); // 範囲外
   });
 
+  test('dispose は、メソッドを取り出して呼んでも動く（`this` に頼らない）', async () => {
+    const r = rig();
+    const a = r.th.capture(0, id(0));
+    const { dispose } = r.th;
+    dispose();
+    expect(await a).toEqual({ ok: false, reason: 'closed' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   test('中止（AbortSignal）：順番待ちは、すぐ `aborted`（送らない）。撮っている最中は、すぐ解くが、枠は、応答か時間切れまで使用中（次の要求を出さない：枠が `png: null` で断るため）。中止済みの signal は、送らない', async () => {
     const r = rig();
     const ac = new AbortController();

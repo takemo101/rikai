@@ -14,6 +14,7 @@ import { parseBare } from '../../shared/frame-check';
 import { type PickInfo, parseEsc, parsePick, parseSnapshot, parseState, snapshotId } from '../../shared/htmlapp-bridge';
 import { parsePin, parseResize } from '../../shared/htmlapp-resize';
 import type { PickBlock } from '../../shared/htmlpage-bridge';
+import { rateWindow } from '../lib/rate';
 import { onPickKey, pickingFrames } from './framePick';
 import { type AppFrame, type Entry, frames } from './frameRegistry';
 import { decodesWithinLimit, SNAPSHOT_TIMEOUT_MS } from './frameSnapshot';
@@ -21,7 +22,6 @@ import { type FrameState, frameScale, frameScrolls, memory } from './frameState'
 
 /** 1 つの枠の高さを、反映する回数の上限（1 秒あたり）。超えた分は、最後の値だけ、あとで反映する（連打で、画面が詰まらない） */
 export const APPLY_LIMIT = 6;
-export const APPLY_WINDOW_MS = 1000;
 /** 舞台（スライド表示）の縮小率の下限。`frameScale` の `MIN_SCALE`（0.5）は、窓の幅に収まらないので使わない：狭い窓でも、舞台は窓に収まる */
 export const STAGE_MIN_SCALE = 0.05;
 
@@ -77,6 +77,56 @@ const STATE_LIMIT = 8;
 /** 1 つの枠の、`esc` を受ける頻度の上限（1 秒あたり。橋は、150ms に 1 回まで送る） */
 const ESC_LIMIT = 6;
 
+/** 枠・縮小後の箱・本文の幅の箱に当てる、スタイルの値（`layoutOf` が決め、`registerFrame` の `layout` が当てる）。`''` は、指定を外す */
+interface FrameLayout {
+  iframeWidth: string;
+  /** 舞台だけ：枠の高さ（舞台でない枠の高さは、`height` 属性が決める：触らない） */
+  iframeHeight: string | null;
+  transform: string;
+  /** 縮小後の大きさを持つ箱に、`appscaled` を付けるか */
+  scaled: boolean;
+  innerWidth: string;
+  innerHeight: string;
+  /** 本文の幅の箱に、`appscroll`（横にスクロール）を付けるか */
+  scrolls: boolean;
+}
+
+/**
+ * 枠の見せ方（純粋）。`avail`：本文の幅の箱の幅・`outerHeight`：その高さ・`attrHeight`：枠の `height` 属性（自動の高さ）。
+ * 舞台：枠は `w`×`h` に固定し、幅と高さの小さいほうの比（下限 `STAGE_MIN_SCALE`）で縮める。ふつう：選んだ幅で縮める（`frameScale`）。縮小後の大きさは、箱が持つ
+ */
+export function layoutOf(
+  state: Pick<FrameState, 'width'>,
+  avail: number,
+  outerHeight: number,
+  attrHeight: number,
+  stage?: { w: number; h: number },
+): FrameLayout {
+  if (stage) {
+    const k = Math.max(STAGE_MIN_SCALE, Math.min(avail / stage.w, outerHeight / stage.h));
+    return {
+      iframeWidth: `${stage.w}px`,
+      iframeHeight: `${stage.h}px`,
+      transform: `scale(${k})`,
+      scaled: true,
+      innerWidth: `${stage.w * k}px`,
+      innerHeight: `${stage.h * k}px`,
+      scrolls: false,
+    };
+  }
+  const { width } = state;
+  const scale = frameScale(width, avail);
+  return {
+    iframeWidth: width === 'auto' ? '' : `${width}px`,
+    iframeHeight: null,
+    transform: scale < 1 ? `scale(${scale})` : '',
+    scaled: scale < 1,
+    innerWidth: scale < 1 && typeof width === 'number' ? `${width * scale}px` : '',
+    innerHeight: scale < 1 ? `${attrHeight * scale}px` : '',
+    scrolls: frameScrolls(width, avail),
+  };
+}
+
 function onMessage(e: MessageEvent): void {
   if (!e.source) return; // 送り元の窓がない（detached な枠の contentWindow も null：一致させない）
   for (const f of frames) {
@@ -100,8 +150,8 @@ export function registerFrame(
 ): AppFrame {
   let state = initial;
   let stateJson: string | null = null; // この枠の、最新の状態（メモリだけ。描き直しで消えてよい）
-  let stateTimes: number[] = [];
-  let escTimes: number[] = [];
+  const stateRate = rateWindow(STATE_LIMIT);
+  const escRate = rateWindow(ESC_LIMIT);
   const snapshots = new Map<string, { resolve: (png: string | null) => void; timer: number }>(); // 頼んで、まだ応答のない画像（id → 待っている人）
   const subs = new Set<() => void>();
   const cleanups: Array<() => void> = [];
@@ -109,7 +159,7 @@ export function registerFrame(
   let applied = 0;
   let raf = 0;
   let timer = 0;
-  let times: number[] = [];
+  const applyRate = rateWindow(APPLY_LIMIT);
 
   const notify = (): void => {
     for (const cb of subs) cb();
@@ -133,26 +183,15 @@ export function registerFrame(
       state = { ...state, avail };
       notify();
     }
-    if (stage) {
-      // 舞台：幅と高さの小さいほうの比（下限 0.05）。枠は w×h に固定し、縮小後の大きさを、箱が持つ
-      const k = Math.max(STAGE_MIN_SCALE, Math.min(avail / stage.w, outer.clientHeight / stage.h));
-      iframe.style.width = `${stage.w}px`;
-      iframe.style.height = `${stage.h}px`;
-      iframe.style.transform = `scale(${k})`;
-      inner.classList.add('appscaled');
-      inner.style.width = `${stage.w * k}px`;
-      inner.style.height = `${stage.h * k}px`;
-      outer.classList.remove('appscroll');
-      return;
-    }
-    const scale = frameScale(state.width, avail);
-    iframe.style.width = state.width === 'auto' ? '' : `${state.width}px`;
-    iframe.style.transform = scale < 1 ? `scale(${scale})` : '';
+    const l = layoutOf(state, avail, outer.clientHeight, Number(iframe.getAttribute('height')) || 0, stage);
+    iframe.style.width = l.iframeWidth;
+    if (l.iframeHeight !== null) iframe.style.height = l.iframeHeight;
+    iframe.style.transform = l.transform;
     // transform は、レイアウトの大きさを変えない（スクロールできる範囲も、縮小前の幅になってしまう）ので、縮小後の大きさを持つ箱が、はみ出す分を切る
-    inner.classList.toggle('appscaled', scale < 1);
-    inner.style.width = scale < 1 && typeof state.width === 'number' ? `${state.width * scale}px` : '';
-    inner.style.height = scale < 1 ? `${(Number(iframe.getAttribute('height')) || 0) * scale}px` : '';
-    outer.classList.toggle('appscroll', frameScrolls(state.width, avail));
+    inner.classList.toggle('appscaled', l.scaled);
+    inner.style.width = l.innerWidth;
+    inner.style.height = l.innerHeight;
+    outer.classList.toggle('appscroll', l.scrolls);
   };
   const showMode = (): void => {
     iframe.dataset.mode = state.mode;
@@ -199,22 +238,17 @@ export function registerFrame(
   // 反映：rAF でまとめる。1 秒に APPLY_LIMIT 回まで（超えたら、窓が空くまで待って、最後の値だけ反映する）
   const flush = (): void => {
     raf = 0;
-    const now = Date.now();
-    times = times.filter((t) => now - t < APPLY_WINDOW_MS);
-    if (times.length >= APPLY_LIMIT) {
-      if (!timer)
-        timer = window.setTimeout(
-          () => {
-            timer = 0;
-            flush();
-          },
-          APPLY_WINDOW_MS - (now - (times[0] as number)),
-        );
+    if (wanted === applied) return;
+    if (!applyRate.allow()) {
+      if (!timer) {
+        timer = window.setTimeout(() => {
+          timer = 0;
+          flush();
+        }, applyRate.retryIn());
+      }
       return;
     }
-    if (wanted === applied) return;
     applied = wanted;
-    times.push(now);
     iframe.setAttribute('height', String(applied));
     layout(); // 縮小しているときの、ラッパーの高さ
   };
@@ -289,10 +323,7 @@ export function registerFrame(
       } else if (type === 'pin') {
         if (auto && parsePin(data)) handlers.onPin?.(entry.push);
       } else if (type === 'state') {
-        const now = Date.now();
-        stateTimes = stateTimes.filter((t) => now - t < 1000);
-        if (stateTimes.length >= STATE_LIMIT) return; // 頻度の上限
-        stateTimes.push(now);
+        if (!stateRate.allow()) return; // 頻度の上限
         const json = parseState(data);
         if (json !== null) stateJson = json;
       } else if (type === 'pick') {
@@ -311,10 +342,7 @@ export function registerFrame(
         handlers.onPick?.(pick, stateJson);
       } else if (type === 'esc') {
         if (!handlers.onEsc || !parseEsc(data)) return; // 個別表示・比べる画面の枠だけ。形の検査
-        const now = Date.now();
-        escTimes = escTimes.filter((t) => now - t < 1000);
-        if (escTimes.length >= ESC_LIMIT) return; // 頻度の上限
-        escTimes.push(now);
+        if (!escRate.allow()) return; // 頻度の上限
         handlers.onEsc();
       } else if (type === 'pick-cancel') {
         if (parseBare(data, 'pick-cancel')) setPicking(false); // 内容なしの知らせだけ（形の検査）

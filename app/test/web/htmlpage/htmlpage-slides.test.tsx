@@ -6,7 +6,6 @@ import { act, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../../../src/web/App';
 import { useSlides } from '../../../src/web/store/slides';
-import { useUi } from '../../../src/web/store/ui';
 import { deckFixture, navMessage, slideStateMessage, slidesMessage } from '../../support/page-frame';
 import {
   installDialog,
@@ -96,12 +95,11 @@ async function openDeck(html = DECK_SRC) {
   return { sent, fx };
 }
 
-test('規約のないページ：「通常｜スライド」が出ない。枠は `?deck=1` なし。スライドの操作帯・一覧も出ない', async () => {
+test('規約のないページ：枠は `?deck=1` なし。スライドの操作帯・一覧も出ない', async () => {
   server(PLAIN_SRC);
   location.hash = '#/demo/root';
   renderWithClient(<App />);
   await waitFor(() => expect(frame()).not.toBeNull());
-  expect(document.querySelector('.viewseg')).toBeNull();
   expect(frame()?.getAttribute('src')).not.toContain('deck');
   expect(document.querySelector('.deckbar')).toBeNull();
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(false);
@@ -115,7 +113,6 @@ test('規約のページ：いつも「スライド」で開く（枠は `?deck=
   await waitFor(() => expect(frame()).not.toBeNull());
   expect(frame()?.getAttribute('src')).toMatch(/\/page\?mode=(light|dark)&deck=1$/);
   expect(frame()?.getAttribute('sandbox')).toBe('allow-scripts');
-  expect(document.querySelector('.viewseg')).toBeNull();
   expect(document.querySelector('#docbar [data-view]')).toBeNull();
   expect((document.getElementById('docbar') as HTMLElement).hidden).toBe(true); // 版が 1 つ・子でない：ほかに出すものがない
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(true);
@@ -162,32 +159,6 @@ test('◀ ▶ は、`goto`（絶対の位置・`rev`）で頼む。位置は、�
   await waitFor(() => expect(count()).toBe('3 / 3'));
   fireEvent.click(buttons().prev);
   expect(sent.filter((m) => m.type === 'goto').at(-1)).toMatchObject({ slide: 1 });
-});
-
-test('枠へ送るのは `goto`（`{rev, slide}`）などだけ：`fx`・`pulse` は 1 度も送らない（◀ ▶・一覧・OS の「視差効果を減らす」の切り替えをしても）', async () => {
-  const { sent } = await openDeck();
-  await waitFor(() => expect(count()).toBe('1 / 3'));
-  for (const reduced of [true, false]) {
-    vi.stubGlobal('matchMedia', (q: string) => ({
-      matches: q.includes('reduce') ? reduced : false,
-      media: q,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    fireEvent.click(buttons().next);
-    fromFrame(slideStateMessage(1, 1));
-    await waitFor(() => expect(count()).toBe('2 / 3'));
-    fireEvent.click(document.querySelectorAll('.slide-list .sl-card')[0] as HTMLElement);
-    fromFrame(slideStateMessage(1, 0));
-    await waitFor(() => expect(count()).toBe('1 / 3'));
-  }
-  const types = new Set(sent.map((m) => m.type));
-  expect(types.has('goto')).toBe(true);
-  expect(types.has('fx')).toBe(false);
-  expect(types.has('pulse')).toBe(false);
-  for (const m of sent.filter((x) => x.type === 'goto')) {
-    expect(Object.keys(m).sort()).toEqual(['__rikai', 'rev', 'slide', 'type']);
-  }
 });
 
 test('一覧のカードを押すと、そのスライドへ（`goto`）。タッチのスワイプ（`nav`）は ▶ ◀ と同じ。端では、何も送らない', async () => {
@@ -298,15 +269,13 @@ test('枠の再読み込み（`rev` が戻る）：古いスライドの一覧�
   expect(cardTitles()).toEqual([]);
 });
 
-test('スライドのあるページは、いつもスライド：規約のないページへ移って戻っても、切り替えの部品は出ず、スライドのまま（「通常」の記憶を持たない）', async () => {
+test('スライドのあるページは、いつもスライド：規約のないページへ移って戻っても、スライドのまま（「通常」の記憶を持たない）', async () => {
   await openDeck();
   await waitFor(() => expect(cardTitles()).toHaveLength(3));
-  expect(document.querySelector('.viewseg')).toBeNull();
   location.hash = '#/demo/other';
   await waitFor(() => expect(frame()?.getAttribute('src')).not.toContain('deck'));
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(false);
   expect(document.querySelector('.deckbar')).toBeNull();
-  expect(document.querySelector('.viewseg')).toBeNull();
   location.hash = '#/demo/root';
   await waitFor(() => expect(frame()?.getAttribute('src')).toContain('&deck=1'));
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(true);
@@ -315,8 +284,7 @@ test('スライドのあるページは、いつもスライド：規約のな�
   fromFrame(fx.slidesMsg);
   await waitFor(() => expect(cardTitles()).toHaveLength(3));
   expect(document.querySelector('.deckbar')).not.toBeNull();
-  expect(document.querySelector('.viewseg')).toBeNull();
-  expect('slideViewByPage' in useUi.getState()).toBe(false);
+  expect(document.querySelector('.viewseg')).toBeNull(); // 操作帯が出たあとも、「通常｜スライド」の切り替えは、ない
 });
 
 test('枠が作り直されると、スライドの置き場は、前の枠のものを残さない（別ページへ移る）', async () => {

@@ -1,4 +1,4 @@
-// 範囲選択・入口のバーの、純粋な計算（DOM に触れない）。測定は、呼ぶ側（region.ts・Interact.tsx）が行い、ここへ数を渡す。
+// 範囲選択・入口のバーの、純粋な計算（DOM に触れない）。測定は、呼ぶ側（`ActionBar`・`RegionSelect`・`useFloat`・`region.ts`・`Interact.tsx`）が行い、ここへ数を渡す。
 import type { Rect } from '../../shared/types';
 import { type Box, bottom, clamp, ratioOf, right, roundRect } from '../lib/geom';
 

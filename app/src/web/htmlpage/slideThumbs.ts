@@ -24,7 +24,7 @@ import {
 const cache = new Map<string, string>(); // 鍵 → PNG（古い順。使うたびに末尾へ）
 const failed = new Set<string>(); // 撮れなかった鍵（撮り直し続けない）
 
-/** 覚えている縮小図・失敗を、すべて捨てる（試験用・版の外観を切り替えたときなどに、呼ぶ側が使ってよい） */
+/** 覚えている縮小図・失敗を、すべて捨てる。**試験専用**（本番からは呼ばない）：モジュールの変数（`cache`・`failed`）が、試験の間で、混ざらないように */
 export function clearThumbCache(): void {
   cache.clear();
   failed.clear();
@@ -181,6 +181,15 @@ export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
     else fail(p.key);
   };
 
+  /** 待っているもの・順番待ちを捨てる（待っている人は、`closed` で解く） */
+  const reset = (): void => {
+    window.clearTimeout(pending?.timer);
+    pending?.full?.settle({ ok: false, reason: 'closed' });
+    pending = null;
+    queue.clear();
+    for (const f of fulls.splice(0)) f.settle({ ok: false, reason: 'closed' });
+  };
+
   return {
     want(index) {
       if (disposed) return;
@@ -276,15 +285,9 @@ export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
         },
       );
     },
-    reset() {
-      window.clearTimeout(pending?.timer);
-      pending?.full?.settle({ ok: false, reason: 'closed' });
-      pending = null;
-      queue.clear();
-      for (const f of fulls.splice(0)) f.settle({ ok: false, reason: 'closed' });
-    },
+    reset,
     dispose() {
-      this.reset();
+      reset();
       disposed = true;
     },
   };

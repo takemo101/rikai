@@ -4,14 +4,8 @@ import { topicKey } from '../../../src/web/api/queries';
 import { queryClient } from '../../../src/web/api/queryClient';
 import { markBlocks } from '../../../src/web/doc/render/blocks';
 import { requestFrameSnapshot } from '../../../src/web/htmlapp/frameRegistry';
-import {
-  FRAME_PLACEHOLDER_TEXT,
-  finishRegion,
-  type RegionDeps,
-  rasterRegion,
-  textOfBlock,
-  UserError,
-} from '../../../src/web/interact/region';
+import { finishRegion, type RegionDeps, textOfBlock } from '../../../src/web/interact/region';
+import { FRAME_PLACEHOLDER_TEXT, rasterRegion, UserError } from '../../../src/web/interact/regionImage';
 import { useUi } from '../../../src/web/store/ui';
 import { meta, resetAll, topicState } from '../helpers';
 

@@ -25,6 +25,7 @@ import {
   type SlidesInfo,
   slideBodyTexts,
 } from '../../shared/slides';
+import { holdLast } from '../lib/rate';
 import { type SlidesStore, slidesStore } from '../store/slides';
 import { postToFrame } from './pageFrameRef';
 import { createKeyGate, slideKeysBlocked } from './slideKeys';
@@ -45,41 +46,6 @@ export interface PageSlides {
   /** 枠から届いたメッセージ（`registerFrame` の `onOther`。送り元の窓が、この枠のものであることは、受け口が確かめ済み）。知らない `type` は、捨てる */
   onMessage(data: object): void;
   dispose(): void;
-}
-
-/** 1 秒に `perSec` 回まで、すぐ処理する。超えた分は、最後の 1 つだけ覚えて、窓が空いたあとで処理する（捨てると、親が古い位置のまま止まる） */
-function gate(perSec: number, handle: (data: object) => void): { push(data: object): void; dispose(): void } {
-  let times: number[] = [];
-  let held: object | null = null;
-  let timer = 0;
-  const release = (): void => {
-    timer = 0;
-    const h = held;
-    held = null;
-    if (h) push(h);
-  };
-  function push(data: object): void {
-    const now = Date.now();
-    times = times.filter((t) => now - t < 1000);
-    if (times.length >= perSec) {
-      held = data;
-      if (!timer) timer = window.setTimeout(release, Math.max(0, (times[0] ?? 0) + 1000 - now));
-      return;
-    }
-    times.push(now);
-    held = null;
-    window.clearTimeout(timer);
-    timer = 0;
-    handle(data);
-  }
-  return {
-    push,
-    dispose() {
-      window.clearTimeout(timer);
-      timer = 0;
-      held = null;
-    },
-  };
 }
 
 const isObj = (d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null;
@@ -202,10 +168,11 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
     typeof MutationObserver === 'function' ? new MutationObserver(() => store.getState().setMode(modeOf())) : null;
   modeWatch?.observe(iframe, { attributes: true, attributeFilter: ['data-mode'] });
 
-  const docGate = gate(PAGE_DOC_RATE, onDoc);
-  const slidesGate = gate(PAGE_DOC_RATE, onSlides); // `slides` は、`page-doc` と同じ契機でしか送られない
-  const stateGate = gate(SLIDE_STATE_RATE, onState);
-  const navGate = gate(SLIDE_NAV_RATE, (d) => {
+  // 1 秒に上限の回数まで、すぐ処理する。超えた分は、最後の 1 つだけ覚えて、窓が空いたあとで処理する（捨てると、親が古い位置のまま止まる）
+  const docGate = holdLast(PAGE_DOC_RATE, onDoc);
+  const slidesGate = holdLast(PAGE_DOC_RATE, onSlides); // `slides` は、`page-doc` と同じ契機でしか送られない
+  const stateGate = holdLast(SLIDE_STATE_RATE, onState);
+  const navGate = holdLast(SLIDE_NAV_RATE, (d: object) => {
     const dir = parseNav(d);
     if (dir) move(dir);
   });

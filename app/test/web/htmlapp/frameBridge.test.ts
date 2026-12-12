@@ -4,7 +4,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { type PickInfo, parsePick } from '../../../src/shared/htmlapp-bridge';
 import { MAX_HEIGHT } from '../../../src/shared/htmlapp-resize';
-import { APPLY_LIMIT, type FrameHandlers, registerFrame } from '../../../src/web/htmlapp/frameBridge';
+import {
+  APPLY_LIMIT,
+  type FrameHandlers,
+  layoutOf,
+  registerFrame,
+  STAGE_MIN_SCALE,
+} from '../../../src/web/htmlapp/frameBridge';
 import {
   type AppFrame,
   followPageTheme,
@@ -912,4 +918,50 @@ test('選択モードの、親での Esc：変換中（isComposing・keyCode 229
   expect(a.frame.get().picking).toBe(true);
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   expect(a.frame.get().picking).toBe(false);
+});
+
+test('舞台（スライド表示）の見せ方：幅と高さの小さいほうの比で縮める（下限あり）。枠は w×h に固定、縮小後の大きさは箱が持つ', () => {
+  const stage = { w: 1920, h: 1080 };
+  // 幅が足りない：960/1920 = 0.5（高さは余る）
+  expect(layoutOf({ width: 'auto' }, 960, 2000, 0, stage)).toEqual({
+    iframeWidth: '1920px',
+    iframeHeight: '1080px',
+    transform: 'scale(0.5)',
+    scaled: true,
+    innerWidth: '960px',
+    innerHeight: '540px',
+    scrolls: false,
+  });
+  // 高さが足りない：270/1080 = 0.25（幅は余る）
+  expect(layoutOf({ width: 'auto' }, 4000, 270, 0, stage).transform).toBe('scale(0.25)');
+  // 測れていない（0）・極端に狭い：下限で止まる（窓に収まらなくても、0 にはならない）
+  expect(layoutOf({ width: 'auto' }, 0, 0, 0, stage).transform).toBe(`scale(${STAGE_MIN_SCALE})`);
+  // 舞台では、選んだ幅は使わない
+  expect(layoutOf({ width: 375 }, 960, 2000, 0, stage)).toEqual(layoutOf({ width: 'auto' }, 960, 2000, 0, stage));
+});
+
+test('ふつうの枠の見せ方：選んだ幅が本文の幅より広いときだけ縮める。高さは `height` 属性（枠の高さは、触らない）', () => {
+  // 収まる・自動：縮小しない（指定を外す）
+  expect(layoutOf({ width: 'auto' }, 800, 600, 300)).toEqual({
+    iframeWidth: '',
+    iframeHeight: null,
+    transform: '',
+    scaled: false,
+    innerWidth: '',
+    innerHeight: '',
+    scrolls: false,
+  });
+  expect(layoutOf({ width: 375 }, 800, 600, 300).scaled).toBe(false);
+  // 1280 を 640 に：0.5 倍（下限ちょうど）。縮小後の幅・高さを、箱が持つ
+  expect(layoutOf({ width: 1280 }, 640, 600, 300)).toEqual({
+    iframeWidth: '1280px',
+    iframeHeight: null,
+    transform: 'scale(0.5)',
+    scaled: true,
+    innerWidth: '640px',
+    innerHeight: '150px',
+    scrolls: false,
+  });
+  // 下限（0.5）でも収まらない：本文の幅の箱を、横にスクロールさせる
+  expect(layoutOf({ width: 1920 }, 800, 600, 300)).toMatchObject({ transform: 'scale(0.5)', scrolls: true });
 });

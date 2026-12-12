@@ -30,6 +30,7 @@ import {
 import type { Anchor, Rect, Thread } from '../../shared/types';
 import { selBarSpot } from '../interact/geometry';
 import { linkThread } from '../interact/hoverLink';
+import { holdLast, rateWindow } from '../lib/rate';
 import { type DocModel, nextEpoch, useDoc } from '../store/doc';
 import { usePageSel } from '../store/pageSel';
 import { useSlides } from '../store/slides';
@@ -76,25 +77,6 @@ export interface PageComments {
   dispose(): void;
 }
 
-/** 1 秒あたり `perSec` 回までを通す（超えた分は、捨てる）。`retryIn`：次に通るまでの時間（ms） */
-interface Limiter {
-  allow(): boolean;
-  retryIn(): number;
-}
-function limiter(perSec: number): Limiter {
-  let times: number[] = [];
-  return {
-    allow() {
-      const now = Date.now();
-      times = times.filter((t) => now - t < 1000);
-      if (times.length >= perSec) return false;
-      times.push(now);
-      return true;
-    },
-    retryIn: () => Math.max(0, (times[0] ?? 0) + 1000 - Date.now()),
-  };
-}
-
 const sameRects = (a: readonly Rect[] | undefined, b: readonly Rect[] | undefined): boolean =>
   (a?.length ?? 0) === (b?.length ?? 0) &&
   (a ?? []).every((r, i) => r.x === b?.[i]?.x && r.y === b?.[i]?.y && r.w === b?.[i]?.w && r.h === b?.[i]?.h);
@@ -135,12 +117,11 @@ export function createPageComments(
   /** 版の追従（要確認の候補）・目次の見出し：`pageAids.ts` */
   const aids = createPageAids({ frame, key: () => view?.key ?? null, schedule: (what) => schedule(what) });
 
-  const allowDoc = limiter(PAGE_DOC_RATE);
-  const allowSel = limiter(PAGE_SELECTION_RATE);
-  const allowHit = limiter(PAGE_HIT_RATE);
+  const allowSel = rateWindow(PAGE_SELECTION_RATE);
+  const allowHit = rateWindow(PAGE_HIT_RATE);
   // `moved`（位置の測り直し）と `over` は、別々に数える：枠の中のスクロール中は、どちらも続けて届き、合わせると上限を超える。1 つで数えると、止まる直前の `moved` が落ち、位置が古いまま残る
-  const allowMoved = limiter(PAGE_SELECTION_RATE);
-  const allowOver = limiter(PAGE_OVER_RATE);
+  const allowMoved = rateWindow(PAGE_SELECTION_RATE);
+  const allowOver = rateWindow(PAGE_OVER_RATE);
 
   const post = (msg: FrameMessage): void => postToFrame(iframe, msg);
   const region = createPageRegion(frame, () => doc, post); // 範囲のコメントの、基準のブロックの問い合わせ（`probe`）
@@ -305,24 +286,7 @@ export function createPageComments(
 
   // ---- 枠 → 画面 ----
 
-  /** 上限を超えて届いた `page-doc`：最後の 1 つだけ覚えて、窓が空いたあとで処理する（捨てると、親が古い `rev` のまま止まり、選択・強調・矩形が、次の変更まで効かなくなる） */
-  let heldDoc: object | null = null;
-  let docTimer = 0;
-  const releaseDoc = (): void => {
-    docTimer = 0;
-    const held = heldDoc;
-    heldDoc = null;
-    if (held && !disposed) onDoc(held);
-  };
   const onDoc = (data: object): void => {
-    if (!allowDoc.allow()) {
-      heldDoc = data;
-      if (!docTimer) docTimer = window.setTimeout(releaseDoc, allowDoc.retryIn());
-      return;
-    }
-    heldDoc = null; // より新しいものが、いま通った：覚えていたものは、古い
-    window.clearTimeout(docTimer);
-    docTimer = 0;
     const next = parsePageDoc(data, { deck });
     if (!next) return;
     // 再読み込み（`rev` が、前より大きくならない）：測った矩形・待っている応答は、古い文書のもの
@@ -336,6 +300,8 @@ export function createPageComments(
     sentHl = '';
     relayout();
   };
+  /** 上限を超えて届いた `page-doc`：最後の 1 つだけ覚えて、窓が空いたあとで処理する（捨てると、親が古い `rev` のまま止まり、選択・強調・矩形が、次の変更まで効かなくなる） */
+  const docGate = holdLast(PAGE_DOC_RATE, onDoc);
 
   const onSelection = (data: object): void => {
     if (!doc || !allowSel.allow()) return;
@@ -414,7 +380,7 @@ export function createPageComments(
   const onMessage = (data: object): void => {
     if (disposed) return;
     const type = 'type' in data ? data.type : undefined;
-    if (type === 'page-doc') onDoc(data);
+    if (type === 'page-doc') docGate.push(data);
     else if (type === 'selection') onSelection(data);
     else if (type === 'hit') onHit(data);
     else if (type === 'located') onLocated(data);
@@ -494,8 +460,7 @@ export function createPageComments(
       disposed = true;
       aids.dispose();
       window.clearTimeout(timer);
-      window.clearTimeout(docTimer);
-      heldDoc = null;
+      docGate.dispose();
       unsubUi();
       unsubSlides();
       unstamp();

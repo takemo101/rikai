@@ -7,6 +7,7 @@
 import { useEffect } from 'react';
 import { SLIDE_KEY_RATE, SLIDE_KEY_REPEAT_MS, SLIDE_KEY_ROLES, SLIDE_KEY_TAGS } from '../../shared/slides';
 import { isImeKey } from '../lib/keys';
+import { rateWindow } from '../lib/rate';
 import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';
 
@@ -49,15 +50,13 @@ export function slideKeysBlocked(): boolean {
 
 /** 頻度の絞り込み：どの経路も 1 秒に `SLIDE_KEY_RATE` 回まで・押しっぱなし（`repeat`）は `SLIDE_KEY_REPEAT_MS` に 1 回まで。通したら true。捨てるときは、数えない */
 export function createKeyGate(now: () => number = () => Date.now()): { admit(repeat: boolean): boolean } {
-  let times: number[] = [];
+  const rate = rateWindow(SLIDE_KEY_RATE, now);
   let last = -Infinity;
   return {
     admit(repeat) {
       const t = now();
       if (repeat && t - last < SLIDE_KEY_REPEAT_MS) return false;
-      times = times.filter((x) => t - x < 1000);
-      if (times.length >= SLIDE_KEY_RATE) return false;
-      times.push(t);
+      if (!rate.allow()) return false;
       last = t;
       return true;
     },
