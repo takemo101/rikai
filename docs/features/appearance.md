@@ -110,7 +110,7 @@
 
 ### F74 最大表示
 
-> 状態：**実装済み・確認済み（全体の e2e：1 回・1107 通過・失敗 4〔`html-page-compare:180`・`html-page-standalone:502`・`page-follow:64`・`svg-fit:222`：4 つとも単独で 3 回ずつ、計 12 回すべて通過：負荷で落ちる不安定〕・スキップ 2〔`PPTX_SHOTS` を付けたときだけ動く撮影用の 2 件〕。その前の回〔Pptx2 の後〕：1091 通過・失敗 1〔`max-view:667`：原因は実際の仕様〔マウスを約 2 秒止めると操作帯が消え、枠は押せなくなる〕で、試験が先にマウスを動かさずに押していた：試験を直し、`max-view.spec.ts` 全体を `--workers=4 --repeat-each 3` で 84 件通過〕。独立レビューなし・利用者の承認はまだ・実際のブラウザは Chrome だけ）**（[docs/status.md](../status.md)。版 0.3.0・ブランチ `feat/slides`）。依頼：利用者（2026-12-12。[user-decisions.md](../decisions/user-decisions.md)）。スライドモード（F73：[slides.md](slides.md)）とは別の機能で、スライドのない Markdown・HTML ページでも使う（Q9）。ADR：[0087](../decisions/0087-max-view.md)。
+> 状態は [docs/status.md](../status.md)（版 0.3.0・ブランチ `feat/slides`・マージ済み〔PR #96：176eb67〕）。件数・失敗の内訳は [verification.md](../verification.md#スライドモードと最大表示f73f74sl0sl62026-12-12) の 0.3.0 の各節。依頼：利用者（2026-12-12。[user-decisions.md](../decisions/user-decisions.md)）。スライドモード（F73：[slides.md](slides.md)）とは別の機能で、スライドのない Markdown・HTML ページでも使う（Q9）。ADR：[0087](../decisions/0087-max-view.md)。
 
 **目的**：左の一覧・右のコメント欄・上のバーを畳んで、本文を窓いっぱいに見る。
 

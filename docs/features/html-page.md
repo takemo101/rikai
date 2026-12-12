@@ -2,7 +2,7 @@
 
 この文書は、[SPEC.md](../../SPEC.md) の「機能要件」のうち、**html-page（ページ全体が HTML の資料。`show-me` 型）**を扱う。[SPEC.md の機能一覧へ戻る](../../SPEC.md#3-機能要件)。実装の状態・確認は [docs/status.md](../status.md)。
 
-**F72（実装済み：S0〜S7 のすべて。確認済み〔e2e は全体 2 回・独立レビューなし・利用者の承認：あり（2026-12-02、PR #88・#89 のマージの依頼）〕）**。見出しは下の「[F72 完全に HTML のページ](#f72-完全に-html-のページ)」で、SPEC.md の機能一覧（§3）に 1 行ある。ブランチ `feat/html-page`・**マージ済み（PR #88・#89。リリースの公開は未確認）**。方式の決定は ADR：[0079 HTML ページは隔離した枠に入れる](../decisions/0079-html-page-isolated-frame.md)・[0080 SCHEMA 2](../decisions/0080-schema-2.md)・[0081 ページのコメントは、枠の文字の索引（文字列）の上に置く](../decisions/0081-html-page-comments-on-text-model.md)・[0082 枠の中の選択の信頼](../decisions/0082-page-selection-trust.md)。
+**F72**（状態は [docs/status.md](../status.md)）。見出しは下の「[F72 完全に HTML のページ](#f72-完全に-html-のページ)」で、SPEC.md の機能一覧（§3）に 1 行ある。ブランチ `feat/html-page`・**マージ済み（PR #88・#89。リリースの公開は未確認）**。方式の決定は ADR：[0079 HTML ページは隔離した枠に入れる](../decisions/0079-html-page-isolated-frame.md)・[0080 SCHEMA 2](../decisions/0080-schema-2.md)・[0081 ページのコメントは、枠の文字の索引（文字列）の上に置く](../decisions/0081-html-page-comments-on-text-model.md)・[0082 枠の中の選択の信頼](../decisions/0082-page-selection-trust.md)。
 
 この文書は、**設計の要点**と、**各段階の実装（設計書からの変更点・実測・未確認・既知の制約）**を残す（担当の設計書〔基準：`main` 0.1.14〕は、リポジトリの外にあり、消えうるため）。設計と実装が違う所は、「実装では」と書いて、設計を直してある（同じことを 2 か所に書かない）。**確認していないことは、「未確認」と書く。** 最終の件数（Vitest 2007・e2e 807 通過）は [verification.md](../verification.md) の「親による全体の再確認（F72。2026-12-02）」。
 
@@ -18,7 +18,7 @@
 
 **ページ全体が HTML の資料**（図解・インフォグラフィック・スライド・比較表。`rikai new <topic> --html`）を、**隔離した枠**で見せ、**文字列・範囲・要素**にコメントを付けられる。版が残り、「AI に送る」で AI が返信・新しい版を作る（利用者の依頼：2026-12-02。下の「1. 利用者の意図」）。方式は「2. 方式」（ADR：0079・0081・0082）、契約は「5. 契約」、段階ごとの実装は「実装の段階」。
 
-**状態**：**実装済み（S0〜S7 のすべて：確認済み。e2e は全体 2 回・独立レビューなし・利用者の承認：あり〔2026-12-02、PR #88・#89 のマージの依頼〕）**（ブランチ `feat/html-page`。**マージ済み〔PR #88・#89〕。リリースの公開は未確認**。版は 0.2.0）。実装の状態の正本は [status.md](../status.md)。段階ごとの状態は、下の表。
+**状態**は [status.md](../status.md)（実装済みの状態の正本）。ブランチ `feat/html-page`・**マージ済み〔PR #88・#89〕。リリースの公開は未確認**・版は 0.2.0。段階ごとの状態は、下の表。
 
 | 段階 | 状態 |
 |---|---|
@@ -137,7 +137,7 @@
 - **入力の検査（枠から来る値は、非信頼）**：`rev` が古い値は捨てる。`selection.quote` が text model の `[s,e)` と一致すること。`located`・`probed` は、親が出した `id` の、その枠からの、1 回だけ。頻度の上限は、定数（`PAGE_DOC_RATE` 4 回/秒・`PAGE_SELECTION_RATE`・`PAGE_HIT_RATE` 8 回/秒）を決めてあり、**親の受け口（`pageComments`）が、`page-doc`・`selection`・`hit`・`moved`・`over` を、この定数で数えて捨てる**（S3。`moved`・`over` は `PAGE_SELECTION_RATE` と同じ上限。橋の側は、350ms・130ms 以上の間隔で送る）。**`moved` と `over` は、別々に数える**（2026-12-02 の修正：同じ窓で数えていたため、100vh のスライドで枠の中のホイールとポインターの揺らしを重ねると、最後の `moved` が落ち、番号の丸が文より 9.8px ずれたままになることがあった〔実機の Chrome で 12 回中 3 回。修正後は 12 回中 0 回。負荷平均が約 45 のマシン〕）。**`page-doc` が上限を超えたときは、最後の 1 つを覚え、窓が空いたあとに処理する**（同じ修正：以前は捨てていた。jsdom の合成メッセージでの確認で、実機で窓が空く条件の再現は未確認）。**見えない文字**：`page-doc.text` に `revealWithMap` をかけ、引用・前後の文脈・アンカーは置き換え後の文字で持つ（利用者に見えないタグ文字〔U+E0000〜〕の指示を、偽の `selection` で AI へ渡せないようにする。F42・F45 の不変条件）。**既知の制約**：S3 で、利用者の操作の信頼の 3 段（S3 の節）に絞ったが、利用者が枠を操作したあとに、資料の JS が偽造した選択は、通って `ActionBar` を出せる（コメントになるのは、利用者が「コメント」を押して文を書いて送ったときだけ。入力欄に引用が見える）。
 - **`SCHEMA`**（ADR：[0080](../decisions/0080-schema-2.md)）：`SCHEMA = 2`。`saveMeta` は `schemaFor`（いまの schema と「html ページがあれば 2、なければ 1」の大きい方）を書く。**html ページのないトピックは、1 バイトも変わらない**（golden で確認）。古い rikai が html ページのあるトピックを開くと、既存の 409（「新しい rikai に更新してください」）になる。
 - **ファイル・API・CLI**：版のファイルは `pages/<id>/vN.html`（`pageFileOf(meta, page, v)`。旧 `pageFile` は削除し、`where`・`appframe`・`peek`・`round`・`status`・`submit`・`/api/page`・`new` の呼び出しを移した）。`rikai new <topic> --html`（標準入力が HTML）。`apply` の `pages[]` は `markdown` か `html` の**どちらか 1 つ**・`revisions[]` は種類の合う方だけ（不一致・両方・どちらもなし・2MB 超は、他の誤りと一緒に集めて 400）。`GET /api/page/:slug/:page/:v` は `html` のとき `{ kind: 'html', html }`。**`GET /appframe/:slug/:page/:v/page`（新）**：既存と同じ検査（合言葉・`Host`・`Origin`）で、サーバーが `vN.html` を読み、`APP_CSP` つきで配る（種類違いは 404。2MB 超は 413）。`pull`・`poll`・`status` の出力は、HTML のページのときだけ `file` が `.html` で `kind: 'html'` が付く。`replies[]`・`threads[]`・`watch`・`peek` は変えない。
-- **`where`**（S5a。下の節）：`shared/where-html.ts`（新。自作の字句解析）が、`quote` か `sel` から、`vN.html` の行と見出しの階層を求める（手がかりだけ。**見つからなければ出さない**。正本は画面）。
+- **`where`**（S5a。下の節）：`shared/where-html.ts`（新。自作の字句解析は、のちに `shared/html-index.ts` に分けた）が、`quote` か `sel` から、`vN.html` の行と見出しの階層を求める（手がかりだけ。**見つからなければ出さない**。正本は画面）。
 - **AI が版を直すとき**：全文を `revisions[].html` に渡す。コメントが付いた箇所の文字・`id` を、理由なく変えない（変えると orphan になる）。
 - **画面**（S1）：`<article id="article" class="htmlpage">` に、隔離した枠（`.appview > .appscale > iframe`、`loading="eager"`）だけを置く（`#article` の ID は残す。`htmlpage/PageFrame.tsx`）。幅は `#article.htmlpage { max-width: 1320px }`（左 40px の余白を含めて、枠は 1280px。読む幅の設定は効かせない）。`docbar` は版の選択だけを出し、「変更を重ねる」は出さない。画像は `data:` だけ（`assets/` の参照は枠の中で読めない）。ページの上のバー（`.pagebar`：既存の `AppToolbar`）は S2 で入った。**バーは、`#docscroll` の上端に固定される**（PR #88。利用者の依頼：2026-12-02）。高さは `--pagebar-h`（31px）の 1 か所で持ち、折り返さず横スクロールする。本文を動かす処理（カード・目次の見出し・「本文で見る」）は、`web/lib/docCover.ts` でバーの高さを引き、見出し・カードはバーの下に着く。実測：バーは窓の高さの 3.4〜3.9%（1360・760・375px 幅）。375px 幅では、本文の列が約 155px で、「要素を選ぶ」は横にスクロールしないと見えない。
 
@@ -363,12 +363,12 @@ HTML ページでも右下の「範囲を選ぶ」が出て、ドラッグした
 - **原因**：既存の揺れ防止（`ECHO`）が見るのは、「枠を伸ばしたとき、増える分が毎回同じ」場合だけ。節が 4 つだと、中身は枠の 4 倍に伸び（200 → 800 → 3200 → 12800 → 上限 30000）、増える分が毎回変わるので検出されず、上限まで止まらなかった。中身は 30000px の中央に置かれ、見えなかった。
 - **設計の §4.1「`scroll` を知らせて親が `locate` し直す」仕組みは、すでに実装済みだった**（橋の `moved`）。`#docscroll` でなく枠の中のスクロールが起きたときにも、実際に追従することを、e2e で確認した。
 - **検出**（ページの橋だけ）：枠の高さが変わった直後に、中身が「枠の増えた分の 90% 以上」増え、かつ中身が枠より高い測りが 2 回続いたら、循環とみなす。90% 未満の増え方は、収束するので、固定しない。
-- **固定**：橋は高さを報告せず、**`pin`（内容なし）を 1 回だけ**送る。親は `parsePin`（`shared/htmlapp-resize.ts`）で検査し、`htmlpage/pageFit.ts` が、**本文の見える高さからバーを引いた値**に枠を固定する（縮小表示のときは縮小率で割る。下限 120・上限 30000）。窓の大きさには、`#docscroll` と枠の `ResizeObserver` と window の `resize` を、100ms でまとめて追従する。本文自身をスクロールさせないため、`#docscroll` の上下の余白（32px と 120px）を、枠の置き場の負の `margin` で打ち消す（値は計算済みスタイルから読む。これをしないと、枠の下 60px が隠れ、二重スクロールになる）。
+- **固定**：橋は高さを報告せず、**`pin`（内容なし）を 1 回だけ**送る。親は `parsePin`（`shared/frame-size.ts`：旧 `htmlapp-resize.ts`）で検査し、`htmlpage/pageFit.ts` が、**本文の見える高さからバーを引いた値**に枠を固定する（縮小表示のときは縮小率で割る。下限 120・上限 30000）。窓の大きさには、`#docscroll` と枠の `ResizeObserver` と window の `resize` を、100ms でまとめて追従する。本文自身をスクロールさせないため、`#docscroll` の上下の余白（32px と 120px）を、枠の置き場の負の `margin` で打ち消す（値は計算済みスタイルから読む。これをしないと、枠の下 60px が隠れ、二重スクロールになる）。
 - **親 → 枠の `vh` メッセージは、作らなかった**：`100vh` は枠の実際の高さに解決されるので、数値を伝える必要がなく、親が決める方が単純で、偽装もできないため。必要なら足せる。
 - **枠の中のスクロールと追従**：親 → 枠に `scroll { dy, smooth }` を足した（枠は、有限で 100 万以下の数だけ受け取る）。固定中は、**目次の見出し・カードを押したとき・要確認の候補への移動が、枠の中をスクロールする**（`overlay/locs.ts`・`pageAids.ts`・`pageOutline.ts`・`layout/Outline.tsx`・`layout/outlineHeadings.ts`）。目次の「読んでいる見出し」は、固定中は、見える範囲の真ん中の線で決める（スライドは見出しが節の中ほどにあり、上端の線では、1 つ前の見出しが選ばれたため）。
 - **並べて比べる**：左右それぞれが、同じ仕組みで固定する（比べる画面の見出しの下までの高さ。`compare/comparePage.ts`）。
 - **解除**：中身が枠より低くなったとき（`m < innerHeight − 1`）だけ、橋が解除し、通常の `resize` に戻る（親は `resize` を受けると固定を解く）。一度固定したら、ちらつかない。
-- **html-app は変えない**：html-app の橋は、バイト単位で同一（担当が確認）。変更は、`server/appframe-bridge.ts` のページの橋・`shared/htmlapp-resize.ts`・`web/htmlapp/frameBridge.ts`（`FrameHandlers` に `onPin`）・`PageFrame.tsx`。
+- **html-app は変えない**：html-app の橋は、バイト単位で同一（担当が確認）。変更は、`server/appframe-bridge.ts` のページの橋・`shared/frame-size.ts`（旧 `htmlapp-resize.ts`）・`web/htmlapp/frameBridge.ts`（`FrameHandlers` に `onPin`）・`PageFrame.tsx`。
 - **AI への指示**：`skills/rikai/references/html-page.md` の `100vh` の記述は、「禁止」から「**避ける**。使うと、画面では、枠が窓の高さに固定され、その中でスクロールになる（全部は見える。ただし、ページ全体のスクロールではなく、枠の中のスクロール）」に変わった。eval の検査（`100vh` がない）と `SKILL.md` は、変えていない。
 - **実測**（担当の報告。実際の Chrome）：
   - 前後の高さの推移：枠は 200 → 800 → 3200 と伸び、約 580ms で 825px に固定された（以前は 30000px まで伸びた）。
