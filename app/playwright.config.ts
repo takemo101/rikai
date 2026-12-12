@@ -10,7 +10,7 @@ export default defineConfig({
   workers: 4, // ファイル単位で並列（1 つのファイルの中は、順に流す）。`--workers=1` で、順に流せる
   fullyParallel: false,
   retries: 0,
-  timeout: 60_000,
+  timeout: 60_000, // 1 件の既定。20 秒を超える長い試験は、spec の中の `test.setTimeout(…)` で、自分の値を書く（既定のままだと、負荷で 60 秒を超えたときに、気づきにくい）
   expect: { timeout: 10_000 },
   reporter: [['list']],
   outputDir: 'test-results',

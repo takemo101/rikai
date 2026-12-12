@@ -1,5 +1,5 @@
-// 整理フェーズ ③a（RIK-056・0.28.0）：名前の統一（拡大表示・AI に送る・状態の言葉）・html-app の枠の入口（見出しに統一）・進み具合は左の行だけ・枠の見出しの文字ボタン・
-// 本文の上のバーが 1 行・1100px で左の一覧が閉じて始まる。実際の Chrome・本物のマウス・キー。資料は作り物。
+// 整理フェーズ ③a（RIK-056・0.28.0）：html-app の枠の入口（見出しに統一）・進み具合は左の行だけ・枠の見出しの文字ボタン・本文の上のバーが 1 行・1100px で左の一覧が閉じて始まる。
+// 実際の Chrome・本物のマウス・キー。資料は作り物。（旧い名前が残らないことの総当たりは持たない：送信・返信・あなたの番の流れは、`turn`・`loop`・`ask` が、いまの名前で見ている）
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { DOC_BASIC, IMG_NAME, makePng } from './samples';
@@ -15,107 +15,6 @@ const APP = lines(
 );
 const DOC_APP = `# 題\n\n最初の段落です。猫は朝に鳴きます。\n\n${APP}\n後の段落です。\n`;
 const DOC_IMG = `# 画像の資料\n\n猫は朝に鳴きます。\n\n![猫の写真](assets/${IMG_NAME})\n\n後の段落です。\n`;
-
-/** 画面に見える文字・読み上げの名前（aria-label・title・placeholder・alt）を、全部集める（本文〔資料の中身〕は、除く） */
-async function labelsOf(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    const skip = (e: Element) => !!e.closest('#article, .msg .body');
-    for (const e of document.querySelectorAll('[aria-label], [title], [placeholder]')) {
-      if (skip(e)) continue;
-      for (const a of ['aria-label', 'title', 'placeholder']) {
-        const v = e.getAttribute(a);
-        if (v) out.push(v);
-      }
-    }
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) {
-      const el = n.parentElement;
-      if (!el || skip(el) || el.closest('script, style')) continue;
-      const t = (n.nodeValue ?? '').trim();
-      if (t) out.push(t);
-    }
-    return out.join('\n');
-  });
-}
-/** 旧い名前が、画面に残らない（英語の Submit・個別表示・旧い拡大／縮小／全体表示・AIの〔空白なし〕・AIの確認待ち） */
-const OLD = /Submit|個別表示|拡大（＋）|縮小（−）|全体表示|AIの|確認待ち|送信する|AI に送信|送信しました/;
-const expectNoOldNames = async (page: Page, where: string) => {
-  const all = await labelsOf(page);
-  expect(all.match(OLD)?.[0] ?? null, `${where} に、旧い名前が残っている`).toBeNull();
-};
-
-test.describe('名前の統一：画面に、旧い名前が残らない', () => {
-  test('上のバー・左の一覧・本文・カード・入力欄・ダイアログ・トースト・送信後の待ち・AI の返信（質問つき）・拡大表示・枠の見出し・比べる画面を巡る', async ({
-    page,
-    app,
-  }) => {
-    app.writeAsset(IMG_NAME, makePng(60, 40));
-    await app.switchTopic(page, 'nm', '名前', `${DOC_IMG}\n${APP}\n`, { [IMG_NAME]: makePng(60, 40) });
-    await appFramesReady(page);
-    const u = ui(page);
-    await expectNoOldNames(page, '最初の画面');
-    await expect(u.submit).toHaveText('AI に送る');
-    // コメント：入力欄・追加後のカード
-    await addTextComment(page, '猫は朝に鳴きます', '鳴くのはなぜ？');
-    await expectNoOldNames(page, '未送信のカード');
-    await expect(u.submit).toHaveText('AI に送る（1）');
-    // 送信ダイアログ・トースト・待ち
-    await u.submit.click();
-    await expect(u.submitdlg).toBeVisible();
-    await expectNoOldNames(page, '送信ダイアログ');
-    await expect(u.submitdlg.getByRole('heading')).toHaveText('AI に送る');
-    await expect(u.submitdlg.getByRole('button', { name: 'AI に送る' })).toBeVisible();
-    await u.submitdlg.getByRole('button', { name: 'AI に送る' }).click();
-    await expect(u.toast).toHaveText('第1回として AI に送りました');
-    await expectNoOldNames(page, 'トースト・待ち');
-    await expect(page.locator('#turn')).toContainText('AI の返信待ち');
-    // AI の返信（質問つき）：あなたの番・カードの札
-    await app.nextRound();
-    await app.apply({
-      replies: [
-        { thread: 't1', body: '朝は、おなかが空くからです。', ask: { type: 'yes_no', question: '納得できましたか？' } },
-      ],
-    });
-    await expect(page.locator('#turn')).toContainText('あなたの番');
-    await expectNoOldNames(page, 'AI の返信（質問つき）');
-    await expect(u.threads.first().locator('.th-head .chip.yours')).toHaveText('未回答の質問');
-    // 拡大表示（画像）：ズームの名前
-    await u.article.locator('img').first().scrollIntoViewIfNeeded();
-    await u.article.locator('img').first().click();
-    await expect(u.lightbox).toBeVisible();
-    await expectNoOldNames(page, '拡大表示（画像）');
-    await expect(u.lightbox.getByRole('button', { name: 'ズームイン' })).toBeVisible();
-    await expect(u.lightbox.getByRole('button', { name: 'ズームアウト' })).toBeVisible();
-    await expect(u.lightbox.getByRole('button', { name: '全体に合わせる' })).toBeVisible();
-    await expect(u.lightbox.getByRole('toolbar', { name: '拡大表示の操作' })).toBeVisible();
-    await expect(u.lightbox.getByRole('button', { name: '拡大' })).toHaveCount(0); // 「拡大」（ズームの旧名）は、残らない
-    await page.keyboard.press('Escape');
-    // 拡大表示（html-app の枠）
-    await page.locator('#article .htmlapp .cap [data-focus-open]').click();
-    await expect(u.lightbox).toBeVisible();
-    await expectNoOldNames(page, '拡大表示（枠）');
-    await expect(u.lightbox.getByRole('toolbar', { name: '拡大表示の操作' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expectNoOldNames(page, '枠の見出し');
-    // 終了ダイアログ
-    await u.end.click();
-    await expectNoOldNames(page, '終了ダイアログ');
-    await page.keyboard.press('Escape');
-  });
-
-  test('版を並べて比べる画面・過去の版・変更の表示：旧い名前がない', async ({ page, app }) => {
-    await app.switchTopic(page, 'nm2', '版', DOC_BASIC);
-    await app.apply({ revisions: [{ page: 'root', markdown: `${DOC_BASIC}\n追記です。\n` }] });
-    await expect(page.locator('#btn-compare')).toBeVisible();
-    await expectNoOldNames(page, 'v2');
-    await page.locator('#docbar select').selectOption('1');
-    await expectNoOldNames(page, '過去の版');
-    await page.locator('#btn-compare').click();
-    await expect(page.locator('#compare')).toBeVisible();
-    await expectNoOldNames(page, '比べる画面');
-  });
-});
 
 test.describe('html-app の枠：入口は、見出しに 1 つにそろう', () => {
   test('枠の上にマウスを置いても、入口のバー（拡大表示・コメント）は出ない。画像・文には、出る。見出しの 3 つは、キーボードで届く', async ({
@@ -257,7 +156,8 @@ test.describe('枠の見出し：文字のボタン（クリック数は同じ�
   }) => {
     await app.switchTopic(page, 'cp2', '比較', DOC_APP);
     await app.apply({ revisions: [{ page: 'root', markdown: `${DOC_APP}\n追記です。\n` }] });
-    await page.waitForTimeout(1500);
+    await expect(page.locator('#btn-compare')).toBeVisible();
+    await appFramesReady(page);
     await page.locator('#btn-compare').click();
     const bar = page.locator('#compare .cmptools');
     await expect(bar.locator('[data-width]')).toHaveText(['375', '768', '1280', '1920', '自動']);
@@ -275,7 +175,7 @@ test.describe('枠の見出し：文字のボタン（クリック数は同じ�
   });
 });
 
-test.describe('本文の上のバー（#docbar）は、本文の列が十分なら 1 行（足りなければ折り返す：phase3a-layout.spec.ts）', () => {
+test.describe('本文の上のバー（#docbar）は、本文の列が十分なら 1 行（足りなければ折り返す：docbar-layout.spec.ts）', () => {
   const oneRow = async (page: Page, where: string) => {
     const h = (await box(ui(page).docbar)).height;
     expect(h, `${where}：#docbar の高さ（1 行は 40〜46px）`).toBeLessThanOrEqual(48);

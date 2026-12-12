@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { DOC_BASIC } from './samples';
-import { box, ui } from './ui';
+import { appFramesReady, box, ui } from './ui';
 
 const BT = '```';
 const APP = `${BT}html-app height=200\n<button id="go">ログイン</button>\n<script>window.rikai.state({ a: 1 });</script>\n${BT}\n`;
@@ -127,7 +127,7 @@ test.describe('拡大表示（html-app）の道具の帯：閉じる（×）は�
     test.setTimeout(120_000);
     const u = ui(page);
     await app.switchTopic(page, 'zb', '帯', DOC_APP);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const heights: string[] = [];
     for (const vw of [1360, 1100, 1000, 900, 760]) {
       await page.setViewportSize({ width: vw, height: 800 });
@@ -186,7 +186,7 @@ test.describe('枠の見出し：狭い枠でも、道具が 1 行（説明＋�
     app,
   }) => {
     await app.switchTopic(page, 'cap', '見出し', DOC_APP);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     const cap = page.locator('#article .htmlapp .cap');
     const m = (w: number) =>
       page.evaluate((w) => {
@@ -246,7 +246,7 @@ test.describe('枠の見出し：狭い枠でも、道具が 1 行（説明＋�
     app,
   }) => {
     await app.switchTopic(page, 'cap2', '見出し', DOC_APP);
-    await page.waitForTimeout(1500);
+    await appFramesReady(page);
     await page.setViewportSize({ width: 1360, height: 900 });
     await dragPanel(page, 600);
     const cap = page.locator('#article .htmlapp .cap');

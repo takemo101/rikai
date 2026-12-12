@@ -1,4 +1,4 @@
-// PNG（8 ビット・RGB／RGBA・インターレースなし）の読み取り：大きさ（IHDR）と、1 画素。e2e が、枠の画像（範囲のコメントに添えた画像）の中身を、画素で確かめる。
+// PNG（8 ビット・RGB／RGBA・インターレースなし）の読み取り：大きさ（IHDR）と、1 画素。e2e が、枠の画像（範囲のコメントに添えた画像）や、画面を写した画像の中身を、画素で確かめる。
 import zlib from 'node:zlib';
 
 export interface Png {
@@ -8,7 +8,13 @@ export interface Png {
   pixel(x: number, y: number): [number, number, number];
 }
 
-export function readPng(png: Buffer): Png {
+/** `readPng` の戻り値：`pixel` に、透明度まで返す `at` を足した形（`Png` は、`pixel` だけの形：縮小した複製などが、同じ形で作れる） */
+export interface ReadPng extends Png {
+  /** (x, y) の画素 [r, g, b, a]（RGB の PNG は、a = 255） */
+  at(x: number, y: number): [number, number, number, number];
+}
+
+export function readPng(png: Buffer): ReadPng {
   if (png.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('PNG ではありません');
   let off = 8;
   let w = 0;
@@ -56,6 +62,10 @@ export function readPng(png: Buffer): Png {
     pixel(px, py) {
       const i = py * stride + px * bpp;
       return [out[i] ?? 0, out[i + 1] ?? 0, out[i + 2] ?? 0];
+    },
+    at(px, py) {
+      const i = py * stride + px * bpp;
+      return [out[i] ?? 0, out[i + 1] ?? 0, out[i + 2] ?? 0, bpp === 4 ? (out[i + 3] ?? 0) : 255];
     },
   };
 }

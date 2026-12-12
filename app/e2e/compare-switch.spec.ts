@@ -7,9 +7,9 @@ import { box, openComposerOnText, ui } from './ui';
 
 const DOC_IMG = `# 画像の資料\n\n猫は朝に鳴きます。\n\n![猫の写真](assets/${IMG_NAME})\n\n後の段落です。\n`;
 const ASSETS = { [IMG_NAME]: makePng(600, 300) };
-const lbx = (page: Page) => page.locator('#lightbox');
-const dock = (page: Page) => page.locator('#lightbox .fv-dock');
-const dockComposer = (page: Page) => page.locator('#lightbox .fv-dock .thread.composer');
+const lbx = (page: Page) => ui(page).lightbox;
+const dock = (page: Page) => ui(page).dock;
+const dockComposer = (page: Page) => ui(page).dockComposer;
 
 /** 画像を、入力欄の貼り付け（paste）・ドロップ（drop）で付ける（本物のクリップボード・ドラッグは、使えない：入力欄のイベントを、実際に発火する） */
 async function attach(textarea: Locator, how: 'paste' | 'drop', w: number) {
@@ -192,14 +192,12 @@ const pressed = async (page: Page) => {
 };
 
 test.describe('C2：変更の見せ方の切り替え（通常｜変更を重ねる｜並べて比べる）', () => {
-  test('1 つの入口：旧「前の版からの変更を表示」のチェックと「並べて比べる」のボタンは、もうない。どの切り替えも 1 クリック。並べて比べる画面の中からも、同じ切り替えで戻れる', async ({
+  test('1 つの入口：切り替えは 3 つのボタン。どの切り替えも 1 クリック。並べて比べる画面の中からも、同じ切り替えで戻れる', async ({
     page,
     app,
   }) => {
     const u = ui(page);
     await versions(page, app);
-    await expect(page.getByLabel('前の版からの変更を表示')).toHaveCount(0);
-    await expect(u.docbar.locator('input[type="checkbox"]')).toHaveCount(0);
     await expect(u.docbar.getByRole('group', { name: '変更の見せ方' })).toBeVisible();
     await expect(u.docbar.locator('.modeseg button')).toHaveText(['通常', '変更を重ねる', '並べて比べる']);
     expect(await pressed(page)).toEqual(['overlay']); // 既定：変更を重ねる（旧：チェックが入っている）

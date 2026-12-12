@@ -362,6 +362,7 @@ test.describe('丸の桁数・ポップオーバー・全部の線', () => {
       page,
       app,
     }) => {
+      test.setTimeout(60_000); // 既定と同じ値を明示（窓 1700・パネル 560 は、約 20 秒）
       await openMix(page, app, width, panelW);
       const n = (await polylines(page)).length;
       expect(n).toBeGreaterThanOrEqual(4);

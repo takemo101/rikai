@@ -1,9 +1,10 @@
 // 拡大表示の上の帯（F37・F43）：操作部品（範囲を選ぶ・ズーム・閉じる）は、ステージの外（上の帯）に置く。図・画像は、帯の下から始まり、部品の下に潜らない。
 // 実際の Chrome・本物のマウス。見るのは、部品の矩形と、図・画像の見える矩形（ステージの領域との交わり）が、どの倍率・どの移動の端・どの窓でも、重ならないこと。
 import type { Page } from '@playwright/test';
+import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 import { makeSquarePng } from './samples';
-import { box, dragBox } from './ui';
+import { box, dragBox, stableBox, ui } from './ui';
 
 const BT = '```';
 const SQ = { x: 1200, y: 300, w: 40, h: 30 };
@@ -49,7 +50,7 @@ async function open(page: Page, app: RikaiApp, w = 1360, h = 900) {
   await expect(page.locator('#article .mermaid-block svg')).toHaveCount(1);
 }
 
-const lbx = (page: Page) => page.locator('#lightbox');
+const lbx = (page: Page) => ui(page).lightbox;
 const pct = async (page: Page) => Number.parseInt((await page.locator('#lightbox .lb-pct').textContent()) ?? '0', 10);
 
 async function openTarget(page: Page, sel: string) {
@@ -58,7 +59,7 @@ async function openTarget(page: Page, sel: string) {
   await el.click();
   await expect(lbx(page)).toBeVisible();
   await expect.poll(async () => (await box(page.locator('#lightbox .lb-stage'))).width).toBeGreaterThan(50);
-  await page.waitForTimeout(150); // 全体表示の姿勢が落ち着く
+  await stableBox(ui(page).lbStage); // 全体表示の姿勢が落ち着く
 }
 
 interface R {
@@ -137,14 +138,15 @@ async function pan(page: Page, sx: number, sy: number) {
     await page.mouse.move(cx + sx * dx, cy + sy * dy, { steps: 2 });
     await page.mouse.up();
   }
-  await page.waitForTimeout(100);
+  await stableBox(ui(page).lbStage);
 }
 
 async function zoomTo(page: Page, target: number) {
   const zin = lbx(page).getByRole('button', { name: 'ズームイン', exact: true });
   for (let i = 0; i < 20 && (await pct(page)) < target && (await zin.isEnabled()); i++) {
+    const was = await pct(page);
     await zin.click();
-    await page.waitForTimeout(30);
+    await expect.poll(() => pct(page)).toBeGreaterThan(was);
   }
 }
 
@@ -164,7 +166,7 @@ test.describe('拡大表示の上の帯：部品は、図・画像に重なら�
         // 帯は、ステージの上：ステージの領域は、帯の分だけ、窓より低い
         expect(fit.view.t, 'ステージの領域が、帯の下から始まる').toBeGreaterThanOrEqual(40);
         await page.locator('#lightbox .lb-stage').dblclick(); // 等倍（全体表示が等倍以上なら、2 倍）
-        await page.waitForTimeout(150);
+        await stableBox(ui(page).lbStage);
         await expectClear(page, 'ダブルクリック');
         await zoomTo(page, 300);
         await expectClear(page, '300%');
@@ -198,7 +200,7 @@ test.describe('拡大表示の上の帯：部品は、図・画像に重なら�
     const py = before.y + before.height * 0.2;
     await page.mouse.move(px, py);
     for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -300);
-    await page.waitForTimeout(150);
+    await stableBox(ui(page).lbStage);
     const after = await box(page.locator('#lightbox .lb-stage'));
     expect(after.height).toBeGreaterThan(before.height * 1.5);
     expect((px - after.x) / after.width).toBeCloseTo(0.5, 2);
@@ -289,17 +291,6 @@ test.describe('拡大表示の上の帯：部品は、図・画像に重なら�
 
   test('ライト・ダーク：帯の部品（地・文字・ヒント）の文字が読める（AA）', async ({ page, app }) => {
     await open(page, app);
-    const lum = (c: string) => {
-      const n = (c.match(/[\d.]+(?:e-?\d+)?/g) ?? []).slice(0, 3).map(Number);
-      const unit = c.startsWith('color(') ? 1 : 255;
-      const f = (v: number) => (v / unit <= 0.03928 ? v / unit / 12.92 : ((v / unit + 0.055) / 1.055) ** 2.4);
-      const [r, g, b] = n as [number, number, number];
-      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-    };
-    const ratio = (a: string, b: string) => {
-      const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
-      return (x + 0.05) / (y + 0.05);
-    };
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await openTarget(page, '#article img');
@@ -308,7 +299,7 @@ test.describe('拡大表示の上の帯：部品は、図・画像に重なら�
         const c = await lbx(page)
           .locator(sel)
           .evaluate((e) => ({ bg: getComputedStyle(e).backgroundColor, ink: getComputedStyle(e).color }));
-        expect(ratio(c.bg, c.ink), `${scheme}：${sel}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(c.bg, c.ink), `${scheme}：${sel}`).toBeGreaterThanOrEqual(4.5);
       }
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');

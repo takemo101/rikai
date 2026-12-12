@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
-import { dragBox, fillAndAdd, settled, ui } from './ui';
+import { dragBox, expectOverlap, fillAndAdd, settled, stableBox, ui } from './ui';
 
 const BT = '```';
 // ホテル予約のスイムレーン：参照資料（例 3）の drawio を、そのまま使う
@@ -75,35 +75,32 @@ const regionRects = (page: Page): Promise<Record<string, R>> =>
     return out;
   });
 
-const diff = (a: R, b: R): number =>
-  Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h));
-const fmt = (a: R | null | undefined): string =>
-  a ? `[${[a.x, a.y, a.w, a.h].map((v) => v.toFixed(0)).join(',')}]` : 'null';
-
 async function setup(page: Page, app: RikaiApp) {
   await page.setViewportSize({ width: 1365, height: 1000 });
   await app.switchTopic(page, 'dg', '図の範囲', DOC);
   await expect(page.locator('#article .drawio-block svg')).toHaveCount(1);
   await expect(page.locator('#article .mermaid-block svg')).toHaveCount(1);
-  await page.waitForTimeout(800);
+  await stableBox(page.locator('#article .drawio-block svg'));
+  await stableBox(page.locator('#article .mermaid-block svg'));
 }
 
 test('図のノードを、本文でドラッグして囲む：作った直後・再読み込み（窓幅 1365・1100・760）・ダーク・版を切り替えても、枠が、ノードを囲む', async ({
   page,
   app,
 }) => {
+  test.setTimeout(60_000); // 既定と同じ値を明示（ノードごとに枠を作る：約 20 秒）
   await setup(page, app);
   expect(DIO).toContain('mxGraphModel');
   const u = ui(page);
   const made: { n: Node; tid: string; at: R }[] = [];
   for (const n of NODES) {
     await page.locator(`${SEL[n.kind]} svg`).evaluate((e) => e.scrollIntoView({ block: 'start' }));
-    await page.waitForTimeout(300);
+    await stableBox(page.locator(`${SEL[n.kind]} svg`));
     const r = await nodeRect(page, SEL[n.kind], n);
     if (!r) throw new Error(`node ${n.label}`);
     // ノードが、画面に収まるように、スクロール
     await page.evaluate((y) => (document.querySelector('#docscroll') as HTMLElement).scrollBy(0, y), r.y - 200);
-    await page.waitForTimeout(300);
+    await stableBox(page.locator(`${SEL[n.kind]} svg`));
     const rr = (await nodeRect(page, SEL[n.kind], n)) as R;
     const before = new Set(Object.keys(await regionRects(page)));
     await u.regbtn.click();
@@ -111,56 +108,51 @@ test('図のノードを、本文でドラッグして囲む：作った直後�
     await expect(u.composer).toBeVisible();
     await settled(page);
     await fillAndAdd(page, `${n.kind}:${n.label}:${n.nth ?? 0}`);
-    await page.waitForTimeout(500);
-    const after = await regionRects(page);
-    const tid = Object.keys(after).find((k) => !before.has(k)) ?? '';
-    const now = (await nodeRect(page, SEL[n.kind], n)) as R;
-    made.push({ n, tid, at: after[tid] as R });
-    expect(after[tid], `作った直後 ${n.label}`).toBeTruthy();
-    expect(
-      diff(after[tid] as R, now),
-      `作った直後 ${n.label} 枠 ${fmt(after[tid])} ノード ${fmt(now)}`,
-    ).toBeLessThanOrEqual(2);
+    let tid = '';
+    await expect
+      .poll(
+        async () => {
+          tid = Object.keys(await regionRects(page)).find((k) => !before.has(k)) ?? '';
+          return tid;
+        },
+        { message: `作った直後 ${n.label}：枠が出る` },
+      )
+      .not.toBe('');
+    await expectOverlap(`作った直後 ${n.label}`, async () => [
+      (await regionRects(page))[tid],
+      await nodeRect(page, SEL[n.kind], n),
+    ]);
+    made.push({ n, tid, at: (await regionRects(page))[tid] as R });
   }
   // 再読み込み
   for (const w of [1365, 1100, 760]) {
     await page.setViewportSize({ width: w, height: 1000 });
     await page.reload();
     await expect(page.locator('#article .drawio-block svg')).toHaveCount(1);
-    await page.waitForTimeout(1200);
-    const rects = await regionRects(page);
     for (const m of made) {
-      const now = await nodeRect(page, SEL[m.n.kind], m.n);
-      const b = rects[m.tid];
-      expect(b && now, `再読み込み w=${w} ${m.n.label}`).toBeTruthy();
-      expect(
-        diff(b as R, now as R),
-        `再読み込み w=${w} ${m.n.label} 枠 ${fmt(b)} ノード ${fmt(now)}`,
-      ).toBeLessThanOrEqual(2);
+      await expectOverlap(`再読み込み w=${w} ${m.n.label}`, async () => [
+        (await regionRects(page))[m.tid],
+        await nodeRect(page, SEL[m.n.kind], m.n),
+      ]);
     }
   }
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 1365, height: 1000 });
   await page.reload();
-  await page.waitForTimeout(1500);
-  {
-    const rects = await regionRects(page);
-    for (const m of made) {
-      const now = await nodeRect(page, SEL[m.n.kind], m.n);
-      const b = rects[m.tid];
-      expect(b && now, `ダーク ${m.n.label}`).toBeTruthy();
-      expect(diff(b as R, now as R), `ダーク ${m.n.label}`).toBeLessThanOrEqual(2);
-    }
+  for (const m of made) {
+    await expectOverlap(`ダーク ${m.n.label}`, async () => [
+      (await regionRects(page))[m.tid],
+      await nodeRect(page, SEL[m.n.kind], m.n),
+    ]);
   }
   // 新しい版（変更を重ねる）・過去の版
   const near = async (name: string) => {
-    await page.waitForTimeout(1200);
     for (const m of made) {
       await page.locator(`${SEL[m.n.kind]} svg`).evaluate((e) => e.scrollIntoView({ block: 'center' }));
-      const now = await nodeRect(page, SEL[m.n.kind], m.n);
-      const b = (await regionRects(page))[m.tid];
-      expect(b && now, `${name} ${m.n.label}`).toBeTruthy();
-      expect(diff(b as R, now as R), `${name} ${m.n.label}`).toBeLessThanOrEqual(2);
+      await expectOverlap(`${name} ${m.n.label}`, async () => [
+        (await regionRects(page))[m.tid],
+        await nodeRect(page, SEL[m.n.kind], m.n),
+      ]);
     }
   };
   await app.apply(
@@ -204,10 +196,10 @@ test('図のノードを、拡大表示（全体・ズームと移動）でド�
     for (const pose of poses) {
       for (const n of nodes) {
         await page.locator(`${SEL[kind]} svg`).evaluate((e) => e.scrollIntoView({ block: 'center' }));
-        await page.waitForTimeout(300);
+        await stableBox(page.locator(`${SEL[kind]} svg`));
         await page.locator(`${SEL[kind]} svg`).click({ position: { x: 3, y: 3 } });
         await expect(lb(page)).toBeVisible();
-        await page.waitForTimeout(600);
+        await stableBox(page.locator(stageRoot));
         for (const k of pose.keys) await page.keyboard.press(k);
         if (pose.pan) {
           const sb = (await page.locator('#lightbox .lb-view').boundingBox()) as {
@@ -221,7 +213,7 @@ test('図のノードを、拡大表示（全体・ズームと移動）でド�
             { x: sb.x + sb.width / 2, y: sb.y + sb.height / 2 },
             { x: sb.x + sb.width / 2 + pose.pan[0], y: sb.y + sb.height / 2 + pose.pan[1] },
           );
-          await page.waitForTimeout(200);
+          await stableBox(page.locator(stageRoot));
         }
         const rr = await nodeRect(page, stageRoot, n);
         if (!rr) throw new Error(`stage node ${n.label}`);
@@ -247,15 +239,20 @@ test('図のノードを、拡大表示（全体・ズームと移動）でド�
         await comp.locator('textarea').fill(`lb:${pose.name}:${n.label}:${n.nth ?? 0}`);
         await comp.getByRole('button', { name: 'コメントを追加' }).click();
         await expect(comp).toHaveCount(0);
-        await page.waitForTimeout(500);
-        const after = await lbRects(page);
-        const tid = Object.keys(after).find((k) => !before.has(k)) ?? '';
-        const now = (await nodeRect(page, stageRoot, n)) as R;
-        expect(after[tid], `拡大表示 ${pose.name} ${n.label}`).toBeTruthy();
-        expect(
-          diff(after[tid] as R, now),
-          `拡大表示 ${pose.name} ${n.label} 枠 ${fmt(after[tid])} ノード ${fmt(now)}`,
-        ).toBeLessThanOrEqual(2);
+        let tid = '';
+        await expect
+          .poll(
+            async () => {
+              tid = Object.keys(await lbRects(page)).find((k) => !before.has(k)) ?? '';
+              return tid;
+            },
+            { message: `拡大表示 ${pose.name} ${n.label}：枠が出る` },
+          )
+          .not.toBe('');
+        await expectOverlap(`拡大表示 ${pose.name} ${n.label}`, async () => [
+          (await lbRects(page))[tid],
+          await nodeRect(page, stageRoot, n),
+        ]);
         made.push({ n, tid });
         await page.keyboard.press('Escape');
         await expect(lb(page)).toBeHidden();
@@ -263,12 +260,11 @@ test('図のノードを、拡大表示（全体・ズームと移動）でド�
     }
   }
   // 本文で
-  await page.waitForTimeout(800);
   for (const m of made) {
     await page.locator(`${SEL[m.n.kind]} svg`).evaluate((e) => e.scrollIntoView({ block: 'center' }));
-    const now = await nodeRect(page, SEL[m.n.kind], m.n);
-    const b = (await regionRects(page))[m.tid];
-    expect(b && now, `拡大 → 本文 ${m.n.label}`).toBeTruthy();
-    expect(diff(b as R, now as R), `拡大 → 本文 ${m.n.label} 枠 ${fmt(b)} ノード ${fmt(now)}`).toBeLessThanOrEqual(2);
+    await expectOverlap(`拡大 → 本文 ${m.n.label}`, async () => [
+      (await regionRects(page))[m.tid],
+      await nodeRect(page, SEL[m.n.kind], m.n),
+    ]);
   }
 });

@@ -43,6 +43,14 @@ const colors = (page: Page) =>
     scheme: getComputedStyle(document.documentElement).colorScheme,
   }));
 
+/** `emulateMedia` のあと、本文の地が、その外観の明るさになるまで待つ（固定秒数では待たない） */
+const schemeApplied = (page: Page, scheme: 'light' | 'dark') =>
+  expect
+    .poll(async () => (lum(rgbOf((await colors(page)).bg)) > 0.5 ? 'light' : 'dark'), {
+      message: `外観が ${scheme} になる`,
+    })
+    .toBe(scheme);
+
 const expectDark = async (page: Page) => {
   const c = await colors(page);
   expect(lum(rgbOf(c.bg)), `背景 ${c.bg}`).toBeLessThan(0.05);
@@ -292,7 +300,7 @@ test.describe('外観のモード（F36）', () => {
     await expect(ui(page).panel.locator('.opt-pc .pc')).toHaveCount(2);
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.waitForTimeout(300);
+      await schemeApplied(page, scheme);
       expect(await contrastFailures(page), `${scheme}：本文・カード`).toEqual([]);
       // 解決済みのタブ・ダイアログ
       await page.locator('#btn-end').click();
@@ -546,7 +554,6 @@ test.describe('外観のモード（F36）', () => {
     const frame = page.locator('iframe.appframe').first();
     for (const scheme of BOTH) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.waitForTimeout(300);
       // 意図した変更（F40）：この部品は、<meta name="color-scheme"> で、配色への対応を示している（オプトイン）ので、画面の外観に従う（再読み込みなし）。
       // 対応を示さない従来の部品が、常にライトのままであることは、htmlapp-bridge.spec.ts（従来の資料：従来と同じ見た目）
       await expect

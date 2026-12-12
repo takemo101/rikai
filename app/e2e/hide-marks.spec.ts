@@ -87,7 +87,21 @@ async function seed(page: Page, app: RikaiApp): Promise<number> {
   });
   expect(r.status()).toBe(200);
   await expect(page.locator('#article mark.hl.resolved')).toHaveCount(1);
-  await page.waitForTimeout(600);
+  // 印が描かれて、描き直しが落ち着く（続けて 3 回、同じ印の組）まで
+  let prev = '';
+  let same = 0;
+  await expect
+    .poll(
+      async () => {
+        const shown = await visibleMarks(page);
+        const now = [...shown].sort().join();
+        same = shown.length > 3 && now === prev ? same + 1 : 0;
+        prev = now;
+        return same;
+      },
+      { message: '印が、描かれて、落ち着く', intervals: [100] },
+    )
+    .toBeGreaterThanOrEqual(3);
   return n;
 }
 

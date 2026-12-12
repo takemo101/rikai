@@ -1,7 +1,7 @@
 // 資料の形式と無害化（F9・F26・F28・N3）：diff・json・terminal・trace・Mermaid・html-app（枠の中のスクリプトが動く・親に触れない・「ソースを見る」）・
 // 無害化（<script>・onerror・javascript: が出ない）
 import { expect, test } from './fixtures';
-import { addTextComment, clickToCount, hoverBlock, ui } from './ui';
+import { addTextComment, clickToCount, hoverBlock, stableBox, ui } from './ui';
 
 const BT = '```';
 const lines = (...l: string[]) => `${l.join('\n')}\n`;
@@ -259,7 +259,7 @@ test.describe('html-app（実行できる枠）', () => {
     // 高さを指定しない 2 つ目の枠は、読み込み直後に、自動の高さで、縮む（橋）。その直後の数 ms は、Chrome が、枠への入力の宛先を、更新している最中で、
     // 押したことが、枠に届かないことがある（人の操作の速さでは、起きない）：縮んで、落ち着いてから、押す
     await expect.poll(() => iframes.nth(1).getAttribute('height')).not.toBe('200');
-    await page.waitForTimeout(300);
+    await stableBox(iframes.nth(1));
     // 本物のマウスで押す：枠の中のスクリプトが、反応する
     await clickToCount(f.locator('#inc'), f.locator('#count'), 1);
     await clickToCount(f.locator('#inc'), f.locator('#count'), 2);
