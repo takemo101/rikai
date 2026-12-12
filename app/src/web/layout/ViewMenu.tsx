@@ -2,7 +2,7 @@
 // 3 つの項目は、ラジオのグループ（`<fieldset>`＋`<input type="radio">`：矢印キーで選べる。選んでいるものは、色だけでなく、太い枠・✓ で言う）。「既定に戻す」で、3 つとも既定へ。
 // 開く：ボタンを押す（焦点は、選んでいる幅のラジオへ）。閉じる：Esc（焦点は、ボタンへ戻る）・外を押す・Tab で外へ出る・もう一度ボタンを押す。
 // 位置は、窓に固定（上のバーのすぐ下・右寄せ）：ボタンが、狭い窓で、左寄りでも、はみ出さない。非モーダル（本文は、開いたままでも、触れる：幅を変えながら、本文を見られる）。
-import { Maximize2, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Maximize2, Presentation, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
 import { VIEW_CHOICES, VIEW_LABEL, type ViewPrefs } from '../lib/viewPrefs';
@@ -10,8 +10,17 @@ import { useUi } from '../store/ui';
 
 const KEYS = ['width', 'font', 'size'] as const satisfies readonly (keyof ViewPrefs)[];
 
-/** `canMax`：「最大表示」を出せるか（トピックを開いている・比べていない）。狭い窓（≤ 560px）では、上のバーに置かず、ここへ入れる（上のバーは、1 行・はみ出さない） */
-export function ViewMenu({ canMax = false }: { canMax?: boolean }) {
+/**
+ * `canMax`：「最大表示」を出せるか（トピックを開いている・比べていない）。狭い窓（≤ 560px）では、上のバーに置かず、ここへ入れる（上のバーは、1 行・はみ出さない）。
+ * `pptx`：「PowerPoint で保存」（スライドのあるページを見ているときだけ：`SavePptx.tsx` の `usePptxButton`）。「最大表示」と同じ流儀で、狭い窓だけ、ここに出る
+ */
+export function ViewMenu({
+  canMax = false,
+  pptx = null,
+}: {
+  canMax?: boolean;
+  pptx?: { running: boolean; title: string; start: () => void } | null;
+}) {
   const view = useUi((s) => s.ui.view);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
@@ -99,6 +108,23 @@ export function ViewMenu({ canMax = false }: { canMax?: boolean }) {
             <RotateCcw aria-hidden="true" focusable="false" />
             既定に戻す
           </button>
+          {pptx ? (
+            <button
+              id="btn-pptx-menu"
+              type="button"
+              className="ghost small viewpptx"
+              title={pptx.title}
+              aria-busy={pptx.running || undefined}
+              disabled={pptx.running}
+              onClick={() => {
+                setOpen(false);
+                pptx.start();
+              }}
+            >
+              <Presentation aria-hidden="true" focusable="false" />
+              PowerPoint で保存
+            </button>
+          ) : null}
           {canMax ? (
             <button
               id="btn-max-menu"

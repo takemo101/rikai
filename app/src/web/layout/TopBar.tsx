@@ -15,6 +15,7 @@ import { sideAutoHidden, usePanelGeometry } from './geometry';
 import { NotifyBell } from './NotifyBell';
 import { SaveHtml } from './SaveHtml';
 import { SaveMarkdown, type SaveSource } from './SaveMarkdown';
+import { SavePptx, usePptxButton } from './SavePptx';
 import type { ServerStatus } from './status';
 import { TurnPill, useTurn } from './TurnPill';
 import { ViewMenu } from './ViewMenu';
@@ -41,6 +42,7 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
   const nowIs = theme === 'system' ? `いまは${THEME_LABEL[resolved]}。` : '';
   const themeLabel = `外観：${THEME_LABEL[theme]}。${nowIs}押すと、${THEME_LABEL[nextTheme(theme)]}にします`;
   const comparing = useUi((s) => s.compare !== null);
+  const pptx = usePptxButton(view); // 狭い窓では、「表示」のメニューの中に出す（上のバーの `SavePptx` は、CSS で隠れる）
   const topic = view?.topic;
   const unsent = topic?.unsent ?? 0;
   const pending = !!topic?.meta.pending?.length;
@@ -86,8 +88,9 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
       <div className="spacer" />
       {view && save ? <SaveMarkdown view={view} source={save} /> : null}
       {view && save ? <SaveHtml view={view} source={save} /> : null}
+      {view ? <SavePptx view={view} /> : null}
       <NotifyBell />
-      <ViewMenu canMax={!!view && !comparing} />
+      <ViewMenu canMax={!!view && !comparing} pptx={pptx.show ? pptx : null} />
       {view && !comparing ? (
         <button
           id="btn-max"

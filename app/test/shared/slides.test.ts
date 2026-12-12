@@ -9,9 +9,11 @@ import {
   nextSlide,
   parseDeck,
   prevSlide,
+  SLIDE_BODY_MAX,
   SLIDES_MAX,
   type SlideThreadLike,
   scanDeck,
+  slideBodyTexts,
   slideOfOffset,
   slideStatus,
   titleNear,
@@ -369,5 +371,45 @@ describe('ラベルと理解の状態', () => {
     ).toBe('confused');
     expect(slideStatus([t({ origin: 'ai' })])).toBe('open');
     expect(slideStatus([t({ text: LABELS[1].text })])).toBe('open'); // 「例がほしい」は、わからないではない
+  });
+});
+
+describe('slideBodyTexts（PowerPoint の代替テキストの本文）', () => {
+  // text: "表紙 はじめに 解説:ここは補足 二枚目 本文2"（ブロックは、スライドごとの範囲）
+  const text = '表紙\n はじめに\n解説:ここは補足\n二枚目\n本文2';
+  const at = (t: string): [number, number] => [text.indexOf(t), text.indexOf(t) + t.length];
+  const blk = (t: string, slide: number | undefined) => {
+    const [s, e] = at(t);
+    return { s, e, slide };
+  };
+  const doc = (blocks: ReturnType<typeof blk>[]) => ({ text, blocks });
+
+  test('スライドに属するブロックの、最初の始まり〜最後の終わり。空白は 1 つ・解説の文字は除く・ブロックのないスライドは空', () => {
+    const d = doc([blk('表紙', 0), blk('はじめに', 0), blk('解説:ここは補足', 0), blk('二枚目', 1), blk('本文2', 1)]);
+    expect(slideBodyTexts(d, [{ note: '解説:ここは補足' }, { note: '' }, { note: '' }])).toEqual([
+      '表紙 はじめに',
+      '二枚目 本文2',
+      '',
+    ]);
+  });
+
+  test('入れ子（外側と内側のブロック）を二重に数えない。スライドの外（−1・undefined）・範囲外の番号は、無視する', () => {
+    const d = doc([
+      { s: 0, e: text.length, slide: 0 }, // 外側が全体を含んでいても…
+      blk('二枚目', -1),
+      blk('本文2', undefined),
+      blk('二枚目', 5),
+    ]);
+    expect(slideBodyTexts(d, [{ note: '' }])).toEqual([text.replace(/\s+/g, ' ').trim()]);
+  });
+
+  test(`${SLIDE_BODY_MAX} 字まで。切れ目が絵文字の途中なら、その 1 字を落とす`, () => {
+    const long = `${'a'.repeat(SLIDE_BODY_MAX - 1)}😀😀`;
+    const out = slideBodyTexts({ text: long, blocks: [{ s: 0, e: long.length, slide: 0 }] }, [{ note: '' }]);
+    expect(out[0]).toBe('a'.repeat(SLIDE_BODY_MAX - 1));
+    const plain = 'b'.repeat(1000);
+    expect(slideBodyTexts({ text: plain, blocks: [{ s: 0, e: 1000, slide: 0 }] }, [{ note: '' }])[0]).toHaveLength(
+      SLIDE_BODY_MAX,
+    );
   });
 });

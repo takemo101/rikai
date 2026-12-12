@@ -546,8 +546,8 @@ describe('矢印キー（`key`：← → ＝ prev・next）', () => {
 });
 
 describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に足すのは、現在のスライドの印の付け替えと戻しだけ', () => {
-  const req = (f: Awaited<ReturnType<typeof mk>>, id: unknown, slide: unknown): void =>
-    f.toBridge({ __rikai: 1, type: 'thumb-req', id, slide });
+  const req = (f: Awaited<ReturnType<typeof mk>>, id: unknown, slide: unknown, size: unknown = 'thumb'): void =>
+    f.toBridge({ __rikai: 1, type: 'thumb-req', id, slide, size });
 
   /** DOM の変更を、すべて記録する（属性名・子の追加／削除・文字の変更） */
   function watch(f: Awaited<ReturnType<typeof mk>>): () => { attrs: string[]; structural: number } {
@@ -589,7 +589,7 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
     const { doc, slides } = f.parsed();
     expect(doc && slides).toBeTruthy();
     const { parseSlideThumb } = await import('../../src/shared/htmlpage-bridge');
-    expect(parseSlideThumb(f.of('slide-thumb')[0], 's7', slides as NonNullable<typeof slides>)).toEqual({
+    expect(parseSlideThumb(f.of('slide-thumb')[0], 's7', slides as NonNullable<typeof slides>, 'thumb')).toEqual({
       id: 's7',
       slide: 0,
       png: null,
@@ -622,7 +622,7 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
       ['s1', Number.NaN],
     ] as const)
       req(f, id, s);
-    f.toBridge({ __rikai: 1, type: 'thumb-req', id: 's1', slide: 1 }, {}); // 親でない窓
+    f.toBridge({ __rikai: 1, type: 'thumb-req', id: 's1', slide: 1, size: 'thumb' }, {}); // 親でない窓
     f.advance(2000);
     expect(f.of('slide-thumb')).toHaveLength(0);
     expect(done()).toEqual({ attrs: [], structural: 0 });
@@ -631,6 +631,119 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
     plain.advance(2000);
     expect(plain.of('slide-thumb')).toHaveLength(0);
     expect(plain.marked()).toBe(0);
+  });
+
+  test('`size`：`thumb`・`full` だけ。ない・知らない値・型違い（`__proto__`・`toString`・配列・大文字）の要求は、答えない・触らない', async () => {
+    const f = await mk(DECK3);
+    const done = watch(f);
+    f.toBridge({ __rikai: 1, type: 'thumb-req', id: 's1', slide: 1 }); // size なし
+    for (const size of [
+      null,
+      'FULL',
+      'full ',
+      'large',
+      'constructor',
+      '__proto__',
+      ['full'],
+      { toString: () => 'full' },
+      1,
+      true,
+    ])
+      req(f, 's1', 1, size);
+    f.advance(10_000);
+    expect(f.of('slide-thumb')).toHaveLength(0);
+    expect(done()).toEqual({ attrs: [], structural: 0 });
+  });
+
+  test('`full`：別のスライドは、同期の中で `data-rk-cur` を付け替え、戻す（見ている位置は変えない）。撮れなければ（jsdom は画像を読まない）、9 秒（THUMB_FULL_GIVE_UP_MS）で `png: null`。`thumb` の 1.8 秒では、答えない', async () => {
+    const f = await mk(DECK3);
+    expect(f.curId()).toBe('a');
+    const done = watch(f);
+    req(f, 's21', 2, 'full');
+    expect(f.curId()).toBe('a'); // 戻っている
+    expect(f.marked()).toBe(1);
+    const m = done();
+    expect(m.attrs).toEqual(['data-rk-cur']);
+    expect(m.structural).toBe(0);
+    f.advance(2000);
+    expect(f.of('slide-thumb')).toHaveLength(0); // 縮小図の時間（1.8 秒）では、諦めない
+    f.advance(7500);
+    expect(f.of('slide-thumb')).toEqual([{ __rikai: 1, type: 'slide-thumb', id: 's21', slide: 2, png: null }]);
+  });
+
+  test('`full` の SVG は、1920×1080 の等倍（`thumb` は 480×270 で、viewBox は 1920×1080）', async () => {
+    const f = await mk(DECK3);
+    const shown: string[] = [];
+    const proto = f.win.HTMLImageElement.prototype;
+    const orig = Object.getOwnPropertyDescriptor(proto, 'src') as PropertyDescriptor;
+    Object.defineProperty(proto, 'src', {
+      ...orig,
+      set(v: string) {
+        shown.push(decodeURIComponent(v.replace(/^data:image\/svg\+xml;charset=utf-8,/, '')));
+      },
+    });
+    req(f, 's1', 0, 'thumb');
+    f.advance(2000);
+    req(f, 's2', 0, 'full');
+    expect(shown).toHaveLength(2);
+    expect(shown[0]).toMatch(/^<svg [^>]*width="480" height="270" viewBox="0 0 1920 1080"/);
+    expect(shown[1]).toMatch(/^<svg [^>]*width="1920" height="1080" viewBox="0 0 1920 1080"/);
+  });
+
+  test('PNG にする大きさ：`thumb` は 480×270（上限を超えたら半分の 240×135 で 1 度だけ撮り直す）・`full` は 1920×1080 の 1 度だけ（半分にしない・上限を超えたら `png: null`）。上限以内なら、その PNG をそのまま返す', async () => {
+    const f = await mk(DECK3);
+    const w = f.win;
+    // jsdom は、画像を読まず・canvas も描かない：読み込みの成功・描画・PNG の文字列を、作り物にする
+    const imgSrc = Object.getOwnPropertyDescriptor(w.HTMLImageElement.prototype, 'src') as PropertyDescriptor;
+    Object.defineProperty(w.HTMLImageElement.prototype, 'src', {
+      ...imgSrc,
+      set(this: HTMLImageElement) {
+        queueMicrotask(() => this.onload?.(new w.Event('load')));
+      },
+    });
+    const dims: Array<[number, number]> = [];
+    let make = (_w: number): string => '';
+    w.HTMLCanvasElement.prototype.getContext = (() => ({ drawImage() {} })) as never;
+    w.HTMLCanvasElement.prototype.toDataURL = function (this: HTMLCanvasElement) {
+      dims.push([this.width, this.height]);
+      return make(this.width);
+    };
+    const png = (n: number): string => `data:image/png;base64,${'A'.repeat(n)}`;
+    const flush = async (): Promise<void> => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    };
+    const lastPng = (): unknown => f.of('slide-thumb').at(-1)?.png;
+    const { SLIDE_FULL_CHARS, SLIDE_THUMB_CHARS } = await import('../../src/shared/slides');
+
+    make = () => png(100);
+    req(f, 's1', 0, 'thumb');
+    await flush();
+    expect(dims).toEqual([[480, 270]]);
+    expect(lastPng()).toBe(png(100));
+
+    dims.length = 0;
+    make = (cw) => png(cw === 480 ? SLIDE_THUMB_CHARS + 1 : 100); // 上限超え → 半分で、もう 1 度
+    req(f, 's2', 0, 'thumb');
+    await flush();
+    expect(dims).toEqual([
+      [480, 270],
+      [240, 135],
+    ]);
+    expect(lastPng()).toBe(png(100));
+
+    dims.length = 0;
+    make = () => png(SLIDE_FULL_CHARS - 'data:image/png;base64,'.length); // ちょうど上限
+    req(f, 's3', 0, 'full');
+    await flush();
+    expect(dims).toEqual([[1920, 1080]]);
+    expect(String(lastPng()).length).toBe(SLIDE_FULL_CHARS);
+
+    dims.length = 0;
+    make = () => png(SLIDE_FULL_CHARS); // 上限超え：半分にしない（1 度だけ）・null
+    req(f, 's4', 0, 'full');
+    await flush();
+    expect(dims).toEqual([[1920, 1080]]);
+    expect(lastPng()).toBeNull();
   });
 
   test('撮っている最中の次の要求は、すぐ `png: null`（同時に 1 つ）。最初の要求の応答は、その後に届く', async () => {

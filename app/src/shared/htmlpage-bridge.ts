@@ -10,7 +10,7 @@
 //             `over`（ポインターが枠の中の要素に入った・強調・範囲・要素の外枠に触れた/離れた：`parseOver`。`tid` は、省略できる）
 //             ＋ スライドのあるページ（F73。`?deck=1` で作った枠）：`slides`（一覧）・`slide-state`（現在の位置）・`slide-thumb`（縮小図）・`nav`（スワイプ）
 //             ＋ 既存の `resize`（上限だけ違う：`parseResize(data, PAGE_MAX_HEIGHT)`）・`pin`（`htmlapp-resize.ts`）・`pick`・`state`・`esc`・`snapshot`（`htmlapp-bridge.ts`）・`pick-cancel`
-//   画面 → 枠：`hl`・`locate`・`zones`・`probe`・`snapshot-req`・`scroll`・`theme`・`pick-start`・`pick-cancel`・`goto`・`thumb-req`（下の `PageToFrame`。**画面 → 枠の和は、そこが正本**）
+//   画面 → 枠：`hl`・`locate`・`zones`・`probe`・`snapshot-req`・`scroll`・`theme`・`pick-start`・`pick-cancel`・`goto`・`thumb-req`（`size`：`thumb`｜`full`）（下の `PageToFrame`。**画面 → 枠の和は、そこが正本**）
 //
 // **文字の座標（オフセット）は、2 種類**：
 //   ・生（raw）：枠が送った `text` の UTF-16 の位置。枠とやり取りする位置（`selection` の `s`・`e`、`hl`・`locate` の `s`・`e`）は、すべて生。
@@ -28,11 +28,12 @@ import {
   SLIDE_NOTE_MAX,
   SLIDE_OF_BLOCK_MAX,
   SLIDE_OF_BLOCK_MIN,
-  SLIDE_THUMB_CHARS,
+  SLIDE_THUMB_SIZES,
   SLIDE_TITLE_MAX,
   SLIDES_MAX,
   type SlideItem,
   type SlidesInfo,
+  type SlideThumbSize,
 } from './slides';
 import type { Rect } from './types';
 
@@ -199,8 +200,8 @@ export type PageToFrame =
   | { __rikai: 1; type: 'pick-cancel' }
   /** スライド表示の枠だけ：スライドの番号へ移る（`next`／`prev` の計算は親：`shared/slides.ts`）。`rev` が違う・範囲外は、枠が無視する */
   | { __rikai: 1; type: 'goto'; rev: number; slide: number }
-  /** スライド表示の枠だけ：`slide` 番のスライドの縮小図を撮らせる（`id`：`snapshotId` と同じ形。応答は `slide-thumb`） */
-  | { __rikai: 1; type: 'thumb-req'; id: string; slide: number };
+  /** スライド表示の枠だけ：`slide` 番のスライドを、`size`（`thumb`＝480×270・`full`＝1920×1080）の PNG に撮らせる（`id`：`snapshotId` と同じ形。応答は `slide-thumb`） */
+  | { __rikai: 1; type: 'thumb-req'; id: string; slide: number; size: SlideThumbSize };
 
 // ---- 検査の道具 ----
 
@@ -628,12 +629,14 @@ export function parseSlideState(data: unknown, slides: SlidesInfo): { rev: numbe
 
 /**
  * `{ __rikai: 1, type: 'slide-thumb', id, slide, png }` の検査（`thumb-req` への応答）。`id` は、親が出した要求の印（`expectId`）と同じで、`snapshotId` の形・`slide` は `[0, 枚数)`・
- * `png` は、`data:image/png;base64,` の PNG（`SLIDE_THUMB_CHARS` まで）か、null（撮れなかった）。「1 回だけ」・要求した `slide` との一致・画像として読めるか（`decodesWithinLimit`）は、呼ぶ側が見る
+ * `png` は、`data:image/png;base64,` の PNG（長さは、**要求した `size` の上限**〔`SLIDE_THUMB_SIZES`：`thumb` は 120,000 字・`full` は 6 MB〕まで）か、null（撮れなかった）。
+ * 応答は、`size` を持たない：親は、自分が出した要求の `size` で検査する（枠が、別の大きさを名乗れない）。「1 回だけ」・要求した `slide` との一致・画像として読めるか・寸法（`decodesWithinLimit`）は、呼ぶ側が見る
  */
 export function parseSlideThumb(
   data: unknown,
   expectId: string,
   slides: SlidesInfo,
+  size: SlideThumbSize,
 ): { id: string; slide: number; png: string | null } | null {
   if (!isObj(data) || !exactKeys(data, THUMB_KEYS) || data.__rikai !== 1 || data.type !== 'slide-thumb') return null;
   const { id, png } = data;
@@ -641,7 +644,7 @@ export function parseSlideThumb(
   const slide = int(data.slide, 0, slides.items.length - 1);
   if (slide === null) return null;
   if (png === null) return { id, slide, png: null };
-  if (typeof png !== 'string' || png.length > SLIDE_THUMB_CHARS || !PNG_DATA_URL.test(png)) return null;
+  if (typeof png !== 'string' || png.length > SLIDE_THUMB_SIZES[size].chars || !PNG_DATA_URL.test(png)) return null;
   return { id, slide, png };
 }
 

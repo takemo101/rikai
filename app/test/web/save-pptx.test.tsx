@@ -1,0 +1,247 @@
+// @vitest-environment jsdom
+// 「PowerPoint で保存」（F75。上のバー `#top`・狭い窓の「表示」のメニュー・進み具合 `#pptx-progress`）：スライドのあるページ（deck）を見ているときだけ出る・押すと 1 枚ずつ撮らせて保存・
+// 進み具合（`role="status"`・やめる）・失敗はエラーのトースト（番号と題）・同時に 1 つ・比べる画面では出ない。**撮る側（枠）は、スライドの置き場の `capture` を差し替える**（枠の仕組みは `slideThumbs.test.ts`・実際の Chrome は `e2e/slide-pptx.spec.ts`）。
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import type { CaptureResult } from '../../src/shared/slides';
+import { App } from '../../src/web/App';
+import { startPptxSave } from '../../src/web/layout/pptxSave';
+import { ViewMenu } from '../../src/web/layout/ViewMenu';
+import { saveBlob } from '../../src/web/lib/download';
+import { getView } from '../../src/web/lib/view';
+import { usePptxSave } from '../../src/web/store/pptxSave';
+import { useSlides } from '../../src/web/store/slides';
+import { useUi } from '../../src/web/store/ui';
+import { deckFixture } from '../support/page-frame';
+import { solidPng } from '../support/png';
+import {
+  installDialog,
+  installPointerCapture,
+  meta,
+  mockFetch,
+  renderWithClient,
+  resetAll,
+  summary,
+  topicState,
+} from './helpers';
+
+vi.mock('../../src/web/lib/download', async (orig) => {
+  const actual = await orig<typeof import('../../src/web/lib/download')>();
+  return { ...actual, saveBlob: vi.fn() };
+});
+
+beforeAll(() => {
+  installDialog();
+  installPointerCapture();
+});
+beforeEach(() => {
+  resetAll();
+  Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true });
+  vi.mocked(saveBlob).mockReset();
+  usePptxSave.setState({ run: null });
+});
+afterEach(() => {
+  act(() => useSlides.getState().clear('demo/root/3'));
+  vi.unstubAllGlobals();
+});
+
+const byId = (id: string) => document.getElementById(id) as HTMLElement;
+const btn = () => document.getElementById('btn-save-pptx') as HTMLButtonElement | null;
+const KEY = 'demo/root/3';
+const fx = deckFixture([{ blocks: ['一枚目'] }, { blocks: ['二枚目'] }, { blocks: ['三枚目'] }]);
+const OK_PNG = `data:image/png;base64,${Buffer.from(solidPng(1920, 1080)).toString('base64')}`;
+const ok: CaptureResult = { ok: true, png: OK_PNG };
+
+const SRC = '<!doctype html><title>図解</title><h1>題</h1>';
+function server(): void {
+  mockFetch((req) => {
+    if (req.path === '/api/topics') return { body: [summary('demo')] };
+    if (/^\/api\/topic\/demo$/.test(req.path))
+      return {
+        body: topicState({
+          meta: meta({ pages: { root: { title: '図解', parent: null, versions: 3, createdAt: '', kind: 'html' } } }),
+        }),
+      };
+    if (/^\/api\/page\/demo\/root\/\d+$/.test(req.path)) return { body: { kind: 'html', html: SRC } };
+    return undefined;
+  });
+}
+async function openPage(): Promise<void> {
+  server();
+  location.hash = '#/demo/root';
+  renderWithClient(<App />);
+  await waitFor(() => expect(byId('btn-save-html')).toBeEnabled());
+}
+/** 枠が出て、スライドの一覧が届いた状態にする（枠そのものは、jsdom では動かない：置き場に、直接入れる） */
+function arriveDeck(capture: (i: number, id: string, signal?: AbortSignal) => Promise<CaptureResult>): void {
+  act(() => {
+    useSlides.getState().begin(KEY, { go: () => {}, move: () => {}, capture });
+    useSlides.getState().publish(fx.slides.rev, fx.slides.items, ['本文 1', '本文 2', '本文 3']);
+  });
+}
+
+test('スライドのあるページ（deck）だけで出る：枠が出ていない・一覧が届いていない・別の版のものでは、出ない。出れば、名前・説明・アイコンだけ・「HTML を保存」の隣・24px 以上の押す場所', async () => {
+  await openPage();
+  expect(btn()).toBeNull();
+  act(() => useSlides.getState().begin(KEY, { go: () => {}, move: () => {} })); // 一覧がまだ
+  expect(btn()).toBeNull();
+  act(() => useSlides.getState().publish(fx.slides.rev, fx.slides.items)); // 撮る口（capture）がない
+  expect(btn()).toBeNull();
+  act(() => useSlides.getState().clear(KEY));
+  arriveDeck(async () => ok);
+  expect(btn()).not.toBeNull();
+  const b = btn() as HTMLButtonElement;
+  expect(b).toHaveAttribute('aria-label', 'PowerPoint で保存');
+  expect(b).toHaveClass('iconbtn');
+  expect(b.textContent).toBe('');
+  expect(b.getAttribute('title')).toBe(
+    'いま見ている版のスライドを、PowerPoint のファイルとして保存します（各スライドは画像です。文字は編集できません。解説は、発表者ノートに入ります。コメントは含みません）',
+  );
+  expect(b.previousElementSibling).toBe(byId('btn-save-html'));
+  // 別のページ・版の枠のスライド（`key` が違う）では、出ない
+  act(() => useSlides.getState().begin('demo/root/2', { go: () => {}, move: () => {}, capture: async () => ok }));
+  act(() => useSlides.getState().publish(fx.slides.rev, fx.slides.items));
+  expect(btn()).toBeNull();
+  act(() => useSlides.getState().clear('demo/root/2'));
+});
+
+test('版を並べて比べる画面では、出ない', async () => {
+  await openPage();
+  arriveDeck(async () => ok);
+  expect(btn()).not.toBeNull();
+  act(() =>
+    useUi.setState({
+      compare: {
+        left: 1,
+        right: 2,
+        width: 'auto',
+        mode: null,
+        changesOnly: false,
+        from: { key: KEY, scrollTop: 0 },
+      } as never,
+    }),
+  );
+  expect(btn()).toBeNull();
+});
+
+test('押すと、1 枚ずつ順に撮る。進み具合（`role="status"`・「n / N 枚を作成中…」・やめる）が出て、ボタンは押せない（同時に 1 つ）。終わると、`<トピック>-v<版>.pptx` で保存・トースト・進み具合は消える', async () => {
+  const gates: Array<(r: CaptureResult) => void> = [];
+  const calls: number[] = [];
+  await openPage();
+  arriveDeck((i) => {
+    calls.push(i);
+    return new Promise<CaptureResult>((res) => gates.push(res));
+  });
+  fireEvent.click(btn() as HTMLButtonElement);
+  const prog = byId('pptx-progress');
+  expect(prog).toHaveAttribute('role', 'status');
+  expect(prog.textContent).toContain('1 / 3 枚を作成中…');
+  expect(btn()).toBeDisabled();
+  expect(btn()?.getAttribute('title')).toBe('PowerPoint のファイルを作成しています');
+  expect(prog.querySelector('[aria-hidden="true"]')?.textContent).toContain('1 / 3'); // 数の変化は、読み上げない（固定の文だけが、読まれる）
+  expect(prog.querySelector('.turn-sr')?.textContent).toBe('PowerPoint のファイルを作成しています');
+  fireEvent.click(btn() as HTMLButtonElement); // 2 回目は、始まらない
+  expect(calls).toEqual([0]);
+  for (let i = 0; i < 3; i++) {
+    await waitFor(() => expect(gates).toHaveLength(i + 1));
+    expect(byId('pptx-progress').textContent).toContain(`${i + 1} / 3 枚を作成中…`);
+    await act(async () => gates[i]?.(ok));
+  }
+  await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1));
+  expect(calls).toEqual([0, 1, 2]); // 1 スライド 1 回
+  const [name, blob] = vi.mocked(saveBlob).mock.calls[0] as [string, Blob];
+  expect(name).toBe('demo-v3.pptx');
+  expect(blob.type).toBe('application/vnd.openxmlformats-officedocument.presentationml.presentation');
+  await waitFor(() => expect(byId('toast')).toHaveTextContent('PowerPoint を保存しました（3 枚・'));
+  expect(byId('toast')).not.toHaveClass('err');
+  expect(document.getElementById('pptx-progress')).toBeNull();
+  expect(btn()).toBeEnabled();
+});
+
+test('やめる：撮っている最中の 1 枚も、すぐ解く。保存しない・トースト・ボタンは戻る', async () => {
+  const seen: Array<AbortSignal | undefined> = [];
+  await openPage();
+  arriveDeck(
+    (_i, _id, signal) =>
+      new Promise<CaptureResult>((res) => {
+        seen.push(signal);
+        signal?.addEventListener('abort', () => res({ ok: false, reason: 'aborted' }));
+      }),
+  );
+  fireEvent.click(btn() as HTMLButtonElement);
+  const cancel = byId('pptx-progress').querySelector('button') as HTMLButtonElement;
+  expect(cancel).toHaveAttribute('aria-label', 'PowerPoint の作成をやめる');
+  fireEvent.click(cancel);
+  await waitFor(() => expect(byId('toast')).toHaveTextContent('PowerPoint の保存を、やめました'));
+  expect(byId('toast')).not.toHaveClass('err');
+  expect(seen[0]?.aborted).toBe(true);
+  expect(saveBlob).not.toHaveBeenCalled();
+  expect(document.getElementById('pptx-progress')).toBeNull();
+  expect(btn()).toBeEnabled();
+});
+
+test('撮れないスライドがある：保存しない・エラーのトースト（番号と題）。それ以外の失敗は、一般の文言（内部の詳細を出さない）', async () => {
+  await openPage();
+  arriveDeck(async (i) => (i === 1 ? { ok: false, reason: 'unavailable' } : ok));
+  fireEvent.click(btn() as HTMLButtonElement);
+  await waitFor(() => expect(byId('toast')).toHaveTextContent('PowerPoint を保存できませんでした'));
+  expect(byId('toast')).toHaveClass('err');
+  expect(byId('toast').textContent).toContain(`2「${fx.slides.items[1]?.title}」`);
+  expect(saveBlob).not.toHaveBeenCalled();
+  expect(btn()).toBeEnabled();
+  // 一般の失敗（ファイルを作れない）
+  vi.mocked(saveBlob).mockImplementationOnce(() => {
+    throw new Error('内部の詳細：作り物');
+  });
+  act(() => useSlides.getState().clear(KEY));
+  arriveDeck(async () => ok);
+  fireEvent.click(btn() as HTMLButtonElement);
+  await waitFor(() => expect(byId('toast')).toHaveTextContent('PowerPoint を保存できませんでした。もう一度'));
+  expect(byId('toast')).not.toHaveTextContent('内部の詳細');
+  await waitFor(() => expect(btn()).toBeEnabled());
+});
+
+test('狭い窓の「表示」のメニュー：`pptx` があれば「PowerPoint で保存」のボタン（広い窓では CSS で隠れる）。押すと、メニューを閉じて、始める。進行中は押せない。`pptx` がなければ、ない', () => {
+  const start = vi.fn();
+  const { unmount } = render(<ViewMenu pptx={{ running: false, title: '説明', start }} />);
+  fireEvent.click(byId('btn-view'));
+  const item = byId('btn-pptx-menu') as HTMLButtonElement;
+  expect(item.textContent).toBe('PowerPoint で保存');
+  expect(item).toHaveClass('viewpptx');
+  expect(item.getAttribute('title')).toBe('説明');
+  fireEvent.click(item);
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('.viewpop')).toBeNull();
+  unmount();
+  const busy = render(<ViewMenu pptx={{ running: true, title: '作成中', start }} />);
+  fireEvent.click(byId('btn-view'));
+  expect(byId('btn-pptx-menu')).toBeDisabled();
+  busy.unmount();
+  render(<ViewMenu />);
+  fireEvent.click(byId('btn-view'));
+  expect(document.getElementById('btn-pptx-menu')).toBeNull();
+});
+
+test('`startPptxSave` を続けて呼んでも（メニューのボタンと上のバーのボタンなど）、実行は 1 つだけ。枠がないときは、始めずに、理由をトーストで言う', async () => {
+  await openPage();
+  const view = getView();
+  expect(view).not.toBeNull();
+  startPptxSave(view as NonNullable<typeof view>); // 枠がない
+  await waitFor(() => expect(byId('toast')).toHaveTextContent('スライドの表示の準備ができていません'));
+  expect(byId('toast')).toHaveClass('err');
+  expect(usePptxSave.getState().run).toBeNull();
+  const calls: number[] = [];
+  arriveDeck(
+    (i, _id, signal) =>
+      new Promise<CaptureResult>((res) => {
+        calls.push(i); // 撮り終わらない（中止だけで、解ける：本物の `capture` と同じ）
+        signal?.addEventListener('abort', () => res({ ok: false, reason: 'aborted' }));
+      }),
+  );
+  startPptxSave(view as NonNullable<typeof view>);
+  startPptxSave(view as NonNullable<typeof view>);
+  startPptxSave(view as NonNullable<typeof view>);
+  expect(calls).toEqual([0]);
+  act(() => usePptxSave.getState().run?.cancel());
+  await waitFor(() => expect(usePptxSave.getState().run).toBeNull());
+});

@@ -4,6 +4,7 @@
 //
 // **位置**：現在のスライドの番号（0 始まり）だけ。スライドは、静止した 1 枚の絵：段階表示・動きはない。親が計算し（`nextSlide`・`prevSlide`）、`goto`（絶対の番号）で枠へ頼む。橋は、位置を計算しない。
 
+import { SLIDE_H, SLIDE_W } from './slide-stage';
 import type { SlideRef } from './types';
 
 // ---- 上限・定数 ----
@@ -15,6 +16,8 @@ export const SLIDE_NOTE_MAX = 2000;
 export const SLIDE_TITLE_MAX = 120;
 /** サムネイル（`slide-thumb` の `png`：`data:image/png;base64,…`）の長さの上限（文字数） */
 export const SLIDE_THUMB_CHARS = 120_000;
+/** フルサイズ（`thumb-req` の `size: 'full'`：PowerPoint の書き出し）の PNG の長さの上限（文字数）：6 MB の base64（PNG の本体で約 4.5 MB）。1920×1080 の、写真の多いスライドでも、収まる実測の余裕を見た値 */
+export const SLIDE_FULL_CHARS = 6 * 1024 * 1024;
 /** 受ける頻度の上限（1 秒あたり。`slide-state` は、変わったときだけ送られる）。`slides` は `PAGE_DOC_RATE` と同じ契機でしか送られない */
 export const SLIDE_STATE_RATE = 16;
 export const SLIDE_NAV_RATE = 4;
@@ -234,6 +237,43 @@ export interface SlideBlocks {
   blocks: ReadonlyArray<{ s: number; e: number; slide?: number }>;
 }
 
+/** 代替テキスト（PowerPoint の書き出し）に使う、スライドの本文の文字の上限（文字数）。長い本文は、これで切る（親が覚える量を、枚数 × この値に収める） */
+export const SLIDE_BODY_MAX = 300;
+
+/** 空白（改行・連続）を、1 つの空白に整える */
+const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/**
+ * 各スライドの本文の文字（見える形・空白は 1 つに整える・`SLIDE_BODY_MAX` まで）。スライドの範囲＝そのスライドに属するブロック（`slide`）の、最初の始まりから最後の終わりまで（入れ子のブロックを、二重に数えない）。
+ * **解説（`aside.notes`）の文字は、除く**（隠れた文字も索引に入るので、範囲に含まれる：`note` と同じ文字が見つかれば、その 1 か所を除く）。ブロックのないスライドは、空。
+ * 切れ目がサロゲートペアの途中なら、その 1 字を落とす
+ */
+export function slideBodyTexts(
+  doc: SlideBlocks & { text: string },
+  items: ReadonlyArray<Pick<SlideItem, 'note'>>,
+): string[] {
+  const lo = items.map(() => Number.POSITIVE_INFINITY);
+  const hi = items.map(() => -1);
+  for (const b of doc.blocks) {
+    const k = b.slide;
+    if (k === undefined || k < 0 || k >= items.length) continue;
+    if (b.s < (lo[k] as number)) lo[k] = b.s;
+    if (b.e > (hi[k] as number)) hi[k] = b.e;
+  }
+  return items.map((it, k) => {
+    if ((hi[k] as number) < 0) return '';
+    let t = squash(doc.text.slice(lo[k] as number, hi[k] as number));
+    const note = squash(it.note);
+    if (note) {
+      const at = t.indexOf(note);
+      if (at >= 0) t = squash(`${t.slice(0, at)} ${t.slice(at + note.length)}`);
+    }
+    if (t.length <= SLIDE_BODY_MAX) return t;
+    const cut = t.slice(0, SLIDE_BODY_MAX);
+    return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+  });
+}
+
 /**
  * 文字の位置（見える形）が属するスライド（0 始まり）。スライドの外・ブロックのない位置・deck でない文書は −1。
  * ブロックの探し方は `web/htmlpage/pageModel.ts` の `blockIndexAt` と同じ（始まりが `offset` 以下で最後のもののうち、`offset` を含むもの＝入れ子は、いちばん内側）
@@ -386,6 +426,25 @@ export const SLIDE_THUMB_W = 480;
 export const SLIDE_THUMB_H = 270;
 /** `thumb-req` を出してから、`slide-thumb` を待つ時間（ms）。超えたら、そのスライドは「題と番号のカード」に戻す（撮れたことにしない） */
 export const SLIDE_THUMB_MS = 2000;
+/** フルサイズを待つ時間（ms：1 枚ごと）。超えたら、そのスライドは撮れなかったことにして、PowerPoint の保存を失敗させる */
+export const SLIDE_FULL_MS = 10_000;
+
+/**
+ * `thumb-req` の `size`（許す値は、この 2 つだけ）：`thumb`＝480×270（左の一覧・概観の縮小図）・`full`＝1920×1080（PowerPoint の書き出しの 1 枚）。
+ * 応答の PNG の寸法（`w`×`h`）と、長さの上限（`chars`）。枠は、この表から作る（橋の文字列に埋め込む）。親は、要求した `size` の表で、応答を検査する
+ */
+export const SLIDE_THUMB_SIZES = {
+  thumb: { w: SLIDE_THUMB_W, h: SLIDE_THUMB_H, chars: SLIDE_THUMB_CHARS },
+  full: { w: SLIDE_W, h: SLIDE_H, chars: SLIDE_FULL_CHARS },
+} as const;
+export type SlideThumbSize = keyof typeof SLIDE_THUMB_SIZES;
+
+/** `capture` の結果：撮れた PNG（検査・寸法の確認済み）か、撮れなかった理由。`unavailable`＝枠が撮れなかったと答えた（要素が多すぎる・撮影に失敗）・`timeout`＝時間切れ・`invalid`＝検査に落ちた（形・上限・別のスライド・読めない・寸法が違う）・
+ * `changed`＝撮っている間に、スライドの内容・外観が変わった・`closed`＝枠が作り直された・閉じた・`aborted`＝呼ぶ側が中止した */
+export type CaptureResult =
+  | { ok: true; png: string }
+  | { ok: false; reason: 'unavailable' | 'timeout' | 'invalid' | 'changed' | 'closed' | 'aborted' };
+
 /** 1 枚のスライドの要素の数の上限：超えたスライドは、撮らない（カードのまま）。計算済みスタイルの複製は、要素に比例して重い（実測：1500 個で、同期の読み取りが約 0.3〜1 秒） */
 export const SLIDE_THUMB_NODES = 1500;
 /** 親が覚えておく縮小図の数の上限（メモリだけ。超えたら、古いものから捨てる） */

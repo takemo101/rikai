@@ -23,6 +23,7 @@ import {
   SLIDE_NAV_RATE,
   SLIDE_STATE_RATE,
   type SlidesInfo,
+  slideBodyTexts,
 } from '../../shared/slides';
 import { type SlidesStore, slidesStore } from '../store/slides';
 import { postToFrame } from './pageFrameRef';
@@ -153,7 +154,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
       return;
     }
     info = r;
-    store.getState().publish(r.rev, r.items);
+    store.getState().publish(r.rev, r.items, slideBodyTexts(doc, r.items));
     if (!arrived) {
       arrived = true;
       opts.onArrive?.();
@@ -218,7 +219,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
     move(dir);
   };
 
-  const ctl = { go, move, want: thumbs.want, unwant: thumbs.unwant };
+  const ctl = { go, move, want: thumbs.want, unwant: thumbs.unwant, capture: thumbs.capture };
   store.getState().begin(key, ctl);
 
   return {

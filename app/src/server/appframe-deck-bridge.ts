@@ -15,6 +15,7 @@
 // 断片が使う変数・関数（`set`・`idOf`・`isConn`・`visible`・`docEl`・`onMoved`・`m1`・`m2`・`getter`・`RA`・`D`・`later`・`DN`・`post`・`listen`・`getAttr`・`flat`・`slice`・`hashRaw`・`textOf`・`lname`・`firstEC`・`nextEC`・`parentE`・`eClasses`・`qsa`・`gpv`・`GCS`・`isInt`・`isNum`・`mAbs`・`EMPTY`・`CREATE`）は、本体が退避したもの。
 import { SLIDE_H, SLIDE_W } from '../shared/slide-stage';
 import {
+  SLIDE_FULL_CHARS,
   SLIDE_KEY_RATE,
   SLIDE_KEY_REPEAT_MS,
   SLIDE_KEY_ROLES,
@@ -40,6 +41,8 @@ const KEY_GAP = Math.ceil(1000 / SLIDE_KEY_RATE);
 const SWIPE_MIN = 40;
 /** 縮小図（`thumb-req`）：撮り始めから、枠の側で諦めるまでの時間（ms）。親は、`SLIDE_THUMB_MS`（2000）で時間切れにする：その前に、枠が「撮れなかった」と答える */
 const THUMB_GIVE_UP_MS = 1800;
+/** フルサイズ（`size: 'full'`：PowerPoint の書き出し）：同じく、枠が諦めるまでの時間（ms）。親は、`SLIDE_FULL_MS`（10000）で時間切れにする */
+const THUMB_FULL_GIVE_UP_MS = 9000;
 
 export interface DeckFragments {
   /** H1：変数・関数（本体の `var PRI=…` のあと） */
@@ -77,7 +80,7 @@ export interface DeckFragments {
 }
 
 /**
- * 縮小図（`thumb-req` → `slide-thumb`）の断片。**切り離した複製だけに触れる**：要素を作るのは、画像にするための canvas（`createElement`・切り離したまま）だけ。生きている DOM に足す・付けるものはない
+ * 縮小図・フルサイズ（`thumb-req` の `size`：`thumb`＝480×270・`full`＝1920×1080 の PowerPoint の書き出し〔F75〕→ `slide-thumb`）の断片。`size` は、この 2 つだけ（ほかは、答えない）。**切り離した複製だけに触れる**：要素を作るのは、画像にするための canvas（`createElement`・切り離したまま）だけ。生きている DOM に足す・付けるものはない
  * （現在のスライドの印〔`data-rk-cur`〕の付け替えと、すぐの戻しだけ）。試験（`appframe-deck-bridge.test.ts`）は、この断片を、ほかの断片とは別に走査する。
  */
 export const THUMB_FRAGMENT = `// ---- 縮小図（thumb-req → slide-thumb）：対象のスライドだけを複製して、画像にする。生きている DOM に足すのは、現在のスライドの印（data-rk-cur）の付け替え（と、すぐの戻し）だけ。
@@ -98,8 +101,8 @@ function thumbBg(el){
 var c=gpv?gpv(RA(GCS,W,[el]),'background-color'):'';
 return c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent'?c:'';
 }
-/** 同期の 1 タスク：対象のスライドを、計算済みスタイルごと複製して、シリアライズした SVG の文字列にする。撮れなければ null */
-function thumbPrep(k){
+/** 同期の 1 タスク：対象のスライドを、計算済みスタイルごと複製して、シリアライズした SVG の文字列にする（full：1920×1080 の等倍・そうでなければ縮小図の大きさ）。撮れなければ null */
+function thumbPrep(k,full){
 var el=slEls[k];
 if(!el||isConn(el)===false||!gpv||!cloneNodeFn)return null;
 var all=qsaE(el,'*');
@@ -127,15 +130,15 @@ else if(t==='img'){rmAttr(d,'srcset');var sv=getAttr(d,'src');if(typeof sv!=='st
 setAttr(c,'xmlns','http://www.w3.org/1999/xhtml');
 var xml=RA(sReplace,new XMLS().serializeToString(c),[XMLBAD,'']);
 if(xml.length>40000000)return null;
-out='<svg xmlns="http://www.w3.org/2000/svg" width="'+THW+'" height="'+THH+'" viewBox="0 0 '+THSW+' '+THSH+'"><foreignObject x="0" y="0" width="'+THSW+'" height="'+THSH+'">'+xml+'</foreignObject></svg>';
+out='<svg xmlns="http://www.w3.org/2000/svg" width="'+(full?THSW:THW)+'" height="'+(full?THSH:THH)+'" viewBox="0 0 '+THSW+' '+THSH+'"><foreignObject x="0" y="0" width="'+THSW+'" height="'+THSH+'">'+xml+'</foreignObject></svg>';
 }finally{
 if(!same){rmAttr(el,'data-rk-cur');if(ocur)setAttr(ocur,'data-rk-cur','');}
 }
 }catch(e){out=null;}
 return out;
 }
-/** 画像（SVG）を、480×270 の PNG（data URL）にする（切り離した canvas：画面に付けない）。THCH を超えたら、半分の大きさで、もう一度。それでも超えたら null */
-function thumbPng(im,cb){
+/** 画像（SVG）を、PNG（data URL）にする（切り離した canvas：画面に付けない）。縮小図（480×270）：THCH を超えたら、半分の大きさで、もう一度。それでも超えたら null。full（1920×1080）：半分にはしない（寸法が違えば、親が受け取らない）。THFCH を超えたら null */
+function thumbPng(im,cb,full){
 var tries=0;
 function go(w,h){
 try{
@@ -144,38 +147,39 @@ cv.width=w;cv.height=h;
 var g=cv.getContext('2d');
 g.drawImage(im,0,0,w,h);
 var u=cv.toDataURL('image/png');
-if(u.length>THCH){if(tries++<1){go(w>>1,h>>1);return;}cb(null);return;}
+if(u.length>(full?THFCH:THCH)){if(!full&&tries++<1){go(w>>1,h>>1);return;}cb(null);return;}
 cb(u);
 }catch(e){cb(null);}
 }
-go(THW,THH);
+if(full)go(THSW,THSH);else go(THW,THH);
 }
-function thumbRun(id,slide){
+function thumbRun(id,slide,full){
 var fin=false;
 function done(png){if(fin)return;fin=true;thBusy=false;thumbDone(id,slide,png);}
 var svg=null;
 thBusy=true;
-try{svg=thumbPrep(slide);}catch(e){svg=null;}
+try{svg=thumbPrep(slide,full);}catch(e){svg=null;}
 if(svg===null||!IMG||!mkEl||!ENC){done(null);return;}
-later(function(){done(null);},THGIVE);
+later(function(){done(null);},full?THFGIVE:THGIVE);
 try{
 var im=new IMG();
-im.onload=function(){thumbPng(im,done);};
+im.onload=function(){thumbPng(im,done,full);};
 im.onerror=function(){done(null);};
 im.src='data:image/svg+xml;charset=utf-8,'+ENC(svg);
 }catch(e){done(null);}
 }
 function onThumbReq(d){
 if(!cur||!idOf(d.id,'s')||!isInt(d.slide)||d.slide<0||d.slide>=slEls.length)return;
+if(d.size!=='thumb'&&d.size!=='full')return;
 if(thBusy){thumbDone(d.id,d.slide,null);return;}
-thumbRun(d.id,d.slide);
+thumbRun(d.id,d.slide,d.size==='full');
 }
 `;
 
 const vars = `
 var SLMAX=${SLIDES_MAX},STATEGAP=${STATE_GAP},NAVGAP=${NAV_GAP},SWIPE=${SWIPE_MIN},SLTITLE=${SLIDE_TITLE_MAX},SLNOTE=${SLIDE_NOTE_MAX};
 var slEls=EMPTY,curSlide=0,stSent='',stTimer=0,stAt=-1e9,navAt=-1e9,tsX=0,tsY=0,tsOk=false;
-var THN=${SLIDE_THUMB_NODES},THW=${SLIDE_THUMB_W},THH=${SLIDE_THUMB_H},THCH=${SLIDE_THUMB_CHARS},THSW=${SLIDE_W},THSH=${SLIDE_H},THGIVE=${THUMB_GIVE_UP_MS},thBusy=false;
+var THN=${SLIDE_THUMB_NODES},THW=${SLIDE_THUMB_W},THH=${SLIDE_THUMB_H},THCH=${SLIDE_THUMB_CHARS},THFCH=${SLIDE_FULL_CHARS},THSW=${SLIDE_W},THSH=${SLIDE_H},THGIVE=${THUMB_GIVE_UP_MS},THFGIVE=${THUMB_FULL_GIVE_UP_MS},thBusy=false;
 var KEYGAP=${KEY_GAP},KEYREP=${SLIDE_KEY_REPEAT_MS},keyAt=-1e9,KTAGS=set('${SLIDE_KEY_TAGS.join(' ')}'),KROLES=set('${SLIDE_KEY_ROLES.join(' ')}');
 var isCE=typeof HTMLElement==='function'?getter(HTMLElement.prototype,'isContentEditable'):null,evPD=typeof Event==='function'?m0(Event.prototype,'preventDefault'):null;
 var qsaE=m1(EP,'querySelectorAll');

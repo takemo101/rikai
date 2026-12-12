@@ -3,7 +3,7 @@
 // 現在の位置は、枠が持つ（truth）。ここは、**表示のための写し**：親は `go`（`goto` を頼む）で頼み、`slide-state` で確かめる（楽観的に、書き換えない）。
 // ブラウザの状態は `store/` に置く（機能フォルダと層が、互いに import しない向きにする）。
 import { createStore, type StoreApi, useStore } from 'zustand';
-import type { SlideItem } from '../../shared/slides';
+import type { CaptureResult, SlideItem } from '../../shared/slides';
 
 export interface SlidesStore {
   /** どの版の本文か（`View.key`）。いまの版のものだけを読む（別のページのスライドを、出さない） */
@@ -14,6 +14,8 @@ export interface SlidesStore {
   rev: number;
   /** スライドの一覧（検査済み）。`slides` が届くまでは空 */
   items: readonly SlideItem[];
+  /** 各スライドの本文の文字（`slideBodyTexts`：300 字まで。PowerPoint の書き出しの代替テキスト）。`items` と同じ並び・同じ長さ（`publish` に渡さなければ、空の文字） */
+  bodies: readonly string[];
   /** `slides` が 1 度でも届いたか（空のページと、まだ届かないあいだを、分ける） */
   ready: boolean;
   /** 現在のスライド（0 始まり。枠の `slide-state`）。スライドは静止した 1 枚の絵：段階はない */
@@ -32,6 +34,8 @@ export interface SlidesStore {
   /** 縮小図を撮らせる（見えている行だけ：`want`）・見えなくなった（`unwant`）。枠がなければ null */
   want: ((index: number) => void) | null;
   unwant: ((index: number) => void) | null;
+  /** フルサイズ（1920×1080）の PNG を、1 枚撮らせる（PowerPoint の書き出し：`doc/export/exportPptx.ts`）。枠がなければ null */
+  capture: ((index: number, id: string, signal?: AbortSignal) => Promise<CaptureResult>) | null;
   setThumb: (key: string, png: string | null) => void;
   setMode: (mode: string) => void;
   /** 枠を作った：前の枠のスライドを、残さない */
@@ -42,9 +46,10 @@ export interface SlidesStore {
       move: (dir: 'next' | 'prev') => void;
       want?: (index: number) => void;
       unwant?: (index: number) => void;
+      capture?: (index: number, id: string, signal?: AbortSignal) => Promise<CaptureResult>;
     },
   ) => void;
-  publish: (rev: number, items: readonly SlideItem[]) => void;
+  publish: (rev: number, items: readonly SlideItem[], bodies?: readonly string[]) => void;
   setCur: (cur: number) => void;
   /** この版のものを消す（枠を消すとき。別の版のものが、すでに入っていれば、残す） */
   clear: (key: string) => void;
@@ -53,6 +58,7 @@ export interface SlidesStore {
 const EMPTY = {
   rev: 0,
   items: [] as readonly SlideItem[],
+  bodies: [] as readonly string[],
   ready: false,
   cur: 0,
   scrubbing: false,
@@ -70,6 +76,7 @@ export function createSlidesStore(): StoreApi<SlidesStore> {
     move: null,
     want: null,
     unwant: null,
+    capture: null,
     begin: (key, ctl) =>
       set({
         key,
@@ -78,17 +85,26 @@ export function createSlidesStore(): StoreApi<SlidesStore> {
         move: ctl.move,
         want: ctl.want ?? null,
         unwant: ctl.unwant ?? null,
+        capture: ctl.capture ?? null,
         ...EMPTY,
       }),
-    publish: (rev, items) =>
-      set((s) => ({ rev, items, ready: true, cur: Math.min(s.cur, Math.max(0, items.length - 1)) })),
+    publish: (rev, items, bodies) =>
+      set((s) => ({
+        rev,
+        items,
+        bodies: items.map((_, i) => bodies?.[i] ?? ''),
+        ready: true,
+        cur: Math.min(s.cur, Math.max(0, items.length - 1)),
+      })),
     setScrubbing: (on) => set((s) => (s.scrubbing === on ? s : { scrubbing: on })),
     setCur: (cur) => set((s) => (s.cur === cur ? s : { cur })),
     setThumb: (key, png) => set((s) => (s.thumbs[key] === png ? s : { thumbs: { ...s.thumbs, [key]: png } })),
     setMode: (mode) => set((s) => (s.mode === mode ? s : { mode })),
     clear: (key) =>
       set((s) =>
-        s.key === key ? { key: null, active: false, go: null, move: null, want: null, unwant: null, ...EMPTY } : s,
+        s.key === key
+          ? { key: null, active: false, go: null, move: null, want: null, unwant: null, capture: null, ...EMPTY }
+          : s,
       ),
   }));
 }

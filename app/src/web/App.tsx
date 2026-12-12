@@ -17,6 +17,7 @@ import { PANEL_DEFAULT_NARROW, SIDE_W, usePanelGeometry } from './layout/geometr
 import { MaxChrome, useMaxReady } from './layout/MaxChrome';
 import { NOTICE, Notice } from './layout/Notice';
 import { Resizer } from './layout/Resizer';
+import { PptxProgress } from './layout/SavePptx';
 import { SideNav } from './layout/SideNav';
 import { SideResizer } from './layout/SideResizer';
 import { SubmitDialog } from './layout/SubmitDialog';
@@ -186,6 +187,7 @@ export function App() {
         {sideShown ? <SideResizer /> : null}
       </div>
       <Connectors view={view} scrollRef={scrollRef} />
+      <PptxProgress />
       <Toast />
       <SubmitDialog slug={view?.slug ?? null} unsent={view?.topic.unsent ?? 0} />
       <EndDialog slug={view?.slug ?? null} />
