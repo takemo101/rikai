@@ -1017,7 +1017,7 @@ describe('文字の実行（`thumb-req` の `size: "full-text"`：PowerPoint の
     expect(await n1(deep(150))).toBe(1);
     // 折り返しの行も、行ごとに数える（10 字ずつ 31 行：どの行も 300 字以内）
     expect(await n1(lines(1, CH * 31), CH)).toBe(31);
-  });
+  }, 20_000); // 巨大な文書を何度も組む：全体を並列で流すと、既定の 5 秒を超えることがある
 
   test('文字が 1 つもないスライドは、`runs: []`（画像だけ）。別のスライド（現在でない）も、文字が取れる（付け替えの間に集める）', async () => {
     const { msg, f } = await runsOf(1, SLIDE);

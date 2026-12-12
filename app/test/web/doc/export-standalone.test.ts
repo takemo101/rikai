@@ -478,7 +478,7 @@ test('全体：配色への対応は、ソースで決まる（橋の色変数�
 test('全体：上限（MAX_BYTES）を超える文書は、ExportError（保存しない）', () => {
   const huge = `<p>${'a'.repeat(MAX_BYTES + 10)}</p>`;
   expect(() => exportStandaloneHtml(view, huge)).toThrow(/大きすぎます/);
-});
+}, 20_000); // 50 MB の文字列を組む：全体を並列で流すと、既定の 5 秒を超えることがある
 
 test('ファイル名：`<トピック>-<ページ>-v<版>-page.html`。元のソース（`vN.html`）と重ならない。英数字とハイフンだけ', () => {
   expect(standaloneFileName('demo', 'root', 2)).toBe('demo-v2-page.html');

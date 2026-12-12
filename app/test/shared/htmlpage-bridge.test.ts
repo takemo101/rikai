@@ -197,7 +197,7 @@ test('revealWithMap：往復（置き換えの境目で、toRaw(toShown(i)) === 
     expect(m.toShown(raw.length)).toBe(m.shown.length);
     expect(m.toRaw(m.shown.length)).toBe(raw.length);
   }
-});
+}, 20_000); // 乱数の文字列 20000 個：全体を並列で流すと、既定の 5 秒を超えることがある（単独では約 1 秒）
 
 test('revealWithMap：置き換えの境目は、前後どちらから見ても往復する。隣り合う置き換えでも（ZWSP が 3 つ）', () => {
   const m = revealWithMap('a\u200b\u200b\u200bb');
