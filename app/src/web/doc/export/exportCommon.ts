@@ -7,6 +7,13 @@ export const THEME_KEY = 'rikai-html-theme';
 /** 外観のボタンの `id` */
 export const THEME_BUTTON_ID = 'rk-theme';
 
+/** 同じオリジンから取る（画像・枠の文書）ときの時間切れ（ms）。どの書き出しも同じ */
+export const FETCH_TIMEOUT_MS = 30_000;
+
+/** スライドのあるページの書き出しの寸法（px）：操作帯の高さ・縦に並べるカードの最大の幅。CSS（`exportStandaloneDoc.ts`）と実行部（`exportStandaloneScript.ts`）が、同じ値を読む */
+export const DECK_BAR_H = 44;
+export const DECK_CARD_MAX = 1100;
+
 /** `<meta>` で効かない指示（`sandbox`・`frame-ancestors`・報告先）を除く */
 const META_INEFFECTIVE = /^(?:sandbox|frame-ancestors|report-uri|report-to)\b/i;
 

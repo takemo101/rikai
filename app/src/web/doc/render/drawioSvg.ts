@@ -5,20 +5,7 @@
 // 描いた時点の外観のリテラルになる（外観が変わると、描き直す：`fillDrawio`）。指定された色は、そのまま。指定の地に、指定のない文字は、地に合わせた黒か白（薄い青の地の黒い文字が、ダークでも読める）。
 
 import { DrawioError, type DxEdge, type DxModel, type DxVertex, type Pt, type Rect } from './drawioModel';
-import {
-  arrowKind,
-  arrowShape,
-  autoDir,
-  centerOf,
-  type Dir,
-  explicitPort,
-  labelPoint,
-  type Port,
-  pathData,
-  perimeterPoint,
-  routeOrthogonal,
-  sidePort,
-} from './drawioRoute';
+import { arrowKind, arrowShape, centerOf, edgePath, labelPoint, pathData } from './drawioRoute';
 import { inkOn } from './drawioStyle';
 import { type Measure, wrapText } from './drawioText';
 
@@ -37,8 +24,6 @@ interface SvgOptions {
 
 export interface DrawioSvg {
   svg: SVGSVGElement;
-  /** スクリーンリーダー向けの文字（図の文字を集めたもの） */
-  label: string;
   /** 自然な大きさ */
   size: { w: number; h: number };
   /** 描けなかったこと・代用したこと（図の下に、小さく出す） */
@@ -120,6 +105,12 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
       return P.fill;
     return c;
   };
+
+  /** ラベルの文字の色：指定（`specified`）があればそれ。なければ、指定の地（`background`：具体的な色）の上は、地に合わせた黒か白・それ以外は、テーマの色 */
+  const labelInk = (specified: string | null, background: string | null): string =>
+    specified && specified !== 'none'
+      ? specified
+      : ((background && background !== 'none' ? inkOn(background) : null) ?? P.ink);
 
   const strokeAttrs = (item: DxVertex | DxEdge, stroke: string | null, defStroke: string): Attrs => {
     const st = item.style;
@@ -505,16 +496,7 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
       }
       const wrap = wrapW && st.str('whiteSpace') === 'wrap';
       // 文字の色：指定があればそれ。なければ、指定の地（具体的な色）の上は、地に合わせた黒か白・それ以外は、テーマの色
-      const specified = colorOf(v, 'fontColor');
-      const onFill =
-        fill && fill !== 'none' && !(v.shape === 'swimlane' || v.shape === 'table')
-          ? inkOn(fill)
-          : v.shape === 'swimlane' || v.shape === 'table'
-            ? fill && fill !== 'none'
-              ? inkOn(fill)
-              : null
-            : null;
-      const color = specified && specified !== 'none' ? specified : (onFill ?? P.ink);
+      const color = labelInk(colorOf(v, 'fontColor'), fill);
       const bg = colorOf(v, 'labelBackgroundColor');
       drawLabel(g, v, v.text, labelBox, {
         wrap,
@@ -543,82 +525,7 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
   // ---- 線 ----
   function drawEdge(e: DxEdge): void {
     const st = e.style;
-    const sv = vertexOf(e.source);
-    const tv = vertexOf(e.target);
-    const sp = e.sourcePoint;
-    const tp = e.targetPoint;
-    if (!sv && !sp) return;
-    if (!tv && !tp) return;
-    const sRect: Rect = sv ? sv.rect : { x: (sp as Pt).x, y: (sp as Pt).y, w: 0, h: 0 };
-    const tRect: Rect = tv ? tv.rect : { x: (tp as Pt).x, y: (tp as Pt).y, w: 0, h: 0 };
-    const edgeStyle = (st.str('edgeStyle') ?? '').toLowerCase();
-    const orth = /orthogonal|elbow|entityrelation/.test(edgeStyle);
-    const first = e.points[0];
-    const last = e.points[e.points.length - 1];
-    const optNum = (k: string): number | null => (st.str(k) === undefined ? null : st.num(k, 0.5, -1000, 1000));
-    const exitP = sv
-      ? explicitPort(sRect, optNum('exitX'), optNum('exitY'), st.num('exitDx', 0), st.num('exitDy', 0))
-      : null;
-    const entryP = tv
-      ? explicitPort(tRect, optNum('entryX'), optNum('entryY'), st.num('entryDx', 0), st.num('entryDy', 0))
-      : null;
-    const tCenter = centerOf(tRect);
-    const sCenter = centerOf(sRect);
-
-    // 生命線（umlLifeline）：相手の高さで、中心の縦線に水平につなぐ
-    const lifelinePort = (v: DxVertex | null, other: Pt, otherIsLifeline: boolean): Port | null => {
-      if (v?.shape !== 'lifeline') return null;
-      const hh = Math.min(v.rect.h, v.style.num('size', 40, 0, 1000));
-      const y = otherIsLifeline ? v.rect.y + hh + 24 : Math.min(v.rect.y + v.rect.h, Math.max(v.rect.y + hh, other.y));
-      const cx = v.rect.x + v.rect.w / 2;
-      return { p: { x: cx, y }, dir: other.x >= cx ? 'E' : 'W' };
-    };
-    const sLife = lifelinePort(sv, first ?? tCenter, tv?.shape === 'lifeline');
-    const tLife = lifelinePort(tv, last ?? sCenter, sv?.shape === 'lifeline');
-
-    let pts: Pt[];
-    if (sv && tv && sv.id === tv.id && !e.points.length && !exitP && !entryP) {
-      const { x, y, w, h } = sv.rect;
-      pts = [
-        { x: x + w, y: y + h * 0.3 },
-        { x: x + w + 30, y: y + h * 0.3 },
-        { x: x + w + 30, y: y + h * 0.7 },
-        { x: x + w, y: y + h * 0.7 },
-      ];
-    } else if (orth) {
-      // elbowEdgeStyle：`elbow=vertical` なら縦に出入り（上下の辺）・それ以外は、横（左右の辺）。orthogonalEdgeStyle は、相対位置から決める
-      const elbow = edgeStyle.includes('elbow');
-      const dirTo = (r: Rect, to: Pt, size?: { w: number; h: number }): Dir => {
-        if (!elbow) return autoDir(r, to, size);
-        const c = centerOf(r);
-        return st.str('elbow') === 'vertical' ? (to.y >= c.y ? 'S' : 'N') : to.x >= c.x ? 'E' : 'W';
-      };
-      const a: Port =
-        exitP ??
-        sLife ??
-        sidePort(
-          sRect,
-          dirTo(sRect, first ?? (tLife ? tLife.p : tCenter), first ? undefined : { w: tRect.w, h: tRect.h }),
-        );
-      const aToward = a.p;
-      const b: Port =
-        entryP ??
-        tLife ??
-        sidePort(tRect, dirTo(tRect, last ?? aToward, last ? undefined : { w: sRect.w, h: sRect.h }));
-      // 点だけの端（図形につながっていない）：向かう向きに、点から出る
-      const a2: Port = sv ? a : { p: a.p, dir: dirTo(sRect, first ?? b.p) };
-      const b2: Port = tv ? b : { p: b.p, dir: dirTo(tRect, last ?? a2.p) };
-      pts = routeOrthogonal(a2, b2, e.points);
-    } else {
-      // まっすぐな線（経由点を通る折れ線）
-      const startToward = first ?? (tLife ? tLife.p : tCenter);
-      const endToward = last ?? (sLife ? sLife.p : sCenter);
-      const start = exitP ? exitP.p : sLife ? sLife.p : sv ? perimeterPoint(sRect, sv.shape, startToward) : sRect;
-      const end = entryP ? entryP.p : tLife ? tLife.p : tv ? perimeterPoint(tRect, tv.shape, endToward) : tRect;
-      pts = [{ x: start.x, y: start.y }, ...e.points, { x: end.x, y: end.y }];
-      // 経由点がなく、生命線どうしなら、水平にそろえる
-      if (!e.points.length && sLife && tLife) pts = [sLife.p, { x: tLife.p.x, y: sLife.p.y }];
-    }
+    const pts = edgePath(e, vertexOf);
     if (pts.length < 2) return;
     paths.set(e.id, pts);
 
@@ -688,11 +595,7 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
       // 線の上のラベルは、既定で、画面の紙の色の地を敷く（線と重なっても読める。draw.io の既定と同じ）。`labelBackgroundColor=none` で、敷かない
       const bgSpecified = colorOf(e, 'labelBackgroundColor');
       const bg = bgSpecified ?? P.paper;
-      const specified = colorOf(e, 'fontColor');
-      const color =
-        specified && specified !== 'none'
-          ? specified
-          : ((bgSpecified && bgSpecified !== 'none' ? inkOn(bgSpecified) : null) ?? P.ink);
+      const color = labelInk(colorOf(e, 'fontColor'), bgSpecified);
       const box: Rect = { x: at.x, y: at.y, w: 0, h: 0 };
       const lg = el('g');
       const va = st.str('verticalAlign');
@@ -720,11 +623,7 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
     const fill = colorOf(v, 'fillColor');
     const bgSpecified = colorOf(v, 'labelBackgroundColor') ?? (fill && fill !== 'none' ? fill : null);
     const bg = bgSpecified ?? P.paper;
-    const specified = colorOf(v, 'fontColor');
-    const color =
-      specified && specified !== 'none'
-        ? specified
-        : ((bgSpecified && bgSpecified !== 'none' ? inkOn(bgSpecified) : null) ?? P.ink);
+    const color = labelInk(colorOf(v, 'fontColor'), bgSpecified);
     const g = el('g');
     drawLabel(
       g,
@@ -769,11 +668,10 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
   svg.setAttribute('aria-label', label);
   svg.setAttribute('font-family', FONT);
   svg.setAttribute('font-size', '12');
-  svg.setAttribute('class', 'dx-svg');
   svg.append(root);
   const notes = [...model.notes];
   const bad = new Set<string>();
   for (const it of model.items) for (const k of it.style.badColors) bad.add(k);
   if (bad.size) notes.push('使えない色の指定は、無視しました（#rrggbb・色名・none だけ使えます）');
-  return { svg, label, size: { w, h }, notes };
+  return { svg, size: { w, h }, notes };
 }

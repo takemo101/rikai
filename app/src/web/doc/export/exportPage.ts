@@ -19,7 +19,7 @@ import { fillDrawio } from '../render/drawio';
 import { mdToFragment } from '../render/markdown';
 import { fillMath } from '../render/math';
 import { fillMermaid } from '../render/mermaid';
-import { serialize } from './exportCommon';
+import { FETCH_TIMEOUT_MS, serialize } from './exportCommon';
 import { ARTICLE_WIDTH, EXPORT_CSS, pageRules, pruneCss, TOC_CSS } from './exportCss';
 import { FALLBACK_HEIGHT, fetchFrameDoc, HOST_CSP, measureFrameHeight } from './exportFrames';
 import { auditExport, buildDocument, type ExportDeps, type Failed, finishBody, pairThemes } from './exportHtml';
@@ -59,7 +59,7 @@ function imageLoader(): ExportDeps['imageData'] {
     let p = cache.get(src);
     if (!p) {
       p = (async () => {
-        const r = await fetch(src, { signal: AbortSignal.timeout(30_000) });
+        const r = await fetch(src, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
         if (!r.ok) throw new Error(`画像を読めません（${r.status}）`);
         const blob = await r.blob();
         const type = blob.type.split(';')[0]?.trim() ?? '';

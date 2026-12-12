@@ -21,9 +21,6 @@ const VALUE_MAX = 400;
 /** スタイル文字列の長さの上限 */
 const STYLE_MAX = 4000;
 
-/** 色の検査の結果：色（`#…` か色名）・`none`・`inherit`（親から引き継ぐ）。使えない値・未指定は null */
-export type ColorValue = string;
-
 export interface Style {
   /** `;` で区切った、`=` のない語（`ellipse`・`swimlane`・`text` など。draw.io の基本のスタイル名）。小文字 */
   readonly bare: readonly string[];
@@ -33,14 +30,14 @@ export interface Style {
   num(key: string, def: number, min?: number, max?: number): number;
   /** 0/1 の旗（未指定は def） */
   flag(key: string, def: boolean): boolean;
-  /** 検査した色（未指定・使えない値は null）。`light-dark(a,b)` は、theme に合う側 */
-  color(key: string, theme: 'light' | 'dark'): ColorValue | null;
+  /** 検査した色（`#…`・色名・`none`・`inherit`〔親から引き継ぐ〕。未指定・使えない値は null）。`light-dark(a,b)` は、theme に合う側 */
+  color(key: string, theme: 'light' | 'dark'): string | null;
   /** 使えない色の値があった（記録用） */
   readonly badColors: readonly string[];
 }
 
 /** 色を検査する。`none`・`inherit`・16 進・色名・`light-dark(a,b)`。それ以外・`default`・空は null */
-export function checkColor(raw: string, theme: 'light' | 'dark'): ColorValue | null {
+export function checkColor(raw: string, theme: 'light' | 'dark'): string | null {
   const v = raw.trim().toLowerCase();
   if (!v || v === 'default' || v === 'automatic') return null;
   if (v === 'none' || v === 'inherit') return v;

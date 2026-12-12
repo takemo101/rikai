@@ -9,7 +9,7 @@ import { FRAME_SANDBOX } from '../../../shared/htmlapp-csp';
 import { parseResize } from '../../../shared/htmlapp-resize';
 import { appName } from '../../htmlapp/appName';
 import { h } from '../../lib/dom';
-import { metaCsp } from './exportCommon';
+import { FETCH_TIMEOUT_MS, metaCsp } from './exportCommon';
 
 /** 書き出した文書（ホスト）の CSP。スクリプトの指定（`script-src`・`default-src`）は、書かない：`srcdoc` の枠が、受け継いで、止まる */
 export const HOST_CSP =
@@ -28,7 +28,7 @@ export function frameSrcdoc(doc: string, csp: string): string {
 
 /** 枠の文書を、サーバーから取る（同じオリジンの `/appframe/…`。画面の枠が読むものと同じ）。`srcdoc` にする文字列を返す。読めなければ投げる */
 export async function fetchFrameDoc(url: string): Promise<string> {
-  const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  const r = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!r.ok) throw new Error(`枠の中身を読めません（${r.status}）`);
   const csp = r.headers.get('Content-Security-Policy');
   if (!csp) throw new Error('枠の CSP を読めません');

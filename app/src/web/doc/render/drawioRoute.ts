@@ -1,6 +1,6 @@
 // draw.io の線の経路（純粋な幾何：DOM に触れない）。接続点（`exitX/exitY/entryX/entryY`・自動）・直交の簡易ルーティング（曲がり 1〜3 回。経由点があれば、通る）・
 // 線の長さの上の点（ラベル）・矢印の形。他の図形を避ける経路探索はしない（始点・終点の辺の向きから決めるだけ）。
-import type { Pt, Rect, ShapeKind } from './drawioModel';
+import type { DxEdge, DxVertex, Pt, Rect, ShapeKind } from './drawioModel';
 
 export type Dir = 'N' | 'E' | 'S' | 'W';
 export interface Port {
@@ -311,4 +311,87 @@ export function arrowShape(kind: ArrowKind, tip: Pt, dir: Pt, size: number, stro
     case 'oval':
       return { points: [], filled: true, circle: { c: at(len * 0.4, 0), r: len * 0.4 }, shorten: len * 0.8 };
   }
+}
+
+/**
+ * 線 `e` の経路（頂点の並び）：自己ループ・直交（`edgeStyle`）／直線・生命線（`umlLifeline`）・明示の接続点（`exitX` ほか）・経由点を見て決める。DOM に触れない。
+ * `vertexOf`：頂点の id → 頂点（図形でなければ null）。両端のどちらかが、図形にも点にもつながっていない線は、描けないので、空の並び
+ */
+export function edgePath(e: DxEdge, vertexOf: (id: string | null) => DxVertex | null): Pt[] {
+  const st = e.style;
+  const sv = vertexOf(e.source);
+  const tv = vertexOf(e.target);
+  const sp = e.sourcePoint;
+  const tp = e.targetPoint;
+  if (!sv && !sp) return [];
+  if (!tv && !tp) return [];
+  const sRect: Rect = sv ? sv.rect : { x: (sp as Pt).x, y: (sp as Pt).y, w: 0, h: 0 };
+  const tRect: Rect = tv ? tv.rect : { x: (tp as Pt).x, y: (tp as Pt).y, w: 0, h: 0 };
+  const edgeStyle = (st.str('edgeStyle') ?? '').toLowerCase();
+  const orth = /orthogonal|elbow|entityrelation/.test(edgeStyle);
+  const first = e.points[0];
+  const last = e.points[e.points.length - 1];
+  const optNum = (k: string): number | null => (st.str(k) === undefined ? null : st.num(k, 0.5, -1000, 1000));
+  const exitP = sv
+    ? explicitPort(sRect, optNum('exitX'), optNum('exitY'), st.num('exitDx', 0), st.num('exitDy', 0))
+    : null;
+  const entryP = tv
+    ? explicitPort(tRect, optNum('entryX'), optNum('entryY'), st.num('entryDx', 0), st.num('entryDy', 0))
+    : null;
+  const tCenter = centerOf(tRect);
+  const sCenter = centerOf(sRect);
+
+  // 生命線（umlLifeline）：相手の高さで、中心の縦線に水平につなぐ
+  const lifelinePort = (v: DxVertex | null, other: Pt, otherIsLifeline: boolean): Port | null => {
+    if (v?.shape !== 'lifeline') return null;
+    const hh = Math.min(v.rect.h, v.style.num('size', 40, 0, 1000));
+    const y = otherIsLifeline ? v.rect.y + hh + 24 : Math.min(v.rect.y + v.rect.h, Math.max(v.rect.y + hh, other.y));
+    const cx = v.rect.x + v.rect.w / 2;
+    return { p: { x: cx, y }, dir: other.x >= cx ? 'E' : 'W' };
+  };
+  const sLife = lifelinePort(sv, first ?? tCenter, tv?.shape === 'lifeline');
+  const tLife = lifelinePort(tv, last ?? sCenter, sv?.shape === 'lifeline');
+
+  let pts: Pt[];
+  if (sv && tv && sv.id === tv.id && !e.points.length && !exitP && !entryP) {
+    const { x, y, w, h } = sv.rect;
+    pts = [
+      { x: x + w, y: y + h * 0.3 },
+      { x: x + w + 30, y: y + h * 0.3 },
+      { x: x + w + 30, y: y + h * 0.7 },
+      { x: x + w, y: y + h * 0.7 },
+    ];
+  } else if (orth) {
+    // elbowEdgeStyle：`elbow=vertical` なら縦に出入り（上下の辺）・それ以外は、横（左右の辺）。orthogonalEdgeStyle は、相対位置から決める
+    const elbow = edgeStyle.includes('elbow');
+    const dirTo = (r: Rect, to: Pt, size?: { w: number; h: number }): Dir => {
+      if (!elbow) return autoDir(r, to, size);
+      const c = centerOf(r);
+      return st.str('elbow') === 'vertical' ? (to.y >= c.y ? 'S' : 'N') : to.x >= c.x ? 'E' : 'W';
+    };
+    const a: Port =
+      exitP ??
+      sLife ??
+      sidePort(
+        sRect,
+        dirTo(sRect, first ?? (tLife ? tLife.p : tCenter), first ? undefined : { w: tRect.w, h: tRect.h }),
+      );
+    const aToward = a.p;
+    const b: Port =
+      entryP ?? tLife ?? sidePort(tRect, dirTo(tRect, last ?? aToward, last ? undefined : { w: sRect.w, h: sRect.h }));
+    // 点だけの端（図形につながっていない）：向かう向きに、点から出る
+    const a2: Port = sv ? a : { p: a.p, dir: dirTo(sRect, first ?? b.p) };
+    const b2: Port = tv ? b : { p: b.p, dir: dirTo(tRect, last ?? a2.p) };
+    pts = routeOrthogonal(a2, b2, e.points);
+  } else {
+    // まっすぐな線（経由点を通る折れ線）
+    const startToward = first ?? (tLife ? tLife.p : tCenter);
+    const endToward = last ?? (sLife ? sLife.p : sCenter);
+    const start = exitP ? exitP.p : sLife ? sLife.p : sv ? perimeterPoint(sRect, sv.shape, startToward) : sRect;
+    const end = entryP ? entryP.p : tLife ? tLife.p : tv ? perimeterPoint(tRect, tv.shape, endToward) : tRect;
+    pts = [{ x: start.x, y: start.y }, ...e.points, { x: end.x, y: end.y }];
+    // 経由点がなく、生命線どうしなら、水平にそろえる
+    if (!e.points.length && sLife && tLife) pts = [sLife.p, { x: tLife.p.x, y: sLife.p.y }];
+  }
+  return pts;
 }

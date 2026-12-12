@@ -15,14 +15,14 @@ const key = (theme: string, src: string): string => `${theme}\n${src}`;
 const SOURCE_SHOWN = 3000;
 
 function show(el: HTMLElement, src: string, done: Done): void {
-  el.classList.remove('mermaid-error', 'drawio-error');
+  el.classList.remove('mermaid-error');
   if (done.ok) {
     const kids: Element[] = [done.svg.cloneNode(true) as SVGSVGElement];
     if (done.notes.length) kids.push(h('div', { class: 'dx-note', text: `※ ${done.notes.join('／')}` }));
     el.replaceChildren(...kids);
     return;
   }
-  el.classList.add('mermaid-error', 'drawio-error');
+  el.classList.add('mermaid-error');
   const shown = src.length > SOURCE_SHOWN ? `${src.slice(0, SOURCE_SHOWN)}\n…（以下省略）` : src;
   el.replaceChildren(
     h('div', { class: 'mm-err', text: `図を描画できませんでした（draw.io）：${done.message}` }),

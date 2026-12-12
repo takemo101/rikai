@@ -20,9 +20,8 @@ import { blockEls, blockText, frameOf, type TextIndex, textIndex } from './block
 
 const statusClass = (t: Pick<Thread, 'resolved'>): string => (t.resolved ? 'resolved' : 'live');
 
-/** 本文の [start, end) の文字を、`mark.hl` で包む（テキストノードごとに 1 つ。複数のノードにまたがる）。最初の mark を返す */
-function wrapRange(art: ParentNode, start: number, end: number, tid: string, cls: string): HTMLElement | null {
-  const idx = textIndex(art);
+/** 本文の [start, end) の文字（`idx`：呼ぶ側が、直前に作った索引。間に本文は変えない）を、`mark.hl` で包む（テキストノードごとに 1 つ。複数のノードにまたがる）。最初の mark を返す */
+function wrapRange(idx: TextIndex, start: number, end: number, tid: string, cls: string): HTMLElement | null {
   let first: HTMLElement | null = null;
   for (const e of idx.nodes) {
     const len = (e.node.nodeValue ?? '').length;
@@ -100,12 +99,12 @@ export function applyHighlights(art: HTMLElement, threads: readonly Thread[], ve
       const prefer = t.version === version ? sameBlockAs(idx, a) : undefined;
       const r = locateQuote(text, preparedText(text), a, budget, prefer);
       if (r.state === 'exact') {
-        if (wrapRange(art, r.hit.start, r.hit.end, t.id, statusClass(t))) kinds.set(t.id, { text: true });
+        if (wrapRange(idx, r.hit.start, r.hit.end, t.id, statusClass(t))) kinds.set(t.id, { text: true });
         else kinds.set(t.id, null);
         continue;
       }
       // 付け替えた（moved）：高い確信で、1 か所に決まったときだけ。付けられなければ、孤児と同じ（位置なし）
-      const moved = r.state === 'moved' && r.hit && wrapRange(art, r.hit.start, r.hit.end, t.id, statusClass(t));
+      const moved = r.state === 'moved' && r.hit && wrapRange(idx, r.hit.start, r.hit.end, t.id, statusClass(t));
       follow.set(t.id, followViewOf(r, text, !!moved));
       kinds.set(t.id, moved ? { text: true } : null);
     } else {
@@ -162,7 +161,7 @@ export function markPending(art: HTMLElement, anchor: Anchor | null, prevPending
   if (anchor.quote) {
     const idx = textIndex(art);
     const hit = findQuote(idx.text, anchor, sameBlockAs(idx, anchor));
-    return hit ? wrapRange(art, hit.start, hit.end, 'pending', 'pending') : null;
+    return hit ? wrapRange(idx, hit.start, hit.end, 'pending', 'pending') : null;
   }
   const els = blockEls(art);
   const found = locateBlock(

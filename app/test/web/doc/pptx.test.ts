@@ -7,15 +7,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
+import { SLIDE_H, SLIDE_W } from '../../../src/shared/slide-stage';
+import { SLIDES_MAX } from '../../../src/shared/slides';
 import {
   ALT_MAX,
   altText,
   buildPptx,
   clip,
-  IMAGE_H,
-  IMAGE_W,
   NAME_MAX,
-  PPTX_SLIDES_MAX,
   type PptxSlide,
   pngSize,
   pptxEntries,
@@ -26,7 +25,7 @@ import {
 } from '../../../src/web/doc/export/pptx';
 import { solidPng } from '../../support/png';
 
-const PNG = solidPng(IMAGE_W, IMAGE_H);
+const PNG = solidPng(SLIDE_W, SLIDE_H);
 const NOW = new Date('2026-12-12T01:02:03.456Z');
 const META = { title: '資料の題', now: NOW };
 const slide = (over: Partial<PptxSlide> = {}): PptxSlide => ({
@@ -189,8 +188,8 @@ describe('部品の一覧と関係', () => {
   test('EMU：`sldSz` は 12192000×6858000（16:9）・各スライドの画像は、(0,0)〜(12192000,6858000) の全面・1920×1080 の画像（6350 EMU/px）と一致する', () => {
     expect(SLIDE_CX).toBe(12192000);
     expect(SLIDE_CY).toBe(6858000);
-    expect(SLIDE_CX / IMAGE_W).toBe(6350);
-    expect(SLIDE_CY / IMAGE_H).toBe(6350);
+    expect(SLIDE_CX / SLIDE_W).toBe(6350);
+    expect(SLIDE_CY / SLIDE_H).toBe(6350);
     const pres = parse(text(byName.get('ppt/presentation.xml') as { data: Uint8Array }));
     const sz = all(pres, 'sldSz')[0] as Element;
     expect([sz.getAttribute('cx'), sz.getAttribute('cy')]).toEqual(['12192000', '6858000']);
@@ -272,7 +271,7 @@ describe('ノートのないデッキ・上限・不正な入力', () => {
 
   test('スライドが 0 枚・上限（200 枚）超え：投げる。200 枚ちょうどは、作れる', () => {
     expect(() => pptxEntries(META, [])).toThrow(RangeError);
-    expect(PPTX_SLIDES_MAX).toBe(200);
+    expect(SLIDES_MAX).toBe(200);
     expect(() =>
       pptxEntries(
         META,

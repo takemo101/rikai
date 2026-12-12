@@ -9,7 +9,7 @@
 //   3. **画面の配色への対応を示した資料だけ**（`followsTheme`）：外観のスクリプト（`STANDALONE_HOST_SCRIPT`：3 番目）・**配色の土台**（`BASE_STYLE`：サーバーが枠に差し込むものと同じ定数〔`shared/htmlapp-theme.ts`〕＋ボタンの CSS：4 番目の `<style id="rk-base">`）・
 //      右上の外観のボタン（`<body>` の最後の子）。示さない資料（自分で全部書いた：スライドなど）は、いつもライト（画面と同じ）：土台も、スクリプトも、ボタンも入れない。
 //   3.5 **スライドのあるページだけ**（`hasDeck`：`parts.deck`）：`<style id="rk-deck">`（`STANDALONE_DECK_STYLE`）と、実行部（`STANDALONE_DECK_SCRIPT`：属性なしの `<script>`）を、外観の組（あれば）の次に置き、操作帯（`#rk-deck-bar`：`<body>` の最後の子の手前〔外観のボタンが最後〕）を足す。
-//      現在の 1 枚だけを出し・◀ ▶・縦に並べる・スワイプ・印刷（1 スライド 1 ページ）：**スクリプトが動かなければ、資料のまま**（縦に並ぶ）。段階表示・動きはない（アプリで見るものと、同じ静止した 1 枚）。スライドのないページの書き出しは、1 バイトも変わらない。
+//      現在の 1 枚だけを出し・◀ ▶・縦に並べる・スワイプ・印刷（1 スライド 1 ページ）：**スクリプトが動かなければ、資料のまま**（縦に並ぶ）。スライドは、アプリで見るものと同じ静止した 1 枚。スライドのないページの書き出しは、1 バイトも変わらない。
 //   4. `<meta name="viewport">`（資料になければ）・`<meta name="generator">`・`<title>`（資料になければ、ページ名）。
 //
 // ## 除くもの（資料が書いていても、書き出さない）
@@ -29,7 +29,7 @@
 import { APP_CSP } from '../../../shared/htmlapp-csp';
 import { BASE_STYLE } from '../../../shared/htmlapp-theme';
 import { SLIDE_H, SLIDE_W } from '../../../shared/slide-stage';
-import { isCspMeta, metaCsp, metaTag, THEME_BUTTON_ID, themeButton } from './exportCommon';
+import { DECK_BAR_H, DECK_CARD_MAX, isCspMeta, metaCsp, metaTag, THEME_BUTTON_ID, themeButton } from './exportCommon';
 import { STANDALONE_DECK_SCRIPT, STANDALONE_HOST_SCRIPT } from './exportStandaloneScript';
 
 /** 書き出した文書の最初の子の CSP：サーバーが枠に付ける CSP（`APP_CSP`）から、`<meta>` で効く指示だけ（`sandbox`・`frame-ancestors`・報告先を除く） */
@@ -80,14 +80,14 @@ const BTN_LOOK = `all:initial;color-scheme:inherit;box-sizing:border-box;display
 // 縦に並べる（読み物）の寸法：カードは、`zoom`（`--rk-kw`＝カードの幅 ÷ 1920）で縮めた、スライド自身。枠線・角丸・影の寸法は、縮小率で割って、画面では、狙いの太さになる
 const CARD_K = 'var(--rk-kw,1)';
 const card = (px: number): string => `calc(${px}px/${CARD_K})`;
-const CARD_W = 'var(--rk-cw,1100px)';
+const CARD_W = `var(--rk-cw,${DECK_CARD_MAX}px)`;
 const INK_MIX = (pct: number): string => `color-mix(in srgb,currentcolor ${pct}%,transparent)`;
 const NOTES = 'html[data-rk-all] aside.notes[data-rk-note]';
 const HEAD = 'html[data-rk-all] [data-rk-head]';
 
 /**
  * スライドの `<style id="rk-deck">`（定数）：画面の舞台（`SLIDE_BASE_CSS`）と同じ規則を、**書き出し用**に（`min(幅比, 高さ比)` の縮小率は、実行部が `--rk-k` に入れる）＋操作帯＋縦に並べる（読み物）＋印刷。
- * すべて、実行部が `<html data-rk-deck>` を付けたあとだけ効く（付かなければ、資料のまま）。**動き（段階表示・入場・切り替え）はない**：スライドは、静止した 1 枚の絵（アプリで見るものと、同じ）。
+ * すべて、実行部が `<html data-rk-deck>` を付けたあとだけ効く（付かなければ、資料のまま）。スライドは、静止した 1 枚の絵（アプリで見るものと、同じ）。
  * 1 枚表示：資料自身の `zoom`（`@media (max-width:1919px){.slide{zoom:…}}` のような、窓に合わせた縮め方）が、`transform: scale` と重なって、二重に縮まないよう、`zoom:1`。
  * 縦に並べる（読み物）：スライド自身が「カード」（幅 `--rk-cw`〔最大 1100px〕・16:9・枠・角丸・影・`overflow:hidden`：中身は、隣に漏れない）。実行部が、カードの直前に見出し行（`[data-rk-head]`）・直後に解説（`aside.notes[data-rk-note]`：独立した「解説（AI の補足）」の枠）を置く。
  * 印刷：1920×1080 を 1 ページに（`@page`）・操作帯・外観ボタン・見出し行・解説は出さない。**背景の色・画像は、印刷の画面の「背景のグラフィック」のチェックなしでも出す**（`print-color-adjust: exact`：既定では、ブラウザは背景を出さず、スライドの背景が白になる）。外部の読み込み（`@import`・`url(`）は、持たない（N1）。
@@ -118,7 +118,7 @@ export const STANDALONE_DECK_STYLE = [
   `${NOTES} strong{font-weight:700}`,
   `${NOTES} code{font-family:var(--font-mono,ui-monospace,Menlo,monospace);font-size:.9em;padding:.1em .35em;border-radius:4px;background:${INK_MIX(8)}}`,
   '}',
-  `#${DECK_BAR_ID}{all:initial;color-scheme:inherit;display:none;box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:2147483000;height:44px;padding:0 12px;align-items:center;justify-content:center;gap:10px;${BAR_FONT};color:var(--color-ink-2,#3f3f46);background:var(--color-bg,#fff);border-top:1px solid var(--color-line,#d4d4d8)}`,
+  `#${DECK_BAR_ID}{all:initial;color-scheme:inherit;display:none;box-sizing:border-box;position:fixed;left:0;right:0;bottom:0;z-index:2147483000;height:${DECK_BAR_H}px;padding:0 12px;align-items:center;justify-content:center;gap:10px;${BAR_FONT};color:var(--color-ink-2,#3f3f46);background:var(--color-bg,#fff);border-top:1px solid var(--color-line,#d4d4d8)}`,
   `html[data-rk-deck] #${DECK_BAR_ID}{display:flex}`,
   `#${DECK_BAR_ID} button{${BTN_LOOK};white-space:nowrap}`,
   `#${DECK_BAR_ID} button:hover:not(:disabled){background:var(--color-line,#e4e4e7)}`,

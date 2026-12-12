@@ -2,10 +2,10 @@
 // 「PowerPoint で保存」の本体（`doc/export/exportPptx.ts`）：1 枚ずつ順に撮る（1 スライド 1 回）・進み具合・中止・**1 枚でも撮れなければ、ファイルを作らず、番号と題を言う**・上限・名前・題。
 // 撮る側（`capture`）は、差し替える（枠・ストアを使わない）。撮った PNG の検査は `slideThumbs.test.ts`・実際の Chrome は `e2e/slide-pptx.spec.ts`。
 import { describe, expect, test } from 'vitest';
-import type { CaptureResult, SlideItem } from '../../../src/shared/slides';
+import { type CaptureResult, SLIDES_MAX, type SlideItem } from '../../../src/shared/slides';
 import { ExportError, MAX_BYTES } from '../../../src/web/doc/export/exportPage';
 import { deckTitle, ExportCancelled, exportPptx, type PptxSource } from '../../../src/web/doc/export/exportPptx';
-import { PPTX_MIME, PPTX_SLIDES_MAX } from '../../../src/web/doc/export/pptx';
+import { PPTX_MIME } from '../../../src/web/doc/export/pptx';
 import type { View } from '../../../src/web/lib/view';
 import { solidPng } from '../../support/png';
 
@@ -218,7 +218,7 @@ describe('上限', () => {
   test('0 枚・201 枚：`ExportError`（撮らない）', async () => {
     const a = rig(0);
     await expect(exportPptx(view(), a.src)).rejects.toBeInstanceOf(ExportError);
-    const b = rig(PPTX_SLIDES_MAX + 1);
+    const b = rig(SLIDES_MAX + 1);
     await expect(exportPptx(view(), b.src)).rejects.toBeInstanceOf(ExportError);
     expect(b.calls).toEqual([]);
   });

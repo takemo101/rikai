@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // draw.io のモデル → インライン SVG：図形・線・矢印・文字・色（ダークでも読める）・無害（スクリプト・外部の資源・スタイル・リンクを作らない）・上限内で止まらない
 import { expect, test } from 'vitest';
-import { parseDrawio } from '../../../src/web/doc/render/drawioModel';
 import { buildSvg, type DrawioSvg } from '../../../src/web/doc/render/drawioSvg';
 import { approxMeasure } from '../../../src/web/doc/render/drawioText';
 import { cloneSvgForZoom } from '../../../src/web/focus/zoomSvg';
+import { parseDrawio } from './parseDrawio';
 
 const wrap = (cells: string): string =>
   `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel>`;

@@ -13,7 +13,7 @@
 import { STANDALONE_DECK_SCRIPT, STANDALONE_HOST_SCRIPT } from './exportStandaloneScript';
 
 /** こちらが入れる実行部（内容の完全一致で判定する）：deck の実行部・外観のスクリプト */
-export const OWN_SCRIPTS: ReadonlySet<string> = new Set([STANDALONE_DECK_SCRIPT, STANDALONE_HOST_SCRIPT]);
+const OWN_SCRIPTS: ReadonlySet<string> = new Set([STANDALONE_DECK_SCRIPT, STANDALONE_HOST_SCRIPT]);
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 /** 取り除く要素 */
@@ -40,7 +40,7 @@ const ALWAYS = ['ping', 'action', 'formaction'];
 /** 空白・制御文字を、すべて落とす（ブラウザは、URL の先頭の制御文字・途中のタブ・改行を無視する） */
 const squash = (v: string): string => [...v].filter((c) => c.charCodeAt(0) > 0x20 && c.charCodeAt(0) !== 0x7f).join('');
 /** 実行できる（スクリプトが動く）URL か */
-export const isActiveUrl = (v: string): boolean =>
+const isActiveUrl = (v: string): boolean =>
   /^(javascript:|vbscript:|data:text\/html|data:application\/xhtml)/i.test(squash(v));
 const isHandler = (name: string): boolean => name.toLowerCase().startsWith('on');
 const hasActiveAnimation = (e: Element): boolean =>

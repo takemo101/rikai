@@ -2,18 +2,19 @@
 // 撮り方は、`htmlpage/slideThumbs.ts` の `capture`（`SlideCapture` として、呼ぶ側が渡す：この関数は、枠・ストアを知らない）。1 枚は 10 秒で時間切れ・結果の検査（形・上限・別のスライド・寸法）は、そちら。
 // **撮れなかったスライドが 1 枚でもあれば、ファイルを作らず、`ExportError`**（番号と題を言う：部分的なファイルを、成功に見せない）。要素が多すぎる・撮影に失敗・読めない PNG は、速く失敗するので、残りも撮って、**撮れなかったものを、すべて**言う。
 // 時間切れ・撮っている間の資料の変更・枠が閉じた（作り直された）は、枠の側の問題なので、そこで止める。中止（`signal`）は、`ExportCancelled`（利用者の操作：エラーのトーストにしない）。
-// 上限：スライド数 `PPTX_SLIDES_MAX`（200）・全体のファイルの大きさ `MAX_BYTES`（HTML の書き出しと同じ 50 MB：画像を足すたびに見て、超えたら、撮るのをやめる）。進み具合は `onProgress(いま撮っている番号〔1 始まり〕, 全体)`。
+// 上限：スライド数 `SLIDES_MAX`（200）・全体のファイルの大きさ `MAX_BYTES`（HTML の書き出しと同じ 50 MB：画像を足すたびに見て、超えたら、撮るのをやめる）。進み具合は `onProgress(いま撮っている番号〔1 始まり〕, 全体)`。
 import {
   type CaptureResult,
   SLIDE_RUNS_CHARS,
   SLIDE_RUNS_MAX,
   SLIDE_THUMB_NODES,
+  SLIDES_MAX,
   type SlideItem,
 } from '../../../shared/slides';
 import { pptxFileName } from '../../lib/download';
 import type { View } from '../../lib/view';
 import { ExportError, formatSize, MAX_BYTES } from './exportPage';
-import { buildPptx, PPTX_MIME, PPTX_SLIDES_MAX, type PptxSlide } from './pptx';
+import { buildPptx, PPTX_MIME, type PptxSlide } from './pptx';
 
 /** 利用者が、やめた（`AbortSignal`）：エラーではない */
 export class ExportCancelled extends Error {
@@ -115,7 +116,7 @@ export async function exportPptx(view: View, src: PptxSource, opts: PptxOptions 
   const { items, bodies, capture } = src;
   const total = items.length;
   if (total === 0) throw new ExportError('スライドがありません');
-  if (total > PPTX_SLIDES_MAX) throw new ExportError(`スライドが多すぎます（${PPTX_SLIDES_MAX} 枚まで）`);
+  if (total > SLIDES_MAX) throw new ExportError(`スライドが多すぎます（${SLIDES_MAX} 枚まで）`);
   const done: PptxSlide[] = [];
   const misses: Miss[] = [];
   let bytes = 0;
