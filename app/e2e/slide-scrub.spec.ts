@@ -1,21 +1,20 @@
 // 進み具合の線（動画のシークバーのように、スライドを選ぶ：F73・`layout/DeckScrub.tsx`）の e2e：実際の Chrome・本物の隔離した枠・本物のマウス／キー／タッチで確かめる。資料は作り物（`slide-scrub-samples.ts`：12 枚・背景色。どれも静止した 1 枚）。
-// 確かめること：クリックでその位置のスライドへ・ドラッグで動かしながら移る（枠への `goto` は、枚数を超えない・同じ位置を重ねない・離すと最後の位置に落ち着く・枠へは、移る頼み（`goto`）と縮小図の頼み（`thumb-req`）のほかは送らない・
+// 確かめること：クリックでその位置のスライドへ・ドラッグで動かしながら移る（枠への `goto` は、枚数を超えない・同じ位置を重ねない・離すと最後の位置に落ち着く・
 // 線の外へ出ても続く）・連打・往復しても最後の位置に落ち着く・`role="slider"` の属性とキー（← →・Home End・PageUp PageDown：フォーカスのあるときだけ・IME・修飾キーは無視）・押せる高さ 24px 以上・
 // ホバーのプレビュー（n / N・題・縮小図〔撮れていれば絵の画素・撮っていなければカード：**このために撮影を頼まない**〕・窓の端で切れない・マウスだけ：タッチは札だけ）・最大表示（帯・ドラッグ中は消えない）・窓 1360／760／375・ライト／ダーク・外への通信 0。
+import fs from 'node:fs';
 import type { CDPSession, Locator, Page } from '@playwright/test';
-import { expect, test } from './fixtures';
-import { articleFrame, innerFrame, openHtml } from './page-ui';
+import { expect, type RikaiApp, test } from './fixtures';
+import { articleFrame, innerFrame } from './page-ui';
 import { SCRUB_COLORS, SCRUB_TITLES, scrubDeck } from './slide-scrub-samples';
+import { count, flushRender, nextBtn, openDeck, prevBtn, SHOTS, shot, stage } from './slide-ui';
 
-const SHOTS = process.env.SCRUB_SHOTS ?? '';
-const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
-/** 操作帯と、その上の浮かぶプレビューを含む、舞台の下の部分（見た目の確認用） */
+/** 操作帯と、その上の浮かぶプレビューを含む、舞台の下の部分（見た目の確認用：`RIKAI_SHOTS` があるときだけ） */
 const bandShot = async (page: Page, name: string): Promise<void> => {
   if (!SHOTS) return;
   const b = await page.locator('.deckbar').boundingBox();
   if (!b) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({
     path: `${SHOTS}/${name}.png`,
     clip: { x: Math.max(0, b.x - 10), y: Math.max(0, b.y - 190), width: Math.min(b.width + 20, 1000), height: 240 },
@@ -23,15 +22,12 @@ const bandShot = async (page: Page, name: string): Promise<void> => {
 };
 
 const N = 12;
-const count = (page: Page): Locator => page.locator('.deckbar .dk-count');
 const bar = (page: Page): Locator => page.getByRole('slider', { name: 'スライドを選ぶ' });
 const track = (page: Page): Locator => page.locator('.deckbar .dk-track');
 const preview = (page: Page): Locator => page.locator('.dk-pv');
 
-async function openDeck(page: Page, app: Parameters<typeof openHtml>[1], html = scrubDeck(N)): Promise<void> {
-  await openHtml(page, app, html, 'sc', 'シークバーの見本');
-  await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-  await expect(count(page)).toHaveText(new RegExp(`^1 / ${N}$`));
+async function openScrub(page: Page, app: RikaiApp, html = scrubDeck(N)): Promise<void> {
+  await openDeck(page, app, html, { slug: 'sc', title: 'シークバーの見本', n: N });
   await expect(track(page)).toBeVisible();
 }
 
@@ -42,7 +38,7 @@ async function at(page: Page, n: number, frac = 0.5): Promise<{ x: number; y: nu
   return { x: b.x + ((n - 1 + frac) / N) * b.width, y: b.y + b.height / 2 };
 }
 
-/** 枠の中で、親から届いた `goto`（と、送ってはならない `fx`・`pulse`）、枠が親へ頼まれた `thumb-req` を記録する（枠の中の `message` を数える：親の `postMessage` は、枠を越えて差し替えられない） */
+/** 枠の中で、親から届いた `goto`、枠が親へ頼まれた `thumb-req` を記録する（枠の中の `message` を数える：親の `postMessage` は、枠を越えて差し替えられない） */
 async function record(page: Page): Promise<void> {
   await innerFrame(page).evaluate(() => {
     const w = window as unknown as { __log?: Array<Record<string, unknown>> };
@@ -51,7 +47,7 @@ async function record(page: Page): Promise<void> {
     w.__log = log;
     window.addEventListener('message', (e) => {
       const d = e.data;
-      if (d && typeof d === 'object' && ['goto', 'fx', 'pulse', 'thumb-req'].includes(d.type))
+      if (d && typeof d === 'object' && ['goto', 'thumb-req'].includes(d.type))
         log.push({ ...d, t: performance.now() });
     });
   });
@@ -73,6 +69,9 @@ const go = async (page: Page, n: number): Promise<void> => {
   await expect(count(page)).toHaveText(`${n} / ${N}`);
 };
 
+// 1 件の所要は、実測（`--workers=2`）で最長でも十数秒：既定の 60 秒のままで足りる（数値は変えない：ここに明示する）。
+test.describe.configure({ timeout: 60_000 });
+
 test.use({ reducedMotion: 'reduce' }); // プレビューの出入り・操作帯のフェードを待たない（位置の確認を、安定させる）
 
 test.describe('進み具合の線：クリック', () => {
@@ -81,7 +80,7 @@ test.describe('進み具合の線：クリック', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await expect(bar(page)).toHaveAttribute('aria-valuenow', '1');
     await go(page, 5);
     expect(await curSlide(page)).toBe('c5');
@@ -105,11 +104,11 @@ test.describe('進み具合の線：クリック', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await go(page, 3);
-    await page.getByRole('button', { name: '次へ進む' }).click();
+    await nextBtn(page).click();
     await expect(count(page)).toHaveText(`4 / ${N}`);
-    await page.getByRole('button', { name: '前へ戻る' }).click();
+    await prevBtn(page).click();
     await expect(count(page)).toHaveText(`3 / ${N}`);
     await record(page);
     const p = await at(page, 3, 0.2);
@@ -124,7 +123,7 @@ test.describe('進み具合の線：クリック', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     const widths: number[] = [];
     for (const n of [1, 3, 4, 7, 12]) {
       await go(page, n);
@@ -140,7 +139,7 @@ test.describe('進み具合の線：クリック', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     const b = await bar(page).boundingBox();
     const t = await track(page).boundingBox();
     if (!b || !t) throw new Error('線が見えません');
@@ -163,7 +162,7 @@ test.describe('進み具合の線：ドラッグ', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await record(page);
     const a = await at(page, 1, 0.1);
     const z = await at(page, N, 0.9);
@@ -186,7 +185,7 @@ test.describe('進み具合の線：ドラッグ', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await record(page);
     await bar(page).evaluate((el) => {
       const r = (el.querySelector('.dk-track') as HTMLElement).getBoundingClientRect();
@@ -215,12 +214,9 @@ test.describe('進み具合の線：ドラッグ', () => {
     expect(gotos.map((g) => g.slide)).toEqual([8]);
   });
 
-  test('つかんでいる間も、枠へは、移る頼み（`goto`）のほかは送らない（`fx`・`pulse` は 0）。つまみは、ポインターに付いてくる', async ({
-    page,
-    app,
-  }) => {
+  test('つかんでいる間、つまみは、ポインターに付いてくる。枠へは、移る頼み（`goto`）が届く', async ({ page, app }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await record(page);
     const a = await at(page, 2);
     const z = await at(page, 9);
@@ -235,8 +231,6 @@ test.describe('進み具合の線：ドラッグ', () => {
     await shot(page, 'drag-1360-light');
     await page.mouse.up();
     await expect(count(page)).toHaveText(`9 / ${N}`);
-    expect(await logged(page, 'fx')).toHaveLength(0);
-    expect(await logged(page, 'pulse')).toHaveLength(0);
     expect((await logged(page, 'goto')).length).toBeGreaterThan(0);
   });
 
@@ -245,7 +239,7 @@ test.describe('進み具合の線：ドラッグ', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     const a = await at(page, 3);
     const z = await at(page, 8);
     await page.mouse.move(a.x, a.y);
@@ -262,7 +256,7 @@ test.describe('進み具合の線：ドラッグ', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     const pts = [2, 11, 4, 9, 1, 7, 12, 5];
     for (let r = 0; r < 3; r++) {
       for (const n of pts) {
@@ -295,9 +289,9 @@ test.describe('進み具合の線：キーボード', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await go(page, 2); // 「戻る」が押せる（無効なボタンには、フォーカスが入らない）
-    await page.getByRole('button', { name: '前へ戻る' }).focus();
+    await prevBtn(page).focus();
     await page.keyboard.press('Tab');
     await expect(bar(page)).toBeFocused();
     await expect(count(page)).toHaveText(`2 / ${N}`);
@@ -320,7 +314,7 @@ test.describe('進み具合の線：キーボード', () => {
     await expect(count(page)).toHaveText(`${N} / ${N}`);
     await page.keyboard.press('PageUp'); // 端で止まる
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(200); // 起きないこと（否定）の確認：端で止まる
     await expect(count(page)).toHaveText(`${N} / ${N}`);
     await page.keyboard.press('Home');
     await expect(count(page)).toHaveText(`1 / ${N}`);
@@ -334,7 +328,7 @@ test.describe('進み具合の線：キーボード', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await bar(page).focus();
     for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
     await expect(count(page)).toHaveText(`7 / ${N}`);
@@ -348,13 +342,13 @@ test.describe('進み具合の線：キーボード', () => {
     await page.waitForTimeout(300); // 起きないこと（否定）の確認
     await expect(count(page)).toHaveText(`7 / ${N}`);
     // フォーカスが別（「次へ」ボタン・本文）：線だけのキー（Home End PageUp PageDown）は、効かない。← → は、線の外では、線のものではない（別の機能：全体の ← →）ので、ここでは確かめない
-    await page.getByRole('button', { name: '次へ進む' }).focus();
+    await nextBtn(page).focus();
     for (const k of ['Home', 'End', 'PageUp', 'PageDown']) await page.keyboard.press(k);
     await page.waitForTimeout(300); // 起きないこと（否定）の確認
     await expect(count(page)).toHaveText(`7 / ${N}`);
     await page.locator('body').click({ position: { x: 3, y: 3 } });
     for (const k of ['Home', 'End', 'PageUp', 'PageDown']) await page.keyboard.press(k);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // 起きないこと（否定）の確認
     await expect(count(page)).toHaveText(`7 / ${N}`);
   });
 });
@@ -365,7 +359,7 @@ test.describe('進み具合の線：ホバーのプレビュー', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     // 左の一覧が、見えている行を撮る（キャッシュに入る）
     for (const n of [1, 5, 6])
       await expect(page.locator('.slide-list .sl-card .slthumb').nth(n - 1)).toHaveAttribute('data-state', 'img', {
@@ -421,7 +415,7 @@ test.describe('進み具合の線：ホバーのプレビュー', () => {
   }) => {
     await page.setViewportSize({ width: 760, height: 800 });
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await record(page);
     const a = await at(page, 1);
     const z = await at(page, N);
@@ -440,7 +434,7 @@ test.describe('進み具合の線：ホバーのプレビュー', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     const vp = page.viewportSize() as { width: number; height: number };
     for (const n of [1, N]) {
       const p = await at(page, n, n === 1 ? 0 : 1);
@@ -470,7 +464,7 @@ test.describe('進み具合の線：ホバーのプレビュー', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await go(page, 2);
     await page.locator('#threads .slabel[data-label="confused"]').click();
     await go(page, 6);
@@ -504,7 +498,7 @@ test.describe('進み具合の線：タッチ', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     const cdp: CDPSession = await page.context().newCDPSession(page);
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number): Promise<unknown> =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
@@ -529,8 +523,9 @@ test.describe('進み具合の線：最大表示', () => {
     page,
     app,
   }) => {
+    await page.clock.install(); // 帯が消える時間（2 秒）を、実際には待たずに進める（`runFor`）
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await page.locator('#btn-max').click();
     await expect(page.locator('#app')).toHaveClass(/\bmax\b/);
     await expect(track(page)).toBeVisible();
@@ -548,7 +543,8 @@ test.describe('進み具合の線：最大表示', () => {
     // 動かさずに 3 秒たっても、操作帯は、見えたまま（つかんでいる間は消えない・離したあとも、線の上にいる間は消えない）
     await page.mouse.move(z.x, z.y);
     await page.mouse.down();
-    await page.waitForTimeout(3000);
+    await page.clock.runFor(3000);
+    await flushRender(page);
     await expect(track(page)).toBeVisible();
     await expect(page.locator('#app')).not.toHaveClass(/\bidle\b/);
     await page.mouse.up();
@@ -570,7 +566,7 @@ test.describe('進み具合の線：窓の大きさ・配色', () => {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width: w, height: h });
         await app.open(page);
-        await openDeck(page, app);
+        await openScrub(page, app);
         await shot(page, `normal-${w}-${scheme}`);
         const deckbar = await page.locator('.deckbar').boundingBox();
         const b = await bar(page).boundingBox();
@@ -626,7 +622,6 @@ test.describe('進み具合の線：窓の大きさ・配色', () => {
 
 const appEl = (page: Page): Locator => page.locator('#app');
 const deckbar = (page: Page): Locator => page.locator('.deckbar');
-const stageEl = (page: Page): Locator => page.locator('#article.deck .stagewrap');
 
 interface R {
   left: number;
@@ -660,13 +655,13 @@ test.describe('最大表示：操作帯は、舞台の下に浮かぶ', () => {
   }) => {
     await page.setViewportSize({ width: 1360, height: 800 });
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     const st = await deckbar(page).evaluate((e) => {
       const c = getComputedStyle(e);
       return { pos: c.position, cls: e.classList.contains('max-float') };
     });
     expect(st.pos).toBe('static'); // 通常：いまのまま
-    const s0 = await rectOf(stageEl(page));
+    const s0 = await rectOf(stage(page));
     const d0 = await rectOf(deckbar(page));
     expect(d0.top).toBeGreaterThanOrEqual(s0.bottom - 0.5); // 舞台の下
     await enterMax(page);
@@ -675,7 +670,7 @@ test.describe('最大表示：操作帯は、舞台の下に浮かぶ', () => {
       return { pos: c.position, z: c.zIndex, op: c.opacity, cls: e.classList.contains('max-float') };
     });
     expect(f).toMatchObject({ pos: 'absolute', z: '40', op: '1', cls: true });
-    const s = await rectOf(stageEl(page));
+    const s = await rectOf(stage(page));
     const d = await rectOf(deckbar(page));
     expect(d.bottom).toBeCloseTo(s.bottom - 18, 0); // 舞台の下の端から 18px 上
     expect(d.top).toBeGreaterThanOrEqual(s.top);
@@ -692,9 +687,10 @@ test.describe('最大表示：操作帯は、舞台の下に浮かぶ', () => {
     page,
     app,
   }) => {
+    await page.clock.install(); // 「消えないこと」の確認は、消える時間（2 秒）より長く、時計を進める（`runFor`：実際には待たない）
     await page.setViewportSize({ width: 1360, height: 800 });
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await enterMax(page);
     await page.mouse.move(300, 200);
     await expect.poll(() => opacityOf(page), { timeout: 6000 }).toBe('0');
@@ -704,12 +700,14 @@ test.describe('最大表示：操作帯は、舞台の下に浮かぶ', () => {
     // 帯の上にポインターがある間は、消えない
     const p = await at(page, 4);
     await page.mouse.move(p.x, p.y);
-    await page.waitForTimeout(3200); // 消えないこと（否定）の確認：消える時間（2 秒）より、長く待つ
+    await page.clock.runFor(3200); // 消えないこと（否定）の確認：消える時間（2 秒）より、長く進める
+    await flushRender(page);
     expect(await opacityOf(page)).toBe('1');
     // 帯の中にフォーカスがある間は、消えない（マウスは、帯の外）
     await bar(page).focus();
     await page.mouse.move(300, 200);
-    await page.waitForTimeout(3200);
+    await page.clock.runFor(3200);
+    await flushRender(page);
     expect(await opacityOf(page)).toBe('1');
     await page.keyboard.press('ArrowRight');
     await expect(count(page)).toHaveText(`2 / ${N}`);
@@ -724,7 +722,8 @@ test.describe('最大表示：操作帯は、舞台の下に浮かぶ', () => {
     const q = await at(page, 6);
     await page.mouse.move(q.x, q.y);
     await page.mouse.down();
-    await page.waitForTimeout(3200);
+    await page.clock.runFor(3200);
+    await flushRender(page);
     expect(await opacityOf(page)).toBe('1');
     await page.mouse.up();
   });
@@ -735,7 +734,7 @@ test.describe('最大表示：操作帯は、舞台の下に浮かぶ', () => {
   }) => {
     await page.setViewportSize({ width: 1360, height: 800 });
     await app.open(page);
-    await openDeck(page, app);
+    await openScrub(page, app);
     await enterMax(page);
     const p = await at(page, 4);
     await page.mouse.move(p.x, p.y);
@@ -769,7 +768,7 @@ test.describe('最大表示：操作帯は、舞台の下に浮かぶ', () => {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width: w, height: h });
         await app.open(page);
-        await openDeck(page, app, scrubDeck(N, true));
+        await openScrub(page, app, scrubDeck(N, true));
         await enterMax(page);
         // 解説のあるスライドへ（なし＝1 枚目・短い＝2 枚目・長い＝5 枚目）
         const slide = notes === 'なし' ? 1 : notes === '短い' ? 2 : 5;
@@ -782,7 +781,7 @@ test.describe('最大表示：操作帯は、舞台の下に浮かぶ', () => {
         await expect(deckbar(page)).toBeVisible();
         await shot(page, `maxfloat-${w}-notes-${notes}-${scheme}`);
         const d = await rectOf(deckbar(page));
-        const st = await rectOf(stageEl(page));
+        const st = await rectOf(stage(page));
         expect(d.bottom).toBeCloseTo(st.bottom - 18, 0);
         expect(d.left).toBeGreaterThanOrEqual(-0.5);
         expect(d.right).toBeLessThanOrEqual(w + 0.5);
@@ -828,7 +827,7 @@ test.describe('最大表示：操作帯は、舞台の下に浮かぶ', () => {
         const p = await at(page, 8);
         await page.mouse.click(p.x, p.y);
         await expect(count(page)).toHaveText(`8 / ${N}`);
-        await page.getByRole('button', { name: '次へ進む' }).click();
+        await nextBtn(page).click();
         await expect(count(page)).toHaveText(`9 / ${N}`);
         // 「範囲を選ぶ」も使える（HTML のページ）
         if (await page.locator('#regbtn').isVisible()) {

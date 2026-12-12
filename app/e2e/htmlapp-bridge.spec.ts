@@ -4,7 +4,8 @@
 // 「対応を示す」資料：`var(--color-…)`・`<meta name="color-scheme">`・`data-theme` のどれかを、中身に含む（shared/htmlapp-theme.ts）。含まない資料は、従来（Before）と同じ
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { clickToCount, ui } from './ui';
+import { calm } from './page-ui';
+import { clickToCount, stableBox, ui } from './ui';
 
 const BT = '```';
 const lines = (...l: string[]) => `${l.join('\n')}\n`;
@@ -131,7 +132,7 @@ test.describe('自動の高さ', () => {
     // 固定の枠：増やしても、高さは、480 のまま
     const g = page.frameLocator('#article iframe.appframe').nth(1);
     for (let i = 0; i < 8; i++) await g.locator('#add').click();
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1500); // 否定の確認：固定の枠の高さが「変わらない」ことには、観測できる終わりがない（橋の報告の周期より長く待つ）
     await expect(fixed).toHaveAttribute('height', '480');
     expect((await boxOf(fixed)).height).toBeCloseTo(480, 0);
   });
@@ -156,7 +157,7 @@ test.describe('自動の高さ', () => {
       BT,
     );
     await app.switchTopic(page, 'vh', '100vh', doc);
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(3000); // 否定の確認：知らせの回数の上限（時間あたり）を測る窓
     const t = await messages(page);
     expect(t.length, `3 秒間の知らせ：${t.length}`).toBeLessThanOrEqual(3 * 4 * 3 + 6); // 3 つの枠 × 1 秒に 4 回 × 3 秒（余裕）
     for (const a of t) expect(t.filter((b) => b >= a && b < a + 1000).length).toBeLessThanOrEqual(4 * 3 + 2);
@@ -167,7 +168,7 @@ test.describe('自動の高さ', () => {
       await heightOf(iframeAt(page, 2)),
     ];
     const before = await hs();
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2000); // 否定の確認：高さが揺れ続けないこと
     expect(await hs()).toEqual(before);
     for (const h of before) {
       expect(h).toBeGreaterThanOrEqual(120);
@@ -193,7 +194,7 @@ test.describe('100vh の中身：枠の中に、スクロールバーが出な�
       BT,
     );
     await app.switchTopic(page, 'vhs', '100vh', `# 題\n\n${doc}`);
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(3500); // 否定の確認：報告の回数の上限（時間あたり）を測る窓
     const t = await messages(page);
     expect(t.length, `報告：${t.length}`).toBeLessThanOrEqual(6);
     const f = page.frameLocator('#article iframe.appframe').first().locator('html');
@@ -204,7 +205,7 @@ test.describe('100vh の中身：枠の中に、スクロールバーが出な�
     expect(await f.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(h + 40);
     expect(h).toBeGreaterThanOrEqual(240);
     // 落ち着く
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(2000); // 否定の確認：落ち着いたあとで、高さが動かないこと
     expect(await heightOf(iframeAt(page, 0))).toBe(h);
   });
 });
@@ -324,7 +325,7 @@ test.describe('従来の資料（配色への対応を示さない）：従来�
       for (const [i, d] of LEGACY_DOCS.entries()) {
         const frame = iframeAt(page, i);
         await frame.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(150);
+        await stableBox(frame); // スクロールで動いた先で、枠の位置が落ち着くまで
         const box = await boxOf(frame);
         const inFrame = await page
           .frameLocator('#article iframe.appframe')
@@ -399,7 +400,7 @@ test.describe('従来の資料（配色への対応を示さない）：従来�
     await settled(page);
     expect(await frameCss(page, 0, '#c', 'color')).toBe('rgb(0, 0, 0)');
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // 否定の確認：従来の枠が、画面の外観の変化に「従わない」こと
     expect(await frameCss(page, 0, '#c', 'color')).toBe('rgb(0, 0, 0)');
     expect(await frameCss(page, 0, '#c', 'background-color')).toBe('rgb(244, 244, 245)');
     expect(
@@ -440,7 +441,7 @@ test.describe('従来の資料（配色への対応を示さない）：従来�
     await page.locator('#btn-theme').click();
     await page.locator('#btn-theme').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(500); // 否定の確認：画面の外観を変えても、枠だけの選びが「変わらない」こと
     expect(await html(0).getAttribute('data-theme')).toBe('dark');
     expect(await html(1).getAttribute('data-theme')).toBeNull();
     // ライトへ戻す
@@ -550,7 +551,7 @@ test.describe('配色の供給（ダーク追従）と、枠のライト/ダー�
     await page.locator('#btn-theme').click(); // light → dark
     await expect.poll(() => frameCss(page, 0, 'body', 'background-color')).toBe('rgb(9, 9, 11)');
     // 従来の枠は、画面の外観が変わっても、従来のまま（黒い文字・data-theme なし）
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(400); // 否定の確認：従来の枠が、画面の外観の変化に「従わない」こと
     expect(await frameCss(page, 1, 'body', 'color')).toBe('rgb(0, 0, 0)');
     expect(
       await page.frameLocator('#article iframe.appframe').nth(1).locator('html').getAttribute('data-theme'),
@@ -731,18 +732,15 @@ test.describe('幅の切り替え', () => {
     };
     await cap.locator('button[data-width="1920"]').click();
     await settled(page);
-    await page.waitForTimeout(500);
-    const before = await stableValue(rel);
+    const before = await calm(rel);
     for (let i = 0; i < 6; i++) await realClick(page, 0, '#add'); // 枠の中身が増える（縮小しているので、見た目の増え方は、小さい）
     await expect.poll(async () => (await stableValue(rel)).markTop).toBeGreaterThan(before.markTop + 40);
-    await page.waitForTimeout(500);
-    const after = await stableValue(rel);
+    const after = await calm(rel);
     expect(Math.abs(after.delta - before.delta), `番号の丸：${before.delta} → ${after.delta}`).toBeLessThanOrEqual(6);
     expect(Math.abs(after.dotDelta), `線の点：${after.dotDelta}`).toBeLessThanOrEqual(6);
     // 幅を戻すと、また、追従する
     await cap.locator('button[data-width="auto"]').click();
-    await page.waitForTimeout(600);
-    const back = await stableValue(rel);
+    const back = await calm(rel);
     expect(Math.abs(back.delta - before.delta)).toBeLessThanOrEqual(6);
     expect(Math.abs(back.dotDelta)).toBeLessThanOrEqual(6);
   });
@@ -791,9 +789,12 @@ test.describe('幅の切り替え', () => {
       e.scrollLeft = e.scrollWidth;
     });
     await expect.poll(async () => (await centerInFrame(page, 0, '#r')).x).toBeLessThan(wrapBox.x + wrapBox.width);
-    await page.waitForTimeout(300); // 枠が動いた直後の数 ms は、Chrome が、枠への入力の宛先を更新している最中で、押したことが、枠に届かないことがある（人の操作の速さでは、起きない）
-    await realClick(page, 0, '#r', false);
-    await expect(page.frameLocator('#article iframe.appframe').first().locator('#out')).toHaveText('右端を押した');
+    // 枠が動いた直後の数 ms は、Chrome が、枠への入力の宛先を更新している最中で、押したことが、枠に届かないことがある（人の操作の速さでは、起きない）：届くまで押す（同じボタンを何度押しても、結果は同じ）
+    const out = page.frameLocator('#article iframe.appframe').first().locator('#out');
+    await expect(async () => {
+      await realClick(page, 0, '#r', false);
+      await expect(out).toHaveText('右端を押した', { timeout: 1000 });
+    }).toPass();
     // コメント：番号の丸・線の点が、強調に付いたまま
     const mark = page.locator('#article mark.hl').first();
     await expect
@@ -897,7 +898,7 @@ test.describe('安全', () => {
       .poll(() => heightOf(iframeAt(page, 1)), { message: '静かな枠が、自分の高さ（150 + 余白 24）に' })
       .toBe(174);
     const own = await heightOf(iframeAt(page, 1));
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(2500); // 否定の確認：静かな枠の高さ・外観が「変わらない」こと
     // 静かな枠：高さ・外観は、そのまま
     expect(await heightOf(iframeAt(page, 1))).toBe(own);
     expect(await frameCss(page, 1, 'body', 'background-color')).toBe('rgb(255, 255, 255)'); // 対応を示した静かな枠：ライトのまま（偽の theme は、送り元が親でないので、効かない）
@@ -933,7 +934,7 @@ test.describe('安全', () => {
       window.postMessage(msg, '*');
       ifr.remove();
     });
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 否定の確認：偽の知らせで、高さが「変わらない」こと
     expect(await heightOf(frame)).toBe(own);
   });
 });
@@ -960,13 +961,11 @@ test.describe('位置の追従', () => {
       const b = await boxOf(badge);
       return { markTop: m.y, delta: b.y - m.y };
     };
-    await page.waitForTimeout(500);
-    const before = await stableValue(rel);
+    const before = await calm(rel);
     const f = page.frameLocator('#article iframe.appframe').first();
     for (let i = 0; i < 6; i++) await f.locator('#add').click();
     await expect.poll(async () => (await stableValue(rel)).markTop).toBeGreaterThan(before.markTop + 380);
-    await page.waitForTimeout(500);
-    const after = await stableValue(rel);
+    const after = await calm(rel);
     expect(
       Math.abs(after.delta - before.delta),
       `番号の丸は、強調に付いている：${before.delta} → ${after.delta}`,
@@ -998,15 +997,24 @@ test.describe('100vh のヒーローの下に、本物の中身が続く資料�
     const frame = iframeAt(page, n);
     const box = await boxOf(frame);
     await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 200));
-    for (let i = 0; i < 60; i++) {
-      const done = await page
-        .frameLocator('#article iframe.appframe')
-        .nth(n)
-        .locator('html')
-        .evaluate((e) => e.scrollTop + window.innerHeight >= e.scrollHeight - 2);
+    const html = page.frameLocator('#article iframe.appframe').nth(n).locator('html');
+    let stuck = 0;
+    for (let i = 0; i < 60 && stuck < 3; i++) {
+      const { done, top } = await html.evaluate((e) => ({
+        done: e.scrollTop + window.innerHeight >= e.scrollHeight - 2,
+        top: e.scrollTop,
+      }));
       if (done) return;
       await page.mouse.wheel(0, 600);
-      await page.waitForTimeout(60);
+      // 枠の中が、動いてから、次のホイール。動かなかったら押し直す：3 回続けて動かなければ、端（これ以上は動かない）
+      const moved = await expect
+        .poll(() => html.evaluate((e) => e.scrollTop), { timeout: 1000 })
+        .not.toBe(top)
+        .then(
+          () => true,
+          () => false,
+        );
+      stuck = moved ? 0 : stuck + 1;
     }
   };
 
@@ -1023,7 +1031,7 @@ test.describe('100vh のヒーローの下に、本物の中身が続く資料�
       BT,
     );
     await app.switchTopic(page, 'land', 'ランディング', `# 題\n\n${doc}`);
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(3500); // 否定の確認：100vh の循環が、有限回で止まること（落ち着いた高さを、あとで測る）
     const html = page.frameLocator('#article iframe.appframe').first().locator('html');
     // 隠していない：縦に、スクロールできる状態
     expect(await html.evaluate((e) => getComputedStyle(e).overflowY)).not.toBe('hidden');
@@ -1033,7 +1041,7 @@ test.describe('100vh のヒーローの下に、本物の中身が続く資料�
     // 落ち着く
     const h = await heightOf(iframeAt(page, 0));
     expect(h).toBeLessThanOrEqual(2400);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1500); // 否定の確認：落ち着いたあとで、高さが動かないこと
     expect(await heightOf(iframeAt(page, 0))).toBe(h);
     // ホイールで、枠の中が、動く。最後の行まで、たどり着ける
     await wheelUntilBottom(page, 0);
@@ -1060,7 +1068,7 @@ test.describe('100vh のヒーローの下に、本物の中身が続く資料�
       BT,
     );
     await app.switchTopic(page, 'h100', '高さ 100%', `# 題\n\n${doc}`);
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(3500); // 循環（高さ 100% が枠の高さを参照する）の検出と固定は、橋の時刻表で決まる：完了の合図は、ない（落ち着いてから、ホイールで読む）
     const html = page.frameLocator('#article iframe.appframe').first().locator('html');
     await wheelUntilBottom(page, 0);
     const last = await html.evaluate(() => {

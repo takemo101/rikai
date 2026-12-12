@@ -1,6 +1,8 @@
 // 完全な HTML のページ（`rikai new --html`）の e2e が、共通で使う補助：トピックを作って開く・枠（`#article iframe.appframe`）の取得・枠の中の座標 → 画面の座標・枠の中の文字のドラッグ・強調の数。
 // `page-*`・`htmlpage*`・`html-page-*` の spec が、同じ関数を持っていた（複製）のを、ここに集めた。**枠の外の補助**（コメントを付ける・送る・測る：`ui.ts`）・**画素**（`png.ts`）は、そちらを使う。
 // 待ちは、**観測**で行う（枠の橋が動いた・`page-doc` が届いた・枠の位置と大きさが落ち着いた・スクロールが止まった）：固定の時間は、待たない（`docs/coding-guidelines.md` の e2e）。
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Frame, Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp } from './fixtures';
 import { appFramesReady, stableBox, ui } from './ui';
@@ -43,6 +45,28 @@ export const toc = (page: Page): Locator => page.getByRole('navigation', { name:
 
 /** 枠の高さの属性 */
 export const heightOf = async (f: Locator): Promise<number> => Number(await f.getAttribute('height'));
+
+/** `RIKAI_SHOTS`（出力先のディレクトリ）を指定したときだけ、画面を撮る（目で見る用。通常の実行では、何も書かない） */
+export async function shot(page: Page, name: string): Promise<void> {
+  const dir = process.env.RIKAI_SHOTS;
+  if (!dir) return;
+  fs.mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: path.join(dir, `${name}.png`) });
+}
+
+/** 測った値が、続けて 2 回（`interval` ms おき）同じになるまで、測り直す。その値を返す（スクロール・追従の「落ち着くまで」を、固定の秒数でなく、値で見る。測れなかったときも、やり直す） */
+export async function calm<T>(read: () => Promise<T>, interval = 250): Promise<T> {
+  let prev = '';
+  let cur: T | undefined;
+  await expect(async () => {
+    cur = await read();
+    const s = JSON.stringify(cur);
+    const same = s === prev;
+    prev = s;
+    expect(same, `落ち着かない：${s}`).toBe(true);
+  }).toPass({ intervals: [interval], timeout: 15_000 });
+  return cur as T;
+}
 
 /** 本文の上に重ねた、ブロック（要素）の外枠（`.pgmk.pgblk`） */
 export const blkMarks = (page: Page, cls = ''): Locator => page.locator(`#article .pgmarks .pgmk.pgblk${cls}`);

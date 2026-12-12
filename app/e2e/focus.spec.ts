@@ -2,8 +2,10 @@
 // 細かい範囲・要素を選んで、ドックの入力欄（本文のパネルと同じ下書き）でコメントする。実際の Chrome・本物のマウス・キー。資料は、作り物。
 import fs from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
+import { contrast as contrastOf, lum, rgbOf } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
-import { type DecodedPng, decodePng, makeSquarePng } from './samples';
+import { type ReadPng, readPng } from './png';
+import { makeSquarePng } from './samples';
 import { appFramesReady, blockRef, box, clickUntilPicked, dragBox, postComment, stableBox, submitAll, ui } from './ui';
 
 const BT = '```';
@@ -48,12 +50,12 @@ async function open(page: Page, app: RikaiApp, md = DOC(), slug = 'fv') {
   await appFramesReady(page);
 }
 
-const lbx = (page: Page) => page.locator('#lightbox');
-const dock = (page: Page) => page.locator('#lightbox .fv-dock');
-const dockComposer = (page: Page) => page.locator('#lightbox .fv-dock .thread.composer');
+const lbx = (page: Page) => ui(page).lightbox;
+const dock = (page: Page) => ui(page).dock;
+const dockComposer = (page: Page) => ui(page).dockComposer;
 const dockThreads = (page: Page) => page.locator('#lightbox .fv-dock .thread:not(.composer)');
 const regionTool = (page: Page) => page.locator('#lightbox .fv-tools [data-tool="region"]');
-const stage = (page: Page) => page.locator('#lightbox .lb-stage');
+const stage = (page: Page) => ui(page).lbStage;
 const pct = async (page: Page) => Number.parseInt((await page.locator('#lightbox .lb-pct').textContent()) ?? '0', 10);
 const artImg = (page: Page) => page.locator('#article img');
 const artSvg = (page: Page) => page.locator('#article svg#ink');
@@ -71,8 +73,9 @@ async function stageReady(page: Page) {
 async function wheelZoomTo(page: Page, target: number, cx: number, cy: number) {
   await page.mouse.move(cx, cy);
   for (let i = 0; i < 14 && (await pct(page)) < target; i++) {
+    const was = await pct(page);
     await page.mouse.wheel(0, -300);
-    await page.waitForTimeout(30);
+    await expect.poll(() => pct(page)).toBeGreaterThan(was);
   }
   expect(await pct(page)).toBeGreaterThanOrEqual(target);
 }
@@ -93,14 +96,14 @@ const thumbPixel = (thumb: Locator, fx: number, fy: number) =>
   );
 
 // 緑（0,160,0 に近い）の画素の割合
-const greenShare = (png: DecodedPng) => {
+const greenShare = (png: ReadPng) => {
   let g = 0;
-  for (let y = 0; y < png.h; y++)
-    for (let x = 0; x < png.w; x++) {
+  for (let y = 0; y < png.height; y++)
+    for (let x = 0; x < png.width; x++) {
       const [r, gg, b] = png.at(x, y);
       if (r < 40 && Math.abs(gg - 160) < 40 && b < 40) g++;
     }
-  return g / (png.w * png.h);
+  return g / (png.width * png.height);
 };
 
 // 画像（assets の画像・ステージの画像）の、画素の位置（0〜1600 × 0〜600）→ 画面の座標
@@ -182,9 +185,9 @@ test.describe('拡大表示：画像・図で、範囲を選んで、コメン�
     expect(item.new[0].text).toContain('緑の四角の、右端が欠けている');
     const imgs: string[] = item.new[0].images;
     expect(imgs).toHaveLength(1);
-    const png = decodePng(fs.readFileSync(imgs[0] as string));
-    expect(Math.abs(png.w - 24)).toBeLessThanOrEqual(2);
-    expect(Math.abs(png.h - 18)).toBeLessThanOrEqual(2);
+    const png = readPng(fs.readFileSync(imgs[0] as string));
+    expect(Math.abs(png.width - 24)).toBeLessThanOrEqual(2);
+    expect(Math.abs(png.height - 18)).toBeLessThanOrEqual(2);
     expect(greenShare(png)).toBeGreaterThan(0.97); // 元の画像の、正しい位置から（四角の内側だけ）
   });
 
@@ -893,7 +896,7 @@ test.describe('拡大表示：生の <img>（ブロックそのものが画像�
     expect(Math.abs(item.anchor.region.x - 1208 / 1600)).toBeLessThan(0.0015);
     expect(Math.abs(item.anchor.region.y - 306 / 600)).toBeLessThan(0.0015);
     expect(item.anchor.label).toBe('画像: 生の緑の一部');
-    const png = decodePng(fs.readFileSync(item.new[0].images[0] as string));
+    const png = readPng(fs.readFileSync(item.new[0].images[0] as string));
     expect(greenShare(png)).toBeGreaterThan(0.97);
     void u;
   });
@@ -1181,15 +1184,6 @@ test.describe('拡大表示：本文の更新・窓の大きさ・外観', () =>
     app,
   }) => {
     await open(page, app);
-    // 色は、`rgb()`・`color(srgb …)`（color-mix の結果。0〜1）のどちらでも、読む
-    const lum = (c: string) => {
-      const n = (c.match(/[\d.]+(?:e-?\d+)?/g) ?? []).slice(0, 3).map(Number);
-      if (n.length < 3 || n.some((v) => Number.isNaN(v))) throw new Error(`色を読めません：${c}`);
-      const unit = c.startsWith('color(') ? 1 : 255;
-      const f = (v: number) => (v / unit <= 0.03928 ? v / unit / 12.92 : ((v / unit + 0.055) / 1.055) ** 2.4);
-      const [r, g, b] = n as [number, number, number];
-      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-    };
     const contrast = async (loc: Locator) => {
       const c = await loc.evaluate((e) => {
         let bg = '';
@@ -1199,8 +1193,7 @@ test.describe('拡大表示：本文の更新・窓の大きさ・外観', () =>
         }
         return { ink: getComputedStyle(e).color, bg };
       });
-      const [a, b] = [lum(c.ink), lum(c.bg)];
-      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      return contrastOf(c.ink, c.bg);
     };
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
@@ -1230,8 +1223,8 @@ test.describe('拡大表示：本文の更新・窓の大きさ・外観', () =>
         ink: getComputedStyle(e).color,
         bg: getComputedStyle(e.parentElement as Element).backgroundColor,
       }));
-      expect(lum(tools.bg)).toBeLessThan(0.05);
-      expect(lum(tools.ink)).toBeGreaterThan(0.9);
+      expect(lum(rgbOf(tools.bg))).toBeLessThan(0.05);
+      expect(lum(rgbOf(tools.ink))).toBeGreaterThan(0.9);
       await page.keyboard.press('Escape');
       await expect(lbx(page)).toBeHidden();
     }

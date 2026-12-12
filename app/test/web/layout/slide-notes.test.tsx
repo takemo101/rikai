@@ -5,8 +5,8 @@
 // 寸法の実測（舞台が揺れない・ドラッグ・保存・窓の大きさ）は、レイアウトのない jsdom では測れない：実際の Chrome の e2e（`e2e/slide-notes-resize.spec.ts`・`e2e/slide-notes.spec.ts`）。ここでは、寸法を、要素の `clientHeight`・`offsetHeight` の差し替えで与える。
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import type { DeckBox } from '../../../src/web/htmlpage/deckLayout';
 import { NO_NOTE_TEXT, NOTES_BODY_ID, SlideNotes, splitSentences } from '../../../src/web/layout/SlideNotes';
+import type { DeckBox } from '../../../src/web/lib/deckLayout';
 import { useSlides } from '../../../src/web/store/slides';
 import { useUi } from '../../../src/web/store/ui';
 import { deckFixture } from '../../support/page-frame';

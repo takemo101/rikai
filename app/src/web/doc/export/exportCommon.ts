@@ -7,6 +7,54 @@ export const THEME_KEY = 'rikai-html-theme';
 /** 外観のボタンの `id` */
 export const THEME_BUTTON_ID = 'rk-theme';
 
+/** 同じオリジンから取る（画像・枠の文書）ときの時間切れ（ms）。どの書き出しも同じ */
+export const FETCH_TIMEOUT_MS = 30_000;
+
+/** スライドのあるページの書き出しの寸法（px）：操作帯の高さ・縦に並べるカードの最大の幅。CSS（`exportStandaloneDoc.ts`）と実行部（`exportStandaloneScript.ts`）が、同じ値を読む */
+export const DECK_BAR_H = 44;
+export const DECK_CARD_MAX = 1100;
+
+/** ファイル全体の上限（バイト）。超えたら、保存しない（HTML・PowerPoint の書き出しが、同じ値を使う） */
+export const MAX_BYTES = 50 * 1024 * 1024;
+
+/** 利用者に、そのまま見せてよい失敗（文言つき）。それ以外の失敗は、一般の文言にする（`exportFailureMessage`） */
+export class ExportError extends Error {}
+
+/** 失敗（`e`）を、トーストの文言にする：`ExportError` はそのまま・それ以外は、`fallback`（一般の文言） */
+export const exportFailureMessage = (e: unknown, fallback: string): string =>
+  e instanceof ExportError ? e.message : fallback;
+
+/** 保存したファイルの大きさの表示（`12.3 MB`・1 MB 未満は `640 KB`） */
+export function formatSize(bytes: number): string {
+  return bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** 文字列を UTF-8 にしたときのバイト数（`Blob` の大きさと同じ：対になっていないサロゲートは、U+FFFD の 3 バイト）。上限を見るためだけに、最大 50MB の複製を作らない */
+function utf8Length(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+      n += 4;
+      i++;
+    } else n += 3;
+  }
+  return n;
+}
+
+/** 検査（`problems`：空なら安全）を通り、`MAX_BYTES` を超えない書き出しだけを通す。通らなければ、`ExportError`（保存しない）。どの書き出しも、この検査を通る */
+export function assertExportable(html: string, problems: readonly string[]): void {
+  if (problems.length) throw new ExportError('書き出した HTML の安全の検査に通らなかったため、保存できませんでした');
+  if (utf8Length(html) > MAX_BYTES)
+    throw new ExportError(
+      `HTML が大きすぎます（${MAX_BYTES / 1024 / 1024} MB の上限）。画像を減らすか、小さくしてください`,
+    );
+}
+
 /** `<meta>` で効かない指示（`sandbox`・`frame-ancestors`・報告先）を除く */
 const META_INEFFECTIVE = /^(?:sandbox|frame-ancestors|report-uri|report-to)\b/i;
 

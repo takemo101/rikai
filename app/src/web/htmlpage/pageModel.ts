@@ -3,7 +3,14 @@
 // **同じ関数・同じ規則**で、ここで行う：文＝引用・前後の文脈（同じ引用が複数あるときは、付けたときと同じブロックを決め手に〔`prefer`〕）／ブロック＝`blockHash`・近い内容・同じ位置。
 // オフセットは、**見える形**（`PageDoc.text`。`reveal` 済み）。枠へ送る（`hl`・`locate`）ときだけ、生のオフセットに直す（`PageDoc.map.toRaw`）。
 import { type BlockInfo, findQuote } from '../../shared/anchor';
-import type { HlMark, HlState, LocateTarget, PageDoc, PageZone } from '../../shared/htmlpage-bridge';
+import {
+  blockIndexAt,
+  type HlMark,
+  type HlState,
+  type LocateTarget,
+  type PageDoc,
+  type PageZone,
+} from '../../shared/htmlpage-bridge';
 import { type Budget, locateQuote, newBudget, type Prepared, prepare } from '../../shared/reanchor';
 import { locateSlide, type SlideItem, slideOfOffset } from '../../shared/slides';
 import type { Anchor, Rect, Thread } from '../../shared/types';
@@ -48,25 +55,6 @@ export function blockInfos(doc: PageDoc): BlockInfo[] {
     infoCache.set(doc, list);
   }
   return list;
-}
-
-/**
- * 文字の位置（見える形）を含むブロックの番号（`doc.blocks` の添字）。入れ子のブロックは、いちばん内側（橋の `blockIdxAt` と同じ規則：始まりが `c` 以下で最後のもののうち、`c` を含むもの）。なければ -1
- */
-export function blockIndexAt(doc: PageDoc, c: number): number {
-  const bs = doc.blocks;
-  let lo = 0;
-  let hi = bs.length - 1;
-  let k = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if ((bs[mid]?.s ?? 0) <= c) {
-      k = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
-  for (; k >= 0; k--) if ((bs[k]?.e ?? 0) > c) return k;
-  return -1;
 }
 
 /**

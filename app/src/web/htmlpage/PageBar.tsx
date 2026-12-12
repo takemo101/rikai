@@ -2,10 +2,10 @@
 // **固定**：スクロールしても、本文の容器（`#docscroll`）の上端に張りつく（`htmlapp/htmlapp.css` の `.htmlpage .pagebar`。高さは `--pagebar-h` の 1 か所）。本文を動かす処理・「見える範囲」は、バーの高さを `lib/docCover.ts` から読む。
 // html-app の枠の見出しのツールバー（`htmlapp/AppToolbar.tsx`）を、**そのまま**置く：状態・選択モード・幅の縮小は、橋（`htmlapp/frameBridge.ts`）が持つ（枠の `style.width`・`data-mode`）。
 // 枠の中は、別の文書なので、枠の上では、入口のバーが出ない（マウスの動きが、画面に届かない）：要素のコメントの入口は、このバーの「要素を選ぶ」。
-// 本文（`PageFrame.tsx`）は命令的な島：バーの要素は、`PageFrame` が作って本文に置き、中身（React の根）は、ここが載せる（`mountToolbar` と同じ流儀。枠を外す〔`releaseApps`〕と、根も外れる）。
-import { createRoot } from 'react-dom/client';
+// 本文（`PageFrame.tsx`）は命令的な島：バーの要素は、`PageFrame` が作って本文に置き、中身（React の根）は、ここが載せる（`htmlapp/mountOnFrame.tsx`。枠を外す〔`releaseApps`〕と、根も外れる）。
 import { AppToolbar } from '../htmlapp/AppToolbar';
 import type { AppFrame } from '../htmlapp/frameRegistry';
+import { mountOnFrame } from '../htmlapp/mountOnFrame';
 
 /** バーの名前（読み上げ）：幅・外観・要素を選ぶ、の組 */
 const PAGEBAR_LABEL = 'ページの表示（幅・外観・要素を選ぶ）';
@@ -19,19 +19,11 @@ export interface PageBarHandle {
 export function mountPageBar(host: HTMLElement, frame: AppFrame, canPick: boolean, stage = false): PageBarHandle {
   host.setAttribute('role', 'group');
   host.setAttribute('aria-label', PAGEBAR_LABEL);
-  const root = createRoot(host);
-  let mounted = true;
-  const render = (can: boolean): void => root.render(<AppToolbar frame={frame} canPick={can} stage={stage} />);
-  render(canPick);
-  frame.onRelease(() =>
-    queueMicrotask(() => {
-      mounted = false;
-      root.unmount();
-    }),
-  ); // React の描画の最中に、外さないよう、あとで
+  const bar = (can: boolean) => <AppToolbar frame={frame} canPick={can} stage={stage} />;
+  const root = mountOnFrame(host, frame, bar(canPick));
   return {
     setCanPick(can) {
-      if (mounted) render(can);
+      root.render(bar(can));
     },
   };
 }

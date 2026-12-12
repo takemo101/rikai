@@ -39,11 +39,10 @@
 // （`capture` で、最初に登録：中身が `stopImmediatePropagation` しても、先に届く）。名前空間は、汚さない（`window.rikai` は、公開しない。`__rikaiBlockOf` だけ、`defineProperty`〔書き換え不可〕）。
 // **ページを妨げない**：リスナーは、受動的（`passive`）・観察だけ（`preventDefault`・`stopPropagation` をしない）・`pointer-events`・`user-select` に触れない・DOM を書き換えない
 // （強調は `CSS.highlights`・スタイルは `adoptedStyleSheets`〔なければ `<style>` を 1 つ〕）。外へ送るのは、親への `postMessage`（宛先 `'*'`：枠は、オリジンのない文書）だけ。
-import { TEXT_MAX } from '../shared/htmlapp-bridge';
+import { COORD_MAX, TEXT_MAX } from '../shared/htmlapp-bridge';
 import {
   PAGE_BLOCKS_MAX,
   PAGE_CONTEXT_MAX,
-  PAGE_COORD_MAX,
   PAGE_HEADING_TEXT_MAX,
   PAGE_HEADINGS_MAX,
   PAGE_LABEL_MAX,
@@ -72,7 +71,7 @@ export const pageBridgeSource = (deck: boolean): string => {
   const F = deckFragments(deck);
   return String.raw`(function(){
 'use strict';
-var MAXT=${PAGE_TEXT_MAX},MAXB=${PAGE_BLOCKS_MAX},MAXH=${PAGE_HEADINGS_MAX},MAXRECT=${PAGE_RECTS_MAX},MAXLOC=${PAGE_LOCATE_MAX},COORD=${PAGE_COORD_MAX};
+var MAXT=${PAGE_TEXT_MAX},MAXB=${PAGE_BLOCKS_MAX},MAXH=${PAGE_HEADINGS_MAX},MAXRECT=${PAGE_RECTS_MAX},MAXLOC=${PAGE_LOCATE_MAX},COORD=${COORD_MAX};
 var QMAX=${PAGE_QUOTE_MAX},CTX=${CONTEXT},CTXMAX=${PAGE_CONTEXT_MAX},LABMAX=${PAGE_LABEL_MAX},HEADMAX=${PAGE_HEADING_TEXT_MAX},LABTXT=${LABEL_TEXT},SELMAX=${SELECTOR_MAX},PICKTXT=${TEXT_MAX};
 var DOCGAP=${DOC_GAP},SELGAP=${SEL_GAP};
 var W=window,D=document,RA=Reflect.apply,EMPTY=[];

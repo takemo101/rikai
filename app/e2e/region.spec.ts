@@ -2,8 +2,9 @@
 import fs from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
+import { readPng } from './png';
 import { makePng } from './samples';
-import { box, dragBox, fillAndAdd, settled, submitAll, ui } from './ui';
+import { appFramesReady, box, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
 
 const DOC_IMG = `# 画像の資料
 
@@ -24,11 +25,10 @@ async function openPicDoc(page: Page, app: RikaiApp) {
   return img;
 }
 
-// PNG の幅・高さ（IHDR）
+// PNG の幅・高さ
 function pngSize(file: string) {
-  const b = fs.readFileSync(file);
-  expect(b.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
-  return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  const { width, height } = readPng(fs.readFileSync(file));
+  return { w: width, h: height };
 }
 
 // 入力欄のサムネイルの、(x, y)（0〜1）の画素の色
@@ -494,11 +494,11 @@ test.describe('範囲の画像：html-app の枠', () => {
   async function selectFrameRange(page: Page, width?: string) {
     const u = ui(page);
     if (width) await page.locator('#article .htmlapp .cap').first().locator(`button[data-width="${width}"]`).click();
-    await page.waitForTimeout(1500); // 自動の高さの枠が、落ち着くまで
+    await appFramesReady(page); // 自動の高さの枠が、落ち着くまで
     await page.addStyleTag({ content: '#toast { visibility: hidden !important; }' });
     const f = page.locator('#article iframe.appframe').first();
     await f.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(400);
+    await stableBox(f);
     const b = await box(f);
     const art = await box(u.article);
     await u.regbtn.click();

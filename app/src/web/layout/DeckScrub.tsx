@@ -6,17 +6,16 @@
 // プレビュー（動画のシークバーの形）：**マウス**が線の上にあるとき（押した状態も）、その位置の「n / N・題」と縮小図を、`document.body` へポータルで浮かせる（帯の `transform`・`overflow` の影響を受けない）。縮小図は、**すでにある絵（キャッシュ）だけ**：なければ、番号のカード（このために、撮影を頼まない）。
 //   タッチ・ペンでは、縮小図は出さず、押している間だけ、「n / N・題」の札を出す。プレビューは、読み上げに出さない・操作を奪わない（`aria-hidden`・`pointer-events: none`）。
 // キーボード（フォーカスがあるときだけ：スライダーの標準）：← →（1 枚）・Home End（最初・最後）・PageUp PageDown（5 枚）。IME の変換中・修飾キーつきは無視。**全体のショートカットではない**（この要素にフォーカスがあるときだけ）。
-// 命令的な島（`PageFrame.tsx` → `mountDeckPart`）の中の別の React の根：`useView`（コメントの数）が要るので、呼ぶ側（`DeckBar`）が `QueryClientProvider` で包む。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+// 命令的な島（`PageFrame.tsx` → `mountOnFrame`）の中の別の React の根：`useView`（コメントの数）が要るので、呼ぶ側（`DeckBar`）が `QueryClientProvider` で包む。
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SLIDE_GOTO_WAIT_MS, type SlideStatus } from '../../shared/slides';
 import { isImeKey } from '../lib/keys';
 import { useView } from '../lib/view';
-import { useDoc } from '../store/doc';
 import { slidesStore, useSlides } from '../store/slides';
-import { STATUS_TEXT, summaryOf } from './SlideList';
 import { SlideThumb } from './SlideThumb';
 import { keyTarget, previewPosition, slideAt, tickStride } from './scrubMath';
+import { STATUS_TEXT, useSlideSummaries } from './slideSummary';
 
 /** つまみ・目盛りの位置（線の幅に対する %）：`i` 番目の区間の、`frac`（0〜1）の所 */
 const pct = (i: number, frac: number, n: number): string => `${Number((((i + frac) / n) * 100).toFixed(3))}%`;
@@ -90,14 +89,7 @@ export function DeckScrub() {
   const cur = useSlides((s) => s.cur);
   const n = items.length;
   const view = useView();
-  const model = useDoc((s) => s.model);
-  const slideOf = view && model && model.key === view.key ? model.slideOf : undefined;
-  const threads = view?.topic.threads;
-  const page = view?.page;
-  const sums = useMemo(
-    () => summaryOf(threads && page ? threads.filter((t) => t.page === page) : [], slideOf, n),
-    [threads, page, slideOf, n],
-  );
+  const sums = useSlideSummaries(view);
 
   const barRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLSpanElement>(null);
@@ -122,7 +114,7 @@ export function DeckScrub() {
     return () => ro.disconnect();
   }, []);
 
-  // 外れる（ページを移る・枠の作り直し・通常へ）とき、つかんだままにしない
+  // 外れる（ページを移る・枠の作り直し）とき、つかんだままにしない
   useEffect(
     () => () => {
       pointer.current = null;
@@ -164,7 +156,6 @@ export function DeckScrub() {
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (pointer.current !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const idx = at(e.clientX);
-    if (idx < 0) return;
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId);
     } catch {

@@ -13,10 +13,11 @@ import type { Anchor, Rect } from '../../shared/types';
 import { frameMetaOf } from '../htmlapp/frameMeta';
 import { latestStateOf, requestFrameSnapshot } from '../htmlapp/frameRegistry';
 import { ratioRect } from '../interact/geometry';
-import { commentOnRegion, type RegionDeps, UserError } from '../interact/region';
+import { commentOnRegion, type RegionDeps } from '../interact/region';
+import { UserError } from '../interact/regionImage';
 import { trunc } from '../lib/dom';
 import type { Box } from '../lib/geom';
-import { RANGE_TOO_SMALL } from '../lib/messages';
+import { RANGE_TOO_SMALL, REGION_NO_BASE } from '../lib/messages';
 import type { PageFrameRef } from '../store/doc';
 import { toast } from '../store/ui';
 import type { FrameMessage } from './pageFrameRef';
@@ -25,7 +26,6 @@ import type { FrameMessage } from './pageFrameRef';
 export const PROBE_TIMEOUT_MS = 2000;
 
 export const PAGE_REGION_NOT_READY = 'ページの読み込みが終わっていません。少し待って、もう一度、範囲を選んでください';
-export const PAGE_REGION_NO_BASE = 'そこには本文がありません。本文の上で、範囲を選んでください';
 export const PAGE_REGION_NO_IMAGE =
   'この範囲の画像を作れませんでした（ページの中身が、画像にできないことがあります）。位置だけで、コメントできます';
 
@@ -99,7 +99,7 @@ export function createPageRegion(
         settle('none'); // 枠は、答えた：その範囲に、本文のブロックがない（読み込みの途中ではない）
         return;
       }
-      const block = base ? doc.blocks.find((b) => b.id === base.id) : undefined;
+      const block = doc.blocks.find((b) => b.id === base.id);
       // 問い合わせてから、文字の索引が進んだ（ページが書き換わった）：基準の `id`・目印が、別のものを指しているかもしれない
       settle(block && doc.rev === waiting.rev ? { base, block } : null);
     },
@@ -141,16 +141,16 @@ export async function finishPageRegion(vr: Box, deps: RegionDeps): Promise<void>
   const { frame } = h;
   const shot = clipToFrame(frame.toFrame(vr), frame.iframe.offsetWidth, frame.iframe.offsetHeight);
   if (!shot) {
-    toast(PAGE_REGION_NO_BASE, true);
+    toast(REGION_NO_BASE, true);
     return;
   }
   const probed = await h.probe(shot);
   if (probed === 'none') {
-    toast(PAGE_REGION_NO_BASE, true);
+    toast(REGION_NO_BASE, true);
     return;
   }
   if (!probed) {
-    toast(frame.iframe.isConnected ? PAGE_REGION_NOT_READY : PAGE_REGION_NO_BASE, true);
+    toast(frame.iframe.isConnected ? PAGE_REGION_NOT_READY : REGION_NO_BASE, true);
     return;
   }
   const { base, block } = probed;

@@ -1,7 +1,7 @@
 // 要確認の候補を、本文で見せる（F70）：その文へ動かして、数秒だけ、薄く塗る。**本文の DOM を変えない**（CSS の Custom Highlight API：`::highlight(rikai-cand)`。
 // 印（mark）を足すと、番号・線・強調の位置づけ（`textIndex` の文字の並び）に触るので、使わない）。コメントの印を隠している間（`hide-marks`：F56）は、塗らない（動かすだけ）。
 // 対応していない環境では、動かすだけ。
-import { textIndex } from '../doc/render/blocks';
+import { textIndex } from '../doc/render/textIndex';
 
 const NAME = 'rikai-cand';
 const SHOW_MS = 4000;

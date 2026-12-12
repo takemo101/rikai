@@ -1,10 +1,12 @@
-// 実行できる枠（html-app）の文書に、AI の中身より前に差し込む「橋」と「土台のスタイル」（F28・F40）。文字列を作る、純粋な関数だけ（`appframe.ts` が使う）。
+// 実行できる枠（html-app）の文書に、AI の中身より前に差し込む「橋」と「土台のスタイル」（F28・F40）。文字列を作る、純粋な関数だけ（`app.ts` が使う。橋の文字列に加えて、枠の文書の組み立て〔`frameDocument`〕も、ここ）。
 // 橋は、枠と画面の通信路（どれも `postMessage`）：枠 → 画面は `resize`（高さ）・`pin`・`pick`・`pick-cancel`・`state`・`esc`・`snapshot`、画面 → 枠は `theme`（ライト／ダーク）・`pick-start`・`pick-cancel`・`snapshot-req`・`scroll`（完全な HTML のページの枠だけ）。
 // 完全な HTML のページの枠は、続けて入る別の橋（`appframe-page-bridge.ts`）とも、やり取りする（形の正本は `shared/htmlpage-bridge.ts` の先頭と `docs/features/html-page.md`）。枠は、オリジンのない文書（sandbox に allow-same-origin がない）なので、送り先のオリジンは、指定できない（`'*'`）。送るのは、枠が自分で作った値（高さ・選んだ要素・状態・画像。画面の秘密は、渡らない）。
 // **受ける側（画面）が、送り元の窓（`contentWindow`）で、検査する**（画面の側の `web/htmlapp/frameBridge.ts`）。枠が受けるのも、`e.source === parent` と、値の形を確かめてから。
 // **土台のスタイル・画面の外観への追従は、中身が、対応を示したときだけ**（`shared/htmlapp-theme.ts` の `followsTheme`：オプトイン）。
 // 示さない資料（従来の、自分で全部書いたもの）には、**橋のスクリプトだけ**を足す（土台なし・`data-theme` なし・`color-scheme` なし：常に、従来のライトの見た目）。
 // 隔離（`APP_CSP`）は、変えない：インラインのスクリプト・スタイルは、すでに許されている。外への通信を足さない。
+
+import { MAX_HEIGHT } from '../shared/frame-size';
 import {
   COORD_MAX,
   REQ_ID,
@@ -15,7 +17,6 @@ import {
   STYLE_VALUE_MAX,
   TEXT_MAX,
 } from '../shared/htmlapp-bridge';
-import { MAX_HEIGHT } from '../shared/htmlapp-resize';
 import { BASE_STYLE, followsTheme } from '../shared/htmlapp-theme';
 import { PAGE_MAX_HEIGHT } from '../shared/htmlpage-bridge';
 import { SELECTOR_MAX } from '../shared/reveal';
@@ -33,6 +34,12 @@ export type FrameMode = 'light' | 'dark';
  */
 export const parseMode = (values: readonly string[] | undefined): FrameMode | null =>
   values?.length === 1 && (values[0] === 'light' || values[0] === 'dark') ? values[0] : null;
+
+/**
+ * クエリ `?deck=` の検査：値が、ちょうど `['1']` のときだけ真（`parseMode` と同じ厳しさ。`['1','1']`・`['true']`・なし・空は、偽）。
+ * 文書へ埋め込むのは、ここを通った真偽だけ（クエリの文字列を、そのまま入れない）
+ */
+export const parseDeck = (values: readonly string[] | undefined): boolean => values?.length === 1 && values[0] === '1';
 
 // 完全な HTML のページの高さの測りに足す、下の余白（`tail`）：body の最後の子の下の余白が、body の外へ抜ける（余白の相殺。body に下の padding・border がなく、子の下端が親の下端と同じ）とき、その余白も入れる。
 // 抜けるかは、CSS の規則を写さず、**位置**で見る（子の下端＝親の下端なら、抜けている）。絶対配置・固定配置・表示なしの子は、飛ばす。連なる余白は、大きい方（正の余白の相殺）。
@@ -73,7 +80,7 @@ interface HeightLoop {
 //   - 1 秒以内の往復（A → B → A → B …）が、**私たちが枠の高さを変えた直後**（`innerHeight` が、前の測りから変わった）に、2 回続いたら、**大きい方（B）に留まる**
 //     （小さい方 A へ戻る報告を、10 秒間、しない。A 以外の値への変化は、ふつうに知らせる）。1 回だけ戻る（利用者が、開いて、すぐ閉じた）のは、ふつうに知らせる。
 //   - 枠の高さを変えると、中身が、同じだけ（`100vh` + 余白）伸びる循環は、増えかたが同じ（2 回）続いたら、**最後に測った高さ（大きい側）を、1 回報告して、止める**（`frozen`）。
-//     止めたあと、**超える分が小さい**（枠の高さに追従する余白だけ：SLACK=64px 以下・報告する高さが上限 MAXH 以下。MAXH は、画面の上限 `MAX_HEIGHT`〔`shared/htmlapp-resize.ts`〕を、そのまま埋め込む）ときだけ、枠の中の縦のスクロールバーが出ないよう、
+//     止めたあと、**超える分が小さい**（枠の高さに追従する余白だけ：SLACK=64px 以下・報告する高さが上限 MAXH 以下。MAXH は、画面の上限 `MAX_HEIGHT`〔`shared/frame-size.ts`〕を、そのまま埋め込む）ときだけ、枠の中の縦のスクロールバーが出ないよう、
 //     `overflow-y: hidden` にする。**それより大きい**（`100vh` のヒーローの下に、本物の節が続く）ときは、`auto`（枠の中を、スクロールして、全部読める）。止めたあとの、同じ増えかたは、無視する。
 const APP_LOOP: HeightLoop = {
   vars: '',

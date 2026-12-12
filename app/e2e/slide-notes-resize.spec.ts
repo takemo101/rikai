@@ -1,19 +1,17 @@
 // スライド表示（F73）の解説欄の**高さの固定**と、**ドラッグで高さを変える仕切り**の e2e：実際の Chrome・本物の隔離した枠で、寸法を**実測**する。
 // 利用者の指摘（2026-12-12）：解説の長さ・有無でスライドごとに解説欄の高さが変わり、舞台（縮小した 1920×1080）の大きさも変わって、画面が揺れる。→ 高さを固定し、ドラッグで変えられるようにする。
-// 資料は、作り物の 18 枚（解説なし・短い・長い・とても長い、が混ざる：`data-step`・`data-anim` は、ただの属性）。複雑なデッキ（`RICH_DECK`＝`/tmp/RichDeck/page.html` など）で見るときは、環境変数で渡す。
+// 資料は、作り物の 18 枚（解説なし・短い・長い・とても長い、が混ざる：`data-step`・`data-anim` は、ただの属性）。実物のデッキで見るときは、`scripts/manual/real-deck.spec.ts`（環境変数 `RICH_DECK`）。
 // 確かめること：①全 18 枚を移っても、舞台（`.stagewrap`・枠）の矩形が変わらない ②解説のないスライドで、同じ高さの欄に「解説がありません」 ③どこにも解説がないデッキでは、欄・仕切りが出ない
 // ④仕切りのドラッグ（舞台が合わせて縮む・最小／最大で止まる・ダブルクリックで既定・キーボード・←→ を動かさない）⑤窓の大きさを変えても割合を保つ ⑥再読み込みしても保つ（`rikai-ui`）・範囲外の保存値は既定
 // ⑦畳む／広げる ⑧最大表示のシート（同じ高さの値）⑨ライト／ダーク・外への通信 0。
-import fs from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, openHtmlTopic } from './page-ui';
+import { count, nextBtn, openDeck, settleBoxes, shot, stage } from './slide-ui';
 
-const SHOTS = process.env.NOTES_SHOTS ?? '';
-const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
+// 1 件の所要は、実測（`--workers=2`）で最長でも十数秒：既定の 60 秒のままで足りる（数値は変えない：ここに明示する）。
+test.describe.configure({ timeout: 60_000 });
 
 const N = 18;
 const NONE = '';
@@ -57,8 +55,6 @@ ${slides}
 }
 const DECK = deckOf(NOTE_OF);
 const DECK_NO_NOTES = deckOf(() => NONE);
-const RICH =
-  process.env.RICH_DECK && fs.existsSync(process.env.RICH_DECK) ? fs.readFileSync(process.env.RICH_DECK, 'utf8') : '';
 
 const WINDOWS = [
   { w: 1360, h: 800 },
@@ -71,9 +67,6 @@ const region = (page: Page): Locator => page.locator('.slide-notes');
 const head = (page: Page): Locator => region(page).getByRole('button', { name: /解説（AI の補足）/ });
 const body = (page: Page): Locator => region(page).locator('.sn-body');
 const sep = (page: Page): Locator => page.getByRole('separator', { name: '解説の高さ' });
-const count = (page: Page): Locator => page.locator('.deckbar .dk-count');
-const nextBtn = (page: Page): Locator => page.getByRole('button', { name: '次へ進む' });
-const stage = (page: Page): Locator => page.locator('#article.deck .stagewrap');
 const column = (page: Page): Locator => page.locator('#article.deck');
 const NONE_TEXT = 'このスライドには、解説がありません';
 
@@ -94,33 +87,12 @@ const same = (a: Box, b: Box, what: string): void => {
     expect(Math.abs(a[k] - b[k]), `${what}：${k}`).toBeLessThan(0.6);
 };
 
-async function settle(page: Page): Promise<void> {
-  await expect(async () => {
-    const snap = async (): Promise<string> =>
-      JSON.stringify([
-        await articleFrame(page).boundingBox(),
-        await stage(page).boundingBox(),
-        (await region(page).count()) ? await region(page).boundingBox() : null,
-      ]);
-    const a = await snap();
-    await page.waitForTimeout(120);
-    expect(await snap()).toBe(a);
-  }).toPass();
-}
+const settle = (page: Page): Promise<void> => settleBoxes(articleFrame(page), stage(page), region(page));
 
-async function openDeck(
-  page: Page,
-  app: RikaiApp,
-  w: number,
-  h: number,
-  html = DECK,
-  slides: number | null = N,
-): Promise<void> {
+async function openNotes(page: Page, app: RikaiApp, w: number, h: number, html = DECK): Promise<void> {
   await page.setViewportSize({ width: w, height: h });
   await app.open(page);
-  await openHtmlTopic(page, app, html, 'dk', '解説の高さ');
-  await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-  await expect(count(page)).toHaveText(new RegExp(`^1 / ${slides ?? '\\d+'}$`));
+  await openDeck(page, app, html, { slug: 'dk', title: '解説の高さ', n: N, open: openHtmlTopic });
   await settle(page);
 }
 
@@ -174,7 +146,7 @@ test.describe('解説欄の高さ：固定', () => {
         page,
         app,
       }) => {
-        await openDeck(page, app, w, h);
+        await openNotes(page, app, w, h);
         if (folded) {
           if ((await head(page).getAttribute('aria-expanded')) === 'true') await head(page).click();
           await expect(head(page)).toHaveAttribute('aria-expanded', 'false');
@@ -202,7 +174,7 @@ test.describe('解説欄の高さ：固定', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     const reg = await boxOf(region(page));
     // 1 枚目：解説なし（`NOTE_OF(0)`）
@@ -233,7 +205,7 @@ test.describe('解説欄の高さ：固定', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800, DECK_NO_NOTES);
+    await openNotes(page, app, 1360, 800, DECK_NO_NOTES);
     await expect(region(page)).toHaveCount(0);
     await expect(sep(page)).toHaveCount(0);
     await expect(page.locator('.deck-notes')).toBeHidden(); // 置き場は `:empty`
@@ -246,19 +218,6 @@ test.describe('解説欄の高さ：固定', () => {
       same(await boxOf(stage(page)), wrap, `${i} 枚目`);
     }
   });
-
-  if (RICH) {
-    test('複雑なデッキ（RICH_DECK）：全部のスライドを移っても、舞台の矩形が変わらない', async ({ page, app }) => {
-      await openDeck(page, app, 1360, 800, RICH, null);
-      await expand(page);
-      const wrap = await boxOf(stage(page));
-      const total = Number((((await count(page).textContent()) ?? '').match(/\/ (\d+)/) ?? [])[1]);
-      for (let i = 2; i <= total; i++) {
-        await goTo(page, i);
-        same(await boxOf(stage(page)), wrap, `${i} 枚目`);
-      }
-    });
-  }
 });
 
 test.describe('解説欄の高さ：仕切り', () => {
@@ -266,7 +225,7 @@ test.describe('解説欄の高さ：仕切り', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     await expect(sep(page)).toHaveCount(1);
     await expect(sep(page)).toHaveAttribute('aria-orientation', 'horizontal');
@@ -291,7 +250,7 @@ test.describe('解説欄の高さ：仕切り', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     const total = (await boxOf(column(page))).height;
     const a0 = await aria(page);
@@ -324,7 +283,7 @@ test.describe('解説欄の高さ：仕切り', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     const h0 = await heightOf(region(page));
     const b = await boxOf(sep(page));
@@ -343,7 +302,7 @@ test.describe('解説欄の高さ：仕切り', () => {
   });
 
   test('ダブルクリックで既定の高さへ戻る（保存も）。ドラッグの前後で、既定は同じ', async ({ page, app }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     const total = (await boxOf(column(page))).height;
     const def = (await aria(page)).now;
@@ -360,7 +319,7 @@ test.describe('解説欄の高さ：仕切り', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     const a0 = await aria(page);
     await sep(page).focus();
@@ -398,24 +357,22 @@ test.describe('解説欄の高さ：仕切り', () => {
     expect(await now()).toBe(96);
     // 仕切りにフォーカスがあるとき、← → は、スライドを動かさない（`slideKeys.ts` の除外）
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(250); // 起きないこと（否定）の確認：スライドは動かない
     await expect(count(page)).toHaveText(`1 / ${N}`);
     await nextBtn(page).click();
     await expect(count(page)).toHaveText(`2 / ${N}`);
     await sep(page).focus();
-    await page.waitForTimeout(250);
     await page.keyboard.press('ArrowLeft'); // 2 枚目から、← でも、戻らない
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(250); // 起きないこと（否定）の確認
     await expect(count(page)).toHaveText(`2 / ${N}`);
     // 仕切りの外（操作帯の ▶ のあと）では、これまでどおり → で動く
     await nextBtn(page).focus();
-    await page.waitForTimeout(250);
     await page.keyboard.press('ArrowRight');
     await expect(count(page)).toHaveText(`3 / ${N}`);
   });
 
   test('キーボードで、スライドを移っても、高さは変わらない（仕切りで決めた高さが、固定）', async ({ page, app }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     await sep(page).focus();
     await page.keyboard.press('PageUp');
@@ -436,7 +393,7 @@ test.describe('解説欄の高さ：割合・保存', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     await drag(page, -50); // 既定より少し高く
     const ratio = async (): Promise<number> => (await heightOf(region(page))) / (await boxOf(column(page))).height;
@@ -455,7 +412,7 @@ test.describe('解説欄の高さ：割合・保存', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     const def = (await aria(page)).now;
     await drag(page, -70);
@@ -492,7 +449,7 @@ test.describe('解説欄の高さ：割合・保存', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     await drag(page, -40);
     const open = await boxOf(region(page));
@@ -525,7 +482,7 @@ test.describe('解説欄の高さ：割合・保存', () => {
       page,
       app,
     }) => {
-      await openDeck(page, app, w, h);
+      await openNotes(page, app, w, h);
       await expect(head(page)).toHaveAttribute('aria-expanded', folded ? 'false' : 'true');
       if (!folded) expect(await heightOf(stage(page))).toBeGreaterThanOrEqual(360);
     });
@@ -537,7 +494,7 @@ test.describe('解説欄の高さ：最大表示のシート', () => {
     page,
     app,
   }) => {
-    await openDeck(page, app, 1360, 800);
+    await openNotes(page, app, 1360, 800);
     await expand(page);
     await drag(page, -50);
     const ratio = (await saved(page)) as number;
@@ -582,7 +539,7 @@ test.describe('解説欄の高さ：最大表示のシート', () => {
   });
 
   test('最大表示（窓 375×700）：シートを開く・移る・仕切りのキー操作。舞台は揺れない', async ({ page, app }) => {
-    await openDeck(page, app, 375, 700);
+    await openNotes(page, app, 375, 700);
     await page.locator('#btn-view').click();
     await page.locator('#btn-max-menu').click();
     await expect(page.locator('#app')).toHaveClass(/\bmax\b/);
@@ -610,7 +567,7 @@ test.describe('解説欄の高さ：見た目・通信', () => {
       app,
     }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await openDeck(page, app, 1360, 800);
+      await openNotes(page, app, 1360, 800);
       await expand(page);
       await expect(articleFrame(page)).toHaveAttribute('data-mode', scheme);
       const grip = (): Promise<{ bg: string; on: string }> =>
@@ -635,7 +592,7 @@ test.describe('解説欄の高さ：見た目・通信', () => {
     const ctx = await browser.newContext({ viewport: { width: 1360, height: 800 }, hasTouch: true });
     const page = await ctx.newPage();
     try {
-      await openDeck(page, app, 1360, 800);
+      await openNotes(page, app, 1360, 800);
       await expand(page);
       const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
       const b = await boxOf(sep(page));

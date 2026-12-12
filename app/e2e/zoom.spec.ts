@@ -1,6 +1,7 @@
 // 本文・返信の、画像と図の拡大表示（F37）：クリックで、ライトボックスに出る。ズーム（＋／−／全体に合わせる・ホイール・ダブルクリック・キー）・ドラッグで移動・閉じる（Esc・背景・X）。
 // 文字を選ぶドラッグ・範囲を選ぶ最中は、開かない（コメントの付いた画像・図は、開く）。ダークで、図の地と文字が読める。複製した図の url(#…) 参照が、拡大でも描かれる。
 import type { Page } from '@playwright/test';
+import { contrast, lum, rgbOf } from './color';
 import { expect, test } from './fixtures';
 import { makePng } from './samples';
 import { addTextComment, box, dragSelect, fillAndAdd, hoverBlock, ui } from './ui';
@@ -56,7 +57,7 @@ const open = async (page: Page, app: Parameters<Parameters<typeof test>[2]>[0]['
 const pct = async (page: Page) => Number.parseInt((await page.locator('#lightbox .lb-pct').textContent()) ?? '0', 10);
 // ライトボックスの道具（入口のバーの「拡大表示」と、ズームの道具は、名前を分けた（0.28.0：ズームイン・ズームアウト・全体に合わせる）。ライトボックスの中に絞る）
 const tool = (page: Page, name: string) => page.locator('#lightbox').getByRole('button', { name, exact: true });
-const stage = (page: Page) => page.locator('#lightbox .lb-stage');
+const stage = (page: Page) => ui(page).lbStage;
 const mermaid = (page: Page, i = 0) => page.locator('#article .mermaid-block svg').nth(i);
 
 test.describe('画像・図の拡大（F37）', () => {
@@ -428,25 +429,26 @@ test.describe('画像・図の拡大（F37）', () => {
     app,
   }) => {
     await open(page, app);
-    const lum = (c: string) => {
-      const [r, g, b] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number) as [number, number, number];
-      const f = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-    };
     for (const scheme of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await expect
-        .poll(() =>
-          mermaid(page).evaluate((e) => getComputedStyle(e.querySelector('.node rect, .node polygon') ?? e).fill),
+        .poll(
+          async () => {
+            const fill = await mermaid(page).evaluate(
+              (e) => getComputedStyle(e.querySelector('.node rect, .node polygon') ?? e).fill,
+            );
+            const l = lum(rgbOf(fill));
+            return l > 0.5 ? 'light' : l < 0.25 ? 'dark' : '?';
+          },
+          { message: 'Mermaid が、いまの外観で描き直される' },
         )
-        .toBeTruthy();
-      await page.waitForTimeout(800); // Mermaid の描き直し
+        .toBe(scheme);
       await mermaid(page).scrollIntoViewIfNeeded();
       await mermaid(page).click();
       await expect(ui(page).lightbox).toBeVisible();
       const bg = await stage(page).evaluate((e) => getComputedStyle(e).backgroundColor);
-      if (scheme === 'dark') expect(lum(bg), `地 ${bg}`).toBeLessThan(0.05);
-      else expect(lum(bg), `地 ${bg}`).toBeGreaterThan(0.9);
+      if (scheme === 'dark') expect(lum(rgbOf(bg)), `地 ${bg}`).toBeLessThan(0.05);
+      else expect(lum(rgbOf(bg)), `地 ${bg}`).toBeGreaterThan(0.9);
       // 図の文字と地のコントラスト（画面の写しの、いちばん明るい画素と、いちばん暗い画素）
       const shot = (await stage(page).screenshot()).toString('base64');
       const ratio = await page.evaluate(async (b64) => {
@@ -474,8 +476,8 @@ test.describe('画像・図の拡大（F37）', () => {
       const tools = await ui(page)
         .lightbox.locator('.lb-tools')
         .evaluate((e) => ({ bg: getComputedStyle(e).backgroundColor, ink: getComputedStyle(e).color }));
-      expect(lum(tools.bg)).toBeLessThan(0.05);
-      expect(lum(tools.ink)).toBeGreaterThan(0.9);
+      expect(lum(rgbOf(tools.bg))).toBeLessThan(0.05);
+      expect(lum(rgbOf(tools.ink))).toBeGreaterThan(0.9);
       await page.keyboard.press('Escape');
       await expect(ui(page).lightbox).toBeHidden();
     }
@@ -570,7 +572,11 @@ test.describe('画像・図の拡大（F37）', () => {
     await page.mouse.move(2, 2);
     await expect(ui(page).actbar).toBeHidden();
     await dragSelect(page, '前の段落です');
-    await page.waitForTimeout(200); // 選択の確定（mouseup のあと）を待つ：それまでは、マウスの下のブロックのバー
+    await expect
+      .poll(() => page.evaluate(() => window.getSelection()?.toString() ?? ''), {
+        message: '選択の確定（mouseup のあと）',
+      })
+      .toContain('前の段落です');
     await expect(ui(page).actbar).toBeVisible();
     await expect(page.locator('#act-zoom')).toHaveCount(0);
   });
@@ -644,11 +650,6 @@ test.describe('画像・図の拡大（F37）', () => {
     app,
   }) => {
     await open(page, app);
-    const lum = (c: string) => {
-      const [r, g, b] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number) as [number, number, number];
-      const f = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-    };
     await hoverTo(page, 'pre');
     const textRight = (await box(page.locator('#act-comment'))).x + (await box(page.locator('#act-comment'))).width;
     for (const [w, scheme] of [
@@ -674,8 +675,7 @@ test.describe('画像・図の拡大（F37）', () => {
         ink: getComputedStyle(e).color,
         bg: getComputedStyle(e.parentElement as Element).backgroundColor,
       }));
-      const [a, b] = [lum(colors.ink), lum(colors.bg)];
-      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${scheme}：文字`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colors.ink, colors.bg), `${scheme}：文字`).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

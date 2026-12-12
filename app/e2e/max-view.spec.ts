@@ -8,7 +8,11 @@ import { expect, type RikaiApp, test } from './fixtures';
 import { EXPLAINER } from './page-samples';
 import { articleFrame, dragInFrame, innerLocator, openHtml, textRects } from './page-ui';
 import { makePng } from './samples';
+import { flushRender, shot } from './slide-ui';
 import { addTextComment, box, clickUntilPicked, dragBox, dragSelect, fillAndAdd, settled, stableBox, ui } from './ui';
+
+// 1 件の所要は、実測（`--workers=2`）で最長でも十数秒：既定の 60 秒のままで足りる（数値は変えない：ここに明示する）。
+test.describe.configure({ timeout: 60_000 });
 
 declare global {
   interface Window {
@@ -422,6 +426,7 @@ test.describe('最大表示（Markdown のページ）', () => {
   test('2 秒、マウスを止めると、取っ手が薄くなる：動かすと戻る。キーボードで選んでいる取っ手は、薄くならない', async ({
     page,
   }) => {
+    await page.clock.install(); // 「消えないこと」の確認は、消える時間（2 秒）より長く、時計を進める（`runFor`：実際には待たない）
     await enterMax(page);
     await page.mouse.move(400, 300);
     await expect(appEl(page)).toHaveClass(/\bidle\b/, { timeout: 6000 });
@@ -434,7 +439,8 @@ test.describe('最大表示（Markdown のページ）', () => {
     await handleL(page).focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
-    await page.waitForTimeout(2600); // 消えないこと（否定）の確認：消える時間（2 秒）より、長く待つ
+    await page.clock.runFor(2600); // 消えないこと（否定）の確認：消える時間（2 秒）より、長く進める
+    await flushRender(page);
     await expect(page.locator('.max-handle:focus-visible, .max-bar button:focus-visible').first()).toHaveCSS(
       'opacity',
       '1',
@@ -546,7 +552,7 @@ test.describe('最大表示：見た目（窓の幅・ライト／ダーク）',
         await page.setViewportSize({ width: w, height: h });
         await addTextComment(page, '猫は朝によく鳴きます', '見た目の確認');
         await enterMax(page);
-        await page.screenshot({ path: `/tmp/SL3-shots/max-${scheme}-${w}.png` });
+        await shot(page, `max-${scheme}-${w}`);
         const vp = { width: w, height: h };
         const bar = await box(maxBar(page));
         expect(bar.x).toBeGreaterThanOrEqual(0);
@@ -584,14 +590,14 @@ test.describe('最大表示：見た目（窓の幅・ライト／ダーク）',
         expect(cb.x).toBeGreaterThanOrEqual(0);
         expect(cb.x + cb.width).toBeLessThanOrEqual(vp.width);
         expect(cb.y + cb.height).toBeLessThanOrEqual(vp.height);
-        await page.screenshot({ path: `/tmp/SL3-shots/max-composer-${scheme}-${w}.png` });
+        await shot(page, `max-composer-${scheme}-${w}`);
         await page.keyboard.press('Escape');
         await handleR(page).click();
         await expect(u.panel).toBeVisible();
         await stableBox(u.panel);
         const pb = await box(u.panel);
         expect(pb.x + pb.width).toBeLessThanOrEqual(vp.width + 1);
-        await page.screenshot({ path: `/tmp/SL3-shots/max-panel-${scheme}-${w}.png` });
+        await shot(page, `max-panel-${scheme}-${w}`);
       });
     }
   }
@@ -600,9 +606,11 @@ test.describe('最大表示：見た目（窓の幅・ライト／ダーク）',
 test.describe('最大表示（タッチ）', () => {
   test.use({ hasTouch: true });
   test('タッチで押した直後は、取っ手が薄くならない（マウスが動くまで）', async ({ page }) => {
+    await page.clock.install(); // 「消えないこと」の確認は、消える時間（2 秒）より長く、時計を進める（`runFor`：実際には待たない）
     await enterMax(page);
     await page.touchscreen.tap(400, 300);
-    await page.waitForTimeout(2600); // 消えないこと（否定）の確認：消える時間（2 秒）より、長く待つ
+    await page.clock.runFor(2600); // 消えないこと（否定）の確認：消える時間（2 秒）より、長く進める
+    await flushRender(page);
     await expect(appEl(page)).not.toHaveClass(/\bidle\b/);
     await page.mouse.move(300, 300);
     await expect(appEl(page)).toHaveClass(/\bidle\b/, { timeout: 6000 });

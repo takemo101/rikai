@@ -10,10 +10,10 @@ import {
   blockText,
   markBlocks,
   plainText,
-  textIndex,
 } from '../../../src/web/doc/render/blocks';
 import { addDiff } from '../../../src/web/doc/render/diff';
 import { mdToFragment } from '../../../src/web/doc/render/markdown';
+import { textIndex } from '../../../src/web/doc/render/textIndex';
 import { markFocusEntries } from '../../../src/web/focus/focusable';
 import { anchorFromSelection } from '../../../src/web/interact/selection';
 import { applyTheme } from '../../../src/web/lib/theme';

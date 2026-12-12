@@ -8,7 +8,7 @@
 //   - 描けなかった（構文の誤り・上限）ときは、Mermaid の失敗と同じ見た目で、理由と元の TeX を、文字で出す
 import DOMPurify, { type Config, type DOMPurify as Purifier } from 'dompurify';
 import type KatexApi from 'katex';
-import { $$, h } from '../../lib/dom';
+import { $$, h, safeDecode } from '../../lib/dom';
 
 type Katex = typeof KatexApi;
 
@@ -230,14 +230,6 @@ async function renderTex(tex: string, display: boolean): Promise<DocumentFragmen
   return frag.cloneNode(true) as DocumentFragment;
 }
 
-const decode = (s: string | undefined): string => {
-  try {
-    return decodeURIComponent(s ?? '');
-  } catch {
-    return s ?? '';
-  }
-};
-
 /** 同じ要素を、同時に、2 回描かない（本文・返信・外観の変更が、同じ要素を、続けて渡す） */
 const inflight = new WeakSet<Element>();
 
@@ -257,7 +249,7 @@ function showError(el: HTMLElement, tex: string, reason: string): void {
 
 /** 数式を描く 1 つ。描いたあとの DOM：別行 `.math-block > .math-out`・文中 `.math-inline > .math-src + .math-out`（`.math-done`） */
 async function fillOne(el: HTMLElement): Promise<boolean> {
-  const tex = decode(el.dataset.math);
+  const tex = safeDecode(el.dataset.math ?? '');
   const block = el.classList.contains('math-block');
   try {
     const frag = await renderTex(tex, block);

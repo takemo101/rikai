@@ -13,10 +13,13 @@ import {
   commonPrefix,
   commonSuffix,
   EXCERPT,
+  HEADING_MAX,
   occurrences,
   type QuoteAnchor,
+  SIMILAR,
   similarity,
 } from './anchor';
+import { flat } from './frame-check';
 import { createMathLexer } from './mathLex'; // 画面と同じ記法（`$$` の中の `#` を見出しにしない）。トークンの切り方を、画面とずらさないため
 import type { Where } from './types';
 
@@ -25,10 +28,6 @@ export type WhereAnchor = QuoteAnchor & BlockAnchor;
 
 /** これより大きい資料は、解析しない（最悪の入力で、poll が固まらないように。ふつうの資料は、数十 KB） */
 export const WHERE_MAX_CHARS = 1024 * 1024;
-
-const HEADING_MAX = 100;
-/** `blockText` と元の文字が、同じブロックと見なす近さ（`shared/anchor.ts` の `similarity`） */
-const SAME_BLOCK = 0.5;
 
 interface Section {
   headings: string[];
@@ -119,8 +118,6 @@ function headingText(lexer: Lexer, t: Tokens.Heading): string {
 
 const ALERT_MARKER = /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+|$)/i;
 
-const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
-
 /** ブロックの文字（記法を外す）。描いた DOM の `textContent` に近いもの：引用がそのままでは見つからないとき・`blockText` との照合に使う */
 function plainOf(lexer: Lexer, tokens: Token[]): string {
   const parts: string[] = [];
@@ -138,7 +135,7 @@ function plainOf(lexer: Lexer, tokens: Token[]): string {
       for (const cell of [...table.header, ...table.rows.flat()]) parts.push(inline(cell.text));
     }
   }
-  return squash(parts.join(' ').replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m));
+  return flat(parts.join(' ').replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m));
 }
 
 function memo(fn: () => string): () => string {
@@ -333,7 +330,7 @@ function domBlockOf(doc: DocIndex, a: WhereAnchor): DomBlock | null {
   // 文字のブロックは、描いたときの文字（blockText）と、元の文字が近いことも確かめる（番号が、ずれていないこと）。図・コードは、blockText がソース（符号化）なので、見ない
   if (a.blockText && !b.tags.some((t) => t === 'PRE' || t === 'DIV')) {
     const plain = b.plain();
-    if (plain && similarity(plain.slice(0, EXCERPT), squash(a.blockText).slice(0, EXCERPT)) < SAME_BLOCK) return null;
+    if (plain && similarity(plain.slice(0, EXCERPT), flat(a.blockText).slice(0, EXCERPT)) < SIMILAR) return null;
   }
   return b;
 }
@@ -362,6 +359,6 @@ export function whereOf(doc: DocIndex, a: WhereAnchor | null | undefined, versio
   const top = hit ? topAt(doc, hit.start) : null;
   if (hit && top) return make(top, hit.start, hit.end, false);
   // 元の文字では見つからない・決められない：ブロック全体。ただし、そのブロックの文字に、引用が含まれるときだけ（含まなければ、番号がずれている）
-  if (dom?.top && squash(dom.plain()).includes(squash(a.quote))) return make(dom.top, dom.start, dom.end, true);
+  if (dom?.top && flat(dom.plain()).includes(flat(a.quote))) return make(dom.top, dom.start, dom.end, true);
   return null;
 }

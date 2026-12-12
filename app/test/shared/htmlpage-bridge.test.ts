@@ -1,13 +1,14 @@
 // 完全な HTML のページの橋の契約（`shared/htmlpage-bridge.ts`）：枠から来る値は**非信頼**。敵意のある入力（型違い・巨大・NaN・負・`__proto__`・継承したキー・余分なキー・
 // 上限の境界〔ちょうど・+1〕・`s > e`・範囲外・`rev` の不一致・循環・疎の配列）で、全体を捨てること・新しいオブジェクトを返すこと・見えない文字が見える形になることを確かめる。
 // `revealWithMap`：`reveal` と同じ規則・オフセットの対応の往復。
+
 import { expect, test } from 'vitest';
 import { normAnchor } from '../../src/server/anchor';
+import { COORD_MAX } from '../../src/shared/htmlapp-bridge';
 import {
   locateId,
   PAGE_BLOCKS_MAX,
   PAGE_CONTEXT_MAX,
-  PAGE_COORD_MAX,
   PAGE_HEADING_TEXT_MAX,
   PAGE_HEADINGS_MAX,
   PAGE_LABEL_MAX,
@@ -196,7 +197,7 @@ test('revealWithMap：往復（置き換えの境目で、toRaw(toShown(i)) === 
     expect(m.toShown(raw.length)).toBe(m.shown.length);
     expect(m.toRaw(m.shown.length)).toBe(raw.length);
   }
-});
+}, 20_000); // 乱数の文字列 20000 個：全体を並列で流すと、既定の 5 秒を超えることがある（単独では約 1 秒）
 
 test('revealWithMap：置き換えの境目は、前後どちらから見ても往復する。隣り合う置き換えでも（ZWSP が 3 つ）', () => {
   const m = revealWithMap('a\u200b\u200b\u200bb');
@@ -960,18 +961,16 @@ test('selection：不正は、全体を捨てる（形・rev の不一致・オ�
     ['rect の x が小数', sel(S, E, { rect: { x: 1.5, y: 0, w: 1, h: 1 } })],
     ['rect の x が NaN', sel(S, E, { rect: { x: Number.NaN, y: 0, w: 1, h: 1 } })],
     ['rect の w が負', sel(S, E, { rect: { x: 0, y: 0, w: -1, h: 1 } })],
-    ['rect の h が巨大', sel(S, E, { rect: { x: 0, y: 0, w: 1, h: PAGE_COORD_MAX + 1 } })],
-    ['rect の x が範囲外', sel(S, E, { rect: { x: PAGE_COORD_MAX + 1, y: 0, w: 1, h: 1 } })],
-    ['rect の x が範囲外（負）', sel(S, E, { rect: { x: -PAGE_COORD_MAX - 1, y: 0, w: 1, h: 1 } })],
+    ['rect の h が巨大', sel(S, E, { rect: { x: 0, y: 0, w: 1, h: COORD_MAX + 1 } })],
+    ['rect の x が範囲外', sel(S, E, { rect: { x: COORD_MAX + 1, y: 0, w: 1, h: 1 } })],
+    ['rect の x が範囲外（負）', sel(S, E, { rect: { x: -COORD_MAX - 1, y: 0, w: 1, h: 1 } })],
     ['rect に余分なキー', sel(S, E, { rect: { x: 0, y: 0, w: 1, h: 1, z: 1 } })],
     ['rect のキーが足りない', sel(S, E, { rect: { x: 0, y: 0, w: 1 } })],
     ['rect が Infinity', sel(S, E, { rect: { x: 0, y: 0, w: Number.POSITIVE_INFINITY, h: 1 } })],
   ];
   for (const [name, bad] of cases) expect(parsePageSel(bad, DOC), name).toBeNull();
   // 矩形は、範囲の端（±100000・0〜100000）まで通る
-  expect(
-    parsePageSel(sel(S, E, { rect: { x: -PAGE_COORD_MAX, y: PAGE_COORD_MAX, w: PAGE_COORD_MAX, h: 0 } }), DOC),
-  ).not.toBeNull();
+  expect(parsePageSel(sel(S, E, { rect: { x: -COORD_MAX, y: COORD_MAX, w: COORD_MAX, h: 0 } }), DOC)).not.toBeNull();
 });
 
 test('selection：引用の長さの境界（2000 字ちょうどまで）・前後の文脈の境界（64 字まで）', () => {
@@ -1131,7 +1130,7 @@ test('located：不正は、全体を捨てる（id の不一致・余分なキ�
     ['矩形が小数', located([{ ...ok, rects: [rect({ x: 1.5 })] }])],
     ['矩形が NaN', located([{ ...ok, rects: [rect({ w: Number.NaN })] }])],
     ['矩形の w が負', located([{ ...ok, rects: [rect({ w: -1 })] }])],
-    ['矩形が巨大', located([{ ...ok, rects: [rect({ h: PAGE_COORD_MAX + 1 })] }])],
+    ['矩形が巨大', located([{ ...ok, rects: [rect({ h: COORD_MAX + 1 })] }])],
     ['矩形に余分なキー', located([{ ...ok, rects: [rect({ z: 1 })] }])],
     ['矩形が 9 個', located([{ ...ok, rects: Array.from({ length: PAGE_RECTS_MAX + 1 }, () => rect()) }])],
     ['items が、要求した個数より多い', located([ok, { ...ok, tid: 't2' }, { ...ok, tid: 't3' }, { ...ok, tid: 't1' }])],
@@ -1210,7 +1209,7 @@ test('probed：不正は、全体を捨てる（id・余分なキー・文書に
     ['rect が小数', probed(base({ rect: rect({ x: 0.1 }) }))],
     ['rect が NaN', probed(base({ rect: rect({ y: Number.NaN }) }))],
     ['rect が負の幅', probed(base({ rect: rect({ w: -1 }) }))],
-    ['rect が巨大', probed(base({ rect: rect({ x: PAGE_COORD_MAX + 1 }) }))],
+    ['rect が巨大', probed(base({ rect: rect({ x: COORD_MAX + 1 }) }))],
     ['rect に余分なキー', probed(base({ rect: rect({ q: 1 }) }))],
     ['rect が null', probed(base({ rect: null }))],
   ];

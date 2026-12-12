@@ -1,18 +1,13 @@
-// スライドモード（F73）の契約（`shared/slides.ts`）：位置の計算（前／次のスライド・端）・規約の検出（`hasDeck`）・`parseDeck`・`locateSlide`・`slideStatus`・ラベル・`slideOfOffset`。敵意のある入力を含む。
+// スライドモード（F73）の契約（`shared/slides.ts`）：位置の計算（前／次のスライド・端）・`locateSlide`・`slideStatus`・ラベル・`slideOfOffset`。敵意のある入力を含む。
 import { describe, expect, test } from 'vitest';
 import {
-  hasDeck,
-  isLabelThread,
   LABELS,
   labelOfText,
   locateSlide,
   nextSlide,
-  parseDeck,
   prevSlide,
   SLIDE_BODY_MAX,
-  SLIDES_MAX,
   type SlideThreadLike,
-  scanDeck,
   slideBodyTexts,
   slideOfOffset,
   slideStatus,
@@ -68,107 +63,6 @@ describe('nextSlide・prevSlide：端から端まで', () => {
     const back = [4];
     for (let n = prevSlide(5, 4); n !== null; n = prevSlide(5, back.at(-1) as number)) back.push(n);
     expect(back).toEqual([4, 3, 2, 1, 0]);
-  });
-});
-
-describe('parseDeck：?deck=', () => {
-  test("['1'] だけが真", () => {
-    expect(parseDeck(['1'])).toBe(true);
-    for (const v of [undefined, [], ['1', '1'], ['true'], ['0'], [''], ['01'], [' 1'], ['1 '], ['2']] as const)
-      expect(parseDeck(v)).toBe(false);
-  });
-});
-
-describe('hasDeck：規約の検出（ソースの字句）', () => {
-  const sl = (attrs = 'class="slide"', body = 'x') => `<section ${attrs}>${body}</section>`;
-  test('2 枚以上で、スライドのあるページ・1 枚だけ・0 枚は、そうでない', () => {
-    expect(hasDeck(sl() + sl())).toBe(true);
-    expect(hasDeck(sl())).toBe(false);
-    expect(hasDeck('<main><h1>t</h1></main>')).toBe(false);
-    expect(hasDeck('')).toBe(false);
-  });
-  test('class の語・属性の順・大文字のタグ・引用符の種類・引用符なし', () => {
-    expect(hasDeck(`${sl('id="a" class="foo slide bar"')}${sl("class='slide' data-title='x'")}`)).toBe(true);
-    expect(hasDeck(`<SECTION CLASS="slide">a</SECTION><Section class=slide>b</Section>`)).toBe(true);
-    expect(hasDeck(`${sl('class="  slide\n\tbig "')}${sl('class="slide"')}`)).toBe(true);
-  });
-  test('class の語が違うもの（slides・my-slide・SLIDE）・section 以外は、数えない', () => {
-    expect(hasDeck(sl('class="slides"') + sl('class="my-slide"') + sl('class="SLIDE"'))).toBe(false);
-    expect(scanDeck(sl('class="slides"') + sl('class="slide-x"') + sl('class="slider"')).slides).toBe(0);
-    expect(hasDeck(`${sl()}<div class="slide">b</div>`)).toBe(false); // div.slide は、数えない
-    expect(hasDeck('<div class="slide">a</div><div class="slide">b</div>')).toBe(false);
-    expect(hasDeck('<sectionx class="slide">a</sectionx><section-y class="slide">b</section-y>')).toBe(false);
-    expect(hasDeck(sl('data-class="slide"') + sl('title="class=slide"'))).toBe(false);
-  });
-  test('入れ子の section.slide は、外側だけを数える', () => {
-    expect(hasDeck(sl('class="slide"', sl() + sl() + sl()))).toBe(false); // 外側 1 枚
-    expect(scanDeck(sl('class="slide"', sl() + sl()) + sl()).slides).toBe(2);
-    // 外側が section.slide でなければ、中の slide は数える
-    expect(hasDeck(`<section class="deck">${sl()}${sl()}</section>`)).toBe(true);
-  });
-  test('コメント・script・style・textarea・title・template の中は、数えない（実行時に作るものも数えない）', () => {
-    expect(hasDeck(`<!-- ${sl()}${sl()} -->`)).toBe(false);
-    expect(scanDeck(`<!-- a > b ${sl()}${sl()}${sl()} -->${sl()}`).slides).toBe(1); // コメントの中の > で、終わらない
-    expect(hasDeck(`<script>const a = '${sl()}${sl()}';</script>`)).toBe(false);
-    expect(hasDeck(`<script>document.body.innerHTML = '<section class="slide"></section>'.repeat(3)</script>`)).toBe(
-      false,
-    );
-    expect(hasDeck(`<style>/* ${sl()}${sl()} */</style>`)).toBe(false);
-    expect(hasDeck(`<textarea>${sl()}${sl()}</textarea>`)).toBe(false);
-    expect(hasDeck(`<title>${sl()}${sl()}</title>`)).toBe(false);
-    expect(hasDeck(`<template>${sl()}${sl()}</template>`)).toBe(false);
-    expect(hasDeck(`<template><template>${sl()}</template>${sl()}</template>${sl()}`)).toBe(false);
-    expect(hasDeck(`<template>${sl()}</template>${sl()}${sl()}`)).toBe(true);
-    expect(hasDeck(`<script>1</script>${sl()}<!-- c -->${sl()}`)).toBe(true);
-  });
-  test('script の終わりは、大文字・小文字を区別しない・閉じていない script 以降は、数えない', () => {
-    expect(hasDeck(`<SCRIPT>x</SCRIPT>${sl()}${sl()}`)).toBe(true);
-    expect(hasDeck(`${sl()}<script>x ${sl()}${sl()}`)).toBe(false);
-    expect(hasDeck(`${sl()}<!-- 閉じていないコメント ${sl()}`)).toBe(false);
-  });
-  test('hidden・display:none のスライドも数える（橋の querySelectorAll と同じ）', () => {
-    expect(hasDeck(sl('class="slide" hidden') + sl('class="slide" style="display:none"'))).toBe(true);
-  });
-  test('data-no-deck（body・html）は、スライドとして扱わない・ほかの要素のものは、無関係', () => {
-    expect(hasDeck(`<body data-no-deck>${sl()}${sl()}</body>`)).toBe(false);
-    expect(hasDeck(`<HTML DATA-NO-DECK><body>${sl()}${sl()}</body></HTML>`)).toBe(false);
-    expect(hasDeck(`<html lang="ja" data-no-deck=""><body>${sl()}${sl()}`)).toBe(false);
-    expect(hasDeck(`<body>${sl('class="slide" data-no-deck')}${sl()}</body>`)).toBe(true);
-    expect(hasDeck(`<body title="data-no-deck">${sl()}${sl()}</body>`)).toBe(true);
-    expect(hasDeck(`<body><div data-no-deck>${sl()}${sl()}</div></body>`)).toBe(true);
-  });
-  test('200 枚で数えるのをやめる', () => {
-    const many = sl().repeat(SLIDES_MAX + 50);
-    expect(scanDeck(many).slides).toBe(SLIDES_MAX);
-  });
-  test('敵意のある入力（閉じていないタグ・壊れた属性・<> だけ・巨大）で、止まらず、例外もない', () => {
-    for (const src of [
-      '<',
-      '<<<<',
-      '<section',
-      '<section class="slide',
-      '<section class=',
-      '<!--',
-      '<!',
-      '<?',
-      '</',
-      '</section',
-      '<a b="',
-      "<a b='c",
-      '< section class="slide">',
-      '<section\nclass="slide"\n>',
-      '\u0000<section class="slide">',
-    ])
-      expect(() => hasDeck(src)).not.toThrow();
-    expect(hasDeck('<section\nclass="slide"\n>a</section><section\nclass="slide"\n>b</section>')).toBe(true);
-    expect(hasDeck('< section class="slide">a</section>< section class="slide">b</section>')).toBe(false);
-    const big = `${'<'.repeat(200_000)}${'<a '.repeat(100_000)}`;
-    const t = Date.now();
-    hasDeck(big);
-    expect(Date.now() - t).toBeLessThan(2000);
-  });
-  test('閉じタグが足りなくても、外側の slide の中は数えない（入れ子の数え方が、後ろへ漏れない）', () => {
-    expect(scanDeck(`<section class="slide">${sl()}</section>${sl()}`).slides).toBe(2);
   });
 });
 
@@ -298,12 +192,14 @@ describe('locateSlide：版を進めたあとの、スライド全体のコメ�
     expect(locateSlide({ id: 'gone', title: '認可の流れ', n: Number.NaN }, v2).state).toBe('moved');
     expect(locateSlide({ id: '__proto__' }, v2).state).toBe('orphan');
   });
-  test('titleNear：同じ=1・空=0・1 文字は同じときだけ', () => {
+  test('titleNear：同じ=1・空=0・1 文字は同じときだけ・大文字小文字と空白の違いは無視', () => {
     expect(titleNear('abc', 'abc')).toBe(1);
     expect(titleNear('', 'abc')).toBe(0);
     expect(titleNear('a', 'b')).toBe(0);
     expect(titleNear('a', 'a')).toBe(1);
     expect(titleNear('abcd', 'abxd')).toBeCloseTo(1 / 3);
+    expect(titleNear('ABC', 'abc')).toBe(1);
+    expect(titleNear('  Hello \n World ', 'hello world')).toBe(1);
   });
 });
 
@@ -326,28 +222,6 @@ describe('ラベルと理解の状態', () => {
     expect(labelOfText(` ${LABELS[1].text}`)).toBeNull();
     expect(labelOfText(undefined)).toBeNull();
     expect(labelOfText('')).toBeNull();
-  });
-  test('isLabelThread：人が作った・未解決・メッセージ 1 つ・本文が文と同じ', () => {
-    expect(isLabelThread(t(), 'confused')).toBe(true);
-    expect(isLabelThread(t(), 'skip')).toBe(false);
-    expect(isLabelThread(t({ resolved: true }), 'confused')).toBe(false);
-    expect(isLabelThread(t({ origin: 'ai' }), 'confused')).toBe(false);
-    expect(
-      isLabelThread(t({ messages: [{ author: 'user', text: 'このスライドが、わかりません！' }] }), 'confused'),
-    ).toBe(false);
-    expect(
-      isLabelThread(
-        t({
-          messages: [
-            { author: 'user', text: LABELS[0].text },
-            { author: 'ai', text: 'はい' },
-          ],
-        }),
-        'confused',
-      ),
-    ).toBe(false);
-    expect(isLabelThread(t({ messages: [{ author: 'ai', text: LABELS[0].text }] }), 'confused')).toBe(false);
-    expect(isLabelThread(t({ messages: [] }), 'confused')).toBe(false);
   });
   test('slideStatus の優先順：confused ＞ open ＞ done ＞ none', () => {
     expect(slideStatus([])).toBe('none');
@@ -391,6 +265,11 @@ describe('slideBodyTexts（PowerPoint の代替テキストの本文）', () => 
       '二枚目 本文2',
       '',
     ]);
+  });
+
+  test('解説（note）の前後・途中の空白が違っても、同じ文字として本文から除く（空白は 1 つに整えて比べる）', () => {
+    const d = doc([blk('表紙', 0), blk('解説:ここは補足', 0)]);
+    expect(slideBodyTexts(d, [{ note: ' 解説:ここは補足\n' }])).toEqual(['表紙 はじめに']);
   });
 
   test('入れ子（外側と内側のブロック）を二重に数えない。スライドの外（−1・undefined）・範囲外の番号は、無視する', () => {

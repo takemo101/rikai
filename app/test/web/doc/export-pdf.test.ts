@@ -3,7 +3,8 @@
 // 印刷の画面の既定のファイル名になる `<title>`（`<トピック>-<ページ>-v<版>`：保存の名前の規則）だけを足したもの。スライドのあるページ（deck）だけ。
 // 印刷の CSS（1 スライド 1 ページ・色を出す）は、実際の Chrome の `page.pdf()` で確かめる（`e2e/slide-pdf.spec.ts`）。
 import { describe, expect, test } from 'vitest';
-import { ExportError, exportStandaloneHtml } from '../../../src/web/doc/export/exportPage';
+import { ExportError } from '../../../src/web/doc/export/exportCommon';
+import { exportStandaloneHtml } from '../../../src/web/doc/export/exportPage';
 import { exportPdfDocument } from '../../../src/web/doc/export/exportPdf';
 import { auditStandaloneExport, STANDALONE_DECK_STYLE } from '../../../src/web/doc/export/exportStandaloneDoc';
 import type { View } from '../../../src/web/lib/view';

@@ -12,18 +12,6 @@
 .slfilter .tab { min-height: 24px; }
 .chip.slchip { color: var(--ink-2); border-color: var(--line-strong); font-variant-numeric: tabular-nums; }
 .chip.quizchip svg.lucide { width: 12px; height: 12px; margin-right: 2px; }
-.follow-note.moved { border-color: var(--line-strong); }
-.follow-note ul { margin: 0; padding-left: 16px; }
-.follow-note li { margin: 2px 0; }
-/* 左のスライド一覧（`layout/SlideList.tsx`）：理解の状態（縁の色＋数の丸＋文字：色だけに頼らない）・確認問題の印 */
-.slide-list .sl-card[data-status="confused"] { border-left: 3px solid var(--warn); }
-.slide-list .sl-card[data-status="open"] { border-left: 3px solid var(--accent); }
-.slide-list .sl-card[data-status="done"] { border-left: 3px solid var(--done); }
-.slide-list .sl-c { flex: none; margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-variant-numeric: tabular-nums; border-radius: 999px; color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--accent-line); }
-.slide-list .sl-c.confused { color: var(--warn); background: transparent; border-color: var(--warn); font-weight: 700; }
-.slide-list .sl-c.done { color: var(--muted); background: transparent; border-color: var(--line-strong); }
-.slide-list .sl-q { flex: none; margin-left: auto; font-size: 11px; font-weight: 700; color: var(--accent-ink); }
-.slide-list .sl-q + .sl-c { margin-left: 4px; }
 /* 舞台の下のラベルの帯：最大表示（右のパネルが畳まれている）のあいだだけ。通常の表示は、右のパネルに同じものがある */
 .deck-labels { display: none; }
 #app.max .deck-labels { display: block; padding: 4px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }

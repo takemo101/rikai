@@ -9,7 +9,7 @@ import { type AppFrame, framesIn } from '../htmlapp/frameRegistry';
 import { FULLSCREEN_EXIT_FAILED, FULLSCREEN_FAILED } from '../lib/messages';
 import { isHtmlPage, type View } from '../lib/view';
 import { MarksToggle } from '../panel/MarksToggle';
-import { useSlides } from '../store/slides';
+import { deckHasNotes, useSlides } from '../store/slides';
 import { toast, useUi } from '../store/ui';
 import { NO_NOTE_TEXT, NOTES_BODY_ID } from './SlideNotes';
 
@@ -141,7 +141,7 @@ function PickButton() {
 
 /** スライド表示の「解説」：下のシート（`layout/SlideNotes.tsx`）を開く・閉じる（`stage.notes`：Esc でも閉じる）。スライドのあるページ（どこかに解説がある）だけ。シートは、解説のないスライドでも、同じ高さで開いたまま（「解説がありません」を出す）：ボタンは、いつも押せる */
 function NotesButton() {
-  const deck = useSlides((s) => s.active && s.ready && s.items.some((i) => i.note !== ''));
+  const deck = useSlides(deckHasNotes);
   const has = useSlides((s) => (s.items[s.cur]?.note ?? '') !== '');
   const notes = useUi((s) => s.notes);
   if (!deck) return null;

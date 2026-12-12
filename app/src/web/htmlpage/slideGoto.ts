@@ -1,5 +1,5 @@
 // カードを押す → そのスライドへ移る（F73：設計書 §2.6）。**カードの位置が、隠れたスライドの文字にある**とき、先にスライドを移す（`goto`）：枠が `slide-state` で、移ったことを知らせてから、位置を測り直す
-// （`pageComments.ts` が、現在のスライドの変化を見て `locate` を送る：矩形・番号の丸が、現れる。**強調の動き（`pulse`）はない**：場所は、コメントの印〔番号の丸・枠〕が示す）。順序：`goto` → `slide-state(cur === 目標)` → `locate`。
+// （`pageComments.ts` が、現在のスライドの変化を見て `locate` を送る：矩形・番号の丸が、現れる。場所は、コメントの印〔番号の丸・枠〕が示す）。順序：`goto` → `slide-state(cur === 目標)` → `locate`。
 // 競合：続けて別のカードを押した（最後だけが勝つ：`seq`）・待つ間に ◀ ▶・一覧で別のスライドへ移った（利用者が、別の操作をした：何もしない）・枠が応えない（`SLIDE_GOTO_WAIT_MS` のあと、トースト）。
 // `rev` の競合（`slides` が新しい `rev` で届いた）は、`pageSlides.ts` の `go` が、1 度、頼み直す。
 import { SLIDE_GOTO_WAIT_MS } from '../../shared/slides';
@@ -14,7 +14,7 @@ const asked = new Set<number>();
 /** 目標のスライド（0 始まり）へ移る。すでにそこにいる・枠がない・範囲外なら、何もしない。戻り値：移れた（または、すでにそこ）か。別の操作が割り込んだら false（トーストは出さない） */
 export function gotoSlide(target: number): Promise<boolean> {
   const st = useSlides.getState();
-  if (!st.active || !st.ready || !st.go) return Promise.resolve(false);
+  if (st.key === null || !st.ready || !st.go) return Promise.resolve(false);
   if (st.cur === target) {
     seq++; // 前の待ちは、取り消す（すでに、ここにいる）
     return Promise.resolve(true);

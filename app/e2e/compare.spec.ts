@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
-import { addTextComment, clickToCount, hoverBlock, openComposerOnText, ui } from './ui';
+import { addTextComment, box, clickToCount, hoverBlock, openComposerOnText, ui } from './ui';
 
 const BT = '```';
 const lines = (...l: string[]) => `${l.join('\n')}\n`;
@@ -82,11 +82,6 @@ async function openCompare(page: Page) {
   await expect(compare(page)).toBeVisible();
   await expect(compare(page).locator('.cmprow').first()).toBeVisible();
 }
-const boxOf = async (l: Locator) => {
-  const b = await l.boundingBox();
-  if (!b) throw new Error('boundingBox がありません');
-  return b;
-};
 
 test.describe('版を並べて比べる', () => {
   test('既定：左 v2・右 v3。プルダウンで v1／v3 に変える：左右の本文がその版・追加／変更／削除の強調と札・行の縦位置が揃う', async ({
@@ -125,7 +120,7 @@ test.describe('版を並べて比べる', () => {
 
     // 左右の行の縦の位置・高さが揃う（すべての行）。スクロールの同期は、要らない
     for (const r of await page.locator('#compare .cmprow').all()) {
-      const [l, rr] = [await boxOf(r.locator('.cmpl')), await boxOf(r.locator('.cmpr'))];
+      const [l, rr] = [await box(r.locator('.cmpl')), await box(r.locator('.cmpr'))];
       expect(Math.abs(l.y - rr.y), 'top').toBeLessThan(1);
       expect(Math.abs(l.height - rr.height), 'height').toBeLessThan(1);
       expect(rr.x).toBeGreaterThan(l.x + l.width - 1); // 右の欄は、左の欄の右
@@ -154,7 +149,7 @@ test.describe('版を並べて比べる', () => {
       .evaluateAll((rs) => rs.map((r) => (r as HTMLElement).dataset.status));
     expect(order.indexOf('removed')).toBeLessThan(order.lastIndexOf('added'));
     for (const r of await page.locator('#compare .cmprow').all()) {
-      const [l, rr] = [await boxOf(r.locator('.cmpl')), await boxOf(r.locator('.cmpr'))];
+      const [l, rr] = [await box(r.locator('.cmpl')), await box(r.locator('.cmpr'))];
       expect(Math.abs(l.y - rr.y)).toBeLessThan(1);
     }
 
@@ -454,8 +449,8 @@ test.describe('html-app の枠（比較）', () => {
     await openCompare(page);
     const tb = page.locator('#compare .cmptools');
     const w = (n: string) => tb.locator(`button[data-width="${n}"]`);
-    const avail = async () => (await boxOf(page.locator('#compare .cmpl .appview').first())).width;
-    const availR = async () => (await boxOf(page.locator('#compare .cmpr .appview').first())).width;
+    const avail = async () => (await box(page.locator('#compare .cmpl .appview').first())).width;
+    const availR = async () => (await box(page.locator('#compare .cmpr .appview').first())).width;
     expect(await avail()).toBeGreaterThan(400);
     expect(Math.abs((await avail()) - (await availR()))).toBeLessThan(1);
     // 最初は、自動（本文の幅いっぱい）。@media (max-width: 500px) は、本文の幅（約 490px）で効く
@@ -464,7 +459,7 @@ test.describe('html-app の枠（比較）', () => {
     await w('375').click();
     await expect(w('375')).toHaveAttribute('aria-pressed', 'true');
     for (const s of ['l', 'r'] as const) {
-      await expect.poll(async () => (await boxOf(iframeOf(page, s))).width).toBeCloseTo(375, 0);
+      await expect.poll(async () => (await box(iframeOf(page, s))).width).toBeCloseTo(375, 0);
       expect(await frameWidthOf(page, s)).toBe(375);
       await expect
         .poll(() =>
@@ -481,7 +476,7 @@ test.describe('html-app の枠（比較）', () => {
     for (const s of ['l', 'r'] as const) {
       await expect.poll(() => frameWidthOf(page, s)).toBe(768);
       await expect
-        .poll(async () => (await boxOf(iframeOf(page, s))).width)
+        .poll(async () => (await box(iframeOf(page, s))).width)
         .toBeCloseTo(768 * Math.max(0.5, full / 768), 0);
       expect(await scaleOf(iframeOf(page, s))).toBeCloseTo(Math.max(0.5, full / 768), 3);
     }
@@ -546,14 +541,20 @@ test.describe('html-app の枠（比較）', () => {
     await sel(page, 'left').selectOption('1');
     await expect(fr(page, 'l').locator('#m')).toHaveText('枠 v1');
     for (const s of ['l', 'r'] as const) {
-      await expect.poll(async () => (await boxOf(iframeOf(page, s))).width).toBeCloseTo(375, 0);
+      await expect.poll(async () => (await box(iframeOf(page, s))).width).toBeCloseTo(375, 0);
       await expect(iframeOf(page, s)).toHaveAttribute('data-mode', 'dark');
     }
     await expect(tb.locator('button[data-width="375"]')).toHaveAttribute('aria-pressed', 'true');
     // 画面の外観が変わる：対応を示した枠は、画面に従う（枠だけの外観は、解く）
+    const schemeChanged = page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(done), { once: true }),
+        ),
+    );
     await page.emulateMedia({ colorScheme: 'dark' });
     for (const s of ['l', 'r'] as const) await expect(iframeOf(page, s)).toHaveAttribute('data-mode', 'dark');
-    await page.waitForTimeout(400); // 画面の外観の変化が、画面に届くまで（見た目は、すでにダーク）。すぐ戻すと、変化がなかったことになる
+    await schemeChanged; // 画面の外観の変化が、画面（のイベント）に届くまで（見た目は、すでにダーク）。すぐ戻すと、変化がなかったことになる
     await page.emulateMedia({ colorScheme: 'light' });
     for (const s of ['l', 'r'] as const) await expect(iframeOf(page, s)).toHaveAttribute('data-mode', 'light');
     await expect(tb.locator('button[data-frame-mode]')).toHaveAttribute('data-frame-mode', 'light');
@@ -576,7 +577,7 @@ test.describe('html-app の枠（比較）', () => {
     await expect(u.regbtn).toBeHidden();
     // 文を、本物のマウスで選ぶ：入口のバーは、出ない
     const t = page.locator('#compare .cmpr p', { hasText: '選んでみる段落です' });
-    const b = await boxOf(t);
+    const b = await box(t);
     await page.mouse.move(b.x + 2, b.y + b.height / 2);
     await page.mouse.down();
     await page.mouse.move(b.x + 120, b.y + b.height / 2, { steps: 5 });
@@ -623,7 +624,6 @@ test.describe('html-app の枠（比較）', () => {
   }) => {
     test.setTimeout(240_000);
     await appVersions(page, app);
-    await page.waitForTimeout(500);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
     const metric = async () => {
@@ -694,7 +694,7 @@ test.describe('html-app の枠（比較）', () => {
     await loaded(page, 'r');
     await expect(iframeOf(page, 'r')).not.toHaveAttribute('height', '200'); // 自動の高さが、落ち着く（最初の高さは 200）
     const h0 = await iframeOf(page, 'r').getAttribute('height');
-    await page.waitForTimeout(2500); // 洪水
+    await page.waitForTimeout(2500); // 起きないことの確認：洪水（30ms ごと）の間、親が増えも変わりもしない
     // 親：下書き・トースト・入力欄・拡大表示が、増えない。比較は、開いたまま（Esc は、枠が代わりに押せない）
     await expect(u.composer).toHaveCount(0);
     await expect(u.toast).toBeHidden();
@@ -844,7 +844,7 @@ test.describe('窓・外観', () => {
       await page.setViewportSize({ width, height: 800 });
       const r = row(page, 'changed');
       await expect(r).toBeVisible();
-      const [l, rr] = [await boxOf(cell(r, 'l')), await boxOf(cell(r, 'r'))];
+      const [l, rr] = [await box(cell(r, 'l')), await box(cell(r, 'r'))];
       expect(rr.y, `${width}px：右は、左の下`).toBeGreaterThanOrEqual(l.y + l.height - 1);
       expect(Math.abs(rr.x - l.x), `${width}px：左端が揃う`).toBeLessThan(2);
       await expect(cell(r, 'l').locator('.cmpside')).toBeVisible();
@@ -858,15 +858,15 @@ test.describe('窓・外観', () => {
       ).toBe(true);
       // 版の選択・ボタンが、画面の中に収まる
       for (const side of ['left', 'right'] as const) {
-        const b = await boxOf(sel(page, side));
+        const b = await box(sel(page, side));
         expect(b.x + b.width).toBeLessThanOrEqual(width + 1);
       }
-      const close = await boxOf(page.getByRole('button', { name: '閉じる（Esc）' }));
+      const close = await box(page.getByRole('button', { name: '閉じる（Esc）' }));
       expect(close.x + close.width).toBeLessThanOrEqual(width + 1);
     }
     await page.setViewportSize({ width: 820, height: 800 });
     const r = row(page, 'changed');
-    const [l, rr] = [await boxOf(cell(r, 'l')), await boxOf(cell(r, 'r'))];
+    const [l, rr] = [await box(cell(r, 'l')), await box(cell(r, 'r'))];
     expect(Math.abs(rr.y - l.y)).toBeLessThan(1);
     expect(rr.x).toBeGreaterThan(l.x + l.width - 1);
     await expect(cell(r, 'l').locator('.cmpside')).toBeHidden();
@@ -895,9 +895,9 @@ test.describe('窓・外観', () => {
     await expect // 右は、左の下（幅を変えた直後は、配置が落ち着くまで、読み直す）
       .poll(
         async () =>
-          (await boxOf(iframeOf(page, 'r'))).y -
-          (await boxOf(iframeOf(page, 'l'))).y -
-          (await boxOf(iframeOf(page, 'l'))).height,
+          (await box(iframeOf(page, 'r'))).y -
+          (await box(iframeOf(page, 'l'))).y -
+          (await box(iframeOf(page, 'l'))).height,
       )
       .toBeGreaterThanOrEqual(-1);
     await expect.poll(() => page.locator('#docscroll').evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
@@ -1067,7 +1067,7 @@ test.describe('比べる画面：開く前の状態・差分の見え方', () =>
     });
     await page.keyboard.press('Escape');
     await expect(compare(page)).toHaveCount(0);
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // 起きないことの確認：戻した直後の描き直し（監視は最大 3 秒・1ms ごと）で、巻き戻らない
     expect(await page.locator('#docscroll').evaluate((e) => e.scrollTop)).toBeGreaterThan(1000); // 366 に、巻き戻らない
   });
 
@@ -1138,7 +1138,7 @@ test('外への通信が出ない・合言葉が URL に残らない（比較を
   await appVersions(page, app);
   await openCompare(page);
   await expect(page.locator('#compare iframe.appframe')).toHaveCount(2);
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(500); // 起きないことの確認：開いた枠が、外へ通信しない
   expect(app.external).toEqual([]);
   expect(page.url()).not.toContain('t=');
 });
@@ -1165,7 +1165,7 @@ async function stuckHead(page: Page, scrollTop: number) {
   await page.evaluate((t) => {
     (document.getElementById('docscroll') as HTMLElement).scrollTop = t;
   }, scrollTop);
-  await page.waitForTimeout(150);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // 止まる（sticky）位置が、描き直されるまで
   return page.evaluate(() => {
     const top = (s: string) => (document.querySelector(s) as HTMLElement).getBoundingClientRect();
     const head = top('#compare .cmphead');

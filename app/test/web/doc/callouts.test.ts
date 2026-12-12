@@ -10,11 +10,11 @@ import {
   plainText,
   sigTag,
   tagLabel,
-  textIndex,
 } from '../../../src/web/doc/render/blocks';
 import { addDiff } from '../../../src/web/doc/render/diff';
 import { applyHighlights } from '../../../src/web/doc/render/highlights';
 import { mdToFragment, PURIFY } from '../../../src/web/doc/render/markdown';
+import { textIndex } from '../../../src/web/doc/render/textIndex';
 import { thread } from '../helpers';
 
 function dom(md: string, kind: 'doc' | 'reply' = 'doc'): HTMLElement {

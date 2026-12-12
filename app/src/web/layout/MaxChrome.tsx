@@ -3,7 +3,7 @@
 // 閉じる：欄の外を押す・Esc（`lib/escape.ts` の段）・取っ手をもう一度押す・左の欄の中のリンク（ページへ移る）。開いたら、フォーカスを欄の中へ移し、閉じたら、開いたボタンへ戻す（`App.tsx` の `useLayoutReset` の流儀）。
 // 拡大表示（`#lightbox`：50）が開いている間は、取っ手・欄・帯を隠す（CSS：`visibility: hidden`。F56 の規則：押せないものを、上に残さない）。
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { View } from '../lib/view';
 import type { MaxDrawer } from '../store/slices/stage';
 import { useUi } from '../store/ui';
@@ -11,28 +11,6 @@ import { MaxBar } from './MaxBar';
 
 const DRAWER_ID: Record<MaxDrawer, string> = { side: 'side', panel: 'threads' };
 
-/**
- * 最大表示に入って、2 フレームあとから true（`#app.max-ready`）。欄の開閉の動き（CSS の `transition`）は、このクラスの下だけ：
- * 入った瞬間に、畳まれる欄（左の一覧・右のコメント欄）が、横へ滑って消える動きを、出さない（出すのは、取っ手で開閉するときだけ）
- */
-export function useMaxReady(max: boolean): boolean {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (!max) {
-      setReady(false);
-      return;
-    }
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setReady(true));
-    });
-    return () => {
-      cancelAnimationFrame(first);
-      cancelAnimationFrame(second);
-    };
-  }, [max]);
-  return max && ready;
-}
 export function MaxChrome({ view }: { view: View | null }) {
   const max = useUi((s) => s.max);
   const drawer = useUi((s) => s.drawer);

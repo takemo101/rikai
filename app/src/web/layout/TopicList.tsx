@@ -19,26 +19,24 @@ import {
   X,
 } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
-import { type Progress, progressOf } from '../../shared/progress';
+import type { Progress } from '../../shared/progress';
 import type { TopicSummary } from '../api/queries';
 import { isImeKey } from '../lib/keys';
 import { hrefOf } from '../lib/route';
 import type { SideFoldKey } from '../lib/storage';
-import { type Turn, turnLabel, turnOfSummary, turnOfTopic } from '../lib/turn';
+import { type Turn, turnLabel } from '../lib/turn';
 import type { View } from '../lib/view';
 import { useUi } from '../store/ui';
 import { SectionHead } from './SectionHead';
 import {
-  byTitle,
+  buildRows,
+  buildSections,
   foldQuery,
   GROUP_LABEL,
   GROUP_LIMIT,
-  GROUPS,
-  type GroupKey,
-  groupOf,
-  matchesTitle,
+  MORE_KEY,
+  type Row,
   SEARCH_MIN,
-  visibleOf,
 } from './topicGroups';
 
 export interface TopicListProps {
@@ -49,17 +47,6 @@ export interface TopicListProps {
   view: View | null;
 }
 
-interface Row {
-  t: TopicSummary;
-  turn: Turn | null;
-  progress: Progress | null;
-  closed: boolean;
-  group: GroupKey;
-}
-
-/** 「ほか n 件を表示」を開く状態の保存先（グループごと） */
-const MORE_KEY: Record<GroupKey, SideFoldKey> = { yours: 'yoursMore', active: 'activeMore', closed: 'closedMore' };
-
 export function TopicList({ topics, currentSlug, view }: TopicListProps) {
   const seen = useUi((s) => s.seen);
   const fold = useUi((s) => s.ui.sideFold);
@@ -67,66 +54,17 @@ export function TopicList({ topics, currentSlug, view }: TopicListProps) {
   const [focused, setFocused] = useState<string | null>(null); // 一覧の中で、焦点のあるトピック（外にあるとき null）
   const root = useRef<HTMLDivElement>(null);
 
-  const rows = useMemo<Row[]>(
-    () =>
-      topics
-        .map((t) => {
-          // 開いているトピックは、画面が持っている最新のスレッドから数える（一覧の更新を待たず、上のバーと食い違わない）。いま、誰の番か：上のバーの `#turn` と同じ判定。ほかのトピックは、一覧の要約だけ
-          const turn: Turn | null = t.unsupported
-            ? null
-            : t.slug === currentSlug && view
-              ? turnOfTopic({
-                  threads: view.topic.threads,
-                  unsent: view.topic.unsent,
-                  pending: view.topic.meta.pending?.length ?? 0,
-                  closed: view.topic.meta.closed,
-                  seen,
-                })
-              : turnOfSummary(t);
-          const closed = !t.unsupported && (t.slug === currentSlug && view ? view.topic.meta.closed : t.closed);
-          const progress = t.unsupported
-            ? null
-            : t.slug === currentSlug && view
-              ? progressOf(view.topic.threads)
-              : t.progress;
-          return { t, turn, progress, closed, group: groupOf({ closed, unsupported: t.unsupported }, turn) };
-        })
-        .sort((a, b) => byTitle(a.t, b.t)),
-    [topics, currentSlug, view, seen],
-  );
+  const rows = useMemo(() => buildRows(topics, currentSlug, view, seen), [topics, currentSlug, view, seen]);
 
   const showSearch = topics.length >= SEARCH_MIN;
   const needle = showSearch ? foldQuery(query) : '';
   const filtering = needle !== '';
-  const by: Record<GroupKey, Row[]> = { yours: [], active: [], closed: [] };
-  for (const r of rows) by[r.group].push(r);
-  const nonEmpty = GROUPS.filter((g) => by[g].length > 0);
-
-  // 見せる行：絞り込み中は、一致したものをすべて（グループの順）・そうでなければ、グループごとに、見せる数だけ
-  interface Section {
-    key: GroupKey;
-    shown: Row[];
-    hidden: number;
-    total: number;
-    expanded: boolean;
-    open: boolean;
-  }
-  const sections: Section[] = [];
-  let flat: Row[] | null = null;
-  if (filtering) flat = GROUPS.flatMap((g) => by[g].filter((r) => matchesTitle(r.t.title, needle)));
-  else
-    for (const key of nonEmpty) {
-      const open = key !== 'closed' || fold.closedOpen; // 終了したトピックは、開くまで、いまのトピックだけ
-      const expanded = fold[MORE_KEY[key]];
-      const v = visibleOf(by[key], open ? GROUP_LIMIT[key] : 0, open && expanded, (r) => r.t.slug === currentSlug);
-      sections.push({ key, ...v, total: by[key].length, expanded, open });
-    }
+  const { sections, flat, labelled } = buildSections(rows, fold, currentSlug, needle);
   const shownRows = flat ?? sections.flatMap((s) => s.shown);
   const links = shownRows.filter((r) => !r.t.unsupported).map((r) => r.t.slug);
   // Tab の止まりは 1 つ：一覧の中に焦点があるときは、そこ・ないときは、いまのトピック（見えていなければ、先頭）
   const stop =
     focused && links.includes(focused) ? focused : currentSlug && links.includes(currentSlug) ? currentSlug : links[0];
-  const labelled = nonEmpty.length > 1;
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>): void => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;

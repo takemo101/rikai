@@ -3,7 +3,17 @@
 // 図形は作り物。四隅の目印（data-mark）の矩形を、範囲の枠が囲むかで、縮んでも、枠が図形に重なることを確かめる
 import type { Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
-import { addTextComment, dragBox, fillAndAdd, selectCard, settled, submitAll, ui } from './ui';
+import {
+  addTextComment,
+  dragBox,
+  expectOverlap,
+  fillAndAdd,
+  selectCard,
+  settled,
+  stableBox,
+  submitAll,
+  ui,
+} from './ui';
 
 const BT = '```';
 // この規則（app.css）の対象のセレクター（ブロックとしての svg）
@@ -130,10 +140,6 @@ function expectFit(m: Measured, label: string, col = m.col): void {
 }
 
 type R = { x: number; y: number; w: number; h: number };
-const diff = (a: R, b: R): number =>
-  Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h));
-const fmt = (a: R | null | undefined): string =>
-  a ? `[${[a.x, a.y, a.w, a.h].map((v) => v.toFixed(1)).join(',')}]` : 'null';
 
 /** 目印の矩形（画面）。root：`#article`・`#lightbox .lb-stage` */
 const markRect = (page: Page, root: string, c: string, mark: string): Promise<R | null> =>
@@ -169,11 +175,29 @@ const lbRects = (page: Page): Promise<Record<string, R>> =>
 const svgOf = (page: Page, c: string) => page.locator(`#article svg[data-case="${c}"]`);
 const scrollTo = (page: Page, c: string) => svgOf(page, c).evaluate((e) => e.scrollIntoView({ block: 'center' }));
 
+/** 合うまで測り直す（窓・パネル・表示の切り替えのあとの、レイアウトの落ち着きを待つ）。固定秒数では待たない。落ちたときは、最後の測定の失敗の文面を出す */
+async function measureFit(page: Page, label: string, extra: (m: Measured) => void = () => {}): Promise<Measured> {
+  let m = null as Measured | null;
+  await expect(async () => {
+    m = await measure(page);
+    expectFit(m, label);
+    extra(m);
+  }).toPass({ timeout: 10_000 });
+  return m as Measured;
+}
+
+/** 拡大表示のステージの大きさ（開いていなければ null） */
+const lbStage = (page: Page): Promise<{ w: number; h: number } | null> =>
+  page.evaluate(() => {
+    const s = document.querySelector('#lightbox .lb-stage') as HTMLElement | null;
+    return s ? { w: s.offsetWidth, h: s.offsetHeight } : null;
+  });
+
 async function setup(page: Page, app: RikaiApp, w = 1360): Promise<void> {
   await page.setViewportSize({ width: w, height: 900 });
   await app.switchTopic(page, 'fit', '図の伸縮', DOC);
   await expect(page.locator('#article svg[data-case]')).toHaveCount(7);
-  await page.waitForTimeout(600);
+  await measureFit(page, '読み込み後');
 }
 
 /** 本文で、図（c）の目印（mark）を、範囲として選んで、コメントを足す。作った範囲の tid を返す */
@@ -182,7 +206,7 @@ const MARK_RGB: Record<string, [number, number, number]> = { br: [245, 158, 11],
 async function regionOnMark(page: Page, c: string, mark: string, text: string): Promise<string> {
   const u = ui(page);
   await scrollTo(page, c);
-  await page.waitForTimeout(250);
+  await stableBox(page.locator(`#article svg[data-case="${c}"] [data-mark="${mark}"]`));
   const r = (await markRect(page, '#article', c, mark)) as R;
   const before = new Set(Object.keys(await regionRects(page)));
   await u.regbtn.click();
@@ -211,10 +235,16 @@ async function regionOnMark(page: Page, c: string, mark: string, text: string): 
     )
     .toBeGreaterThan(0.8);
   await fillAndAdd(page, text);
-  await page.waitForTimeout(400);
-  const after = await regionRects(page);
-  const tid = Object.keys(after).find((k) => !before.has(k)) ?? '';
-  expect(after[tid], `作った直後 ${c}/${mark}`).toBeTruthy();
+  let tid = '';
+  await expect
+    .poll(
+      async () => {
+        tid = Object.keys(await regionRects(page)).find((k) => !before.has(k)) ?? '';
+        return tid;
+      },
+      { message: `作った直後 ${c}/${mark}：範囲の枠が出る` },
+    )
+    .not.toBe('');
   return tid;
 }
 
@@ -223,13 +253,12 @@ test.describe('インライン SVG の伸縮', () => {
     page,
     app,
   }) => {
+    test.setTimeout(60_000); // 既定と同じ値を明示（長い流れ：伸ばすなら、ここ）
     await setup(page, app);
     const u = ui(page);
     for (const w of [1360, 1100, 760]) {
       await page.setViewportSize({ width: w, height: 900 });
-      await page.waitForTimeout(500);
-      const m = await measure(page);
-      expectFit(m, `w=${w}`);
+      const m = await measureFit(page, `w=${w}`);
       if (w === 1360) {
         // 列より広い SVG が、列いっぱい（これまでは、1200px で、横にはみ出した）
         expect(m.sizes.wide?.w).toBeCloseTo(m.col, 0);
@@ -258,21 +287,14 @@ test.describe('インライン SVG の伸縮', () => {
     const before = (await measure(page)).col;
     await page.locator('#panel-resizer').focus();
     for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowLeft');
-    await page.waitForTimeout(500);
-    const narrow = await measure(page);
-    expect(narrow.col).toBeLessThan(before - 150);
-    expectFit(narrow, 'パネルを広げた');
+    const narrow = await measureFit(page, 'パネルを広げた', (m) => expect(m.col).toBeLessThan(before - 150));
     expect(narrow.sizes.mid?.w).toBeLessThan(600); // 600 の図も、縮む
     // 戻すと、広がる（広げ直す）
     for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(500);
-    const back = await measure(page);
-    expectFit(back, 'パネルを戻した');
-    expect(back.col).toBeCloseTo(before, 0);
+    await measureFit(page, 'パネルを戻した', (m) => expect(m.col).toBeCloseTo(before, 0));
     // ダーク
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(500);
-    expectFit(await measure(page), 'ダーク');
+    await measureFit(page, 'ダーク');
     // 右パネル・本文の、ほかの操作に、影響しない：文章の段落の幅は、列のまま
     await expect(u.article).toBeVisible();
   });
@@ -283,7 +305,8 @@ test.describe('インライン SVG の伸縮', () => {
   }) => {
     await app.switchTopic(page, 'other', 'ほかの svg', DOC_OTHER);
     await expect(page.locator('#article .mermaid-block svg')).toHaveCount(1);
-    await page.waitForTimeout(600);
+    await stableBox(page.locator('#article svg[data-case="wide"]'));
+    await stableBox(page.locator('#article .mermaid-block svg'));
     const st = (sel: string) =>
       page.evaluate(
         ([s, scope]) => {
@@ -340,12 +363,7 @@ test.describe('インライン SVG の伸縮', () => {
       await scrollTo(page, c);
       await svgOf(page, c).click({ position: { x: 3, y: 3 } });
       await expect(ui(page).lightbox).toBeVisible();
-      await page.waitForTimeout(300);
-      const stage = await page.evaluate(() => {
-        const s = document.querySelector('#lightbox .lb-stage') as HTMLElement;
-        return { w: s.offsetWidth, h: s.offsetHeight };
-      });
-      expect(stage, `${c} 拡大表示の自然な大きさ`).toEqual({ w, h });
+      await expect.poll(() => lbStage(page), { message: `${c} 拡大表示の自然な大きさ` }).toEqual({ w, h });
       await page.keyboard.press('Escape');
       await expect(ui(page).lightbox).toBeHidden();
     }
@@ -357,17 +375,12 @@ test.describe('インライン SVG の伸縮', () => {
     await scrollTo(page, 'wide');
     await svgOf(page, 'wide').click({ position: { x: 3, y: 3 } });
     await expect(ui(page).lightbox).toBeVisible();
-    await page.waitForTimeout(500);
     // 開いた直後の、既存の範囲の枠も、拡大表示の目印に重なる（本文で付けた範囲の比率が、そのまま合う）
-    {
-      const boxes = await lbRects(page);
-      const br = (await markRect(page, '#lightbox .lb-stage', 'wide', 'br')) as R;
-      expect(boxes[body], '拡大表示に、本文で付けた範囲が出る').toBeTruthy();
-      expect(
-        diff(boxes[body] as R, br),
-        `拡大表示 本文で付けた範囲 枠 ${fmt(boxes[body])} 目印 ${fmt(br)}`,
-      ).toBeLessThanOrEqual(2);
-    }
+    await expectOverlap('拡大表示 本文で付けた範囲', async () => [
+      (await lbRects(page))[body],
+      await markRect(page, '#lightbox .lb-stage', 'wide', 'br'),
+    ]);
+    await stableBox(page.locator('#lightbox .lb-stage svg[data-case="wide"] [data-mark="tl"]'));
     const tl = (await markRect(page, '#lightbox .lb-stage', 'wide', 'tl')) as R;
     const lbBefore = new Set(Object.keys(await lbRects(page)));
     await page.locator('#lightbox .fv-tools [data-tool="region"]').click();
@@ -378,15 +391,20 @@ test.describe('インライン SVG の伸縮', () => {
     await comp.locator('textarea').fill('lb:wide:tl');
     await comp.getByRole('button', { name: 'コメントを追加' }).click();
     await expect(comp).toHaveCount(0);
-    await page.waitForTimeout(500);
-    const lbAfter = await lbRects(page);
-    const lbTid = Object.keys(lbAfter).find((k) => !lbBefore.has(k)) ?? '';
-    const tlNow = (await markRect(page, '#lightbox .lb-stage', 'wide', 'tl')) as R;
-    expect(lbAfter[lbTid], '拡大表示で付けた範囲').toBeTruthy();
-    expect(
-      diff(lbAfter[lbTid] as R, tlNow),
-      `拡大表示 枠 ${fmt(lbAfter[lbTid])} 目印 ${fmt(tlNow)}`,
-    ).toBeLessThanOrEqual(2);
+    let lbTid = '';
+    await expect
+      .poll(
+        async () => {
+          lbTid = Object.keys(await lbRects(page)).find((k) => !lbBefore.has(k)) ?? '';
+          return lbTid;
+        },
+        { message: '拡大表示で付けた範囲が出る' },
+      )
+      .not.toBe('');
+    await expectOverlap('拡大表示', async () => [
+      (await lbRects(page))[lbTid],
+      await markRect(page, '#lightbox .lb-stage', 'wide', 'tl'),
+    ]);
     await page.keyboard.press('Escape');
     await expect(ui(page).lightbox).toBeHidden();
 
@@ -396,14 +414,12 @@ test.describe('インライン SVG の伸縮', () => {
       { tid: lbTid, c: 'wide', mark: 'tl' },
     ];
     const check = async (label: string): Promise<void> => {
-      await page.waitForTimeout(900);
       for (const m of made) {
         await scrollTo(page, m.c);
-        await page.waitForTimeout(250);
-        const t = await markRect(page, '#article', m.c, m.mark);
-        const b = (await regionRects(page))[m.tid];
-        expect(b && t, `${label} ${m.c}/${m.mark}`).toBeTruthy();
-        expect(diff(b as R, t as R), `${label} ${m.c}/${m.mark} 枠 ${fmt(b)} 目印 ${fmt(t)}`).toBeLessThanOrEqual(2);
+        await expectOverlap(`${label} ${m.c}/${m.mark}`, async () => [
+          (await regionRects(page))[m.tid],
+          await markRect(page, '#article', m.c, m.mark),
+        ]);
       }
     };
     await check('拡大表示のあと（本文）');
@@ -415,7 +431,7 @@ test.describe('インライン SVG の伸縮', () => {
     }
     // 窓は 760：右パネルを広げて、列をさらに狭くする（再読み込みなし）
     await page.setViewportSize({ width: 1360, height: 900 });
-    await page.waitForTimeout(500);
+    await stableBox(page.locator('#article'));
     await check('窓を広げた');
     await page.locator('#panel-resizer').focus();
     for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowLeft');
@@ -428,6 +444,7 @@ test.describe('インライン SVG の伸縮', () => {
     page,
     app,
   }) => {
+    test.setTimeout(60_000);
     await setup(page, app);
     // 返信の中の svg（右パネルの幅は、約 380px）
     await addTextComment(page, '導入の段落です', 'この図を直してください');
@@ -451,53 +468,49 @@ test.describe('インライン SVG の伸縮', () => {
     expect(rb?.width ?? 9999).toBeLessThan(400);
     await rs.click({ position: { x: 3, y: 3 } });
     await expect(ui(page).lightbox).toBeVisible();
-    await page.waitForTimeout(300);
-    expect(
-      await page.evaluate(() => {
-        const s = document.querySelector('#lightbox .lb-stage') as HTMLElement;
-        return { w: s.offsetWidth, h: s.offsetHeight };
-      }),
-    ).toEqual({ w: 1200, h: 800 });
+    await expect
+      .poll(() => lbStage(page), { message: '返信の svg：拡大表示は、自然な大きさ' })
+      .toEqual({ w: 1200, h: 800 });
     await page.keyboard.press('Escape');
     await expect(ui(page).lightbox).toBeHidden();
 
     // 変更を重ねる（v2：前の版との差分）
     await page.locator('.modeseg button', { hasText: '変更を重ねる' }).click();
-    await page.waitForTimeout(800);
-    expectFit(await measure(page), '変更を重ねる');
+    await measureFit(page, '変更を重ねる');
     await page.locator('.modeseg button', { hasText: '通常' }).click();
 
     // 並べて比べる：左右の列は、本文より狭い
     await page.locator('#btn-compare').click();
     await expect(page.locator('#compare .cmprow').first()).toBeVisible();
-    await page.waitForTimeout(800);
-    const cmp = await page.evaluate(() => {
-      const out: { side: string; cell: number; w: number; h: number; c: string }[] = [];
-      for (const c of document.querySelectorAll('#compare .cmpcell.md')) {
-        const cs = getComputedStyle(c);
-        const cell =
-          (c as HTMLElement).clientWidth - Number.parseFloat(cs.paddingLeft) - Number.parseFloat(cs.paddingRight);
-        for (const s of c.querySelectorAll(':scope > svg[data-case], :scope > p > svg[data-case]')) {
-          const r = s.getBoundingClientRect();
-          out.push({
-            side: c.classList.contains('cmpl') ? 'l' : 'r',
-            cell,
-            w: r.width,
-            h: r.height,
-            c: (s as SVGElement).dataset.case as string,
-          });
+    await expect(async () => {
+      const cmp = await page.evaluate(() => {
+        const out: { side: string; cell: number; w: number; h: number; c: string }[] = [];
+        for (const c of document.querySelectorAll('#compare .cmpcell.md')) {
+          const cs = getComputedStyle(c);
+          const cell =
+            (c as HTMLElement).clientWidth - Number.parseFloat(cs.paddingLeft) - Number.parseFloat(cs.paddingRight);
+          for (const s of c.querySelectorAll(':scope > svg[data-case], :scope > p > svg[data-case]')) {
+            const r = s.getBoundingClientRect();
+            out.push({
+              side: c.classList.contains('cmpl') ? 'l' : 'r',
+              cell,
+              w: r.width,
+              h: r.height,
+              c: (s as SVGElement).dataset.case as string,
+            });
+          }
         }
+        return out;
+      });
+      expect(cmp.length).toBeGreaterThanOrEqual(14);
+      for (const s of cmp) {
+        const e = EXPECT[s.c];
+        if (!e) continue;
+        const want = e.nat === 'fill' ? s.cell : Math.min(e.nat, s.cell);
+        expect(Math.abs(s.w - want), `比べる ${s.side} ${s.c} 幅 ${s.w} 期待 ${want}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(s.w / s.h - e.ratio), `比べる ${s.side} ${s.c} 縦横比`).toBeLessThan(0.02);
       }
-      return out;
-    });
-    expect(cmp.length).toBeGreaterThanOrEqual(14);
-    for (const s of cmp) {
-      const e = EXPECT[s.c];
-      if (!e) continue;
-      const want = e.nat === 'fill' ? s.cell : Math.min(e.nat, s.cell);
-      expect(Math.abs(s.w - want), `比べる ${s.side} ${s.c} 幅 ${s.w} 期待 ${want}`).toBeLessThanOrEqual(1);
-      expect(Math.abs(s.w / s.h - e.ratio), `比べる ${s.side} ${s.c} 縦横比`).toBeLessThan(0.02);
-    }
-    expect(cmp.some((s) => s.c === 'wide' && s.w < 1200 && s.cell < 700)).toBe(true);
+      expect(cmp.some((s) => s.c === 'wide' && s.w < 1200 && s.cell < 700)).toBe(true);
+    }).toPass({ timeout: 10_000 });
   });
 });

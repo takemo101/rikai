@@ -1,10 +1,11 @@
 // DocModel：本文（命令的な島）を描いたあとの、「どこに何があるか」。
-// **書くのは Article（Markdown の本文）と `htmlpage/pageComments.ts`（完全な HTML のページ：枠の中の位置）だけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
+// **書くのは Article（Markdown の本文）と `htmlpage/pageComments.ts`（完全な HTML のページ：枠の中の位置）。`App.tsx` は、本文がない案内のとき、`setModel(null)` で消すだけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
 // 本文の DOM は、React が差分更新しない島なので、要素への参照は、ここ経由で受け渡す（古いものは、epoch で見分ける）。枠の中の位置は、DOM を持てないので、枠の座標の矩形で持つ（`'frame'`）。
 import { create } from 'zustand';
 import type { FollowReason } from '../../shared/reanchor';
 import type { Rect } from '../../shared/types';
 import type { Box } from '../lib/geom';
+import type { View } from '../lib/view';
 
 /** ブロックの要素：本文の直下の、HTML の要素と、インラインの `<svg>`（AI が書く図） */
 export type BlockEl = HTMLElement | SVGElement;
@@ -146,6 +147,12 @@ export const useDoc = create<DocStore>()((set) => ({
   model: null,
   setModel: (model) => set({ model }),
 }));
+
+/** いまのページ・版（`view`）の本文の model。別のページ・版の古いものが残っているとき・`view` がないときは null */
+export function useDocFor(view: View | null): DocModel | null {
+  const model = useDoc((s) => s.model);
+  return model && view && model.key === view.key ? model : null;
+}
 
 let epoch = 0;
 /** DocModel.epoch に付ける、単調に増える数 */

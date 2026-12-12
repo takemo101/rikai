@@ -22,6 +22,10 @@ export const ui = (page: Page) => ({
   enddlg: page.locator('#enddlg'),
   closedbar: page.locator('#closedbar'),
   lightbox: page.locator('#lightbox'),
+  // 拡大表示の中：ステージ・コメントのドック・ドックの入力欄
+  lbStage: page.locator('#lightbox .lb-stage'),
+  dock: page.locator('#lightbox .fv-dock'),
+  dockComposer: page.locator('#lightbox .fv-dock .thread.composer'),
   threads: page.locator('#threads .thread:not(.composer)'),
   composer: page.locator('#threads .thread.composer'),
   // 本文の番号の丸（#badges の中）
@@ -285,4 +289,27 @@ export async function postComment(
     },
   });
   expect(r.status()).toBe(200);
+}
+
+type Rect = { x: number; y: number; w: number; h: number };
+const rectDiff = (a: Rect, b: Rect): number =>
+  Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h));
+const fmtRect = (a: Rect | null | undefined): string =>
+  a ? `[${[a.x, a.y, a.w, a.h].map((v) => v.toFixed(1)).join(',')}]` : 'null';
+
+// 範囲の枠（box）が、図形・ノード（mark）に、`tol`px 以内で重なるまで、測り直す（再描画・スクロール・窓の大きさの変更が落ち着くまでを、固定秒数でなく観測で待つ）。
+// 落ちたときは、最後に測った枠・図形の矩形を、文面に出す
+export async function expectOverlap(
+  label: string,
+  get: () => Promise<[Rect | null | undefined, Rect | null | undefined]>,
+  tol = 2,
+): Promise<void> {
+  await expect(async () => {
+    const [box, mark] = await get();
+    expect(box && mark, label).toBeTruthy();
+    expect(
+      rectDiff(box as Rect, mark as Rect),
+      `${label} 枠 ${fmtRect(box)} 目印 ${fmtRect(mark)}`,
+    ).toBeLessThanOrEqual(tol);
+  }).toPass({ timeout: 10_000 });
 }

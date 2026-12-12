@@ -29,16 +29,17 @@ import { ThreadPopover } from '../interact/ThreadPopover';
 import { trunc } from '../lib/dom';
 import type { View } from '../lib/view';
 import { scrollToLoc } from '../overlay/locs';
-import { type DocModel, docOrder, locEl, locOrder, useDoc } from '../store/doc';
+import { type DocModel, docOrder, locEl, locOrder, useDoc, useDocFor } from '../store/doc';
 import { composerPopoverOn } from '../store/slices/stage';
-import { useSlides } from '../store/slides';
+import { deckReady, useSlides } from '../store/slides';
 import { type Tab, useUi } from '../store/ui';
 import { Composer } from './Composer';
 import { LinksToggle } from './LinksToggle';
-import { composerSlot, composerSlotAt, isQuizThread, lastSpeech, quoteOf } from './logic';
+import { composerSlot, composerSlotAt, lastSpeech, quoteOf, scopeToSlide } from './logic';
 import { MarksToggle } from './MarksToggle';
 import { type PanelActions, PanelContext, usePanel } from './panelContext';
 import { SlideLabels } from './SlideLabels';
+import { isQuizThread } from './slideLogic';
 import { ThreadCard } from './ThreadCard';
 import { UndoStrip, useStripFor } from './UndoStrip';
 import { preventFileDropOutside } from './useImageAttach';
@@ -171,16 +172,10 @@ function useKeepScroll(ref: RefObject<HTMLElement | null>): void {
 
 // ---- パネルの中身 ----
 
-/** 本文のモデル。別のページ・版の古いものは、使わない */
-function useModelFor(view: View): DocModel | null {
-  const model = useDoc((s) => s.model);
-  return model && model.key === view.key ? model : null;
-}
-
 // memo：選んだ・カードへ動かす（ThreadsPanel の状態）だけでは、描き直さない（見たものの一覧は、描き直すときの値のまま）
 const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef: RefObject<HTMLElement | null> }) {
   useKeepScroll(panelRef);
-  const model = useModelFor(view);
+  const model = useDocFor(view);
   const tab = useUi((s) => s.tab);
   const soloId = useUi((s) => s.solo);
   const composer = useUi((s) => s.composer);
@@ -190,7 +185,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   const closeSolo = useUi((s) => s.closeSolo);
   const editing = useUi((s) => s.editing);
   // スライド表示（F73）：「このスライド｜すべて」。**スライドの一覧が、この版のものとして届いている**ときだけ
-  const deck = useSlides((s) => s.active && s.key === view.key && s.ready);
+  const deck = useSlides((s) => deckReady(s, view.key));
   const curSlide = useSlides((s) => s.cur);
   const slideFilter = useUi((s) => s.slideFilter);
   const setSlideFilter = useUi((s) => s.setSlideFilter);
@@ -201,7 +196,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   // 「このスライド」：いまのスライドの、コメント（位置から導く：`DocModel.slideOf`。位置が決まらないものは、「すべて」にだけ出る）。位置づけが済む前（`slideOf` なし）は、絞らない
   const slideOf = model?.slideOf;
   const thisSlide = deck && slideFilter === 'this' && !!slideOf;
-  const list = thisSlide ? everyThread.filter((t) => slideOf.get(t.id) === curSlide) : everyThread;
+  const list = thisSlide ? scopeToSlide(everyThread, slideOf, curSlide) : everyThread;
   const order = (a: Thread, b: Thread): number => docOrder(model, a.id, b.id);
   // 確認問題（未回答の質問）は、上に（スライド表示：答えの入力は、「このスライド」の先頭）
   const quizFirst = (a: Thread, b: Thread): number =>
@@ -249,13 +244,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
           >
             {k === 'this' ? 'このスライド' : 'すべて'}
             <span className="n">
-              {String(
-                k === 'this'
-                  ? slideOf
-                    ? everyThread.filter((t) => slideOf.get(t.id) === curSlide).length
-                    : everyThread.length
-                  : everyThread.length,
-              )}
+              {(k === 'this' ? scopeToSlide(everyThread, slideOf, curSlide) : everyThread).length}
             </span>
           </button>
         ))}

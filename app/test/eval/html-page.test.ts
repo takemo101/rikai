@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, test } from 'vitest';
 import { HTML_BUDGET, htmlPageChecks, looksLikeHtmlPage, visibleText } from '../../eval/html-page';
 import { type Applied, type ScoreSpec, scoreRun } from '../../eval/score';
-import type { ApplyResult } from '../../src/server/agent';
+import type { ApplyResult } from '../../src/server/apply';
 
 const REFS = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

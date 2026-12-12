@@ -13,6 +13,7 @@ import {
 } from 'react';
 import type { RegionDeps } from '../interact/region';
 import { boxAt, fromRatio, type Size } from '../lib/geom';
+import { COMMENT_LATEST_ONLY_REASON } from '../lib/messages';
 import { type FocusRef, type LightboxTarget, useUi } from '../store/ui';
 import { DragOverlay } from './DragOverlay';
 import { hoverBox } from './FocusLinks';
@@ -247,7 +248,7 @@ export function ZoomView({
               enabled={canSelect}
               reason={
                 ctx?.canComment === false
-                  ? '最新版にだけ、コメントを付けられます'
+                  ? COMMENT_LATEST_ONLY_REASON
                   : focus.base
                     ? '画像・図の読み込みが終わってから、選べます'
                     : 'このブロックの、2 つ目以降の画像・図では、範囲を選べません（ブロック全体には、コメントできます）'

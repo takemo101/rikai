@@ -240,7 +240,7 @@ rikai stop; rm -rf /tmp/rikai-try
 
 共通の引数は `--root <dir>`（プロジェクトのルート。省略時は git のルート、なければカレントディレクトリ）です。知らないコマンドは、「未知のコマンド: xxx」とヘルプを標準エラーに出して、終了コード 1 で終わります。
 
-詳細は `skills/rikai/SKILL.md`（本体）と、必要な場面で読む補助 `skills/rikai/references/`（`html-app.md`・`html-page.md`・`html-page-examples.md`・`doc-format.md`・`poll-output.md`・`viewer.md`・`drawio.md`・`show-me.md`）を見てください。
+詳細は `skills/rikai/SKILL.md`（本体）と、必要な場面で読む補助 `skills/rikai/references/`（案内は SKILL.md）を見てください。
 
 ## 保存の形
 
@@ -264,7 +264,6 @@ rikai stop; rm -rf /tmp/rikai-try
 ## まだないもの
 
 - Markdown のソースどうしの行単位の差分と、ブロックの移動の追跡（版どうしの差分は、表示されたブロックの文字の追加・削除として見せます。移動は、削除と追加に見えます）
-- HTML のページの、枠の中のホバー・クリックでカードへ飛ぶ操作（範囲の枠を押して、カードを選ぶ操作。番号の丸・線・カードからの操作は動きます）
 - 付け替えの精度の保証（否定・数字が違う文・語順が変わった文は、自動にせず、「要確認」にします。ブロック〔図・表・画像〕へのコメントの自動の付け替えと、画像の範囲つきコメントの付け直しでの範囲の引き継ぎは、ありません）
 - Windows・Linux・Safari・Firefox での動作確認（macOS の Chromium 系で確認）
 - Claude Code・opencode 以外のエージェントでの、`poll` に近い待ち方（標準出力を行ごとに読めるエージェント向けの `rikai watch` は入りましたが、**実際の Claude Code の Monitor では、動作を確かめていません**。ほかは `pull` です）、子ページを押したときの生成、チームでの `.rikai/` の共有の補助、`npx`・プラグインでの配布（どれも、[SPEC §7](SPEC.md#7-未決事項) の未決事項。`npx skills add takemo101/rikai` は、ソースを読んだ限り使える見込みですが、**実行していないので、動作は未確認です**）

@@ -1,5 +1,5 @@
-// 小道具：命令的な DOM（本文の島・番号の層）を作る道具（`$`・`$$`・`h`・`trunc`・`hash`・`encSrc`）。
-// React の部品は、これを使わない（JSX で書く）。本文の島（`doc/`・`overlay/`・`interact/`）だけが使う。
+// 小道具。`h`・`$`・`$$` は、本文の島（`doc/`・`overlay/`・`interact/`）の道具：`h` は命令的な DOM を作る（React の部品は JSX で書く）・`$` は DOM を引く。
+// `trunc`・`hash`・`encSrc` は、文字列だけの道具（DOM に触れない）：部品も、純粋な `lib/` も使う。
 
 export const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document): T | null =>
   root.querySelector<T>(selector);
@@ -40,6 +40,15 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 
 /** DOMPurify は、属性値に `-->` や `</style` を含むと、属性ごと消すので、図のソースは、URI エンコードして持つ */
 export const encSrc = (s: string): string => encodeURIComponent(String(s));
+
+/** `encSrc` の逆。AI が書いた HTML の属性が不正なことがあるので、読めない（壊れた符号の）ものは、そのまま返す */
+export function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
 
 /**
  * 空白をつぶして、n 文字（…を含む）に切り詰める。文字は、コードポイント単位（絵文字などのサロゲートペアを、半分に割らない）。

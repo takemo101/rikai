@@ -117,14 +117,14 @@ rikai poll <topic>
 
 ### どちらでも
 
-- 会話が途切れたあとの再開や、何を待っているか迷ったときは、まず `rikai status`。出力は**配列**（トピックが 1 つでも `[ {…} ]`）：`topic`・`title`・`closed`・`pendingRounds`（未処理の round の番号）・`unsentInBrowser`・`progress`・`pages`。
+- 会話が途切れたあとの再開や、何を待っているか迷ったときは、まず `rikai status`。出力は**配列**（トピックが 1 つでも `[ {…} ]`）：`topic`・`title`・`closed`・`pendingRounds`（未処理の round の番号）・`unsentInBrowser`・`progress`・`pages`。読めない形（新しい版）のトピックは `{topic, title, unsupported: true, schema}` だけ。
 - `progress` は、理解の進み具合の**数だけ**で、理解できたかの判定ではない。数を理由に、ユーザーを急かさない。
 
 ## 3. 届いたコメントを読んで答える
 
 `feedback`（`pull` なら `status` が `feedback`）の出力は、**JSON 1 つ**：`round`・`status`・`submittedAt`・`topic`・`overallNote`（あるときだけ）・`pages`・**`items[]`**（スレッドごとに 1 件）・`nextStep`。**完全な例は `references/poll-output.md`**。
 
-- `pages`: ページ ID ごとの `{title, version, file}`。`file` は最新版の絶対パス。**資料を直すときは、これを読んでから直す。**
+- `pages`: ページ ID ごとの `{title, version, file, kind?}`（`kind` は HTML のページだけ `"html"`）。`file` は最新版の絶対パス。**資料を直すときは、これを読んでから直す。**
 - `items[]`: `thread`・`page`・`createdOnVersion`（スレッドを作った版）・`latestVersion`（そのページの最新版）・`anchor`（選んだ文 `quote`／図・表の `label`。`null` なら全体や AI 起点。`region` があれば、`images` の範囲の画像を開いて見る。**`slide`（`{id, n, title}`）があれば、スライドの表示で付いたコメント：`quote` が空なら、そのスライド全体へのコメント**〔ワンクリックの「このスライドが、わかりません」など〕。読み方は `references/slides.md`）・`history`（これまで）・`new`（今回届いた発言。`kind` は `comment`・`followup`・`answer`）・`userMarked`（`resolved`＝「解決」・`reopened`＝「再開する」。あるときだけ）。
 - `anchor.where`（あるときだけ）: 位置の手がかり（`headings` 見出しの階層・`block` その見出しの下の何番目のブロックか・`lines` **`version` の `vN.md` の行**）。同じ文が何度も出るときに、どの箇所かを決める。**版が変わると行はずれる**（`version` が `latestVersion` と違うときは、最新版を読んで探し直す）。`approx: true` のときは、**おおよそ**（ブロック全体の行）。詳しくは `references/poll-output.md`。HTML のページ（`kind: "html"`）は、`lines` が `vN.html` の行で、`block` はなく、`anchor.sel`（要素）も付く：`references/html-page.md` の「コメントの位置」。
 - `anchor.follow`（あるときだけ）: 資料が直されて、コメントの文が最新版でそのままでは見つからないときの結果。`state` は `moved`（高い確信で、近い文に付け替わった。`now` がいまの文）・`review`（近い文はあるが、付け替えていない。`candidates`）・`orphan`（見つからない）。**`quote` は、付けたときの文のまま**。`anchor.reanchored` は、ユーザーが別の文に付け直したコメント（付け直す前の引用）。`apply` の出力の `follow[]` は、自分が直したページで位置が変わったスレッド：意図せず文を書き換えていないか確かめる。読み方は `references/poll-output.md` の「`follow` の読み方」。

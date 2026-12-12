@@ -6,7 +6,7 @@
 // 窓の大きさが変わったとき（窓・上のバー・右のパネル・幅ボタン）：本文の容器・枠の大きさを観察して、100ms でまとめて、固定の高さを更新する。
 // **本文（`#docscroll`）自身は、スクロールしない**：容器の上下の余白（`padding`）の分、枠の置き場の外側の余白を負にして打ち消す（枠が、容器の見える範囲にぴったり収まる。
 // 余白が残ると、枠の下 60px が、容器の下に隠れたまま、容器のスクロールが、枠の中のスクロールと、二重になる）。
-import { MIN_HEIGHT } from '../../shared/htmlapp-resize';
+import { MIN_HEIGHT } from '../../shared/frame-size';
 import { PAGE_MAX_HEIGHT } from '../../shared/htmlpage-bridge';
 import { FIT_ATTR, frameScale } from './pageFrameRef';
 

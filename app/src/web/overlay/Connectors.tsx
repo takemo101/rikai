@@ -9,7 +9,7 @@ import { useEffect, useRef } from 'react';
 import type { ConnectorsProps } from '../contracts';
 import { coverTop } from '../lib/docCover';
 import { type Box, bottom, fromEdges, right } from '../lib/geom';
-import { type DocModel, locShape, type ThreadLoc, useDoc } from '../store/doc';
+import { type DocModel, locShape, type ThreadLoc, useDocFor } from '../store/doc';
 import { useUi } from '../store/ui';
 import { clipBox, endOfLastLine, type Frame, lastLineBottom } from './connectorPath';
 import { LinksSvg } from './LinksSvg';
@@ -126,8 +126,7 @@ export function Connectors({ view, scrollRef }: ConnectorsProps) {
   const tab = useUi((s) => s.tab);
   const solo = useUi((s) => s.solo);
   const ui = useUi((s) => s.ui);
-  const doc = useDoc((s) => s.model);
-  const model = doc && view && doc.key === view.key ? doc : null; // 別のページの古い DocModel は、使わない
+  const model = useDocFor(view);
   const threads = view?.topic.threads;
 
   // 測るときに読む、いまの値（購読を、作り直さないため）
@@ -171,7 +170,7 @@ export function Connectors({ view, scrollRef }: ConnectorsProps) {
         return f;
       },
     },
-    doc,
+    model,
   );
 
   // 状態の変化：DOM は、React が書いたあと（このあと）に、測る。左の一覧の開閉・右の幅（ui）は、大きさが変わらず位置だけ動くこともある

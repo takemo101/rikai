@@ -3,17 +3,18 @@
 // 閉じる（Esc・外を押す・×）。置き場：`ThreadsPanel` の `PanelContext` の中（`ComposerPopover` と同じ：`afterComment` を引き継ぐ）。入力欄の浮かぶカードを出している間・拡大表示が開いている間は、出さない。
 // スレッドごと削除した直後は、その場に「元に戻す」の帯を出す（右の欄が畳まれていて、帯が見えないため）。
 import { X } from 'lucide-react';
-import { useContext, useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Thread } from '../../shared/types';
 import type { View } from '../lib/view';
-import { type PanelActions, PanelContext } from '../panel/panelContext';
+import { PanelContext } from '../panel/panelContext';
 import { ThreadCard } from '../panel/ThreadCard';
 import { UndoStrip, useStripFor } from '../panel/UndoStrip';
-import { useDoc } from '../store/doc';
+import { useDocFor } from '../store/doc';
 import { composerPopoverOn } from '../store/slices/stage';
 import { type UndoStrip as Strip, useUi } from '../store/ui';
 import { threadSpot } from './popoverTarget';
 import { useFloatPlace, useOutsideClose } from './useFloat';
+import { useCardActions } from './usePopoverCard';
 
 export function ThreadPopover({ view }: { view: View }) {
   const pop = useUi((s) => s.pop);
@@ -34,10 +35,8 @@ export function ThreadPopover({ view }: { view: View }) {
 }
 
 function Card({ view, tid, thread, strip }: { view: View; tid: string; thread: Thread | null; strip: Strip | null }) {
-  const model = useDoc((s) => s.model);
-  const mine = model && model.key === view.key ? model : null;
+  const mine = useDocFor(view);
   const editing = useUi((s) => s.editing);
-  const parent = useContext(PanelContext);
   const ref = useRef<HTMLDivElement>(null);
   useFloatPlace(ref, () => threadSpot(mine?.locs.get(tid)));
   // 開いたとき、カードの中へフォーカス（キーボードで、返信・解決へ進める）。閉じたら、押した印へは戻さない（印は、本文の中の、マウスの入口）
@@ -45,14 +44,7 @@ function Card({ view, tid, thread, strip }: { view: View; tid: string; thread: T
     ref.current?.focus({ preventScroll: true });
   }, []);
 
-  // カードの見出しを押しても、本文（窓の後ろ）を動かさない：選ぶだけ。ここ（浮かぶカード）が、その場で読む場所
-  const actions = useMemo<PanelActions>(
-    () => ({
-      focusThread: (id) => useUi.getState().setActive(id),
-      afterComment: (id, composerId) => parent?.afterComment(id, composerId),
-    }),
-    [parent],
-  );
+  const actions = useCardActions();
   const seen = useUi.getState().seen; // 描き直すときの値（パネルと同じ）：読んだだけで、すぐ、たたまない
 
   return (

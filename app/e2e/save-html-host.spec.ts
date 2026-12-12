@@ -4,9 +4,10 @@
 // (C) 安全：スクリプトは定数の 1 つだけ・外への通信 0（ホストのスクリプトからも、止まる）・CSP 違反 0・枠から外へ出られない 6 種は、引き続き止まる。資料は作り物。
 import type { Frame, Locator, Page } from '@playwright/test';
 import { HOST_SCRIPT } from '../src/web/doc/export/exportScript';
+import { lum, type Rgb } from './color';
 import { contrastOf, download, EXPECTED_BLOCKED, openFile, removeSaved, seed } from './export-helpers';
 import { expect, test } from './fixtures';
-import { decodePng } from './samples';
+import { readPng } from './png';
 
 test.afterAll(removeSaved);
 
@@ -154,26 +155,19 @@ test.describe('(A) 枠の自動の高さ：状態の切り替え・窓の幅の�
 
 /** 図（Mermaid・draw.io）の、見えている方の、画素：地（いちばん多い色）と、いちばん離れた色（文字・線）のコントラスト・地の明るさ */
 async function diagramPixels(loc: Locator): Promise<{ bgLum: number; contrast: number }> {
-  const img = decodePng(await loc.screenshot());
-  const lum = ([r, g, b]: number[]): number => {
-    const f = (v: number): number => {
-      const c = v / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    };
-    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-  };
+  const img = readPng(await loc.screenshot());
   const counts = new Map<string, number>();
-  for (let y = 0; y < img.h; y += 2)
-    for (let x = 0; x < img.w; x += 2) {
+  for (let y = 0; y < img.height; y += 2)
+    for (let x = 0; x < img.width; x += 2) {
       const k = img.at(x, y).slice(0, 3).join(',');
       counts.set(k, (counts.get(k) ?? 0) + 1);
     }
   const [bgKey] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] as [string, number];
-  const bg = bgKey.split(',').map(Number);
+  const bg = bgKey.split(',').map(Number) as Rgb;
   let contrast = 1;
   for (const k of counts.keys()) {
     const a = lum(bg);
-    const b = lum(k.split(',').map(Number));
+    const b = lum(k.split(',').map(Number) as Rgb);
     contrast = Math.max(contrast, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
   }
   return { bgLum: lum(bg), contrast };

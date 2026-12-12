@@ -105,7 +105,7 @@ test.describe('ブラウザの通知（F41）', () => {
     await expect(bell(page)).toHaveAttribute('data-notify', 'off');
     await aiReply(app);
     await expect(ui(page).threads).toHaveCount(1);
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // 起きないことの確認：返信が画面に出たあと、通知の判断が済むまで
     expect(await notes(page)).toHaveLength(0);
   });
 
@@ -135,7 +135,7 @@ test.describe('ブラウザの通知（F41）', () => {
     expect(n?.options.silent).toBe(false);
     expect(JSON.stringify(n)).not.toContain('秘密の本文');
     // 同じ状態の取り直し・自分の操作では、増えない
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 起きないことの確認：取り直しが、もう 1 回入る長さ
     expect(await notes(page)).toHaveLength(1);
     // もう 1 つ届く：また出る（同じ tag）
     await aiReply(app, '二つ目です。');
@@ -174,15 +174,15 @@ test.describe('ブラウザの通知（F41）', () => {
     await aiReply(app, '読み込み前から、ある返信です。');
     await prepare(page, { notify: true, hidden: true }); // 画面を見ていない状態で、読み込む
     await expect(ui(page).threads).toHaveCount(1);
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(1200); // 起きないことの確認：最初の読み込みのあと、取り直しが入るまで
     expect(await notes(page)).toHaveLength(0); // 最初の読み込み
     await setHidden(page, false); // 画面を見ている
     await aiReply(app, '見ている間に届いた返信です。');
     await expect(ui(page).threads).toHaveCount(2);
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 起きないことの確認：同上
     expect(await notes(page)).toHaveLength(0);
     await setHidden(page, true); // 離れた：同じ状態（さっきの分）では、出さない
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 起きないことの確認：同上
     expect(await notes(page)).toHaveLength(0);
     await aiReply(app, '離れてから届いた返信です。');
     await expect.poll(() => notes(page).then((n) => n.length)).toBe(1);
@@ -192,7 +192,7 @@ test.describe('ブラウザの通知（F41）', () => {
     await prepare(page, { notify: false, hidden: true });
     await aiReply(app);
     await expect(ui(page).threads).toHaveCount(1);
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 起きないことの確認：同上
     expect(await notes(page)).toHaveLength(0);
   });
 
@@ -242,7 +242,7 @@ test.describe('ブラウザの通知（F41）', () => {
     await prepare(page, { notify: true });
     await aiReply(app, '見ている間に届く返信です。');
     await expect(u.threads).toHaveCount(1);
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(600); // 起きないことの確認：同上
     expect(await notes(page)).toHaveLength(0); // 見ている：出さない
     await u.threads.first().locator('.th-head').click(); // 読む（取得は、起きない）
     await expect(u.threads.first()).toHaveClass(/active/);
@@ -265,7 +265,7 @@ test.describe('ブラウザの通知（F41）', () => {
     await u.threads.first().getByRole('button', { name: '再開する' }).click(); // 解決の取り消し：未解決に戻る
     await page.locator('.tab', { hasText: '未解決' }).click();
     await expect(u.threads).toHaveCount(1);
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1000); // 起きないことの確認：同上
     expect(await notes(page)).toHaveLength(0);
   });
 

@@ -1,9 +1,10 @@
-// 枠（html-app・完全な HTML のページ）から来た値の、検査の道具（`htmlapp-bridge.ts`・`htmlapp-resize.ts`・`htmlpage-bridge.ts` と、画面の受け口が共有する）。
+// 枠（html-app・完全な HTML のページ）から来た値の、検査の道具（`htmlapp-bridge.ts`・`frame-size.ts`・`htmlpage-bridge.ts` と、画面の受け口が共有する）。
 // 検査の流儀：手で書く・**自分の持つキーだけを読む**・余分なキーは捨てる（過不足なし）・返す値は新しく作ったオブジェクト。DOM に触れない純粋な関数だけ。
+import type { Rect } from './types';
 
 export type Obj = Record<string, unknown>;
 export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const has = Object.prototype.hasOwnProperty;
+export const has = Object.prototype.hasOwnProperty;
 
 /** 自分の持つキーが、ちょうどこの一覧（過不足なし）。継承したキー・余分なキー・足りないキーは、不可 */
 export const exactKeys = (o: Obj, keys: readonly string[]): boolean => {
@@ -17,6 +18,20 @@ export const onlyKeys = (o: Obj, allowed: readonly string[]): boolean =>
 
 export const int = (v: unknown, min: number, max: number): number | null =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;
+
+/** 有限の数で、`[min, max]` の中（それ以外は null）。`int` と違い、小数を許す */
+export const fin = (v: unknown, min: number, max: number): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null;
+
+/** `{ x, y, w, h }`（過不足なし・整数。`x`・`y` は ±`max`、`w`・`h` は 0〜`max`）の矩形。枠の種類ごとに、座標の上限 `max` が違う（`COORD_MAX`・`PAGE_COORD_MAX`）。返すのは新しいオブジェクト */
+export function rectOf(v: unknown, max: number): Rect | null {
+  if (!isObj(v) || !exactKeys(v, ['x', 'y', 'w', 'h'])) return null;
+  const x = int(v.x, -max, max);
+  const y = int(v.y, -max, max);
+  const w = int(v.w, 0, max);
+  const h = int(v.h, 0, max);
+  return x === null || y === null || w === null || h === null ? null : { x, y, w, h };
+}
 
 /** 空白（改行・タブを含む）の連なりを 1 つの空白にして、前後を落とす */
 export const flat = (s: string): string => s.replace(/\s+/g, ' ').trim();

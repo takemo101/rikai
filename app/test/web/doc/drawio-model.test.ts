@@ -7,8 +7,8 @@ import {
   type DxVertex,
   inflateDiagram,
   LIMITS,
-  parseDrawio,
 } from '../../../src/web/doc/render/drawioModel';
+import { parseDrawio } from './parseDrawio';
 
 const wrap = (cells: string): string =>
   `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel>`;

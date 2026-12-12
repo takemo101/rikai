@@ -7,7 +7,7 @@ import { afterEach, beforeEach, test } from 'vitest';
 import { type AppType, createApp } from '../../src/server/app';
 import { frameDocument } from '../../src/server/appframe-bridge';
 import { PAGE_BRIDGE_SOURCE } from '../../src/server/appframe-page-bridge';
-import { MAX_HEIGHT } from '../../src/shared/htmlapp-resize';
+import { MAX_HEIGHT } from '../../src/shared/frame-size';
 import { PAGE_HTML_MAX, PAGE_MAX_HEIGHT } from '../../src/shared/htmlpage-bridge';
 import { makeTopic, type Project, removeProject, tempProject } from './helpers';
 import { PUBLIC_DIR } from './http-helpers';

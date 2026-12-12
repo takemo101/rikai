@@ -9,13 +9,15 @@ import { registeredFrames } from '../../../src/web/htmlapp/frameRegistry';
 import { memory } from '../../../src/web/htmlapp/frameState';
 import { PAGE_LOAD_FAILED, PAGE_LOAD_GRACE_MS } from '../../../src/web/htmlpage/pageLoad';
 import {
+  byId,
+  fromFrame,
+  htmlPage,
   installDialog,
   installPointerCapture,
   meta,
-  mockFetch,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   topicState,
 } from '../helpers';
 
@@ -32,7 +34,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const pagesMeta: Parameters<typeof meta>[0] = {
   pages: {
     root: { title: '図解', parent: null, versions: 3, createdAt: '', kind: 'html' },
@@ -42,21 +43,15 @@ const pagesMeta: Parameters<typeof meta>[0] = {
 /** v<n> のソース：2 行目だけが、版ごとに違う（版を取り違えると、見て分かる） */
 const SRC = (v: number): string => `<!doctype html>\n<h1>題</h1>\n<p>版 ${v} の内容</p>\n<p>共通の終わり</p>`;
 
-function server(src: (v: number) => string = SRC) {
-  return mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path)) return { body: topicState({ meta: meta(pagesMeta) }) };
-    const m = /^\/api\/page\/demo\/([^/]+)\/(\d+)$/.exec(req.path);
-    return m ? { body: { kind: 'html', html: src(Number(m[2])) } } : undefined;
+const server = (src: (v: number) => string = SRC) =>
+  serveTopic({
+    state: topicState({ meta: meta(pagesMeta) }),
+    pages: { root: (v) => htmlPage(src(v)), single: (v) => htmlPage(src(v)) },
   });
-}
 const frames = () => [...document.querySelectorAll<HTMLIFrameElement>('#compare iframe.appframe')];
 const select = (side: 'left' | 'right') =>
   document.querySelector(`[data-compare-select="${side}"]`) as HTMLSelectElement;
-const fromFrame = (f: HTMLIFrameElement, data: Record<string, unknown>) =>
-  act(() => {
-    window.dispatchEvent(new MessageEvent('message', { data: { __rikai: 1, ...data }, source: f.contentWindow }));
-  });
+const fromPage = (f: HTMLIFrameElement, data: Record<string, unknown>) => fromFrame(f, { __rikai: 1, ...data });
 async function openCompare(hash = '#/demo/root') {
   location.hash = hash;
   renderWithClient(<App />);
@@ -113,8 +108,8 @@ test('比較用ツールバー：幅・外観が、左右の枠そろって変�
   await waitFor(() => expect([l.dataset.mode, r.dataset.mode]).toEqual(['dark', 'dark']));
   expect(frames()[0]).toBe(l); // 同じ枠（作り直していない）
   // 高さ：その枠だけ
-  fromFrame(l, { type: 'resize', height: 5000 });
-  fromFrame(r, { type: 'resize', height: 1e12 });
+  fromPage(l, { type: 'resize', height: 5000 });
+  fromPage(r, { type: 'resize', height: 1e12 });
   await waitFor(() => expect(l.getAttribute('height')).toBe('5000'));
   await waitFor(() => expect(r.getAttribute('height')).toBe(String(PAGE_MAX_HEIGHT)));
   // 枠の外（この窓・別の窓）からの知らせは、受けない
@@ -192,7 +187,7 @@ test('枠の読み込みの失敗：中身の知らせ（resize）が来ない�
   const [l, r] = frames() as [HTMLIFrameElement, HTMLIFrameElement];
   fireEvent.load(l);
   fireEvent.load(r);
-  fromFrame(r, { type: 'resize', height: 400 }); // 右は、橋が動いた
+  fromPage(r, { type: 'resize', height: 400 }); // 右は、橋が動いた
   act(() => {
     vi.advanceTimersByTime(PAGE_LOAD_GRACE_MS + 10);
   });
@@ -205,7 +200,7 @@ test('枠の読み込みの失敗：中身の知らせ（resize）が来ない�
   fireEvent.click(note(l).querySelector('button') as HTMLElement);
   expect(note(l)).not.toBeVisible();
   expect(l.getAttribute('src')).toBe(src);
-  fromFrame(l, { type: 'resize', height: 300 });
+  fromPage(l, { type: 'resize', height: 300 });
   expect(note(l)).not.toBeVisible();
 });
 

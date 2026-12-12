@@ -13,7 +13,7 @@
 // ## (A) 枠の高さ
 //   画面では、枠の中の橋が `{ __rikai: 1, type: 'resize', height }` を親へ送り、親（`htmlapp/frameBridge.ts`）が、枠の高さを変える。書き出した文書にも、同じ橋が枠の中にある（`/appframe` の文書をそのまま入れる）ので、
 //   ここが、同じ知らせを受ける。**`event.source` が、この文書の枠（`iframe[data-auto]`）の `contentWindow` と一致するものだけ**（枠は sandbox で、`origin` は `"null"`：origin では判定できない）。
-//   高さは、数（有限・正）だけ。整数に丸めて、`shared/htmlapp-resize.ts` と同じ上下限に収める（画面の規則と同じ）。固定の高さの枠（`data-auto` がない）は、知らせを無視する。
+//   高さは、数（有限・正）だけ。整数に丸めて、`shared/frame-size.ts` と同じ上下限に収める（画面の規則と同じ）。固定の高さの枠（`data-auto` がない）は、知らせを無視する。
 //   書き出し時に測った高さは、`height` 属性に残る（このスクリプトが動かない環境の、初期値）。
 // ## (B) 外観
 //   既定は、OS の設定（`prefers-color-scheme`）に従う（`<html>` に `data-theme` なし）。ボタンを押すと、`<html data-theme="light|dark">` を切り替える（CSS が、OS の設定より優先する）。
@@ -27,7 +27,7 @@
 //   押した項目は、移動（なめらかなスクロール）が終わる（`scrollend`）まで、強調を固定する（途中の見出しを、強調が、通り過ぎない）。利用者が操作したとき・3 秒たったときも、解く。
 //   項目を押す：**履歴を積まず**（`history.replaceState`）見出しへ移る（項目を押すたびに「戻る」が増えない。ハッシュは更新される：リロード・共有で、同じ見出しへ）。見出しへ焦点を移す（次の Tab が、その先から始まる）。
 //   ハッシュつきで開いたとき：画像・枠の高さが落ち着いたあと（`load`・枠の高さの変化）に、利用者が操作するまで、見出しへ合わせ直す（読み込みで、位置がずれない）。
-import { MAX_HEIGHT, MIN_HEIGHT } from '../../../shared/htmlapp-resize';
+import { MAX_HEIGHT, MIN_HEIGHT } from '../../../shared/frame-size';
 import { THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
 import { ZIP_SOURCE } from './exportZip';
 

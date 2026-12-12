@@ -1,4 +1,4 @@
-// トーストの文言のうち、複数の場所で同じ意味で使うもの（1 か所に置いて、言い方をそろえる）。
+// トーストの文言のうち、複数の場所で同じ意味で使うもの・書き出し（保存）の成功／中止／失敗の文言（1 か所に置いて、言い方をそろえる）。
 // 文言の規則（トースト全体）：通常の知らせ＝「〜しました」「〜されました」（完了・変化）／エラー＝何が起きたか＋次にすること（「〜してください」）。です・ます体。文末に「。」は付けない（文の途中の「。」はよい）。
 // エラーかどうかは、`toast(msg, true)` の第 2 引数（見た目と読み上げが変わる：`layout/Toast.tsx`）。
 import { UNDO_WINDOW_MS } from '../../shared/undo';
@@ -7,22 +7,55 @@ import { UNDO_WINDOW_MS } from '../../shared/undo';
 export const RANGE_TOO_SMALL = '範囲が小さすぎます。ドラッグで、範囲を選んでください';
 /** 個別表示のステージで、範囲の位置が測れない */
 export const RANGE_UNMEASURABLE = '範囲が小さすぎるか、本文の枠の位置を測れません。もう一度、範囲を選んでください';
+/** 範囲を選んだ位置に、範囲の基準にできる本文がない（本文の範囲選択・HTML のページの範囲選択のどちらでも同じ） */
+export const REGION_NO_BASE = 'そこには本文がありません。本文の上で、範囲を選んでください';
+/** 範囲を選べる本文が、そもそもない */
+export const REGION_NO_TEXT = '範囲を選べる本文がありません';
 /** クリップボードへ書けない */
 export const COPY_FAILED = 'コピーできませんでした。文を選んで、コピーしてください';
 /** 画像のアップロード中は、コメント・返信を追加できない */
 export const UPLOADING_NOW = '画像のアップロード中です。終わってから、追加してください';
+
+// 保存（書き出し）：Markdown・HTML・PowerPoint・PDF
 /** 本文（Markdown・HTML のソース）を、ファイルとして保存できない（ブラウザが、ファイルを作れなかった）。`label`：押したボタンの名前（「Markdown を保存」・「HTML のソースを保存」：もう一度押すボタンを、案内する） */
 export const saveFailed = (label: string): string => `保存できませんでした。もう一度、「${label}」を押してください`;
+/** 本文が、まだ届いていない間、保存のボタンが押せない理由（`title`）。`failed`：取得に失敗している */
+export const saveSourceWait = (failed: boolean): string =>
+  failed ? '本文を取得できないため、保存できません' : '本文を読み込み中です';
 /** HTML を、ファイルとして保存できない（作る途中の失敗・ブラウザがファイルを作れなかった） */
 export const HTML_SAVE_FAILED = 'HTML を保存できませんでした。もう一度、「HTML を保存」を押してください';
+/** HTML を保存した（`size`：大きさの表示）。`lost`：読み込めず、文字に置き換えたものの名前（あれば、同じトーストで知らせる） */
+export const htmlSaved = (size: string, lost: readonly string[]): string =>
+  lost.length
+    ? `HTML を保存しました（${size}）。読み込めなかったものは、文字に置き換えました：${lost.join('、')}`
+    : `HTML を保存しました（${size}）`;
 /** PowerPoint を、ファイルとして保存できない（作る途中の失敗・ブラウザがファイルを作れなかった） */
 export const PPTX_SAVE_FAILED = 'PowerPoint を保存できませんでした。もう一度、「PowerPoint で保存」を押してください';
 /** スライドの表示が、まだ・もう、ない（保存を始められない） */
 export const PPTX_NOT_READY =
   'スライドの表示の準備ができていません。少し待って、もう一度、「PowerPoint で保存」を押してください';
+/** PowerPoint を保存した（スライドの枚数・大きさの表示・編集できる文字の行数・発表者ノートの数〔0 なら省く〕） */
+export const pptxSaved = (slides: number, size: string, lines: number, notes: number): string =>
+  `PowerPoint を保存しました（${slides} 枚・${size}・文字 ${lines} 行を編集できます${notes ? `・発表者ノート ${notes} 枚` : ''}）`;
+/** 利用者が、PowerPoint の保存を、やめた（エラーではない） */
+export const PPTX_CANCELLED = 'PowerPoint の保存を、やめました';
+/** PDF を、印刷の画面から保存できない（書き出しの組み立ての失敗） */
+export const PDF_SAVE_FAILED = 'PDF の保存を始められませんでした。もう一度、「PDF で保存」を押してください';
+/** 印刷の画面が出なかった（ブラウザが `print()` を止めた・枠を読み込めない。10 秒待っても、印刷の画面が始まらない） */
+export const PDF_PRINT_BLOCKED =
+  '印刷の画面を開けませんでした。ブラウザの印刷（Ctrl／⌘+P）を、書き出した HTML で、お使いください';
+/** 印刷の画面を開いている間の札（送り先の案内つき） */
+export const PDF_OPENED = '印刷の画面を開きました。送信先を「PDF に保存」にしてください';
+/** 資料のスクリプトを取り除いて印刷する（印刷の枠は、資料の JS を動かさない）：取り除いたものが 1 つ以上あったときの、始めのトースト・札の追記 */
+export const PDF_SCRIPTS_NOT_RUN =
+  '資料のスクリプトは、印刷では動かしません。JavaScript で描いた部分は、PDF に出ないことがあります';
+export const PDF_SCRIPTS_NOTE = '（資料のスクリプトは、動かしていません）';
 
 /** 終了したトピックは、閲覧専用（F54）：上の帯の文言・コメントの入口を開こうとしたときのトースト（同じ文） */
 export const READ_ONLY_REASON = 'このトピックはレビューを終了しています（閲覧専用・コメントできません）';
+/** コメントは最新版にだけ付けられる：トースト（コメントを足そうとした操作）と、個別表示の入口の `reason`（言い回しが違う：どちらも、そのまま） */
+export const COMMENT_LATEST_ONLY = 'コメントは最新版にだけ付けられます';
+export const COMMENT_LATEST_ONLY_REASON = '最新版にだけ、コメントを付けられます';
 
 /**
  * 未送信の発言を消した（F60）：トーストは、読み上げの窓口だけ（見た目は、削除した場所の「元に戻す」の帯が持つ）。消したものの呼び方は、発言の種類で決める。
@@ -69,14 +102,3 @@ export const slideLabelAdded = (label: string): string =>
 export const SLIDE_LABEL_SENT = 'すでに AI に送っています（取り消せません）';
 /** カードを押して、スライドを移せなかった（枠が応えない・読み込み中） */
 export const SLIDE_GOTO_FAILED = 'スライドを切り替えられませんでした。もう一度、カードを押してください';
-/** PDF を、印刷の画面から保存できない（書き出しの組み立ての失敗） */
-export const PDF_SAVE_FAILED = 'PDF の保存を始められませんでした。もう一度、「PDF で保存」を押してください';
-/** 印刷の画面が出なかった（ブラウザが `print()` を止めた・枠を読み込めない。10 秒待っても、印刷の画面が始まらない） */
-export const PDF_PRINT_BLOCKED =
-  '印刷の画面を開けませんでした。ブラウザの印刷（Ctrl／⌘+P）を、書き出した HTML で、お使いください';
-/** 印刷の画面を開いている間の札（送り先の案内つき） */
-export const PDF_OPENED = '印刷の画面を開きました。送信先を「PDF に保存」にしてください';
-/** 資料のスクリプトを取り除いて印刷する（印刷の枠は、資料の JS を動かさない）：取り除いたものが 1 つ以上あったときの、始めのトースト・札の追記 */
-export const PDF_SCRIPTS_NOT_RUN =
-  '資料のスクリプトは、印刷では動かしません。JavaScript で描いた部分は、PDF に出ないことがあります';
-export const PDF_SCRIPTS_NOTE = '（資料のスクリプトは、動かしていません）';

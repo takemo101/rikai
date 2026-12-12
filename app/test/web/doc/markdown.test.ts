@@ -1,16 +1,9 @@
 // @vitest-environment jsdom
 // Markdown → 無害化。資料は AI が書いた非信頼のデータ（N1〜N3・F28）：スクリプト・イベント属性・危険なリンク・外部画像・フォーム・style を、本文に入れない。
 import { expect, test } from 'vitest';
-import {
-  blockAnchor,
-  blockEls,
-  blockText,
-  markBlocks,
-  mediaOf,
-  plainText,
-  textIndex,
-} from '../../../src/web/doc/render/blocks';
+import { blockAnchor, blockEls, blockText, markBlocks, mediaOf, plainText } from '../../../src/web/doc/render/blocks';
 import { appHeight, mdToFragment } from '../../../src/web/doc/render/markdown';
+import { textIndex } from '../../../src/web/doc/render/textIndex';
 import { hash } from '../../../src/web/lib/dom';
 
 /** 断片を、HTML の文字列にする */

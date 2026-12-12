@@ -18,6 +18,7 @@ import {
   QUICK_LABELS,
   quoteOf,
   replyExpanded,
+  scopeToSlide,
   threadStatus,
   toggleQuickLabel,
   typeOther,
@@ -338,4 +339,16 @@ test('toggleQuickLabel：入っていなければ足す・1 行として入っ�
   expect(toggleQuickLabel(`ここが\n${q1}\n${q2}`, q1)).toBe(`ここが\n${q2}`); // 途中の行だけ
   expect(toggleQuickLabel(`ここが\n${q1}`, q1)).toBe('ここが'); // 書いた文は、残る
   expect(toggleQuickLabel(`${q1}（図で）`, q1)).toBe(`${q1}（図で）\n${q1}`); // 直した行は、触らず、足す
+});
+
+test('scopeToSlide：位置から導いたスライドが、いまのものだけ。位置の決まらないものは入らない。位置づけが済む前（slideOf なし）は、絞らない', () => {
+  const ts = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'floating' }];
+  const slideOf = new Map([
+    ['a', 0],
+    ['b', 1],
+    ['c', 1],
+  ]);
+  expect(scopeToSlide(ts, slideOf, 1).map((t) => t.id)).toEqual(['b', 'c']);
+  expect(scopeToSlide(ts, slideOf, 2)).toEqual([]);
+  expect(scopeToSlide(ts, undefined, 1)).toBe(ts);
 });

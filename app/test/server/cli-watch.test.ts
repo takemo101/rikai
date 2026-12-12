@@ -167,7 +167,7 @@ test('届いている round がなければ、何も出さずに待つ。--timeo
 test('失敗：トピックがない・名前がない・--timeout が不正 → 標準出力に 1 行の {"event":"error","ok":false,"errors"}・標準エラーに診断・終了コード 1（待たない）', async () => {
   for (const [args, message] of [
     [['watch', 'nothing'], /トピックがありません: nothing/],
-    [['watch'], /トピック名は/],
+    [['watch'], /トピック名を指定してください（例：rikai watch <topic>）/],
     [['watch', 'demo', '--timeout', 'abc'], /--timeout は、0 より大きい秒数/],
     [['watch', 'demo', '--timeout', '0'], /--timeout は、0 より大きい秒数/],
     [['watch', 'demo', '--timeout'], /--timeout は、0 より大きい秒数/],

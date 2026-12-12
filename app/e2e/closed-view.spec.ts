@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
+import { contrast } from './color';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
 import { addTextComment, dragSelect, hoverBlock, stableBox, submitAll, ui } from './ui';
@@ -179,10 +180,10 @@ test.describe('終了したトピックの閲覧（F54）', () => {
 
     // 本文の入口：文を選んでも、ブロックにマウスを置いても、「コメント」は出ない
     await dragSelect(page, '別の段落です');
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // 起きないことの確認：選択のあと、「コメント」の帯が出るまでの間（出ない）
     await expect(u.actbar).toBeHidden();
     await hoverBlock(page, page.locator('#article .blk', { hasText: '別の段落です' }).first());
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // 起きないことの確認：マウスを置いたあと、帯が出るまでの間（出ない）
     await expect(u.actbar).toBeHidden();
     await expect(u.actComment).toHaveCount(0);
 
@@ -315,11 +316,6 @@ test.describe('終了したトピックの閲覧（F54）', () => {
   }) => {
     const u = ui(page);
     await seed(page, app);
-    const lum = (c: string) => {
-      const [r, g, b] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number) as [number, number, number];
-      const f = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-    };
     const heights: Record<string, { top: number; docbar: number }> = {};
     for (const w of [1360, 1100, 420]) {
       await page.setViewportSize({ width: w, height: 900 });
@@ -363,8 +359,7 @@ test.describe('終了したトピックの閲覧（F54）', () => {
           ink: getComputedStyle(e).color,
           bg: getComputedStyle(e).backgroundColor,
         }));
-        const [a, b] = [lum(c.ink), lum(c.bg)];
-        expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${label}：コントラスト`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(c.ink, c.bg), `${label}：コントラスト`).toBeGreaterThanOrEqual(4.5);
         // 状態の札・「AI に送る」は、窓の中にあり、重ならない
         const sub = (await u.submit.boundingBox()) as { x: number; width: number };
         expect(sub.x + sub.width, `${label}：AI に送る`).toBeLessThanOrEqual(w);
@@ -424,7 +419,7 @@ test.describe('終了したトピックの閲覧（F54）', () => {
       await page.goto(opened.json.url);
       await page.locator('#article .blk').first().waitFor();
       await endViaUi(page);
-      await page.waitForTimeout(IDLE * 3); // 旧は 800ms で終わった。いまは、タブ（変更の通知の接続）がある間は、終わらない
+      await page.waitForTimeout(IDLE * 3); // 起きないことの確認：旧は 800ms で終わった。いまは、タブ（変更の通知の接続）がある間は、終わらない
       expect(alive(), 'タブが開いている').toBe(true);
       await expect(ui(page).closedbar).toBeVisible();
       await expect(ui(page).article).toContainText('猫は朝によく鳴きます');

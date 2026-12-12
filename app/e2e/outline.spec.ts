@@ -3,7 +3,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { makePng } from './samples';
-import { addTextComment, box, dragBox, fillAndAdd, settled, submitAll, ui } from './ui';
+import { addTextComment, box, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
 
 const BT = '```';
 const SLUG = 'outline';
@@ -611,7 +611,7 @@ test.describe('本文・範囲コメントに影響しない', () => {
     await fillAndAdd(page, '範囲へのコメント');
     await expect(page.locator('#badges .regionbox')).toHaveCount(1);
     await expect(u.bno).toHaveCount(1);
-    await page.waitForTimeout(400);
+    for (const loc of [page.locator('#article img'), page.locator('#badges .regionbox'), u.bno]) await stableBox(loc);
     const rel = (b: { x: number; y: number; width: number; height: number }, o: { x: number; y: number }) => ({
       x: Math.round((b.x - o.x) * 100) / 100,
       y: Math.round((b.y - o.y) * 100) / 100,
@@ -674,7 +674,8 @@ test.describe('本文・範囲コメントに影響しない', () => {
     const on = await absolute(page);
     await page.addStyleTag({ content: '#side .toc { display: none !important; }' });
     await expect(toc(page)).toBeHidden();
-    await page.waitForTimeout(400);
+    for (const loc of [ui(page).article, ui(page).panel, page.locator('#badges .regionbox'), ui(page).bno])
+      await stableBox(loc);
     const off = await absolute(page);
     expect(off).toEqual(on);
   });

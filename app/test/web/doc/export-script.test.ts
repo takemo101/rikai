@@ -5,7 +5,7 @@
 // 通信・eval・HTML の組み立てを、文字として含まない。
 
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { MAX_HEIGHT, MIN_HEIGHT } from '../../../src/shared/htmlapp-resize';
+import { MAX_HEIGHT, MIN_HEIGHT } from '../../../src/shared/frame-size';
 import { THEME_BUTTON_ID, THEME_KEY } from '../../../src/web/doc/export/exportCommon';
 import { HOST_SCRIPT, READ_LINE, TOC_KEY, WIDE_MIN } from '../../../src/web/doc/export/exportScript';
 import { activeHeading } from '../../../src/web/layout/outlineHeadings';
@@ -94,7 +94,7 @@ test('高さの検査：数（有限・正）だけ。NaN・Infinity・負・0�
   expect(height('auto')).toBe('300');
 });
 
-test('高さの丸め：整数に・画面の枠と同じ上下限（shared/htmlapp-resize）に収める', () => {
+test('高さの丸め：整数に・画面の枠と同じ上下限（shared/frame-size）に収める', () => {
   run();
   const w = frame('auto').contentWindow;
   send(w, resize(300.6));

@@ -6,12 +6,9 @@ import fs from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
 import { EXPLAINER, noDeck, SLIDES } from './page-samples';
-import { articleFrame, frameRect, innerFrame, openHtml, type Rc, toScreen, within } from './page-ui';
+import { articleFrame, frameRect, innerFrame, openHtml, type Rc, shot, toScreen, within } from './page-ui';
 import { near, readPng } from './png';
 import { box, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
-
-const SHOTS = '/tmp/HtmlPageS4-shots';
-fs.mkdirSync(SHOTS, { recursive: true });
 
 // ---- 資料（作り物。AI が書くのと同じ作り方：安定した id・100vh を使わない） ----
 
@@ -154,7 +151,7 @@ test.describe('完全な HTML のページ：範囲のコメント', () => {
     within(pb.y, drag.y, 2, '枠の上');
     within(pb.width, drag.w, 2, '枠の幅');
     within(pb.height, drag.h, 2, '枠の高さ');
-    await page.screenshot({ path: `${SHOTS}/colors-pending.png` });
+    await shot(page, 'colors-pending');
 
     await fillAndAdd(page, 'この色の境目は何ですか');
     await expect(u.bno).toHaveText(['1']);
@@ -169,7 +166,7 @@ test.describe('完全な HTML のページ：範囲のコメント', () => {
     const nb = await box(u.bno.first());
     within(nb.y + nb.height / 2, rb.y, 18, '丸の高さ');
     await expect(u.threads.first().locator('.msg.user img')).toHaveCount(1); // カードにも、範囲の画像
-    await page.screenshot({ path: `${SHOTS}/colors-placed.png` });
+    await shot(page, 'colors-placed');
 
     const { item, msg } = await sendAndPull(page, app);
     const a = item.anchor;
@@ -260,7 +257,7 @@ test.describe('完全な HTML のページ：範囲のコメント', () => {
     const { msg } = await sendAndPull(page, app, 'sl');
     const png = readPng(fs.readFileSync(msg.images[0]));
     expect(near(png.pixel(png.width - 3, png.height - 3), [30, 41, 59], 12), '地は #1e293b').toBe(true);
-    await page.screenshot({ path: `${SHOTS}/slides-760-dark.png` });
+    await shot(page, 'slides-760-dark');
   });
 
   test('縮小した枠（幅 1920 を、本文の幅に収める）：枠の座標への変換（縮小率）が効く。範囲の枠・比率・画像が、縮小しない枠と同じ', async ({
@@ -271,7 +268,7 @@ test.describe('完全な HTML のページ：範囲のコメント', () => {
     const u = ui(page);
     await page.locator('button[data-width="1920"]').click();
     await expect(articleFrame(page)).toHaveCSS('width', '1920px');
-    await page.waitForTimeout(600);
+    await stableBox(articleFrame(page)); // 縮小した枠の位置が、落ち着くまで
     const fb = await box(articleFrame(page));
     expect(fb.width).toBeLessThan(1920 * 0.6); // 縮小している
     const band = await frameRect(page, '#band');
@@ -318,15 +315,18 @@ test.describe('完全な HTML のページ：範囲のコメント', () => {
     await app.apply({ revisions: [{ page: 'root', html: v2 }], replies: [] }, { topic: 'pg' });
     await expect(page.locator('#top-title')).toBeVisible();
     await expect(u.bno).toHaveText(['1']);
-    await expect
-      .poll(async () => (await frameRect(page, '#red')).y, { timeout: 15_000 })
-      .toBeGreaterThan(redBefore.y + 20);
-    await page.waitForTimeout(800);
-    const after = await rel();
-    within(after.y, before.y, 3, '枠の上（基準の箱からの位置）');
-    within(after.x, before.x, 2, '枠の左（基準の箱からの位置）');
-    within(after.w, before.w, 2, '枠の幅');
-    within(after.h, before.h, 2, '枠の高さ');
+    // 新しい版の枠に作り直される間は、読めない（枠が外れる）：読めるまで、やり直す
+    await expect(async () => {
+      expect((await frameRect(page, '#red')).y).toBeGreaterThan(redBefore.y + 20);
+    }).toPass({ timeout: 15_000 });
+    // 範囲の枠が、基準の箱に付いて、動き終わるまで
+    await expect(async () => {
+      const after = await rel();
+      within(after.y, before.y, 3, '枠の上（基準の箱からの位置）');
+      within(after.x, before.x, 2, '枠の左（基準の箱からの位置）');
+      within(after.w, before.w, 2, '枠の幅');
+      within(after.h, before.h, 2, '枠の高さ');
+    }).toPass({ timeout: 10_000 });
   });
 
   test('巨大なページ（要素 6000 個）：範囲と重なる所だけを複製するので、画像になる（3000 超でも失敗しない）。画素が、目印の色', async ({
@@ -468,7 +468,7 @@ test.describe('完全な HTML のページ：範囲のコメント', () => {
   }) => {
     await openHtml(page, app, HOSTILE, 'ho', '敵意');
     const u = ui(page);
-    await page.waitForTimeout(600); // 偽のメッセージが、何度も届く
+    await page.waitForTimeout(600); // 偽のメッセージが、何度も届く（否定の確認：画面が壊れず、偽の入力欄が「できない」こと）
     await expect(u.composer).toHaveCount(0);
     await expect(u.toast).toBeHidden();
     const red = await frameRect(page, '#red');

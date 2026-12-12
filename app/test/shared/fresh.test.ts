@@ -1,6 +1,6 @@
 // 新着の判定に使う ID の要約（F46）：返信・質問・未回答・版・上限・壊れた入力。画面（開いているトピック）とサーバー（一覧の fresh）が、同じ関数を使う
 import { expect, test } from 'vitest';
-import { answerOf, askStale, awaitsAnswer, FRESH_MAX, freshOf, freshSize } from '../../src/shared/fresh';
+import { answerOf, askStale, awaitsAnswer, FRESH_MAX, freshOf } from '../../src/shared/fresh';
 import type { Message, PageInfo, Thread } from '../../src/shared/types';
 
 const ASK = { type: 'yes_no', question: '？' } as const;
@@ -61,7 +61,6 @@ test('上限：各項目は、新しい側（ID の連番が大きい側）か�
   for (const id of f.openAsks) expect(f.asks).toContain(id);
   expect(freshOf([T('t', [...msgs, ...asks])], pages({ root: 30 })).replies).toHaveLength(30);
   expect(FRESH_MAX).toBe(200);
-  expect(freshSize(f)).toBe(40);
 });
 
 test('壊れた入力（threads が配列でない・messages が配列でない・pages がない）でも、集められる分だけ集める', () => {

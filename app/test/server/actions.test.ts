@@ -335,3 +335,13 @@ test('Submit：AI に渡すメッセージの形（キーの順・空文字と 0
   assert.deepEqual(Object.keys(item.new[0]), ['id', 'author', 'kind', 'text', 'to', 'revision']);
   assert.deepEqual(item.new[0], { id: 'n1', author: 'user', kind: 'followup', text: '', to: '', revision: 0 });
 });
+
+test('comment：ページ名が `Object.prototype` の名前（constructor・__proto__・toString）でも、「ページがありません」（誤った文言にならない）', () => {
+  for (const page of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    assert.throws(
+      () => p.actions.comment({ topic: 'demo', page, version: 1, anchor: null, text: 'x' }),
+      httpError(400, /^ページがありません$/),
+      page,
+    );
+  }
+});

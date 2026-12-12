@@ -420,3 +420,37 @@ test('null・省略は、いままでどおり「なし」として受ける', (
   assert.deepEqual(r.repliedThreads, [id]);
   expect(p.agent.cmdApply('demo', null).handledRounds).toEqual([]);
 });
+
+// ページ ID は、`Object.prototype` の名前（`constructor`）でもよい（`SLUG_RE` を通る）。継承の名前を、「すでに直した」「直したページがある」と見ない
+test('ページ ID が `constructor` でも、新しいページ・新しい版・返信が、ほかの ID と同じに扱われる', () => {
+  p.agent.cmdApply('demo', { pages: [{ id: 'constructor', title: '構築', markdown: '# 構築\n\n本文です。' }] });
+  const id = p.actions.comment({
+    topic: 'demo',
+    page: 'constructor',
+    version: 1,
+    anchor: null,
+    text: '質問です',
+  }).thread;
+  submit(p);
+  // 直す前（1 回目の apply）：revisions を渡さない返信に、`revision` は付かない
+  const r1 = p.agent.cmdApply('demo', { replies: [{ thread: id, body: '返信' }] });
+  assert.deepEqual(r1.revised, {});
+  const sent = readThreads(p).threads.find((t) => t.id === id) as Thread;
+  assert.equal(sent.messages.at(-1)?.revision, undefined, '直していないページの返信に、版は付かない');
+
+  const r2 = p.agent.cmdApply('demo', {
+    revisions: [{ page: 'constructor', markdown: '# 構築\n\n直しました。' }],
+  });
+  assert.deepEqual({ ...r2.revised }, { constructor: 2 });
+  assert.equal(p.store.pageOf(p.store.loadMeta('demo'), 'constructor')?.versions, 2);
+  assert.throws(
+    () =>
+      p.agent.cmdApply('demo', {
+        revisions: [
+          { page: 'constructor', markdown: '# a' },
+          { page: 'constructor', markdown: '# b' },
+        ],
+      }),
+    httpError(400, /1回の apply で2回直せない: constructor/),
+  ); // 本物の「2 回直す」は、これまでどおり断る
+});

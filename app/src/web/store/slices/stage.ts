@@ -2,7 +2,7 @@
 // `ui.sideOpen`・`sideW`・`panelW` などの保存値は、**書き換えない**（最大表示は、CSS のクラスだけで、列の割り当てを上書きする：`styles/app.css` の最大表示のブロック）。
 // 1 つの操作は 1 回の `set`。ほかのスライスの項目は、直接書かず、公開された「次の状態を返す関数」を合成する（`closeSideDrawerState`）。
 // 比べる画面（C）が開くときは、最大表示を解く：`compare.ts` が、`leaveMax` を自分の `set` に合成する。
-// スライドの状態（`slideFilter`・`overview`…）は、このスライスに足す（SL1）：項目・操作・`initialStage`・`leaveMax` に、足すだけ。
+// スライドの絞り込み・概観・解説欄（`slideFilter`・`overview`・`notesOpen`）は、別のスライス（`deckUi.ts`）。
 import type { StateCreator } from 'zustand';
 import type { UiStore } from '../createUi';
 import { closeSideDrawerState } from './settings';
@@ -15,7 +15,7 @@ export interface StageState {
   max: boolean;
   /** 最大表示で、本文の上に重ねて開いている欄（同時に開くのは 1 つ）。null：どちらも閉じている */
   drawer: MaxDrawer | null;
-  /** 最大表示で、解説のシートを開いているか（スライドのあるページだけ：SL1 が出す） */
+  /** 最大表示で、解説のシートを開いているか（スライドのあるページだけ） */
   notes: boolean;
   /** 最大表示で、その場で開いているスレッド（印・番号の丸を押した：浮かぶカード）。null：開いていない */
   pop: string | null;

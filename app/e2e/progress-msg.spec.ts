@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
+import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 
 const note = (page: Page) => page.locator('#top-ai');
@@ -11,15 +12,6 @@ const progress = async (app: RikaiApp, topic: string, text: string) => {
   expect(r.code, r.stdout).toBe(0);
   expect(r.json.shown).toBe(true);
 };
-
-const lum = ([r, g, b]: number[]): number => {
-  const f = (v: number) => {
-    const c = (v ?? 0) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r as number) + 0.7152 * f(g as number) + 0.0722 * f(b as number);
-};
-const rgb = (s: string): number[] => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
 
 test('出る → apply で消える。見えるのは「AI：」＋文。読み上げの領域は、role=status で、文を持つ', async ({
   page,
@@ -137,9 +129,7 @@ test('ダーク・ライトとも、進捗の文字は、背景に対して AA�
       fg: getComputedStyle(document.querySelector('#top-ai .chip-t') as HTMLElement).color,
       bg: getComputedStyle(document.querySelector('#top') as HTMLElement).backgroundColor,
     }));
-    const [a, b] = [lum(rgb(c.fg)), lum(rgb(c.bg))];
-    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-    expect(ratio, `${scheme}：${c.fg} / ${c.bg}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(c.fg, c.bg), `${scheme}：${c.fg} / ${c.bg}`).toBeGreaterThanOrEqual(4.5);
   }
 });
 

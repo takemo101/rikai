@@ -3,9 +3,8 @@
 // ブロックが見つからないのは、**描き終えた、いまの版の DocModel に、ない**とき（`lost`）だけ。描き直している途中（古い DocModel・別の版の DocModel）は、待つ（`pending`）。
 import { useMemo } from 'react';
 import type { Rect, Thread } from '../../shared/types';
-import type { BlockEl } from '../doc/render/blocks';
 import { useView, type View } from '../lib/view';
-import { type DocModel, docOrder, locBlockEl, locRatio, useDoc } from '../store/doc';
+import { type BlockEl, type DocModel, docOrder, locBlockEl, locRatio, useDoc } from '../store/doc';
 import { type FocusRef, useUi } from '../store/ui';
 import { resolveFocusBlock, threadsInBlock } from './focusBlock';
 

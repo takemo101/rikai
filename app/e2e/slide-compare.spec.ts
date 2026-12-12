@@ -3,11 +3,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { innerFrame, openHtmlTopic } from './page-ui';
-
-const SHOTS = process.env.SL5_SHOTS ?? '';
-const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
-};
+import { shot } from './slide-ui';
 
 const HEAD = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>比較の見本</title><style>
   body{margin:0;background:var(--color-bg);color:var(--color-ink);font:44px/1.6 var(--font-sans)}

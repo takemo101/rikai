@@ -2,7 +2,7 @@
 // 実際の Chrome・本物のマウス・キー。資料・コメントは、作り物。外への通信 0（フォントも 127.0.0.1：N1）・悪意のある TeX でスクリプトが動かず・止まらない（N3）。
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
-import { decodePng } from './samples';
+import { readPng } from './png';
 import { box, dragBox, fillAndAdd, settled, submitAll, ui } from './ui';
 
 const BT = '```';
@@ -40,9 +40,9 @@ async function open(page: Page, app: RikaiApp, md = DOC(), slug = 'mt') {
 }
 
 const blocks = (page: Page) => page.locator('#article .math-block');
-const lbx = (page: Page) => page.locator('#lightbox');
+const lbx = (page: Page) => ui(page).lightbox;
 const stage = (page: Page) => page.locator('#lightbox .lb-stage.math');
-const dockComposer = (page: Page) => page.locator('#lightbox .fv-dock .thread.composer');
+const dockComposer = (page: Page) => ui(page).dockComposer;
 const regionTool = (page: Page) => page.locator('#lightbox .fv-tools [data-tool="region"]');
 
 /** 本文の、文字（needle）の、画面の座標（左端・右端。テキストノードの中） */
@@ -192,9 +192,9 @@ test.describe('数式：記法と描画', () => {
     });
     expect(colors.math).toBe(colors.art);
     expect(colors.math).not.toBe('rgb(0, 0, 0)');
-    const png = decodePng(await blocks(page).first().screenshot());
+    const png = readPng(await blocks(page).first().screenshot());
     let bright = 0;
-    for (let y = 0; y < png.h; y++) for (let x = 0; x < png.w; x++) if ((png.at(x, y)[0] ?? 0) > 180) bright++;
+    for (let y = 0; y < png.height; y++) for (let x = 0; x < png.width; x++) if ((png.at(x, y)[0] ?? 0) > 180) bright++;
     expect(bright).toBeGreaterThan(80); // 暗い地に、明るい文字
     expect(png.at(1, 1)[0]).toBeLessThan(60);
   });

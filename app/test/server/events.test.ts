@@ -52,7 +52,7 @@ function spyWatch() {
 
 async function serve(feedOpts?: FeedOptions) {
   const feed = createChangeFeed(p.store, feedOpts);
-  const s = await startServer(p.store, p.hooks, PUBLIC_DIR, feed);
+  const s = await startServer(p.store, { hooks: p.hooks, publicDir: PUBLIC_DIR, feed });
   const stop = () => {
     s.server.closeAllConnections();
     s.server.close();

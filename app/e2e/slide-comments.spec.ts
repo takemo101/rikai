@@ -3,39 +3,17 @@
 // 「このスライド｜すべて」／ワンクリックのラベル（押す→`poll` に文→もう一度で消える→送信後は押せない→連打・2 タブで 1 件）／AI の `threads[]` の `anchor.slide`＋`ask`（「？確認問題」）／
 // 版 2（並べ替え・追加・削除・`id` の変更）→付いてくる／要確認／要素・範囲のコメント／最大表示（浮かぶカード）／ダーク・1360／760／スライドのないページ・通常の表示が変わらない。
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from './fixtures';
-import {
-  articleFrame,
-  type Box,
-  dragInFrame,
-  highlightTexts,
-  innerFrame,
-  openHtml,
-  pickBtn,
-  screenRect,
-  textRects,
-} from './page-ui';
+import { expect, type RikaiApp, test } from './fixtures';
+import { articleFrame, type Box, dragInFrame, highlightTexts, pickBtn, screenRect, textRects } from './page-ui';
 import { CDECK, deckOf, S_EXPIRED, S_INTRO, S_TOKEN, withId } from './slide-comments-samples';
+import { card, count, nextBtn, openDeck, shot } from './slide-ui';
 import { clickAtUntilPicked, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
 
 const SLUG = 'dk';
 const LABEL = { confused: 'このスライドが、わかりません', example: '具体例で説明してください' };
 
-const SHOTS = process.env.SL2_SHOTS ?? '';
-const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
-
-const count = (page: Page): Locator => page.locator('.deckbar .dk-count');
-const nextBtn = (page: Page): Locator => page.getByRole('button', { name: '次へ進む' });
-const card = (page: Page, n: number): Locator => page.locator('.slide-list .sl-card').nth(n - 1);
-
-/** スライド表示で開く（`openHtml` の `slide`）。現在のスライドが 1 になるまで */
-async function openDeck(page: Page, app: Parameters<typeof openHtml>[1], html = CDECK, slug = SLUG): Promise<void> {
-  await openHtml(page, app, html, slug, '認証のスライド');
-  await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-  await expect(count(page)).toHaveText(/^1 \/ \d+$/);
-}
+const openCards = (page: Page, app: RikaiApp): Promise<void> =>
+  openDeck(page, app, CDECK, { slug: SLUG, title: '認証のスライド' });
 
 /** n 枚目へ（左の一覧）。現在の位置が変わるまで */
 async function goTo(page: Page, n: number): Promise<void> {
@@ -62,7 +40,7 @@ test.describe('スライド表示：コメント', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
     await addComment(page, '署名と有効期限を確かめてから', 'ここは、順序が分かりません');
@@ -90,7 +68,7 @@ test.describe('スライド表示：コメント', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
     await addComment(page, '署名と有効期限を確かめてから', 'トークンの質問');
@@ -123,12 +101,12 @@ test.describe('スライド表示：コメント', () => {
     await expect(count(page)).toHaveText('3 / 4'); // 前のカードの待ちが、あとから戻さない
   });
 
-  test('カードを押して別のスライドへ移ったあと：番号の丸と強調（文の範囲）が、対象の文の近くに見える。強調の動きはない（動きも、動きの印も、枠の中にない）', async ({
+  test('カードを押して別のスライドへ移ったあと：番号の丸と強調（文の範囲）が、対象の文の近くに見える', async ({
     page,
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     const u = ui(page);
     await goTo(page, 3);
     await addComment(page, '更新用の鍵で', '期限の質問');
@@ -148,12 +126,6 @@ test.describe('スライド表示：コメント', () => {
     expect(badge.y + badge.height >= r0.top - 2).toBe(true);
     // 強調：対象の文が、枠の中で強調されている（印だけで、どこが対象か分かる）
     await expect.poll(() => highlightTexts(page, 'rk-active')).toContain('更新用の鍵で');
-    // 強調の動きは、ない：枠の中に、動き・動きの印がない（資料に動きを足さない）
-    const fx = await innerFrame(page).evaluate(() => ({
-      anims: document.getAnimations().length,
-      marks: document.querySelectorAll('[data-rk-pulse],[data-rk-in],[data-rk-hide],[data-rk-tr]').length,
-    }));
-    expect(fx).toEqual({ anims: 0, marks: 0 });
     await shot(page, 'jump-card-mark');
   });
 
@@ -162,7 +134,7 @@ test.describe('スライド表示：コメント', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
     await addComment(page, '署名と有効期限を確かめてから', 'トークンの質問');
@@ -200,7 +172,7 @@ test.describe('スライド表示：ワンクリックのラベル', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
     await expect(chip(page, 'confused')).toHaveAttribute('aria-pressed', 'false');
@@ -243,7 +215,7 @@ test.describe('スライド表示：ワンクリックのラベル', () => {
 
   test('連打・2 つのタブ：同じスライドの、同じラベルは、1 件だけ', async ({ page, app, context }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     await goTo(page, 3);
     const c = chip(page, 'confused');
     await c.click({ clickCount: 2 }); // 連打：2 回目は、結果が届く前（押している間は、同じラベルを押せない）
@@ -251,7 +223,7 @@ test.describe('スライド表示：ワンクリックのラベル', () => {
     // 2 つ目のタブ：同じ画面から、同じラベルを、ほぼ同時に
     const page2 = await context.newPage();
     await page2.goto(page.url());
-    await page2.locator('.slide-list .sl-card').nth(2).click();
+    await card(page2, 3).click();
     await expect(page2.locator('#threads .slabel[data-label="confused"]')).toHaveAttribute('aria-pressed', 'true', {
       timeout: 15_000,
     });
@@ -301,7 +273,7 @@ test.describe('スライド表示：要素・範囲のコメント', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
     await pickBtn(page).click();
@@ -336,7 +308,7 @@ test.describe('スライド表示：要素・範囲のコメント', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
     await expect(u.regbtn).toBeVisible();
@@ -372,7 +344,7 @@ test.describe('スライド表示：確認問題（AI の threads[] の anchor.s
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     const u = ui(page);
     const bad = await app.apply(
       { threads: [{ page: 'root', anchor: { slide: { id: 'nope' } }, body: '質問', ask: ASK }] },
@@ -422,7 +394,7 @@ test.describe('スライド表示：版を進めても、コメントが付い�
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     const u = ui(page);
     await goTo(page, 3);
     await chip(page, 'confused').click(); // s-expired
@@ -488,7 +460,7 @@ test.describe('スライド表示：最大表示・ダーク・狭い窓', () =>
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
     await page.locator('#btn-max').click();
@@ -521,11 +493,10 @@ test.describe('スライド表示：最大表示・ダーク・狭い窓', () =>
     await page.setViewportSize({ width: 760, height: 800 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await app.open(page);
-    await openDeck(page, app);
+    await openCards(page, app);
     await nextBtn(page).click(); // 左の一覧は、重なって開く窓：◀ ▶ で、2 枚目へ
     await expect(count(page)).toHaveText('2 / 4');
     // 760 は、右のパネルが重なって開く（ドロワー）：コメントの入口を開く
-    await page.screenshot({ path: '/tmp/SL2-shots/dbg760.png' });
     const toggle = page.getByRole('button', { name: /コメント/ }).first();
     if (!(await page.locator('#threads').isVisible())) await toggle.click();
     await expect(page.locator('#threads')).toBeVisible();

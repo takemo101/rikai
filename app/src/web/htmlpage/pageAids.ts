@@ -5,11 +5,11 @@
 // 要確認の候補（`FollowNote`）への入口は `pageHost()`（枠が 1 つだけ：いまの枠の索引で、候補のオフセットを、アンカーにする／本文で見せる）。
 // 本文（Markdown）の `followPreview.ts` と同じ約束：候補へ動かして、4 秒だけ、薄く塗る・コメントの印を隠している間（F56）は、塗らず、動かすだけ・本文（枠の DOM）は変えない（CSS の Custom Highlight API）。
 import type { HlMark, LocateTarget, PageDoc } from '../../shared/htmlpage-bridge';
+import { blockIndexAt } from '../../shared/htmlpage-bridge';
 import type { Anchor, Rect } from '../../shared/types';
 import type { PageFrameRef } from '../store/doc';
 import { usePageOutline } from '../store/pageOutline';
 import { useUi } from '../store/ui';
-import { blockIndexAt } from './pageModel';
 import { headingTargets, headingTid, outlineHeadingsOf } from './pageOutline';
 import { anchorOfRange } from './pageReanchor';
 

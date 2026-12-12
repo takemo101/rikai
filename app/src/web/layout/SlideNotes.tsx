@@ -1,15 +1,15 @@
 // スライド表示（F73）の解説欄（舞台の下）：現在のスライドの `aside.notes` の文字（AI の補足：理解のため。発表の原稿ではない）。**文字だけ**：React の子として出す（`textContent` と同じ：HTML・Markdown を解釈しない：N3）。
 // 枠が送る `note` は、検査済み・見える形（`parseSlides`）で、2000 字まで。**橋が、空白を 1 つの空白に詰めた 1 行**で送るので、段落・箇条書きは、元から届かない：読みやすさのために、`。` の後ろで、1 文ずつの段落に分ける（`splitSentences`：文字は、増やさない・削らない）。
 // スライドの中には出さない（`aside.notes` は、スライド表示で `display: none`）。
-// **高さは固定**（スライドを移っても変わらない：舞台が揺れない）：本文の領域に対する割合（`ui.notesH`）× 領域の高さ（`lib/notesHeight.ts`・`htmlpage/deckLayout.ts` が測る）。長くて収まらない解説は、本文（`.sn-body`）の中でスクロール（スライドを移ると、先頭に戻る：`key`）。
+// **高さは固定**（スライドを移っても変わらない：舞台が揺れない）：本文の領域に対する割合（`ui.notesH`）× 領域の高さ（`lib/notesHeight.ts`・`lib/deckLayout.ts` が測る）。長くて収まらない解説は、本文（`.sn-body`）の中でスクロール（スライドを移ると、先頭に戻る：`key`）。
 //   **解説のないスライド**：欄は、同じ高さのまま、「このスライドには、解説がありません」を出す。**デッキのどのスライドにも解説がない**ときだけ、欄ごと出さない（`slides[].note` から判定）。
 //   欄の上端に、高さを変える仕切り（`NotesResizer.tsx`）。
 // 領域：見出し行（「解説（AI の補足）」と「n 枚目」：ボタン。`aria-expanded`）と、本文。
-// 畳む／広げる：**通常の表示**は `slideView.notesOpen`（スライドを移っても保つ・保存しない。まだ選んでいなければ、窓の高さで決める：`deck` の `notesFit` が偽なら、畳んで始める）。畳むと、高さは見出し行だけ（舞台が広がる）：広げると、設定した高さに戻る。
+// 畳む／広げる：**通常の表示**は `deckUi.notesOpen`（スライドを移っても保つ・保存しない。まだ選んでいなければ、窓の高さで決める：`deck` の `notesFit` が偽なら、畳んで始める）。畳むと、高さは見出し行だけ（舞台が広がる）：広げると、設定した高さに戻る。
 //   **最大表示**（F74）は、舞台を最大にするので、いつもは出さない：小さな帯の「解説」（`MaxBar.tsx`）で開くシートで、状態は `stage.notes`（Esc で閉じる：`lib/escape.ts`）。高さは、通常と同じ値（仕切りもある）。
 import { ChevronDown } from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
-import { type DeckBox, type DeckMetrics, measureDeck, notesFit, observeDeck } from '../htmlpage/deckLayout';
+import { type DeckBox, type DeckMetrics, measureDeck, notesFit, observeDeck } from '../lib/deckLayout';
 import { notesBounds, notesPx } from '../lib/notesHeight';
 import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';

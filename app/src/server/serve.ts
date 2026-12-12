@@ -9,8 +9,8 @@ import { getRequestListener } from '@hono/node-server';
 import { type ActionHooks, createActions } from './actions';
 import { createApp } from './app';
 import { portCandidates } from './port';
+import { readServerInfo, removeServerInfo } from './serveInfo';
 import type { Store } from './store';
-import { readJSON } from './util';
 import { type ChangeFeed, createChangeFeed } from './watch';
 
 export interface RunningServer {
@@ -111,23 +111,26 @@ function listenOn(server: http.Server, port: number): Promise<void> {
   return promise;
 }
 
+export interface StartServerOptions {
+  /** 操作のフック（既定は何もしない） */
+  hooks?: ActionHooks;
+  /** 画面の置き場。省略すると、バンドル（rikai.js）の横の public/ */
+  publicDir?: string;
+  /** 変更の通知（SSE）の元。省略すると、ここで作る（テストは、`fs.watch` の差し替えなどのために渡す） */
+  feed?: ChangeFeed;
+  /** リクエストが来るたびに呼ぶ（`rikai serve` が、終わるまでの待ちを延ばす） */
+  onRequest?: () => void;
+}
+
 /**
  * サーバーを起こして、待ち受けを始める。テストも使う。
  * ポートは、プロジェクトのルートの realpath から決まる候補（`portCandidates`）を、順に試す。使われていれば、次の番号・最後は OS の空きポート（`listenFirstFree`）。
  * 合言葉は、ポートが同じでも、起動のたびに作る。
  * ポートは、待ち受けが始まってから分かる（Host・Origin の検査と Cookie の名前に使うので、そのあとで、アプリを作る）。
  * 先にポートだけ取って閉じる方法は、閉じてから開くまでの間に、ほかのプロセスに取られうるので、使わない。
- * publicDir：画面の置き場。省略すると、バンドル（rikai.js）の横の public/
- * feed：変更の通知（SSE）の元。省略すると、ここで作る（テストは、`fs.watch` の差し替えなどのために渡す）
- * onRequest：リクエストが来るたびに呼ぶ（`rikai serve` が、終わるまでの待ちを延ばす）
  */
-export async function startServer(
-  store: Store,
-  hooks: ActionHooks = {},
-  publicDir: string = path.join(__dirname, 'public'),
-  feed: ChangeFeed = createChangeFeed(store),
-  onRequest?: () => void,
-): Promise<RunningServer> {
+export async function startServer(store: Store, options: StartServerOptions = {}): Promise<RunningServer> {
+  const { hooks = {}, publicDir = path.join(__dirname, 'public'), feed = createChangeFeed(store), onRequest } = options;
   store.ensureBase();
   const token = crypto.randomBytes(24).toString('hex');
   const server = http.createServer();
@@ -154,10 +157,10 @@ export async function startServer(
 /** .server.json が自分のものなら消して、プロセスを終える */
 export function shutdown(store: Store): never {
   try {
-    const info = readJSON<{ pid?: number } | null>(store.serverFile(), null);
-    if (info && info.pid === process.pid) fs.unlinkSync(store.serverFile());
+    const info = readServerInfo(store);
+    if (info && info.pid === process.pid) removeServerInfo(store);
   } catch {
-    // 消せなくても、終わる
+    // 読めない（壊れた JSON など）：消さずに、終わる
   }
   process.exit(0);
 }

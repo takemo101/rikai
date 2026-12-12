@@ -58,7 +58,7 @@ const WRITE_CALLS = [
  * - util.ts：`writeJSON`（一時ファイル + rename）
  * - written.ts：`mutate()` が操作に渡す書き込みの記録（送った記録 `rounds/`・apply の版と記録。失敗したら、mutate が戻す）。下の (2) が、ロックを持っているか確かめる
  * - actions.ts：添付の画像（`mutate()` の中）
- * - serve.ts・cli/main.ts：サーバーの起動情報（`.server.json`・`.server.log`）。トピックの中身ではない
+ * - serveInfo.ts・cli/viewer.ts：サーバーの起動情報（`.server.json`・`.server.log`）。トピックの中身ではない
  * - app.ts・appframe.ts・watch.ts など、ここにないファイル：0（HTTP の入口は、`actions` を呼ぶだけ。読み取りは、何も書かない）
  */
 const ALLOWED: Record<string, Partial<Record<(typeof WRITE_CALLS)[number], number>>> = {
@@ -66,8 +66,8 @@ const ALLOWED: Record<string, Partial<Record<(typeof WRITE_CALLS)[number], numbe
   'server/util.ts': { writeFileSync: 1, renameSync: 1, rmSync: 1 },
   'server/written.ts': { mkdirSync: 1, writeFileSync: 2, rmSync: 2, writeJSON: 1 },
   'server/actions.ts': { mkdirSync: 1, writeFileSync: 1, renameSync: 1 },
-  'server/serve.ts': { unlinkSync: 1 },
-  'cli/main.ts': { writeJSON: 1, unlinkSync: 2, openSync: 1 },
+  'server/serveInfo.ts': { writeJSON: 1, unlinkSync: 1 },
+  'cli/viewer.ts': { openSync: 1 },
 };
 
 function sources(dir: string): string[] {

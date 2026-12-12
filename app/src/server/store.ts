@@ -53,13 +53,13 @@ export interface Store {
   tdir(slug: string): string;
   serverFile(): string;
   ensureBase(): void;
-  withLock<T>(slug: string, fn: () => T): T;
   loadMeta(slug: string): Meta;
-  saveMeta(m: Meta): void;
   loadThreads(slug: string): ThreadsFile;
   saveThreads(slug: string, t: ThreadsFile): void;
   /** ページの、ある版のファイル：Markdown のページは `vN.md`・HTML のページは `vN.html`（`meta.pages[page].kind`） */
   pageFileOf(meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string;
+  /** ページの情報（なければ null）。ページ名は、外から来る：`Object.prototype` の名前（`constructor` など）は、ページではない */
+  pageOf(meta: Pick<Meta, 'pages'>, page: string): PageInfo | null;
   /** 変更の入口：ロックの下で、`fn` と、`threads.json`・`meta.json` の保存が、すべて成功するか、何も書かない。`fn` が、ファイルを書くときは、`written` を通す（失敗したら、戻す） */
   mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile, written: Written) => T): T;
   listTopics(): Meta[];
@@ -88,6 +88,12 @@ export function countUnsent(th: ThreadsFile): number {
 
 export const nextId = (th: ThreadsFile, prefix: string): string => `${prefix}${++th.seq}`;
 
+/** HTML のページの 1 版が、上限（`PAGE_HTML_MAX`）を超えるなら、断る文言（超えなければ null）。`subject`：何が大きいか（`HTML`・`pages[0].html`） */
+export const htmlTooBigMessage = (body: string, subject: string): string | null =>
+  Buffer.byteLength(body, 'utf8') > PAGE_HTML_MAX
+    ? `${subject} が大きすぎます（1 つの版は ${PAGE_HTML_MAX / 1024 / 1024}MB まで）`
+    : null;
+
 export function createStore(root: string): Store {
   const base = path.join(root, '.rikai');
 
@@ -112,7 +118,9 @@ export function createStore(root: string): Store {
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
         try {
           if (Date.now() - fs.statSync(dir).mtimeMs > 15000) fs.rmdirSync(dir);
-        } catch {}
+        } catch {
+          // 古いロックを掃けなかった（ほかの操作が先に消した・権限）：下で、待つか、8 秒で断る
+        }
         if (Date.now() - start > 8000)
           throw new HttpError(503, 'ほかの操作が続いています。少し待って、もう一度試してください');
         sleepSync(30);
@@ -123,7 +131,9 @@ export function createStore(root: string): Store {
     } finally {
       try {
         fs.rmdirSync(dir);
-      } catch {}
+      } catch {
+        // 解放できない：ロックは、15 秒を過ぎれば、次の操作が掃く（それまで、次の操作は、最大 8 秒待って 503）
+      }
     }
   }
 
@@ -155,6 +165,9 @@ export function createStore(root: string): Store {
   const threadsFile = (slug: string): string => path.join(tdir(slug), 'threads.json');
   const loadThreads = (slug: string): ThreadsFile => readJSON<ThreadsFile>(threadsFile(slug), { seq: 0, threads: [] });
   const saveThreads = (slug: string, t: ThreadsFile): void => writeJSON(threadsFile(slug), t);
+  // ページの情報。ページ名は、URL・画面から来る：`constructor`・`__proto__` のような、Object の名前は、ページではない
+  const pageOf = (meta: Pick<Meta, 'pages'>, page: string): PageInfo | null =>
+    Object.hasOwn(meta.pages, page) ? (meta.pages[page] ?? null) : null;
   const pageFileOf = (meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string =>
     path.join(tdir(meta.slug), 'pages', page, `v${v}.${meta.pages[page]?.kind === 'html' ? 'html' : 'md'}`);
 
@@ -206,8 +219,8 @@ export function createStore(root: string): Store {
         400,
         html ? '資料(HTML)が空です。標準入力で渡してください' : '資料(Markdown)が空です。標準入力で渡してください',
       );
-    if (html && Buffer.byteLength(body, 'utf8') > PAGE_HTML_MAX)
-      throw new HttpError(400, `HTML が大きすぎます（1 つの版は ${PAGE_HTML_MAX / 1024 / 1024}MB まで）`);
+    const tooBig = html ? htmlTooBigMessage(body, 'HTML') : null;
+    if (tooBig) throw new HttpError(400, tooBig);
     ensureBase();
     fs.mkdirSync(tdir(slug), { recursive: true });
     return withLock(slug, () => {
@@ -285,12 +298,11 @@ export function createStore(root: string): Store {
     tdir,
     serverFile,
     ensureBase,
-    withLock,
     loadMeta,
-    saveMeta,
     loadThreads,
     saveThreads,
     pageFileOf,
+    pageOf,
     mutate,
     listTopics,
     topicState,

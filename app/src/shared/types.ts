@@ -228,7 +228,7 @@ export interface FollowOut {
  * コメントの位置の手がかり（出力にだけ付ける。保存しない）：poll・pull の `items[].anchor.where`。サーバーが、コメントを付けた版の `vN.md` から求める（`shared/where.ts`）。
  * `headings`：見出しの階層（上位から。見出しより前なら空）。`block`：その見出しの下の、何番目の最上位ブロックか（1 始まり。**見出しそのものへのコメントは 0**）。
  * `lines`：`version` の `vN.md` の行番号（1 始まり。開始・終了）。`approx`：引用が元の文字で見つからない・決められないので、**ブロック全体の行**
- * HTML のページ（`kind: html`）：`vN.html` から求める（`shared/where-html.ts`）。`block` は付かない。`lines` は、引用の最初の文字から最後の文字まで（要素・範囲は、開始タグから終了タグまで）の、`vN.html` の行。
+ * HTML のページ（`kind: html`）：`vN.html` から求める（`shared/where-html.ts`・`html-index.ts`）。`block` は付かない。`lines` は、引用の最初の文字から最後の文字まで（要素・範囲は、開始タグから終了タグまで）の、`vN.html` の行。
  * `approx` は、同じ引用が要素の中に複数あって決められないので、**要素全体の行**。見つからない・決められないものには、`where` を付けない（嘘の位置を出さない）
  */
 export interface Where {

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
 import { NOTES_KEY_STEP, NOTES_PAGE_STEP, notesRatio } from '../lib/notesHeight';
 import { useUi } from '../store/ui';
+import { useBodyClass } from './useBodyClass';
 
 interface Props {
   /** いまの高さ（px）・範囲（px）・本文の領域の高さ（割合に直すための） */
@@ -45,11 +46,7 @@ export function NotesResizer({ px, min, max, total }: Props) {
     useUi.getState().setNotesH(notesRatio(Math.min(Math.max(next, l.min), l.max), l.total));
   };
 
-  // ドラッグの間、全体を、選択できない・上下リサイズのカーソルにする（body.resizing-row）
-  useEffect(() => {
-    document.body.classList.toggle('resizing-row', drag);
-    return () => document.body.classList.remove('resizing-row');
-  }, [drag]);
+  useBodyClass('resizing-row', drag); // ドラッグの間、全体を、選択できない・上下リサイズのカーソルにする
   useEffect(
     () => () => {
       if (frame.current) cancelAnimationFrame(frame.current);

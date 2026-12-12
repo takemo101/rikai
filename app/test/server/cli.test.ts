@@ -7,8 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
+import { WAIT_TIMEOUT_SEC } from '../../src/cli/args';
 import { COMMAND_NAMES, infoReply, topHelp } from '../../src/cli/help';
-import { WAIT_TIMEOUT_SEC } from '../../src/server/agent';
 import { addComment, cliResult, makeTopic, removeProject, runCli, singleAsk, submit, tempProject } from './helpers';
 
 interface ServerInfo {
@@ -180,6 +180,88 @@ test('open --view：終了したトピックを、開き直さずに見る（clo
     killServer(root, pid);
   }
 }, 40_000);
+
+// ---- open は、閉じていないトピックを書かない（rev を上げない）／stop は、動いているサーバーだけを止める ----
+
+const revOf = (root: string, slug: string): number =>
+  (JSON.parse(fs.readFileSync(path.join(root, '.rikai', slug, 'meta.json'), 'utf8')) as { rev: number }).rev;
+
+test('open：閉じていないトピックは、書き直さない（rev が変わらない。画面に、無用の「変わった」を送らない）。閉じたトピックは、開き直す', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-open-rev-'));
+  const run = (...args: string[]) => runCli(root, args, '# 題\n');
+  const closedOf = () => JSON.parse(fs.readFileSync(path.join(root, '.rikai', 'one', 'meta.json'), 'utf8')).closed;
+  let pid = 0;
+  try {
+    run('new', 'one', '--title', '一');
+    const rev = revOf(root, 'one');
+    run('open', 'one', '--no-open');
+    pid = serverInfo(root).pid;
+    assert.equal(revOf(root, 'one'), rev, '新しいトピックに open：書かない');
+    run('open', 'one', '--no-open');
+    assert.equal(revOf(root, 'one'), rev, '開いているトピックに、もう一度 open：書かない');
+
+    assert.equal((await post(serverInfo(root), 'end', 'one')).status, 200);
+    const closedRev = revOf(root, 'one');
+    assert.equal(closedOf(), true);
+    run('open', 'one', '--no-open');
+    assert.equal(closedOf(), false, '閉じたトピックは、開き直す');
+    assert.equal(revOf(root, 'one'), closedRev + 1, '開き直しは、書く（1 回だけ）');
+  } finally {
+    killServer(root, pid);
+  }
+}, 40_000);
+
+/** 終わったプロセスの pid（いまは、どのプロセスでもない） */
+const deadPid = (): number => cp.spawnSync(process.execPath, ['-e', '0']).pid;
+
+test('stop：動いていないサーバーの .server.json（強制終了で残った）は、止めたことにしない（stopped: false）。.server.json は消える', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-stop-'));
+  const run = (...args: string[]) => runCli(root, args, '# 題\n');
+  try {
+    run('new', 'one', '--title', '一');
+    const file = path.join(root, '.rikai', '.server.json');
+    fs.writeFileSync(file, JSON.stringify({ pid: deadPid(), port: 1, token: 'x' }));
+    assert.deepEqual(JSON.parse(run('stop')), { ok: true, stopped: false });
+    assert.equal(fs.existsSync(file), false, '古い .server.json は、消す');
+    assert.deepEqual(JSON.parse(run('stop')), { ok: true, stopped: false }, '何もないときも、同じ');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('stop：.server.json の pid が、別のプロセス（rikai のサーバーではない）になっていても、そのプロセスに、何も送らない', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-stop-'));
+  const run = (...args: string[]) => runCli(root, args, '# 題\n');
+  const other = cp.spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const pid = other.pid as number;
+  try {
+    run('new', 'one', '--title', '一');
+    fs.writeFileSync(path.join(root, '.rikai', '.server.json'), JSON.stringify({ pid, port: 1, token: 'x' }));
+    assert.deepEqual(JSON.parse(run('stop')), { ok: true, stopped: false });
+    assert.equal(await waitDead(pid, 500), false, '無関係のプロセスは、終わらせない');
+  } finally {
+    other.kill('SIGKILL');
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('stop：動いているサーバーは止める（stopped: true・プロセスが終わる・.server.json が消える）。続けて、もう一度 stop は、stopped: false', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-stop-'));
+  const run = (...args: string[]) => runCli(root, args, '# 題\n');
+  let pid = 0;
+  try {
+    run('new', 'one', '--title', '一');
+    run('open', 'one', '--no-open');
+    pid = serverInfo(root).pid;
+    assert.equal(alive(pid), true);
+    assert.deepEqual(JSON.parse(run('stop')), { ok: true, stopped: true });
+    assert.equal(await waitDead(pid, 5000), true, 'サーバーのプロセスが終わる');
+    assert.equal(fs.existsSync(path.join(root, '.rikai', '.server.json')), false);
+    assert.deepEqual(JSON.parse(run('stop')), { ok: true, stopped: false });
+  } finally {
+    killServer(root, pid);
+  }
+}, 30_000);
 
 // ---- 追加：移植で足した検査（CLI の入口：引数・出力・終了コード。サーバーを起こさない部分） ----
 
@@ -370,6 +452,25 @@ test('失敗は、{ ok: false, errors } を標準出力に出して、終了コ�
   } finally {
     removeProject(p);
   }
+});
+
+test('トピック名が要るコマンドで、トピック名を省くと、「トピック名を指定してください（例：rikai <コマンド> <topic>）」で断る（「…: undefined」にしない）。サーバーも、.rikai/ も作らない', () => {
+  inEmptyProject((root) => {
+    // `watch` は、1 行の error（`cli-watch.test.ts`）
+    for (const cmd of ['new', 'open', 'poll', 'pull', 'apply', 'progress']) {
+      const r = cliResult(root, [cmd], '{}');
+      assert.equal(r.status, 1, cmd);
+      assert.deepEqual(
+        JSON.parse(r.stdout),
+        { ok: false, errors: [`トピック名を指定してください（例：rikai ${cmd} <topic>）`] },
+        cmd,
+      );
+    }
+    // オプションだけで、トピック名がない（`--title` は、値を取る）
+    const r = cliResult(root, ['new', '--title', '題'], '# 題\n');
+    assert.equal(r.status, 1);
+    assert.match((JSON.parse(r.stdout) as { errors: string[] }).errors[0] ?? '', /^トピック名を指定してください/);
+  });
 });
 
 test('new → (画面の操作) → pull → apply → status が、CLI で通る。pull の出力は、peek と同じ', () => {

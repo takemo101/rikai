@@ -1,6 +1,6 @@
 // Mermaid の図。mermaid は、動的 import（別の chunk。図のない資料では、読まない）。
 // `securityLevel: 'strict'`。図のソースは、`data-mermaid` に、URI エンコードして持つ（DOMPurify が、属性を落とさないように）。
-import { $$, h } from '../../lib/dom';
+import { $$, h, safeDecode } from '../../lib/dom';
 import { type ResolvedTheme, resolvedTheme } from '../../lib/theme';
 
 type MermaidApi = typeof import('mermaid')['default'];
@@ -70,8 +70,9 @@ function renderQueued(theme: ResolvedTheme, id: string, code: string): Promise<s
   return run;
 }
 
-/** 描いた図（SVG）の、キャッシュ。キーに、外観を含める（ライトの図を、ダークで使い回さない） */
+/** 描いた図（SVG）の、キャッシュ。キーに、外観を含める（ライトの図を、ダークで使い回さない）。`CACHE_MAX` 件で全消し（`drawio.ts` と同じ） */
 export const svgCacheKey = (theme: ResolvedTheme, code: string): string => `${theme}\n${code}`;
+const CACHE_MAX = 60;
 const svgCache = new Map<string, string>();
 let mermaidSeq = 0;
 
@@ -79,16 +80,12 @@ let mermaidSeq = 0;
 export async function fillMermaid(container: ParentNode, forced?: ResolvedTheme): Promise<void> {
   const jobs: Promise<void>[] = [];
   for (const el of $$('.mermaid-block', container)) {
-    let code: string;
-    try {
-      code = decodeURIComponent(el.dataset.mermaid || '');
-    } catch {
-      code = el.dataset.mermaid || '';
-    }
+    const code = safeDecode(el.dataset.mermaid || '');
     const theme = forced ?? resolvedTheme();
     const key = svgCacheKey(theme, code);
     const cached = svgCache.get(key);
     if (cached !== undefined) {
+      el.classList.remove('mermaid-error');
       el.innerHTML = cached;
       continue;
     }
@@ -99,7 +96,9 @@ export async function fillMermaid(container: ParentNode, forced?: ResolvedTheme)
           const svg = await renderQueued(theme, id, code);
           // 描いている間に、外観が変わっていたら、この図は、捨てる（キャッシュに入れない・置かない）。変わったときの描き直しが、いまの外観で描く
           if (!forced && resolvedTheme() !== theme) return;
+          if (svgCache.size >= CACHE_MAX) svgCache.clear();
           svgCache.set(key, svg);
+          el.classList.remove('mermaid-error');
           el.innerHTML = svg;
         } catch {
           document.getElementById(`d${id}`)?.remove();

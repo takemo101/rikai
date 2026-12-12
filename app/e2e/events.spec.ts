@@ -34,6 +34,22 @@ async function readyRefetched(px: Relay): Promise<void> {
     .toBe(true);
 }
 
+/** 画面の `path` への要求のあとに、一覧とトピックの取り直しが来るのを待つ（送信の通知で起きる取り直しが済んでから、次へ進む。固定の秒数では待たない） */
+async function refetchedAfter(px: Relay, path: string): Promise<void> {
+  await expect
+    .poll(
+      () => {
+        const paths = px.served.map((r) => r.path);
+        const at = paths.lastIndexOf(path);
+        if (at < 0) return false;
+        const rest = paths.slice(at + 1);
+        return rest.some((p) => /^\/api\/topics(?:\?|$)/.test(p)) && rest.some((p) => /^\/api\/topic\//.test(p));
+      },
+      { message: `${path} のあとの、一覧・トピックの取り直し`, timeout: 10_000 },
+    )
+    .toBe(true);
+}
+
 /** 中継の前で、ページを開き、通知につながる（サーバー側の接続が 1 本になる）のと、ready の取り直しが済むのを、待つ */
 async function openLive(px: Relay, page: Page, slug: string): Promise<void> {
   await px.open(page, `#/${slug}/root`);
@@ -70,6 +86,7 @@ async function commentAndSubmit(page: Page, slug: string): Promise<number> {
 }
 
 test.describe('サーバーからの通知（SSE）', () => {
+  test.describe.configure({ timeout: 120_000 }); // 長い待ち（10 秒の観測が何度か・複数のタブ）が重なる試験が多い。実効 60 秒のままだと、負荷で落ちる（過去）
   test('CLI の apply の返信が、500ms 以内に画面に出る（以前は、最大 1.5 秒）', async ({ page, app }) => {
     const u = ui(page);
     const px = await startProxy(app.root);
@@ -80,7 +97,7 @@ test.describe('サーバーからの通知（SSE）', () => {
       await submitAll(page);
       const r1 = await app.nextRound();
       const tid = r1.items[0].thread;
-      await page.waitForTimeout(400);
+      await refetchedAfter(px, '/api/submit'); // 送信の通知による取り直しの途中に、最初の apply を重ねない
 
       // 1 回目：round の返信。2 回目からは、同じスレッドへの追加の返信。取得の周期の、どの位置でも、500ms 以内
       for (let i = 1; i <= 5; i++) {
@@ -104,7 +121,7 @@ test.describe('サーバーからの通知（SSE）', () => {
       const reads = countReads(page);
       await openLive(px, page, app.slug);
       reads.length = 0;
-      await page.waitForTimeout(4600); // 以前なら、3 回の取得
+      await page.waitForTimeout(4600); // 起きないことの確認：以前の定期の取得（1.5 秒ごと）の 3 回ぶん
       expect(reads).toEqual([]);
     } finally {
       await px.down();
@@ -168,11 +185,11 @@ test.describe('サーバーからの通知（SSE）', () => {
       await addTextComment(page, '猫は朝によく鳴きます', '回復後のコメント');
       await submitAll(page);
       const r1 = await app.nextRound();
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(300); // 送信の通知による取り直しが済むまで（次の行で、取得の数を 0 に戻す）。要求の記録では、その取り直しの終わりを見分けられない
       reads.length = 0;
       await app.apply({ round: 1, replies: [{ thread: r1.items[0].thread, body: '回復後の返信' }] });
       await expect(u.threads.first().locator('.msg.ai')).toContainText('回復後の返信');
-      await page.waitForTimeout(3600);
+      await page.waitForTimeout(3600); // 起きないことの確認：定期の取得（1.5 秒ごと）が 2 回以上あるはずの長さ（通知の分だけで、増えない）
       expect(reads.filter((p) => !/\/api\/(topics|topic\/demo)$/.test(p))).toEqual([]);
       expect(reads.length, '通知の分（一覧とトピックを 1 回ずつ）だけで、定期の取得は、ない').toBeLessThanOrEqual(2);
     } finally {
@@ -218,21 +235,21 @@ test.describe('サーバーからの通知（SSE）', () => {
       const pages = [page, await page.context().newPage(), await page.context().newPage()];
       await openLive(px, pages[0] as Page, app.slug); // 最初のタブが、ワーカーを作る
       for (const p of pages.slice(1)) await px.open(p, `#/${app.slug}/root`);
-      await (pages[1] as Page).waitForTimeout(500);
+      await (pages[1] as Page).waitForTimeout(500); // 起きないことの確認：あとから開いたタブが、接続を増やさない
       expect(px.sse()).toBe(1);
       await commentAndSubmit(pages[1] as Page, app.slug);
       const r1 = await app.nextRound();
       for (const p of pages) await expect(ui(p).threads).toHaveCount(1, { timeout: 2000 });
 
       await (pages[0] as Page).close();
-      await (pages[1] as Page).waitForTimeout(300);
+      await (pages[1] as Page).waitForTimeout(300); // 閉じたタブの `bye`（pagehide）が、ワーカーに届いて、ポートが外れるまで（ワーカーの中は、外から見えない）
       await app.apply({ round: 1, replies: [{ thread: r1.items[0].thread, body: '1 つ目を閉じたあと' }] });
       for (const p of pages.slice(1))
         await expect(ui(p).threads.first().locator('.msg.ai')).toContainText('1 つ目を閉じたあと');
       expect(px.sse()).toBe(1);
 
       await (pages[1] as Page).close();
-      await (pages[2] as Page).waitForTimeout(300);
+      await (pages[2] as Page).waitForTimeout(300); // 同上
       await app.apply({ replies: [{ thread: r1.items[0].thread, body: '2 つ目も閉じたあと' }] });
       await expect(
         ui(pages[2] as Page)
@@ -267,8 +284,7 @@ test.describe('サーバーからの通知（SSE）', () => {
       reads.length = 0;
       await app.apply({ round: 1, replies: [{ thread: r1.items[0].thread, body: 'ポーリングの返信' }] });
       await expect(u.threads.first().locator('.msg.ai')).toContainText('ポーリングの返信', { timeout: 3000 });
-      await page.waitForTimeout(1600);
-      expect(reads.length, '定期の取得は、続く').toBeGreaterThanOrEqual(2);
+      await expect.poll(() => reads.length, { message: '定期の取得は、続く', timeout: 5000 }).toBeGreaterThanOrEqual(2);
       expect(events, '/api/events への要求').toEqual([]);
       expect(px.sse()).toBe(0);
     } finally {

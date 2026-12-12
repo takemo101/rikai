@@ -1,18 +1,11 @@
 // 文の選択 → コメントの対象（アンカー）。範囲の名前（`regionLabel`）。
 // 本文の文字の数え方は、位置づけ（`doc/render/highlights.ts` の `applyHighlights`）と同じ：`textIndex` が、`.diffbox`・Mermaid・html-app の中の文字を除く。
 import type { Anchor } from '../../shared/types';
-import {
-  blockAnchor,
-  boundaryOffset,
-  contentText,
-  DIAGRAM_SEL,
-  diagramLabel,
-  elOf,
-  isDiagram,
-  type TextIndex,
-  textIndex,
-} from '../doc/render/blocks';
+import { blockAnchor, contentText, DIAGRAM_SEL, diagramLabel, isDiagram } from '../doc/render/blocks';
+import { boundaryOffset, type TextIndex, textIndex } from '../doc/render/textIndex';
 import { trunc } from '../lib/dom';
+
+const elOf = (n: Node): Element | null => (n.nodeType === 1 ? (n as Element) : n.parentElement);
 
 /** 引用の長さの上限（これを超える選択は、先頭からここまで） */
 export const QUOTE_MAX = 2000;

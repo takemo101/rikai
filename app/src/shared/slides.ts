@@ -1,9 +1,12 @@
 // スライドモード（F73）の契約：型・上限・位置の計算・規約の検出・コメントの結び付け・理解の状態。**純粋・依存なし**（DOM・ストア・Node の API に触れない。画面・サーバー・橋の試験が共有する）。
-// 枠の中の橋（`server/appframe-deck-bridge.ts`）が使う規則（`SLIDE_RULE`・上限）も、ここが正本：橋の文字列と、`hasDeck`（ソースの字句の検査）が、同じ数・同じ順を数える。
-// 枠から来た値の検査（`parseSlides`・`parseSlideState`・`parseSlideThumb`・`parseNav`）は `htmlpage-bridge.ts`（S0 と同じ流儀）。ここは、検査済みの値だけを受ける。
+// 枠の中の橋（`server/appframe-deck-bridge.ts`）が使う規則（`SLIDE_RULE`・上限）も、ここが正本：橋の文字列と、`deck-scan.ts` の `hasDeck`（ソースの字句の検査）が、同じ数・同じ順を数える。
+// 枠から来た値の検査（`parseSlides`・`parseSlideState`・`parseSlideThumb`・`parseSlideRuns`・`parseNav`・`parseKey`）は `htmlpage-bridge.ts`（S0 と同じ流儀）。ここは、検査済みの値だけを受ける。
 //
 // **位置**：現在のスライドの番号（0 始まり）だけ。スライドは、静止した 1 枚の絵：段階表示・動きはない。親が計算し（`nextSlide`・`prevSlide`）、`goto`（絶対の番号）で枠へ頼む。橋は、位置を計算しない。
 
+import { similarity } from './anchor';
+import { flat } from './frame-check';
+import { blockIndexAt } from './htmlpage-bridge';
 import { SLIDE_H, SLIDE_W } from './slide-stage';
 import type { SlideRef } from './types';
 
@@ -60,8 +63,6 @@ export const SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
 export const SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 /** スライドの数え方（橋の文字列と、`hasDeck` が使う）：セレクター・入れ子は外側だけ・上限 */
 export const SLIDE_RULE = { selector: 'section.slide', nested: 'outer', max: SLIDES_MAX } as const;
-/** 「このページを、スライドとして扱う」最小の枚数（1 枚だけなら、スライドではない） */
-export const DECK_MIN_SLIDES = 2;
 
 // ---- 型 ----
 
@@ -98,138 +99,6 @@ export function prevSlide(count: number, cur: number): number | null {
   return Number.isInteger(count) && isIdx(cur, count) && cur > 0 ? cur - 1 : null;
 }
 
-// ---- 規約の検出（親が「スライドのあるページ」を決める） ----
-
-/**
- * クエリ `?deck=` の検査：値が、ちょうど `['1']` のときだけ真（`parseMode` と同じ厳しさ。`['1','1']`・`['true']`・なし・空は、偽）。
- * 文書へ埋め込むのは、ここを通った真偽だけ（クエリの文字列を、そのまま入れない）
- */
-export const parseDeck = (values: readonly string[] | undefined): boolean => values?.length === 1 && values[0] === '1';
-
-const has = Object.prototype.hasOwnProperty;
-const RAW_END = {
-  script: /<\/script[\s/>]/gi,
-  style: /<\/style[\s/>]/gi,
-  textarea: /<\/textarea[\s/>]/gi,
-  title: /<\/title[\s/>]/gi,
-} as const;
-const TEMPLATE_TAG = /<(\/?)template(?=[\s/>])/gi;
-const WS = /[\s/]/;
-
-/** 開始タグの、属性（名前は小文字・値はそのまま。同じ名前は、最初のもの）。`nameEnd`：タグ名の終わりの位置。終わりの位置（`>` の次）も返す。閉じていなければ、`end` は長さ */
-function readTag(src: string, nameEnd: number): { attrs: Map<string, string>; end: number } {
-  const attrs = new Map<string, string>();
-  let p = nameEnd;
-  const n = src.length;
-  while (p < n) {
-    while (p < n && WS.test(src[p] as string)) p++;
-    if (p >= n) break;
-    if (src[p] === '>') return { attrs, end: p + 1 };
-    const ns = p;
-    while (p < n && !WS.test(src[p] as string) && src[p] !== '=' && src[p] !== '>') p++;
-    const name = src.slice(ns, p).toLowerCase();
-    while (p < n && /\s/.test(src[p] as string)) p++;
-    let value = '';
-    if (src[p] === '=') {
-      p++;
-      while (p < n && /\s/.test(src[p] as string)) p++;
-      const q = src[p];
-      if (q === '"' || q === "'") {
-        const close = src.indexOf(q, p + 1);
-        const stop = close === -1 ? n : close;
-        value = src.slice(p + 1, stop);
-        p = close === -1 ? n : close + 1;
-      } else {
-        const vs = p;
-        while (p < n && !/[\s>]/.test(src[p] as string)) p++;
-        value = src.slice(vs, p);
-      }
-    }
-    if (name && !attrs.has(name)) attrs.set(name, value);
-  }
-  return { attrs, end: n };
-}
-
-/**
- * ソースの字句の検査で、スライドの枚数（`SLIDE_RULE`：`section.slide`・入れ子は外側だけ・200 まで）と、`data-no-deck`（`<html>`・`<body>`）を数える。
- * **実行時に作られるもの・コメント・`script`・`style`・`textarea`・`title`・`template` の中は、数えない**。`hidden`・`display:none` のスライドは、数える（橋の `querySelectorAll` と同じ）。
- * `class` は、空白で区切った語に `slide` がある（大文字・小文字を区別する：セレクターと同じ）。タグ名・属性名は、大文字・小文字を区別しない
- */
-export function scanDeck(source: string): { slides: number; noDeck: boolean } {
-  let slides = 0;
-  let noDeck = false;
-  const stack: boolean[] = []; // 開いている `section`（真＝`section.slide`）
-  let open = 0; // 開いている `section.slide` の数
-  const n = source.length;
-  let i = 0;
-  while (i < n) {
-    const lt = source.indexOf('<', i);
-    if (lt === -1 || lt + 1 >= n) break;
-    const c = source[lt + 1] as string;
-    if (c === '!') {
-      if (source.startsWith('<!--', lt)) {
-        const close = source.indexOf('-->', lt + 4);
-        i = close === -1 ? n : close + 3;
-      } else {
-        const close = source.indexOf('>', lt + 2);
-        i = close === -1 ? n : close + 1;
-      }
-      continue;
-    }
-    if (c === '?') {
-      const close = source.indexOf('>', lt + 2);
-      i = close === -1 ? n : close + 1;
-      continue;
-    }
-    if (c === '/') {
-      const m = /^<\/([A-Za-z][^\s/>]*)/.exec(source.slice(lt, lt + 40));
-      const close = source.indexOf('>', lt + 2);
-      i = close === -1 ? n : close + 1;
-      if (m && (m[1] as string).toLowerCase() === 'section' && stack.length > 0 && stack.pop()) open--;
-      continue;
-    }
-    if (!/[A-Za-z]/.test(c)) {
-      i = lt + 1;
-      continue;
-    }
-    let ne = lt + 1;
-    while (ne < n && !/[\s/>]/.test(source[ne] as string)) ne++;
-    const name = source.slice(lt + 1, ne).toLowerCase();
-    const { attrs, end } = readTag(source, ne);
-    i = end;
-    if (has.call(RAW_END, name)) {
-      const re = RAW_END[name as keyof typeof RAW_END];
-      re.lastIndex = end;
-      const m = re.exec(source);
-      if (!m) break;
-      i = m.index; // 終了タグは、通常の走査で読む
-    } else if (name === 'template') {
-      let depth = 1;
-      TEMPLATE_TAG.lastIndex = end;
-      for (let m = TEMPLATE_TAG.exec(source); m; m = TEMPLATE_TAG.exec(source)) {
-        depth += m[1] ? -1 : 1;
-        if (depth === 0) break;
-      }
-      if (depth > 0) break;
-      i = TEMPLATE_TAG.lastIndex;
-      const close = source.indexOf('>', i);
-      i = close === -1 ? n : close + 1;
-    } else if (name === 'section') {
-      const isSlide = (attrs.get('class') ?? '').split(/[\t\n\f\r ]+/).includes('slide');
-      if (isSlide && open === 0 && slides < SLIDES_MAX) slides++;
-      stack.push(isSlide);
-      if (isSlide) open++;
-    } else if ((name === 'html' || name === 'body') && attrs.has('data-no-deck')) noDeck = true;
-  }
-  return { slides, noDeck };
-}
-
-/** このソース（HTML のページの最新版）が、「スライドのあるページ」か：スライドが 2 枚以上で、`data-no-deck` がない。**ソースの字句の検査**（実行時に作られた `section.slide` は、数えない） */
-export function hasDeck(source: string): boolean {
-  const d = scanDeck(source);
-  return d.slides >= DECK_MIN_SLIDES && !d.noDeck;
-}
-
 // ---- コメントと文字の索引 ----
 
 /** ブロックの並びのうち、この関数が読む部分（`PageDoc` が、そのまま渡せる） */
@@ -239,9 +108,6 @@ export interface SlideBlocks {
 
 /** 代替テキスト（PowerPoint の書き出し）に使う、スライドの本文の文字の上限（文字数）。長い本文は、これで切る（親が覚える量を、枚数 × この値に収める） */
 export const SLIDE_BODY_MAX = 300;
-
-/** 空白（改行・連続）を、1 つの空白に整える */
-const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /**
  * 各スライドの本文の文字（見える形・空白は 1 つに整える・`SLIDE_BODY_MAX` まで）。スライドの範囲＝そのスライドに属するブロック（`slide`）の、最初の始まりから最後の終わりまで（入れ子のブロックを、二重に数えない）。
@@ -262,11 +128,11 @@ export function slideBodyTexts(
   }
   return items.map((it, k) => {
     if ((hi[k] as number) < 0) return '';
-    let t = squash(doc.text.slice(lo[k] as number, hi[k] as number));
-    const note = squash(it.note);
+    let t = flat(doc.text.slice(lo[k] as number, hi[k] as number));
+    const note = flat(it.note);
     if (note) {
       const at = t.indexOf(note);
-      if (at >= 0) t = squash(`${t.slice(0, at)} ${t.slice(at + note.length)}`);
+      if (at >= 0) t = flat(`${t.slice(0, at)} ${t.slice(at + note.length)}`);
     }
     if (t.length <= SLIDE_BODY_MAX) return t;
     const cut = t.slice(0, SLIDE_BODY_MAX);
@@ -276,22 +142,11 @@ export function slideBodyTexts(
 
 /**
  * 文字の位置（見える形）が属するスライド（0 始まり）。スライドの外・ブロックのない位置・deck でない文書は −1。
- * ブロックの探し方は `web/htmlpage/pageModel.ts` の `blockIndexAt` と同じ（始まりが `offset` 以下で最後のもののうち、`offset` を含むもの＝入れ子は、いちばん内側）
+ * ブロックの探し方は `htmlpage-bridge.ts` の `blockIndexAt`（始まりが `offset` 以下で最後のもののうち、`offset` を含むもの＝入れ子は、いちばん内側）
  */
 export function slideOfOffset(doc: SlideBlocks, offset: number): number {
-  const bs = doc.blocks;
-  let lo = 0;
-  let hi = bs.length - 1;
-  let k = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if ((bs[mid]?.s ?? 0) <= offset) {
-      k = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
-  for (; k >= 0; k--) if ((bs[k]?.e ?? 0) > offset) return bs[k]?.slide ?? -1;
-  return -1;
+  const k = blockIndexAt(doc, offset);
+  return k < 0 ? -1 : (doc.blocks[k]?.slide ?? -1);
 }
 
 /** `locateSlide` の結果：`found`（`id` が、ちょうど 1 つ一致）・`moved`（`id` は無いが、題が、ちょうど 1 つ一致：自動で付け替えて見せてよい）・`review`（近いものはあるが、確かめる）・`orphan`（見つからない）。`index`：`orphan` は −1。`candidates`：近いスライドの番号（3 つまで。`review`・`orphan` のとき） */
@@ -305,28 +160,11 @@ export interface SlideLoc {
 export const SLIDE_NEAR = 0.6;
 const CANDIDATES_MAX = 3;
 
-const norm = (s: string): string => s.replace(/\s+/g, ' ').trim().toLowerCase();
-const bigrams = (s: string): Map<string, number> => {
-  const m = new Map<string, number>();
-  for (let i = 0; i + 1 < s.length; i++) {
-    const g = s.slice(i, i + 2);
-    m.set(g, (m.get(g) ?? 0) + 1);
-  }
-  return m;
-};
-/** 題の近さ：2 文字の連なりの Dice 係数（0〜1）。どちらかが空なら 0・同じなら 1・1 文字だけのものは、同じときだけ 1 */
-export function titleNear(a: string, b: string): number {
-  const x = norm(a);
-  const y = norm(b);
-  if (!x || !y) return 0;
-  if (x === y) return 1;
-  if (x.length < 2 || y.length < 2) return 0;
-  const gx = bigrams(x);
-  const gy = bigrams(y);
-  let hit = 0;
-  for (const [g, c] of gx) hit += Math.min(c, gy.get(g) ?? 0);
-  return (2 * hit) / (x.length - 1 + (y.length - 1));
-}
+/** 題の比べ方：空白を整え、大文字・小文字を区別しない */
+const norm = (s: string): string => flat(s).toLowerCase();
+
+/** 題の近さ：2 文字の連なりの Dice 係数（0〜1）。`similarity`（`anchor.ts`）に「大文字・小文字を区別しない」を足しただけ：どちらかが空なら 0・同じなら 1・1 文字だけのものは、同じときだけ 1 */
+export const titleNear = (a: string, b: string): number => similarity(a.toLowerCase(), b.toLowerCase());
 
 /**
  * スライド全体を指すコメント（ラベル・確認問題）の位置を、いまの版の `slides` から探す（保存しない。表示のたびに計算：F70 と同じ）。
@@ -383,23 +221,12 @@ export type LabelId = (typeof LABELS)[number]['id'];
 export const labelOfText = (text: string | undefined): LabelId | null =>
   LABELS.find((l) => l.text === text)?.id ?? null;
 
-/** スレッドの、この関数が読む部分（`Thread` が、そのまま渡せる） */
+/** スレッドの、`slideStatus` が読む部分（`Thread` が、そのまま渡せる） */
 export interface SlideThreadLike {
   resolved: boolean;
   origin: 'user' | 'ai';
   messages: ReadonlyArray<{ author: 'user' | 'ai'; text?: string }>;
 }
-
-/**
- * このスレッドが、「このラベルを押して作った」ものか（押した状態の見分け）：人が作った（`origin: 'user'`）・未解決・メッセージが 1 つだけ・本文が、ラベルの文と同じ。
- * 呼ぶ側は、同じスライド（`anchor.slide.id`）のスレッドだけを渡す。直して文が変わったもの・返信があるものは、ラベルではない
- */
-export const isLabelThread = (t: SlideThreadLike, id: LabelId): boolean =>
-  t.origin === 'user' &&
-  !t.resolved &&
-  t.messages.length === 1 &&
-  t.messages[0]?.author === 'user' &&
-  labelOfText(t.messages[0]?.text) === id;
 
 /** 理解の状態：`confused`（未解決の「わからない」がある）＞ `open`（未解決のコメントがある）＞ `done`（コメントがあり、すべて解決）＞ `none`（コメントなし） */
 export type SlideStatus = 'confused' | 'open' | 'done' | 'none';
@@ -555,7 +382,7 @@ export function diffSlides(
   };
   // 左にだけあるスライド（削除）を、左で直前にあった「共通」の行の後ろへ：共通の行 → 続く削除の列
   const removedAfter = new Map<string, number[]>();
-  let lead: number[] = [];
+  const lead: number[] = [];
   let last: string | null = null;
   left.forEach((it, i) => {
     if (lIdx.get(it.id) !== i) return;
@@ -567,7 +394,6 @@ export function diffSlides(
     else removedAfter.set(last, [...(removedAfter.get(last) ?? []), i]);
   });
   for (const li of lead) pushRemoved(li);
-  lead = [];
   right.forEach((it, ri) => {
     if (rIdx.get(it.id) !== ri) return;
     const li = lIdx.get(it.id);

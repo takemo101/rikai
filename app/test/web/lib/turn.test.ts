@@ -9,7 +9,6 @@ import {
   showsTurn,
   submitOffReason,
   TITLE_MAX,
-  turnCount,
   turnDetail,
   turnLabel,
   turnOfSummary,
@@ -59,7 +58,7 @@ test('あなたの番：新着の返信か、未回答の質問を持つスレ�
   // 返信と、質問が、同じ発言：1 スレッド（項目は 2）
   const both = turn([T('t', [ask('q1')])]);
   expect(both).toMatchObject({ replies: 1, asks: 1, mine: 1 });
-  expect(turnCount(both)).toBe(1);
+  expect(both.mine).toBe(1);
   // 質問だけが残る（返信は見た）
   expect(turn(threads, { seen: new Set(['a1', 'a2', 'q1']) })).toMatchObject({
     kind: 'your-turn',
@@ -122,7 +121,7 @@ test('文言：見える文字は「あなたの番 n（スレッドの数）」
   const mine = turn([T('t1', [ask('q1')]), T('t2', [ai('a2')])]);
   expect(turnLabel(mine)).toBe('あなたの番 2');
   expect(turnDetail(mine)).toBe('AI の返信 2・未回答の質問 1');
-  expect(turnCount(mine)).toBe(2);
+  expect(mine.mine).toBe(2);
   expect(turnLabel(turn([T('t', [], { resolved: true })]))).toBe('すべて解決');
   expect(showsTurn(turn([]))).toBe(false);
   expect(showsTurn(turn([], { closed: true }))).toBe(false);

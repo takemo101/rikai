@@ -18,8 +18,8 @@ afterEach(() => {
 });
 
 test('startServer：127.0.0.1 の空きポートで待ち受け、合言葉は起動ごとに違う（48 文字の 16 進）', async () => {
-  const a = await startServer(p.store, p.hooks, PUBLIC_DIR);
-  const b = await startServer(p.store, p.hooks, PUBLIC_DIR);
+  const a = await startServer(p.store, { hooks: p.hooks, publicDir: PUBLIC_DIR });
+  const b = await startServer(p.store, { hooks: p.hooks, publicDir: PUBLIC_DIR });
   try {
     for (const s of [a, b]) {
       const addr = s.server.address() as AddressInfo;
@@ -64,7 +64,7 @@ function rawGet(port: number, head: string): Promise<{ line: string; body: strin
 }
 
 test('startServer：Host がない・おかしくても、旧と同じ 403（ライブラリの 400 にしない）。要求の URL は、旧と同じ読み方', async () => {
-  const s = await startServer(p.store, p.hooks, PUBLIC_DIR);
+  const s = await startServer(p.store, { hooks: p.hooks, publicDir: PUBLIC_DIR });
   try {
     const t = `x-rikai-token: ${s.token}\r\n`;
     for (const head of [
@@ -90,7 +90,7 @@ test('startServer：hooks（全トピックが閉じたとき）が、操作に�
   const allClosed = vi.fn();
   p.hooks.allClosed = allClosed;
   p.store.newTopic('demo', '題', '試験', '# 題\n');
-  const s = await startServer(p.store, p.hooks, PUBLIC_DIR);
+  const s = await startServer(p.store, { hooks: p.hooks, publicDir: PUBLIC_DIR });
   try {
     const end = await request(s.port, 'POST', '/api/end', {
       headers: { 'x-rikai-token': s.token },

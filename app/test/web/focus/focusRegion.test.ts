@@ -2,7 +2,7 @@
 // 枠の画像が撮れないときの代用の見た目：本文側（`framePlaceholder`＝DOM の箱）と、個別表示側（`frameShotFile`＝canvas）で、色・線が同じ（ライト・ダークの両方）
 import { afterEach, expect, test, vi } from 'vitest';
 import { frameShotFile } from '../../../src/web/focus/focusRegion';
-import { FRAME_PLACEHOLDER_TEXT, framePlaceholder } from '../../../src/web/interact/region';
+import { FRAME_PLACEHOLDER_TEXT, framePlaceholder } from '../../../src/web/interact/regionImage';
 
 afterEach(() => vi.restoreAllMocks());
 

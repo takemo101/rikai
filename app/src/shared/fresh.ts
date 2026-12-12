@@ -101,6 +101,3 @@ export function freshOf(
     versions: newest(versions, max, versionOf),
   };
 }
-
-/** `fresh` の ID の数 */
-export const freshSize = (f: Fresh): number => f.replies.length + f.asks.length + f.openAsks.length + f.versions.length;

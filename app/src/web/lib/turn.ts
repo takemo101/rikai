@@ -96,9 +96,6 @@ export function turnOfSummary(s: SummaryTurnInput): Turn {
   return p.open > 0 ? { kind: 'open', ...NONE, open: p.open } : { kind: 'done', ...NONE };
 }
 
-/** あなたの番のスレッドの数（新着の返信か、未回答の質問を持つスレッド）。見える数字・タイトルの `(n)` */
-export const turnCount = (t: Turn): number => t.mine;
-
 /** 印を出す状態か（コメントなし・終了は、出さない） */
 export const showsTurn = (t: Turn): boolean => t.kind !== 'empty' && t.kind !== 'closed';
 
@@ -183,7 +180,7 @@ export const TITLE_MAX = 40;
 export function docTitle(turn: Turn | null, title: string | null | undefined): string {
   const head = title ? trunc(title, TITLE_MAX) : '';
   const state = turn && showsTurn(turn) ? (turn.kind === 'your-turn' ? 'あなたの番' : turnLabel(turn)) : '';
-  const n = turn?.kind === 'your-turn' ? turnCount(turn) : 0;
+  const n = turn?.kind === 'your-turn' ? turn.mine : 0;
   const lead = state ? `${n > 0 ? `(${n}) ` : ''}${state}` : '';
   return [lead, head, 'rikai'].filter(Boolean).join(' | ');
 }

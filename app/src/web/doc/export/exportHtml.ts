@@ -12,6 +12,7 @@ import { isSafeAssetName } from '../../../shared/assetName';
 import { appName } from '../../htmlapp/appName';
 import { appSpecOf } from '../../htmlapp/apps';
 import { assetPathOfSrc } from '../../lib/assetUrl';
+import { safeDecode } from '../../lib/dom';
 import { icon, iconButton, isCspMeta, metaTag, themeButton } from './exportCommon';
 import { frameBlock, HOST_CSP } from './exportFrames';
 import {
@@ -44,14 +45,7 @@ export interface Failed {
 /** 残す `data-*`：`blockquote[data-alert]`（アラートの種類・CSS が使う）・枠の外観（`.appframe[data-mode]`）・自動の高さの枠の印（`iframe[data-auto]`：ホストのスクリプトが、この枠の高さだけを変える）・画像の元の `assets/` の名前（`img[data-rk-asset]`：zip の中の名前。**ここ（`finishBody`）だけが付ける**）。ほかは、画面の内部の印（図・数式・枠のソース）なので、持ち出さない */
 const KEEP_DATA = ['data-alert', 'data-mode', 'data-auto', ASSET_ATTR];
 
-const assetName = (src: string): string => {
-  const last = src.split('?')[0]?.split('/').pop() ?? '';
-  try {
-    return decodeURIComponent(last) || '画像';
-  } catch {
-    return last || '画像';
-  }
-};
+const assetName = (src: string): string => safeDecode(src.split('?')[0]?.split('/').pop() ?? '') || '画像';
 
 /** 取れなかったものの代わりの文字（画面の「外部画像は表示しません」と同じ `.img-blocked`。壊れた画像・空の枠を、残さない） */
 const placeholder = (text: string): HTMLElement => {

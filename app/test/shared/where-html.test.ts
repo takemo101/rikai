@@ -1,7 +1,8 @@
 // 完全な HTML のページの `where`（`shared/where-html.ts`）：コメントの引用・要素が、コメントを付けた版の `vN.html` の何行目か。**嘘の位置を出さない**（見つからない・決められなければ null）。
 import assert from 'node:assert/strict';
 import { describe, expect, test } from 'vitest';
-import { type HtmlWhereAnchor, indexHtml, WHERE_HTML_MAX_CHARS, whereOfHtml } from '../../src/shared/where-html';
+import { indexHtml, WHERE_HTML_MAX_CHARS } from '../../src/shared/html-index';
+import { type HtmlWhereAnchor, whereOfHtml } from '../../src/shared/where-html';
 import { casesOf } from './where-html-harness';
 import { SAMPLES } from './where-html-samples';
 

@@ -5,40 +5,28 @@ import fs from 'node:fs';
 import type { Page } from '@playwright/test';
 import { STANDALONE_DECK_STYLE } from '../src/web/doc/export/exportStandaloneDoc';
 import { STANDALONE_DECK_SCRIPT } from '../src/web/doc/export/exportStandaloneScript';
+import { deckDoc } from './deck-sample';
 import { download, openFile, removeSaved } from './export-helpers';
 import { expect, test } from './fixtures';
 import { EXPLAINER } from './page-samples';
 import { openHtmlTopic } from './page-ui';
 import { RICH_DECK, RICH_N, RICH_NO_NOTES, richNote } from './slide-export-samples';
+import { saveShot, shot } from './slide-ui';
 import { probe, readRes, startEvil } from './standalone-probe';
 
 test.afterAll(removeSaved);
 
-const SHOTS = process.env.SL5_SHOTS ?? '';
-const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
-
 /** 3 枚（1 枚目は解説つき）。配色の変数を使う（配色への対応を示す）。`extra`：資料自身のスクリプトなど */
-const deck = (extra = ''): string => `<!doctype html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<title>書き出しの見本</title>
-<style>
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--color-bg); color: var(--color-ink); font: 44px/1.6 var(--font-sans); }
-  section.slide { width: 1920px; height: 1080px; padding: 96px 120px; display: flex; flex-direction: column; justify-content: center; gap: 28px; }
-  section.slide:nth-of-type(2) { background: var(--color-surface); }
+const deck = (extra = ''): string =>
+  deckDoc({
+    title: '書き出しの見本',
+    css: `  section.slide:nth-of-type(2) { background: var(--color-surface); }
   h1 { font-size: 96px; margin: 0; }
   h2 { font-size: 72px; margin: 0; }
   p { margin: 0; }
   aside.notes { font-size: 28px; }
-</style>
-</head>
-<body>
-<main>
-  <section class="slide" id="s1" data-title="一枚目">
+`,
+    slides: `  <section class="slide" id="s1" data-title="一枚目">
     <h1 id="h1">一枚目</h1>
     <p id="a">本文 1</p>
     <p id="b">本文 2</p>
@@ -46,11 +34,9 @@ const deck = (extra = ''): string => `<!doctype html>
   </section>
   <section class="slide" id="s2" data-title="二枚目"><h2 id="h2">二枚目</h2><p>本文</p></section>
   <section class="slide" id="s3" data-title="三枚目"><h2 id="h3">三枚目</h2></section>
-</main>
-${extra}
-</body>
-</html>
-`;
+`,
+    after: extra,
+  });
 
 const bar = (p: Page) => p.locator('#rk-deck-bar');
 const count = (p: Page) => p.locator('#rk-deck-count');
@@ -260,7 +246,7 @@ test.describe('スライドのあるページの書き出し', () => {
       await expect(count(p)).toHaveText('2 / 3');
       await swipe(600, 300, 560, 500); // 縦の成分が大きい：動かない
       await swipe(600, 300, 580, 300); // 短い：動かない
-      await p.waitForTimeout(150);
+      await p.waitForTimeout(150); // 起きないこと（否定）の確認：縦の成分が大きい・短いスワイプは、動かない
       await expect(count(p)).toHaveText('2 / 3');
       await swipe(300, 300, 500, 300); // 右へ：前
       await expect(count(p)).toHaveText('1 / 3');
@@ -391,7 +377,7 @@ test.describe('スライドのあるページの書き出し', () => {
         const p = await ctx.newPage();
         await p.goto(`file://${saved.file}`);
         const res = await readRes(p);
-        await p.waitForTimeout(1000);
+        await p.waitForTimeout(1000); // 起きないこと（否定）の確認：外のサーバーへの要求が、来るなら来る時間
         expect(evil.requests, '外のサーバーへの要求').toEqual([]);
         expect(evil.connections(), '外のサーバーへの TCP 接続').toBe(0);
         expect(new Set(res.viol)).toContain('connect-src');
@@ -421,7 +407,7 @@ test.describe('スライドのあるページの書き出し', () => {
       const text = pdf.toString('latin1');
       const pages = (text.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length;
       expect(pages).toBe(3);
-      if (SHOTS) fs.writeFileSync(`${SHOTS}/export-print.pdf`, pdf);
+      saveShot('export-print.pdf', (to) => fs.writeFileSync(to, pdf));
       // 1920×1080 px = 1440×810 pt
       const box = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(text);
       expect(Number(box?.[1])).toBeCloseTo(1440, 0);
@@ -863,7 +849,7 @@ test.describe('スライドのあるページの書き出し', () => {
         ]),
       );
       expect(sizes.every(([w, h]) => w === 1920 && h === 1080)).toBe(true);
-      if (SHOTS) fs.writeFileSync(`${SHOTS}/export-rich-print.pdf`, pdf);
+      saveShot('export-rich-print.pdf', (to) => fs.writeFileSync(to, pdf));
     } finally {
       await o.close();
     }

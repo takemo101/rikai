@@ -1,5 +1,5 @@
 // 範囲の枠の調整（F31）：枠の DOM とドラッグは、`overlay/` が持つ。離したとき、`overlay/` は、`EventTarget`（`overlay/regionAdjust.ts` の `regionAdjustTarget`）に、
-// イベント `adjust`（`detail`：ビューポートの矩形 `{ left, top, width, height }`）を出す。ここで購読して、範囲で、対象・見出し・切り出しの画像を、作り直す（`finishRegion`）。
+// イベント `adjust`（`detail`：ビューポートの矩形 `{ left, top, width, height }`）を出す。ここで購読して、範囲で、対象・見出し・切り出しの画像を、作り直す（`Interact.tsx` の `finish`：本文は `finishRegion`・ページは `finishPageRegion`）。
 import type { Box } from '../lib/geom';
 import { ADJUST_EVENT } from '../overlay/regionAdjust';
 

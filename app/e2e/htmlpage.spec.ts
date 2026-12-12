@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { articleFrame, heightOf, innerLocator, openHtmlTopic } from './page-ui';
-import { ui } from './ui';
+import { appFramesReady, ui } from './ui';
 
 const HERO = 3000; // 2400（html-app の枠の上限）を超える高さ
 const pageHtml = (over: { follow?: boolean; tag?: string; extra?: string } = {}): string =>
@@ -121,8 +121,7 @@ test.describe('完全な HTML のページ：表示', () => {
     await openHtmlTopic(page, app, pageHtml());
     const f = articleFrame(page);
     await expect.poll(() => heightOf(f)).toBeGreaterThan(HERO);
-    // 高さが落ち着いて、枠が入力を受けられるまで待つ
-    await page.waitForTimeout(400);
+    await appFramesReady(page); // 高さが落ち着いて、枠が入力を受けられるまで待つ
     const before = await heightOf(f);
     const add = innerLocator(page).locator('#add');
     await add.scrollIntoViewIfNeeded();
@@ -158,7 +157,7 @@ test.describe('完全な HTML のページ：表示', () => {
       );
       const f = articleFrame(page);
       await expect.poll(() => heightOf(f)).toBeGreaterThan(40);
-      await page.waitForTimeout(600); // 橋の測り（100・500・1500ms）が、落ち着くまで
+      await page.waitForTimeout(600); // 橋の測り（100・500・1500ms）が、落ち着くまで：橋の時刻表で、完了の合図は、ない
       const overflow = () =>
         innerLocator(page)
           .locator('html')
@@ -166,7 +165,7 @@ test.describe('完全な HTML のページ：表示', () => {
       await expect.poll(overflow).toBeLessThanOrEqual(0);
       // 高さが、揺れない（0.8 秒のあいだ、同じ値）
       const h = await heightOf(f);
-      await page.waitForTimeout(800);
+      await page.waitForTimeout(800); // 否定の確認：高さが「揺れない」こと
       expect(await heightOf(f)).toBe(h);
     });
 

@@ -616,7 +616,7 @@ test.describe('攻撃する枠', () => {
     expect(shown).toContain('a[href="javascript:alert(1)"]');
     await expect(ui(page).composer).toHaveAttribute('data-from-frame', '');
     expect(await draftOf(page)).toBe('');
-    await page.waitForTimeout(1500); // 洪水が続く
+    await page.waitForTimeout(1500); // 洪水が続く（否定の確認：続けて送られても、情報が「増えない・書き換わらない」こと）
     expect((await body.textContent()) ?? '').toBe(shown); // 情報は、増えない・書き換わらない
     await expect(ui(page).composer).toHaveCount(1);
     // 画面の中に、枠から来た文字が、要素・スクリプトとして現れていない
@@ -867,7 +867,7 @@ test.describe('枠が決めた文字：見えない文字は、見える形に�
     await app.switchTopic(page, 'badtag', 'tag', `# 題\n\n${doc}\n`);
     await appFramesReady(page);
     await capOf(page).locator('button[data-pick]').click();
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(800); // 否定の確認：不正な知らせは、時間がたっても、入力欄を「開かない」こと
     await expect(ui(page).composer).toHaveCount(0);
     await expect(capOf(page).locator('button[data-pick]')).toHaveAttribute('aria-pressed', 'true'); // まだ、選択モード（不正は、捨てただけ）
   });

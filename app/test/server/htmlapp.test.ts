@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { Marked } from 'marked';
 import { afterAll, beforeAll, test } from 'vitest';
-import { APP_MAX, AppsError, appsOf, appsOfAsync, DOC_MAX, kindOf } from '../../src/server/htmlapp';
+import { APP_MAX, AppsError, appsOfAsync, DOC_MAX } from '../../src/server/htmlapp';
+import { appsOf, kindOf } from '../../src/server/htmlapp-core';
 import { type Project, removeProject, tempProject } from './helpers';
 import { request as rawRequest, startTestServer, type TestServer } from './http-helpers';
 

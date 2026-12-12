@@ -3,7 +3,7 @@
 // `javascript:`／`data:text/html` の URL・枠（`iframe`・`object`・`embed`…）・`noscript`／`template` を取り除く。残してよいのは、**こちらが入れる実行部だけ**（書き出しの deck の実行部・外観のスクリプト：内容の完全一致・属性なし）。
 // 取り除いたあとの文字列を、もう一度解釈して検査する（`activeContentProblems`：見つかれば `ExportError`＝印刷しない）。印刷の枠でできないこと自体は `e2e/slide-pdf.spec.ts`（実際の Chrome）。
 import { describe, expect, test } from 'vitest';
-import { ExportError } from '../../../src/web/doc/export/exportPage';
+import { ExportError } from '../../../src/web/doc/export/exportCommon';
 import { exportPdfDocument } from '../../../src/web/doc/export/exportPdf';
 import { auditStandaloneExport } from '../../../src/web/doc/export/exportStandaloneDoc';
 import { STANDALONE_DECK_SCRIPT, STANDALONE_HOST_SCRIPT } from '../../../src/web/doc/export/exportStandaloneScript';

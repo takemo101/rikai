@@ -6,7 +6,9 @@
 //   - ボタン（`#rk-theme`：右上に固定の小さなアイコン）を押すと、`data-theme` を切り替えて、`localStorage` に保存する（`try/catch`：使えなくても動く）。保存先のキーは、Markdown の書き出しと同じ（1 度選べば、ほかの書き出しにも効く）。
 //   - ボタンは、このスクリプトが `data-theme` を付けたあと（＝スクリプトが動くとき）だけ出る（CSS：`exportStandaloneDoc.ts`）。
 // ここは、**定数の文字列 1 か所**：単体テスト（`test/web/doc/export-standalone.test.ts`）が、同じ文字列を実行して検証する。
-import { THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
+import { SLIDE_H, SLIDE_W } from '../../../shared/slide-stage';
+import { SLIDES_MAX } from '../../../shared/slides';
+import { DECK_BAR_H, DECK_CARD_MAX, THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
 
 export const STANDALONE_HOST_SCRIPT = `(function () {
   'use strict';
@@ -48,24 +50,24 @@ export const STANDALONE_HOST_SCRIPT = `(function () {
  * **直後に解説**（`aside.notes` を、スライドの中から、カードの直後へ**移す**：`data-rk-note`。スライドの中は、固定の高さ 1080 で、解説を入れると、はみ出して、次のスライドに重なったため）を置く。**元の位置には、空のコメントの目印を残し、1 枚ずつの表示へ戻るとき、解説・見出し行を、元どおりにする**（DOM は、縦に並べている間だけ変わる）。
  * ◀ ▶ は、縦に並べているとき、前／次のスライドへスクロールする（現在のスライドは、スクロール位置から決める：窓の上から 4 割の位置〔読む線〕にある見出し行までのスライド）。◀ ▶ で動くとき、見出し行は、窓の上から 52px に置く（右上の外観ボタンの下）。
  * 付けるのは、属性（`data-rk-deck`・`data-rk-all`・`data-rk-cur`・`data-rk-head`・`data-rk-note`）と、CSS の変数（`--rk-k`：1 枚表示の縮小率・`--rk-h`：舞台の高さ・`--rk-cw`：カードの幅・`--rk-kw`：カードの縮小率）と、縦に並べている間だけの見出し行・コメントの目印だけ。
- * 通信しない・`eval` しない。`auditStandaloneExport` が、この定数と完全に一致する `<script>` を、`<style id="rk-deck">` の次の子として、ちょうど 1 つだけ許す（`exportStandaloneDoc.ts`）。**段階表示・動きはない**（スライドは、静止した 1 枚の絵：アプリで見るものと、同じ。`data-step`・`data-anim` は、ただの属性：無視される）。
+ * 通信しない・`eval` しない。`auditStandaloneExport` が、この定数と完全に一致する `<script>` を、`<style id="rk-deck">` の次の子として、ちょうど 1 つだけ許す（`exportStandaloneDoc.ts`）。スライドは、静止した 1 枚の絵（アプリで見るものと、同じ）。`data-step`・`data-anim` は、ただの属性で、無視される。
  * 規則は、画面（`shared/slides.ts` の `SLIDE_RULE`・`nextSlide`・`prevSlide`）と同じ：入れ子は外側だけ・200 枚まで・2 枚以上・`data-no-deck` なら動かない・▶ は次のスライドへ・◀ は前のスライドへ。
  * 矢印キーは、`input`・`textarea`・`select`・`contenteditable`・`video`・`audio` の中・修飾キーつき・IME 中は、無視する（縦に並べているときは、何もしない：スクロールの標準を壊さない）。ほかのキー（Space・PageUp/Down・↑ ↓・Home/End）は、持たない。
  */
 export const STANDALONE_DECK_SCRIPT = `(function () {
   'use strict';
   var root = document.documentElement;
-  var W = 1920;
-  var H = 1080;
-  var BAR = 44;
-  var CARD_MAX = 1100;
+  var W = ${SLIDE_W};
+  var H = ${SLIDE_H};
+  var BAR = ${DECK_BAR_H};
+  var CARD_MAX = ${DECK_CARD_MAX};
   var HEAD_TOP = 52;
   function init() {
     if (root.hasAttribute('data-no-deck') || (document.body && document.body.hasAttribute('data-no-deck'))) return;
     var found = document.querySelectorAll('section.slide');
     var slides = [];
     var i;
-    for (i = 0; i < found.length && slides.length < 200; i++) {
+    for (i = 0; i < found.length && slides.length < ${SLIDES_MAX}; i++) {
       var p = found[i].parentElement;
       if (!(p && p.closest('section.slide'))) slides.push(found[i]);
     }

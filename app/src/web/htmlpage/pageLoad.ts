@@ -13,8 +13,8 @@ export const PAGE_LOAD_FAILED =
   'ページを読み込めませんでした（サーバーが応答しないか、ページの中身を読めませんでした）。';
 
 export interface PageLoadOptions {
-  /** 高さの固定の入力（`createPageFit` にそのまま渡す） */
-  fit: PageFitOptions;
+  /** 高さの固定の入力（`createPageFit` にそのまま渡す）。**スライド表示の枠は、渡さない**：枠の高さは定数で、`pin` は受けない（固定しない） */
+  fit?: PageFitOptions;
   /** 「もう一度読み込む」が押された（帯は、先に隠す）。枠を読み込み直す方法は、画面ごとに違う（本文：枠を作り直す／比べる画面：同じ `src` を設定し直す） */
   onRetry(): void;
   /** 高さの知らせが届いたあと（帯を隠し、固定を解いたあと）に、画面が足す処理 */
@@ -24,8 +24,10 @@ export interface PageLoadOptions {
 export interface PageLoad {
   /** 読み込みの失敗の帯（隠れている。枠の隣に、画面が置く） */
   note: HTMLElement;
-  /** `registerFrame` に渡す、高さの上限・高さの知らせ・固定の頼み */
-  handlers: Required<Pick<FrameHandlers, 'maxHeight' | 'onResize' | 'onPin'>>;
+  /** `registerFrame` に渡す、高さの上限・高さの知らせ・固定の頼み（`onPin` は、`fit` を渡したときだけ） */
+  handlers: Required<Pick<FrameHandlers, 'maxHeight' | 'onResize'>> & Pick<FrameHandlers, 'onPin'>;
+  /** 枠が動いている（高さの知らせ・スライド表示では、最初の `slides`）：失敗の帯を隠し、固定を解く */
+  arrived(): void;
   /** タイマー・固定を外す（枠を外すとき） */
   dispose(): void;
 }
@@ -54,22 +56,20 @@ export function createPageLoad(iframe: HTMLIFrameElement, opts: PageLoadOptions)
       if (!arrived) note.hidden = false;
     }, PAGE_LOAD_GRACE_MS);
   });
-  const fit = createPageFit(iframe, opts.fit);
+  const fit = opts.fit ? createPageFit(iframe, opts.fit) : null;
+  const arrive = (): void => {
+    arrived = true;
+    note.hidden = true;
+    fit?.release(); // 中身が枠より低くなった（循環でなくなった）：自動の高さへ戻る
+    opts.onResize?.();
+  };
   return {
     note,
-    handlers: {
-      maxHeight: PAGE_MAX_HEIGHT,
-      onResize: () => {
-        arrived = true;
-        note.hidden = true;
-        fit.release(); // 中身が枠より低くなった（循環でなくなった）：自動の高さへ戻る
-        opts.onResize?.();
-      },
-      onPin: fit.pin,
-    },
+    handlers: { maxHeight: PAGE_MAX_HEIGHT, onResize: arrive, onPin: fit?.pin },
+    arrived: arrive,
     dispose() {
       clearTimeout(timer);
-      fit.dispose();
+      fit?.dispose();
     },
   };
 }

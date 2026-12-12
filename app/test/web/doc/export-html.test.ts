@@ -3,7 +3,7 @@
 // 見るもの：コメントの印・差分の印が入らない／子ページへのリンクが文字・外部リンクが残る／画像が `data:`・取れなければ代わりの文字／題・名前のエスケープ／スクリプトが 1 つもない（枠の `srcdoc` の中を除く）／
 // 枠は隔離のまま（`sandbox="allow-scripts"`・`srcdoc`・CSP の `<meta>`）／書き出した文字列の検査（`auditExport`）。資料は作り物。
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { serialize } from '../../../src/web/doc/export/exportCommon';
+import { MAX_BYTES, serialize } from '../../../src/web/doc/export/exportCommon';
 import { HOST_CSP } from '../../../src/web/doc/export/exportFrames';
 import {
   auditExport,
@@ -13,7 +13,7 @@ import {
   finishBody,
   pairThemes,
 } from '../../../src/web/doc/export/exportHtml';
-import { exportHtml, MAX_BYTES, RENDER_TIMEOUT_MS } from '../../../src/web/doc/export/exportPage';
+import { exportHtml, RENDER_TIMEOUT_MS } from '../../../src/web/doc/export/exportPage';
 import { HOST_SCRIPT } from '../../../src/web/doc/export/exportScript';
 import { mdToFragment } from '../../../src/web/doc/render/markdown';
 import * as mermaid from '../../../src/web/doc/render/mermaid';

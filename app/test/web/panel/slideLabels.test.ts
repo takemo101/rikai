@@ -1,8 +1,8 @@
-// ワンクリックのラベル（F73）の、純粋な判定（`panel/logic.ts`）：押した状態・取り消せるか・確認問題・ラベルのコメントの対象。文は `LABELS`（定数）と一致で決める（直して文が変わったものは、ラベルではない）。
+// ワンクリックのラベル（F73）の、純粋な判定（`panel/slideLogic.ts`）：押した状態・取り消せるか・確認問題・ラベルのコメントの対象。文は `LABELS`（定数）と一致で決める（直して文が変わったものは、ラベルではない）。
 import { describe, expect, test } from 'vitest';
 import { LABELS } from '../../../src/shared/slides';
 import type { Anchor } from '../../../src/shared/types';
-import { isQuizThread, labelThreadOf, labelUndoable, slideLabelAnchor } from '../../../src/web/panel/logic';
+import { isQuizThread, labelThreadOf, labelUndoable, slideLabelAnchor } from '../../../src/web/panel/slideLogic';
 import { msg, thread } from '../helpers';
 
 const confused = LABELS[0].text;

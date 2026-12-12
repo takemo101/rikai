@@ -8,7 +8,7 @@
 // ドックの中の添付の画像を開いたときは、ドックつきの拡大表示の上に重なる（`lightboxBack`）：閉じると、ドックつきの拡大表示へ戻る。
 // モーダル：開いている間、窓の後ろ（`#app` の、ほかの要素）は `inert`（キーボード・マウス・読み上げの、どれも届かない）。Tab は、窓の中を回る（外へ出ない）。
 // 開いたとき、フォーカスを、ここへ。閉じたとき、開く前の要素へ戻す（なくなっていれば、本文の、その画像・図・枠の入口へ）。
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AppFrame } from '../htmlapp/frameRegistry';
 import { useRegionDeps } from '../interact/useRegionDeps';
 import { escapeStep } from '../lib/escape';
@@ -154,14 +154,13 @@ function FocusLayout({ target, onClose }: { target: FocusTarget; onClose: () => 
     else if (place !== openedAt.current) onClose();
   }, [place, onClose]);
 
-  const close = useCallback(() => onClose(), [onClose]);
   return (
     <>
       <div className={`fv-main${target.kind === 'app' ? ' app' : ''}`}>
         {target.kind === 'app' ? (
-          <FocusApp target={target} ctx={ctx} deps={deps} onClose={close} onFrame={setAppFrame} />
+          <FocusApp target={target} ctx={ctx} deps={deps} onClose={onClose} onFrame={setAppFrame} />
         ) : (
-          <ZoomView target={target} onClose={close} focus={target.focus} ctx={ctx} deps={deps} />
+          <ZoomView target={target} onClose={onClose} focus={target.focus} ctx={ctx} deps={deps} />
         )}
       </div>
       <FocusDock focus={target.focus} ctx={ctx} frame={appFrame} />

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // スライド表示（F73・SL2）のコメントを、画面全体（App）でつなぐ：「このスライド｜すべて」・カードを押す → `goto` → `slide-state` → `locate` の順（設計書 §2.6）・競合（続けて別のカード・応答の遅れ）・ワンクリックのラベル（1 クリックで、スライド全体を指すコメント）。
 // jsdom は iframe を読み込まず、レイアウトを測れない：枠からの知らせは、テストが、枠の窓から送る（`deckFixture`）。実際の Chrome での位置・丸・強調は、`e2e/slide-comments.spec.ts`。
-import { act, fireEvent, waitFor } from '@testing-library/react';
+import { fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { LABELS } from '../../../src/shared/slides';
 import type { Anchor, Thread } from '../../../src/shared/types';
@@ -10,14 +10,16 @@ import { useSlides } from '../../../src/web/store/slides';
 import { useUi } from '../../../src/web/store/ui';
 import { deckFixture, slideStateMessage } from '../../support/page-frame';
 import {
+  articleFrame,
+  fromFrame,
+  htmlPage,
   installDialog,
   installPointerCapture,
   meta,
-  mockFetch,
   msg,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   thread,
   topicState,
 } from '../helpers';
@@ -30,7 +32,6 @@ beforeEach(() => {
   resetAll();
   useSlides.setState({
     key: null,
-    active: false,
     rev: 0,
     items: [],
     ready: false,
@@ -71,29 +72,20 @@ const t3 = thread({
 });
 
 let threads: Thread[] = [];
-function server() {
-  return mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path))
-      return {
-        body: topicState({
-          meta: meta({ pages: { root: { title: '図解', parent: null, versions: 1, createdAt: '', kind: 'html' } } }),
-          threads,
-        }),
-      };
-    if (/^\/api\/page\/demo\/root\/1$/.test(req.path)) return { body: { kind: 'html', html: DECK_SRC } };
-    if (req.path === '/api/comment') return { body: { thread: 't9' } };
-    if (req.path === '/api/delete') return { body: { undo: 'u1', round: 1 } };
-    return undefined;
+const server = () =>
+  serveTopic({
+    state: () =>
+      topicState({
+        meta: meta({ pages: { root: { title: '図解', parent: null, versions: 1, createdAt: '', kind: 'html' } } }),
+        threads,
+      }),
+    pages: { root: () => htmlPage(DECK_SRC) },
+    extra: (req) => {
+      if (req.path === '/api/comment') return { body: { thread: 't9' } };
+      if (req.path === '/api/delete') return { body: { undo: 'u1', round: 1 } };
+      return undefined;
+    },
   });
-}
-const frame = () => document.querySelector<HTMLIFrameElement>('#article iframe.appframe');
-const fromFrame = (data: Record<string, unknown>) => {
-  const win = frame()?.contentWindow;
-  act(() => {
-    window.dispatchEvent(new MessageEvent('message', { data, source: win }));
-  });
-};
 const cards = () =>
   [...document.querySelectorAll<HTMLElement>('#threads .thread:not(.composer)')].map((c) => c.dataset.tid);
 const count = () => document.querySelector('.deckbar .dk-count')?.textContent;
@@ -103,15 +95,15 @@ async function openDeck(initial: Thread[]) {
   const net = server();
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
   const sent: Record<string, unknown>[] = [];
-  vi.spyOn(frame()?.contentWindow as Window, 'postMessage').mockImplementation(((m: Record<string, unknown>) => {
+  vi.spyOn(articleFrame()?.contentWindow as Window, 'postMessage').mockImplementation(((m: Record<string, unknown>) => {
     sent.push(m);
   }) as never);
   const fx = deckFixture(SPECS);
-  fromFrame(fx.docMessage);
-  fromFrame(fx.slidesMsg);
-  fromFrame(slideStateMessage(1, 0));
+  fromFrame(articleFrame(), fx.docMessage);
+  fromFrame(articleFrame(), fx.slidesMsg);
+  fromFrame(articleFrame(), slideStateMessage(1, 0));
   await waitFor(() => expect(count()).toBe('1 / 3'));
   return { sent, net, fx };
 }
@@ -121,7 +113,7 @@ test('「このスライド｜すべて」：既定は、このスライド（�
   await waitFor(() => expect(document.querySelector('.slfilter')).not.toBeNull());
   expect(cards()).toEqual([]); // 1 枚目には、コメントがない
   expect(document.querySelector('#threads .empty')?.textContent).toContain('このスライドには、コメントがありません');
-  fromFrame(slideStateMessage(1, 1));
+  fromFrame(articleFrame(), slideStateMessage(1, 1));
   await waitFor(() => expect(cards()).toEqual(['t2']));
   fireEvent.click(document.querySelector('[data-slfilter="all"]') as HTMLElement);
   await waitFor(() => expect(cards()).toEqual(['t2', 't3']));
@@ -146,7 +138,7 @@ test('カードを押す：先に `goto`（そのスライドへ）→ 枠が `s
   expect(count()).toBe('1 / 3'); // 楽観的に移さない
   await new Promise((r) => setTimeout(r, 250)); // 100ms のまとめ送りが、一巡する
   const quiet = locates().length;
-  fromFrame(slideStateMessage(1, 2));
+  fromFrame(articleFrame(), slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   await waitFor(() => expect(locates().length).toBeGreaterThan(quiet)); // 移ったあと：測り直す（隠れていた文字が、現れた）
   expect(quiet).toBeGreaterThanOrEqual(before);
@@ -159,8 +151,8 @@ test('競合：続けて別のカードを押した：最後だけが勝つ（�
   fireEvent.click(document.querySelector('.thread[data-tid="t2"] .th-head') as HTMLElement);
   fireEvent.click(document.querySelector('.thread[data-tid="t3"] .th-head') as HTMLElement);
   expect(sent.filter((m) => m.type === 'goto').map((m) => m.slide)).toEqual([1, 2]);
-  fromFrame(slideStateMessage(1, 1)); // 前の目標へ、先に移った
-  fromFrame(slideStateMessage(1, 2));
+  fromFrame(articleFrame(), slideStateMessage(1, 1)); // 前の目標へ、先に移った
+  fromFrame(articleFrame(), slideStateMessage(1, 2));
   await waitFor(() => expect(count()).toBe('3 / 3'));
   await new Promise((r) => setTimeout(r, 900));
   expect(useUi.getState().toast).toBeNull();

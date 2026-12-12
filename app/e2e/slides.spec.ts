@@ -4,18 +4,13 @@
 // 通常の表示の `page-doc` に `slide` が付かない（F72 の出力が不変）・`?deck=1` のない応答が不変・隔離（`allow-same-origin` なし）・タッチのスワイプ・ダーク・モードの切り替え（枠の作り直し）。
 import type { Locator, Page } from '@playwright/test';
 import { lum, rgbOf } from './color';
-import { expect, test } from './fixtures';
+import { expect, type RikaiApp, test } from './fixtures';
 import { EXPLAINER, noDeck, SLIDES } from './page-samples';
 import { articleFrame, innerFrame, openHtmlTopic } from './page-ui';
+import { count, nextBtn, openDeck, prevBtn, settleBoxes, shot, stage } from './slide-ui';
 import { DECK, DECK_NOTES, DECK_TITLES } from './slides-samples';
 import { stableBox } from './ui';
 
-const SHOTS = process.env.SL1_SHOTS ?? '';
-
-const stage = (page: Page): Locator => page.locator('#article.deck .stagewrap');
-const count = (page: Page): Locator => page.locator('.deckbar .dk-count');
-const prevBtn = (page: Page): Locator => page.getByRole('button', { name: '前へ戻る' });
-const nextBtn = (page: Page): Locator => page.getByRole('button', { name: '次へ進む' });
 const cards = (page: Page): Locator => page.locator('.slide-list .sl-card');
 
 /** 枠から親へ届いた `page-doc`・`slides`・`slide-state` を、親の側で記録する（開く前に呼ぶ） */
@@ -37,23 +32,10 @@ async function record(page: Page): Promise<void> {
 const recorded = (page: Page, type: string): Promise<Array<Record<string, unknown>>> =>
   page.evaluate((t) => ((window as unknown as { __rec: Record<string, unknown[]> }).__rec[t] ?? []) as never, type);
 
-async function openDeck(page: Page, app: Parameters<typeof openHtmlTopic>[1], html = DECK): Promise<void> {
+async function openSlides(page: Page, app: RikaiApp): Promise<void> {
   await record(page);
-  await openHtmlTopic(page, app, html, 'dk', '認証のスライド');
-  await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-  await expect(count(page)).toHaveText(/^1 \/ \d+$/);
-  await settle(page);
-}
-
-/** 舞台の枠が、窓に合わせた大きさで落ち着くまで */
-async function settle(page: Page): Promise<void> {
-  const f = articleFrame(page);
-  await expect(async () => {
-    const a = await f.boundingBox();
-    await page.waitForTimeout(150);
-    const b = await f.boundingBox();
-    expect(a && b && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5).toBe(true);
-  }).toPass();
+  await openDeck(page, app, DECK, { slug: 'dk', title: '認証のスライド', open: openHtmlTopic });
+  await settleBoxes(articleFrame(page));
 }
 
 /** 舞台の枠の、画面の大きさと、枠の中の大きさ */
@@ -69,9 +51,23 @@ async function geom(page: Page) {
   return { box, st, inner, k: box.width / inner.w };
 }
 
-const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
+/** 枠の中（現在のスライド）の観測：動き・遷移・動きの印。どれも空・0 なら、静止した 1 枚 */
+const motion = (page: Page) =>
+  innerFrame(page).evaluate(() => {
+    const cur = document.querySelector('section.slide[data-rk-cur]') as HTMLElement;
+    const all = [cur, ...cur.querySelectorAll<Element>('*')];
+    const zero = (v: string): boolean => v.split(',').every((t) => Number.parseFloat(t) === 0);
+    return {
+      animations: document.getAnimations().length,
+      transitioning: all.filter((e) => !zero(getComputedStyle(e).transitionDuration)).map((e) => e.tagName),
+      animated: all.filter((e) => getComputedStyle(e).animationName !== 'none').map((e) => e.tagName),
+      marks: document.querySelectorAll('[data-rk-in],[data-rk-hide],[data-rk-tr],[data-rk-pulse]').length,
+      rootMarks: ['data-rk-motion', 'data-rk-tr-kind'].filter((a) => document.documentElement.hasAttribute(a)),
+    };
+  });
+
+// 1 件の所要は、実測（`--workers=2`）で最長でも十数秒：既定の 60 秒のままで足りる（数値は変えない：ここに明示する）。
+test.describe.configure({ timeout: 60_000 });
 
 test.describe('スライド表示', () => {
   test('規約のページ：「通常｜スライド」の切り替えは出ず、いつもスライドで開く（上のバーも、空なら出ない）。規約のないページ・`data-no-deck` のページは、通常の枠', async ({
@@ -79,7 +75,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
     await expect(page.locator('#docbar [data-view]')).toHaveCount(0);
     await expect(page.locator('#docbar')).toBeHidden(); // 版が 1 つ・子でない：ほかに出すものがない（切り替えの分の高さも、取らない）
@@ -105,7 +101,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     for (const [w, h] of [
       [1360, 900],
       [760, 700],
@@ -113,7 +109,7 @@ test.describe('スライド表示', () => {
       [1700, 560], // 低くて広い窓：高さで縮小率が決まる（幅だけで決めると、舞台からはみ出す）
     ] as const) {
       await page.setViewportSize({ width: w, height: h });
-      await settle(page);
+      await settleBoxes(articleFrame(page));
       const g = await geom(page);
       // 枠の中は、いつも 1920×1080（窓で変わらない）
       expect(g.inner).toEqual({ w: 1920, h: 1080, attr: 1080 });
@@ -133,7 +129,7 @@ test.describe('スライド表示', () => {
     }
     // 窓を戻すと、縮小率も戻る（再配置でなく、同じ 1920 を縮め直す）
     await page.setViewportSize({ width: 1360, height: 900 });
-    await settle(page);
+    await settleBoxes(articleFrame(page));
     const back = await geom(page);
     expect(back.inner.w).toBe(1920);
   });
@@ -143,7 +139,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     const f = innerFrame(page);
     const r = await f.evaluate(() => {
       const shown = [...document.querySelectorAll<HTMLElement>('section.slide')].filter(
@@ -180,7 +176,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     await expect(count(page)).toHaveText('1 / 10');
     await expect(prevBtn(page)).toBeDisabled();
     await expect(nextBtn(page)).toBeEnabled();
@@ -203,7 +199,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     await expect(cards(page)).toHaveCount(10);
     const titles = await cards(page).locator('.sl-t').allTextContents();
     expect(titles).toEqual([
@@ -241,7 +237,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     const notes = page.locator('.slide-notes');
     await expect(notes.getByRole('heading', { name: '解説（AI の補足）' })).toBeVisible();
     await expect(notes).toContainText(DECK_NOTES[1] as string);
@@ -267,7 +263,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     await expect.poll(async () => (await recorded(page, 'page-doc')).length).toBeGreaterThan(0);
     const docs = await recorded(page, 'page-doc');
     const doc = docs[docs.length - 1] as {
@@ -338,8 +334,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
-    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
+    await openSlides(page, app);
     // 別のトピック（規約のない説明ページ）へ移って戻る
     await openHtmlTopic(page, app, EXPLAINER, 'ex', '説明');
     await expect(page.locator('#article.htmlpage.deck')).toHaveCount(0);
@@ -349,11 +344,9 @@ test.describe('スライド表示', () => {
     await expect(page.locator('#top-title')).toHaveText('認証のスライド');
     await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
     await expect(count(page)).toHaveText('1 / 10');
-    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
     // 同じ資料の、別のトピック（もう 1 つ）も、スライド
     await openHtmlTopic(page, app, DECK, 'dk2', '二つ目のスライド');
     await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
     // 新しい版（v2）・古い版（v1）：どちらも、スライド。上のバーには、版の選択と、変更の見せ方（通常｜並べて比べる）だけ
     await app.apply(
       { revisions: [{ page: 'root', html: DECK.replace('認証の全体像', '認証の全体像（改）') }] },
@@ -363,13 +356,11 @@ test.describe('スライド表示', () => {
     await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
     await page.locator('#docbar select').selectOption('1');
     await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
     await expect(page.locator('#docbar .modeseg')).toHaveCount(1);
     await expect(page.locator('#docbar [data-mode="normal"]')).toHaveAttribute('aria-pressed', 'true');
     // 再読み込みでも、スライド
     await page.reload();
     await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
-    await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
     expect(app.external).toEqual([]);
   });
 
@@ -378,7 +369,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     const base = `/appframe/dk/root/1/page?mode=light`;
     const plain = await app.http(base, { auth: true });
     expect(plain.status).toBe(200);
@@ -406,7 +397,7 @@ test.describe('スライド表示', () => {
     app,
   }) => {
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     const slides = (await recorded(page, 'slides')).pop() as { rev: number };
     const send = (m: Record<string, unknown>) =>
       page.evaluate((msg) => {
@@ -427,6 +418,41 @@ test.describe('スライド表示', () => {
     await expect(count(page)).toHaveText('3 / 10');
   });
 
+  test('1 枚ずつ切り替えても（▶ ◀）、動き・遷移・動きの印が、枠の中に 1 つもない（静止した 1 枚）。▶ は 1 回で 1 枚進み、端で無効になる', async ({
+    page,
+    app,
+  }) => {
+    await app.open(page);
+    await openSlides(page, app);
+    const N = DECK_TITLES.length;
+    const still = { animations: 0, transitioning: [], animated: [], marks: 0, rootMarks: [] };
+    await expect(prevBtn(page)).toBeDisabled();
+    for (let n = 1; n < N; n++) {
+      expect(await motion(page), `${n} 枚目`).toEqual(still);
+      await nextBtn(page).click();
+      await expect(count(page)).toHaveText(`${n + 1} / ${N}`);
+    }
+    await expect(nextBtn(page)).toBeDisabled();
+    for (let n = N; n > 1; n--) {
+      expect(await motion(page), `${n} 枚目`).toEqual(still);
+      await prevBtn(page).click();
+      await expect(count(page)).toHaveText(`${n - 1} / ${N}`);
+    }
+    await expect(prevBtn(page)).toBeDisabled();
+    expect(await motion(page), '1 枚目').toEqual(still);
+  });
+
+  test('「表示」のメニューは、本文の幅・書体・文字サイズの 3 つ', async ({ page, app }) => {
+    await app.open(page);
+    await openSlides(page, app);
+    await page.locator('#btn-view').click();
+    const pop = page.locator('#view-menu .viewpop');
+    await expect(pop).toBeVisible();
+    for (const key of ['width', 'font', 'size'])
+      await expect(pop.locator(`fieldset[data-key="${key}"]`)).toHaveCount(1);
+    await expect(pop.locator('fieldset[data-key]')).toHaveCount(3);
+  });
+
   test.describe('タッチ', () => {
     test.use({ hasTouch: true });
     test('スワイプ：左へ払うと次へ・右へ払うと前へ（信頼できる touchend だけ）。縦の動きは、無視', async ({
@@ -434,7 +460,7 @@ test.describe('スライド表示', () => {
       app,
     }) => {
       await app.open(page);
-      await openDeck(page, app);
+      await openSlides(page, app);
       const box = await articleFrame(page).boundingBox();
       if (!box) throw new Error('枠が見えません');
       const cdp = await page.context().newCDPSession(page);
@@ -448,11 +474,11 @@ test.describe('スライド表示', () => {
       const mid = box.x + box.width / 2;
       await drag(mid + 120, mid - 120); // 左へ払う
       await expect(count(page)).toHaveText('2 / 10');
-      await page.waitForTimeout(350);
+      await page.waitForTimeout(350); // 橋の間引き（250ms）を越える。`page.clock` で枠の時計を進めても、続けて払えなかった（試した）：実際に待つ
       await drag(mid - 120, mid + 120); // 右へ払う
       await expect(count(page)).toHaveText('1 / 10');
       await drag(mid, mid + 10, y + 200); // 縦の動きと、短い動き：無視
-      await page.waitForTimeout(400);
+      await page.waitForTimeout(400); // 起きないこと（否定）の確認
       await expect(count(page)).toHaveText('1 / 10');
     });
   });
@@ -460,7 +486,7 @@ test.describe('スライド表示', () => {
   test('ダーク：枠・操作帯・一覧・解説欄が、ダークで読める（OS の外観に追従）', async ({ page, app }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     await expect(articleFrame(page)).toHaveAttribute('data-mode', 'dark');
     const css = (loc: Locator, prop: 'backgroundColor' | 'color'): Promise<string> =>
       loc.first().evaluate((e, p) => getComputedStyle(e)[p as 'color'], prop);
@@ -480,7 +506,7 @@ test.describe('スライド表示', () => {
   }) => {
     await page.setViewportSize({ width: 760, height: 700 });
     await app.open(page);
-    await openDeck(page, app);
+    await openSlides(page, app);
     await expect(page.locator('#side')).not.toBeVisible();
     await page.getByRole('button', { name: '左の一覧を、しまう／出す' }).click();
     await expect(page.locator('#side')).toBeVisible();
@@ -502,7 +528,7 @@ test.describe('スライド表示', () => {
       app,
     }) => {
       await app.open(page);
-      await openDeck(page, app);
+      await openSlides(page, app);
       const g = await geom(page);
       expect(g.inner).toEqual({ w: 1920, h: 1080, attr: 1080 });
       expect(g.k).toBeCloseTo(Math.min(g.st.width / 1920, g.st.height / 1080), 2);
@@ -544,7 +570,7 @@ test.describe('スライド表示', () => {
     await app.open(page);
     await openHtmlTopic(page, app, SLIDES, 'old', '旧スライド');
     await expect(count(page)).toHaveText('1 / 3');
-    await settle(page);
+    await settleBoxes(articleFrame(page));
     const r = await innerFrame(page).evaluate(() => {
       const cur = document.querySelector<HTMLElement>('section.slide[data-rk-cur]');
       const b = cur?.getBoundingClientRect();

@@ -9,13 +9,17 @@ import { App } from '../../../src/web/App';
 import { registeredFrames } from '../../../src/web/htmlapp/frameRegistry';
 import { PAGE_LOAD_FAILED, PAGE_LOAD_GRACE_MS } from '../../../src/web/htmlpage/pageLoad';
 import {
+  articleFrame,
+  byId,
+  fromFrame,
+  htmlPage,
   installDialog,
   installPointerCapture,
+  mdPage,
   meta,
-  mockFetch,
   renderWithClient,
   resetAll,
-  summary,
+  serveTopic,
   topicState,
 } from '../helpers';
 
@@ -29,7 +33,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const SRC = '<!doctype html><title>図解</title><h1>題</h1><script>document.title="x"</script>';
 const SRC_FOLLOWS = '<!doctype html><style>body{color:var(--color-ink)}</style><h1>題</h1>';
 const pagesMeta: Parameters<typeof meta>[0] = {
@@ -39,33 +42,19 @@ const pagesMeta: Parameters<typeof meta>[0] = {
   },
 };
 
-function server(src: (v: number) => string = () => SRC) {
-  return mockFetch((req) => {
-    if (req.path === '/api/topics') return { body: [summary('demo')] };
-    if (/^\/api\/topic\/demo$/.test(req.path)) return { body: topicState({ meta: meta(pagesMeta) }) };
-    const m = /^\/api\/page\/demo\/([^/]+)\/(\d+)$/.exec(req.path);
-    if (m) {
-      return m[1] === 'root'
-        ? { body: { kind: 'html', html: src(Number(m[2])) } }
-        : { body: { markdown: '# 平文\n\n本文です。\n' } };
-    }
-    return undefined;
+const server = (src: (v: number) => string = () => SRC) =>
+  serveTopic({
+    state: topicState({ meta: meta(pagesMeta) }),
+    pages: { root: (v) => htmlPage(src(v)), plain: () => mdPage('# 平文\n\n本文です。\n') },
   });
-}
-const frame = () => document.querySelector<HTMLIFrameElement>('#article iframe.appframe');
-const fromFrame = (data: Record<string, unknown>) => {
-  const win = frame()?.contentWindow;
-  act(() => {
-    window.dispatchEvent(new MessageEvent('message', { data: { __rikai: 1, ...data }, source: win }));
-  });
-};
+const fromPage = (data: Record<string, unknown>) => fromFrame(articleFrame(), { __rikai: 1, ...data });
 
 test('本文は、隔離した枠 1 つだけ：sandbox は allow-scripts だけ・allow は空・referrer なし・src は /appframe/…/<版>/page。Markdown の本文の仕組みは、入らない', async () => {
   server();
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
-  const f = frame() as HTMLIFrameElement;
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
+  const f = articleFrame() as HTMLIFrameElement;
   expect(f.getAttribute('sandbox')).toBe('allow-scripts'); // allow-same-origin を足さない
   expect((f.getAttribute('sandbox') ?? '').split(/\s+/)).not.toContain('allow-same-origin');
   expect(f.getAttribute('allow')).toBe('');
@@ -91,13 +80,13 @@ test('高さは、枠の知らせに追従し、上限は PAGE_MAX_HEIGHT（html
   try {
     location.hash = '#/demo/root';
     renderWithClient(<App />);
-    await vi.waitFor(() => expect(frame()).not.toBeNull());
-    const f = frame() as HTMLIFrameElement;
+    await vi.waitFor(() => expect(articleFrame()).not.toBeNull());
+    const f = articleFrame() as HTMLIFrameElement;
     expect(f.getAttribute('height')).toBe('200');
-    fromFrame({ type: 'resize', height: 9000 });
+    fromPage({ type: 'resize', height: 9000 });
     await vi.advanceTimersByTimeAsync(50);
     expect(f.getAttribute('height')).toBe('9000'); // 2400 に丸めない
-    fromFrame({ type: 'resize', height: 99999999 });
+    fromPage({ type: 'resize', height: 99999999 });
     await vi.advanceTimersByTimeAsync(1200);
     expect(f.getAttribute('height')).toBe(String(PAGE_MAX_HEIGHT));
     // 画面の別の窓から来た知らせは、効かない
@@ -117,7 +106,7 @@ test('上のバー：版の選択は出て、切り替えられる。「並べ�
   server();
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
   const bar = byId('docbar');
   expect(bar).not.toHaveAttribute('hidden');
   const select = bar.querySelector('select') as HTMLSelectElement;
@@ -128,7 +117,7 @@ test('上のバー：版の選択は出て、切り替えられる。「並べ�
   expect(byId('regbtn')).not.toHaveAttribute('hidden'); // 範囲を選ぶ入口：最新版では出す（基準のブロック・画像は、枠に問う：`htmlpage/pageRegion.ts`）
   // 版を切り替えると、その版の枠になる
   fireEvent.change(select, { target: { value: '1' } });
-  await waitFor(() => expect(frame()?.getAttribute('src')).toMatch(/\/appframe\/demo\/root\/1\/page\?/));
+  await waitFor(() => expect(articleFrame()?.getAttribute('src')).toMatch(/\/appframe\/demo\/root\/1\/page\?/));
   expect(byId('docbar').textContent).toContain('過去の版 v1');
   expect(registeredFrames()).toBe(1); // 前の版の枠は、橋から外れる
 });
@@ -173,7 +162,7 @@ test('保存：「HTML のソースを保存」（vN.html・AI が書いたま�
   expect(byId('btn-save-md')).toHaveAttribute('aria-label', 'Markdown を保存');
   expect(byId('btn-save-html')).not.toBeNull();
   expect(byId('article')).not.toHaveClass('htmlpage');
-  expect(frame()).toBeNull();
+  expect(articleFrame()).toBeNull();
   fireEvent.click(byId('btn-save-md'));
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(saved[0]?.name).toBe('demo-plain-v1.md');
@@ -185,14 +174,14 @@ test('配色への対応を示した資料（var(--color-…)）は、画面の�
     server((v) => (v === 3 ? SRC_FOLLOWS : SRC));
     location.hash = '#/demo/root';
     renderWithClient(<App />);
-    await waitFor(() => expect(frame()).not.toBeNull());
-    expect(frame()?.getAttribute('src')).toMatch(/\?mode=dark$/);
-    expect(frame()?.dataset.mode).toBe('dark');
+    await waitFor(() => expect(articleFrame()).not.toBeNull());
+    expect(articleFrame()?.getAttribute('src')).toMatch(/\?mode=dark$/);
+    expect(articleFrame()?.dataset.mode).toBe('dark');
     act(() => {
       location.hash = '#/demo/root/v2';
     });
-    await waitFor(() => expect(frame()?.getAttribute('src')).toMatch(/\/2\/page\?mode=light$/));
-    expect(frame()?.dataset.mode).toBe('light');
+    await waitFor(() => expect(articleFrame()?.getAttribute('src')).toMatch(/\/2\/page\?mode=light$/));
+    expect(articleFrame()?.dataset.mode).toBe('light');
   } finally {
     document.documentElement.removeAttribute('data-theme');
   }
@@ -204,10 +193,10 @@ test('読み込みの失敗：読み込まれたのに、高さの知らせが�
   try {
     location.hash = '#/demo/root';
     renderWithClient(<App />);
-    await vi.waitFor(() => expect(frame()).not.toBeNull());
+    await vi.waitFor(() => expect(articleFrame()).not.toBeNull());
     const note = () => document.querySelector<HTMLElement>('#article .pageerr') as HTMLElement;
     expect(note().hidden).toBe(true);
-    const first = frame() as HTMLIFrameElement;
+    const first = articleFrame() as HTMLIFrameElement;
     act(() => {
       first.dispatchEvent(new Event('load'));
     });
@@ -218,7 +207,7 @@ test('読み込みの失敗：読み込まれたのに、高さの知らせが�
     expect(note().getAttribute('role')).toBe('alert');
     expect(note().textContent).toContain(PAGE_LOAD_FAILED);
     // 遅れて届いた知らせで、消える
-    fromFrame({ type: 'resize', height: 400 });
+    fromPage({ type: 'resize', height: 400 });
     expect(note().hidden).toBe(true);
     // 「もう一度読み込む」：枠を作り直す（新しい iframe）
     act(() => {
@@ -231,7 +220,7 @@ test('読み込みの失敗：読み込まれたのに、高さの知らせが�
     act(() => {
       retryBtn.click();
     });
-    expect(frame()).not.toBe(first);
+    expect(articleFrame()).not.toBe(first);
     expect(registeredFrames()).toBe(1);
   } finally {
     vi.useRealTimers();
@@ -244,11 +233,11 @@ test('枠が読み込まれて、すぐに高さが届けば、失敗の説明�
   try {
     location.hash = '#/demo/root';
     renderWithClient(<App />);
-    await vi.waitFor(() => expect(frame()).not.toBeNull());
+    await vi.waitFor(() => expect(articleFrame()).not.toBeNull());
     act(() => {
-      (frame() as HTMLIFrameElement).dispatchEvent(new Event('load'));
+      (articleFrame() as HTMLIFrameElement).dispatchEvent(new Event('load'));
     });
-    fromFrame({ type: 'resize', height: 600 });
+    fromPage({ type: 'resize', height: 600 });
     await vi.advanceTimersByTimeAsync(PAGE_LOAD_GRACE_MS * 2);
     expect((document.querySelector('#article .pageerr') as HTMLElement).hidden).toBe(true);
   } finally {
@@ -260,7 +249,7 @@ test('ページを移ると、枠は橋から外れる（受け口を残さな�
   server();
   location.hash = '#/demo/root';
   renderWithClient(<App />);
-  await waitFor(() => expect(frame()).not.toBeNull());
+  await waitFor(() => expect(articleFrame()).not.toBeNull());
   expect(registeredFrames()).toBe(1);
   act(() => {
     location.hash = '#/demo/plain';

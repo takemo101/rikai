@@ -3,9 +3,9 @@
 // イベントの委譲（クリック 1 つ。押した位置は、mousedown で控える）で受け、ここで、どの画像・図かを決めて、拡大表示へ渡す。
 // 対象：`img`（assets の画像・data: の画像）・Mermaid・draw.io の図・インラインの `<svg>`・別行の数式（`.math-block` の `.katex`。HTML：`zoomMath.ts`）。対象外：文中の数式（ふつうの文）・リンクの中・html-app の枠（iframe）・外部画像のブロック表示（`.img-blocked` は、img でない）。
 
-import type { BlockEl } from '../doc/render/blocks';
 import { appSpecOf } from '../htmlapp/apps';
 import { cancelAllPicks } from '../htmlapp/framePick';
+import type { BlockEl } from '../store/doc';
 import { ATTACHED_ALT, useUi } from '../store/ui';
 import { focusRefOf } from './focusBlock';
 import { isClickGesture } from './zoom';

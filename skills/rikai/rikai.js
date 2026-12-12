@@ -28,14 +28,126 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 
 // src/cli/main.ts
-var import_node_child_process2 = __toESM(require("node:child_process"), 1);
-var import_node_fs11 = __toESM(require("node:fs"), 1);
-var import_node_http4 = __toESM(require("node:http"), 1);
-var import_node_path9 = __toESM(require("node:path"), 1);
+var import_node_path11 = __toESM(require("node:path"), 1);
 
 // src/server/agent.ts
-var import_node_fs4 = __toESM(require("node:fs"), 1);
-var import_node_path2 = __toESM(require("node:path"), 1);
+var import_node_fs5 = __toESM(require("node:fs"), 1);
+var import_node_path3 = __toESM(require("node:path"), 1);
+
+// src/shared/anchor.ts
+function occurrences(text, quote) {
+  const found = [];
+  let at2 = text.indexOf(quote);
+  while (at2 !== -1) {
+    found.push(at2);
+    at2 = text.indexOf(quote, at2 + 1);
+  }
+  return found;
+}
+var commonSuffix = (a, b) => {
+  let n = 0;
+  while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
+  return n;
+};
+var commonPrefix = (a, b) => {
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  return n;
+};
+var CTX_MIN = 0.3;
+var SPECIFIC_QUOTE = 24;
+function bestHit(text, hits, quote, prefix, suffix, prefer) {
+  const bare = (v2) => v2.replace(/\s+/g, "");
+  const p = bare(prefix);
+  const sf = bare(suffix);
+  let best = -1;
+  let top = [];
+  for (const at2 of hits) {
+    const sc = commonSuffix(p, bare(text.slice(Math.max(0, at2 - prefix.length * 4 - 8), at2))) + commonPrefix(sf, bare(text.slice(at2 + quote.length, at2 + quote.length + suffix.length * 4 + 8)));
+    if (sc > best) {
+      best = sc;
+      top = [at2];
+    } else if (sc === best) top.push(at2);
+  }
+  let pick2 = top.length === 1 ? top[0] : void 0;
+  if (top.length > 1 && prefer) {
+    const preferred = top.filter(prefer);
+    if (preferred.length === 1) pick2 = preferred[0];
+  }
+  const total = p.length + sf.length;
+  if (pick2 === void 0 && total === 0) pick2 = top[0];
+  if (pick2 === void 0) return null;
+  if (total > 0 && best / total < CTX_MIN && quote.replace(/\s+/g, "").length < SPECIFIC_QUOTE) return null;
+  return pick2;
+}
+function collapseWithMap(text) {
+  let flat2 = "";
+  let pending = -1;
+  const map2 = [];
+  for (let i = 0; i < text.length; i++) {
+    if (/\s/.test(text[i])) {
+      if (pending === -1) pending = i;
+      continue;
+    }
+    if (pending !== -1 && flat2) {
+      flat2 += " ";
+      map2.push(pending);
+    }
+    pending = -1;
+    flat2 += text[i];
+    map2.push(i);
+  }
+  return { flat: flat2, map: map2 };
+}
+function findQuote(text, a, prefer) {
+  const quote = a?.quote;
+  if (!a || !quote) return null;
+  const hits = occurrences(text, quote);
+  if (hits.length) {
+    const at3 = bestHit(text, hits, quote, a.prefix || "", a.suffix || "", prefer);
+    return at3 === null ? null : { start: at3, end: at3 + quote.length };
+  }
+  const { flat: flat2, map: map2 } = collapseWithMap(text);
+  const fq = quote.replace(/\s+/g, " ").trim();
+  if (!fq || !map2.length) return null;
+  const fh = occurrences(flat2, fq);
+  if (!fh.length) return null;
+  const at2 = bestHit(
+    flat2,
+    fh,
+    fq,
+    (a.prefix || "").replace(/\s+/g, " "),
+    (a.suffix || "").replace(/\s+/g, " "),
+    prefer && ((start) => prefer(map2[start]))
+  );
+  return at2 === null ? null : { start: map2[at2], end: map2[at2 + fq.length - 1] + 1 };
+}
+var norm = (s) => String(s || "").replace(/\s+/g, " ").trim();
+function similarity(a, b) {
+  const x2 = norm(a);
+  const y2 = norm(b);
+  if (!x2 || !y2) return 0;
+  if (x2 === y2) return 1;
+  if (x2.length < 2 || y2.length < 2) return 0;
+  const grams = /* @__PURE__ */ new Map();
+  for (let i = 0; i < x2.length - 1; i++) {
+    const g2 = x2.slice(i, i + 2);
+    grams.set(g2, (grams.get(g2) || 0) + 1);
+  }
+  let hit = 0;
+  for (let i = 0; i < y2.length - 1; i++) {
+    const g2 = y2.slice(i, i + 2);
+    const n = grams.get(g2);
+    if (n) {
+      hit++;
+      grams.set(g2, n - 1);
+    }
+  }
+  return 2 * hit / (x2.length - 1 + y2.length - 1);
+}
+var SIMILAR = 0.5;
+var HEADING_MAX = 100;
+var EXCERPT = 200;
 
 // src/shared/frame-check.ts
 var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
@@ -46,6 +158,14 @@ var exactKeys = (o, keys) => {
 };
 var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
 var int = (v2, min, max) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
+function rectOf(v2, max) {
+  if (!isObj(v2) || !exactKeys(v2, ["x", "y", "w", "h"])) return null;
+  const x2 = int(v2.x, -max, max);
+  const y2 = int(v2.y, -max, max);
+  const w2 = int(v2.w, 0, max);
+  const h = int(v2.h, 0, max);
+  return x2 === null || y2 === null || w2 === null || h === null ? null : { x: x2, y: y2, w: w2, h };
+}
 var flat = (s) => s.replace(/\s+/g, " ").trim();
 
 // src/shared/image.ts
@@ -148,18 +268,12 @@ function revealDeep(v2) {
 }
 var PICK_FIELDS = ["selector", "tag", "text", "rect", "styles", "frame"];
 function pickFields(data, len) {
-  const { selector, tag, text, rect, styles, frame } = data;
+  const { selector, tag, text, styles, frame } = data;
   if (typeof selector !== "string" || !selector || len(selector) > SELECTOR_MAX) return null;
   if (typeof tag !== "string" || !TAG.test(tag)) return null;
   if (typeof text !== "string" || len(text) > TEXT_MAX) return null;
-  if (!isObj(rect) || !exactKeys(rect, ["x", "y", "w", "h"])) return null;
-  const [x2, y2, w2, h] = [
-    int(rect.x, -COORD_MAX, COORD_MAX),
-    int(rect.y, -COORD_MAX, COORD_MAX),
-    int(rect.w, 0, COORD_MAX),
-    int(rect.h, 0, COORD_MAX)
-  ];
-  if (x2 === null || y2 === null || w2 === null || h === null) return null;
+  const rect = rectOf(data.rect, COORD_MAX);
+  if (rect === null) return null;
   if (!isObj(styles) || Object.keys(styles).length > STYLE_KEYS.length) return null;
   const outStyles = {};
   for (const k of Object.keys(styles)) {
@@ -174,7 +288,7 @@ function pickFields(data, len) {
     selector: flat(reveal(selector)),
     tag,
     text: flat(reveal(text)),
-    rect: { x: x2, y: y2, w: w2, h },
+    rect,
     styles: outStyles,
     frame: { w: fw, h: fh }
   };
@@ -244,6 +358,25 @@ var REQ_ID = /^s[0-9]{1,9}$/;
 var FROM_FRAME = "\u3010\u67A0\u304B\u3089\u3011";
 var PICK_HEAD = `${FROM_FRAME}\u8981\u7D20\u3092\u9078\u3073\u307E\u3057\u305F\uFF08\u67A0\u306E\u81EA\u5DF1\u7533\u544A\u3002\u4E0B\u306E JSON\uFF09\uFF1A`;
 
+// src/shared/htmlpage-bridge.ts
+var PAGE_TEXT_MAX = 512 * 1024;
+var PAGE_BLOCKS_MAX = 4e3;
+var PAGE_HEADINGS_MAX = 300;
+var PAGE_HTML_MAX = 2 * 1024 * 1024;
+var PAGE_MAX_HEIGHT = 3e4;
+var PAGE_QUOTE_MAX = 2e3;
+var PAGE_CONTEXT_MAX = 64;
+var PAGE_LABEL_MAX = 120;
+var PAGE_HEADING_TEXT_MAX = 200;
+var PAGE_RECTS_MAX = 8;
+var PAGE_LOCATE_MAX = 2e3;
+var BLOCK_KEYS = ["id", "hash", "tag", "label", "s", "e"];
+var DECK_BLOCK_KEYS = [...BLOCK_KEYS, "slide"];
+var THUMB_KEYS = ["__rikai", "type", "id", "slide", "png"];
+var THUMB_TEXT_KEYS = [...THUMB_KEYS, "runs"];
+var RUN_TEXT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+var RUN_FONT_BAD = new RegExp(RUN_TEXT_BAD.source);
+
 // src/shared/slide-stage.ts
 var SLIDE_W = 1920;
 var SLIDE_H = 1080;
@@ -289,7 +422,6 @@ var SLIDE_KEY_ROLES = [
 ];
 var SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
 var SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
-var parseDeck = (values) => values?.length === 1 && values[0] === "1";
 var SLIDE_THUMB_W = 480;
 var SLIDE_THUMB_H = 270;
 var SLIDE_RUNS_MAX = 800;
@@ -297,23 +429,533 @@ var SLIDE_RUN_CHARS = 300;
 var SLIDE_RUNS_CHARS = 6e4;
 var SLIDE_THUMB_NODES = 1500;
 
-// src/shared/htmlpage-bridge.ts
-var PAGE_TEXT_MAX = 512 * 1024;
-var PAGE_BLOCKS_MAX = 4e3;
-var PAGE_HEADINGS_MAX = 300;
-var PAGE_HTML_MAX = 2 * 1024 * 1024;
-var PAGE_MAX_HEIGHT = 3e4;
-var PAGE_QUOTE_MAX = 2e3;
-var PAGE_CONTEXT_MAX = 64;
-var PAGE_LABEL_MAX = 120;
-var PAGE_HEADING_TEXT_MAX = 200;
-var PAGE_RECTS_MAX = 8;
-var PAGE_LOCATE_MAX = 2e3;
-var PAGE_COORD_MAX = 1e5;
-var BLOCK_KEYS = ["id", "hash", "tag", "label", "s", "e"];
-var DECK_BLOCK_KEYS = [...BLOCK_KEYS, "slide"];
-var THUMB_KEYS = ["__rikai", "type", "id", "slide", "png"];
-var THUMB_TEXT_KEYS = [...THUMB_KEYS, "runs"];
+// src/shared/deck-scan.ts
+var RAW_TEXT_ELEMENTS = [
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "noscript",
+  "iframe",
+  "noembed",
+  "noframes",
+  "xmp"
+];
+var RAW_END = Object.fromEntries(
+  RAW_TEXT_ELEMENTS.map((name) => [name, new RegExp(`</${name}[\\s/>]`, "gi")])
+);
+
+// src/shared/html-index.ts
+var WHERE_HTML_MAX_CHARS = PAGE_HTML_MAX;
+var SCAN = 128;
+function isSpace(c) {
+  return c === 32 || c >= 9 && c <= 13 || c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288 || c === 65279;
+}
+var isAlpha = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
+var isHex = (c) => c >= 48 && c <= 57 || c >= 65 && c <= 70 || c >= 97 && c <= 102;
+var isNameEnd = (c) => c === 62 || c === 47 || c === 32 || c >= 9 && c <= 13;
+var NAMED = Object.fromEntries(
+  [
+    "amp=26 lt=3c gt=3e quot=22 apos=27 nbsp=a0 copy=a9 reg=ae trade=2122 hellip=2026 mdash=2014 ndash=2013",
+    "lsquo=2018 rsquo=2019 ldquo=201c rdquo=201d sbquo=201a bdquo=201e laquo=ab raquo=bb lsaquo=2039 rsaquo=203a",
+    "bull=2022 middot=b7 deg=b0 plusmn=b1 times=d7 divide=f7 frac12=bd frac14=bc frac34=be sup1=b9 sup2=b2 sup3=b3",
+    "micro=b5 para=b6 sect=a7 dagger=2020 Dagger=2021 permil=2030 prime=2032 Prime=2033 larr=2190 uarr=2191 rarr=2192",
+    "darr=2193 harr=2194 lArr=21d0 uArr=21d1 rArr=21d2 dArr=21d3 hArr=21d4 euro=20ac pound=a3 yen=a5 cent=a2",
+    "curren=a4 iexcl=a1 iquest=bf not=ac shy=ad ensp=2002 emsp=2003 thinsp=2009 zwnj=200c zwj=200d lrm=200e rlm=200f",
+    "infin=221e ne=2260 le=2264 ge=2265 asymp=2248 equiv=2261 sum=2211 prod=220f minus=2212 radic=221a part=2202",
+    "nabla=2207 isin=2208 notin=2209 cap=2229 cup=222a sub=2282 sup=2283 forall=2200 exist=2203 empty=2205 and=2227",
+    "or=2228 lowast=2217 there4=2234 hearts=2665 spades=2660 clubs=2663 diams=2666 check=2713 alpha=3b1 beta=3b2",
+    "gamma=3b3 delta=3b4 epsilon=3b5 zeta=3b6 eta=3b7 theta=3b8 iota=3b9 kappa=3ba lambda=3bb mu=3bc nu=3bd xi=3be",
+    "omicron=3bf pi=3c0 rho=3c1 sigma=3c3 tau=3c4 upsilon=3c5 phi=3c6 chi=3c7 psi=3c8 omega=3c9 Delta=394 Sigma=3a3",
+    "Omega=3a9 Pi=3a0 Theta=398 Lambda=39b Phi=3a6 Psi=3a8 Gamma=393 auml=e4 ouml=f6 uuml=fc Auml=c4 Ouml=d6 Uuml=dc",
+    "szlig=df eacute=e9 egrave=e8 agrave=e0 aacute=e1 ccedil=e7 ntilde=f1 oacute=f3 uacute=fa iacute=ed ecirc=ea",
+    "acirc=e2 ocirc=f4 ucirc=fb"
+  ].join(" ").split(" ").map((e) => [e.slice(0, e.indexOf("=")), Number.parseInt(e.slice(e.indexOf("=") + 1), 16)])
+);
+var UNKNOWN = 65535;
+var words = (s) => new Set(s.split(" "));
+var VOID = words("area base br col embed hr img input keygen link meta param source track wbr");
+var RAW = new Set(RAW_TEXT_ELEMENTS);
+var NO_TEXT = words("select object audio canvas video");
+var NO_TEXT_SVG = words("title desc metadata");
+var HEAD_TAGS = words("base link meta noscript script style template title");
+var CLOSES_P = words(
+  "address article aside blockquote center details dialog dir div dl dd dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li listing main menu nav ol p pre search section summary table ul xmp"
+);
+var P_SCOPE_STOP = words("applet button caption html marquee object table td template th");
+var SPECIAL = words(
+  "address applet article aside blockquote body button caption center dd details dir div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup html li listing main marquee menu nav object ol p pre section summary table tbody td template tfoot th thead tr ul"
+);
+var TABLE_PARTS = words("tbody thead tfoot");
+var END_STOP = words("html table td th caption");
+function lineStartsOf(text) {
+  const out2 = [0];
+  for (let at2 = text.indexOf("\n"); at2 !== -1; at2 = text.indexOf("\n", at2 + 1)) out2.push(at2 + 1);
+  return out2;
+}
+function indexHtml(html) {
+  const n = html.length;
+  if (n > WHERE_HTML_MAX_CHARS) return null;
+  const codes = new Uint16Array(n + 2);
+  const starts = new Int32Array(n + 2);
+  const ents = /* @__PURE__ */ new Map();
+  const headings = [];
+  const byTag = /* @__PURE__ */ new Map();
+  let len = 0;
+  const makeNode = (tag, parent, start, id, cls) => {
+    let idx = 1;
+    if (parent) {
+      parent.counts ??= /* @__PURE__ */ new Map();
+      idx = (parent.counts.get(tag) ?? 0) + 1;
+      parent.counts.set(tag, idx);
+    }
+    const node2 = { tag, id, cls, idx, parent, slideId: "", start, end: n, cFrom: len, cTo: len, counts: null };
+    const list = byTag.get(tag);
+    if (list) list.push(node2);
+    else byTag.set(tag, [node2]);
+    return node2;
+  };
+  const root = makeNode("html", null, 0, "", []);
+  const stack = [root];
+  let head = null;
+  let bodyStarted = false;
+  let foreign = 0;
+  let skipName = "";
+  let skipDepth = 0;
+  let tmpl = 0;
+  let hd = null;
+  const push = (node2) => {
+    stack.push(node2);
+    if (node2.tag === "svg" || node2.tag === "math") foreign++;
+  };
+  const trimEnd2 = (pos, floor) => {
+    let p = pos;
+    while (p > floor && isSpace(html.charCodeAt(p - 1))) p--;
+    return p;
+  };
+  const popTo = (k, at2, explicitEnd) => {
+    for (let j = stack.length - 1; j >= k; j--) {
+      const nd = stack[j];
+      nd.cTo = len;
+      nd.end = j === k && explicitEnd >= 0 ? explicitEnd : trimEnd2(at2, nd.start + 1);
+      if (nd.tag === "svg" || nd.tag === "math") foreign--;
+    }
+    stack.length = k;
+  };
+  const closeHead = (at2) => {
+    if (head && stack.includes(head)) popTo(stack.indexOf(head), at2, -1);
+  };
+  const startBody = (at2, id = "", cls = []) => {
+    if (bodyStarted) return;
+    closeHead(at2);
+    bodyStarted = true;
+    push(makeNode("body", root, at2, id, cls));
+  };
+  const finishHeading = () => {
+    if (!hd) return;
+    const chars = [...hd.buf.trim()];
+    headings.push({
+      level: hd.level,
+      at: hd.at,
+      text: chars.length > HEADING_MAX ? `${chars.slice(0, HEADING_MAX - 1).join("")}\u2026` : chars.join("")
+    });
+    hd = null;
+  };
+  const emit = (cp3, s, e) => {
+    if (isSpace(cp3)) {
+      if (hd?.buf && !hd.buf.endsWith(" ")) hd.buf += " ";
+      return;
+    }
+    if (!bodyStarted) startBody(s);
+    if (hd && hd.buf.length < 400) hd.buf += String.fromCodePoint(cp3);
+    if (cp3 > 65535) {
+      const c = cp3 - 65536;
+      codes[len] = 55296 + (c >> 10);
+      starts[len] = s;
+      ents.set(len, e);
+      len++;
+      codes[len] = 56320 + (c & 1023);
+      starts[len] = s;
+      ents.set(len, e);
+      len++;
+      return;
+    }
+    codes[len] = cp3;
+    starts[len] = s;
+    if (e !== s + 1) ents.set(len, e);
+    len++;
+  };
+  let entN = 0;
+  let entCp = 0;
+  const entity = (i2, to) => {
+    const c1 = html.charCodeAt(i2 + 1);
+    if (c1 === 35) {
+      const hex3 = html.charCodeAt(i2 + 2) === 120 || html.charCodeAt(i2 + 2) === 88;
+      let j2 = i2 + (hex3 ? 3 : 2);
+      const from = j2;
+      let v2 = 0;
+      while (j2 < to && j2 - from < 8) {
+        const c = html.charCodeAt(j2);
+        if (hex3 ? isHex(c) : c >= 48 && c <= 57) {
+          v2 = v2 * (hex3 ? 16 : 10) + (c <= 57 ? c - 48 : (c | 32) - 87);
+          j2++;
+        } else break;
+      }
+      if (j2 === from) return false;
+      if (j2 < to && html.charCodeAt(j2) === 59) j2++;
+      entN = j2 - i2;
+      entCp = v2 === 0 || v2 > 1114111 || v2 >= 55296 && v2 <= 57343 ? 65533 : v2;
+      return true;
+    }
+    if (!isAlpha(c1)) return false;
+    let j = i2 + 2;
+    while (j < to && j - i2 < 12) {
+      const c = html.charCodeAt(j);
+      if (isAlpha(c) || c >= 48 && c <= 57) j++;
+      else break;
+    }
+    if (j >= to || html.charCodeAt(j) !== 59) return false;
+    const name = html.slice(i2 + 1, j);
+    entN = j + 1 - i2;
+    entCp = NAMED[name] ?? UNKNOWN;
+    return true;
+  };
+  const text = (from, to) => {
+    if (skipDepth > 0 || tmpl > 0) return;
+    let i2 = from;
+    while (i2 < to) {
+      const c = html.charCodeAt(i2);
+      if (c === 38 && entity(i2, to)) {
+        emit(entCp, i2, i2 + entN);
+        i2 += entN;
+        continue;
+      }
+      if (c >= 55296 && c <= 56319 && i2 + 1 < to) {
+        const d = html.charCodeAt(i2 + 1);
+        if (d >= 56320 && d <= 57343) {
+          emit((c - 55296 << 10) + (d - 56320) + 65536, i2, i2 + 2);
+          i2 += 2;
+          continue;
+        }
+      }
+      emit(c, i2, i2 + 1);
+      i2++;
+    }
+  };
+  const closeP = (at2) => {
+    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+      const t = stack[j].tag;
+      if (t === "p") {
+        popTo(j, at2, -1);
+        return;
+      }
+      if (P_SCOPE_STOP.has(t)) return;
+    }
+  };
+  const closeNearest = (names, stop, at2) => {
+    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+      const t = stack[j].tag;
+      if (names.has(t)) {
+        popTo(j, at2, -1);
+        return;
+      }
+      if (stop.has(t)) return;
+    }
+  };
+  const TR = /* @__PURE__ */ new Set(["tr"]);
+  const CELL = /* @__PURE__ */ new Set(["td", "th"]);
+  const ROW_STOP = /* @__PURE__ */ new Set(["table", "template"]);
+  const CELL_STOP = /* @__PURE__ */ new Set(["tr", "table", "template"]);
+  const SECTION_PARTS = /* @__PURE__ */ new Set(["tr", "td", "th", "tbody", "thead", "tfoot", "caption", "colgroup"]);
+  const top = () => stack[stack.length - 1];
+  const implied = (tag, at2) => push(makeNode(tag, top(), at2, "", []));
+  const prepare2 = (name, at2) => {
+    if (CLOSES_P.has(name)) closeP(at2);
+    switch (name) {
+      case "li":
+        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+          const t = stack[j].tag;
+          if (t === "li") {
+            popTo(j, at2, -1);
+            return;
+          }
+          if (SPECIAL.has(t) && t !== "address" && t !== "div" && t !== "p") return;
+        }
+        return;
+      case "dd":
+      case "dt":
+        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+          const t = stack[j].tag;
+          if (t === "dd" || t === "dt") {
+            popTo(j, at2, -1);
+            return;
+          }
+          if (SPECIAL.has(t) && t !== "address" && t !== "div" && t !== "p") return;
+        }
+        return;
+      case "tr":
+        closeNearest(TR, ROW_STOP, at2);
+        if (top().tag === "table") implied("tbody", at2);
+        return;
+      case "td":
+      case "th":
+        closeNearest(CELL, CELL_STOP, at2);
+        if (top().tag === "table") implied("tbody", at2);
+        if (TABLE_PARTS.has(top().tag)) implied("tr", at2);
+        return;
+      case "thead":
+      case "tbody":
+      case "tfoot":
+      case "caption":
+      case "colgroup":
+        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+          const t = stack[j].tag;
+          if (t === "table") {
+            popTo(j + 1, at2, -1);
+            return;
+          }
+          if (!SECTION_PARTS.has(t)) return;
+        }
+        return;
+      case "option":
+        if (top().tag === "option") popTo(stack.length - 1, at2, -1);
+        return;
+      case "optgroup":
+        if (top().tag === "option") popTo(stack.length - 1, at2, -1);
+        if (top().tag === "optgroup") popTo(stack.length - 1, at2, -1);
+        return;
+      default:
+        if (/^h[1-6]$/.test(name) && /^h[1-6]$/.test(top().tag)) popTo(stack.length - 1, at2, -1);
+    }
+  };
+  const headingLevel = (name, role, ariaLevel) => {
+    if (name === "h1") return 1;
+    if (name === "h2") return 2;
+    if (name === "h3") return 3;
+    if (role !== "heading") return 0;
+    if (ariaLevel === "") return 2;
+    return ariaLevel === "1" ? 1 : ariaLevel === "2" ? 2 : ariaLevel === "3" ? 3 : 0;
+  };
+  const openTag = (name, start, end, id, cls, role, ariaLevel, selfClose, sid) => {
+    if (tmpl > 0) {
+      if (name === "template") tmpl++;
+      return false;
+    }
+    if (name === "html" && foreign === 0 && stack.length === 1 && !bodyStarted) {
+      root.start = start;
+      root.id = id;
+      root.cls = cls;
+      return false;
+    }
+    if (name === "head" && foreign === 0) {
+      if (!bodyStarted && !head) {
+        head = makeNode("head", root, start, id, cls);
+        push(head);
+      }
+      return false;
+    }
+    if (name === "body" && foreign === 0) {
+      startBody(start, id, cls);
+      return false;
+    }
+    if (!bodyStarted) {
+      if (HEAD_TAGS.has(name) && foreign === 0) {
+        if (!head) {
+          head = makeNode("head", root, start, "", []);
+          push(head);
+        }
+      } else startBody(start);
+    }
+    const isForeignEl = foreign > 0 || name === "svg" || name === "math";
+    if (!isForeignEl) prepare2(name, start);
+    const node2 = makeNode(name, top(), start, id, cls);
+    if (name === "section" && foreign === 0 && cls.includes("slide"))
+      node2.slideId = SLIDE_ID.test(sid) ? sid : SLIDE_ID.test(id) ? id : "";
+    const closed = VOID.has(name) ? !isForeignEl : selfClose && isForeignEl;
+    if (!closed || name === "br") {
+      if (hd && name === hd.name && !closed) hd.depth++;
+      if (hd && name === "br" && hd.buf && !hd.buf.endsWith(" ")) hd.buf += " ";
+    }
+    if (!closed) {
+      const level = foreign === 0 || name === "svg" ? headingLevel(name, role, ariaLevel) : 0;
+      if (level > 0 && !(hd && name === hd.name)) {
+        finishHeading();
+        hd = { name, depth: 1, level, at: start, buf: "" };
+      }
+      if (skipDepth === 0) {
+        if (foreign === 0 && NO_TEXT.has(name) || foreign > 0 && NO_TEXT_SVG.has(name)) {
+          skipName = name;
+          skipDepth = 1;
+        }
+      } else if (name === skipName) skipDepth++;
+    }
+    if (closed) {
+      node2.end = end;
+      return false;
+    }
+    push(node2);
+    if (name === "template") tmpl = 1;
+    return true;
+  };
+  const closeTag = (name, start, end) => {
+    if (tmpl > 0) {
+      if (name !== "template") return;
+      if (--tmpl > 0) return;
+    }
+    if (name === "body" || name === "html") return;
+    if (name === "head") {
+      closeHead(start);
+      return;
+    }
+    if (hd && name === hd.name && --hd.depth <= 0) finishHeading();
+    if (skipDepth > 0 && name === skipName) skipDepth--;
+    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
+      const t = stack[j].tag;
+      if (t === name) {
+        popTo(j, start, end);
+        return;
+      }
+      if (END_STOP.has(t) && !END_STOP.has(name)) return;
+    }
+  };
+  let i = 0;
+  while (i < n) {
+    const lt2 = html.indexOf("<", i);
+    const textEnd = lt2 < 0 ? n : lt2;
+    if (textEnd > i) text(i, textEnd);
+    if (lt2 < 0) break;
+    i = lt2;
+    const c1 = html.charCodeAt(i + 1);
+    if (c1 === 33) {
+      if (html.startsWith("<!--", i)) {
+        if (html.startsWith(">", i + 4)) i += 5;
+        else if (html.startsWith("->", i + 4)) i += 6;
+        else {
+          const j2 = html.indexOf("-->", i + 4);
+          i = j2 < 0 ? n : j2 + 3;
+        }
+      } else {
+        const j2 = html.indexOf(">", i + 2);
+        i = j2 < 0 ? n : j2 + 1;
+      }
+      continue;
+    }
+    if (c1 === 63) {
+      const j2 = html.indexOf(">", i + 2);
+      i = j2 < 0 ? n : j2 + 1;
+      continue;
+    }
+    if (c1 === 47) {
+      const c2 = html.charCodeAt(i + 2);
+      if (!isAlpha(c2)) {
+        const j3 = html.indexOf(">", i + 2);
+        i = j3 < 0 ? n : j3 + 1;
+        continue;
+      }
+      let j2 = i + 2;
+      while (j2 < n && !isNameEnd(html.charCodeAt(j2))) j2++;
+      const name2 = html.slice(i + 2, j2).toLowerCase();
+      const gt2 = html.indexOf(">", j2);
+      const end = gt2 < 0 ? n : gt2 + 1;
+      closeTag(name2, i, end);
+      i = end;
+      continue;
+    }
+    if (!isAlpha(c1)) {
+      text(i, i + 1);
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    while (j < n && !isNameEnd(html.charCodeAt(j))) j++;
+    const name = html.slice(i + 1, j).toLowerCase();
+    let id = "";
+    let cls = [];
+    let role = "";
+    let ariaLevel = "";
+    let sid = "";
+    let selfClose = false;
+    let closedTag = false;
+    while (j < n) {
+      let c = html.charCodeAt(j);
+      while (j < n && (isSpace(c) || c === 47)) {
+        if (c === 47 && html.charCodeAt(j + 1) === 62) break;
+        j++;
+        c = html.charCodeAt(j);
+      }
+      if (j >= n) break;
+      if (c === 62) {
+        j++;
+        closedTag = true;
+        break;
+      }
+      if (c === 47) {
+        selfClose = true;
+        j += 2;
+        closedTag = true;
+        break;
+      }
+      const a0 = j;
+      j++;
+      while (j < n) {
+        c = html.charCodeAt(j);
+        if (isSpace(c) || c === 47 || c === 62 || c === 61) break;
+        j++;
+      }
+      const an = j - a0 <= 13 ? html.slice(a0, j).toLowerCase() : "";
+      while (j < n && isSpace(html.charCodeAt(j))) j++;
+      let value = "";
+      if (html.charCodeAt(j) === 61) {
+        j++;
+        while (j < n && isSpace(html.charCodeAt(j))) j++;
+        const q2 = html.charCodeAt(j);
+        if (q2 === 34 || q2 === 39) {
+          const close = html.indexOf(q2 === 34 ? '"' : "'", j + 1);
+          const v1 = close < 0 ? n : close;
+          if (an) value = html.slice(j + 1, v1);
+          j = close < 0 ? n : close + 1;
+        } else {
+          const v0 = j;
+          while (j < n && !isSpace(html.charCodeAt(j)) && html.charCodeAt(j) !== 62) j++;
+          if (an) value = html.slice(v0, j);
+        }
+      }
+      if (an === "id") id = value;
+      else if (an === "class") cls = value.split(/\s+/).filter(Boolean);
+      else if (an === "role") role = value;
+      else if (an === "aria-level") ariaLevel = value;
+      else if (an === "data-slide-id") sid = value;
+    }
+    if (!closedTag) {
+      i = n;
+      continue;
+    }
+    const opened = openTag(name, i, j, id, cls, role, ariaLevel, selfClose, sid);
+    i = j;
+    if (RAW.has(name) && !selfClose) {
+      const re = new RegExp(`</${name}(?=[\\s/>])`, "gi");
+      re.lastIndex = i;
+      const m = re.exec(html);
+      const contentEnd = m ? m.index : n;
+      if ((name === "xmp" || name === "title" && foreign === 0) && bodyStarted && opened) text(i, contentEnd);
+      i = contentEnd;
+      if (m) {
+        const gt2 = html.indexOf(">", i);
+        const end = gt2 < 0 ? n : gt2 + 1;
+        closeTag(name, i, end);
+        i = end;
+      }
+    }
+  }
+  finishHeading();
+  popTo(1, n, -1);
+  root.cTo = len;
+  root.end = n;
+  let cs = "";
+  for (let a = 0; a < len; a += 16384)
+    cs += String.fromCharCode.apply(null, codes.subarray(a, Math.min(len, a + 16384)));
+  return { html, lineStarts: lineStartsOf(html), cs, starts, ents, headings, byTag };
+}
 
 // src/shared/progress.ts
 function progressOf(threads) {
@@ -331,6 +973,297 @@ function progressOf(threads) {
     }
   }
   return { threads: { total: list.length, resolved, open: list.length - resolved }, asks: { total: asks, answered } };
+}
+
+// src/shared/reanchor.ts
+var MOVED_MIN = 0.9;
+var REVIEW_MIN = 0.6;
+var CTX_WEIGHT = 0.2;
+var AMBIGUITY_MARGIN = 0.1;
+var MIN_QUOTE = 4;
+var MAX_QUOTE = 600;
+var MIN_MOVED_QUOTE = 10;
+var ORDER_MIN = 0.75;
+var CELL_BUDGET = 8e6;
+var REGIONS = 4;
+var MAX_CANDIDATES = 3;
+var newBudget = () => ({ cells: CELL_BUDGET });
+var DROP = new Set(
+  [..."*_~`#>|\\\u3001\u3002\uFF0C\uFF0E,.\uFF01\uFF1F!?\uFF1B;\uFF1A:\u300C\u300D\u300E\u300F\uFF08\uFF09()[]\u3010\u3011\uFF3B\uFF3D\"'\u201C\u201D\u2018\u2019"].map((c) => c.charCodeAt(0))
+);
+var isDigit = (c) => c >= 48 && c <= 57 || c >= 65296 && c <= 65305;
+var FORMAT = /^[\s\p{Cf}]$/u;
+function prepare(text) {
+  const codes = [];
+  const start = [];
+  const end = [];
+  const keep = (code, s, e) => {
+    codes.push(code);
+    start.push(s);
+    end.push(e);
+  };
+  for (let i = 0; i < text.length; ) {
+    const cp3 = text.codePointAt(i);
+    const len = cp3 > 65535 ? 2 : 1;
+    const at2 = i;
+    i += len;
+    if (cp3 < 128) {
+      if (cp3 <= 32 || cp3 === 127) continue;
+      if (DROP.has(cp3)) {
+        if ((cp3 === 46 || cp3 === 44) && at2 > 0 && isDigit(text.charCodeAt(at2 - 1)) && isDigit(text.charCodeAt(i)))
+          keep(cp3, at2, i);
+        continue;
+      }
+      keep(cp3 >= 65 && cp3 <= 90 ? cp3 + 32 : cp3, at2, i);
+      continue;
+    }
+    if (cp3 >= 12353 && cp3 <= 12438 || cp3 >= 12449 && cp3 <= 12538 || cp3 === 12540 || cp3 >= 19968 && cp3 <= 40959) {
+      keep(cp3, at2, i);
+      continue;
+    }
+    const folded = String.fromCodePoint(cp3).normalize("NFKC").toLowerCase();
+    for (let k = 0; k < folded.length; k++) {
+      const c = folded.charCodeAt(k);
+      if (FORMAT.test(folded[k])) continue;
+      if (DROP.has(c)) {
+        if ((c === 46 || c === 44) && codes.length && isDigit(codes[codes.length - 1]) && isDigit(text.charCodeAt(i)))
+          keep(c, at2, i);
+        continue;
+      }
+      keep(c, at2, i);
+    }
+  }
+  return { text, codes: Uint16Array.from(codes), start: Int32Array.from(start), end: Int32Array.from(end) };
+}
+var NEG = /ない|なかっ|なく|ません|せず|ずに|不|非|未|無|否|禁止|\b(?:not|no|never|cannot|without|neither|nor)\b|n['’]t\b/g;
+function negations(s) {
+  return (s.normalize("NFKC").toLowerCase().match(NEG) ?? []).length;
+}
+var numbers = (s) => (s.normalize("NFKC").match(/\d+(?:[.,]\d+)*/g) ?? []).join(" ");
+function levSim(a, b) {
+  const max = Math.max(a.length, b.length);
+  if (!max) return 1;
+  if (!a.length || !b.length) return 0;
+  let prev = new Int32Array(b.length + 1);
+  let cur = new Int32Array(b.length + 1);
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const sub = prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+      cur[j] = Math.min(sub, prev[j] + 1, cur[j - 1] + 1);
+    }
+    [prev, cur] = [cur, prev];
+  }
+  return 1 - prev[b.length] / max;
+}
+function scan(q2, t, lo, hi) {
+  const w2 = hi - lo;
+  let pd = new Int32Array(w2 + 1);
+  let ps = new Int32Array(w2 + 1);
+  let cd = new Int32Array(w2 + 1);
+  let cs = new Int32Array(w2 + 1);
+  for (let j = 0; j <= w2; j++) ps[j] = j;
+  for (let i = 1; i <= q2.length; i++) {
+    const qc = q2[i - 1];
+    cd[0] = i;
+    cs[0] = 0;
+    for (let j = 1; j <= w2; j++) {
+      let best = pd[j - 1] + (qc === t[lo + j - 1] ? 0 : 1);
+      let st2 = ps[j - 1];
+      const del = pd[j] + 1;
+      if (del < best) {
+        best = del;
+        st2 = ps[j];
+      }
+      const ins = cd[j - 1] + 1;
+      if (ins < best) {
+        best = ins;
+        st2 = cs[j - 1];
+      }
+      cd[j] = best;
+      cs[j] = st2;
+    }
+    [pd, cd] = [cd, pd];
+    [ps, cs] = [cs, ps];
+  }
+  return { d: pd, s: ps };
+}
+var gramKey = (a, b) => a * 31 + b & 65535;
+function seeds(codes, q2) {
+  const m = q2.length;
+  const n = codes.length;
+  if (n < 2) return [];
+  const seen = new Uint8Array(65536);
+  for (let i = 0; i + 1 < m; i++) seen[gramKey(q2[i], q2[i + 1])] = 1;
+  const pre = new Int32Array(n + 1);
+  for (let i = 0; i + 1 < n; i++)
+    pre[i + 1] = pre[i] + seen[gramKey(codes[i], codes[i + 1])];
+  pre[n] = pre[n - 1];
+  const need = Math.max(1, Math.ceil(0.15 * (m - 1)));
+  const picks = [];
+  const last = Math.max(0, n - m);
+  for (let i = 0; i <= last; i++) {
+    const w2 = pre[Math.min(n, i + m - 1)] - pre[i];
+    if (w2 < need) continue;
+    const near = picks.find((p) => Math.abs(p.at - i) < m);
+    if (near) {
+      if (w2 > near.w) {
+        near.at = i;
+        near.w = w2;
+      }
+    } else if (picks.length < REGIONS) picks.push({ at: i, w: w2 });
+    else {
+      const low = picks.reduce((x2, y2) => y2.w < x2.w ? y2 : x2);
+      if (w2 > low.w) {
+        low.at = i;
+        low.w = w2;
+      }
+    }
+  }
+  return picks.map((p) => p.at).sort((x2, y2) => x2 - y2);
+}
+function dice(a, b) {
+  if (a.length < 2 || b.length < 2) return 0;
+  const grams = /* @__PURE__ */ new Map();
+  for (let i = 0; i + 1 < a.length; i++) {
+    const k = a[i] * 65536 + a[i + 1];
+    grams.set(k, (grams.get(k) ?? 0) + 1);
+  }
+  let hit = 0;
+  for (let i = 0; i + 1 < b.length; i++) {
+    const k = b[i] * 65536 + b[i + 1];
+    const n = grams.get(k);
+    if (n) {
+      hit++;
+      grams.set(k, n - 1);
+    }
+  }
+  return 2 * hit / (a.length - 1 + b.length - 1);
+}
+function windows(doc, q2, budget) {
+  const m = q2.length;
+  const n = doc.codes.length;
+  const found = [];
+  const seedCost = doc.codes.length >> 2;
+  if (budget.cells < seedCost) return "budget";
+  budget.cells -= seedCost;
+  const marks = seeds(doc.codes, q2);
+  let spent = false;
+  for (const at2 of marks) {
+    const lo = Math.max(0, at2 - m);
+    const hi = Math.min(n, at2 + 2 * m);
+    const cost = m * (hi - lo);
+    if (cost > budget.cells) {
+      spent = true;
+      break;
+    }
+    budget.cells -= cost;
+    const { d, s } = scan(q2, doc.codes, lo, hi);
+    for (let j = 1; j <= hi - lo; j++) {
+      const len = j - s[j];
+      if (len <= 0) continue;
+      const score = 1 - d[j] / Math.max(m, len);
+      if (score >= REVIEW_MIN) found.push({ s: lo + s[j], e: lo + j, score, order: false });
+    }
+  }
+  if (spent) return "budget";
+  if (!found.length)
+    for (const at2 of marks) {
+      const e = Math.min(n, at2 + m);
+      const sim = dice(q2, doc.codes.subarray(at2, e));
+      if (sim >= ORDER_MIN) found.push({ s: at2, e, score: Math.min(sim, MOVED_MIN - 0.05), order: true });
+    }
+  found.sort((a, b) => b.score - a.score || a.s - b.s);
+  const out2 = [];
+  for (const w2 of found) if (!out2.some((o) => w2.s < o.e && o.s < w2.e)) out2.push(w2);
+  return out2;
+}
+function ctxOf(doc, w2, prefix, suffix) {
+  const sides = [];
+  if (prefix.length) sides.push(levSim(prefix, doc.codes.subarray(Math.max(0, w2.s - prefix.length), w2.s)));
+  if (suffix.length) sides.push(levSim(suffix, doc.codes.subarray(w2.e, w2.e + suffix.length)));
+  return sides.length ? sides.reduce((a, b) => a + b, 0) / sides.length : null;
+}
+var TERMINATOR = /[。．.！？!?\n]/;
+var SNAP_MAX = 12;
+var TAIL_MAX = 24;
+function snap(text, hit, a) {
+  let { start, end } = hit;
+  const quote = (a.quote ?? "").trimEnd();
+  const prefix = a.prefix ?? "";
+  const suffix = a.suffix ?? "";
+  const endsSentence = TERMINATOR.test(quote.slice(-1)) || !suffix.trim() || TERMINATOR.test(suffix.trimStart().charAt(0)) || /^\s*\n/.test(suffix);
+  const startsSentence = !prefix.trim() || TERMINATOR.test(prefix.trimEnd().slice(-1)) || /\n\s*$/.test(prefix);
+  if (endsSentence) {
+    let i = end;
+    while (i < text.length && i - end <= SNAP_MAX && !TERMINATOR.test(text.charAt(i))) i++;
+    if (i - end <= SNAP_MAX && (i >= text.length || TERMINATOR.test(text.charAt(i)))) {
+      end = i;
+      if (i < text.length && text.charAt(i) !== "\n" && TERMINATOR.test(quote.slice(-1))) end = i + 1;
+    }
+  }
+  if (startsSentence) {
+    let i = start;
+    while (i > 0 && start - i <= SNAP_MAX && !TERMINATOR.test(text.charAt(i - 1))) i--;
+    if (start - i <= SNAP_MAX && (i === 0 || TERMINATOR.test(text.charAt(i - 1)))) start = i;
+  }
+  return { start, end };
+}
+var none = (reason) => ({ state: "orphan", score: 0, hit: null, candidates: [], reason });
+function followQuote(doc, a, budget = newBudget()) {
+  const quote = prepare(a.quote ?? "");
+  const q2 = quote.codes;
+  if (q2.length < MIN_QUOTE) return none("short");
+  if (q2.length > MAX_QUOTE) return none("long");
+  const found = windows(doc, q2, budget);
+  if (found === "budget") return none("budget");
+  if (!found.length) return none("none");
+  const prefix = prepare(a.prefix ?? "").codes;
+  const suffix = prepare(a.suffix ?? "").codes;
+  const rest = (from, at2) => {
+    const m = TERMINATOR.exec(from.slice(at2, at2 + TAIL_MAX));
+    return from.slice(at2, m ? at2 + m.index : at2 + TAIL_MAX);
+  };
+  const rawQuote = `${a.quote ?? ""}${rest(a.suffix ?? "", 0)}`;
+  const quoteNeg = negations(rawQuote);
+  const quoteNums = numbers(rawQuote);
+  const ranked = found.map((w2) => {
+    const ctx = ctxOf(doc, w2, prefix, suffix);
+    const hit = snap(doc.text, { start: doc.start[w2.s], end: doc.end[w2.e - 1] }, a);
+    const there = `${doc.text.slice(hit.start, hit.end)}${rest(doc.text, hit.end)}`;
+    return {
+      w: w2,
+      ctx,
+      hit,
+      rank: w2.score + CTX_WEIGHT * (ctx ?? 0),
+      neg: negations(there) !== quoteNeg,
+      num: numbers(there) !== quoteNums
+    };
+  }).sort((x2, y2) => y2.rank - x2.rank || x2.w.s - y2.w.s);
+  const cands = (n) => ranked.slice(0, n).map((r) => ({ ...r.hit, score: r.w.score, ctx: r.ctx }));
+  const review = (reason) => ({
+    state: "review",
+    score: best.w.score,
+    hit: null,
+    candidates: cands(MAX_CANDIDATES),
+    reason
+  });
+  const best = ranked[0];
+  const second = ranked[1];
+  if (best.w.order) return review("order");
+  if (best.neg) return review("negation");
+  if (best.num) return review("number");
+  if (best.w.score < MOVED_MIN) return review("similar");
+  if (best.ctx !== null && best.ctx < CTX_MIN && q2.length < SPECIFIC_QUOTE) return review("context");
+  if (second && best.rank - second.rank < AMBIGUITY_MARGIN) return review("ambiguous");
+  if (q2.length < MIN_MOVED_QUOTE) return review("brief");
+  return { state: "moved", score: best.w.score, hit: best.hit, candidates: cands(1), reason: "similar" };
+}
+function locateQuote(text, doc, a, budget, prefer) {
+  const hit = findQuote(text, a, prefer);
+  if (hit) return { state: "exact", hit };
+  return followQuote(doc(), a, budget);
 }
 
 // ../node_modules/.pnpm/marked@18.2.1/node_modules/marked/lib/marked.esm.js
@@ -1825,121 +2758,8 @@ var Bn = x.parseInline;
 var qn = P.parse;
 var vn = w.lex;
 
-// src/shared/anchor.ts
-function occurrences(text, quote) {
-  const found = [];
-  let at2 = text.indexOf(quote);
-  while (at2 !== -1) {
-    found.push(at2);
-    at2 = text.indexOf(quote, at2 + 1);
-  }
-  return found;
-}
-var commonSuffix = (a, b) => {
-  let n = 0;
-  while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n++;
-  return n;
-};
-var commonPrefix = (a, b) => {
-  let n = 0;
-  while (n < a.length && n < b.length && a[n] === b[n]) n++;
-  return n;
-};
-var CTX_MIN = 0.3;
-var SPECIFIC_QUOTE = 24;
-function bestHit(text, hits, quote, prefix, suffix, prefer) {
-  const bare = (v2) => v2.replace(/\s+/g, "");
-  const p = bare(prefix);
-  const sf = bare(suffix);
-  let best = -1;
-  let top = [];
-  for (const at2 of hits) {
-    const sc = commonSuffix(p, bare(text.slice(Math.max(0, at2 - prefix.length * 4 - 8), at2))) + commonPrefix(sf, bare(text.slice(at2 + quote.length, at2 + quote.length + suffix.length * 4 + 8)));
-    if (sc > best) {
-      best = sc;
-      top = [at2];
-    } else if (sc === best) top.push(at2);
-  }
-  let pick2 = top.length === 1 ? top[0] : void 0;
-  if (top.length > 1 && prefer) {
-    const preferred = top.filter(prefer);
-    if (preferred.length === 1) pick2 = preferred[0];
-  }
-  const total = p.length + sf.length;
-  if (pick2 === void 0 && total === 0) pick2 = top[0];
-  if (pick2 === void 0) return null;
-  if (total > 0 && best / total < CTX_MIN && quote.replace(/\s+/g, "").length < SPECIFIC_QUOTE) return null;
-  return pick2;
-}
-function collapseWithMap(text) {
-  let flat2 = "";
-  let pending = -1;
-  const map2 = [];
-  for (let i = 0; i < text.length; i++) {
-    if (/\s/.test(text[i])) {
-      if (pending === -1) pending = i;
-      continue;
-    }
-    if (pending !== -1 && flat2) {
-      flat2 += " ";
-      map2.push(pending);
-    }
-    pending = -1;
-    flat2 += text[i];
-    map2.push(i);
-  }
-  return { flat: flat2, map: map2 };
-}
-function findQuote(text, a, prefer) {
-  const quote = a?.quote;
-  if (!a || !quote) return null;
-  const hits = occurrences(text, quote);
-  if (hits.length) {
-    const at3 = bestHit(text, hits, quote, a.prefix || "", a.suffix || "", prefer);
-    return at3 === null ? null : { start: at3, end: at3 + quote.length };
-  }
-  const { flat: flat2, map: map2 } = collapseWithMap(text);
-  const fq = quote.replace(/\s+/g, " ").trim();
-  if (!fq || !map2.length) return null;
-  const fh = occurrences(flat2, fq);
-  if (!fh.length) return null;
-  const at2 = bestHit(
-    flat2,
-    fh,
-    fq,
-    (a.prefix || "").replace(/\s+/g, " "),
-    (a.suffix || "").replace(/\s+/g, " "),
-    prefer && ((start) => prefer(map2[start]))
-  );
-  return at2 === null ? null : { start: map2[at2], end: map2[at2 + fq.length - 1] + 1 };
-}
-var norm = (s) => String(s || "").replace(/\s+/g, " ").trim();
-function similarity(a, b) {
-  const x2 = norm(a);
-  const y2 = norm(b);
-  if (!x2 || !y2) return 0;
-  if (x2 === y2) return 1;
-  if (x2.length < 2 || y2.length < 2) return 0;
-  const grams = /* @__PURE__ */ new Map();
-  for (let i = 0; i < x2.length - 1; i++) {
-    const g2 = x2.slice(i, i + 2);
-    grams.set(g2, (grams.get(g2) || 0) + 1);
-  }
-  let hit = 0;
-  for (let i = 0; i < y2.length - 1; i++) {
-    const g2 = y2.slice(i, i + 2);
-    const n = grams.get(g2);
-    if (n) {
-      hit++;
-      grams.set(g2, n - 1);
-    }
-  }
-  return 2 * hit / (x2.length - 1 + y2.length - 1);
-}
-var EXCERPT = 200;
-
 // src/shared/mathLex.ts
-var isSpace = (c) => c !== void 0 && /\s/.test(c);
+var isSpace2 = (c) => c !== void 0 && /\s/.test(c);
 var DIGIT = /^\d$/;
 var hasBlankLine = (s) => /\n[ \t]*\n/.test(s);
 function codeSpanEnd(src, i) {
@@ -1978,10 +2798,10 @@ function matchInlineMath(src) {
     if (!tex2.trim() || hasBlankLine(tex2)) return null;
     return { raw: src.slice(0, end2 + 2), tex: tex2 };
   }
-  if (src.length < 3 || isSpace(src[1])) return null;
+  if (src.length < 3 || isSpace2(src[1])) return null;
   const end = findUnescaped(src, "$", 1);
   if (end < 0) return null;
-  if (isSpace(src[end - 1]) || DIGIT.test(src[end + 1] ?? "")) return null;
+  if (isSpace2(src[end - 1]) || DIGIT.test(src[end + 1] ?? "")) return null;
   const tex = src.slice(1, end);
   if (hasBlankLine(tex)) return null;
   return { raw: src.slice(0, end + 1), tex };
@@ -2059,8 +2879,6 @@ function createMathLexer() {
 
 // src/shared/where.ts
 var WHERE_MAX_CHARS = 1024 * 1024;
-var HEADING_MAX = 100;
-var SAME_BLOCK = 0.5;
 var TAGS = {
   paragraph: ["P"],
   code: ["PRE", "DIV"],
@@ -2101,7 +2919,6 @@ function headingText(lexer, t) {
   return chars.length > HEADING_MAX ? `${chars.slice(0, HEADING_MAX - 1).join("")}\u2026` : text;
 }
 var ALERT_MARKER = /^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+|$)/i;
-var squash = (s) => s.replace(/\s+/g, " ").trim();
 function plainOf(lexer, tokens) {
   const parts = [];
   const inline = (text) => plainInline(lexer.inlineTokens(text));
@@ -2117,7 +2934,7 @@ function plainOf(lexer, tokens) {
       for (const cell of [...table2.header, ...table2.rows.flat()]) parts.push(inline(cell.text));
     }
   }
-  return squash(parts.join(" ").replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m));
+  return flat(parts.join(" ").replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m));
 }
 function memo(fn) {
   let v2;
@@ -2126,7 +2943,7 @@ function memo(fn) {
     return v2;
   };
 }
-function lineStartsOf(text) {
+function lineStartsOf2(text) {
   const out2 = [0];
   for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) out2.push(i + 1);
   return out2;
@@ -2148,7 +2965,7 @@ function index(text, lexer, tokens) {
   const frontEnd = frontMatterEnd(text);
   const doc = {
     text,
-    lineStarts: lineStartsOf(text),
+    lineStarts: lineStartsOf2(text),
     frontEnd,
     starts: [],
     tops: [],
@@ -2271,7 +3088,7 @@ function domBlockOf(doc, a) {
   if (a.blockTag && !b.tags.includes(a.blockTag.toUpperCase())) return null;
   if (a.blockText && !b.tags.some((t) => t === "PRE" || t === "DIV")) {
     const plain = b.plain();
-    if (plain && similarity(plain.slice(0, EXCERPT), squash(a.blockText).slice(0, EXCERPT)) < SAME_BLOCK) return null;
+    if (plain && similarity(plain.slice(0, EXCERPT), flat(a.blockText).slice(0, EXCERPT)) < SIMILAR) return null;
   }
   return b;
 }
@@ -2291,525 +3108,13 @@ function whereOf(doc, a, version2) {
   const hit = hits.length === 1 ? hits[0] : hits.length > 1 ? bestByContext(doc, hits, a) : null;
   const top = hit ? topAt(doc, hit.start) : null;
   if (hit && top) return make(top, hit.start, hit.end, false);
-  if (dom?.top && squash(dom.plain()).includes(squash(a.quote))) return make(dom.top, dom.start, dom.end, true);
+  if (dom?.top && flat(dom.plain()).includes(flat(a.quote))) return make(dom.top, dom.start, dom.end, true);
   return null;
 }
 
 // src/shared/where-html.ts
-var WHERE_HTML_MAX_CHARS = PAGE_HTML_MAX;
-var HEADING_MAX2 = 100;
-var SAME_BLOCK2 = 0.5;
 var HITS_MAX = 200;
-var SCAN = 128;
 var CONTEXT_MIN = 2;
-function isSpace2(c) {
-  return c === 32 || c >= 9 && c <= 13 || c === 160 || c === 5760 || c >= 8192 && c <= 8202 || c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288 || c === 65279;
-}
-var isAlpha = (c) => c >= 65 && c <= 90 || c >= 97 && c <= 122;
-var isHex = (c) => c >= 48 && c <= 57 || c >= 65 && c <= 70 || c >= 97 && c <= 102;
-var isNameEnd = (c) => c === 62 || c === 47 || c === 32 || c >= 9 && c <= 13;
-var NAMED = Object.fromEntries(
-  [
-    "amp=26 lt=3c gt=3e quot=22 apos=27 nbsp=a0 copy=a9 reg=ae trade=2122 hellip=2026 mdash=2014 ndash=2013",
-    "lsquo=2018 rsquo=2019 ldquo=201c rdquo=201d sbquo=201a bdquo=201e laquo=ab raquo=bb lsaquo=2039 rsaquo=203a",
-    "bull=2022 middot=b7 deg=b0 plusmn=b1 times=d7 divide=f7 frac12=bd frac14=bc frac34=be sup1=b9 sup2=b2 sup3=b3",
-    "micro=b5 para=b6 sect=a7 dagger=2020 Dagger=2021 permil=2030 prime=2032 Prime=2033 larr=2190 uarr=2191 rarr=2192",
-    "darr=2193 harr=2194 lArr=21d0 uArr=21d1 rArr=21d2 dArr=21d3 hArr=21d4 euro=20ac pound=a3 yen=a5 cent=a2",
-    "curren=a4 iexcl=a1 iquest=bf not=ac shy=ad ensp=2002 emsp=2003 thinsp=2009 zwnj=200c zwj=200d lrm=200e rlm=200f",
-    "infin=221e ne=2260 le=2264 ge=2265 asymp=2248 equiv=2261 sum=2211 prod=220f minus=2212 radic=221a part=2202",
-    "nabla=2207 isin=2208 notin=2209 cap=2229 cup=222a sub=2282 sup=2283 forall=2200 exist=2203 empty=2205 and=2227",
-    "or=2228 lowast=2217 there4=2234 hearts=2665 spades=2660 clubs=2663 diams=2666 check=2713 alpha=3b1 beta=3b2",
-    "gamma=3b3 delta=3b4 epsilon=3b5 zeta=3b6 eta=3b7 theta=3b8 iota=3b9 kappa=3ba lambda=3bb mu=3bc nu=3bd xi=3be",
-    "omicron=3bf pi=3c0 rho=3c1 sigma=3c3 tau=3c4 upsilon=3c5 phi=3c6 chi=3c7 psi=3c8 omega=3c9 Delta=394 Sigma=3a3",
-    "Omega=3a9 Pi=3a0 Theta=398 Lambda=39b Phi=3a6 Psi=3a8 Gamma=393 auml=e4 ouml=f6 uuml=fc Auml=c4 Ouml=d6 Uuml=dc",
-    "szlig=df eacute=e9 egrave=e8 agrave=e0 aacute=e1 ccedil=e7 ntilde=f1 oacute=f3 uacute=fa iacute=ed ecirc=ea",
-    "acirc=e2 ocirc=f4 ucirc=fb"
-  ].join(" ").split(" ").map((e) => [e.slice(0, e.indexOf("=")), Number.parseInt(e.slice(e.indexOf("=") + 1), 16)])
-);
-var UNKNOWN = 65535;
-var words = (s) => new Set(s.split(" "));
-var VOID = words("area base br col embed hr img input keygen link meta param source track wbr");
-var RAW = words("script style noscript iframe noembed noframes textarea title xmp");
-var NO_TEXT = words("select object audio canvas video");
-var NO_TEXT_SVG = words("title desc metadata");
-var HEAD_TAGS = words("base link meta noscript script style template title");
-var CLOSES_P = words(
-  "address article aside blockquote center details dialog dir div dl dd dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li listing main menu nav ol p pre search section summary table ul xmp"
-);
-var P_SCOPE_STOP = words("applet button caption html marquee object table td template th");
-var SPECIAL = words(
-  "address applet article aside blockquote body button caption center dd details dir div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup html li listing main marquee menu nav object ol p pre section summary table tbody td template tfoot th thead tr ul"
-);
-var TABLE_PARTS = words("tbody thead tfoot");
-var END_STOP = words("html table td th caption");
-function lineStartsOf2(text) {
-  const out2 = [0];
-  for (let at2 = text.indexOf("\n"); at2 !== -1; at2 = text.indexOf("\n", at2 + 1)) out2.push(at2 + 1);
-  return out2;
-}
-function indexHtml(html) {
-  const n = html.length;
-  if (n > WHERE_HTML_MAX_CHARS) return null;
-  const codes = new Uint16Array(n + 2);
-  const starts = new Int32Array(n + 2);
-  const ents = /* @__PURE__ */ new Map();
-  const headings = [];
-  const byTag = /* @__PURE__ */ new Map();
-  let len = 0;
-  const makeNode = (tag, parent, start, id, cls) => {
-    let idx = 1;
-    if (parent) {
-      parent.counts ??= /* @__PURE__ */ new Map();
-      idx = (parent.counts.get(tag) ?? 0) + 1;
-      parent.counts.set(tag, idx);
-    }
-    const node2 = { tag, id, cls, idx, parent, slideId: "", start, end: n, cFrom: len, cTo: len, counts: null };
-    const list = byTag.get(tag);
-    if (list) list.push(node2);
-    else byTag.set(tag, [node2]);
-    return node2;
-  };
-  const root = makeNode("html", null, 0, "", []);
-  const stack = [root];
-  let head = null;
-  let bodyStarted = false;
-  let foreign = 0;
-  let skipName = "";
-  let skipDepth = 0;
-  let tmpl = 0;
-  let hd = null;
-  const push = (node2) => {
-    stack.push(node2);
-    if (node2.tag === "svg" || node2.tag === "math") foreign++;
-  };
-  const trimEnd2 = (pos, floor) => {
-    let p = pos;
-    while (p > floor && isSpace2(html.charCodeAt(p - 1))) p--;
-    return p;
-  };
-  const popTo = (k, at2, explicitEnd) => {
-    for (let j = stack.length - 1; j >= k; j--) {
-      const nd = stack[j];
-      nd.cTo = len;
-      nd.end = j === k && explicitEnd >= 0 ? explicitEnd : trimEnd2(at2, nd.start + 1);
-      if (nd.tag === "svg" || nd.tag === "math") foreign--;
-    }
-    stack.length = k;
-  };
-  const closeHead = (at2) => {
-    if (head && stack.includes(head)) popTo(stack.indexOf(head), at2, -1);
-  };
-  const startBody = (at2, id = "", cls = []) => {
-    if (bodyStarted) return;
-    closeHead(at2);
-    bodyStarted = true;
-    push(makeNode("body", root, at2, id, cls));
-  };
-  const finishHeading = () => {
-    if (!hd) return;
-    const chars = [...hd.buf.trim()];
-    headings.push({
-      level: hd.level,
-      at: hd.at,
-      text: chars.length > HEADING_MAX2 ? `${chars.slice(0, HEADING_MAX2 - 1).join("")}\u2026` : chars.join("")
-    });
-    hd = null;
-  };
-  const emit = (cp3, s, e) => {
-    if (isSpace2(cp3)) {
-      if (hd?.buf && !hd.buf.endsWith(" ")) hd.buf += " ";
-      return;
-    }
-    if (!bodyStarted) startBody(s);
-    if (hd && hd.buf.length < 400) hd.buf += String.fromCodePoint(cp3);
-    if (cp3 > 65535) {
-      const c = cp3 - 65536;
-      codes[len] = 55296 + (c >> 10);
-      starts[len] = s;
-      ents.set(len, e);
-      len++;
-      codes[len] = 56320 + (c & 1023);
-      starts[len] = s;
-      ents.set(len, e);
-      len++;
-      return;
-    }
-    codes[len] = cp3;
-    starts[len] = s;
-    if (e !== s + 1) ents.set(len, e);
-    len++;
-  };
-  let entN = 0;
-  let entCp = 0;
-  const entity = (i2, to) => {
-    const c1 = html.charCodeAt(i2 + 1);
-    if (c1 === 35) {
-      const hex3 = html.charCodeAt(i2 + 2) === 120 || html.charCodeAt(i2 + 2) === 88;
-      let j2 = i2 + (hex3 ? 3 : 2);
-      const from = j2;
-      let v2 = 0;
-      while (j2 < to && j2 - from < 8) {
-        const c = html.charCodeAt(j2);
-        if (hex3 ? isHex(c) : c >= 48 && c <= 57) {
-          v2 = v2 * (hex3 ? 16 : 10) + (c <= 57 ? c - 48 : (c | 32) - 87);
-          j2++;
-        } else break;
-      }
-      if (j2 === from) return false;
-      if (j2 < to && html.charCodeAt(j2) === 59) j2++;
-      entN = j2 - i2;
-      entCp = v2 === 0 || v2 > 1114111 || v2 >= 55296 && v2 <= 57343 ? 65533 : v2;
-      return true;
-    }
-    if (!isAlpha(c1)) return false;
-    let j = i2 + 2;
-    while (j < to && j - i2 < 12) {
-      const c = html.charCodeAt(j);
-      if (isAlpha(c) || c >= 48 && c <= 57) j++;
-      else break;
-    }
-    if (j >= to || html.charCodeAt(j) !== 59) return false;
-    const name = html.slice(i2 + 1, j);
-    entN = j + 1 - i2;
-    entCp = NAMED[name] ?? UNKNOWN;
-    return true;
-  };
-  const text = (from, to) => {
-    if (skipDepth > 0 || tmpl > 0) return;
-    let i2 = from;
-    while (i2 < to) {
-      const c = html.charCodeAt(i2);
-      if (c === 38 && entity(i2, to)) {
-        emit(entCp, i2, i2 + entN);
-        i2 += entN;
-        continue;
-      }
-      if (c >= 55296 && c <= 56319 && i2 + 1 < to) {
-        const d = html.charCodeAt(i2 + 1);
-        if (d >= 56320 && d <= 57343) {
-          emit((c - 55296 << 10) + (d - 56320) + 65536, i2, i2 + 2);
-          i2 += 2;
-          continue;
-        }
-      }
-      emit(c, i2, i2 + 1);
-      i2++;
-    }
-  };
-  const closeP = (at2) => {
-    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-      const t = stack[j].tag;
-      if (t === "p") {
-        popTo(j, at2, -1);
-        return;
-      }
-      if (P_SCOPE_STOP.has(t)) return;
-    }
-  };
-  const closeNearest = (names, stop, at2) => {
-    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-      const t = stack[j].tag;
-      if (names.has(t)) {
-        popTo(j, at2, -1);
-        return;
-      }
-      if (stop.has(t)) return;
-    }
-  };
-  const TR = /* @__PURE__ */ new Set(["tr"]);
-  const CELL = /* @__PURE__ */ new Set(["td", "th"]);
-  const ROW_STOP = /* @__PURE__ */ new Set(["table", "template"]);
-  const CELL_STOP = /* @__PURE__ */ new Set(["tr", "table", "template"]);
-  const SECTION_PARTS = /* @__PURE__ */ new Set(["tr", "td", "th", "tbody", "thead", "tfoot", "caption", "colgroup"]);
-  const top = () => stack[stack.length - 1];
-  const implied = (tag, at2) => push(makeNode(tag, top(), at2, "", []));
-  const prepare2 = (name, at2) => {
-    if (CLOSES_P.has(name)) closeP(at2);
-    switch (name) {
-      case "li":
-        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-          const t = stack[j].tag;
-          if (t === "li") {
-            popTo(j, at2, -1);
-            return;
-          }
-          if (SPECIAL.has(t) && t !== "address" && t !== "div" && t !== "p") return;
-        }
-        return;
-      case "dd":
-      case "dt":
-        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-          const t = stack[j].tag;
-          if (t === "dd" || t === "dt") {
-            popTo(j, at2, -1);
-            return;
-          }
-          if (SPECIAL.has(t) && t !== "address" && t !== "div" && t !== "p") return;
-        }
-        return;
-      case "tr":
-        closeNearest(TR, ROW_STOP, at2);
-        if (top().tag === "table") implied("tbody", at2);
-        return;
-      case "td":
-      case "th":
-        closeNearest(CELL, CELL_STOP, at2);
-        if (top().tag === "table") implied("tbody", at2);
-        if (TABLE_PARTS.has(top().tag)) implied("tr", at2);
-        return;
-      case "thead":
-      case "tbody":
-      case "tfoot":
-      case "caption":
-      case "colgroup":
-        for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-          const t = stack[j].tag;
-          if (t === "table") {
-            popTo(j + 1, at2, -1);
-            return;
-          }
-          if (!SECTION_PARTS.has(t)) return;
-        }
-        return;
-      case "option":
-        if (top().tag === "option") popTo(stack.length - 1, at2, -1);
-        return;
-      case "optgroup":
-        if (top().tag === "option") popTo(stack.length - 1, at2, -1);
-        if (top().tag === "optgroup") popTo(stack.length - 1, at2, -1);
-        return;
-      default:
-        if (/^h[1-6]$/.test(name) && /^h[1-6]$/.test(top().tag)) popTo(stack.length - 1, at2, -1);
-    }
-  };
-  const headingLevel = (name, role, ariaLevel) => {
-    if (name === "h1") return 1;
-    if (name === "h2") return 2;
-    if (name === "h3") return 3;
-    if (role !== "heading") return 0;
-    if (ariaLevel === "") return 2;
-    return ariaLevel === "1" ? 1 : ariaLevel === "2" ? 2 : ariaLevel === "3" ? 3 : 0;
-  };
-  const openTag = (name, start, end, id, cls, role, ariaLevel, selfClose, sid) => {
-    if (tmpl > 0) {
-      if (name === "template") tmpl++;
-      return false;
-    }
-    if (name === "html" && foreign === 0 && stack.length === 1 && !bodyStarted) {
-      root.start = start;
-      root.id = id;
-      root.cls = cls;
-      return false;
-    }
-    if (name === "head" && foreign === 0) {
-      if (!bodyStarted && !head) {
-        head = makeNode("head", root, start, id, cls);
-        push(head);
-      }
-      return false;
-    }
-    if (name === "body" && foreign === 0) {
-      startBody(start, id, cls);
-      return false;
-    }
-    if (!bodyStarted) {
-      if (HEAD_TAGS.has(name) && foreign === 0) {
-        if (!head) {
-          head = makeNode("head", root, start, "", []);
-          push(head);
-        }
-      } else startBody(start);
-    }
-    const isForeignEl = foreign > 0 || name === "svg" || name === "math";
-    if (!isForeignEl) prepare2(name, start);
-    const node2 = makeNode(name, top(), start, id, cls);
-    if (name === "section" && foreign === 0 && cls.includes("slide"))
-      node2.slideId = SLIDE_ID.test(sid) ? sid : SLIDE_ID.test(id) ? id : "";
-    const closed = VOID.has(name) ? !isForeignEl : selfClose && isForeignEl;
-    if (!closed || name === "br") {
-      if (hd && name === hd.name && !closed) hd.depth++;
-      if (hd && name === "br" && hd.buf && !hd.buf.endsWith(" ")) hd.buf += " ";
-    }
-    if (!closed) {
-      const level = foreign === 0 || name === "svg" ? headingLevel(name, role, ariaLevel) : 0;
-      if (level > 0 && !(hd && name === hd.name)) {
-        finishHeading();
-        hd = { name, depth: 1, level, at: start, buf: "" };
-      }
-      if (skipDepth === 0) {
-        if (foreign === 0 && NO_TEXT.has(name) || foreign > 0 && NO_TEXT_SVG.has(name)) {
-          skipName = name;
-          skipDepth = 1;
-        }
-      } else if (name === skipName) skipDepth++;
-    }
-    if (closed) {
-      node2.end = end;
-      return false;
-    }
-    push(node2);
-    if (name === "template") tmpl = 1;
-    return true;
-  };
-  const closeTag = (name, start, end) => {
-    if (tmpl > 0) {
-      if (name !== "template") return;
-      if (--tmpl > 0) return;
-    }
-    if (name === "body" || name === "html") return;
-    if (name === "head") {
-      closeHead(start);
-      return;
-    }
-    if (hd && name === hd.name && --hd.depth <= 0) finishHeading();
-    if (skipDepth > 0 && name === skipName) skipDepth--;
-    for (let j = stack.length - 1; j >= Math.max(1, stack.length - SCAN); j--) {
-      const t = stack[j].tag;
-      if (t === name) {
-        popTo(j, start, end);
-        return;
-      }
-      if (END_STOP.has(t) && !END_STOP.has(name)) return;
-    }
-  };
-  let i = 0;
-  while (i < n) {
-    const lt2 = html.indexOf("<", i);
-    const textEnd = lt2 < 0 ? n : lt2;
-    if (textEnd > i) text(i, textEnd);
-    if (lt2 < 0) break;
-    i = lt2;
-    const c1 = html.charCodeAt(i + 1);
-    if (c1 === 33) {
-      if (html.startsWith("<!--", i)) {
-        if (html.startsWith(">", i + 4)) i += 5;
-        else if (html.startsWith("->", i + 4)) i += 6;
-        else {
-          const j2 = html.indexOf("-->", i + 4);
-          i = j2 < 0 ? n : j2 + 3;
-        }
-      } else {
-        const j2 = html.indexOf(">", i + 2);
-        i = j2 < 0 ? n : j2 + 1;
-      }
-      continue;
-    }
-    if (c1 === 63) {
-      const j2 = html.indexOf(">", i + 2);
-      i = j2 < 0 ? n : j2 + 1;
-      continue;
-    }
-    if (c1 === 47) {
-      const c2 = html.charCodeAt(i + 2);
-      if (!isAlpha(c2)) {
-        const j3 = html.indexOf(">", i + 2);
-        i = j3 < 0 ? n : j3 + 1;
-        continue;
-      }
-      let j2 = i + 2;
-      while (j2 < n && !isNameEnd(html.charCodeAt(j2))) j2++;
-      const name2 = html.slice(i + 2, j2).toLowerCase();
-      const gt2 = html.indexOf(">", j2);
-      const end = gt2 < 0 ? n : gt2 + 1;
-      closeTag(name2, i, end);
-      i = end;
-      continue;
-    }
-    if (!isAlpha(c1)) {
-      text(i, i + 1);
-      i++;
-      continue;
-    }
-    let j = i + 1;
-    while (j < n && !isNameEnd(html.charCodeAt(j))) j++;
-    const name = html.slice(i + 1, j).toLowerCase();
-    let id = "";
-    let cls = [];
-    let role = "";
-    let ariaLevel = "";
-    let sid = "";
-    let selfClose = false;
-    let closedTag = false;
-    while (j < n) {
-      let c = html.charCodeAt(j);
-      while (j < n && (isSpace2(c) || c === 47)) {
-        if (c === 47 && html.charCodeAt(j + 1) === 62) break;
-        j++;
-        c = html.charCodeAt(j);
-      }
-      if (j >= n) break;
-      if (c === 62) {
-        j++;
-        closedTag = true;
-        break;
-      }
-      if (c === 47) {
-        selfClose = true;
-        j += 2;
-        closedTag = true;
-        break;
-      }
-      const a0 = j;
-      j++;
-      while (j < n) {
-        c = html.charCodeAt(j);
-        if (isSpace2(c) || c === 47 || c === 62 || c === 61) break;
-        j++;
-      }
-      const an = j - a0 <= 13 ? html.slice(a0, j).toLowerCase() : "";
-      while (j < n && isSpace2(html.charCodeAt(j))) j++;
-      let value = "";
-      if (html.charCodeAt(j) === 61) {
-        j++;
-        while (j < n && isSpace2(html.charCodeAt(j))) j++;
-        const q2 = html.charCodeAt(j);
-        if (q2 === 34 || q2 === 39) {
-          const close = html.indexOf(q2 === 34 ? '"' : "'", j + 1);
-          const v1 = close < 0 ? n : close;
-          if (an) value = html.slice(j + 1, v1);
-          j = close < 0 ? n : close + 1;
-        } else {
-          const v0 = j;
-          while (j < n && !isSpace2(html.charCodeAt(j)) && html.charCodeAt(j) !== 62) j++;
-          if (an) value = html.slice(v0, j);
-        }
-      }
-      if (an === "id") id = value;
-      else if (an === "class") cls = value.split(/\s+/).filter(Boolean);
-      else if (an === "role") role = value;
-      else if (an === "aria-level") ariaLevel = value;
-      else if (an === "data-slide-id") sid = value;
-    }
-    if (!closedTag) {
-      i = n;
-      continue;
-    }
-    const opened = openTag(name, i, j, id, cls, role, ariaLevel, selfClose, sid);
-    i = j;
-    if (RAW.has(name) && !selfClose) {
-      const re = new RegExp(`</${name}(?=[\\s/>])`, "gi");
-      re.lastIndex = i;
-      const m = re.exec(html);
-      const contentEnd = m ? m.index : n;
-      if ((name === "xmp" || name === "title" && foreign === 0) && bodyStarted && opened) text(i, contentEnd);
-      i = contentEnd;
-      if (m) {
-        const gt2 = html.indexOf(">", i);
-        const end = gt2 < 0 ? n : gt2 + 1;
-        closeTag(name, i, end);
-        i = end;
-      }
-    }
-  }
-  finishHeading();
-  popTo(1, n, -1);
-  root.cTo = len;
-  root.end = n;
-  let cs = "";
-  for (let a = 0; a < len; a += 16384)
-    cs += String.fromCharCode.apply(null, codes.subarray(a, Math.min(len, a + 16384)));
-  return { html, lineStarts: lineStartsOf2(html), cs, starts, ents, headings, byTag };
-}
 function readIdent(sel, from) {
   let out2 = "";
   let i = from;
@@ -2905,7 +3210,7 @@ function related(idx, node2, hints, strict) {
   if (!own3 || !hs.length) return true;
   const head = own3.slice(0, EXCERPT);
   return hs.some(
-    (h) => own3.includes(h) || h.includes(own3) || !strict && similarity(head, h.slice(0, EXCERPT)) >= SAME_BLOCK2
+    (h) => own3.includes(h) || h.includes(own3) || !strict && similarity(head, h.slice(0, EXCERPT)) >= SIMILAR
   );
 }
 function elementOf(idx, sel, hints) {
@@ -3019,6 +3324,10 @@ function whereOfHtml(idx, a, version2, hints = []) {
   }
   return el && scoped ? whereAt(idx, version2, el.start, el.end, true) : null;
 }
+
+// src/server/apply.ts
+var import_node_fs4 = __toESM(require("node:fs"), 1);
+var import_node_path2 = __toESM(require("node:path"), 1);
 
 // src/server/util.ts
 var import_node_fs = __toESM(require("node:fs"), 1);
@@ -3230,297 +3539,6 @@ function normAnswer(ask, a) {
   }
 }
 
-// src/shared/reanchor.ts
-var MOVED_MIN = 0.9;
-var REVIEW_MIN = 0.6;
-var CTX_WEIGHT = 0.2;
-var AMBIGUITY_MARGIN = 0.1;
-var MIN_QUOTE = 4;
-var MAX_QUOTE = 600;
-var MIN_MOVED_QUOTE = 10;
-var ORDER_MIN = 0.75;
-var CELL_BUDGET = 8e6;
-var REGIONS = 4;
-var MAX_CANDIDATES = 3;
-var newBudget = () => ({ cells: CELL_BUDGET });
-var DROP = new Set(
-  [..."*_~`#>|\\\u3001\u3002\uFF0C\uFF0E,.\uFF01\uFF1F!?\uFF1B;\uFF1A:\u300C\u300D\u300E\u300F\uFF08\uFF09()[]\u3010\u3011\uFF3B\uFF3D\"'\u201C\u201D\u2018\u2019"].map((c) => c.charCodeAt(0))
-);
-var isDigit = (c) => c >= 48 && c <= 57 || c >= 65296 && c <= 65305;
-var FORMAT = /^[\s\p{Cf}]$/u;
-function prepare(text) {
-  const codes = [];
-  const start = [];
-  const end = [];
-  const keep = (code, s, e) => {
-    codes.push(code);
-    start.push(s);
-    end.push(e);
-  };
-  for (let i = 0; i < text.length; ) {
-    const cp3 = text.codePointAt(i);
-    const len = cp3 > 65535 ? 2 : 1;
-    const at2 = i;
-    i += len;
-    if (cp3 < 128) {
-      if (cp3 <= 32 || cp3 === 127) continue;
-      if (DROP.has(cp3)) {
-        if ((cp3 === 46 || cp3 === 44) && at2 > 0 && isDigit(text.charCodeAt(at2 - 1)) && isDigit(text.charCodeAt(i)))
-          keep(cp3, at2, i);
-        continue;
-      }
-      keep(cp3 >= 65 && cp3 <= 90 ? cp3 + 32 : cp3, at2, i);
-      continue;
-    }
-    if (cp3 >= 12353 && cp3 <= 12438 || cp3 >= 12449 && cp3 <= 12538 || cp3 === 12540 || cp3 >= 19968 && cp3 <= 40959) {
-      keep(cp3, at2, i);
-      continue;
-    }
-    const folded = String.fromCodePoint(cp3).normalize("NFKC").toLowerCase();
-    for (let k = 0; k < folded.length; k++) {
-      const c = folded.charCodeAt(k);
-      if (FORMAT.test(folded[k])) continue;
-      if (DROP.has(c)) {
-        if ((c === 46 || c === 44) && codes.length && isDigit(codes[codes.length - 1]) && isDigit(text.charCodeAt(i)))
-          keep(c, at2, i);
-        continue;
-      }
-      keep(c, at2, i);
-    }
-  }
-  return { text, codes: Uint16Array.from(codes), start: Int32Array.from(start), end: Int32Array.from(end) };
-}
-var NEG = /ない|なかっ|なく|ません|せず|ずに|不|非|未|無|否|禁止|\b(?:not|no|never|cannot|without|neither|nor)\b|n['’]t\b/g;
-function negations(s) {
-  return (s.normalize("NFKC").toLowerCase().match(NEG) ?? []).length;
-}
-var numbers = (s) => (s.normalize("NFKC").match(/\d+(?:[.,]\d+)*/g) ?? []).join(" ");
-function levSim(a, b) {
-  const max = Math.max(a.length, b.length);
-  if (!max) return 1;
-  if (!a.length || !b.length) return 0;
-  let prev = new Int32Array(b.length + 1);
-  let cur = new Int32Array(b.length + 1);
-  for (let j = 0; j <= b.length; j++) prev[j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    cur[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const sub = prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
-      cur[j] = Math.min(sub, prev[j] + 1, cur[j - 1] + 1);
-    }
-    [prev, cur] = [cur, prev];
-  }
-  return 1 - prev[b.length] / max;
-}
-function scan(q2, t, lo, hi) {
-  const w2 = hi - lo;
-  let pd = new Int32Array(w2 + 1);
-  let ps = new Int32Array(w2 + 1);
-  let cd = new Int32Array(w2 + 1);
-  let cs = new Int32Array(w2 + 1);
-  for (let j = 0; j <= w2; j++) ps[j] = j;
-  for (let i = 1; i <= q2.length; i++) {
-    const qc = q2[i - 1];
-    cd[0] = i;
-    cs[0] = 0;
-    for (let j = 1; j <= w2; j++) {
-      let best = pd[j - 1] + (qc === t[lo + j - 1] ? 0 : 1);
-      let st2 = ps[j - 1];
-      const del = pd[j] + 1;
-      if (del < best) {
-        best = del;
-        st2 = ps[j];
-      }
-      const ins = cd[j - 1] + 1;
-      if (ins < best) {
-        best = ins;
-        st2 = cs[j - 1];
-      }
-      cd[j] = best;
-      cs[j] = st2;
-    }
-    [pd, cd] = [cd, pd];
-    [ps, cs] = [cs, ps];
-  }
-  return { d: pd, s: ps };
-}
-var gramKey = (a, b) => a * 31 + b & 65535;
-function seeds(codes, q2) {
-  const m = q2.length;
-  const n = codes.length;
-  if (n < 2) return [];
-  const seen = new Uint8Array(65536);
-  for (let i = 0; i + 1 < m; i++) seen[gramKey(q2[i], q2[i + 1])] = 1;
-  const pre = new Int32Array(n + 1);
-  for (let i = 0; i + 1 < n; i++)
-    pre[i + 1] = pre[i] + seen[gramKey(codes[i], codes[i + 1])];
-  pre[n] = pre[n - 1];
-  const need = Math.max(1, Math.ceil(0.15 * (m - 1)));
-  const picks = [];
-  const last = Math.max(0, n - m);
-  for (let i = 0; i <= last; i++) {
-    const w2 = pre[Math.min(n, i + m - 1)] - pre[i];
-    if (w2 < need) continue;
-    const near = picks.find((p) => Math.abs(p.at - i) < m);
-    if (near) {
-      if (w2 > near.w) {
-        near.at = i;
-        near.w = w2;
-      }
-    } else if (picks.length < REGIONS) picks.push({ at: i, w: w2 });
-    else {
-      const low = picks.reduce((x2, y2) => y2.w < x2.w ? y2 : x2);
-      if (w2 > low.w) {
-        low.at = i;
-        low.w = w2;
-      }
-    }
-  }
-  return picks.map((p) => p.at).sort((x2, y2) => x2 - y2);
-}
-function dice(a, b) {
-  if (a.length < 2 || b.length < 2) return 0;
-  const grams = /* @__PURE__ */ new Map();
-  for (let i = 0; i + 1 < a.length; i++) {
-    const k = a[i] * 65536 + a[i + 1];
-    grams.set(k, (grams.get(k) ?? 0) + 1);
-  }
-  let hit = 0;
-  for (let i = 0; i + 1 < b.length; i++) {
-    const k = b[i] * 65536 + b[i + 1];
-    const n = grams.get(k);
-    if (n) {
-      hit++;
-      grams.set(k, n - 1);
-    }
-  }
-  return 2 * hit / (a.length - 1 + b.length - 1);
-}
-function windows(doc, q2, budget) {
-  const m = q2.length;
-  const n = doc.codes.length;
-  const found = [];
-  const seedCost = doc.codes.length >> 2;
-  if (budget.cells < seedCost) return "budget";
-  budget.cells -= seedCost;
-  const marks = seeds(doc.codes, q2);
-  let spent = false;
-  for (const at2 of marks) {
-    const lo = Math.max(0, at2 - m);
-    const hi = Math.min(n, at2 + 2 * m);
-    const cost = m * (hi - lo);
-    if (cost > budget.cells) {
-      spent = true;
-      break;
-    }
-    budget.cells -= cost;
-    const { d, s } = scan(q2, doc.codes, lo, hi);
-    for (let j = 1; j <= hi - lo; j++) {
-      const len = j - s[j];
-      if (len <= 0) continue;
-      const score = 1 - d[j] / Math.max(m, len);
-      if (score >= REVIEW_MIN) found.push({ s: lo + s[j], e: lo + j, score, order: false });
-    }
-  }
-  if (spent) return "budget";
-  if (!found.length)
-    for (const at2 of marks) {
-      const e = Math.min(n, at2 + m);
-      const sim = dice(q2, doc.codes.subarray(at2, e));
-      if (sim >= ORDER_MIN) found.push({ s: at2, e, score: Math.min(sim, MOVED_MIN - 0.05), order: true });
-    }
-  found.sort((a, b) => b.score - a.score || a.s - b.s);
-  const out2 = [];
-  for (const w2 of found) if (!out2.some((o) => w2.s < o.e && o.s < w2.e)) out2.push(w2);
-  return out2;
-}
-function ctxOf(doc, w2, prefix, suffix) {
-  const sides = [];
-  if (prefix.length) sides.push(levSim(prefix, doc.codes.subarray(Math.max(0, w2.s - prefix.length), w2.s)));
-  if (suffix.length) sides.push(levSim(suffix, doc.codes.subarray(w2.e, w2.e + suffix.length)));
-  return sides.length ? sides.reduce((a, b) => a + b, 0) / sides.length : null;
-}
-var TERMINATOR = /[。．.！？!?\n]/;
-var SNAP_MAX = 12;
-var TAIL_MAX = 24;
-function snap(text, hit, a) {
-  let { start, end } = hit;
-  const quote = (a.quote ?? "").trimEnd();
-  const prefix = a.prefix ?? "";
-  const suffix = a.suffix ?? "";
-  const endsSentence = TERMINATOR.test(quote.slice(-1)) || !suffix.trim() || TERMINATOR.test(suffix.trimStart().charAt(0)) || /^\s*\n/.test(suffix);
-  const startsSentence = !prefix.trim() || TERMINATOR.test(prefix.trimEnd().slice(-1)) || /\n\s*$/.test(prefix);
-  if (endsSentence) {
-    let i = end;
-    while (i < text.length && i - end <= SNAP_MAX && !TERMINATOR.test(text.charAt(i))) i++;
-    if (i - end <= SNAP_MAX && (i >= text.length || TERMINATOR.test(text.charAt(i)))) {
-      end = i;
-      if (i < text.length && text.charAt(i) !== "\n" && TERMINATOR.test(quote.slice(-1))) end = i + 1;
-    }
-  }
-  if (startsSentence) {
-    let i = start;
-    while (i > 0 && start - i <= SNAP_MAX && !TERMINATOR.test(text.charAt(i - 1))) i--;
-    if (start - i <= SNAP_MAX && (i === 0 || TERMINATOR.test(text.charAt(i - 1)))) start = i;
-  }
-  return { start, end };
-}
-var none = (reason) => ({ state: "orphan", score: 0, hit: null, candidates: [], reason });
-function followQuote(doc, a, budget = newBudget()) {
-  const quote = prepare(a.quote ?? "");
-  const q2 = quote.codes;
-  if (q2.length < MIN_QUOTE) return none("short");
-  if (q2.length > MAX_QUOTE) return none("long");
-  const found = windows(doc, q2, budget);
-  if (found === "budget") return none("budget");
-  if (!found.length) return none("none");
-  const prefix = prepare(a.prefix ?? "").codes;
-  const suffix = prepare(a.suffix ?? "").codes;
-  const rest = (from, at2) => {
-    const m = TERMINATOR.exec(from.slice(at2, at2 + TAIL_MAX));
-    return from.slice(at2, m ? at2 + m.index : at2 + TAIL_MAX);
-  };
-  const rawQuote = `${a.quote ?? ""}${rest(a.suffix ?? "", 0)}`;
-  const quoteNeg = negations(rawQuote);
-  const quoteNums = numbers(rawQuote);
-  const ranked = found.map((w2) => {
-    const ctx = ctxOf(doc, w2, prefix, suffix);
-    const hit = snap(doc.text, { start: doc.start[w2.s], end: doc.end[w2.e - 1] }, a);
-    const there = `${doc.text.slice(hit.start, hit.end)}${rest(doc.text, hit.end)}`;
-    return {
-      w: w2,
-      ctx,
-      hit,
-      rank: w2.score + CTX_WEIGHT * (ctx ?? 0),
-      neg: negations(there) !== quoteNeg,
-      num: numbers(there) !== quoteNums
-    };
-  }).sort((x2, y2) => y2.rank - x2.rank || x2.w.s - y2.w.s);
-  const cands = (n) => ranked.slice(0, n).map((r) => ({ ...r.hit, score: r.w.score, ctx: r.ctx }));
-  const review = (reason) => ({
-    state: "review",
-    score: best.w.score,
-    hit: null,
-    candidates: cands(MAX_CANDIDATES),
-    reason
-  });
-  const best = ranked[0];
-  const second = ranked[1];
-  if (best.w.order) return review("order");
-  if (best.neg) return review("negation");
-  if (best.num) return review("number");
-  if (best.w.score < MOVED_MIN) return review("similar");
-  if (best.ctx !== null && best.ctx < CTX_MIN && q2.length < SPECIFIC_QUOTE) return review("context");
-  if (second && best.rank - second.rank < AMBIGUITY_MARGIN) return review("ambiguous");
-  if (q2.length < MIN_MOVED_QUOTE) return review("brief");
-  return { state: "moved", score: best.w.score, hit: best.hit, candidates: cands(1), reason: "similar" };
-}
-function locateQuote(text, doc, a, budget, prefer) {
-  const hit = findQuote(text, a, prefer);
-  if (hit) return { state: "exact", hit };
-  return followQuote(doc(), a, budget);
-}
-
 // src/server/follow.ts
 var EXCERPT2 = 120;
 function plainDocOf(markdown) {
@@ -3688,6 +3706,7 @@ function countUnsent(th) {
   return n;
 }
 var nextId = (th, prefix) => `${prefix}${++th.seq}`;
+var htmlTooBigMessage = (body, subject) => Buffer.byteLength(body, "utf8") > PAGE_HTML_MAX ? `${subject} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF081 \u3064\u306E\u7248\u306F ${PAGE_HTML_MAX / 1024 / 1024}MB \u307E\u3067\uFF09` : null;
 function createStore(root) {
   const base = import_node_path.default.join(root, ".rikai");
   function ensureBase() {
@@ -3751,6 +3770,7 @@ function createStore(root) {
   const threadsFile = (slug) => import_node_path.default.join(tdir(slug), "threads.json");
   const loadThreads = (slug) => readJSON(threadsFile(slug), { seq: 0, threads: [] });
   const saveThreads = (slug, t) => writeJSON(threadsFile(slug), t);
+  const pageOf = (meta3, page) => Object.hasOwn(meta3.pages, page) ? meta3.pages[page] ?? null : null;
   const pageFileOf = (meta3, page, v2) => import_node_path.default.join(tdir(meta3.slug), "pages", page, `v${v2}.${meta3.pages[page]?.kind === "html" ? "html" : "md"}`);
   function mutate(slug, fn) {
     loadMeta(slug);
@@ -3794,8 +3814,8 @@ function createStore(root) {
         400,
         html ? "\u8CC7\u6599(HTML)\u304C\u7A7A\u3067\u3059\u3002\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044" : "\u8CC7\u6599(Markdown)\u304C\u7A7A\u3067\u3059\u3002\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044"
       );
-    if (html && Buffer.byteLength(body, "utf8") > PAGE_HTML_MAX)
-      throw new HttpError(400, `HTML \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF081 \u3064\u306E\u7248\u306F ${PAGE_HTML_MAX / 1024 / 1024}MB \u307E\u3067\uFF09`);
+    const tooBig = html ? htmlTooBigMessage(body, "HTML") : null;
+    if (tooBig) throw new HttpError(400, tooBig);
     ensureBase();
     import_node_fs3.default.mkdirSync(tdir(slug), { recursive: true });
     return withLock(slug, () => {
@@ -3865,12 +3885,11 @@ function createStore(root) {
     tdir,
     serverFile,
     ensureBase,
-    withLock,
     loadMeta,
-    saveMeta,
     loadThreads,
     saveThreads,
     pageFileOf,
+    pageOf,
     mutate,
     listTopics,
     topicState,
@@ -3880,10 +3899,7 @@ function createStore(root) {
   };
 }
 
-// src/server/agent.ts
-var WAIT_TIMEOUT_SEC = 43200;
-var POLL_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\u3002Claude Code \u306F\u3001\u305D\u306E\u3042\u3068\u3001\u3082\u3046\u4E00\u5EA6 rikai poll \u3092\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u3067\u8D77\u52D5\u3059\u308B";
-var WATCH_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\uFF08\u5165\u529B\u306E round \u306B\u3001\u3053\u306E round \u306E\u756A\u53F7\u3092\u6307\u5B9A\u3059\u308B\uFF09\u3002rikai watch \u306F\u52D5\u3044\u305F\u307E\u307E\u6B21\u3092\u5F85\u3064\u306E\u3067\u3001\u8D77\u52D5\u3057\u76F4\u3055\u306A\u3044";
+// src/server/apply.ts
 var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 function itemsOf(v2, key, errs) {
   if (v2 == null) return [];
@@ -3922,16 +3938,241 @@ function bodyOf(o, w2, want, errs) {
   }
   const body = textOf(o, key, w2, errs);
   if (body !== void 0 && !body.trim()) errs.push(`${w2}.${key} \u304C\u7A7A`);
-  else if (kind === "html" && body !== void 0 && Buffer.byteLength(body, "utf8") > PAGE_HTML_MAX)
-    errs.push(`${w2}.html \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF081 \u3064\u306E\u7248\u306F ${PAGE_HTML_MAX / 1024 / 1024}MB \u307E\u3067\uFF09`);
+  else if (kind === "html" && body !== void 0) {
+    const tooBig = htmlTooBigMessage(body, `${w2}.html`);
+    if (tooBig) errs.push(tooBig);
+  }
   return { kind, body: body ?? "" };
 }
+function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th, written) {
+  if (payload != null && !isObj2(payload)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
+  const P2 = payload ?? {};
+  const errs = [];
+  const known = new Set(Object.keys(meta3.pages));
+  const created = /* @__PURE__ */ new Set();
+  const hasPage = (id) => known.has(id) || created.has(id);
+  const newPages = [];
+  itemsOf(P2.pages, "pages", errs).forEach((p, i) => {
+    if (!p) return;
+    const w2 = `pages[${i}]`;
+    const id = typeof p.id === "string" ? p.id : "";
+    if (!SLUG_RE.test(id)) errs.push(`${w2}.id \u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3`);
+    else if (hasPage(id)) errs.push(`${w2}.id \u304C\u65E2\u5B58: ${id}`);
+    const title = textOf(p, "title", w2, errs);
+    if (title !== void 0 && !title.trim()) errs.push(`${w2}.title \u304C\u7A7A`);
+    const { kind, body } = bodyOf(p, w2, null, errs);
+    const rawParent = p.parent || "root";
+    const parent = typeof rawParent === "string" ? rawParent : null;
+    if (parent === null || !hasPage(parent)) errs.push(`${w2}.parent \u304C\u5B58\u5728\u3057\u306A\u3044: ${rawParent}`);
+    if (SLUG_RE.test(id)) created.add(id);
+    newPages.push({ id, title: (title ?? "").trim(), kind, body, parent: parent ?? "root" });
+  });
+  const revised = /* @__PURE__ */ new Map();
+  const revisions = [];
+  itemsOf(P2.revisions, "revisions", errs).forEach((r, i) => {
+    if (!r) return;
+    const w2 = `revisions[${i}]`;
+    const page = typeof r.page === "string" ? r.page : "";
+    if (!known.has(page)) errs.push(`${w2}.page \u304C\u65E2\u5B58\u30DA\u30FC\u30B8\u3067\u306F\u306A\u3044: ${r.page}`);
+    else if (revised.has(page)) errs.push(`${w2}.page \u30921\u56DE\u306E apply \u30672\u56DE\u76F4\u305B\u306A\u3044: ${r.page}`);
+    else revised.set(page, (meta3.pages[page]?.versions ?? 0) + 1);
+    const { body } = bodyOf(r, w2, known.has(page) ? meta3.pages[page]?.kind ?? "md" : null, errs);
+    const title = textOf(r, "title", w2, errs);
+    revisions.push({ page, body, title: title ? title.trim() : null });
+  });
+  const replies = [];
+  itemsOf(P2.replies, "replies", errs).forEach((r, i) => {
+    if (!r) return;
+    const w2 = `replies[${i}]`;
+    const thread2 = typeof r.thread === "string" ? r.thread : "";
+    if (!th.threads.some((t) => t.id === thread2)) errs.push(`${w2}.thread \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.thread}`);
+    const body = textOf(r, "body", w2, errs);
+    if (body !== void 0 && !body.trim()) errs.push(`${w2}.body \u304C\u7A7A`);
+    if (r.page != null && !(typeof r.page === "string" && hasPage(r.page)))
+      errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
+    replies.push({
+      thread: thread2,
+      body: body ?? "",
+      page: typeof r.page === "string" && r.page ? r.page : null,
+      ask: normAsk(r.ask, w2, errs)
+    });
+  });
+  const slideIndex = /* @__PURE__ */ new Map();
+  const slideSource = (page) => {
+    const rev = revisions.find((x2) => x2.page === page);
+    if (rev) return rev.body;
+    const created2 = newPages.find((x2) => x2.id === page);
+    if (created2) return created2.body;
+    try {
+      return import_node_fs4.default.readFileSync(pageFileOf(meta3, page, meta3.pages[page]?.versions ?? 1), "utf8");
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    }
+  };
+  const slideErrors = (raw2, page, w2) => {
+    if (!isObj2(raw2)) {
+      errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      return;
+    }
+    const slide = normSlide(raw2);
+    if (!slide) {
+      errs.push(`${w2}.id \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u82F1\u6570\u5B57\u3067\u59CB\u307E\u308B\u300164 \u5B57\u307E\u3067\u306E\u8B58\u5225\u5B50\u3002\u30B9\u30E9\u30A4\u30C9\u306E data-slide-id \u304B id\uFF09`);
+      return;
+    }
+    const kind = newPages.find((x2) => x2.id === page)?.kind ?? meta3.pages[page]?.kind ?? "md";
+    if (!hasPage(page)) return;
+    if (kind !== "html") {
+      errs.push(`${w2} \u306F\u3001HTML \u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF08${page} \u306F Markdown \u306E\u30DA\u30FC\u30B8\u3067\u3059\uFF09`);
+      return;
+    }
+    if (slide.id.startsWith("a-")) return;
+    if (!slideIndex.has(page)) {
+      const src = slideSource(page);
+      slideIndex.set(page, src === null ? null : indexHtml(src));
+    }
+    const idx = slideIndex.get(page);
+    if (idx && !hasSlideSection(idx, slide.id))
+      errs.push(`${w2}.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${slide.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E section.slide \u306E data-slide-id \u304B id\uFF09`);
+  };
+  const newThreads = [];
+  itemsOf(P2.threads, "threads", errs).forEach((r, i) => {
+    if (!r) return;
+    const w2 = `threads[${i}]`;
+    const page = typeof r.page === "string" ? r.page : "";
+    if (!hasPage(page)) errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
+    const body = textOf(r, "body", w2, errs);
+    if (body !== void 0 && !body.trim()) errs.push(`${w2}.body \u304C\u7A7A`);
+    if (r.link != null && !(typeof r.link === "string" && hasPage(r.link)))
+      errs.push(`${w2}.link \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.link}`);
+    if (r.anchor != null && !isObj2(r.anchor)) errs.push(`${w2}.anchor \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    else if (r.anchor?.slide != null) slideErrors(r.anchor.slide, page, `${w2}.anchor.slide`);
+    newThreads.push({
+      page,
+      body: body ?? "",
+      link: typeof r.link === "string" && r.link ? r.link : null,
+      anchor: normAnchor(r.anchor),
+      ask: normAsk(r.ask, w2, errs)
+    });
+  });
+  const pendingRounds = listRounds(slug).filter((r) => r.status === "pending");
+  let handle = pendingRounds;
+  if (P2.round != null) {
+    handle = pendingRounds.filter((r) => r.round === Number(P2.round));
+    if (!handle.length) errs.push(`round ${P2.round} \u306F\u672A\u51E6\u7406\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+  } else if (pendingRounds.length > 1) {
+    errs.push(
+      `\u672A\u51E6\u7406\u306E round \u304C\u8907\u6570\u3042\u308A\u307E\u3059\uFF08${pendingRounds.map((r) => r.round).join("\u30FB")}\uFF09\u3002poll\u30FBpull \u304C\u51FA\u3059\u306E\u306F\u3001\u3044\u3061\u3070\u3093\u53E4\u3044 round \u3060\u3051\u3067\u3059\u3002\u8AAD\u3093\u3060 round \u3092\u3001round \u306B\u6307\u5B9A\u3057\u3066\u30011 \u3064\u305A\u3064\u51E6\u7406\u3057\u3066\u304F\u3060\u3055\u3044`
+    );
+  }
+  if (errs.length) throw new HttpError(400, errs.join("\n"));
+  for (const p of newPages) {
+    written.makeDir(import_node_path2.default.join(tdir(slug), "pages", p.id));
+    meta3.pages[p.id] = {
+      title: p.title,
+      parent: p.parent,
+      versions: 1,
+      createdAt: now(),
+      ...p.kind === "html" ? { kind: "html" } : {}
+    };
+    written.save(pageFileOf(meta3, p.id, 1), p.body);
+  }
+  for (const r of revisions) {
+    const pg = meta3.pages[r.page];
+    if (!pg) continue;
+    pg.versions += 1;
+    if (r.title) pg.title = r.title;
+    written.save(pageFileOf(meta3, r.page, pg.versions), r.body);
+  }
+  const replied = [];
+  for (const r of replies) {
+    const t = th.threads.find((x2) => x2.id === r.thread);
+    if (!t) continue;
+    const msg2 = {
+      id: nextId(th, "m"),
+      author: "ai",
+      kind: "reply",
+      at: now(),
+      text: r.body,
+      sent: true,
+      ...r.ask ? { ask: r.ask } : {},
+      ...r.page ? { page: r.page } : {},
+      ...revised.has(t.page) ? { revision: revised.get(t.page) } : {}
+    };
+    t.messages.push(msg2);
+    replied.push(t.id);
+  }
+  const started = [];
+  for (const r of newThreads) {
+    const pg = meta3.pages[r.page] || { versions: 1 };
+    const t = {
+      id: nextId(th, "t"),
+      page: r.page,
+      version: pg.versions,
+      anchor: r.anchor,
+      resolved: false,
+      resolveSent: true,
+      createdAt: now(),
+      origin: "ai",
+      messages: [
+        {
+          id: nextId(th, "m"),
+          author: "ai",
+          kind: "reply",
+          at: now(),
+          text: r.body,
+          sent: true,
+          ...r.ask ? { ask: r.ask } : {},
+          ...r.link ? { page: r.link } : {}
+        }
+      ]
+    };
+    th.threads.push(t);
+    started.push(t.id);
+  }
+  const handledNos = handle.map((r) => r.round);
+  const unanswered = [];
+  for (const r of handle) {
+    r.status = "handled";
+    r.handledAt = now();
+    written.saveJson(import_node_path2.default.join(tdir(slug), "rounds", `${String(r.round).padStart(3, "0")}.json`), r);
+    for (const it2 of r.items)
+      if (!replied.includes(it2.thread) && (it2.new.length || it2.userMarked === "reopened")) unanswered.push(it2.thread);
+  }
+  meta3.pending = (meta3.pending || []).filter((n) => !handledNos.includes(n));
+  const followed = [];
+  const budget = newBudget();
+  for (const r of revisions) {
+    const pg = meta3.pages[r.page];
+    const doc = pg && pg.kind !== "html" ? plainDocOf(r.body) : null;
+    if (!pg || !doc) continue;
+    for (const t of th.threads) {
+      if (t.page !== r.page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
+      const f = followOut(doc, t.anchor, budget);
+      if (f) followed.push({ thread: t.id, page: r.page, state: f.state, reason: f.reason, score: f.score });
+    }
+  }
+  return {
+    ok: true,
+    handledRounds: handledNos,
+    newPages: [...created],
+    revised: Object.fromEntries(revised),
+    repliedThreads: replied,
+    newThreads: started,
+    ...followed.length ? { follow: followed } : {},
+    ...unanswered.length ? { unansweredThreads: unanswered, warning: "\u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308A\u307E\u3059" } : {}
+  };
+}
+
+// src/server/agent.ts
+var POLL_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\u3002Claude Code \u306F\u3001\u305D\u306E\u3042\u3068\u3001\u3082\u3046\u4E00\u5EA6 rikai poll \u3092\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u3067\u8D77\u52D5\u3059\u308B";
+var WATCH_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\uFF08\u5165\u529B\u306E round \u306B\u3001\u3053\u306E round \u306E\u756A\u53F7\u3092\u6307\u5B9A\u3059\u308B\uFF09\u3002rikai watch \u306F\u52D5\u3044\u305F\u307E\u307E\u6B21\u3092\u5F85\u3064\u306E\u3067\u3001\u8D77\u52D5\u3057\u76F4\u3055\u306A\u3044";
 function createAgent(store) {
   const { tdir, pageFileOf, mutate, loadMeta, loadThreads, listTopics } = store;
   function listRounds(slug) {
-    const dir = import_node_path2.default.join(tdir(slug), "rounds");
-    if (!import_node_fs4.default.existsSync(dir)) return [];
-    return import_node_fs4.default.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => readJSON(import_node_path2.default.join(dir, f), null)).filter((r) => !!r);
+    const dir = import_node_path3.default.join(tdir(slug), "rounds");
+    if (!import_node_fs5.default.existsSync(dir)) return [];
+    return import_node_fs5.default.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => readJSON(import_node_path3.default.join(dir, f), null)).filter((r) => !!r);
   }
   function withWhere(slug, items2, pages) {
     const meta3 = loadMeta(slug);
@@ -3943,7 +4184,7 @@ function createAgent(store) {
       if (!sources.has(key)) {
         let text = null;
         try {
-          text = import_node_fs4.default.readFileSync(pageFileOf(meta3, page, version2), "utf8");
+          text = import_node_fs5.default.readFileSync(pageFileOf(meta3, page, version2), "utf8");
         } catch (e) {
           if (e.code !== "ENOENT") throw e;
         }
@@ -4023,226 +4264,10 @@ function createAgent(store) {
     };
   }
   function cmdApply(slug, payload) {
-    return mutate(slug, (meta3, th, written) => applyChanges(slug, payload, meta3, th, written));
-  }
-  function applyChanges(slug, payload, meta3, th, written) {
-    if (payload != null && !isObj2(payload)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
-    const P2 = payload ?? {};
-    const errs = [];
-    const known = new Set(Object.keys(meta3.pages));
-    const created = /* @__PURE__ */ new Set();
-    const hasPage = (id) => known.has(id) || created.has(id);
-    const newPages = [];
-    itemsOf(P2.pages, "pages", errs).forEach((p, i) => {
-      if (!p) return;
-      const w2 = `pages[${i}]`;
-      const id = typeof p.id === "string" ? p.id : "";
-      if (!SLUG_RE.test(id)) errs.push(`${w2}.id \u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3`);
-      else if (hasPage(id)) errs.push(`${w2}.id \u304C\u65E2\u5B58: ${id}`);
-      const title = textOf(p, "title", w2, errs);
-      if (title !== void 0 && !title.trim()) errs.push(`${w2}.title \u304C\u7A7A`);
-      const { kind, body } = bodyOf(p, w2, null, errs);
-      const rawParent = p.parent || "root";
-      const parent = typeof rawParent === "string" ? rawParent : null;
-      if (parent === null || !hasPage(parent)) errs.push(`${w2}.parent \u304C\u5B58\u5728\u3057\u306A\u3044: ${rawParent}`);
-      if (SLUG_RE.test(id)) created.add(id);
-      newPages.push({ id, title: (title ?? "").trim(), kind, body, parent: parent ?? "root" });
-    });
-    const revised = {};
-    const revisions = [];
-    itemsOf(P2.revisions, "revisions", errs).forEach((r, i) => {
-      if (!r) return;
-      const w2 = `revisions[${i}]`;
-      const page = typeof r.page === "string" ? r.page : "";
-      if (!known.has(page)) errs.push(`${w2}.page \u304C\u65E2\u5B58\u30DA\u30FC\u30B8\u3067\u306F\u306A\u3044: ${r.page}`);
-      else if (revised[page]) errs.push(`${w2}.page \u30921\u56DE\u306E apply \u30672\u56DE\u76F4\u305B\u306A\u3044: ${r.page}`);
-      else revised[page] = (meta3.pages[page]?.versions ?? 0) + 1;
-      const { body } = bodyOf(r, w2, known.has(page) ? meta3.pages[page]?.kind ?? "md" : null, errs);
-      const title = textOf(r, "title", w2, errs);
-      revisions.push({ page, body, title: title ? title.trim() : null });
-    });
-    const replies = [];
-    itemsOf(P2.replies, "replies", errs).forEach((r, i) => {
-      if (!r) return;
-      const w2 = `replies[${i}]`;
-      const thread2 = typeof r.thread === "string" ? r.thread : "";
-      if (!th.threads.some((t) => t.id === thread2)) errs.push(`${w2}.thread \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.thread}`);
-      const body = textOf(r, "body", w2, errs);
-      if (body !== void 0 && !body.trim()) errs.push(`${w2}.body \u304C\u7A7A`);
-      if (r.page != null && !(typeof r.page === "string" && hasPage(r.page)))
-        errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
-      replies.push({
-        thread: thread2,
-        body: body ?? "",
-        page: typeof r.page === "string" && r.page ? r.page : null,
-        ask: normAsk(r.ask, w2, errs)
-      });
-    });
-    const slideIndex = /* @__PURE__ */ new Map();
-    const slideSource = (page) => {
-      const rev = revisions.find((x2) => x2.page === page);
-      if (rev) return rev.body;
-      const created2 = newPages.find((x2) => x2.id === page);
-      if (created2) return created2.body;
-      try {
-        return import_node_fs4.default.readFileSync(pageFileOf(meta3, page, meta3.pages[page]?.versions ?? 1), "utf8");
-      } catch (e) {
-        if (e.code !== "ENOENT") throw e;
-        return null;
-      }
-    };
-    const slideErrors = (raw2, page, w2) => {
-      if (!isObj2(raw2)) {
-        errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-        return;
-      }
-      const slide = normSlide(raw2);
-      if (!slide) {
-        errs.push(`${w2}.id \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u82F1\u6570\u5B57\u3067\u59CB\u307E\u308B\u300164 \u5B57\u307E\u3067\u306E\u8B58\u5225\u5B50\u3002\u30B9\u30E9\u30A4\u30C9\u306E data-slide-id \u304B id\uFF09`);
-        return;
-      }
-      const kind = newPages.find((x2) => x2.id === page)?.kind ?? meta3.pages[page]?.kind ?? "md";
-      if (!hasPage(page)) return;
-      if (kind !== "html") {
-        errs.push(`${w2} \u306F\u3001HTML \u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF08${page} \u306F Markdown \u306E\u30DA\u30FC\u30B8\u3067\u3059\uFF09`);
-        return;
-      }
-      if (slide.id.startsWith("a-")) return;
-      if (!slideIndex.has(page)) {
-        const src = slideSource(page);
-        slideIndex.set(page, src === null ? null : indexHtml(src));
-      }
-      const idx = slideIndex.get(page);
-      if (idx && !hasSlideSection(idx, slide.id))
-        errs.push(`${w2}.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${slide.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E section.slide \u306E data-slide-id \u304B id\uFF09`);
-    };
-    const newThreads = [];
-    itemsOf(P2.threads, "threads", errs).forEach((r, i) => {
-      if (!r) return;
-      const w2 = `threads[${i}]`;
-      const page = typeof r.page === "string" ? r.page : "";
-      if (!hasPage(page)) errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
-      const body = textOf(r, "body", w2, errs);
-      if (body !== void 0 && !body.trim()) errs.push(`${w2}.body \u304C\u7A7A`);
-      if (r.link != null && !(typeof r.link === "string" && hasPage(r.link)))
-        errs.push(`${w2}.link \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.link}`);
-      if (r.anchor != null && !isObj2(r.anchor)) errs.push(`${w2}.anchor \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-      else if (r.anchor?.slide != null) slideErrors(r.anchor.slide, page, `${w2}.anchor.slide`);
-      newThreads.push({
-        page,
-        body: body ?? "",
-        link: typeof r.link === "string" && r.link ? r.link : null,
-        anchor: normAnchor(r.anchor),
-        ask: normAsk(r.ask, w2, errs)
-      });
-    });
-    const pendingRounds = listRounds(slug).filter((r) => r.status === "pending");
-    let handle = pendingRounds;
-    if (P2.round != null) {
-      handle = pendingRounds.filter((r) => r.round === Number(P2.round));
-      if (!handle.length) errs.push(`round ${P2.round} \u306F\u672A\u51E6\u7406\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-    } else if (pendingRounds.length > 1) {
-      errs.push(
-        `\u672A\u51E6\u7406\u306E round \u304C\u8907\u6570\u3042\u308A\u307E\u3059\uFF08${pendingRounds.map((r) => r.round).join("\u30FB")}\uFF09\u3002poll\u30FBpull \u304C\u51FA\u3059\u306E\u306F\u3001\u3044\u3061\u3070\u3093\u53E4\u3044 round \u3060\u3051\u3067\u3059\u3002\u8AAD\u3093\u3060 round \u3092\u3001round \u306B\u6307\u5B9A\u3057\u3066\u30011 \u3064\u305A\u3064\u51E6\u7406\u3057\u3066\u304F\u3060\u3055\u3044`
-      );
-    }
-    if (errs.length) throw new HttpError(400, errs.join("\n"));
-    for (const p of newPages) {
-      written.makeDir(import_node_path2.default.join(tdir(slug), "pages", p.id));
-      meta3.pages[p.id] = {
-        title: p.title,
-        parent: p.parent,
-        versions: 1,
-        createdAt: now(),
-        ...p.kind === "html" ? { kind: "html" } : {}
-      };
-      written.save(pageFileOf(meta3, p.id, 1), p.body);
-    }
-    for (const r of revisions) {
-      const pg = meta3.pages[r.page];
-      if (!pg) continue;
-      pg.versions += 1;
-      if (r.title) pg.title = r.title;
-      written.save(pageFileOf(meta3, r.page, pg.versions), r.body);
-    }
-    const replied = [];
-    for (const r of replies) {
-      const t = th.threads.find((x2) => x2.id === r.thread);
-      if (!t) continue;
-      const msg2 = {
-        id: nextId(th, "m"),
-        author: "ai",
-        kind: "reply",
-        at: now(),
-        text: r.body,
-        sent: true,
-        ...r.ask ? { ask: r.ask } : {},
-        ...r.page ? { page: r.page } : {},
-        ...revised[t.page] ? { revision: revised[t.page] } : {}
-      };
-      t.messages.push(msg2);
-      replied.push(t.id);
-    }
-    const started = [];
-    for (const r of newThreads) {
-      const pg = meta3.pages[r.page] || { versions: 1 };
-      const t = {
-        id: nextId(th, "t"),
-        page: r.page,
-        version: pg.versions,
-        anchor: r.anchor,
-        resolved: false,
-        resolveSent: true,
-        createdAt: now(),
-        origin: "ai",
-        messages: [
-          {
-            id: nextId(th, "m"),
-            author: "ai",
-            kind: "reply",
-            at: now(),
-            text: r.body,
-            sent: true,
-            ...r.ask ? { ask: r.ask } : {},
-            ...r.link ? { page: r.link } : {}
-          }
-        ]
-      };
-      th.threads.push(t);
-      started.push(t.id);
-    }
-    const handledNos = handle.map((r) => r.round);
-    const unanswered = [];
-    for (const r of handle) {
-      r.status = "handled";
-      r.handledAt = now();
-      written.saveJson(import_node_path2.default.join(tdir(slug), "rounds", `${String(r.round).padStart(3, "0")}.json`), r);
-      for (const it2 of r.items)
-        if (!replied.includes(it2.thread) && (it2.new.length || it2.userMarked === "reopened")) unanswered.push(it2.thread);
-    }
-    meta3.pending = (meta3.pending || []).filter((n) => !handledNos.includes(n));
-    const followed = [];
-    const budget = newBudget();
-    for (const r of revisions) {
-      const pg = meta3.pages[r.page];
-      const doc = pg && pg.kind !== "html" ? plainDocOf(r.body) : null;
-      if (!pg || !doc) continue;
-      for (const t of th.threads) {
-        if (t.page !== r.page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
-        const f = followOut(doc, t.anchor, budget);
-        if (f) followed.push({ thread: t.id, page: r.page, state: f.state, reason: f.reason, score: f.score });
-      }
-    }
-    return {
-      ok: true,
-      handledRounds: handledNos,
-      newPages: [...created],
-      revised,
-      repliedThreads: replied,
-      newThreads: started,
-      ...followed.length ? { follow: followed } : {},
-      ...unanswered.length ? { unansweredThreads: unanswered, warning: "\u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308A\u307E\u3059" } : {}
-    };
+    return mutate(
+      slug,
+      (meta3, th, written) => applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th, written)
+    );
   }
   async function poll(slug, timeoutSec2) {
     const deadline = Date.now() + timeoutSec2 * 1e3;
@@ -4337,9 +4362,9 @@ function createProgressBoard(onChange, ttlMs = PROGRESS_TTL_MS) {
 
 // src/server/serve.ts
 var import_node_crypto5 = __toESM(require("node:crypto"), 1);
-var import_node_fs9 = __toESM(require("node:fs"), 1);
+var import_node_fs11 = __toESM(require("node:fs"), 1);
 var import_node_http3 = __toESM(require("node:http"), 1);
-var import_node_path7 = __toESM(require("node:path"), 1);
+var import_node_path8 = __toESM(require("node:path"), 1);
 
 // ../node_modules/.pnpm/@hono+node-server@2.1.11_hono@4.13.19/node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
 var X_ALREADY_SENT = "x-hono-already-sent";
@@ -5570,8 +5595,8 @@ var upgradeWebSocket = defineWebSocketHelper(async (c, events, options) => {
 
 // src/server/actions.ts
 var import_node_crypto2 = require("node:crypto");
-var import_node_fs5 = __toESM(require("node:fs"), 1);
-var import_node_path3 = __toESM(require("node:path"), 1);
+var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_path4 = __toESM(require("node:path"), 1);
 
 // src/shared/undo.ts
 var UNDO_WINDOW_MS = 8e3;
@@ -5639,7 +5664,7 @@ function compactMessage(m, assetsDir) {
     ...to != null ? { to } : {},
     ...page != null ? { page } : {},
     ...revision != null ? { revision } : {},
-    ...images?.length ? { images: images.map((n) => import_node_path3.default.join(assetsDir, n)) } : {}
+    ...images?.length ? { images: images.map((n) => import_node_path4.default.join(assetsDir, n)) } : {}
   };
 }
 var isSlideWide = (a) => !!a.slide && !a.quote && !a.sel && !a.rect;
@@ -5655,7 +5680,7 @@ function createActions(store, hooks = {}) {
     const names = [...new Set(list)];
     for (const n of names) {
       if (typeof n !== "string" || !IMG_NAME_RE.test(n)) throw new HttpError(400, "\u753B\u50CF\u306E\u540D\u524D\u304C\u4E0D\u6B63\u3067\u3059");
-      if (!import_node_fs5.default.existsSync(import_node_path3.default.join(tdir(slug), "assets", n))) throw new HttpError(400, "\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093");
+      if (!import_node_fs6.default.existsSync(import_node_path4.default.join(tdir(slug), "assets", n))) throw new HttpError(400, "\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093");
     }
     return names;
   }
@@ -5671,17 +5696,18 @@ function createActions(store, hooks = {}) {
     for (const [id, e] of journal) if (expired(e, t)) journal.delete(id);
   }
   return {
-    // 画像を assets/ に保存し、名前を返す。名前は、中身から決める（同じ画像は、同じ名前＝重ならない）。ロックの下で書く
+    // 画像を assets/ に保存し、名前を返す。名前は、中身から決める（同じ画像は、同じ名前＝重ならない）。ロックの下で書く。
+    // `written` を通さない（失敗しても、戻さない）：名前が中身のハッシュなので、書けたファイルが残っても、どのトピックのデータからも参照されず、同じ画像を送り直せば、そのまま使われる（無害）
     attach(b) {
       const { buf, name } = decodeImage(b.data);
       return mutate(b.topic, (meta3) => {
         assertOpen(meta3);
-        const file2 = import_node_path3.default.join(tdir(meta3.slug), "assets", name);
-        if (!import_node_fs5.default.existsSync(file2)) {
-          import_node_fs5.default.mkdirSync(import_node_path3.default.dirname(file2), { recursive: true });
+        const file2 = import_node_path4.default.join(tdir(meta3.slug), "assets", name);
+        if (!import_node_fs6.default.existsSync(file2)) {
+          import_node_fs6.default.mkdirSync(import_node_path4.default.dirname(file2), { recursive: true });
           const tmp = `${file2}.${process.pid}.tmp`;
-          import_node_fs5.default.writeFileSync(tmp, buf);
-          import_node_fs5.default.renameSync(tmp, file2);
+          import_node_fs6.default.writeFileSync(tmp, buf);
+          import_node_fs6.default.renameSync(tmp, file2);
         }
         return { name };
       });
@@ -5689,7 +5715,7 @@ function createActions(store, hooks = {}) {
     comment(b) {
       return mutate(b.topic, (meta3, th) => {
         assertOpen(meta3);
-        const pg = meta3.pages[b.page];
+        const pg = store.pageOf(meta3, b.page);
         if (!pg) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
         if (Number(b.version) !== pg.versions) throw new HttpError(400, "\u6700\u65B0\u7248\u306B\u3060\u3051\u30B3\u30E1\u30F3\u30C8\u3067\u304D\u307E\u3059");
         const text = str(b.text).trim();
@@ -5876,7 +5902,7 @@ function createActions(store, hooks = {}) {
     submit(b) {
       return mutate(b.topic, (meta3, th, written) => {
         assertOpen(meta3);
-        const compact2 = (m) => compactMessage(m, import_node_path3.default.join(tdir(meta3.slug), "assets"));
+        const compact2 = (m) => compactMessage(m, import_node_path4.default.join(tdir(meta3.slug), "assets"));
         const items2 = [];
         const files = {};
         for (const t of th.threads) {
@@ -5930,9 +5956,9 @@ function createActions(store, hooks = {}) {
           pages: files,
           items: items2
         };
-        const rounds = import_node_path3.default.join(tdir(meta3.slug), "rounds");
+        const rounds = import_node_path4.default.join(tdir(meta3.slug), "rounds");
         written.makeDir(rounds);
-        written.saveJson(import_node_path3.default.join(rounds, `${String(round).padStart(3, "0")}.json`), rec);
+        written.saveJson(import_node_path4.default.join(rounds, `${String(round).padStart(3, "0")}.json`), rec);
         return { round };
       });
     },
@@ -5949,8 +5975,8 @@ function createActions(store, hooks = {}) {
 
 // src/server/app.ts
 var import_node_crypto3 = __toESM(require("node:crypto"), 1);
-var import_node_fs8 = __toESM(require("node:fs"), 1);
-var import_node_path6 = __toESM(require("node:path"), 1);
+var import_node_fs9 = __toESM(require("node:fs"), 1);
+var import_node_path7 = __toESM(require("node:path"), 1);
 var import_node_stream2 = require("node:stream");
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/http-exception.js
@@ -5987,26 +6013,26 @@ var bufferToFormData = (arrayBuffer, contentType2) => {
 };
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/utils/url.js
-var splitPath = (path10) => {
-  const paths = path10.split("/");
+var splitPath = (path12) => {
+  const paths = path12.split("/");
   if (paths[0] === "") paths.shift();
   return paths;
 };
 var splitRoutingPath = (routePath2) => {
-  const { groups, path: path10 } = extractGroupsFromPath(routePath2);
-  const paths = splitPath(path10);
+  const { groups, path: path12 } = extractGroupsFromPath(routePath2);
+  const paths = splitPath(path12);
   return replaceGroupMarks(paths, groups);
 };
-var extractGroupsFromPath = (path10) => {
+var extractGroupsFromPath = (path12) => {
   const groups = [];
-  path10 = path10.replace(/\{[^}]+\}/g, (match2, index2) => {
+  path12 = path12.replace(/\{[^}]+\}/g, (match2, index2) => {
     const mark = `@${index2}`;
     groups.push([mark, match2]);
     return mark;
   });
   return {
     groups,
-    path: path10
+    path: path12
   };
 };
 var replaceGroupMarks = (paths, groups) => {
@@ -6069,12 +6095,12 @@ var getPath = (request) => {
       const queryIndex = url2.indexOf("?", i);
       const hashIndex = url2.indexOf("#", i);
       const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
-      const path10 = url2.slice(start, end);
-      const decoded = tryDecode(path10, decodeURIWithPreservedPercent);
-      if (/%(?![0-9A-Fa-f]{2})/.test(path10)) {
+      const path12 = url2.slice(start, end);
+      const decoded = tryDecode(path12, decodeURIWithPreservedPercent);
+      if (/%(?![0-9A-Fa-f]{2})/.test(path12)) {
         const rewritten = new URL("http://localhost");
         rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
-        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path10.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
+        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path12.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
       }
       return decoded;
     } else if (charCode === 63 || charCode === 35) break;
@@ -6089,9 +6115,9 @@ var mergePath = (base, sub, ...rest) => {
   if (rest.length) sub = mergePath(sub, ...rest);
   return `${base?.[0] === "/" ? "" : "/"}${base}${sub === "/" ? "" : `${base?.at(-1) === "/" ? "" : "/"}${sub?.[0] === "/" ? sub.slice(1) : sub}`}`;
 };
-var checkOptionalParameter = (path10) => {
-  if (path10.charCodeAt(path10.length - 1) !== 63 || !path10.includes(":")) return null;
-  const segments = path10.split("/");
+var checkOptionalParameter = (path12) => {
+  if (path12.charCodeAt(path12.length - 1) !== 63 || !path12.includes(":")) return null;
+  const segments = path12.split("/");
   const results = [];
   let basePath = "";
   segments.forEach((segment) => {
@@ -6405,9 +6431,9 @@ var HonoRequest = class {
   */
   path;
   bodyCache = {};
-  constructor(request, path10 = "/", matchResult = [[]]) {
+  constructor(request, path12 = "/", matchResult = [[]]) {
     this.raw = request;
-    this.path = path10;
+    this.path = path12;
     this.#matchResult = matchResult;
   }
   param(key) {
@@ -7102,14 +7128,14 @@ var UnsupportedPathError = class extends Error {
 var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/utils/mount.js
-var countTrailingSlashes = (path10) => {
-  let index2 = path10.length;
-  while (index2 > 0 && path10.charCodeAt(index2 - 1) === 47) index2--;
-  return path10.length - index2;
+var countTrailingSlashes = (path12) => {
+  let index2 = path12.length;
+  while (index2 > 0 && path12.charCodeAt(index2 - 1) === 47) index2--;
+  return path12.length - index2;
 };
 var getPathPrefixLength = (c, pathPrefix, routePath2) => {
   if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
-  const path10 = c.req.path;
+  const path12 = c.req.path;
   const matchResult = c.req[GET_MATCH_RESULT];
   const paramNames = /* @__PURE__ */ new Set();
   let length = 0;
@@ -7125,8 +7151,8 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
       const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern[1]]] : matchResult[0][c.req.routeIndex][1][pattern[1]];
       length += value.length + 1;
     } else if (pattern || part.endsWith("*")) {
-      const end = path10.indexOf("/", length + 1);
-      length = end === -1 ? path10.length : end;
+      const end = path12.indexOf("/", length + 1);
+      length = end === -1 ? path12.length : end;
     } else length += part.length + 1;
   }
   return length;
@@ -7134,16 +7160,16 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
 var createMountedRequest = (c, pathPrefix, routePath2) => {
   if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
   const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
-  const path10 = c.req.path.slice(prefixLength) || "/";
-  if (prefixLength > c.req.path.length || path10[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path10)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const path12 = c.req.path.slice(prefixLength) || "/";
+  if (prefixLength > c.req.path.length || path12[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path12)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawUrl = c.req.raw.url;
   if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawPathEnd = rawUrl.search(/[?#]/);
   const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
   if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
   const url2 = new URL(rawUrl);
-  url2.pathname = path10.replace(/[\\\t\n\r]/g, encodeURIComponent);
-  if (path10.includes("%")) {
+  url2.pathname = path12.replace(/[\\\t\n\r]/g, encodeURIComponent);
+  if (path12.includes("%")) {
   }
   return new Request(url2, c.req.raw);
 };
@@ -7188,8 +7214,8 @@ var Hono = class Hono2 {
         return this;
       };
     });
-    this.on = (method, path10, ...handlers) => {
-      for (const p of [path10].flat()) {
+    this.on = (method, path12, ...handlers) => {
+      for (const p of [path12].flat()) {
         this.#path = p;
         for (const m of [method].flat()) {
           const methodName = m.toUpperCase();
@@ -7243,8 +7269,8 @@ var Hono = class Hono2 {
   * app.route("/api", app2) // GET /api/user
   * ```
   */
-  route(path10, app) {
-    const subApp = this.basePath(path10);
+  route(path12, app) {
+    const subApp = this.basePath(path12);
     app.routes.map((r) => {
       let handler;
       if (app.errorHandler === errorHandler) handler = r.handler;
@@ -7269,9 +7295,9 @@ var Hono = class Hono2 {
   * const api = new Hono().basePath('/api')
   * ```
   */
-  basePath(path10) {
+  basePath(path12) {
     const subApp = this.#clone();
-    subApp._basePath = mergePath(this._basePath, path10);
+    subApp._basePath = mergePath(this._basePath, path12);
     return subApp;
   }
   /**
@@ -7349,7 +7375,7 @@ var Hono = class Hono2 {
   * })
   * ```
   */
-  mount(path10, applicationHandler, options) {
+  mount(path12, applicationHandler, options) {
     let replaceRequest;
     let optionHandler;
     if (options) {
@@ -7380,18 +7406,18 @@ var Hono = class Hono2 {
       if (res) return res;
       await next();
     };
-    this.#addRoute("ALL", mergePath(path10, "*"), handler);
+    this.#addRoute("ALL", mergePath(path12, "*"), handler);
     return this;
   }
-  #addRoute(method, path10, handler, baseRoutePath) {
-    path10 = mergePath(this._basePath, path10);
+  #addRoute(method, path12, handler, baseRoutePath) {
+    path12 = mergePath(this._basePath, path12);
     const r = {
       basePath: baseRoutePath !== void 0 ? mergePath(this._basePath, baseRoutePath) : this._basePath,
-      path: path10,
+      path: path12,
       method,
       handler
     };
-    this.router.add(method, path10, [handler, r]);
+    this.router.add(method, path12, [handler, r]);
     this.routes.push(r);
   }
   #handleError(err, c) {
@@ -7400,10 +7426,10 @@ var Hono = class Hono2 {
   }
   #dispatch(request, executionCtx, env, method) {
     if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request, executionCtx, env, "GET")))();
-    const path10 = this.getPath(request, { env });
-    const matchResult = this.router.match(method, path10);
+    const path12 = this.getPath(request, { env });
+    const matchResult = this.router.match(method, path12);
     const c = new Context(request, {
-      path: path10,
+      path: path12,
       matchResult,
       env,
       executionCtx,
@@ -7491,19 +7517,19 @@ var createNullObject = () => /* @__PURE__ */ Object.create(null);
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/router/reg-exp-router/matcher.js
 var emptyParam = [];
-function match(method, path10) {
+function match(method, path12) {
   const matchers = this.buildAllMatchers();
-  const match2 = ((method2, path11) => {
+  const match2 = ((method2, path13) => {
     const matcher = matchers[method2] || matchers["ALL"];
-    const staticMatch = matcher[2][path11];
+    const staticMatch = matcher[2][path13];
     if (staticMatch) return staticMatch;
-    const match3 = path11.match(matcher[0]);
+    const match3 = path13.match(matcher[0]);
     if (!match3) return [[], emptyParam];
     const index2 = match3.indexOf("", 1);
     return [matcher[1][index2], match3];
   });
   this.match = match2;
-  return match2(method, path10);
+  return match2(method, path12);
 }
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/router/reg-exp-router/node.js
@@ -7596,11 +7622,11 @@ var Trie = class {
   #root = new Node();
   #index = 0;
   paths = createNullObject();
-  insert(path10, isStatic) {
+  insert(path12, isStatic) {
     const keys = [];
     if (isStatic) {
-      this.#root.insert(path10.split(""), -1, [], this.#context, keys);
-      this.paths[path10] = [
+      this.#root.insert(path12.split(""), -1, [], this.#context, keys);
+      this.paths[path12] = [
         -1,
         [],
         keys
@@ -7609,7 +7635,7 @@ var Trie = class {
     }
     const paramAssoc = [];
     const groups = [];
-    let markedPath = path10;
+    let markedPath = path12;
     for (let i = 0; ; ) {
       let replaced = false;
       markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
@@ -7630,7 +7656,7 @@ var Trie = class {
       }
     }
     this.#root.insert(tokens, this.#index, paramAssoc, this.#context, keys);
-    this.paths[path10] = [
+    this.paths[path12] = [
       this.#index++,
       paramAssoc,
       keys
@@ -7683,14 +7709,14 @@ var RegExpRouter = class {
     this.#handlers = { ["ALL"]: [] };
     this.#tries = { ["ALL"]: new Trie() };
   }
-  #insertPath(method, path10) {
+  #insertPath(method, path12) {
     try {
-      this.#tries[method].insert(path10, !/\*|\/:/.test(path10));
+      this.#tries[method].insert(path12, !/\*|\/:/.test(path12));
     } catch (e) {
-      throw e === PATH_ERROR ? new UnsupportedPathError(path10) : e;
+      throw e === PATH_ERROR ? new UnsupportedPathError(path12) : e;
     }
   }
-  add(method, path10, handler) {
+  add(method, path12, handler) {
     const handlers = this.#handlers;
     if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     const tries = this.#tries;
@@ -7699,12 +7725,12 @@ var RegExpRouter = class {
       handlers[method] = [...handlers["ALL"]];
       for (const p in tries["ALL"].paths) this.#insertPath(method, p);
     }
-    if (path10 === "/*") path10 = "*";
+    if (path12 === "/*") path12 = "*";
     const methods = method === "ALL" ? Object.keys(handlers) : [method];
-    const paths = checkOptionalParameter(path10) || [path10];
-    for (const path11 of paths) for (const m of methods) {
-      if (!tries[m].paths[path11]) this.#insertPath(m, path11);
-      handlers[m].push([handler, path11]);
+    const paths = checkOptionalParameter(path12) || [path12];
+    for (const path13 of paths) for (const m of methods) {
+      if (!tries[m].paths[path13]) this.#insertPath(m, path13);
+      handlers[m].push([handler, path13]);
     }
   }
   match = match;
@@ -7729,14 +7755,14 @@ var RegExpRouter = class {
       }, createNullObject())];
     });
     const wildcards = Object.keys(own3).filter((p) => endsWithWildcard(trie.paths[p][2]));
-    for (const path10 in trie.paths) {
-      const [index2, , keys] = trie.paths[path10];
-      const indexes = [...own3[path10]];
-      for (const p of wildcards) if (p !== path10 && covers(trie.paths[p][2], keys)) indexes.push(...own3[p]);
+    for (const path12 in trie.paths) {
+      const [index2, , keys] = trie.paths[path12];
+      const indexes = [...own3[path12]];
+      for (const p of wildcards) if (p !== path12 && covers(trie.paths[p][2], keys)) indexes.push(...own3[p]);
       const data = indexes.sort((a, b) => a - b).map((i) => entries[i]);
       if (index2 === -1) {
         const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
-        staticMap[path10] = [data, last === -1 ? emptyParam : path10.match(regexp).slice(0, last + 1)];
+        staticMap[path12] = [data, last === -1 ? emptyParam : path12.match(regexp).slice(0, last + 1)];
       } else handlerData[index2] = data;
     }
     return [
@@ -7755,15 +7781,15 @@ var SmartRouter = class {
   constructor(init) {
     this.#routers = init.routers;
   }
-  add(method, path10, handler) {
+  add(method, path12, handler) {
     if (!this.#routes) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     this.#routes.push([
       method,
-      path10,
+      path12,
       handler
     ]);
   }
-  match(method, path10) {
+  match(method, path12) {
     if (!this.#routes) throw new Error("Fatal error");
     const routers = this.#routers;
     const routes = this.#routes;
@@ -7774,7 +7800,7 @@ var SmartRouter = class {
       const router = routers[i];
       try {
         for (let i2 = 0, len2 = routes.length; i2 < len2; i2++) router.add(...routes[i2]);
-        res = router.match(method, path10);
+        res = router.match(method, path12);
       } catch (e) {
         if (e instanceof UnsupportedPathError) continue;
         throw e;
@@ -7803,9 +7829,9 @@ var Node3 = class Node4 {
   #patterns = [];
   #pattern;
   #params = emptyParams;
-  insert(method, path10, handler) {
+  insert(method, path12, handler) {
     let curNode = this;
-    const parts = splitRoutingPath(path10);
+    const parts = splitRoutingPath(path12);
     const possibleKeys = /* @__PURE__ */ new Set();
     let i = 0;
     for (const p of parts) {
@@ -7841,11 +7867,11 @@ var Node3 = class Node4 {
       }
     }
   }
-  search(method, path10) {
+  search(method, path12) {
     const handlerSets = [];
     this.#params = emptyParams;
     let curNodes = [this];
-    const parts = splitPath(path10);
+    const parts = splitPath(path12);
     const curNodesQueue = [];
     const len = parts.length;
     let partOffsets = null;
@@ -7881,13 +7907,13 @@ var Node3 = class Node4 {
           if (matcher !== true) {
             if (!partOffsets) {
               partOffsets = [];
-              let offset = path10[0] === "/" ? 1 : 0;
+              let offset = path12[0] === "/" ? 1 : 0;
               for (let p = 0; p < len; p++) {
                 partOffsets[p] = offset;
                 offset += parts[p].length + 1;
               }
             }
-            const restPathString = path10.slice(partOffsets[i]);
+            const restPathString = path12.slice(partOffsets[i]);
             const m = matcher.exec(restPathString);
             if (m) {
               if (!Object.hasOwn(params, name)) params[name] = m[0];
@@ -7928,11 +7954,11 @@ var Node3 = class Node4 {
 var TrieRouter = class {
   name = "TrieRouter";
   #node = new Node3();
-  add(method, path10, handler) {
-    for (const result of checkOptionalParameter(path10) || [path10]) this.#node.insert(method, result, handler);
+  add(method, path12, handler) {
+    for (const result of checkOptionalParameter(path12) || [path12]) this.#node.insert(method, result, handler);
   }
-  match(method, path10) {
-    return this.#node.search(method, path10);
+  match(method, path12) {
+    return this.#node.search(method, path12);
   }
 };
 
@@ -7948,6 +7974,29 @@ var Hono3 = class extends Hono {
     this.router = options.router ?? new SmartRouter({ routers: [new RegExpRouter(), new TrieRouter()] });
   }
 };
+
+// ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/helper/factory/index.js
+var Factory = class {
+  initApp;
+  #defaultAppOptions;
+  constructor(init) {
+    this.initApp = init?.initApp;
+    this.#defaultAppOptions = init?.defaultAppOptions;
+  }
+  createApp = (options) => {
+    const app = new Hono3(options && this.#defaultAppOptions ? {
+      ...this.#defaultAppOptions,
+      ...options
+    } : options ?? this.#defaultAppOptions);
+    if (this.initApp) this.initApp(app);
+    return app;
+  };
+  createMiddleware = (middleware) => middleware;
+  createHandlers = (...handlers) => {
+    return handlers.filter((handler) => handler !== void 0);
+  };
+};
+var createFactory = (init) => new Factory(init);
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/utils/stream.js
 var StreamingApi = class {
@@ -8915,10 +8964,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path10) {
-  if (!path10)
+function getElementAtPath(obj, path12) {
+  if (!path12)
     return obj;
-  return path10.reduce((acc, key) => acc?.[key], obj);
+  return path12.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -9258,11 +9307,11 @@ function explicitlyAborted(x2, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path10, issues) {
+function prefixIssues(path12, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path10);
+    iss.path.unshift(path12);
     return iss;
   });
 }
@@ -9724,16 +9773,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path10 = []) => {
+  const processError = (error63, path12 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path10, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path12, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path12, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path12, ...issue2.path]);
       } else {
-        const fullpath = [...path10, ...issue2.path];
+        const fullpath = [...path12, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -9772,17 +9821,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path10 = []) => {
+  const processError = (error63, path12 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path10, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path12, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path12, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path10, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path12, ...issue2.path]);
       } else {
-        const fullpath = [...path10, ...issue2.path];
+        const fullpath = [...path12, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -9821,8 +9870,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path10 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path10) {
+  const path12 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path12) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -10690,10 +10739,10 @@ var Doc = class {
   compile() {
     const F2 = Function;
     const content = this?.content ?? [``];
-    const factory = new F2(...Object.keys(this.closed), `return function (${this.args.join(", ")}) {
+    const factory2 = new F2(...Object.keys(this.closed), `return function (${this.args.join(", ")}) {
 ${content.join("\n")}
 };`);
-    return factory(...Object.values(this.closed));
+    return factory2(...Object.values(this.closed));
   }
 };
 
@@ -21159,8 +21208,8 @@ ${code}
 }`;
   let fn;
   try {
-    const factory = new F2(...constantNames, factoryCode);
-    fn = factory(...constantValues);
+    const factory2 = new F2(...constantNames, factoryCode);
+    fn = factory2(...constantValues);
   } catch (err) {
     throw new ZodCompileUnsupportedError(`this schema (generated code failed to evaluate: ${err.message})`);
   }
@@ -26960,13 +27009,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path10 = ref.slice(1).split("/").filter(Boolean);
-  if (path10.length === 0) {
+  const path12 = ref.slice(1).split("/").filter(Boolean);
+  if (path12.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path10[0] === defsKey) {
-    const key = path10[1] === void 0 ? void 0 : decodeJSONPointerSegment(path10[1]);
+  if (path12[0] === defsKey) {
+    const key = path12[1] === void 0 ? void 0 : decodeJSONPointerSegment(path12[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -27894,10 +27943,10 @@ function normProgress(raw2) {
 }
 
 // src/server/appframe.ts
-var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_fs7 = __toESM(require("node:fs"), 1);
 
 // src/server/htmlapp.ts
-var import_node_path4 = __toESM(require("node:path"), 1);
+var import_node_path5 = __toESM(require("node:path"), 1);
 var import_node_worker_threads = require("node:worker_threads");
 var APP_MAX = 200 * 1024;
 var DOC_MAX = 4 * 1024 * 1024;
@@ -27909,7 +27958,7 @@ var AppsError = class extends Error {
   }
   reason;
 };
-var workerFile = () => process.env.RIKAI_HTMLAPP_WORKER || import_node_path4.default.join(__dirname, "rikai-htmlapp-worker.js");
+var workerFile = () => process.env.RIKAI_HTMLAPP_WORKER || import_node_path5.default.join(__dirname, "rikai-htmlapp-worker.js");
 function appsOfAsync(markdown, timeoutMs = TIMEOUT_MS) {
   const { promise: promise2, resolve, reject } = Promise.withResolvers();
   const w2 = new import_node_worker_threads.Worker(workerFile(), {
@@ -27958,7 +28007,7 @@ function createAppFrames(store) {
   }
   async function appsOfPage(slug, page, v2) {
     const file2 = store.pageFileOf(store.loadMeta(slug), page, v2);
-    const st2 = import_node_fs6.default.statSync(file2);
+    const st2 = import_node_fs7.default.statSync(file2);
     if (st2.size > DOC_MAX) throw new HttpError(413, "\u8CC7\u6599\u304C\u5927\u304D\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093");
     const key = `${slug}/${page}/${v2}`;
     const hit = cache.get(key);
@@ -27969,7 +28018,7 @@ function createAppFrames(store) {
     const pendingKey = `${key}#${st2.mtimeMs}/${st2.size}`;
     let job = pending.get(pendingKey);
     if (!job) {
-      job = withWorkerSlot(() => appsOfAsync(import_node_fs6.default.readFileSync(file2, "utf8"))).then(
+      job = withWorkerSlot(() => appsOfAsync(import_node_fs7.default.readFileSync(file2, "utf8"))).then(
         (apps) => ({ apps }),
         (e) => ({
           error: e instanceof AppsError && e.reason === "timeout" ? "\u8CC7\u6599\u304C\u8907\u96D1\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093\uFF08\u6642\u9593\u5207\u308C\uFF09" : "\u8CC7\u6599\u304C\u8907\u96D1\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093"
@@ -27995,7 +28044,7 @@ function createAppFrames(store) {
   return { appsOfPage };
 }
 
-// src/shared/htmlapp-resize.ts
+// src/shared/frame-size.ts
 var MAX_HEIGHT = 2400;
 
 // src/shared/htmlapp-theme.ts
@@ -28577,7 +28626,7 @@ var pageBridgeSource = (deck) => {
   const F2 = deckFragments(deck);
   return String.raw`(function(){
 'use strict';
-var MAXT=${PAGE_TEXT_MAX},MAXB=${PAGE_BLOCKS_MAX},MAXH=${PAGE_HEADINGS_MAX},MAXRECT=${PAGE_RECTS_MAX},MAXLOC=${PAGE_LOCATE_MAX},COORD=${PAGE_COORD_MAX};
+var MAXT=${PAGE_TEXT_MAX},MAXB=${PAGE_BLOCKS_MAX},MAXH=${PAGE_HEADINGS_MAX},MAXRECT=${PAGE_RECTS_MAX},MAXLOC=${PAGE_LOCATE_MAX},COORD=${COORD_MAX};
 var QMAX=${PAGE_QUOTE_MAX},CTX=${CONTEXT},CTXMAX=${PAGE_CONTEXT_MAX},LABMAX=${PAGE_LABEL_MAX},HEADMAX=${PAGE_HEADING_TEXT_MAX},LABTXT=${LABEL_TEXT},SELMAX=${SELECTOR_MAX},PICKTXT=${TEXT_MAX};
 var DOCGAP=${DOC_GAP},SELGAP=${SEL_GAP};
 var W=window,D=document,RA=Reflect.apply,EMPTY=[];
@@ -29345,6 +29394,7 @@ var PAGE_BRIDGE_SOURCE = pageBridgeSource(false);
 // src/server/appframe-bridge.ts
 var DECK_BRIDGE_SOURCE = pageBridgeSource(true);
 var parseMode = (values) => values?.length === 1 && (values[0] === "light" || values[0] === "dark") ? values[0] : null;
+var parseDeck = (values) => values?.length === 1 && values[0] === "1";
 var PAGE_TAIL = `function tail(b){
 var m=parseFloat(getComputedStyle(b).marginBottom)||0,e=b,i=0;
 for(;i<32;i++){
@@ -29724,12 +29774,12 @@ var PRINT_FRAME_DOC = `<!doctype html>
 `;
 
 // src/server/watch.ts
-var import_node_fs7 = __toESM(require("node:fs"), 1);
-var import_node_path5 = __toESM(require("node:path"), 1);
+var import_node_fs8 = __toESM(require("node:fs"), 1);
+var import_node_path6 = __toESM(require("node:path"), 1);
 var POLL_MS = 300;
 var DEBOUNCE_MS = 30;
 function createChangeFeed(store, opts = {}) {
-  const watchFn = opts.watch === void 0 ? import_node_fs7.default.watch : opts.watch;
+  const watchFn = opts.watch === void 0 ? import_node_fs8.default.watch : opts.watch;
   const pollMs = opts.pollMs ?? POLL_MS;
   const debounceMs = opts.debounceMs ?? DEBOUNCE_MS;
   const subs = /* @__PURE__ */ new Set();
@@ -29741,15 +29791,15 @@ function createChangeFeed(store, opts = {}) {
     const now2 = /* @__PURE__ */ new Map();
     let dirs = [];
     try {
-      dirs = import_node_fs7.default.readdirSync(store.base, { withFileTypes: true });
+      dirs = import_node_fs8.default.readdirSync(store.base, { withFileTypes: true });
     } catch {
     }
     for (const d of dirs) {
       if (!(d.isDirectory() && SLUG_RE.test(d.name))) continue;
-      const file2 = import_node_path5.default.join(store.base, d.name, "meta.json");
+      const file2 = import_node_path6.default.join(store.base, d.name, "meta.json");
       const prev = known?.get(d.name);
       try {
-        const st2 = import_node_fs7.default.statSync(file2);
+        const st2 = import_node_fs8.default.statSync(file2);
         const sig = `${st2.mtimeMs}:${st2.size}:${st2.ino}`;
         if (prev && prev.sig === sig) {
           now2.set(d.name, prev);
@@ -29861,16 +29911,16 @@ var INDEX_DENIED_TEXT = [
 function serveFile(file2, extra = {}) {
   let st2;
   try {
-    st2 = import_node_fs8.default.statSync(file2);
+    st2 = import_node_fs9.default.statSync(file2);
   } catch {
     return notFoundText();
   }
   if (!st2.isFile()) return notFoundText();
-  const body = import_node_stream2.Readable.toWeb(import_node_fs8.default.createReadStream(file2));
+  const body = import_node_stream2.Readable.toWeb(import_node_fs9.default.createReadStream(file2));
   return new Response(body, {
     status: 200,
     headers: {
-      "Content-Type": MIME[import_node_path6.default.extname(file2).toLowerCase()] ?? "application/octet-stream",
+      "Content-Type": MIME[import_node_path7.default.extname(file2).toLowerCase()] ?? "application/octet-stream",
       "Content-Length": String(st2.size),
       ...BASE_HEADERS,
       ...extra
@@ -29892,7 +29942,6 @@ function decode3(s) {
     throw new HttpError(404, "not found");
   }
 }
-var pageOf = (meta3, page) => Object.hasOwn(meta3.pages, page) ? meta3.pages[page] ?? null : null;
 function jsonBody(max) {
   return async (c, next) => {
     const chunks = [];
@@ -29925,13 +29974,20 @@ function run2(fn, b) {
   return fn(b);
 }
 var lenient = (fn) => (r) => r.success ? void 0 : jsonResponse(200, { ok: true, ...run2(fn, r.data) });
+var factory = createFactory();
+var action = (schema, fn, max = MAX_BODY) => factory.createHandlers(
+  jsonBody(max),
+  zValidator("json", schema, lenient(fn)),
+  (c) => c.json({ ok: true, ...run2(fn, c.req.valid("json")) }, 200, JSON_HEADERS)
+);
 function createApp(opts) {
   const { store, token, port, actions } = opts;
   const feed = opts.feed ?? createChangeFeed(store);
   const maxEvents = opts.maxEvents ?? MAX_EVENTS;
   const pingMs = opts.pingMs ?? PING_MS;
-  const progress = createProgressBoard(() => feed.publish({ topics: true }), opts.progressTtlMs ?? PROGRESS_TTL_MS);
-  const publicDir = import_node_path6.default.resolve(opts.publicDir);
+  const progressTtlMs = opts.progressTtlMs ?? PROGRESS_TTL_MS;
+  const progress = createProgressBoard(() => feed.publish({ topics: true }), progressTtlMs);
+  const publicDir = import_node_path7.default.resolve(opts.publicDir);
   const frames = createAppFrames(store);
   const tokenBuf = Buffer.from(token);
   const cookieName = `rikai_t_${port}`;
@@ -29960,7 +30016,7 @@ function createApp(opts) {
     if (!t.ok) throw new HttpError(400, t.error);
     if (store.loadMeta(b.topic).closed) throw new HttpError(409, "\u7D42\u4E86\u3057\u305F\u30C8\u30D4\u30C3\u30AF\u3067\u3059");
     progress.set(b.topic, t.text);
-    return { topic: b.topic, text: t.text, ttlSec: Math.round((opts.progressTtlMs ?? PROGRESS_TTL_MS) / 1e3) };
+    return { topic: b.topic, text: t.text, ttlSec: Math.round(progressTtlMs / 1e3) };
   };
   const clearProgress2 = (b) => {
     progress.clear(b.topic);
@@ -30032,81 +30088,11 @@ function createApp(opts) {
     if (parts.length !== 3 || !/^\d+$/.test(parts[2])) throw new HttpError(404, "not found");
     const [slug, page, v2] = [decode3(parts[0]), decode3(parts[1]), Number(parts[2])];
     const meta3 = store.loadMeta(slug);
-    const pg = pageOf(meta3, page);
+    const pg = store.pageOf(meta3, page);
     if (!pg || v2 < 1 || v2 > pg.versions) throw new HttpError(404, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
-    const text = import_node_fs8.default.readFileSync(store.pageFileOf(meta3, page, v2), "utf8");
+    const text = import_node_fs9.default.readFileSync(store.pageFileOf(meta3, page, v2), "utf8");
     return pg.kind === "html" ? c.json({ kind: "html", html: text }, 200, JSON_HEADERS) : c.json({ markdown: text }, 200, JSON_HEADERS);
-  }).post(
-    "/attach",
-    jsonBody(MAX_ATTACH_BODY),
-    zValidator("json", apiBodies.attach, lenient(actions.attach)),
-    (c) => c.json({ ok: true, ...run2(actions.attach, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/comment",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.comment, lenient(actions.comment)),
-    (c) => c.json({ ok: true, ...run2(actions.comment, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/reply",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.reply, lenient(actions.reply)),
-    (c) => c.json({ ok: true, ...run2(actions.reply, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/answer",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.answer, lenient(actions.answer)),
-    (c) => c.json({ ok: true, ...run2(actions.answer, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/edit",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.edit, lenient(actions.edit)),
-    (c) => c.json({ ok: true, ...run2(actions.edit, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/delete",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.delete, lenient(actions.delete)),
-    (c) => c.json({ ok: true, ...run2(actions.delete, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/restore",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.restore, lenient(actions.restore)),
-    (c) => c.json({ ok: true, ...run2(actions.restore, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/reanchor",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.reanchor, lenient(actions.reanchor)),
-    (c) => c.json({ ok: true, ...run2(actions.reanchor, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/unreanchor",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.unreanchor, lenient(actions.unreanchor)),
-    (c) => c.json({ ok: true, ...run2(actions.unreanchor, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/resolve",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.resolve, lenient(actions.resolve)),
-    (c) => c.json({ ok: true, ...run2(actions.resolve, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/submit",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.submit, lenient(actions.submit)),
-    (c) => c.json({ ok: true, ...run2(actions.submit, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/end",
-    jsonBody(MAX_BODY),
-    zValidator("json", apiBodies.end, lenient(endTopic)),
-    (c) => c.json({ ok: true, ...run2(endTopic, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/progress",
-    jsonBody(MAX_PROGRESS_BODY),
-    zValidator("json", apiBodies.progress, lenient(setProgress)),
-    (c) => c.json({ ok: true, ...run2(setProgress, c.req.valid("json")) }, 200, JSON_HEADERS)
-  ).post(
-    "/progress/clear",
-    jsonBody(MAX_PROGRESS_BODY),
-    zValidator("json", apiBodies.progressClear, lenient(clearProgress2)),
-    (c) => c.json({ ok: true, ...run2(clearProgress2, c.req.valid("json")) }, 200, JSON_HEADERS)
-  );
+  }).post("/attach", ...action(apiBodies.attach, actions.attach, MAX_ATTACH_BODY)).post("/comment", ...action(apiBodies.comment, actions.comment)).post("/reply", ...action(apiBodies.reply, actions.reply)).post("/answer", ...action(apiBodies.answer, actions.answer)).post("/edit", ...action(apiBodies.edit, actions.edit)).post("/delete", ...action(apiBodies.delete, actions.delete)).post("/restore", ...action(apiBodies.restore, actions.restore)).post("/reanchor", ...action(apiBodies.reanchor, actions.reanchor)).post("/unreanchor", ...action(apiBodies.unreanchor, actions.unreanchor)).post("/resolve", ...action(apiBodies.resolve, actions.resolve)).post("/submit", ...action(apiBodies.submit, actions.submit)).post("/end", ...action(apiBodies.end, endTopic)).post("/progress", ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY)).post("/progress/clear", ...action(apiBodies.progressClear, clearProgress2, MAX_PROGRESS_BODY));
   const indexPage = (c) => {
     const host = hostOf(c);
     if (!hostOk(host)) return textResponse(403, "forbidden");
@@ -30118,15 +30104,15 @@ function createApp(opts) {
       });
     }
     if (!tokenOk(parseCookies(c.req.header("cookie")).get(cookieName))) return textResponse(403, INDEX_DENIED_TEXT);
-    return serveFile(import_node_path6.default.join(publicDir, "index.html"), { "Content-Security-Policy": indexCsp(host) });
+    return serveFile(import_node_path7.default.join(publicDir, "index.html"), { "Content-Security-Policy": indexCsp(host) });
   };
   const staticFile = (c) => {
     const p = c.req.path;
-    if (p === FAVICON_PATH) return serveFile(import_node_path6.default.join(publicDir, "favicon.svg"));
+    if (p === FAVICON_PATH) return serveFile(import_node_path7.default.join(publicDir, "favicon.svg"));
     if (!p.startsWith(ASSETS_PREFIX)) return notFoundText();
-    const dir = import_node_path6.default.join(publicDir, "assets");
-    const file2 = import_node_path6.default.resolve(dir, p.slice(ASSETS_PREFIX.length));
-    if (file2 !== dir && !file2.startsWith(dir + import_node_path6.default.sep)) return textResponse(403, "forbidden");
+    const dir = import_node_path7.default.join(publicDir, "assets");
+    const file2 = import_node_path7.default.resolve(dir, p.slice(ASSETS_PREFIX.length));
+    if (file2 !== dir && !file2.startsWith(dir + import_node_path7.default.sep)) return textResponse(403, "forbidden");
     return serveFile(file2);
   };
   const app = new Hono3({
@@ -30170,9 +30156,9 @@ function createApp(opts) {
     const slug = decode3(m[1]);
     checkSlug(slug);
     store.loadMeta(slug);
-    const dir = import_node_path6.default.resolve(store.tdir(slug), "assets");
-    const file2 = import_node_path6.default.resolve(dir, decode3(m[2]));
-    if (!file2.startsWith(dir + import_node_path6.default.sep)) return textResponse(403, "forbidden");
+    const dir = import_node_path7.default.resolve(store.tdir(slug), "assets");
+    const file2 = import_node_path7.default.resolve(dir, decode3(m[2]));
+    if (!file2.startsWith(dir + import_node_path7.default.sep)) return textResponse(403, "forbidden");
     return serveFile(file2, { "Content-Security-Policy": "sandbox" });
   });
   const frameResponse = (doc, csp = APP_CSP) => new Response(doc, {
@@ -30200,7 +30186,7 @@ function createApp(opts) {
     const v2 = Number(m[3]);
     checkSlug(slug);
     const meta3 = store.loadMeta(slug);
-    const pg = pageOf(meta3, page);
+    const pg = store.pageOf(meta3, page);
     if (!pg || v2 < 1 || v2 > pg.versions) return notFoundText();
     const mode = parseMode(c.req.queries("mode"));
     if (m[4] === "page") {
@@ -30208,8 +30194,8 @@ function createApp(opts) {
       const file2 = store.pageFileOf(meta3, page, v2);
       let html;
       try {
-        if (import_node_fs8.default.statSync(file2).size > PAGE_HTML_MAX) return textResponse(413, "\u30DA\u30FC\u30B8\u304C\u5927\u304D\u3059\u304E\u307E\u3059");
-        html = import_node_fs8.default.readFileSync(file2, "utf8");
+        if (import_node_fs9.default.statSync(file2).size > PAGE_HTML_MAX) return textResponse(413, "\u30DA\u30FC\u30B8\u304C\u5927\u304D\u3059\u304E\u307E\u3059");
+        html = import_node_fs9.default.readFileSync(file2, "utf8");
       } catch (e) {
         if (e.code === "ENOENT") return notFoundText();
         throw e;
@@ -30235,6 +30221,17 @@ var PORT_TRIES = 8;
 function portCandidates(realRoot, tries = PORT_TRIES) {
   const start = import_node_crypto4.default.createHash("sha256").update(realRoot).digest().readUInt32BE(0) % SPAN;
   return Array.from({ length: tries }, (_2, i) => PORT_MIN + (start + i) % SPAN);
+}
+
+// src/server/serveInfo.ts
+var import_node_fs10 = __toESM(require("node:fs"), 1);
+var readServerInfo = (store) => readJSON(store.serverFile(), null);
+var writeServerInfo = (store, info) => writeJSON(store.serverFile(), info, 384);
+function removeServerInfo(store) {
+  try {
+    import_node_fs10.default.unlinkSync(store.serverFile());
+  } catch {
+  }
 }
 
 // src/server/serve.ts
@@ -30295,11 +30292,12 @@ function listenOn(server, port) {
   server.listen(port, "127.0.0.1");
   return promise2;
 }
-async function startServer(store, hooks = {}, publicDir = import_node_path7.default.join(__dirname, "public"), feed = createChangeFeed(store), onRequest) {
+async function startServer(store, options = {}) {
+  const { hooks = {}, publicDir = import_node_path8.default.join(__dirname, "public"), feed = createChangeFeed(store), onRequest } = options;
   store.ensureBase();
   const token = import_node_crypto5.default.randomBytes(24).toString("hex");
   const server = import_node_http3.default.createServer();
-  const port = await listenFirstFree(server, portCandidates(import_node_fs9.default.realpathSync.native(store.root)));
+  const port = await listenFirstFree(server, portCandidates(import_node_fs11.default.realpathSync.native(store.root)));
   const app = createApp({ store, token, port, publicDir, actions: createActions(store, hooks), feed });
   const listener = getRequestListener((req, env) => app.fetch(req, env));
   server.on("request", (incoming, outgoing) => {
@@ -30317,8 +30315,8 @@ async function startServer(store, hooks = {}, publicDir = import_node_path7.defa
 }
 function shutdown(store) {
   try {
-    const info = readJSON(store.serverFile(), null);
-    if (info && info.pid === process.pid) import_node_fs9.default.unlinkSync(store.serverFile());
+    const info = readServerInfo(store);
+    if (info && info.pid === process.pid) removeServerInfo(store);
   } catch {
   }
   process.exit(0);
@@ -30326,7 +30324,12 @@ function shutdown(store) {
 
 // src/cli/args.ts
 var import_node_child_process = __toESM(require("node:child_process"), 1);
-var import_node_path8 = __toESM(require("node:path"), 1);
+var import_node_path9 = __toESM(require("node:path"), 1);
+var WAIT_TIMEOUT_SEC = 43200;
+var TOPIC_COMMANDS = /* @__PURE__ */ new Set(["new", "open", "poll", "pull", "apply", "progress"]);
+function requireTopic(cmd, slug) {
+  if (!slug) throw new HttpError(400, `\u30C8\u30D4\u30C3\u30AF\u540D\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B\uFF1Arikai ${cmd} <topic>\uFF09`);
+}
 var BOOLEAN_FLAGS = /* @__PURE__ */ new Set(["no-open", "view", "html", "help", "version"]);
 var SHORT_FLAGS = { "-h": "help", "-v": "version" };
 function parseArgs(argv) {
@@ -30350,7 +30353,7 @@ function pollTimeoutSec(flags) {
   return n || WAIT_TIMEOUT_SEC;
 }
 function projectRoot(flags) {
-  if (typeof flags.root === "string" && flags.root) return import_node_path8.default.resolve(flags.root);
+  if (typeof flags.root === "string" && flags.root) return import_node_path9.default.resolve(flags.root);
   try {
     return import_node_child_process.default.execFileSync("git", ["rev-parse", "--show-toplevel"], {
       cwd: process.cwd(),
@@ -30362,7 +30365,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.3.0";
+var VERSION = "0.3.1";
 
 // src/cli/help.ts
 var ROOT_OPT = {
@@ -30753,107 +30756,12 @@ async function readStdin(input2 = process.stdin) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-// src/cli/watch.ts
-var import_node_fs10 = __toESM(require("node:fs"), 1);
-function timeoutSec(flags) {
-  if (!Object.hasOwn(flags, "timeout")) return WAIT_TIMEOUT_SEC;
-  const v2 = flags.timeout;
-  const n = typeof v2 === "string" && v2.trim() !== "" ? Number(v2) : Number.NaN;
-  if (!Number.isFinite(n) || n <= 0)
-    throw new HttpError(
-      400,
-      `--timeout \u306F\u30010 \u3088\u308A\u5927\u304D\u3044\u79D2\u6570\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B: --timeout 600\uFF09: ${typeof v2 === "string" ? v2 : "\uFF08\u5024\u304C\u3042\u308A\u307E\u305B\u3093\uFF09"}`
-    );
-  return n;
-}
-function eventLine(ev) {
-  return JSON.stringify(ev).replace(
-    /[\u0085\u2028\u2029]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`
-  );
-}
-function writeLine(line) {
-  const { promise: promise2, resolve } = Promise.withResolvers();
-  process.stdout.write(`${line}
-`, (err) => resolve(err ?? null));
-  return promise2;
-}
-function diag(msg2) {
-  process.stderr.write(`rikai watch: ${msg2}
-`);
-}
-function stdoutIsPipe() {
-  try {
-    const s = import_node_fs10.default.fstatSync(1);
-    return s.isFIFO() || s.isSocket();
-  } catch {
-    return false;
-  }
-}
-function exitWhenParentDies() {
-  if (!stdoutIsPipe()) return;
-  const parent = process.ppid;
-  setInterval(() => {
-    if (process.ppid === parent) return;
-    diag("\u89AA\u306E\u30D7\u30ED\u30BB\u30B9\u304C\u7D42\u4E86\u3057\u305F\u306E\u3067\u3001\u7D42\u4E86\u3057\u307E\u3059");
-    process.exit(0);
-  }, 1e3).unref();
-}
-async function cmdWatch(agent, slug, flags) {
-  process.stdout.on("error", () => {
-  });
-  process.stderr.on("error", () => {
-  });
-  try {
-    const events = agent.watch(slug, { timeoutSec: timeoutSec(flags) });
-    diag(`${slug} \u3092\u5F85\u3063\u3066\u3044\u307E\u3059\uFF08\u300CAI \u306B\u9001\u308B\u300D\u304C\u62BC\u3055\u308C\u308B\u305F\u3073\u306B\u3001\u6A19\u6E96\u51FA\u529B\u3078 1 \u884C\u51FA\u3057\u307E\u3059\uFF09`);
-    exitWhenParentDies();
-    for await (const ev of events) {
-      const err = await writeLine(eventLine(ev));
-      if (err) {
-        if (err.code === "EPIPE" || err.code === "ECONNRESET") {
-          diag("\u6A19\u6E96\u51FA\u529B\u304C\u9589\u3058\u3089\u308C\u305F\u306E\u3067\u3001\u7D42\u4E86\u3057\u307E\u3059");
-        } else {
-          diag(`\u6A19\u6E96\u51FA\u529B\u3078\u66F8\u3051\u307E\u305B\u3093\u3067\u3057\u305F: ${err.message}`);
-          process.exitCode = 1;
-        }
-        return;
-      }
-      if (ev.event !== "feedback") diag(`${ev.event} \u3092\u51FA\u3057\u305F\u306E\u3067\u3001\u7D42\u4E86\u3057\u307E\u3059`);
-    }
-  } catch (e) {
-    const errors = String(e.message).split("\n");
-    diag(errors.join(" "));
-    await writeLine(eventLine({ event: "error", ok: false, errors }));
-    process.exitCode = 1;
-  }
-}
-
-// src/cli/main.ts
+// src/cli/viewer.ts
+var import_node_child_process2 = __toESM(require("node:child_process"), 1);
+var import_node_fs12 = __toESM(require("node:fs"), 1);
+var import_node_http4 = __toESM(require("node:http"), 1);
+var import_node_path10 = __toESM(require("node:path"), 1);
 var SELF = process.argv[1];
-function out(obj) {
-  console.log(JSON.stringify(obj, null, 2));
-}
-function idleExitMs() {
-  const n = Number(process.env.RIKAI_IDLE_MS);
-  return Number.isInteger(n) && n > 0 ? n : IDLE_EXIT_MS;
-}
-function cmdServe(store) {
-  const feed = createChangeFeed(store);
-  const idle = createIdleWatch({
-    ms: idleExitMs(),
-    allClosed: () => allTopicsClosed(store),
-    busy: () => feed.size > 0,
-    onIdle: () => shutdown(store)
-  });
-  const hooks = { allClosed: () => idle.touch() };
-  idle.touch();
-  startServer(store, hooks, void 0, feed, () => idle.touch()).then(({ port, token }) => {
-    writeJSON(store.serverFile(), { pid: process.pid, port, token, root: store.root, startedAt: now() }, 384);
-  });
-  process.on("SIGTERM", () => shutdown(store));
-  process.on("SIGINT", () => shutdown(store));
-}
 function pingServer(info) {
   return new Promise((resolve) => {
     const req = import_node_http4.default.get(
@@ -30886,7 +30794,7 @@ function isAlive(pid) {
   }
 }
 async function runningServer(store) {
-  const cur = readJSON(store.serverFile(), null);
+  const cur = readServerInfo(store);
   return cur && isAlive(cur.pid) && await pingServer(cur) ? cur : null;
 }
 function postServer(info, route, body) {
@@ -30923,11 +30831,8 @@ async function ensureServer(store) {
   store.ensureBase();
   const cur = await runningServer(store);
   if (cur) return cur;
-  try {
-    import_node_fs11.default.unlinkSync(store.serverFile());
-  } catch {
-  }
-  const log = import_node_fs11.default.openSync(import_node_path9.default.join(store.base, ".server.log"), "a");
+  removeServerInfo(store);
+  const log = import_node_fs12.default.openSync(import_node_path10.default.join(store.base, ".server.log"), "a");
   const child = import_node_child_process2.default.spawn(process.execPath, [SELF, "serve", "--root", store.root], {
     detached: true,
     stdio: ["ignore", log, log]
@@ -30935,10 +30840,21 @@ async function ensureServer(store) {
   child.unref();
   for (let i = 0; i < 50; i++) {
     await sleep(100);
-    const info = readJSON(store.serverFile(), null);
+    const info = readServerInfo(store);
     if (info && await pingServer(info)) return info;
   }
-  throw new Error(`\u30B5\u30FC\u30D0\u30FC\u3092\u8D77\u52D5\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002${import_node_path9.default.join(store.base, ".server.log")} \u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044`);
+  throw new Error(`\u30B5\u30FC\u30D0\u30FC\u3092\u8D77\u52D5\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002${import_node_path10.default.join(store.base, ".server.log")} \u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044`);
+}
+async function stopServer(store) {
+  const info = await runningServer(store);
+  if (info) {
+    try {
+      process.kill(info.pid, "SIGTERM");
+    } catch {
+    }
+  }
+  removeServerInfo(store);
+  return info !== null;
 }
 function openBrowser(url2) {
   if (process.env.NO_OPEN) return;
@@ -30949,11 +30865,117 @@ function openBrowser(url2) {
   } catch {
   }
 }
+
+// src/cli/watch.ts
+var import_node_fs13 = __toESM(require("node:fs"), 1);
+function timeoutSec(flags) {
+  if (!Object.hasOwn(flags, "timeout")) return WAIT_TIMEOUT_SEC;
+  const v2 = flags.timeout;
+  const n = typeof v2 === "string" && v2.trim() !== "" ? Number(v2) : Number.NaN;
+  if (!Number.isFinite(n) || n <= 0)
+    throw new HttpError(
+      400,
+      `--timeout \u306F\u30010 \u3088\u308A\u5927\u304D\u3044\u79D2\u6570\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B: --timeout 600\uFF09: ${typeof v2 === "string" ? v2 : "\uFF08\u5024\u304C\u3042\u308A\u307E\u305B\u3093\uFF09"}`
+    );
+  return n;
+}
+function eventLine(ev) {
+  return JSON.stringify(ev).replace(
+    /[\u0085\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`
+  );
+}
+function writeLine(line) {
+  const { promise: promise2, resolve } = Promise.withResolvers();
+  process.stdout.write(`${line}
+`, (err) => resolve(err ?? null));
+  return promise2;
+}
+function diag(msg2) {
+  process.stderr.write(`rikai watch: ${msg2}
+`);
+}
+function stdoutIsPipe() {
+  try {
+    const s = import_node_fs13.default.fstatSync(1);
+    return s.isFIFO() || s.isSocket();
+  } catch {
+    return false;
+  }
+}
+function exitWhenParentDies() {
+  if (!stdoutIsPipe()) return;
+  const parent = process.ppid;
+  setInterval(() => {
+    if (process.ppid === parent) return;
+    diag("\u89AA\u306E\u30D7\u30ED\u30BB\u30B9\u304C\u7D42\u4E86\u3057\u305F\u306E\u3067\u3001\u7D42\u4E86\u3057\u307E\u3059");
+    process.exit(0);
+  }, 1e3).unref();
+}
+async function cmdWatch(agent, slug, flags) {
+  process.stdout.on("error", () => {
+  });
+  process.stderr.on("error", () => {
+  });
+  try {
+    requireTopic("watch", slug);
+    const events = agent.watch(slug, { timeoutSec: timeoutSec(flags) });
+    diag(`${slug} \u3092\u5F85\u3063\u3066\u3044\u307E\u3059\uFF08\u300CAI \u306B\u9001\u308B\u300D\u304C\u62BC\u3055\u308C\u308B\u305F\u3073\u306B\u3001\u6A19\u6E96\u51FA\u529B\u3078 1 \u884C\u51FA\u3057\u307E\u3059\uFF09`);
+    exitWhenParentDies();
+    for await (const ev of events) {
+      const err = await writeLine(eventLine(ev));
+      if (err) {
+        if (err.code === "EPIPE" || err.code === "ECONNRESET") {
+          diag("\u6A19\u6E96\u51FA\u529B\u304C\u9589\u3058\u3089\u308C\u305F\u306E\u3067\u3001\u7D42\u4E86\u3057\u307E\u3059");
+        } else {
+          diag(`\u6A19\u6E96\u51FA\u529B\u3078\u66F8\u3051\u307E\u305B\u3093\u3067\u3057\u305F: ${err.message}`);
+          process.exitCode = 1;
+        }
+        return;
+      }
+      if (ev.event !== "feedback") diag(`${ev.event} \u3092\u51FA\u3057\u305F\u306E\u3067\u3001\u7D42\u4E86\u3057\u307E\u3059`);
+    }
+  } catch (e) {
+    const errors = String(e.message).split("\n");
+    diag(errors.join(" "));
+    await writeLine(eventLine({ event: "error", ok: false, errors }));
+    process.exitCode = 1;
+  }
+}
+
+// src/cli/main.ts
+function out(obj) {
+  console.log(JSON.stringify(obj, null, 2));
+}
+function idleExitMs() {
+  const n = Number(process.env.RIKAI_IDLE_MS);
+  return Number.isInteger(n) && n > 0 ? n : IDLE_EXIT_MS;
+}
+function cmdServe(store) {
+  const feed = createChangeFeed(store);
+  const idle = createIdleWatch({
+    ms: idleExitMs(),
+    allClosed: () => allTopicsClosed(store),
+    busy: () => feed.size > 0,
+    onIdle: () => shutdown(store)
+  });
+  const hooks = { allClosed: () => idle.touch() };
+  idle.touch();
+  startServer(store, { hooks, feed, onRequest: () => idle.touch() }).then(({ port, token }) => {
+    writeServerInfo(store, { pid: process.pid, port, token, root: store.root, startedAt: now() });
+  }).catch((e) => {
+    process.stderr.write(`rikai serve: \u8D77\u52D5\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F: ${e.message}
+`);
+    process.exit(1);
+  });
+  process.on("SIGTERM", () => shutdown(store));
+  process.on("SIGINT", () => shutdown(store));
+}
 async function cmdOpen(store, slug, flags) {
   const meta3 = store.loadMeta(slug);
   const view = !!flags.view && meta3.closed;
   const info = await ensureServer(store);
-  if (!view)
+  if (!view && store.loadMeta(slug).closed)
     store.mutate(slug, (m) => {
       m.closed = false;
       return {};
@@ -30995,22 +31017,6 @@ async function clearProgress(store, slug) {
     );
   }
 }
-function cmdStop(store) {
-  const info = readJSON(store.serverFile(), null);
-  if (!info) {
-    out({ ok: true, stopped: false });
-    return;
-  }
-  try {
-    process.kill(info.pid, "SIGTERM");
-  } catch {
-  }
-  try {
-    import_node_fs11.default.unlinkSync(store.serverFile());
-  } catch {
-  }
-  out({ ok: true, stopped: true });
-}
 function wantsColor(stream2) {
   return !!stream2.isTTY && !process.env.NO_COLOR;
 }
@@ -31028,6 +31034,7 @@ async function main() {
   const agent = createAgent(store);
   const slug = pos[1];
   try {
+    if (cmd && TOPIC_COMMANDS.has(cmd)) requireTopic(cmd, pos[1]);
     switch (cmd) {
       case "serve":
         return cmdServe(store);
@@ -31044,7 +31051,7 @@ async function main() {
           topic: meta3.slug,
           dir: store.tdir(meta3.slug),
           rootPage: store.pageFileOf(meta3, "root", 1),
-          assets: import_node_path9.default.join(store.tdir(meta3.slug), "assets"),
+          assets: import_node_path11.default.join(store.tdir(meta3.slug), "assets"),
           ...flags.html ? { kind: "html" } : {}
         });
       }
@@ -31074,7 +31081,7 @@ async function main() {
       case "status":
         return out(agent.status(slug));
       case "stop":
-        return cmdStop(store);
+        return out({ ok: true, stopped: await stopServer(store) });
     }
   } catch (e) {
     out({ ok: false, errors: String(e.message).split("\n") });

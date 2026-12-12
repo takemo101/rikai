@@ -3,9 +3,10 @@
 // 同じ文が複数あるときは、付けたときと同じブロック（番号・ハッシュ）で決める。保存したアンカー・スレッドは、書き換えない。
 import { expect, test } from 'vitest';
 import type { Anchor, Thread } from '../../../src/shared/types';
-import { markBlocks, textIndex } from '../../../src/web/doc/render/blocks';
+import { markBlocks } from '../../../src/web/doc/render/blocks';
 import { applyHighlights } from '../../../src/web/doc/render/highlights';
 import { mdToFragment } from '../../../src/web/doc/render/markdown';
+import { textIndex } from '../../../src/web/doc/render/textIndex';
 import { anchorFromOffsets } from '../../../src/web/interact/selection';
 import { thread } from '../helpers';
 

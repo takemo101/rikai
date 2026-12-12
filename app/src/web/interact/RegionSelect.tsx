@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { cancelAllPicks } from '../htmlapp/framePick';
 import { $ } from '../lib/dom';
 import type { Box } from '../lib/geom';
-import { RANGE_TOO_SMALL } from '../lib/messages';
+import { COMMENT_LATEST_ONLY, RANGE_TOO_SMALL, REGION_NO_TEXT } from '../lib/messages';
 import { toast, useUi } from '../store/ui';
 import { type DragRect, dragRect, dragTooSmall, toViewport } from './geometry';
 
@@ -73,12 +73,12 @@ export function RegionSelect({ scroller, enabled, onFinish }: Props) {
 
   const start = (): void => {
     if (!enabled) {
-      toast('コメントは最新版にだけ付けられます', true);
+      toast(COMMENT_LATEST_ONLY, true);
       return;
     }
     const art = $('#article');
     if (!art?.classList.contains('htmlpage') && !art?.querySelector('[data-bid]')) {
-      toast('範囲を選べる本文がありません', true);
+      toast(REGION_NO_TEXT, true);
       return;
     }
     getSelection()?.removeAllRanges();

@@ -11,6 +11,7 @@ import { bindView } from './store/ui';
 import './styles/app.css';
 import './htmlapp/htmlapp.css';
 import './htmlpage/htmlpage.css';
+import './layout/slide.css';
 import './panel/slides.css';
 import './layout/slideOverview.css';
 import './compare/compare.css';

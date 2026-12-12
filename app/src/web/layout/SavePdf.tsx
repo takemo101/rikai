@@ -4,49 +4,11 @@
 // **狭い窓（≤ 560px）では、上のバーに置かず、「表示」のメニューの中のボタンにする**（`ViewMenu`：「PowerPoint で保存」と同じ流儀）。押せない間（印刷の枠を作っている・印刷の画面を開いている）は `disabled`・作っている間は `aria-busy`。
 // 印刷の画面が出たあとは、「印刷の画面を開きました」の札（`#pdf-opened`）を出す：`afterprint` を出さない環境でも、「閉じる」で、枠を片付けられる。
 import { FileDown, X } from 'lucide-react';
-import { useMemo } from 'react';
-import { hasDeck } from '../../shared/slides';
 import { PDF_OPENED, PDF_SCRIPTS_NOTE } from '../lib/messages';
-import { isHtmlPage, type View } from '../lib/view';
 import { usePdfSave } from '../store/pdfSave';
-import { useUi } from '../store/ui';
-import { startPdfSave } from './pdfSave';
-import type { SaveSource } from './SaveMarkdown';
+import { busyOf, type ExportButton } from './exportButton';
 
-const READY_TITLE =
-  'いま見ている版のスライドを、PDF として保存します。ブラウザの印刷の画面が開くので、送信先を「PDF に保存」にしてください（1 スライドが 1 ページ。文字は選べます。コメントは含みません）';
-
-export interface PdfButton {
-  /** ボタンを出すか：スライドのあるページ（deck）の本文が届いている・比べる画面でない */
-  show: boolean;
-  /** 印刷の枠を作っている・印刷の画面を開いている（押せない） */
-  running: boolean;
-  /** 印刷の画面が出るのを待っている（`aria-busy`） */
-  building: boolean;
-  title: string;
-  start: () => void;
-}
-
-/** このページ・版で、ボタンを出すか・押したときの動作。上のバーのボタンと、狭い窓のメニューのボタンが、同じものを使う */
-export function usePdfButton(view: View | null, source: SaveSource | undefined): PdfButton {
-  const comparing = useUi((s) => s.compare !== null);
-  const phase = usePdfSave((s) => s.run?.phase ?? null);
-  const text = source?.text;
-  const html = !!view && isHtmlPage(view);
-  const deck = useMemo(() => html && text !== undefined && hasDeck(text), [html, text]);
-  return {
-    show: deck && !comparing,
-    running: phase !== null,
-    building: phase === 'building',
-    title:
-      phase === null ? READY_TITLE : phase === 'building' ? '印刷の画面を準備しています' : '印刷の画面を開いています',
-    start: () => {
-      if (view && text !== undefined) startPdfSave(view, text);
-    },
-  };
-}
-
-export function SavePdf({ pdf }: { pdf: PdfButton }) {
+export function SavePdf({ pdf }: { pdf: ExportButton }) {
   const run = usePdfSave((s) => s.run);
   return (
     <>
@@ -57,7 +19,7 @@ export function SavePdf({ pdf }: { pdf: PdfButton }) {
           className="iconbtn"
           title={pdf.title}
           aria-label="PDF で保存"
-          aria-busy={pdf.building || undefined}
+          aria-busy={busyOf(pdf)}
           disabled={pdf.running}
           onClick={pdf.start}
         >

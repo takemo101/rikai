@@ -7,13 +7,14 @@
 //   （元のソースの保存〔`SaveMarkdown.tsx` の「HTML のソースを保存」：`vN.html`・加工なし〕と、名前が重ならない）。本文の描画（図・数式）はないので、すぐ押せる。
 import { FileCode } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { ExportError, exportHtml, exportStandaloneHtml, formatSize } from '../doc/export/exportPage';
+import { exportFailureMessage, formatSize } from '../doc/export/exportCommon';
+import { exportHtml, exportStandaloneHtml } from '../doc/export/exportPage';
 import { htmlFileName, saveBlob, standaloneFileName } from '../lib/download';
-import { HTML_SAVE_FAILED } from '../lib/messages';
+import { HTML_SAVE_FAILED, htmlSaved, saveSourceWait } from '../lib/messages';
 import { isHtmlPage, type View } from '../lib/view';
 import { useDoc } from '../store/doc';
 import { toast, useUi } from '../store/ui';
-import type { SaveSource } from './SaveMarkdown';
+import type { SaveSource } from './exportButton';
 
 export function SaveHtml({ view, source }: { view: View; source: SaveSource }) {
   const comparing = useUi((s) => s.compare !== null);
@@ -29,9 +30,7 @@ export function SaveHtml({ view, source }: { view: View; source: SaveSource }) {
   const wait = busy
     ? 'HTML を作成しています'
     : text === undefined
-      ? failed
-        ? '本文を取得できないため、保存できません'
-        : '本文を読み込み中です'
+      ? saveSourceWait(failed)
       : !rendered
         ? '本文を描画中です。終わると、押せます'
         : null;
@@ -49,14 +48,9 @@ export function SaveHtml({ view, source }: { view: View; source: SaveSource }) {
       const { blob, failed: lost } = isPage ? exportStandaloneHtml(view, md) : await exportHtml(view, md);
       saveBlob(name, blob);
       const lostAny = [...lost.images, ...lost.frames];
-      toast(
-        lostAny.length
-          ? `HTML を保存しました（${formatSize(blob.size)}）。読み込めなかったものは、文字に置き換えました：${lostAny.join('、')}`
-          : `HTML を保存しました（${formatSize(blob.size)}）`,
-        lostAny.length > 0,
-      );
+      toast(htmlSaved(formatSize(blob.size), lostAny), lostAny.length > 0);
     } catch (e) {
-      toast(e instanceof ExportError ? e.message : HTML_SAVE_FAILED, true);
+      toast(exportFailureMessage(e, HTML_SAVE_FAILED), true);
     } finally {
       running.current = false;
       setBusy(false);

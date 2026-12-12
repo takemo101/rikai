@@ -1,9 +1,10 @@
 // draw.io の図（```drawio。F51：RIK-065）：マークダウンに埋め込んだ mxGraph の XML を、インライン SVG に描く。Mermaid の図と同じ経路で、拡大表示・範囲コメント・差分・並べて比べる。
 // 実際の Chrome・本物のマウス。資料は、作り物。悪意のある XML でも、スクリプトが動かず・外へ通信せず・止まらないこと（N1・N3）。
+import fs from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { BT, compressMxfile, drawioBlock, HOTEL, SEQUENCE, TABLE_MXFILE } from './drawio-samples';
 import { expect, type RikaiApp, test } from './fixtures';
-import { decodePng } from './samples';
+import { readPng } from './png';
 import { box, dragBox, submitAll, ui } from './ui';
 
 const TITLE = 'draw.io の確認';
@@ -15,9 +16,9 @@ async function open(page: Page, app: RikaiApp, md: string, slug = 'dx') {
   await app.switchTopic(page, slug, TITLE, md);
 }
 
-const lbx = (page: Page) => page.locator('#lightbox');
-const stage = (page: Page) => page.locator('#lightbox .lb-stage');
-const dockComposer = (page: Page) => page.locator('#lightbox .fv-dock .thread.composer');
+const lbx = (page: Page) => ui(page).lightbox;
+const stage = (page: Page) => ui(page).lbStage;
+const dockComposer = (page: Page) => ui(page).dockComposer;
 const regionTool = (page: Page) => page.locator('#lightbox .fv-tools [data-tool="region"]');
 
 /** 図の文字（svg の `text`）を、すべて、集める */
@@ -189,12 +190,12 @@ test.describe('draw.io の図：拡大表示・範囲コメント（Mermaid と�
     expect(item.anchor.region.w).toBeLessThan(0.6);
     const imgs: string[] = item.new[0].images;
     expect(imgs).toHaveLength(1);
-    const png = decodePng((await import('node:fs')).readFileSync(imgs[0] as string));
-    expect(png.w).toBeGreaterThan(50);
+    const png = readPng(fs.readFileSync(imgs[0] as string));
+    expect(png.width).toBeGreaterThan(50);
     // 切り出した画像は、白い地ではなく、図が写っている（青い図形の画素がある）
     let blue = 0;
-    for (let y = 0; y < png.h; y += 2)
-      for (let x = 0; x < png.w; x += 2) {
+    for (let y = 0; y < png.height; y += 2)
+      for (let x = 0; x < png.width; x += 2) {
         const [r, , b] = png.at(x, y);
         if (b > r + 15 && b > 200) blue++;
       }

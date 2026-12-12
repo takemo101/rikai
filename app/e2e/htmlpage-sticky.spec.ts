@@ -5,7 +5,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { articleFrame, blkMarks, innerLocator, openHtml, pickBtn, screenRect, toc } from './page-ui';
-import { clickUntilPicked, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
+import { appFramesReady, clickUntilPicked, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
 
 /** 14 の節（それぞれ 560px 以上）の長いページ。約 9,000px。各節：見出し `#h<n>`・段落 `#p<n>`・カード `#c<n>`・ボタン `#g<n>` */
 const SECTIONS = 14;
@@ -128,7 +128,8 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     );
     await expect(page.locator('#docbar select')).toHaveValue('2');
     await expect(articleFrame(page)).toBeVisible();
-    await page.waitForTimeout(900);
+    await expect(articleFrame(page)).toHaveAttribute('src', /\/root\/2\/page/); // 新しい版の枠に替わってから
+    await appFramesReady(page);
     await scrollDoc(page, 4000);
     const d = await ui(page).docbar.boundingBox();
     const b = await bar(page).boundingBox();
@@ -198,10 +199,12 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
       await openHtml(page, app, PAGE, 'lg', '長い');
       await page.addStyleTag({ content: `#docscroll { --doc-pad-t: ${pad}px; padding-top: ${pad}px; }` });
       for (const n of [9, 3, 14, 6]) {
+        const before = await scrollTopOf(page);
         await toc(page)
           .locator('.toc-item', { hasText: `第 ${n} 節の見出し` })
           .click();
-        await page.waitForTimeout(500);
+        await expect.poll(() => scrollTopOf(page)).not.toBe(before); // 動き出してから、枠の位置が落ち着くまで
+        await stableBox(articleFrame(page));
         const h = await screenRect(page, `#h${n}`);
         const b = await bar(page).boundingBox();
         const bottom = (b?.y ?? 0) + (b?.height ?? 0);
@@ -440,8 +443,10 @@ test.describe('完全な HTML のページ：上のバーの固定', () => {
     ].join('\n');
     await app.switchTopic(page, 'mdp', '平文', md);
     await expect(page.locator('.pagebar')).toHaveCount(0);
+    const before = await scrollTopOf(page);
     await toc(page).locator('.toc-item', { hasText: '節8' }).click();
-    await page.waitForTimeout(500);
+    await expect.poll(() => scrollTopOf(page)).not.toBe(before);
+    await stableBox(ui(page).article.locator('h2', { hasText: '節8' }));
     const h = await ui(page).article.locator('h2', { hasText: '節8' }).boundingBox();
     const sc = await ui(page).docscroll.boundingBox();
     expect(h && sc && Math.abs(h.y - (sc.y + 32)) <= 2, `見出し ${h?.y}・容器 ${sc?.y}`).toBe(true);

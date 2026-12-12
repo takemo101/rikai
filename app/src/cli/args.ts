@@ -1,8 +1,18 @@
 // CLI の引数とプロジェクトのルート。
 import cp from 'node:child_process';
 import path from 'node:path';
-import { WAIT_TIMEOUT_SEC } from '../server/agent';
 import { HttpError } from '../server/util';
+
+/** poll・watch の、待つ最長の秒数の既定（12 時間） */
+export const WAIT_TIMEOUT_SEC = 43200;
+
+/** 第 1 引数のトピック名が要るコマンド。`status` は、省くと全トピック・`watch` は、自分の形で断る（`cli/watch.ts`） */
+export const TOPIC_COMMANDS: ReadonlySet<string> = new Set(['new', 'open', 'poll', 'pull', 'apply', 'progress']);
+
+/** トピック名の省略を断る（`checkSlug` は、省略を想定しないので、「…: undefined」の文言になる）。形の検査は、そのあとの `checkSlug` */
+export function requireTopic(cmd: string, slug: string | undefined): void {
+  if (!slug) throw new HttpError(400, `トピック名を指定してください（例：rikai ${cmd} <topic>）`);
+}
 
 export interface Flags {
   [name: string]: string | boolean | undefined;

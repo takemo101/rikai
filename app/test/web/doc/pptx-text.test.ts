@@ -2,19 +2,12 @@
 // PowerPoint の書き出し（ハイブリッド）の、文字の組み立て（`doc/export/pptx.ts`）：背景の画像（全面）＋ 表示上の 1 行ごとのテキストボックス（`p:sp txBox="1"`）。
 // 個数・EMU（1px＝6350）・文字の大きさ（`sz`＝fs×50）・揃え（`algn`）・太さ・斜体・下線・字間・色・書体（総称の置き換え）・エスケープ（XML に入れる前）・`rels` の整合・整形式。
 import { describe, expect, test } from 'vitest';
+import { SLIDE_H, SLIDE_W } from '../../../src/shared/slide-stage';
 import type { SlideRun } from '../../../src/shared/slides';
-import {
-  buildPptx,
-  IMAGE_H,
-  IMAGE_W,
-  type PptxSlide,
-  pptxEntries,
-  TEXT_FONTS,
-  TEXT_TOP_EM,
-} from '../../../src/web/doc/export/pptx';
+import { buildPptx, type PptxSlide, pptxEntries, TEXT_FONTS, TEXT_TOP_EM } from '../../../src/web/doc/export/pptx';
 import { solidPng } from '../../support/png';
 
-const PNG = solidPng(IMAGE_W, IMAGE_H);
+const PNG = solidPng(SLIDE_W, SLIDE_H);
 const META = { title: '資料の題', now: new Date('2026-12-12T01:02:03.456Z') };
 const run = (over: Partial<SlideRun> = {}): SlideRun => ({
   t: 'こんにちは',

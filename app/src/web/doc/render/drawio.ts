@@ -1,9 +1,8 @@
 // draw.io の図（```drawio）：Mermaid の図と同じ経路（本文のブロック `.drawio-block`・インライン SVG）。
 // 置き場は、`markdown.ts` が作る（`data-drawio`＝URI エンコードした XML）。描画の本体（`drawioRender.ts`）は、**動的 import**：図のない資料では、読まない。
 // 描いた SVG は、外観とソースをキーに覚える（再描画のたびに、組み直さない。`cloneNode(true)` で置く：HTML の文字列を使わない・`innerHTML` を使わない）。失敗の表示も覚える。
-import { $$, h } from '../../lib/dom';
+import { $$, h, safeDecode } from '../../lib/dom';
 import { type ResolvedTheme, resolvedTheme } from '../../lib/theme';
-import { safeDecode } from './blocks';
 
 type Done = { ok: true; svg: SVGSVGElement; notes: string[] } | { ok: false; message: string };
 
@@ -15,14 +14,14 @@ const key = (theme: string, src: string): string => `${theme}\n${src}`;
 const SOURCE_SHOWN = 3000;
 
 function show(el: HTMLElement, src: string, done: Done): void {
-  el.classList.remove('mermaid-error', 'drawio-error');
+  el.classList.remove('mermaid-error');
   if (done.ok) {
     const kids: Element[] = [done.svg.cloneNode(true) as SVGSVGElement];
     if (done.notes.length) kids.push(h('div', { class: 'dx-note', text: `※ ${done.notes.join('／')}` }));
     el.replaceChildren(...kids);
     return;
   }
-  el.classList.add('mermaid-error', 'drawio-error');
+  el.classList.add('mermaid-error');
   const shown = src.length > SOURCE_SHOWN ? `${src.slice(0, SOURCE_SHOWN)}\n…（以下省略）` : src;
   el.replaceChildren(
     h('div', { class: 'mm-err', text: `図を描画できませんでした（draw.io）：${done.message}` }),

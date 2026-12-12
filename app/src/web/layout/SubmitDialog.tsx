@@ -3,7 +3,7 @@
 import { Send } from 'lucide-react';
 import { type SyntheticEvent, useRef, useState } from 'react';
 import { useMutations } from '../api/mutations';
-import { useUi } from '../store/ui';
+import { toast, useUi } from '../store/ui';
 import { useModal } from './useModal';
 
 export interface SubmitDialogProps {
@@ -30,7 +30,7 @@ export function SubmitDialog({ slug, unsent }: SubmitDialogProps) {
       {
         onOk: (r) => {
           setNote('');
-          useUi.getState().showToast(`第${r.round}回として AI に送りました`);
+          toast(`第${r.round}回として AI に送りました`);
         },
       },
     );

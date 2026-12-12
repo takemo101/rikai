@@ -6,8 +6,6 @@
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 
-export { appsOf, kindOf } from './htmlapp-core';
-
 /** 1 つの枠の中身の上限（文字数） */
 export const APP_MAX = 200 * 1024;
 /** 解析する資料の上限（バイト） */

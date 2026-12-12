@@ -4,6 +4,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, heightOf, innerFrame, openHtmlTopic } from './page-ui';
+import { appFramesReady } from './ui';
 
 const pageSrc = (n: number, extra = ''): string =>
   [
@@ -22,6 +23,14 @@ const pageSrc = (n: number, extra = ''): string =>
 
 const cframes = (page: Page): Locator => page.locator('#compare iframe.appframe');
 
+/** 「並べて比べる」を開き、左右の枠の文書が読み込まれる（`innerFrame` で取れて、橋のスクリプトも動いた）まで待つ */
+async function showCompare(page: Page): Promise<void> {
+  await page.locator('#btn-compare').click();
+  await expect(page.locator('#compare')).toBeVisible();
+  await expect(cframes(page)).toHaveCount(2);
+  await appFramesReady(page, '#compare');
+}
+
 /** v1・v2（・v3）を作って、最新版を開き、「並べて比べる」を開く（左 v<最新-1>・右 最新） */
 async function openCompare(page: Page, app: RikaiApp, versions = 2, slug = 'pg'): Promise<void> {
   await openHtmlTopic(page, app, pageSrc(1), slug);
@@ -29,12 +38,7 @@ async function openCompare(page: Page, app: RikaiApp, versions = 2, slug = 'pg')
     await app.apply({ revisions: [{ page: 'root', html: pageSrc(v) }] }, { topic: slug });
     await expect(page.locator('#docbar select')).toHaveValue(String(v));
   }
-  await page.locator('#btn-compare').click();
-  await expect(page.locator('#compare')).toBeVisible();
-  await expect(cframes(page)).toHaveCount(2);
-  await expect(async () => {
-    innerFrame(page, 1); // 2 つ目の枠の文書が、できるまで（枠の中を、`innerFrame` で取る前）
-  }).toPass();
+  await showCompare(page);
 }
 
 test.describe('完全な HTML のページ：並べて比べる', () => {
@@ -193,15 +197,14 @@ test.describe('完全な HTML のページ：並べて比べる', () => {
     await expect(articleFrame(page)).toHaveCount(1);
     await expect(articleFrame(page)).toHaveAttribute('src', /\/root\/3\/page/);
     // 開き直して、Esc（画面側）
-    await page.locator('#btn-compare').click();
-    await expect(cframes(page)).toHaveCount(2);
+    await showCompare(page);
     await page.locator('[data-compare-select="left"]').focus();
     await page.keyboard.press('Escape');
     await expect(page.locator('#compare')).toHaveCount(0);
     // 枠の中にフォーカスがあるとき：枠の中の Esc の知らせで、閉じる
-    await page.locator('#btn-compare').click();
-    await expect(cframes(page)).toHaveCount(2);
+    await showCompare(page);
     await innerFrame(page, 0).locator('#top').click();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('IFRAME'); // フォーカスが枠に移ってから（その前の Esc は、親に届く）
     await page.keyboard.press('Escape');
     await expect(page.locator('#compare')).toHaveCount(0);
   });
@@ -259,8 +262,7 @@ test.describe('完全な HTML のページ：並べて比べる', () => {
     await openHtmlTopic(page, app, pageSrc(1, probe), 'sec');
     await app.apply({ revisions: [{ page: 'root', html: pageSrc(2, probe) }] }, { topic: 'sec' });
     await expect(page.locator('#docbar select')).toHaveValue('2');
-    await page.locator('#btn-compare').click();
-    await expect(cframes(page)).toHaveCount(2);
+    await showCompare(page);
     for (const i of [0, 1] as const) {
       const res = innerFrame(page, i).locator('#res');
       await expect(res).toContainText('fetch:');

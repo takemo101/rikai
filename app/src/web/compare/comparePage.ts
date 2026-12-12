@@ -6,10 +6,10 @@
 
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { hasDeck } from '../../shared/deck-scan';
 import { followsTheme } from '../../shared/htmlapp-theme';
 import { reveal } from '../../shared/reveal';
 import { SLIDE_H, SLIDE_W } from '../../shared/slide-stage';
-import { hasDeck } from '../../shared/slides';
 import { appFrameDom } from '../htmlapp/apps';
 import { registerFrame } from '../htmlapp/frameBridge';
 import { type AppFrame, framesIn, releaseApps } from '../htmlapp/frameRegistry';
@@ -128,7 +128,7 @@ export function renderPageCompare(el: HTMLElement, input: CompareInput): PageCom
   el.replaceChildren(h('div', { class: 'cmprow', 'data-status': 'same' }, cells));
   const stores = { l: createSlidesStore(), r: createSlidesStore() };
   if (deck) {
-    const host = h('div', { class: 'cmpslides-host' });
+    const host = h('div', { class: 'cmpslides-host' }); // 目印（CSS の規則はない）：スライドの一覧の根の置き場。e2e（`slide-compare.spec.ts`）が、スライドでない比べる画面に出ないことを見る
     el.append(host);
     /** 押した行：左右の枠を、同じ `id` のスライドへ（`goto`）。その版にないスライドは、その枠を動かさない */
     const pick = (id: string): void => {
@@ -164,9 +164,9 @@ export function renderPageCompare(el: HTMLElement, input: CompareInput): PageCom
     });
     const load = createPageLoad(iframe, {
       // `100vh` の循環：橋が検出したら、枠を、本文の見える高さ（比べる画面の見出しの下）に固定する。左右の枠が、別々に固定する（枠の中でスクロールする：`htmlpage/pageFit.ts`）。
-      // スライド表示の枠は、1920×1080 に固定（高さは定数：固定しない）
+      // スライド表示の枠は、1920×1080 に固定（高さは定数：固定しない：`fit` を渡さない）
       fit: deck
-        ? { visible: () => null }
+        ? undefined
         : {
             visible: () => {
               const sc = el.closest<HTMLElement>('#docscroll');
@@ -182,12 +182,12 @@ export function renderPageCompare(el: HTMLElement, input: CompareInput): PageCom
         key: sv.key,
         store: stores[s.side],
         compare: true,
-        onArrive: () => load.handlers.onResize(),
+        onArrive: load.arrived,
       });
       const frame = registerFrame(iframe, i, false, follows, state, {
         remember: false,
         onEsc: input.onEsc,
-        ...load.handlers,
+        // `resize`・`pin` は、枠の高さが定数のため、受けない（`auto=false`）：`load.handlers` は渡さない
         onOther: (data) => slides.onMessage(data),
         stage: { w: SLIDE_W, h: SLIDE_H },
       });

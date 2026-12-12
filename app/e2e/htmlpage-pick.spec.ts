@@ -309,7 +309,16 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
   }) => {
     await openHtml(page, app, EXPLAINER, 'gone', '認証');
     const u = ui(page);
-    // 一時の要素を足して、それに付ける
+    // 一時の要素を足して、それに付ける（枠の橋が、文字の索引を作り直して、親へ送るまで待つ）
+    await page.evaluate(() => {
+      const w = window as unknown as { __indexed?: boolean };
+      window.addEventListener('message', (e) => {
+        const d = e.data;
+        if (d && typeof d === 'object' && d.__rikai === 1 && d.type === 'page-doc') {
+          if (JSON.stringify(d).includes('一時的なカード')) w.__indexed = true;
+        }
+      });
+    });
     await innerLocator(page)
       .locator('body')
       .evaluate(() => {
@@ -319,7 +328,7 @@ test.describe('完全な HTML のページ：要素のコメントの位置（�
         d.style.cssText = 'padding:12px;border:1px solid #888;margin:12px 0';
         document.querySelector('#expiry')?.append(d);
       });
-    await page.waitForTimeout(900); // 文字の索引の作り直し
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __indexed?: boolean }).__indexed)).toBe(true);
     await addElementComment(page, '#tmpcard', '消える前に聞く');
     await expect(blkMarks(page)).toHaveCount(1);
     await innerLocator(page)
@@ -417,14 +426,14 @@ test.describe('完全な HTML のページ：要素を選んでコメント', ()
         );
     await forge(undefined, 200);
     await forge({ id: 'f0', hash: 'zz', tag: 'h1', text: '偽' }, 50);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // 否定の確認：偽の pick では、入力欄が「開かない」こと
     await expect(u.composer).toHaveCount(0);
     // 押したあと：索引にない block の pick は、捨てられる
     await pickBtn(page).click();
     await expect(pickBtn(page)).toHaveAttribute('aria-pressed', 'true');
     await forge({ id: 'f99', hash: 'zz', tag: 'p', text: '偽' }, 5);
     await forge({ id: 'f0', hash: 'zz', tag: 'h1', text: '偽' }, 5);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(300); // 否定の確認：索引にない block の pick は、「捨てられる」こと
     await expect(u.composer).toHaveCount(0);
     await expect(pickBtn(page)).toHaveAttribute('aria-pressed', 'true');
     // 利用者の操作（本物のクリック）なら、通る

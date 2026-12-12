@@ -9,7 +9,7 @@ import { ArrowRight, ChevronRight, History } from 'lucide-react';
 import { Fragment, useEffect, useRef } from 'react';
 import { hrefOf, navigate } from '../lib/route';
 import { isHtmlPage, type View } from '../lib/view';
-import { useDoc } from '../store/doc';
+import { useDocFor } from '../store/doc';
 import { useUi } from '../store/ui';
 
 type ChangeMode = 'normal' | 'overlay' | 'side';
@@ -17,7 +17,7 @@ type ChangeMode = 'normal' | 'overlay' | 'side';
 export function DocBar({ view }: { view: View | null }) {
   const showChanges = useUi((s) => s.showChanges);
   const compare = useUi((s) => s.compare !== null);
-  const model = useDoc((s) => s.model);
+  const model = useDocFor(view);
   const sideBtn = useRef<HTMLButtonElement>(null);
   // 閉じたら、フォーカスを、「並べて比べる」へ戻す（閉じた画面の中にあった要素が消えて、フォーカスが、失われるとき）
   const wasCompare = useRef(false);
@@ -32,7 +32,7 @@ export function DocBar({ view }: { view: View | null }) {
   const crumbs: string[] = [];
   for (let id: string | null | undefined = page; id; id = pages[id]?.parent) crumbs.unshift(id);
   // 件数は、いま見ているページ・版のものだけ（切り替えた直後に、前のページの件数を見せない）
-  const diff = model && model.key === view.key ? model.diff : null;
+  const diff = model?.diff ?? null;
   // 並べて比べるときは、切り替えがある。そうでなく、パンくずも・版の選択も・過去の版の警告もなければ、空
   const empty = !compare && crumbs.length <= 1 && latest <= 1 && view.isLatest;
   // 完全な HTML のページ：「変更を重ねる」は出さない（前の版の本文を、重ねられない）。「並べて比べる」は、出す（枠 2 つ＋ソースの差分）。版の選択は、そのまま

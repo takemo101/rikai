@@ -1,6 +1,10 @@
 // 左の一覧のトピックの、グループ分け・並べ方・絞り込み・見せる数（F8・F54・F61 の改善）。画面の側だけで決める純粋な関数（サーバーの一覧の応答は、変えない）。React・DOM・ストアには触れない。
 // 画面の部品は `TopicList.tsx`。
-import type { Turn } from '../lib/turn';
+import { type Progress, progressOf } from '../../shared/progress';
+import type { TopicSummary } from '../api/queries';
+import type { SideFold, SideFoldKey } from '../lib/storage';
+import { type Turn, turnOfSummary, turnOfTopic } from '../lib/turn';
+import type { View } from '../lib/view';
 
 /** あなたの番（AI の返信・未回答の質問・未送信）→ 進行中（そのほか）→ 終了。この順に、上から並べる */
 export type GroupKey = 'yours' | 'active' | 'closed';
@@ -60,6 +64,95 @@ export function visibleOf<T>(
   const all = expanded || (limit > 0 && items.length <= limit + 1);
   const shown = all ? [...items] : items.filter((t, i) => i < limit || isCurrent(t));
   return { shown, hidden: items.length - shown.length };
+}
+
+/** 一覧の 1 行：トピックの要約と、いま、誰の番か・進み具合・終了か・どのグループか */
+export interface Row {
+  t: TopicSummary;
+  turn: Turn | null;
+  progress: Progress | null;
+  closed: boolean;
+  group: GroupKey;
+}
+
+/**
+ * 一覧の行を作る（題の順）。開いているトピック（`currentSlug`・`view` がある）は、画面が持っている最新のスレッドから数える（一覧の更新を待たず、上のバーと食い違わない）：
+ * いま、誰の番か〔上のバーの `#turn` と同じ判定〕・進み具合・終了。ほかのトピックは、一覧の要約だけ
+ */
+export function buildRows(
+  topics: readonly TopicSummary[],
+  currentSlug: string | null,
+  view: View | null,
+  seen: ReadonlySet<string>,
+): Row[] {
+  return topics
+    .map((t) => {
+      const open = t.slug === currentSlug && view ? view : null;
+      const turn: Turn | null = t.unsupported
+        ? null
+        : open
+          ? turnOfTopic({
+              threads: open.topic.threads,
+              unsent: open.topic.unsent,
+              pending: open.topic.meta.pending?.length ?? 0,
+              closed: open.topic.meta.closed,
+              seen,
+            })
+          : turnOfSummary(t);
+      const closed = !t.unsupported && (open ? open.topic.meta.closed : t.closed);
+      const progress = t.unsupported ? null : open ? progressOf(open.topic.threads) : t.progress;
+      return { t, turn, progress, closed, group: groupOf({ closed, unsupported: t.unsupported }, turn) };
+    })
+    .sort((a, b) => byTitle(a.t, b.t));
+}
+
+/** 「ほか n 件を表示」を開く状態の保存先（グループごと） */
+export const MORE_KEY: Record<GroupKey, SideFoldKey> = {
+  yours: 'yoursMore',
+  active: 'activeMore',
+  closed: 'closedMore',
+};
+
+/** 1 つのグループの、見せる行と、隠れている数・開閉の状態 */
+export interface Section {
+  key: GroupKey;
+  shown: Row[];
+  hidden: number;
+  total: number;
+  /** 「ほか n 件を表示」を開いている */
+  expanded: boolean;
+  /** グループが開いている（終了したトピックだけ、畳める） */
+  open: boolean;
+}
+
+/**
+ * 見せる行：絞り込み中（`needle` が空でない：`foldQuery` 済み）は、グループを分けず、一致したものをすべて（グループの順：`flat`）。
+ * そうでなければ、グループごとに、見せる数だけ（`sections`）。`labelled`：行のあるグループが 2 つ以上（1 つだけなら、見出しは出さない）
+ */
+export function buildSections(
+  rows: readonly Row[],
+  fold: SideFold,
+  currentSlug: string | null,
+  needle: string,
+): { sections: Section[]; flat: Row[] | null; labelled: boolean } {
+  const by: Record<GroupKey, Row[]> = { yours: [], active: [], closed: [] };
+  for (const r of rows) by[r.group].push(r);
+  const nonEmpty = GROUPS.filter((g) => by[g].length > 0);
+  const labelled = nonEmpty.length > 1;
+  if (needle !== '') {
+    return {
+      sections: [],
+      flat: GROUPS.flatMap((g) => by[g].filter((r) => matchesTitle(r.t.title, needle))),
+      labelled,
+    };
+  }
+  const sections = nonEmpty.map((key): Section => {
+    const open = key !== 'closed' || fold.closedOpen; // 終了したトピックは、開くまで、いまのトピックだけ
+    const expanded = fold[MORE_KEY[key]];
+    const v = visibleOf(by[key], open ? GROUP_LIMIT[key] : 0, open && expanded, (r) => r.t.slug === currentSlug);
+    return { key, ...v, total: by[key].length, expanded, open };
+  });
+  return { sections, flat: null, labelled };
 }
 
 /** ページの木で、先に見せるページの数（残りは「ほか n ページを表示」）。いまのページは、いつも見せる */

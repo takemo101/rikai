@@ -7,8 +7,10 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { zValidator } from '@hono/zod-validator';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import { createFactory } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
+import type { ZodType, z } from 'zod';
 import { apiBodies, type EndBody, type ProgressBody, type ProgressClearBody, topicQuery } from '../shared/api';
 import { FRESH_TOPICS_MAX, freshWindow } from '../shared/fresh';
 import { APP_CSP, PRINT_CSP } from '../shared/htmlapp-csp';
@@ -16,11 +18,9 @@ import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge';
 import { IMG_MAX_BYTES } from '../shared/image';
 import { PRINT_FRAME_PATH } from '../shared/print-frame';
 import { normProgress } from '../shared/progressMsg';
-import { parseDeck } from '../shared/slides';
-import type { Meta, PageInfo } from '../shared/types';
 import type { Actions } from './actions';
 import { createAppFrames } from './appframe';
-import { frameDocument, parseMode } from './appframe-bridge';
+import { frameDocument, parseDeck, parseMode } from './appframe-bridge';
 import { PRINT_FRAME_DOC } from './appframe-print';
 import { APP_MAX } from './htmlapp';
 import { createProgressBoard, PROGRESS_TTL_MS } from './progressBoard';
@@ -76,9 +76,7 @@ const ASSETS_PREFIX = '/assets/';
 const indexCsp = (host: string): string =>
   `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src http://${host}/appframe/; object-src 'none'; base-uri 'none'; form-action 'none'`;
 
-// 実行できる枠（html-app）は、画面（indexCsp）とは別の文書として、隔離する CSP つきで配る。各指示の理由・既知の限界は `shared/htmlapp-csp.ts`（HTML の書き出しも、同じ文字を使う：二重に持たない）
-
-// ---- 応答（`send`・`serveFile`）。どの応答も、Cache-Control: no-store・nosniff を付ける ----
+// ---- 応答（`textResponse`・`jsonResponse`・`serveFile`）。どの応答も、Cache-Control: no-store・nosniff を付ける ----
 const BASE_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } as const;
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', ...BASE_HEADERS } as const;
 
@@ -132,10 +130,6 @@ function decode(s: string): string {
   }
 }
 
-// ページの情報。ページ名は、URL から来る：`constructor`・`__proto__` のような、Object の名前は、ページではない
-const pageOf = (meta: Meta, page: string): PageInfo | null =>
-  Object.hasOwn(meta.pages, page) ? (meta.pages[page] ?? null) : null;
-
 // 本文の読み込み：上限を、読みながら数える（Content-Length を信用しない）。超えたら 413。空の本文は `{}`。
 // zValidator('json') は、JSON の Content-Type の要求しか読まない（本文の Content-Type は見ない）ので、読んだ文字列を、
 // Content-Type を足した要求に載せ直す。JSON が不正なら、zValidator が 400 の例外にする（onError で、400 'JSON が不正です' にそろえる）
@@ -184,13 +178,34 @@ const lenient =
   (r: { success: boolean; data: unknown }): Response | undefined =>
     r.success ? undefined : jsonResponse(200, { ok: true, ...run(fn, r.data as B | null) });
 
+const factory = createFactory();
+
+/** 成功の本文の型：`{ ok: true, ...操作の返り値 }`（`Record<string, never>` の索引は、落とす：空の返り値は、`{ ok: true }`）。`hc<AppType>` の出力の型 */
+type OkBody<R extends object> = {
+  [K in keyof ({ ok: true } & R) as string extends K ? never : K]: ({ ok: true } & R)[K];
+};
+
+/**
+ * 操作の POST の定型（`.post(パス, ...action(形, 操作, 上限))`）：本文の上限（`jsonBody`：既定は `MAX_BODY`。`attach`・`progress` は別）→ JSON の形（Zod：型のため。`lenient`）→ トピック名・操作（`run`）。
+ * 返す 3 つ組は、`hc<AppType>` の型（入力・出力）を保つため、`createHandlers` で作る。
+ */
+const action = <S extends ZodType<{ topic: string }>, R extends object>(
+  schema: S,
+  fn: (b: z.output<S>) => R,
+  max: number = MAX_BODY,
+) =>
+  factory.createHandlers(jsonBody(max), zValidator('json', schema, lenient(fn)), (c) =>
+    c.json({ ok: true as const, ...run(fn, c.req.valid('json')) } as OkBody<R>, 200, JSON_HEADERS),
+  );
+
 export function createApp(opts: AppOptions) {
   const { store, token, port, actions } = opts;
   const feed = opts.feed ?? createChangeFeed(store);
   const maxEvents = opts.maxEvents ?? MAX_EVENTS;
   const pingMs = opts.pingMs ?? PING_MS;
+  const progressTtlMs = opts.progressTtlMs ?? PROGRESS_TTL_MS;
   // AI の進捗メッセージ：メモリだけ（保存しない）。出入りは、一覧の変化として、通知する（画面は、一覧の `aiNote` で出す）
-  const progress = createProgressBoard(() => feed.publish({ topics: true }), opts.progressTtlMs ?? PROGRESS_TTL_MS);
+  const progress = createProgressBoard(() => feed.publish({ topics: true }), progressTtlMs);
   const publicDir = path.resolve(opts.publicDir);
   const frames = createAppFrames(store);
   const tokenBuf = Buffer.from(token);
@@ -227,7 +242,7 @@ export function createApp(opts: AppOptions) {
     if (!t.ok) throw new HttpError(400, t.error);
     if (store.loadMeta(b.topic).closed) throw new HttpError(409, '終了したトピックです');
     progress.set(b.topic, t.text);
-    return { topic: b.topic, text: t.text, ttlSec: Math.round((opts.progressTtlMs ?? PROGRESS_TTL_MS) / 1000) };
+    return { topic: b.topic, text: t.text, ttlSec: Math.round(progressTtlMs / 1000) };
   };
   const clearProgress = (b: ProgressClearBody) => {
     progress.clear(b.topic);
@@ -317,7 +332,7 @@ export function createApp(opts: AppOptions) {
       if (parts.length !== 3 || !/^\d+$/.test(parts[2] as string)) throw new HttpError(404, 'not found'); // 版は、数字だけ
       const [slug, page, v] = [decode(parts[0] as string), decode(parts[1] as string), Number(parts[2])];
       const meta = store.loadMeta(slug);
-      const pg = pageOf(meta, page);
+      const pg = store.pageOf(meta, page);
       if (!pg || v < 1 || v > pg.versions) throw new HttpError(404, 'ページがありません');
       const text = fs.readFileSync(store.pageFileOf(meta, page, v), 'utf8');
       // Markdown のページは、従来のまま（`{ markdown }`）。完全な HTML のページは、`{ kind: 'html', html }`（保存・ソースの差分が使う。枠の表示は、`/appframe/…/page`）
@@ -325,56 +340,22 @@ export function createApp(opts: AppOptions) {
         ? c.json({ kind: 'html' as const, html: text }, 200, JSON_HEADERS)
         : c.json({ markdown: text }, 200, JSON_HEADERS);
     })
-    // 操作の本文：上限（attach は、画像の base64 の大きさ）→ JSON の形（Zod：型のため。合わなくても、`lenient` が、受け取ったままの本文を操作へ流す）→ トピック名 → 操作
-    .post('/attach', jsonBody(MAX_ATTACH_BODY), zValidator('json', apiBodies.attach, lenient(actions.attach)), (c) =>
-      c.json({ ok: true as const, ...run(actions.attach, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post('/comment', jsonBody(MAX_BODY), zValidator('json', apiBodies.comment, lenient(actions.comment)), (c) =>
-      c.json({ ok: true as const, ...run(actions.comment, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post('/reply', jsonBody(MAX_BODY), zValidator('json', apiBodies.reply, lenient(actions.reply)), (c) =>
-      c.json({ ok: true as const, ...run(actions.reply, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post('/answer', jsonBody(MAX_BODY), zValidator('json', apiBodies.answer, lenient(actions.answer)), (c) =>
-      c.json({ ok: true as const, ...run(actions.answer, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post('/edit', jsonBody(MAX_BODY), zValidator('json', apiBodies.edit, lenient(actions.edit)), (c) =>
-      c.json({ ok: true as const, ...run(actions.edit, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post('/delete', jsonBody(MAX_BODY), zValidator('json', apiBodies.delete, lenient(actions.delete)), (c) =>
-      c.json({ ok: true as const, ...run(actions.delete, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post('/restore', jsonBody(MAX_BODY), zValidator('json', apiBodies.restore, lenient(actions.restore)), (c) =>
-      c.json({ ok: true as const, ...run(actions.restore, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post('/reanchor', jsonBody(MAX_BODY), zValidator('json', apiBodies.reanchor, lenient(actions.reanchor)), (c) =>
-      c.json({ ok: true as const, ...run(actions.reanchor, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post(
-      '/unreanchor',
-      jsonBody(MAX_BODY),
-      zValidator('json', apiBodies.unreanchor, lenient(actions.unreanchor)),
-      (c) => c.json({ ok: true as const, ...run(actions.unreanchor, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post('/resolve', jsonBody(MAX_BODY), zValidator('json', apiBodies.resolve, lenient(actions.resolve)), (c) =>
-      c.json({ ok: true as const, ...run(actions.resolve, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post('/submit', jsonBody(MAX_BODY), zValidator('json', apiBodies.submit, lenient(actions.submit)), (c) =>
-      c.json({ ok: true as const, ...run(actions.submit, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post('/end', jsonBody(MAX_BODY), zValidator('json', apiBodies.end, lenient(endTopic)), (c) =>
-      c.json({ ok: true as const, ...run(endTopic, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
+    // 操作（POST）：定型は `action`
+    .post('/attach', ...action(apiBodies.attach, actions.attach, MAX_ATTACH_BODY))
+    .post('/comment', ...action(apiBodies.comment, actions.comment))
+    .post('/reply', ...action(apiBodies.reply, actions.reply))
+    .post('/answer', ...action(apiBodies.answer, actions.answer))
+    .post('/edit', ...action(apiBodies.edit, actions.edit))
+    .post('/delete', ...action(apiBodies.delete, actions.delete))
+    .post('/restore', ...action(apiBodies.restore, actions.restore))
+    .post('/reanchor', ...action(apiBodies.reanchor, actions.reanchor))
+    .post('/unreanchor', ...action(apiBodies.unreanchor, actions.unreanchor))
+    .post('/resolve', ...action(apiBodies.resolve, actions.resolve))
+    .post('/submit', ...action(apiBodies.submit, actions.submit))
+    .post('/end', ...action(apiBodies.end, endTopic))
     // AI の進捗メッセージ（`rikai progress`・`rikai apply` が呼ぶ。画面からは呼ばない）
-    .post('/progress', jsonBody(MAX_PROGRESS_BODY), zValidator('json', apiBodies.progress, lenient(setProgress)), (c) =>
-      c.json({ ok: true as const, ...run(setProgress, c.req.valid('json')) }, 200, JSON_HEADERS),
-    )
-    .post(
-      '/progress/clear',
-      jsonBody(MAX_PROGRESS_BODY),
-      zValidator('json', apiBodies.progressClear, lenient(clearProgress)),
-      (c) => c.json({ ok: true as const, ...run(clearProgress, c.req.valid('json')) }, 200, JSON_HEADERS),
-    );
+    .post('/progress', ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY))
+    .post('/progress/clear', ...action(apiBodies.progressClear, clearProgress, MAX_PROGRESS_BODY));
 
   const indexPage = (c: Context): Response => {
     const host = hostOf(c);
@@ -459,10 +440,6 @@ export function createApp(opts: AppOptions) {
     return serveFile(file, { 'Content-Security-Policy': 'sandbox' });
   });
 
-  // 実行できる枠の中身：同じ版の資料から、n 番目の html-app フェンスを取り出して、隔離する CSP つきで配る（クライアントが送った中身は、使わない）。
-  // 中身の前に、橋と土台のスタイルを差し込む（appframe-bridge.ts）。`?mode=light|dark` は、検査して、その外観で始める（それ以外は、無視）
-  // `/appframe/<トピック>/<ページ>/<版>/page`：**完全な HTML のページ**（`kind` が `html`）の全体。サーバーが `vN.html` を読み（リクエストの中身は使わない。解析しない）、同じ橋・同じ CSP・同じ防御で配る。
-  // Markdown のページの `/n`・HTML のページの `/page` は、互いに 404（種類が違うものを、別の経路で配らない）
   const frameResponse = (doc: string, csp: string = APP_CSP): Response =>
     new Response(doc, {
       status: 200,
@@ -477,6 +454,10 @@ export function createApp(opts: AppOptions) {
   // 「PDF で保存」（F76）の、印刷用の使い捨ての枠の文書（`/appframe/print`）：**定数**（資料・トピックを読まない）。`allow-modals` を足した CSP（`PRINT_CSP`）は、この経路だけ（ほかの枠は `APP_CSP` のまま）。
   // 書き出した HTML は、画面が `postMessage` で渡す（`shared/print-frame.ts`）。ここも、上の入口の検査（合言葉・Host・Origin）を通る
   app.get(PRINT_FRAME_PATH, () => frameResponse(PRINT_FRAME_DOC, PRINT_CSP));
+  // 実行できる枠の中身：同じ版の資料から、n 番目の html-app フェンスを取り出して、隔離する CSP つきで配る（クライアントが送った中身は、使わない）。
+  // 中身の前に、橋と土台のスタイルを差し込む（appframe-bridge.ts）。`?mode=light|dark` は、検査して、その外観で始める（それ以外は、無視）
+  // `/appframe/<トピック>/<ページ>/<版>/page`：**完全な HTML のページ**（`kind` が `html`）の全体。サーバーが `vN.html` を読み（リクエストの中身は使わない。解析しない）、同じ橋・同じ CSP・同じ防御で配る。
+  // Markdown のページの `/n`・HTML のページの `/page` は、互いに 404（種類が違うものを、別の経路で配らない）
   app.get('/appframe/*', async (c) => {
     const m = /^\/appframe\/([^/]+)\/([^/]+)\/(\d+)\/(\d+|page)$/.exec(c.req.path);
     if (!m) return notFoundText();
@@ -491,7 +472,7 @@ export function createApp(opts: AppOptions) {
     const v = Number(m[3]);
     checkSlug(slug);
     const meta = store.loadMeta(slug);
-    const pg = pageOf(meta, page);
+    const pg = store.pageOf(meta, page);
     if (!pg || v < 1 || v > pg.versions) return notFoundText();
     const mode = parseMode(c.req.queries('mode'));
     if (m[4] === 'page') {

@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 import { addTextComment, fillAndAdd, hoverBlock, submitAll, ui } from './ui';
 
@@ -78,24 +79,6 @@ function hashOf(s: string): string {
   return (x >>> 0).toString(36);
 }
 
-type Rgb = [number, number, number];
-const parseRgb = (s: string): Rgb => {
-  const m = s.match(/[\d.]+/g)?.map(Number) ?? [];
-  if (m.length < 3) throw new Error(`色を読めません: ${s}`);
-  return [m[0] as number, m[1] as number, m[2] as number];
-};
-const lum = ([r, g, b]: Rgb): number => {
-  const f = (v: number) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-};
-const contrast = (a: Rgb, b: Rgb): number => {
-  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
-  return (x + 0.05) / (y + 0.05);
-};
-
 const TYPES = ['note', 'tip', 'important', 'warning', 'caution'] as const;
 const TITLES: Record<(typeof TYPES)[number], string> = {
   note: 'メモ · Note',
@@ -170,9 +153,9 @@ test.describe('アラート：見た目', () => {
           ink: getComputedStyle(e.querySelector('p, li') as Element).color,
           page: getComputedStyle(document.body).backgroundColor,
         }));
-        expect(contrast(parseRgb(r.title), parseRgb(r.bg)), `${t} の題`).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(parseRgb(r.ink), parseRgb(r.bg)), `${t} の本文`).toBeGreaterThanOrEqual(7);
-        expect(contrast(parseRgb(r.bar), parseRgb(r.bg)), `${t} の帯`).toBeGreaterThanOrEqual(3);
+        expect(contrast(r.title, r.bg), `${t} の題`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(r.ink, r.bg), `${t} の本文`).toBeGreaterThanOrEqual(7);
+        expect(contrast(r.bar, r.bg), `${t} の帯`).toBeGreaterThanOrEqual(3);
       }
       const box = page.locator('#article .task-box').first();
       const b = await box.evaluate((e) => ({
@@ -183,17 +166,17 @@ test.describe('アラート：見た目', () => {
       const paper = await page.evaluate(
         () => getComputedStyle(document.querySelector('#docscroll') as Element).backgroundColor,
       );
-      expect(contrast(parseRgb(b.edge), parseRgb(paper)), 'チェック欄の枠').toBeGreaterThanOrEqual(3);
+      expect(contrast(b.edge, paper), 'チェック欄の枠').toBeGreaterThanOrEqual(3);
       // 完了の項目の文字（薄く）も、AA
       const done = page.locator('#article li.task-done').first();
       const fg = await done.evaluate((e) => getComputedStyle(e).color);
-      expect(contrast(parseRgb(fg), parseRgb(paper)), '完了の文字').toBeGreaterThanOrEqual(4.5);
+      expect(contrast(fg, paper), '完了の文字').toBeGreaterThanOrEqual(4.5);
       // 完了の欄：塗りと、中のチェック（白）が、読める
       const fill = await page
         .locator('#article .task-box[aria-checked="true"]')
         .first()
         .evaluate((e) => getComputedStyle(e).backgroundColor);
-      expect(contrast(parseRgb(fill), [255, 255, 255])).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(fill, 'rgb(255, 255, 255)')).toBeGreaterThanOrEqual(4.5);
     });
   }
 

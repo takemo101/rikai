@@ -18,9 +18,10 @@ import { openComposer } from '../interact/compose';
 import type { RegionDeps } from '../interact/region';
 import { escapeStep } from '../lib/escape';
 import { type Box, fromRatio, ratioOf } from '../lib/geom';
+import { COMMENT_LATEST_ONLY_REASON } from '../lib/messages';
 import { resolvedTheme } from '../lib/theme';
 import { clampRegionRect } from '../overlay/layout';
-import { type LightboxTarget, useUi } from '../store/ui';
+import { type LightboxTarget, toast, useUi } from '../store/ui';
 import { DragOverlay } from './DragOverlay';
 import { hoverBox } from './FocusLinks';
 import { RangeTool } from './FocusTools';
@@ -85,7 +86,7 @@ export function FocusApp({
         if (!blk) return;
         const r = frameMetaOf({ pick, stateJson });
         if (!r.ok) {
-          useUi.getState().showToast(r.reason, true);
+          toast(r.reason, true);
           return;
         }
         openComposer({ ...blockAnchor(blk), label: pickLabel(pick) }, r.meta);
@@ -140,11 +141,7 @@ function AppTools({ built, ctx }: { built: Built; ctx: FocusCtx }) {
         <AppToolbar frame={frame} canPick={ctx.canComment} />
       </div>
       {ctx.view?.readOnly ? null : (
-        <RangeTool
-          enabled={ctx.canComment}
-          reason="最新版にだけ、コメントを付けられます"
-          onStart={() => frame.cancelPick()}
-        />
+        <RangeTool enabled={ctx.canComment} reason={COMMENT_LATEST_ONLY_REASON} onStart={() => frame.cancelPick()} />
       )}
       <WidthNote built={built} ctx={ctx} />
     </>
