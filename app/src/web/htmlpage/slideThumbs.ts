@@ -47,7 +47,7 @@ export function decodesThumb(png: string, size: SlideThumbSize = 'thumb'): Promi
     const im = new Image();
     im.onload = () =>
       resolve(
-        size === 'full'
+        size !== 'thumb'
           ? im.naturalWidth === w && im.naturalHeight === h
           : im.naturalWidth > 0 && im.naturalHeight > 0 && im.naturalWidth <= w && im.naturalHeight <= h,
       );
@@ -76,8 +76,9 @@ export interface SlideThumbs {
   want(index: number): void;
   /** この行が見えなくなった：まだ頼んでいなければ、頼まない */
   unwant(index: number): void;
-  /** フルサイズ（1920×1080）の PNG を、1 枚、撮らせる（PowerPoint の書き出し）。`index` 番のスライドが、`id` のスライドであること（違えば `changed`）。順番を待って、1 つずつ。キャッシュしない。`signal` が中止されたら、すぐ `aborted` で解く */
-  capture(index: number, id: string, signal?: AbortSignal): Promise<CaptureResult>;
+  /** フルサイズ（1920×1080）の PNG を、1 枚、撮らせる（PowerPoint の書き出し）。`index` 番のスライドが、`id` のスライドであること（違えば `changed`）。順番を待って、1 つずつ。キャッシュしない。`signal` が中止されたら、すぐ `aborted` で解く。
+   * `text`：文字の実行（`runs`）も撮る（`size: 'full-text'`：画像は、文字を透明にして撮る。結果の `runs` は検査済み） */
+  capture(index: number, id: string, signal?: AbortSignal, text?: boolean): Promise<CaptureResult>;
   /** 枠から届いたメッセージ（`slide-thumb`。ほかの `type` は、見ない） */
   onMessage(data: unknown): void;
   /** 枠を作り直した・一覧を捨てた：待ち・順番を、捨てる（覚えた縮小図は、残る） */
@@ -88,6 +89,8 @@ export interface SlideThumbs {
 /** フルサイズの要求 1 つ。`settled`：もう解いた（中止・結果）。撮っている最中に解いたものは、応答か時間切れまで、枠を使用中にしておく（結果は捨てる） */
 interface FullReq {
   index: number;
+  /** 文字の実行も撮る（`size: 'full-text'`：PowerPoint の「文字を編集できる」方式） */
+  text: boolean;
   /** 撮ろうとしているスライドの `id`・外観（`getMode`）：撮り終えるまで、同じでなければ、`changed` */
   id: string;
   mode: string;
@@ -100,7 +103,7 @@ interface Pending {
   slide: number;
   key: string;
   size: SlideThumbSize;
-  /** `size` が `full` のときの、要求（縮小図は null） */
+  /** `size` が `full`・`full-text` のときの、要求（縮小図は null） */
   full: FullReq | null;
   timer: number;
   /** 応答を受けて、画像として読めるか確かめている間：この id の、次の応答は、受けない（1 回だけ） */
@@ -132,7 +135,7 @@ export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
   /** 1 つ、枠へ送る（`pending` を置く。時間切れの印つき）。`full`：フルサイズの要求（なければ縮小図） */
   const send = (slide: number, key: string, full: FullReq | null): void => {
     const id = snapshotId(++seq);
-    const size: SlideThumbSize = full ? 'full' : 'thumb';
+    const size: SlideThumbSize = full ? (full.text ? 'full-text' : 'full') : 'thumb';
     const timer = window.setTimeout(
       () => {
         const p = pending;
@@ -202,7 +205,7 @@ export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
     unwant(index) {
       queue.delete(index);
     },
-    capture(index, id, signal) {
+    capture(index, id, signal, text = false) {
       return new Promise<CaptureResult>((resolve) => {
         const item = disposed ? undefined : opts.getInfo()?.items[index];
         if (!item) return resolve({ ok: false, reason: 'closed' });
@@ -215,6 +218,7 @@ export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
         };
         const f: FullReq = {
           index,
+          text,
           id,
           mode: opts.getMode(),
           settled: false,
@@ -260,7 +264,7 @@ export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
             return;
           }
           if (ok) {
-            if (p.full) p.full.settle({ ok: true, png });
+            if (p.full) p.full.settle(r.runs ? { ok: true, png, runs: r.runs } : { ok: true, png });
             else {
               remember(p.key, png);
               opts.setThumb(p.key, png);

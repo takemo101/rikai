@@ -47,6 +47,11 @@ afterEach(() => {
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
 const btn = () => document.getElementById('btn-save-pptx') as HTMLButtonElement | null;
+/** 「PowerPoint で保存」を押して、保存のしかた（`text`：文字を編集できる・画像のみ）を選ぶ */
+function begin(mode: 'text' | 'image' = 'image'): void {
+  fireEvent.click(btn() as HTMLButtonElement);
+  fireEvent.click(byId(`pptx-mode-${mode}`));
+}
 const KEY = 'demo/root/3';
 const fx = deckFixture([{ blocks: ['一枚目'] }, { blocks: ['二枚目'] }, { blocks: ['三枚目'] }]);
 const OK_PNG = `data:image/png;base64,${Buffer.from(solidPng(1920, 1080)).toString('base64')}`;
@@ -73,7 +78,9 @@ async function openPage(src = SRC): Promise<void> {
   await waitFor(() => expect(byId('btn-save-html')).toBeEnabled());
 }
 /** 枠が出て、スライドの一覧が届いた状態にする（枠そのものは、jsdom では動かない：置き場に、直接入れる） */
-function arriveDeck(capture: (i: number, id: string, signal?: AbortSignal) => Promise<CaptureResult>): void {
+function arriveDeck(
+  capture: (i: number, id: string, signal?: AbortSignal, text?: boolean) => Promise<CaptureResult>,
+): void {
   act(() => {
     useSlides.getState().begin(KEY, { go: () => {}, move: () => {}, capture });
     useSlides.getState().publish(fx.slides.rev, fx.slides.items, ['本文 1', '本文 2', '本文 3']);
@@ -95,9 +102,9 @@ test('スライドのあるページ（deck）だけで出る：枠が出てい�
   expect(b).toHaveClass('iconbtn');
   expect(b.textContent).toBe('');
   expect(b.getAttribute('title')).toBe(
-    'いま見ている版のスライドを、PowerPoint のファイルとして保存します（各スライドは画像です。文字は編集できません。解説は、発表者ノートに入ります。コメントは含みません）',
+    'いま見ている版のスライドを、PowerPoint のファイルとして保存します（押すと、「文字を編集できる」か「画像のみ」かを選べます。解説は、発表者ノートに入ります。コメントは含みません）',
   );
-  expect(b.nextElementSibling).toBe(byId('btn-save-html')); // 「HTML を保存」の左隣（deck では、「HTML のソースを保存」の場所）
+  expect(b.parentElement?.nextElementSibling).toBe(byId('btn-save-html')); // 「HTML を保存」の左隣（deck では、「HTML のソースを保存」の場所）
   // 別のページ・版の枠のスライド（`key` が違う）では、出ない
   act(() => useSlides.getState().begin('demo/root/2', { go: () => {}, move: () => {}, capture: async () => ok }));
   act(() => useSlides.getState().publish(fx.slides.rev, fx.slides.items));
@@ -132,7 +139,7 @@ test('押すと、1 枚ずつ順に撮る。進み具合（`role="status"`・「
     calls.push(i);
     return new Promise<CaptureResult>((res) => gates.push(res));
   });
-  fireEvent.click(btn() as HTMLButtonElement);
+  begin();
   const prog = byId('pptx-progress');
   expect(prog).toHaveAttribute('role', 'status');
   expect(prog.textContent).toContain('1 / 3 枚を作成中…');
@@ -140,7 +147,7 @@ test('押すと、1 枚ずつ順に撮る。進み具合（`role="status"`・「
   expect(btn()?.getAttribute('title')).toBe('PowerPoint のファイルを作成しています');
   expect(prog.querySelector('[aria-hidden="true"]')?.textContent).toContain('1 / 3'); // 数の変化は、読み上げない（固定の文だけが、読まれる）
   expect(prog.querySelector('.turn-sr')?.textContent).toBe('PowerPoint のファイルを作成しています');
-  fireEvent.click(btn() as HTMLButtonElement); // 2 回目は、始まらない
+  expect(btn()).toBeDisabled(); // 2 回目は、始まらない（押せない）
   expect(calls).toEqual([0]);
   for (let i = 0; i < 3; i++) {
     await waitFor(() => expect(gates).toHaveLength(i + 1));
@@ -168,7 +175,7 @@ test('やめる：撮っている最中の 1 枚も、すぐ解く。保存し�
         signal?.addEventListener('abort', () => res({ ok: false, reason: 'aborted' }));
       }),
   );
-  fireEvent.click(btn() as HTMLButtonElement);
+  begin();
   const cancel = byId('pptx-progress').querySelector('button') as HTMLButtonElement;
   expect(cancel).toHaveAttribute('aria-label', 'PowerPoint の作成をやめる');
   fireEvent.click(cancel);
@@ -183,7 +190,7 @@ test('やめる：撮っている最中の 1 枚も、すぐ解く。保存し�
 test('撮れないスライドがある：保存しない・エラーのトースト（番号と題）。それ以外の失敗は、一般の文言（内部の詳細を出さない）', async () => {
   await openPage();
   arriveDeck(async (i) => (i === 1 ? { ok: false, reason: 'unavailable' } : ok));
-  fireEvent.click(btn() as HTMLButtonElement);
+  begin();
   await waitFor(() => expect(byId('toast')).toHaveTextContent('PowerPoint を保存できませんでした'));
   expect(byId('toast')).toHaveClass('err');
   expect(byId('toast').textContent).toContain(`2「${fx.slides.items[1]?.title}」`);
@@ -195,31 +202,130 @@ test('撮れないスライドがある：保存しない・エラーのトー�
   });
   act(() => useSlides.getState().clear(KEY));
   arriveDeck(async () => ok);
-  fireEvent.click(btn() as HTMLButtonElement);
+  begin();
   await waitFor(() => expect(byId('toast')).toHaveTextContent('PowerPoint を保存できませんでした。もう一度'));
   expect(byId('toast')).not.toHaveTextContent('内部の詳細');
   await waitFor(() => expect(btn()).toBeEnabled());
 });
 
-test('狭い窓の「表示」のメニュー：`pptx` があれば「PowerPoint で保存」のボタン（広い窓では CSS で隠れる）。押すと、メニューを閉じて、始める。進行中は押せない。`pptx` がなければ、ない', () => {
+test('狭い窓の「表示」のメニュー：`pptx` があれば、保存のしかたの 2 つ（文字を編集できる・画像のみ）のボタン（広い窓では CSS で隠れる）。押すと、メニューを閉じて、そのしかたで始める。進行中は押せない。`pptx` がなければ、ない', () => {
   const start = vi.fn();
   const { unmount } = render(<ViewMenu pptx={{ running: false, title: '説明', start }} />);
   fireEvent.click(byId('btn-view'));
-  const item = byId('btn-pptx-menu') as HTMLButtonElement;
-  expect(item.textContent).toBe('PowerPoint で保存');
-  expect(item).toHaveClass('viewpptx');
-  expect(item.getAttribute('title')).toBe('説明');
-  fireEvent.click(item);
-  expect(start).toHaveBeenCalledTimes(1);
+  const text = byId('btn-pptx-menu-text') as HTMLButtonElement;
+  const image = byId('btn-pptx-menu-image') as HTMLButtonElement;
+  expect(text.textContent).toBe('PowerPoint で保存：文字を編集できる（試験的）');
+  expect(image.textContent).toBe('PowerPoint で保存：画像のみ（見た目をそのまま）');
+  expect(text).toHaveClass('viewpptx');
+  expect(image).toHaveClass('viewpptx');
+  expect(text.getAttribute('title')).toContain('書体が入っていない環境では、位置や折り返しがずれることがあります');
+  fireEvent.click(text);
+  expect(start).toHaveBeenLastCalledWith(true);
   expect(document.querySelector('.viewpop')).toBeNull();
+  fireEvent.click(byId('btn-view'));
+  fireEvent.click(byId('btn-pptx-menu-image'));
+  expect(start).toHaveBeenLastCalledWith(false);
+  expect(start).toHaveBeenCalledTimes(2);
   unmount();
   const busy = render(<ViewMenu pptx={{ running: true, title: '作成中', start }} />);
   fireEvent.click(byId('btn-view'));
-  expect(byId('btn-pptx-menu')).toBeDisabled();
+  expect(byId('btn-pptx-menu-text')).toBeDisabled();
+  expect(byId('btn-pptx-menu-image')).toBeDisabled();
   busy.unmount();
   render(<ViewMenu />);
   fireEvent.click(byId('btn-view'));
-  expect(document.getElementById('btn-pptx-menu')).toBeNull();
+  expect(document.getElementById('btn-pptx-menu-text')).toBeNull();
+  expect(document.getElementById('btn-pptx-menu-image')).toBeNull();
+});
+
+test('押すと、保存のしかたの選択（ポップオーバー）：「文字を編集できる（試験的）」「画像のみ（見た目をそのまま）」と説明。開くと焦点は最初へ・Esc で閉じて焦点はボタンへ・外を押すと閉じる。選ぶまでは、撮り始めない', async () => {
+  const calls: number[] = [];
+  await openPage();
+  arriveDeck(async (i) => {
+    calls.push(i);
+    return ok;
+  });
+  const b = btn() as HTMLButtonElement;
+  expect(b).toHaveAttribute('aria-haspopup', 'dialog');
+  expect(b).toHaveAttribute('aria-expanded', 'false');
+  expect(document.querySelector('.pptxpop')).toBeNull();
+  fireEvent.click(b);
+  expect(b).toHaveAttribute('aria-expanded', 'true');
+  const pop = document.querySelector('.pptxpop') as HTMLElement;
+  expect(pop).toHaveAttribute('role', 'dialog');
+  const opts = [...pop.querySelectorAll('button')];
+  expect(opts.map((o) => o.id)).toEqual(['pptx-mode-text', 'pptx-mode-image']);
+  expect(opts[0]?.querySelector('strong')?.textContent).toBe('文字を編集できる（試験的）');
+  expect(opts[0]?.textContent).toContain(
+    '図は画像、文字は編集できます。書体が入っていない環境では、位置や折り返しがずれることがあります',
+  );
+  expect(opts[1]?.querySelector('strong')?.textContent).toBe('画像のみ（見た目をそのまま）');
+  expect(document.activeElement).toBe(opts[0]);
+  expect(calls).toEqual([]);
+  expect(usePptxSave.getState().run).toBeNull();
+  // Esc：閉じて、焦点はボタンへ
+  fireEvent.keyDown(opts[0] as HTMLElement, { key: 'Escape' });
+  expect(document.querySelector('.pptxpop')).toBeNull();
+  expect(document.activeElement).toBe(b);
+  // 外を押す：閉じる
+  fireEvent.click(b);
+  expect(document.querySelector('.pptxpop')).not.toBeNull();
+  fireEvent.pointerDown(document.body);
+  expect(document.querySelector('.pptxpop')).toBeNull();
+  // もう一度ボタン：閉じる
+  fireEvent.click(b);
+  fireEvent.click(b);
+  expect(document.querySelector('.pptxpop')).toBeNull();
+  expect(calls).toEqual([]);
+});
+
+test('「文字を編集できる」を選ぶと、撮る口に `text: true`（文字の実行つき）・「画像のみ」は `text` なし。文字の行数が、トーストに出る', async () => {
+  const texts: Array<boolean | undefined> = [];
+  const run = {
+    t: '一枚目',
+    x: 10,
+    y: 20,
+    w: 100,
+    h: 40,
+    fs: 40,
+    fw: 400 as const,
+    it: false,
+    c: '#112233',
+    ff: '',
+    al: 'l' as const,
+    ul: false,
+    ls: 0,
+  };
+  await openPage();
+  arriveDeck(async (_i, _id, _s, text) => {
+    texts.push(text);
+    return text ? { ok: true, png: OK_PNG, runs: [run, run] } : ok;
+  });
+  begin('image');
+  await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1));
+  expect(texts.every((t) => !t)).toBe(true);
+  await waitFor(() => expect(btn()).toBeEnabled());
+  texts.length = 0;
+  begin('text');
+  await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(2));
+  expect(texts).toEqual([true, true, true]);
+  await waitFor(() => expect(byId('toast')).toHaveTextContent('文字 6 行を編集できます'));
+  expect(byId('toast')).not.toHaveClass('err');
+  // 保存したファイルの中に、テキストボックスが入っている
+  const [, blob] = vi.mocked(saveBlob).mock.calls[1] as [string, Blob];
+  const zip = new TextDecoder('latin1').decode(new Uint8Array(await blob.arrayBuffer()));
+  expect(zip).toContain('ppt/slides/slide1.xml');
+  expect(zip.match(/txBox="1"/g)?.length).toBe(6);
+});
+
+test('「文字を編集できる」で、撮った応答に `runs` がない（枠が付けなかった）スライドは、失敗（保存しない）', async () => {
+  await openPage();
+  arriveDeck(async (i) => (i === 1 ? ok : { ok: true, png: OK_PNG, runs: [] }));
+  begin('text');
+  await waitFor(() => expect(byId('toast')).toHaveTextContent('PowerPoint を保存できませんでした'));
+  expect(byId('toast')).toHaveClass('err');
+  expect(byId('toast').textContent).toContain('2「');
+  expect(saveBlob).not.toHaveBeenCalled();
 });
 
 test('`startPptxSave` を続けて呼んでも（メニューのボタンと上のバーのボタンなど）、実行は 1 つだけ。枠がないときは、始めずに、理由をトーストで言う', async () => {
@@ -256,7 +362,7 @@ test('deck のページ：本文が届いた時点から、「HTML のソース�
   expect(btn()).toBeNull(); // 枠が、まだ
   arriveDeck(async () => ok);
   expect(mdBtn()).toBeNull();
-  expect(btn()?.nextElementSibling).toBe(byId('btn-save-html'));
+  expect(btn()?.parentElement?.nextElementSibling).toBe(byId('btn-save-html'));
   const ids = [...byId('top').querySelectorAll('button.iconbtn')].map((b) => b.id);
   expect(ids.indexOf('btn-save-pptx')).toBe(ids.indexOf('btn-save-html') - 1);
   expect(document.getElementById('btn-save-md')).toBeNull();

@@ -290,6 +290,73 @@ describe('capture（フルサイズ：PowerPoint の書き出し）', () => {
     expect(r.stored.size).toBe(0);
   });
 
+  test('`text: true`：`size: full-text` の要求を出し、応答の `runs`（検査済み）つきで返す。画像の寸法の検査は、`full` と同じ（1920×1080）', async () => {
+    const run = {
+      t: '行',
+      x: 10,
+      y: 20,
+      w: 30,
+      h: 40,
+      fs: 40,
+      fw: 400,
+      it: false,
+      c: '#112233',
+      ff: '',
+      al: 'l',
+      ul: false,
+      ls: 0,
+    };
+    const r = rig();
+    const p = r.th.capture(1, id(1), undefined, true);
+    expect(r.sent).toEqual([
+      { type: 'thumb-req', id: expect.stringMatching(/^s[0-9]{1,9}$/), slide: 1, size: 'full-text' },
+    ]);
+    r.th.onMessage(slideThumbMessage(full(r).id, 1, PNG_1PX, { runs: [run] }));
+    await flush();
+    expect(await p).toEqual({ ok: true, png: PNG_1PX, runs: [run] });
+    expect(r.decode).toHaveBeenCalledWith(PNG_1PX, 'full-text');
+  });
+
+  test('`text: true`：`runs` がない・検査に落ちる（範囲外・余分なキー）・`png` が null で `runs` が配列、は、`invalid`（撮れなかった）。`png: null`・`runs: null` は `unavailable`。縮小図・`full` の応答に `runs` が付いても、`invalid`', async () => {
+    const run = {
+      t: '行',
+      x: 10,
+      y: 20,
+      w: 30,
+      h: 40,
+      fs: 40,
+      fw: 400,
+      it: false,
+      c: '#112233',
+      ff: '',
+      al: 'l',
+      ul: false,
+      ls: 0,
+    };
+    const cases: Array<[string, Record<string, unknown>, string | null, string]> = [
+      ['runs なし', {}, PNG_1PX, 'invalid'],
+      ['範囲外', { runs: [{ ...run, x: 5000 }] }, PNG_1PX, 'invalid'],
+      ['余分なキー', { runs: [{ ...run, extra: 1 }] }, PNG_1PX, 'invalid'],
+      ['色が #rgb', { runs: [{ ...run, c: 'red' }] }, PNG_1PX, 'invalid'],
+      ['png が null で runs が配列', { runs: [run] }, null, 'invalid'],
+      ['撮れなかった（どちらも null）', { runs: null }, null, 'unavailable'],
+    ];
+    for (const [name, over, png, reason] of cases) {
+      const r = rig();
+      const p = r.th.capture(0, id(0), undefined, true);
+      r.th.onMessage(slideThumbMessage(full(r).id, 0, png, over));
+      await flush();
+      expect(await p, name).toEqual({ ok: false, reason });
+    }
+    for (const text of [false, true]) {
+      const r = rig();
+      const p = r.th.capture(0, id(0), undefined, text);
+      r.th.onMessage(slideThumbMessage(full(r).id, 0, PNG_1PX, text ? { extra: 1 } : { runs: [run] }));
+      await flush();
+      expect(await p).toEqual({ ok: false, reason: 'invalid' });
+    }
+  });
+
   test('フルサイズの上限は、縮小図の上限（120,000 字）より大きい：それを超える PNG も、フルサイズなら受ける（逆に、縮小図は受けない）', async () => {
     const big = `data:image/png;base64,${'A'.repeat(SLIDE_THUMB_CHARS + 1000)}`;
     const r = rig();

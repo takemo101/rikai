@@ -25,6 +25,7 @@ import {
   parsePageDoc,
   parsePageSel,
   parseProbed,
+  parseSlideRuns,
   parseSlideState,
   parseSlides,
   parseSlideThumb,
@@ -36,6 +37,9 @@ import { reveal } from '../../src/shared/reveal';
 import {
   SLIDE_FULL_CHARS,
   SLIDE_NOTE_MAX,
+  SLIDE_RUN_CHARS,
+  SLIDE_RUNS_CHARS,
+  SLIDE_RUNS_MAX,
   SLIDE_THUMB_CHARS,
   SLIDE_TITLE_MAX,
   SLIDES_MAX,
@@ -1624,6 +1628,179 @@ test('parseSlideThumb：size ごとの上限（thumb は 120,000 字・full は 
     slideThumbMessage('s3', 3),
   ])
     expect(parseSlideThumb(m, 's3', INFO, 'full')).toBeNull();
+});
+
+// ---- 文字の実行（`full-text`：「文字を編集できる」PowerPoint。枠〔資料の JS〕が偽造しうる：厳密に検査する） ----
+
+const RUN = {
+  t: 'こんにちは',
+  x: 120,
+  y: 72.5,
+  w: 400,
+  h: 60,
+  fs: 48,
+  fw: 400,
+  it: false,
+  c: '#1a2b3c',
+  ff: 'Hiragino Sans',
+  al: 'l',
+  ul: false,
+  ls: 0,
+};
+const run = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ ...RUN, ...over });
+const textThumb = (over: Record<string, unknown> = {}): Record<string, unknown> =>
+  slideThumbMessage('s3', 1, PNG_1PX, { runs: [RUN], ...over });
+
+test('parseSlideRuns：正しい形は、新しいオブジェクトの配列（空の配列も可）。fw は 400｜700 に丸め、色は小文字にする', () => {
+  const input = [run(), run({ t: '太字', fw: 700, c: '#ABCDEF', al: 'c', ul: true, it: true, ls: 1.5, ff: '' })];
+  const r = parseSlideRuns(input);
+  expect(r).toEqual([RUN, { ...RUN, t: '太字', fw: 700, c: '#abcdef', al: 'c', ul: true, it: true, ls: 1.5, ff: '' }]);
+  expect(r?.[0]).not.toBe(input[0]);
+  expect(parseSlideRuns([])).toEqual([]);
+  expect(parseSlideRuns([run({ fw: 100 })])?.[0]?.fw).toBe(400);
+  expect(parseSlideRuns([run({ fw: 500 })])?.[0]?.fw).toBe(400);
+  expect(parseSlideRuns([run({ fw: 600 })])?.[0]?.fw).toBe(700);
+  expect(parseSlideRuns([run({ fw: 900 })])?.[0]?.fw).toBe(700);
+  // 空白・制御文字だけになる行は、捨てる（失敗にはしない）。制御文字・双方向の制御は、取り除く
+  expect(parseSlideRuns([run({ t: ' \u0001\u0007 ' }), run({ t: 'a\u0000b\u202ec' })])?.map((x) => x.t)).toEqual([
+    'abc',
+  ]);
+});
+
+test('parseSlideRuns：範囲の端（x,y は −200〜2120・−200〜1280・w,h は 0〜2200・fs は 4〜400）', () => {
+  const ok = [run({ x: -200, y: -200, w: 0, h: 0, fs: 4 }), run({ x: 2120, y: 1280, w: 2200, h: 2200, fs: 400 })];
+  expect(parseSlideRuns(ok)).toHaveLength(2);
+  for (const o of [
+    { x: -200.5 },
+    { x: 2120.5 },
+    { y: -201 },
+    { y: 1281 },
+    { w: -1 },
+    { w: 2200.5 },
+    { h: -0.1 },
+    { h: 2201 },
+    { fs: 3.9 },
+    { fs: 400.1 },
+    { fw: 99 },
+    { fw: 901 },
+    { ls: 1000 },
+    { ls: -1000 },
+  ])
+    expect(parseSlideRuns([run(o)]), JSON.stringify(o)).toBeNull();
+});
+
+test('parseSlideRuns：敵意のある入力（型違い・NaN・無限・余分なキー・偽の値・巨大・継承）は、全体を捨てる', () => {
+  const bad: Array<[string, unknown]> = [
+    ['null', null],
+    ['undefined', undefined],
+    ['object', {}],
+    ['文字列', 'abc'],
+    ['配列でない（length を持つ）', { length: 1, 0: RUN }],
+    ['要素が null', [null]],
+    ['要素が配列', [[]]],
+    ['要素が文字列', ['t']],
+    ['余分なキー', [run({ extra: 1 })]],
+    ['欠けたキー（t）', [run({ t: undefined })]],
+    ['欠けたキー（ls）', [run({ ls: undefined })]],
+    ['t が数', [run({ t: 5 })]],
+    ['t が配列', [run({ t: ['a'] })]],
+    ['t が長すぎる', [run({ t: 'a'.repeat(SLIDE_RUN_CHARS + 1) })]],
+    ['x が文字列', [run({ x: '1' })]],
+    ['x が NaN', [run({ x: Number.NaN })]],
+    ['y が Infinity', [run({ y: Number.POSITIVE_INFINITY })]],
+    ['w が null', [run({ w: null })]],
+    ['fs が NaN', [run({ fs: Number.NaN })]],
+    ['fs が 0', [run({ fs: 0 })]],
+    ['fw が文字列', [run({ fw: 'bold' })]],
+    ['fw が NaN', [run({ fw: Number.NaN })]],
+    ['it が数', [run({ it: 1 })]],
+    ['it が文字列', [run({ it: 'true' })]],
+    ['ul が数', [run({ ul: 0 })]],
+    ['c が 3 桁', [run({ c: '#abc' })]],
+    ['c が rgb()', [run({ c: 'rgb(1,2,3)' })]],
+    ['c が名前', [run({ c: 'red' })]],
+    ['c に注入', [run({ c: '#000000"/><a:x' })]],
+    ['c が 8 桁（alpha）', [run({ c: '#11223344' })]],
+    ['c が前後に余分', [run({ c: ' #112233' })]],
+    ['c が改行つき', [run({ c: '#112233\n' })]],
+    ['ff が長すぎる', [run({ ff: 'a'.repeat(65) })]],
+    ['ff に制御文字', [run({ ff: 'Arial\u0000' })]],
+    ['ff に改行', [run({ ff: 'Arial\nBold' })]],
+    ['ff が数', [run({ ff: 5 })]],
+    ['al が 3 値の外（left）', [run({ al: 'left' })]],
+    ['al が大文字', [run({ al: 'L' })]],
+    ['al が配列', [run({ al: ['l'] })]],
+    ['ls が文字列', [run({ ls: '1' })]],
+    ['継承したキー', [Object.assign(Object.create(RUN), {})]],
+    [
+      '__proto__ のキー',
+      [
+        proto(
+          `{${Object.keys(RUN)
+            .map((k) => `"${k}":${JSON.stringify((RUN as Obj)[k])}`)
+            .join(',')},"__proto__":{}}`,
+        ),
+      ],
+    ],
+    ['行が多すぎる', Array.from({ length: SLIDE_RUNS_MAX + 1 }, () => RUN)],
+    [
+      '合計の文字が多すぎる',
+      Array.from({ length: SLIDE_RUNS_CHARS / SLIDE_RUN_CHARS + 1 }, () => run({ t: 'a'.repeat(SLIDE_RUN_CHARS) })),
+    ],
+  ];
+  for (const [name, v] of bad) expect(parseSlideRuns(v), name).toBeNull();
+  // 上限ちょうどは通る（行 800・合計 60,000 字：200 行 × 300 字）
+  expect(parseSlideRuns(Array.from({ length: SLIDE_RUNS_MAX }, () => RUN))).toHaveLength(SLIDE_RUNS_MAX);
+  expect(
+    parseSlideRuns(
+      Array.from({ length: SLIDE_RUNS_CHARS / SLIDE_RUN_CHARS }, () => run({ t: 'a'.repeat(SLIDE_RUN_CHARS) })),
+    ),
+  ).toHaveLength(SLIDE_RUNS_CHARS / SLIDE_RUN_CHARS);
+});
+
+test('parseSlideRuns：getter は、1 回だけ読む（読むたびに値を変える細工が効かない）', () => {
+  let n = 0;
+  const flip = run();
+  Object.defineProperty(flip, 'fs', { enumerable: true, get: () => (n++ === 0 ? 48 : 1e9) });
+  const r = parseSlideRuns([flip]);
+  expect(r === null || r[0]?.fs === 48).toBe(true);
+  expect(n).toBeLessThanOrEqual(1);
+});
+
+test('parseSlideThumb（full-text）：runs が必須（png があるとき）・png が null なら runs も null・runs の検査に落ちたら全体を捨てる。thumb・full は、runs を受けない', () => {
+  const r = parseSlideThumb(textThumb(), 's3', INFO, 'full-text');
+  expect(r).toEqual({ id: 's3', slide: 1, png: PNG_1PX, runs: [RUN] });
+  expect(parseSlideThumb(textThumb({ runs: [] }), 's3', INFO, 'full-text')).toEqual({
+    id: 's3',
+    slide: 1,
+    png: PNG_1PX,
+    runs: [],
+  });
+  expect(parseSlideThumb(slideThumbMessage('s3', 1, null, { runs: null }), 's3', INFO, 'full-text')).toEqual({
+    id: 's3',
+    slide: 1,
+    png: null,
+    runs: null,
+  });
+  for (const [name, m] of [
+    ['runs なし', slideThumbMessage('s3', 1, PNG_1PX)],
+    ['png あり・runs が null', textThumb({ runs: null })],
+    ['png が null・runs が配列', slideThumbMessage('s3', 1, null, { runs: [RUN] })],
+    ['runs の検査に落ちる（x が範囲外）', textThumb({ runs: [run({ x: 99999 })] })],
+    ['runs が配列でない', textThumb({ runs: {} })],
+    ['余分なキー', textThumb({ extra: 1 })],
+    ['runs が多すぎる', textThumb({ runs: Array.from({ length: SLIDE_RUNS_MAX + 1 }, () => RUN) })],
+  ] as const)
+    expect(parseSlideThumb(m, 's3', INFO, 'full-text'), name).toBeNull();
+  // thumb・full は、runs のキーを持つ応答を受けない（キーは固定）
+  expect(parseSlideThumb(textThumb(), 's3', INFO, 'full')).toBeNull();
+  expect(parseSlideThumb(textThumb(), 's3', INFO, 'thumb')).toBeNull();
+  // full-text でも、png の上限・形の検査は full と同じ
+  const head = 'data:image/png;base64,';
+  const at = (n: number) => `${head}${'A'.repeat(n - head.length)}`;
+  expect(parseSlideThumb(textThumb({ png: at(SLIDE_FULL_CHARS) }), 's3', INFO, 'full-text')).not.toBeNull();
+  expect(parseSlideThumb(textThumb({ png: at(SLIDE_FULL_CHARS + 1) }), 's3', INFO, 'full-text')).toBeNull();
+  expect(parseSlideThumb(textThumb({ png: 'data:image/jpeg;base64,AAAA' }), 's3', INFO, 'full-text')).toBeNull();
 });
 
 test('parseNav：next か prev だけ・余分なキー・型違いは捨てる', () => {

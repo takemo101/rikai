@@ -72,8 +72,14 @@ interface Saved {
   size: number;
 }
 
+/** 「PowerPoint で保存」を押して、保存のしかた（既定：画像のみ。F75 までの方式）を選ぶ */
+async function startSave(page: Page, mode: 'image' | 'text' = 'image'): Promise<void> {
+  await saveBtn(page).click();
+  await page.locator(`#pptx-mode-${mode}`).click();
+}
+
 /** ボタン（`start`：押す動作）を押して、落ちたファイルを受け取り、実際の `unzip` で展開する */
-async function saveAndUnzip(page: Page, start: () => Promise<void> = () => saveBtn(page).click()): Promise<Saved> {
+async function saveAndUnzip(page: Page, start: () => Promise<void> = () => startSave(page)): Promise<Saved> {
   const t0 = Date.now();
   const wait = page.waitForEvent('download', { timeout: 120_000 });
   await start();
@@ -183,7 +189,7 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
     await expect(btn).toHaveAttribute('aria-label', 'PowerPoint で保存');
     await expect(btn).toHaveAttribute(
       'title',
-      'いま見ている版のスライドを、PowerPoint のファイルとして保存します（各スライドは画像です。文字は編集できません。解説は、発表者ノートに入ります。コメントは含みません）',
+      'いま見ている版のスライドを、PowerPoint のファイルとして保存します（押すと、「文字を編集できる」か「画像のみ」かを選べます。解説は、発表者ノートに入ります。コメントは含みません）',
     );
     const box = await btn.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(24);
@@ -202,7 +208,7 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
       }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-rk-cur'] });
     });
     const saved = await saveAndUnzip(page, async () => {
-      await btn.click();
+      await startSave(page);
       await expect(progress(page)).toBeVisible();
       await expect(progress(page)).toHaveAttribute('role', 'status');
       await expect(progress(page)).toContainText(/\d+ \/ 18 枚を作成中…/);
@@ -297,7 +303,7 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
     await goTo(page, 4, SLOW_N);
     let downloads = 0;
     page.on('download', () => downloads++);
-    await saveBtn(page).click();
+    await startSave(page);
     await expect(progress(page)).toBeVisible();
     await expect(progress(page)).toContainText(/[1-5] \/ 8 枚を作成中…/); // まだ、途中
     await page.getByRole('button', { name: 'PowerPoint の作成をやめる' }).click();
@@ -321,7 +327,7 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
     await app.open(page);
     await openDeck(page, app, SLOW_DECK, SLOW_N);
     const saved = await saveAndUnzip(page, async () => {
-      await saveBtn(page).click();
+      await startSave(page);
       await expect(progress(page)).toContainText(/[1-4] \/ 8 枚を作成中…/);
       await card(page, 5).click(); // 撮影の最中に、次々と移る
       await card(page, 2).click();
@@ -362,7 +368,7 @@ test.describe('撮れないスライド', () => {
     await openDeck(page, app, html, 3);
     let downloads = 0;
     page.on('download', () => downloads++);
-    await saveBtn(page).click();
+    await startSave(page);
     await expect(toastEl(page)).toContainText('PowerPoint を保存できませんでした', { timeout: 60_000 });
     await expect(toastEl(page)).toContainText('3「要素が多い 4 枚目（撮らない）」');
     await expect(toastEl(page)).toContainText('1500');
@@ -390,7 +396,7 @@ test.describe('ボタンが出る場所', () => {
     await expect(md).toBeVisible();
     await expect(md).toHaveAttribute('aria-label', 'Markdown を保存');
     await expect(saveBtn(page)).toHaveCount(0);
-    await expect(page.locator('#btn-pptx-menu')).toHaveCount(0);
+    await expect(page.locator('#btn-pptx-menu-image')).toHaveCount(0);
     // 規約のない HTML ページ：「HTML のソースを保存」（PowerPoint はない）
     await app.addTopic('plain', '規約のないページ', '# 見出し\n\n本文');
     await openHtml(page, app, EXPLAINER, 'ex', '図解');
@@ -409,7 +415,7 @@ test.describe('ボタンが出る場所', () => {
     const [h, p] = await Promise.all([htmlBtn.boundingBox(), saveBtn(page).boundingBox()]);
     expect(p && h && Math.abs(p.y - h.y) < 1 && p.x < h.x).toBe(true); // 同じ行・「HTML を保存」の左
     expect(Math.abs((h?.x ?? 0) - ((p?.x ?? 0) + (p?.width ?? 0)) - slot)).toBeLessThan(1); // 隣。すきまも、いつもと同じ
-    expect(await saveBtn(page).evaluate((e) => e.nextElementSibling?.id)).toBe('btn-save-html');
+    expect(await saveBtn(page).evaluate((e) => e.parentElement?.nextElementSibling?.id)).toBe('btn-save-html');
     // 別のページへ移ると、また元に戻る
     await page.evaluate((slug) => {
       location.hash = `#/${slug}/root`;
@@ -453,7 +459,7 @@ test.describe('ボタンが出る場所', () => {
     }
     await page.setViewportSize({ width: 360, height: 800 });
     await page.locator('#btn-view').click();
-    await expect(page.locator('#btn-pptx-menu')).toBeVisible();
+    await expect(page.locator('#btn-pptx-menu-image')).toBeVisible();
   });
 
   test('狭い窓（375px）：上のバーに置かず、「表示」のメニューの中。そこから保存できる（メニューは閉じ・進み具合は、画面に出る）。広い窓では、メニューのほうは見えない', async ({
@@ -465,16 +471,17 @@ test.describe('ボタンが出る場所', () => {
     await openDeck(page, app);
     // 広い窓：メニューの中のボタンは、見えない
     await page.locator('#btn-view').click();
-    await expect(page.locator('#btn-pptx-menu')).toBeHidden();
+    await expect(page.locator('#btn-pptx-menu-image')).toBeHidden();
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 375, height: 800 });
     await expect(saveBtn(page)).toBeHidden();
     const bar = await page.locator('#top').evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth }));
     expect(bar.scroll).toBeLessThanOrEqual(bar.client);
     await page.locator('#btn-view').click();
-    const item = page.locator('#btn-pptx-menu');
+    const item = page.locator('#btn-pptx-menu-image');
     await expect(item).toBeVisible();
-    await expect(item).toHaveText('PowerPoint で保存');
+    await expect(item).toHaveText('PowerPoint で保存：画像のみ（見た目をそのまま）');
+    await expect(page.locator('#btn-pptx-menu-text')).toHaveText('PowerPoint で保存：文字を編集できる（試験的）');
     const ib = await item.boundingBox();
     expect(ib?.height).toBeGreaterThanOrEqual(24);
     await shot(page, 'menu-375-light');
@@ -505,7 +512,7 @@ test.describe('画面の撮影（PPTX_SHOTS）', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await app.open(page);
     await openDeck(page, app, SLOW_DECK, SLOW_N);
-    await saveBtn(page).click();
+    await startSave(page);
     await expect(progress(page)).toBeVisible();
     await shot(page, 'progress-1360-dark');
     await page.getByRole('button', { name: 'PowerPoint の作成をやめる' }).click();
@@ -514,7 +521,7 @@ test.describe('画面の撮影（PPTX_SHOTS）', () => {
     await page.setViewportSize({ width: 375, height: 800 });
     await page.locator('#btn-view').click();
     await shot(page, 'menu-375-dark');
-    await page.locator('#btn-pptx-menu').click();
+    await page.locator('#btn-pptx-menu-image').click();
     await expect(progress(page)).toBeVisible();
     await shot(page, 'progress-375-dark');
     await page.getByRole('button', { name: 'PowerPoint の作成をやめる' }).click();
@@ -524,11 +531,11 @@ test.describe('画面の撮影（PPTX_SHOTS）', () => {
     await openHtml(page, app, deckOf(SLIDE_1, SLIDE_2, SLIDE_HEAVY), 'bd', '撮れないデッキ');
     await expect(page.locator('#article.htmlpage.deck')).toBeVisible();
     await page.locator('#btn-view').click();
-    await page.locator('#btn-pptx-menu').click();
+    await page.locator('#btn-pptx-menu-image').click();
     await expect(toastEl(page)).toContainText('保存できませんでした', { timeout: 60_000 });
     await shot(page, 'error-375-dark');
     await page.setViewportSize({ width: 1360, height: 900 });
-    await saveBtn(page).click();
+    await startSave(page);
     await expect(toastEl(page)).toContainText('保存できませんでした', { timeout: 60_000 });
     await shot(page, 'error-1360-dark');
   });
@@ -539,7 +546,7 @@ test.describe('画面の撮影（PPTX_SHOTS）', () => {
     await openDeck(page, app, deckOf(SLIDE_1, SLIDE_2, SLIDE_HEAVY), 3);
     await page.setViewportSize({ width: 375, height: 800 });
     await page.locator('#btn-view').click();
-    await page.locator('#btn-pptx-menu').click();
+    await page.locator('#btn-pptx-menu-image').click();
     await expect(toastEl(page)).toContainText('保存できませんでした', { timeout: 60_000 });
     await shot(page, 'error-375-light');
   });

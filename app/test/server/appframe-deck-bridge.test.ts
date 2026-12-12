@@ -5,7 +5,14 @@ import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, test } from 'vitest';
 import { deckFragments, THUMB_FRAGMENT } from '../../src/server/appframe-deck-bridge';
 import { PAGE_BRIDGE_SOURCE, pageBridgeSource } from '../../src/server/appframe-page-bridge';
-import { parseKey, parseNav, parsePageDoc, parseSlideState, parseSlides } from '../../src/shared/htmlpage-bridge';
+import {
+  parseKey,
+  parseNav,
+  parsePageDoc,
+  parseSlideState,
+  parseSlides,
+  parseSlideThumb,
+} from '../../src/shared/htmlpage-bridge';
 import { SLIDES_MAX } from '../../src/shared/slides';
 import { dispatchTrusted, dispatchTrustedKey } from '../support/trusted-event';
 
@@ -20,7 +27,7 @@ interface Sent {
 }
 
 /** 橋を、窓の中で動かす。`deck`：スライドの断片つきか */
-async function mk(body: string, deck = true, head = '') {
+async function mk(body: string, deck = true, head = '', before?: (win: Win) => void) {
   const dom = new JSDOM(`<!doctype html><html><head>${head}</head><body>${body}</body></html>`, {
     runScripts: 'outside-only',
     pretendToBeVisual: true,
@@ -39,6 +46,7 @@ async function mk(body: string, deck = true, head = '') {
     return timers.length;
   };
   (win as unknown as Record<string, unknown>).Date = { now: () => now };
+  before?.(win); // 橋が、組み込みを退避する前に、窓を作り物にする（jsdom にないレイアウトなど）
   win.eval(pageBridgeSource(deck));
   const advance = (ms: number): void => {
     const end = now + ms;
@@ -753,6 +761,262 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
     expect(f.of('slide-thumb')).toEqual([{ __rikai: 1, type: 'slide-thumb', id: 's2', slide: 2, png: null }]);
     f.advance(2000);
     expect(f.of('slide-thumb').map((m) => m.id)).toEqual(['s2', 's1']);
+  });
+});
+
+describe('文字の実行（`thumb-req` の `size: "full-text"`：PowerPoint の「文字を編集できる」方式）', () => {
+  const req = (f: Awaited<ReturnType<typeof mk>>, id: string, slide: number, size: string): void =>
+    f.toBridge({ __rikai: 1, type: 'thumb-req', id, slide, size });
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+  const png = `data:image/png;base64,${'A'.repeat(100)}`;
+  const INSTALLED = ['Hiragino Sans', 'Menlo']; // 作り物の「入っている書体」
+  const CH = 10; // 作り物のレイアウト：1 行 10 字（`layout({ ch })` で変える）・1 字 20px 幅・行の高さ 10px・行の間隔 12px・テキストノードごとに縦の位置を 100px ずつずらす（8 つで一巡：舞台の中に収める）
+  /**
+   * jsdom にはレイアウトがない：Range の矩形を、作り物にする（テキストノードごとに、縦の位置を変え、`data-w` の字数で折り返す）。実際の矩形・行の分け・書体・色は、実際の Chrome（`e2e/slide-pptx-text.spec.ts`）で確かめる。
+   * 画像にする部分（読み込み・canvas）も、作り物にする
+   */
+  const layout =
+    (opts: { ch?: number } = {}) =>
+    (win: Win): void => {
+      const ch = opts.ch ?? CH;
+      const rect = (l: number, t: number, w: number, h: number) => ({
+        left: l,
+        top: t,
+        right: l + w,
+        bottom: t + h,
+        width: w,
+        height: h,
+        x: l,
+        y: t,
+      });
+      const nodes: Node[] = [];
+      win.Range.prototype.getClientRects = function (this: Range) {
+        const tn = this.startContainer;
+        if (!nodes.includes(tn)) nodes.push(tn);
+        const y0 = 100 + 100 * (nodes.indexOf(tn) % 8);
+        const lines = new Map<number, [number, number]>();
+        for (let i = this.startOffset; i < this.endOffset; i++) {
+          const line = Math.floor(i / ch);
+          const col = i % ch;
+          const cur = lines.get(line);
+          lines.set(line, cur ? [cur[0], col + 1] : [col, col + 1]);
+        }
+        const out = [...lines].map(([line, [a, b]]) => rect(100 + 20 * a, y0 + 12 * line, 20 * (b - a), 10));
+        return Object.assign(out, { item: (i: number) => out[i] }) as unknown as DOMRectList;
+      };
+      const imgSrc = Object.getOwnPropertyDescriptor(win.HTMLImageElement.prototype, 'src') as PropertyDescriptor;
+      Object.defineProperty(win.HTMLImageElement.prototype, 'src', {
+        ...imgSrc,
+        set(this: HTMLImageElement) {
+          queueMicrotask(() => this.onload?.(new win.Event('load')));
+        },
+      });
+      // canvas：描画は作り物・書体の有無（`measureText`）は、「入っている書体」の一覧にある名前のときだけ、幅が違う（総称だけのときと）
+      win.HTMLCanvasElement.prototype.getContext = (() => {
+        const ctx = {
+          font: '',
+          fillStyle: '#000000',
+          drawImage() {},
+          measureText() {
+            return { width: INSTALLED.some((n) => ctx.font.includes(`"${n}"`)) ? 777 : 100 };
+          },
+        };
+        return ctx;
+      }) as never;
+      win.HTMLCanvasElement.prototype.toDataURL = () => png;
+    };
+  const SLIDE = `<main>
+    <section class="slide" id="a" data-title="一枚目">
+      <h2 style="font-size:60px;color:#ff0000;font-weight:700;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans','Noto Sans JP',sans-serif">見出し</h2>
+      <p style="font-size:40px;color:#102030;font-style:italic;letter-spacing:2px;font-family:ui-monospace,monospace">十二三四五六七八九十一二三四五六七八九</p>
+      <p style="font-size:30px;color:#000000">  Hello,   <b style="font-weight:700">world</b>  &amp; &lt;b&gt; </p>
+      <aside class="notes" style="font-size:30px">解説は入れない</aside>
+      <div style="display:none;font-size:30px">隠す</div>
+      <div style="opacity:0;font-size:30px">透明</div>
+      <div style="visibility:hidden;font-size:30px">不可視</div>
+      <script style="font-size:30px">var x = 1;</script>
+      <style style="font-size:30px">p{}</style>
+    </section>
+    <section class="slide" id="b"><h2 style="font-size:60px">二枚目</h2></section></main>`;
+  const runsOf = async (
+    slide = 0,
+    body = SLIDE,
+    size = 'full-text',
+    ch = CH,
+  ): Promise<{ f: Awaited<ReturnType<typeof mk>>; msg: Record<string, unknown> | undefined }> => {
+    const f = await mk(body, true, '', layout({ ch }));
+    req(f, 's1', slide, size);
+    await flush();
+    return { f, msg: f.of('slide-thumb').at(-1) };
+  };
+
+  test('現在のスライドの文字が、表示上の 1 行ごとに入る：折り返し（10 字ごと）・太さ・斜体・字間・色・揃え・書体（擬似名と総称を除く）・空白を詰める。見えない・解説・script・style は入らない', async () => {
+    const { f, msg } = await runsOf();
+    const runs = msg?.runs as Array<Record<string, unknown>>;
+    expect(msg?.png).toBe(png);
+    expect(runs.map((r) => r.t)).toEqual([
+      '見出し',
+      '十二三四五六七八九十',
+      '一二三四五六七八九',
+      'Hello, world & <b>'.slice(0, 6),
+      'world',
+      '& <b>',
+    ]);
+    const h = runs[0] as Record<string, unknown>;
+    expect(h).toMatchObject({
+      x: 100,
+      y: 100,
+      w: 60,
+      h: 10,
+      fs: 60,
+      fw: 700,
+      it: false,
+      ff: 'Hiragino Sans',
+      al: 'c',
+      ul: false,
+      ls: 0,
+    });
+    expect(['#ff0000', '#FF0000']).toContain(h.c);
+    const code = runs[1] as Record<string, unknown>;
+    expect(code).toMatchObject({ x: 100, w: 200, fs: 40, fw: 400, it: true, ff: 'monospace', al: 'l', ls: 2 });
+    expect(runs[1]?.y).toBe(200);
+    expect(runs[2]?.y).toBe(212); // 折り返した 2 行目
+    expect(runs[2]).toMatchObject({ x: 100, w: 180 });
+    // 応答は、親の検査（`parseSlideThumb`）を通る
+    const doc = f.parsed();
+    const parsed = parseSlideThumb(msg, 's1', doc.slides as NonNullable<typeof doc.slides>, 'full-text');
+    expect(parsed?.runs?.length).toBe(runs.length);
+  });
+
+  test('書体：実際に使える（入っている）先頭の、総称でない名前。入っていない SF Mono の次の Menlo を選ぶ（画面で描かれた書体）。どれも入っていなければ、総称の目印', async () => {
+    const p = (ff: string, t: string): string => `<p style="font-size:30px;font-family:${ff}">${t}</p>`;
+    const body = `<main><section class="slide" id="a">${p('ui-monospace,&quot;SF Mono&quot;,Menlo,Consolas,monospace', '甲')}${p('&quot;Nope One&quot;,&quot;Nope Two&quot;,monospace', '乙')}${p('Nope,serif', '丙')}${p('Nope,sans-serif', '丁')}${p('&quot;Hiragino Sans&quot;,Menlo', '戊')}</section></main>`;
+    const { msg } = await runsOf(0, body);
+    expect(((msg?.runs ?? []) as Array<{ ff: string }>).map((r) => r.ff)).toEqual([
+      'Menlo',
+      'monospace',
+      'serif',
+      '',
+      'Hiragino Sans',
+    ]);
+  });
+
+  test('回転・縦書きの文字は、実行にしない（画像のまま：複製で透明にしない）。回転のない文字は、これまでどおり', async () => {
+    const shown: string[] = [];
+    const body = `<main><section class="slide" id="a"><p style="font-size:30px">横</p><p id="rot" style="font-size:30px;transform:matrix(0,-1,1,0,0,0)">回転</p><div style="transform:matrix(0.7,0.7,-0.7,0.7,0,0)"><p style="font-size:30px">傾き</p></div><div style="transform:matrix(2,0,0,2,0,0)"><p style="font-size:30px">拡大</p></div><p id="vert" style="font-size:30px;writing-mode:vertical-rl">縦</p></section></main>`;
+    const f = await mk(body, true, '', (w) => {
+      layout()(w);
+      const proto = w.HTMLImageElement.prototype;
+      const orig = Object.getOwnPropertyDescriptor(proto, 'src') as PropertyDescriptor;
+      Object.defineProperty(proto, 'src', {
+        ...orig,
+        set(this: HTMLImageElement, v: string) {
+          shown.push(decodeURIComponent(v.replace(/^data:image\/svg\+xml;charset=utf-8,/, '')));
+          orig.set?.call(this, v);
+        },
+      });
+    });
+    req(f, 's1', 0, 'full-text');
+    await flush();
+    const runs = (f.of('slide-thumb').at(-1)?.runs ?? []) as Array<{ t: string; fs: number }>;
+    expect(runs.map((r) => r.t)).toEqual(['横', '拡大']);
+    expect(runs.map((r) => r.fs)).toEqual([30, 60]); // 軸に沿った拡大（2 倍）は、文字の大きさに掛ける
+    const svg = shown[0] ?? '';
+    // 回転・傾き・縦書きの `p` は、文字を透明にしない
+    const style = (id: string): string => new RegExp(`<p[^>]*id="${id}"[^>]*style="([^"]*)"`).exec(svg)?.[1] ?? '';
+    expect(style('rot')).not.toBe('');
+    expect(style('rot')).not.toContain('color:transparent');
+    expect(style('vert')).not.toContain('color:transparent');
+    expect(svg).toContain('color:transparent!important');
+  });
+
+  test('`full`・`thumb` の応答は、`runs` を持たない（いままでの形のまま）。`full-text` で撮れなければ `png: null`・`runs: null`', async () => {
+    for (const size of ['full', 'thumb']) {
+      const { msg } = await runsOf(0, SLIDE, size);
+      expect(Object.keys(msg ?? {})).toEqual(['__rikai', 'type', 'id', 'slide', 'png']);
+    }
+    const f = await mk(DECK3); // 作り物なし：jsdom は、画像を読まない → 9 秒で諦める
+    req(f, 's1', 0, 'full-text');
+    f.advance(9500);
+    expect(f.of('slide-thumb')).toEqual([
+      { __rikai: 1, type: 'slide-thumb', id: 's1', slide: 0, png: null, runs: null },
+    ]);
+  });
+
+  test('撮っている最中の次の要求は、すぐ `png: null`・`runs: null`（`full-text` のとき）', async () => {
+    const f = await mk(DECK3, true, '', layout());
+    req(f, 's1', 0, 'full-text');
+    req(f, 's2', 1, 'full-text');
+    expect(f.of('slide-thumb')).toEqual([
+      { __rikai: 1, type: 'slide-thumb', id: 's2', slide: 1, png: null, runs: null },
+    ]);
+  });
+
+  test('画像に撮る複製は、文字を透明にする（color・text-fill・影・線・下線）・リストの印は残す（`--rk-mc`）。`full` の複製は、いままでどおり（透明にしない）。見ている窓の文書は、変えない（付け替えの属性だけ）', async () => {
+    const shown: string[] = [];
+    const body = `<main><section class="slide" id="a"><ul style="font-size:30px;color:#123456"><li style="display:list-item;color:#123456">項目</li></ul><svg><text x="1" y="2" style="fill:#f00">図</text></svg></section><section class="slide" id="b"><p style="font-size:30px">二</p></section></main>`;
+    const f = await mk(body, true, '', (w) => {
+      layout()(w);
+      const proto = w.HTMLImageElement.prototype;
+      const orig = Object.getOwnPropertyDescriptor(proto, 'src') as PropertyDescriptor;
+      Object.defineProperty(proto, 'src', {
+        ...orig,
+        set(this: HTMLImageElement, v: string) {
+          shown.push(decodeURIComponent(v.replace(/^data:image\/svg\+xml;charset=utf-8,/, '')));
+          orig.set?.call(this, v);
+        },
+      });
+    });
+    const before = f.win.document.body.innerHTML;
+    req(f, 's1', 0, 'full');
+    await flush();
+    req(f, 's2', 0, 'full-text');
+    await flush();
+    expect(shown).toHaveLength(2);
+    const [plain, text] = shown as [string, string];
+    expect(plain).not.toContain('transparent');
+    expect(plain).not.toContain('--rk-mc');
+    expect(text).toMatch(/[;"]color:transparent!important/); // `text-decoration-color` の一部ではなく、`color` そのもの
+    expect(text).toContain('-webkit-text-fill-color:currentcolor!important');
+    expect(text).toContain('text-shadow:none!important');
+    expect(text).toContain('text-decoration-color:transparent!important');
+    expect(text).toContain('fill:transparent!important;stroke:none!important'); // SVG の text
+    expect(text).toContain('::marker{color:var(--rk-mc,transparent)!important}');
+    expect(f.win.document.body.innerHTML).toBe(before);
+  });
+
+  test('上限：行が 800 を超える・1 行が 300 字を超える・合計が 60,000 字を超える・入れ子が深すぎる は、撮れなかった（`png: null`・`runs: null`）。上限ちょうどは通る', async () => {
+    const sec = (inner: string): string => `<main><section class="slide" id="a">${inner}</section></main>`;
+    const p = (t: string): string => `<p style="font-size:10px">${t}</p>`;
+    const many = (n: number): string => sec(Array.from({ length: n }, () => p('あ')).join(''));
+    const lines = (n: number, len: number): string =>
+      sec(Array.from({ length: n }, () => p('あ'.repeat(len))).join(''));
+    const deep = (n: number): string => sec(`${'<div style="font-size:10px">'.repeat(n)}あ${'</div>'.repeat(n)}`);
+    // 1 行 1000 字までを 1 行にする作り物（`ch` を大きく）：1 つの `p` が 1 つの実行
+    const n1 = async (body: string, ch = 1000): Promise<number | null> => {
+      const msg = (await runsOf(0, body, 'full-text', ch)).msg;
+      return Array.isArray(msg?.runs) ? msg.runs.length : null; // 撮れなかった（`png: null`・`runs: null`）は null
+    };
+    expect(await n1(many(801))).toBeNull();
+    expect(await n1(many(800))).toBe(800);
+    expect(await n1(lines(1, 301))).toBeNull();
+    expect(await n1(lines(1, 300))).toBe(1);
+    expect(await n1(lines(201, 300))).toBeNull(); // 60,300 字
+    expect(await n1(lines(200, 300))).toBe(200); // 60,000 字ちょうど
+    expect(await n1(deep(230))).toBeNull();
+    expect(await n1(deep(150))).toBe(1);
+    // 折り返しの行も、行ごとに数える（10 字ずつ 31 行：どの行も 300 字以内）
+    expect(await n1(lines(1, CH * 31), CH)).toBe(31);
+  });
+
+  test('文字が 1 つもないスライドは、`runs: []`（画像だけ）。別のスライド（現在でない）も、文字が取れる（付け替えの間に集める）', async () => {
+    const { msg, f } = await runsOf(1, SLIDE);
+    expect(((msg?.runs ?? []) as Array<{ t: string }>).map((r) => r.t)).toEqual(['二枚目']);
+    expect(f.curId()).toBe('a');
+    const empty = await runsOf(0, '<main><section class="slide" id="a"><img alt=""></section></main>');
+    expect(empty.msg?.runs).toEqual([]);
   });
 });
 

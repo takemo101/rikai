@@ -52,6 +52,58 @@ function rig(n: number, script: Record<number, CaptureResult | (() => CaptureRes
 }
 const FIXED = () => new Date('2026-12-12T00:00:00Z');
 
+describe('文字を編集できる方式（`text: true`）', () => {
+  const run = {
+    t: '行',
+    x: 1,
+    y: 2,
+    w: 3,
+    h: 4,
+    fs: 40,
+    fw: 400 as const,
+    it: false,
+    c: '#000000',
+    ff: '',
+    al: 'l' as const,
+    ul: false,
+    ls: 0,
+  };
+
+  test('`capture` に `text: true` を渡す（画像のみは、渡さない）。runs は、そのスライドの `p:sp` になる。行数・方式を返す', async () => {
+    const texts: Array<boolean | undefined> = [];
+    const mk = () => {
+      texts.length = 0;
+      const base = rig(3).src;
+      return {
+        ...base,
+        capture: async (i: number, id: string, _s?: AbortSignal, text?: boolean): Promise<CaptureResult> => {
+          texts.push(text);
+          void i;
+          void id;
+          return text ? { ok: true, png: OK, runs: i === 1 ? [run, run, run] : [run] } : { ok: true, png: OK };
+        },
+      };
+    };
+    const t = await exportPptx(view(), mk(), { text: true, now: FIXED });
+    expect(texts).toEqual([true, true, true]);
+    expect([t.text, t.lines, t.slides]).toEqual([true, 5, 3]);
+    const body = new TextDecoder('latin1').decode(new Uint8Array(await t.blob.arrayBuffer()));
+    expect(body).toContain('ppt/slides/slide3.xml');
+    const p = await exportPptx(view(), mk(), { now: FIXED });
+    expect(texts.every((x) => !x)).toBe(true);
+    expect([p.text, p.lines]).toEqual([false, 0]);
+  });
+
+  test('文字の実行が付いていない応答は、そのスライドの失敗（番号と題を言う・ファイルは作らない）', async () => {
+    const src = {
+      ...rig(3).src,
+      capture: async (i: number): Promise<CaptureResult> =>
+        i === 1 ? { ok: true, png: OK } : { ok: true, png: OK, runs: [] },
+    };
+    await expect(exportPptx(view(), src, { text: true, now: FIXED })).rejects.toThrow(/2「題2」/);
+  });
+});
+
 describe('成功', () => {
   test('スライドごとに 1 回ずつ、順に撮る。進み具合は 1..n。Blob は PowerPoint の MIME・名前は `<トピック>-v<版>.pptx`・スライド数・ノート数', async () => {
     const { calls, ids, src } = rig(3);

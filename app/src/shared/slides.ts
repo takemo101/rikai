@@ -430,19 +430,46 @@ export const SLIDE_THUMB_MS = 2000;
 export const SLIDE_FULL_MS = 10_000;
 
 /**
- * `thumb-req` の `size`（許す値は、この 2 つだけ）：`thumb`＝480×270（左の一覧・概観の縮小図）・`full`＝1920×1080（PowerPoint の書き出しの 1 枚）。
+ * `thumb-req` の `size`（許す値は、この 3 つだけ）：`thumb`＝480×270（左の一覧・概観の縮小図）・`full`＝1920×1080（PowerPoint の書き出しの 1 枚）・`full-text`＝`full` ＋ 文字の実行（`runs`：画像は、文字を透明にして撮る）。
  * 応答の PNG の寸法（`w`×`h`）と、長さの上限（`chars`）。枠は、この表から作る（橋の文字列に埋め込む）。親は、要求した `size` の表で、応答を検査する
  */
 export const SLIDE_THUMB_SIZES = {
   thumb: { w: SLIDE_THUMB_W, h: SLIDE_THUMB_H, chars: SLIDE_THUMB_CHARS },
   full: { w: SLIDE_W, h: SLIDE_H, chars: SLIDE_FULL_CHARS },
+  /** フルサイズ＋文字の実行（`runs`）：PowerPoint の「文字を編集できる」方式（試験的）。画像は、文字を透明にして撮る。応答の `slide-thumb` に `runs` が付く */
+  'full-text': { w: SLIDE_W, h: SLIDE_H, chars: SLIDE_FULL_CHARS },
 } as const;
 export type SlideThumbSize = keyof typeof SLIDE_THUMB_SIZES;
 
-/** `capture` の結果：撮れた PNG（検査・寸法の確認済み）か、撮れなかった理由。`unavailable`＝枠が撮れなかったと答えた（要素が多すぎる・撮影に失敗）・`timeout`＝時間切れ・`invalid`＝検査に落ちた（形・上限・別のスライド・読めない・寸法が違う）・
+/**
+ * 「文字を編集できる」PowerPoint（`size: 'full-text'`）の、文字の実行 1 つ＝**表示上の 1 行**（枠が、`Range.getClientRects()` から作る。親は `parseSlideRuns` で検査する：非信頼）。
+ * 座標は、1920×1080 の舞台（左上が原点・px）。`t` は、その行の文字（空白は 1 つに詰め、前後は削る）。`fs`＝font-size（px）・`fw`＝太さ（400｜700）・`c`＝`#rrggbb`・
+ * `ff`＝書体の名前（先頭の、総称でない名前。なければ、総称の目印 `monospace`｜`serif`・どれもなければ ''）・`al`＝揃え（`l`｜`c`｜`r`）・`ls`＝letter-spacing（px）
+ */
+export interface SlideRun {
+  t: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fs: number;
+  fw: 400 | 700;
+  it: boolean;
+  c: string;
+  ff: string;
+  al: 'l' | 'c' | 'r';
+  ul: boolean;
+  ls: number;
+}
+/** 1 枚のスライドの文字の実行の上限：行の数・1 行の文字数・合計の文字数（枠が諦める上限も、親が受ける上限も、同じ） */
+export const SLIDE_RUNS_MAX = 800;
+export const SLIDE_RUN_CHARS = 300;
+export const SLIDE_RUNS_CHARS = 60_000;
+
+/** `capture` の結果：撮れた PNG（検査・寸法の確認済み）か、撮れなかった理由。`runs`：`full-text` で頼んだときだけ付く（検査済み）。`unavailable`＝枠が撮れなかったと答えた（要素が多すぎる・撮影に失敗）・`timeout`＝時間切れ・`invalid`＝検査に落ちた（形・上限・別のスライド・読めない・寸法が違う）・
  * `changed`＝撮っている間に、スライドの内容・外観が変わった・`closed`＝枠が作り直された・閉じた・`aborted`＝呼ぶ側が中止した */
 export type CaptureResult =
-  | { ok: true; png: string }
+  | { ok: true; png: string; runs?: SlideRun[] }
   | { ok: false; reason: 'unavailable' | 'timeout' | 'invalid' | 'changed' | 'closed' | 'aborted' };
 
 /** 1 枚のスライドの要素の数の上限：超えたスライドは、撮らない（カードのまま）。計算済みスタイルの複製は、要素に比例して重い（実測：1500 個で、同期の読み取りが約 0.3〜1 秒） */

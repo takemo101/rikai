@@ -28,10 +28,14 @@ import {
   SLIDE_NOTE_MAX,
   SLIDE_OF_BLOCK_MAX,
   SLIDE_OF_BLOCK_MIN,
+  SLIDE_RUN_CHARS,
+  SLIDE_RUNS_CHARS,
+  SLIDE_RUNS_MAX,
   SLIDE_THUMB_SIZES,
   SLIDE_TITLE_MAX,
   SLIDES_MAX,
   type SlideItem,
+  type SlideRun,
   type SlidesInfo,
   type SlideThumbSize,
 } from './slides';
@@ -576,6 +580,15 @@ const SLIDES_KEYS = ['__rikai', 'type', 'rev', 'items'] as const;
 const SLIDE_ITEM_KEYS = ['id', 'title', 'note', 'hash'] as const;
 const STATE_KEYS = ['__rikai', 'type', 'rev', 'cur'] as const;
 const THUMB_KEYS = ['__rikai', 'type', 'id', 'slide', 'png'] as const;
+/** `full-text` への応答：`runs`（文字の実行：`png` が null なら null）が加わる */
+const THUMB_TEXT_KEYS = [...THUMB_KEYS, 'runs'] as const;
+const RUN_KEYS = ['t', 'x', 'y', 'w', 'h', 'fs', 'fw', 'it', 'c', 'ff', 'al', 'ul', 'ls'] as const;
+const RUN_COLOR = /^#[0-9a-fA-F]{6}$/;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: 制御文字・行区切り・双方向の制御を除くのが目的
+const RUN_TEXT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: 書体の名前に、制御文字を許さない
+const RUN_FONT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const RUN_FONT_MAX = 64;
 const THUMB_ID = /^s[0-9]{1,9}$/;
 const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
 
@@ -637,16 +650,83 @@ export function parseSlideThumb(
   expectId: string,
   slides: SlidesInfo,
   size: SlideThumbSize,
-): { id: string; slide: number; png: string | null } | null {
-  if (!isObj(data) || !exactKeys(data, THUMB_KEYS) || data.__rikai !== 1 || data.type !== 'slide-thumb') return null;
+): { id: string; slide: number; png: string | null; runs?: SlideRun[] | null } | null {
+  const text = size === 'full-text';
+  if (
+    !isObj(data) ||
+    !exactKeys(data, text ? THUMB_TEXT_KEYS : THUMB_KEYS) ||
+    data.__rikai !== 1 ||
+    data.type !== 'slide-thumb'
+  )
+    return null;
   const { id, png } = data;
   if (typeof id !== 'string' || !THUMB_ID.test(id) || id !== expectId) return null;
   const slide = int(data.slide, 0, slides.items.length - 1);
   if (slide === null) return null;
-  if (png === null) return { id, slide, png: null };
+  if (png === null)
+    return text ? (data.runs === null ? { id, slide, png: null, runs: null } : null) : { id, slide, png: null };
   if (typeof png !== 'string' || png.length > SLIDE_THUMB_SIZES[size].chars || !PNG_DATA_URL.test(png)) return null;
-  return { id, slide, png };
+  if (!text) return { id, slide, png };
+  const runs = parseSlideRuns(data.runs);
+  return runs ? { id, slide, png, runs } : null;
 }
+
+/**
+ * 文字の実行（`slide-thumb` の `runs`：`full-text` への応答）の検査：**表示上の 1 行ごと**の配列（`SLIDE_RUNS_MAX` 行まで・合計 `SLIDE_RUNS_CHARS` 字まで。要素を読む前に断る）。枠（資料の JS）が偽造しうる値なので、
+ * 各行を、**過不足のないキー**（`SlideRun`）・型・**有限の数値の範囲**（`x`＝−200〜2120・`y`＝−200〜1280・`w`・`h`＝0〜2200・`fs`＝4〜400・`ls`＝−50〜200）・`fw`（100〜900 → 400｜700）・`c`（`#rrggbb` だけ・小文字にする）・
+ * `ff`（64 字まで・制御文字なし）・`al`（`l`｜`c`｜`r`）・`it`・`ul`（真偽）で検査し、**新しいオブジェクト**を返す（余分なキー・欠けたキー・型違い・NaN・無限・上限超えは、全体を捨てる）。
+ * `t`（1 行 `SLIDE_RUN_CHARS` 字まで）は、空白を 1 つに詰め、制御文字・行区切り・双方向の制御を除き、前後を削る：空になる行は、捨てる（失敗にはしない）。値は、1 度だけ読む
+ */
+export function parseSlideRuns(data: unknown): SlideRun[] | null {
+  const list = arrayOf(data, SLIDE_RUNS_MAX);
+  if (!list) return null;
+  const out: SlideRun[] = [];
+  let chars = 0;
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i];
+    if (!isObj(o) || !exactKeys(o, RUN_KEYS)) return null;
+    const { t, x, y, w, h, fs, fw, it, c, ff, al, ul, ls } = o;
+    if (typeof t !== 'string' || t.length > SLIDE_RUN_CHARS) return null;
+    chars += t.length;
+    if (chars > SLIDE_RUNS_CHARS) return null;
+    const nx = fin(x, -200, 2120);
+    const ny = fin(y, -200, 1280);
+    const nw = fin(w, 0, 2200);
+    const nh = fin(h, 0, 2200);
+    const nfs = fin(fs, 4, 400);
+    const nfw = fin(fw, 100, 900);
+    const nls = fin(ls, -50, 200);
+    if (nx === null || ny === null || nw === null || nh === null || nfs === null || nfw === null || nls === null)
+      return null;
+    if (typeof it !== 'boolean' || typeof ul !== 'boolean') return null;
+    if (typeof c !== 'string' || !RUN_COLOR.test(c)) return null;
+    if (typeof ff !== 'string' || ff.length > RUN_FONT_MAX || RUN_FONT_BAD.test(ff)) return null;
+    if (al !== 'l' && al !== 'c' && al !== 'r') return null;
+    const text = t.replace(/\s+/g, ' ').replace(RUN_TEXT_BAD, '').trim();
+    if (!text) continue;
+    out.push({
+      t: text,
+      x: r2(nx),
+      y: r2(ny),
+      w: r2(nw),
+      h: r2(nh),
+      fs: r2(nfs),
+      fw: nfw >= 600 ? 700 : 400,
+      it,
+      c: c.toLowerCase(),
+      ff,
+      al,
+      ul,
+      ls: r2(nls),
+    });
+  }
+  return out;
+}
+
+/** 有限の数で、`[min, max]` の中（それ以外は null） */
+const fin = (v: unknown, min: number, max: number): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null;
+const r2 = (n: number): number => Math.round(n * 100) / 100;
 
 /** `{ __rikai: 1, type: 'nav', dir }` の検査（タッチのスワイプ。`next`｜`prev`）。前後の計算は、親（`nextSlide`・`prevSlide`）。余分なキー・知らない値は null */
 export function parseNav(data: unknown): 'next' | 'prev' | null {

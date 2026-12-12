@@ -7,9 +7,16 @@
 //   （ノートがあるときだけ）`ppt/notesMasters/notesMaster1.xml`＋`_rels`・`ppt/theme/theme2.xml`・`ppt/notesSlides/notesSlideN.xml`＋`_rels`（解説があるスライドだけ）。
 //   `[Content_Types].xml` を、zip の先頭に置く。画像は、スライドごとに 1 つ（`image1.png`…：同じ内容でも、共有しない）。
 //
+// ## 文字を編集できる方式（ハイブリッド：試験的）
+//   `PptxSlide.runs` があるスライドは、背景の画像（全面・文字は透明にして撮ってある）の上に、**表示上の 1 行ごとに、テキストボックス**（`p:sp txBox="1"`）を重ねる。画像のみの方式（`runs` なし）の出力は、1 バイトも変えない。
+//   EMU：1px＝6350（12192000／1920）・文字の大きさ：1px＝0.5pt（1920px の舞台＝960pt）：`sz`（1/100 pt）＝`fs`×50・字間 `spc`（1/100 pt）＝`ls`×50。
+//   箱：左揃えは行の矩形の左端・中央／右揃えは、矩形の幅の箱を `algn` で（書体が入れ替わって幅が変わっても、中央・右端が保たれる）。`wrap="none"`・余白 0・上寄せ・`noAutofit`（`spAutoFit` は付けない）。上端は、`fs`×`TEXT_TOP_EM` だけずらす（Keynote で測った補正）。
+//   書体：`ff` があれば、`latin`・`ea`・`cs` ともそれ。なければ（sans）・`monospace`・`serif` は、`TEXT_FONTS` の置き換え（環境差：その書体がない環境では、PowerPoint が別の書体にする）。
+//
 // ## 文字
 //   題・解説・代替テキストは、**XML の文字として安全にして**入れる（`xmlText`：制御文字・対になっていないサロゲートを除き、`& < > " '` を実体参照にする）。属性（`name`・`descr`）は、1 行にする（改行・タブは空白 1 つ）。
 //   代替テキスト（`p:pic` の `descr`）：スライドの題と、本文の文字（`altText`：`ALT_MAX`＝300 字まで）。**作成者は入れない**（`docProps/core.xml` に `dc:creator` なし）。作成日時は、呼ぶ側が渡す保存時刻（UTC）。
+import type { SlideRun } from '../../../shared/slides';
 import { buildZip, type ZipEntry } from './zipStore';
 
 /** MIME（ダウンロードの `Blob`） */
@@ -31,8 +38,10 @@ export interface PptxSlide {
   note: string;
   /** スライドの本文の文字（代替テキストに使う。長いときは `ALT_MAX` で切る） */
   body: string;
-  /** 1920×1080 の PNG のバイト列 */
+  /** 1920×1080 の PNG のバイト列。「文字を編集できる」方式では、文字を透明にして撮った背景（図・枠・色・画像） */
   png: Uint8Array;
+  /** 「文字を編集できる」方式（試験的）：表示上の 1 行ごとの文字（検査済み：`parseSlideRuns`）。画像の上に、テキストボックスとして重ねる。なければ（画像のみの方式）、テキストボックスは作らない */
+  runs?: readonly SlideRun[];
 }
 
 export interface PptxMeta {
@@ -245,9 +254,51 @@ const viewPropsXml = (): string =>
 const tableStylesXml = (): string =>
   `${DECL}<a:tblStyleLst xmlns:a="${NS_A}" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>`;
 
-/** スライド 1 枚：画像（`p:pic`）が、全面（0,0 〜 `SLIDE_CX`×`SLIDE_CY`）。`name`：スライドの名前（「n. 題」）・`alt`：代替テキスト */
-function slideXml(n: number, name: string, alt: string): string {
-  return `${DECL}<p:sld ${NSES}><p:cSld name="${xmlAttr(name)}"><p:spTree>${GROUP_HEAD}<p:pic><p:nvPicPr><p:cNvPr id="2" name="スライド ${n}" descr="${xmlAttr(alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${SLIDE_CX}" cy="${SLIDE_CY}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
+/** 1px の EMU（12192000／1920）・文字の大きさ（`sz`：1/100 pt）の、1px あたり（1px＝0.5pt） */
+export const PX_EMU = 6350;
+const PX_SZ = 50;
+/** 上端の補正（`fs` の何倍だけ下げるか）：ブラウザの行の矩形（内容の領域）と、PowerPoint・Keynote の行の上端の差。Keynote で測った値 */
+export const TEXT_TOP_EM = 0.09;
+/** 書体の置き換え（`ff` が、空〔sans〕・`monospace`・`serif` のとき）：[latin, ea, cs]。環境差がある（Windows・macOS の標準の書体から選んだ） */
+export const TEXT_FONTS = {
+  sans: ['Arial', 'Yu Gothic', 'Arial'],
+  monospace: ['Courier New', 'MS Gothic', 'Courier New'],
+  serif: ['Times New Roman', 'Yu Mincho', 'Times New Roman'],
+} as const;
+
+const emu = (px: number): number => Math.round(px * PX_EMU);
+
+/** 書体の 3 つ（latin・ea・cs） */
+function faces(ff: string): readonly [string, string, string] {
+  if (ff === '') return TEXT_FONTS.sans;
+  if (ff === 'monospace') return TEXT_FONTS.monospace;
+  if (ff === 'serif') return TEXT_FONTS.serif;
+  return [ff, ff, ff];
+}
+
+/** 1 行のテキストボックス（`p:sp txBox="1"`）。`id`：図形の id・`k`：何番目か（名前） */
+function textBoxXml(id: number, k: number, r: SlideRun): string {
+  const [latin, ea, cs] = faces(r.ff);
+  const attrs = [
+    'lang="ja-JP"',
+    `sz="${Math.max(100, Math.round(r.fs * PX_SZ))}"`,
+    r.fw >= 600 ? 'b="1"' : '',
+    r.it ? 'i="1"' : '',
+    r.ul ? 'u="sng"' : '',
+    r.ls ? `spc="${Math.round(r.ls * PX_SZ)}"` : '',
+    'dirty="0"',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const algn = r.al === 'c' ? 'ctr' : r.al;
+  const fonts = `<a:latin typeface="${xmlAttr(latin)}"/><a:ea typeface="${xmlAttr(ea)}"/><a:cs typeface="${xmlAttr(cs)}"/>`;
+  return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="テキスト ${k}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${emu(r.x)}" y="${emu(r.y + r.fs * TEXT_TOP_EM)}"/><a:ext cx="${emu(r.w)}" cy="${emu(r.h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="${algn}"><a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcBef><a:spcPts val="0"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft></a:pPr><a:r><a:rPr ${attrs}><a:solidFill><a:srgbClr val="${r.c.slice(1).toUpperCase()}"/></a:solidFill>${fonts}</a:rPr><a:t>${xmlText(r.t)}</a:t></a:r></a:p></p:txBody></p:sp>`;
+}
+
+/** スライド 1 枚：画像（`p:pic`）が、全面（0,0 〜 `SLIDE_CX`×`SLIDE_CY`）。`name`：スライドの名前（「n. 題」）・`alt`：代替テキスト。`runs`：文字を編集できる方式の、1 行ごとのテキストボックス（画像の上。id は 3 から） */
+function slideXml(n: number, name: string, alt: string, runs: readonly SlideRun[] = []): string {
+  const texts = runs.map((r, i) => textBoxXml(3 + i, i + 1, r)).join('');
+  return `${DECL}<p:sld ${NSES}><p:cSld name="${xmlAttr(name)}"><p:spTree>${GROUP_HEAD}<p:pic><p:nvPicPr><p:cNvPr id="2" name="スライド ${n}" descr="${xmlAttr(alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${SLIDE_CX}" cy="${SLIDE_CY}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>${texts}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
 }
 
 /** ノートの本文：改行ごとに、段落 1 つ（空行は、空の段落） */
@@ -430,7 +481,7 @@ export function pptxEntries(meta: PptxMeta, slides: readonly PptxSlide[]): ZipEn
     const title = clip(s.title.replace(/\s+/g, ' ').trim(), NAME_MAX) || `スライド ${k}`;
     const hasNote = withNote.includes(k);
     out.push(
-      text(`ppt/slides/slide${k}.xml`, slideXml(k, `${k}. ${title}`, altText(k, title, s.body))),
+      text(`ppt/slides/slide${k}.xml`, slideXml(k, `${k}. ${title}`, altText(k, title, s.body), s.runs)),
       text(
         `ppt/slides/_rels/slide${k}.xml.rels`,
         rels([

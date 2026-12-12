@@ -835,11 +835,20 @@ button.viewmax { display: none; align-self: flex-start; min-height: 26px; } /* `
   button.viewmax { display: inline-flex; }
 }
 /* 「PowerPoint で保存」（F75）：同じ流儀。狭い窓（≤ 560px）では、上のバーに置かず、「表示」のメニューの中のボタンにする。進み具合は、画面の上の中央に浮かぶ（上のバー・最大表示の帯の下：トーストと同じ色の札。押せるのは「やめる」だけ） */
-button.viewpptx { display: none; align-self: flex-start; min-height: 26px; }
+#pptx-menu { flex: none; display: inline-flex; }
+button.viewpptx { display: none; align-self: flex-start; min-height: 26px; height: auto; padding-top: 3px; padding-bottom: 3px; white-space: normal; text-align: left; }
 @media (max-width: 560px) {
-  #btn-save-pptx { display: none; }
+  #pptx-menu { display: none; }
   button.viewpptx { display: inline-flex; }
 }
+/* 上のバーの「PowerPoint で保存」を押すと出る、保存のしかたの選択（`layout/SavePptx.tsx`）：`.viewpop` と同じ置き場。2 つの選択肢は、見出し（太字）と説明の 2 行 */
+#btn-save-pptx[aria-expanded="true"] { color: var(--accent-ink); background: var(--accent-soft); }
+.pptxpop { width: min(320px, calc(100vw - 24px)); gap: 8px; }
+.pptxopt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 44px; padding: 8px 10px; text-align: left; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r); cursor: pointer; }
+.pptxopt strong { font-size: var(--fs); line-height: 1.4; font-weight: 600; }
+.pptxopt span { font-size: var(--fs-s); line-height: 1.5; color: var(--muted); }
+.pptxopt:hover { background: var(--hover); }
+.pptxopt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #pptx-progress { position: fixed; top: 46px; left: 50%; transform: translateX(-50%); z-index: 62; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 6px 8px 6px 14px; background: var(--tip-bg); color: var(--tip-ink); border-radius: var(--r); box-shadow: var(--shadow-pop), 0 0 0 1px var(--tip-edge); font-size: var(--fs); white-space: nowrap; }
 #pptx-progress .pp-count { font-variant-numeric: tabular-nums; }
 #pptx-progress button.pp-cancel { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; min-width: 26px; background: transparent; color: var(--tip-ink); border-color: color-mix(in srgb, var(--tip-ink) 45%, transparent); }

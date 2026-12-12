@@ -22,6 +22,9 @@ import {
   SLIDE_KEY_TAGS,
   SLIDE_NAV_RATE,
   SLIDE_NOTE_MAX,
+  SLIDE_RUN_CHARS,
+  SLIDE_RUNS_CHARS,
+  SLIDE_RUNS_MAX,
   SLIDE_STATE_RATE,
   SLIDE_THUMB_CHARS,
   SLIDE_THUMB_H,
@@ -80,12 +83,258 @@ export interface DeckFragments {
 }
 
 /**
+ * 文字の実行（`thumb-req` の `size: 'full-text'`：PowerPoint の「文字を編集できる」方式〔試験的〕）を集める断片。`THUMB_FRAGMENT` の一部（同じ走査の対象）。
+ * 同期の 1 タスクの中（`data-rk-cur` を付け替えた間）に、**生きている**スライドの、見えるテキストノードを、表示上の 1 行ごとに分けて `{ t, x, y, w, h, fs, fw, it, c, ff, al, ul, ls }`（`SlideRun`）にする：
+ * テキストノードごとに `Range.getClientRects()`（1 つなら、その 1 行。複数・`pre` は、1 文字ずつ矩形を見て、行〔矩形の縦の中心が、いまの行の中〕で分ける）・スタイルは親の計算済みスタイル。
+ * SVG の `<text>` も、同じ（テキストノードの `Range`・`fill`・`text-anchor`・大きさは `getScreenCTM` の倍率）。**DOM は読むだけ**（書かない）。上限（行・1 行の字数・合計）を超えたら、`null`（撮れなかった扱い）。
+ * 除く：`display:none`・`opacity:0`・`visibility` が見えない・`aside.notes`・`script`・`style`・`title` ほか。疑似要素・`input` の値・画像の中の文字は、取らない（画像のまま）。
+ */
+const RUNS_FRAGMENT = `// ---- 文字の実行（full-text）：生きているスライドの、見える文字を、表示上の 1 行ごとに集める（読むだけ）
+var RNMAX=${SLIDE_RUNS_MAX},RNCH=${SLIDE_RUN_CHARS},RNTOT=${SLIDE_RUNS_CHARS},RNNODE=20000,RNDEPTH=200;
+var RNSKIP=set('script style noscript template head textarea select iframe object embed audio video canvas title option'),RNSKIPSVG=set('title desc metadata defs'),RNPRE=set('pre pre-wrap break-spaces');
+var RNGEN=set('serif sans-serif monospace cursive fantasy system-ui ui-serif ui-sans-serif ui-monospace ui-rounded math emoji fangsong blinkmacsystemfont');
+var rnOut=null,rnN=0,rnC=0,rnBad=false,rnX=0,rnY=0,rnA=1,rnCtx=null,rnCol=CREATE(null),rnAlpha=CREATE(null),rnProbe=CREATE(null),rnRot=null,rnKeep=null,rnRoot=null,thRuns=null,thKeep=null;
+var gCtm=typeof SVGGraphicsElement==='function'?m0(SVGGraphicsElement.prototype,'getScreenCTM'):null;
+var sUp=m0(String.prototype,'toUpperCase'),sLow=m0(String.prototype,'toLowerCase'),pFloat=W.parseFloat;
+function pf(s){var v=RA(pFloat,W,[s]);return isFin(v)?v:0;}
+function hex2(v){var h=RA(NTS,mMin(255,mMax(0,mFloor(v+0.5))),[16]);return h.length<2?'0'+h:h;}
+/** 'rgb(1, 2, 3)'・'rgba(1, 2, 3, 0.5)'・'rgb(1 2 3 / 50%)' → '#rrggbb'（alpha は rnA）。読めなければ '' */
+function rgbOf(c){
+if(slice(c,0,3)!=='rgb')return '';
+var n=[],cur='',i,ch;
+for(i=3;i<=c.length;i++){
+ch=i<c.length?cc(c,i):32;
+if((ch>=48&&ch<=57)||ch===46||ch===45||ch===43){cur+=c[i];continue;}
+if(cur){n[n.length]=pf(cur);cur='';}
+}
+if(n.length<3)return '';
+rnA=n.length>3?n[3]:1;
+return '#'+hex2(n[0])+hex2(n[1])+hex2(n[2]);
+}
+/** 計算済みの色（rgb・oklch・color-mix の結果など）→ '#rrggbb'（alpha は rnA）。読めなければ '' */
+function colorOf(c){
+if(typeof c!=='string'||!c||c==='none'||slice(c,0,3)==='url')return '';
+if(rnCol[c]!==undefined){rnA=rnAlpha[c];return rnCol[c];}
+rnA=1;
+var h=rgbOf(c);
+if(h===''){
+try{
+if(!rnCtx)rnCtx=RA(mkEl,D,['canvas']).getContext('2d');
+rnCtx.fillStyle='#000000';
+rnCtx.fillStyle=c;
+var u=rnCtx.fillStyle;
+if(typeof u==='string')h=slice(u,0,1)==='#'&&u.length===7?u:rgbOf(u);
+}catch(e){h='';}
+}
+rnCol[c]=h;rnAlpha[c]=rnA;
+return h;
+}
+/** その名前の書体が、実際に使える（入っている・読み込み済み）か：canvas で、同じ文字の幅を、総称（monospace・serif・sans-serif）だけのときと、名前を先頭に付けたときで比べる（どれか 1 つでも違えば、使える）。Chrome が実際に描いた書体を、選ぶため */
+function fontInstalled(name){
+if(rnProbe[name]!==undefined)return rnProbe[name];
+var ok=false,i,k,ch;
+for(i=0;i<name.length;i++){ch=cc(name,i);if(ch===34||ch===92||ch<32){rnProbe[name]=false;return false;}}
+try{
+if(!rnCtx)rnCtx=RA(mkEl,D,['canvas']).getContext('2d');
+var bases=['monospace','serif','sans-serif'],txt='mmmmmmmmmmlli wWあいう漢字',w1,w2;
+for(k=0;k<3&&!ok;k++){
+rnCtx.font='72px '+bases[k];w1=rnCtx.measureText(txt).width;
+rnCtx.font='72px "'+name+'",'+bases[k];w2=rnCtx.measureText(txt).width;
+if(w1!==w2)ok=true;
+}
+}catch(e){ok=false;}
+rnProbe[name]=ok;
+return ok;
+}
+/** font-family のうち、**実際に使える**先頭の、総称でない名前（-apple-system などの擬似名・引用符・前後の空白を除く）。どれも使えなければ、総称の目印（monospace｜serif）か ''。画面では使えた書体（例：入っていない SF Mono の次の Menlo）を選ぶ */
+function fontOf(ff){
+var first='',mono=false,ser=false,cur='',q='',i,ch;
+for(i=0;i<=ff.length;i++){
+ch=i<ff.length?ff[i]:',';
+if(q===''&&(ch==='"'||ch==="'")){q=ch;continue;}
+if(q!==''&&ch===q){q='';continue;}
+if(q===''&&ch===','){
+var name=flat(cur,80),low=name?sLow(name):'';
+cur='';
+if(!name)continue;
+if(low==='monospace'||low==='ui-monospace')mono=true;
+if(low==='serif'||low==='ui-serif')ser=true;
+if(RNGEN[low]===1||cc(name,0)===45)continue;
+if(first===''&&name.length<=64&&fontInstalled(name))first=name;
+continue;
+}
+cur+=ch;
+}
+return first!==''?first:mono?'monospace':ser?'serif':'';
+}
+function underlined(el){
+var e=el,n=0;
+for(;e&&n<12;e=parentE(e),n++){
+var cs=RA(GCS,W,[e]);
+var d=gpv(cs,'text-decoration-line');
+if(typeof d==='string'&&d.length>=9){var k;for(k=0;k+9<=d.length;k++)if(slice(d,k,k+9)==='underline')return true;}
+var dp=gpv(cs,'display');
+if(dp!=='inline'&&dp!=='contents')return false;
+}
+return false;
+}
+function rnd1(v){return mFloor(v*10+0.5)/10;}
+/** 1 行を足す（上限を超えたら、rnBad） */
+function rnPush(s,l,t,r,b,st){
+if(s==='')return;
+if(s.length>RNCH){rnBad=true;return;}
+var x=rnd1(l-rnX),y=rnd1(t-rnY),w=rnd1(r-l),h=rnd1(b-t);
+if(x+w<=0||x>=THSW||y+h<=0||y>=THSH)return;
+rnN++;rnC+=s.length;
+if(rnN>RNMAX||rnC>RNTOT){rnBad=true;return;}
+rnOut[rnOut.length]={t:s,x:x,y:y,w:w,h:h,fs:st.fs,fw:st.fw,it:st.it,c:st.c,ff:st.ff,al:st.al,ul:st.ul,ls:st.ls};
+}
+/** 行の文字：空白を整える（pre 系は、途中の空白をそのまま〔改行・タブは空白 1 つ〕。ほかは、空白の連続を 1 つに）・前後を削る・text-transform（大文字・小文字） */
+function rnLine(s,pre,tt){
+var o='',pend=0,i,k,ch;
+for(i=0;i<s.length;i++){
+ch=s[i];
+if(isCW(ch)){if(o.length)pend=pre?pend+1:1;continue;}
+for(k=0;k<pend;k++)o+=' ';
+pend=0;
+o+=ch;
+}
+if(tt==='uppercase')o=sUp(o);else if(tt==='lowercase')o=sLow(o);
+return o;
+}
+function rnStyle(pe,cs,svg){
+var st={fs:0,fw:400,it:false,c:'',ff:'',al:'l',ul:false,ls:0},sc=1,m;
+if(svg&&gCtm){try{m=gCtm(pe);if(m&&isFin(m.a)&&m.a>0)sc=m.a;}catch(e){}}
+else sc=xformOf(pe).s;
+st.fs=mFloor(pf(gpv(cs,'font-size'))*sc*100+0.5)/100;
+st.fw=pf(gpv(cs,'font-weight'))>=600?700:400;
+var fst=gpv(cs,'font-style');
+st.it=fst==='italic'||(typeof fst==='string'&&slice(fst,0,7)==='oblique');
+var c=svg?colorOf(gpv(cs,'fill')):'',a=rnA;
+if(c===''||a===0){
+c=colorOf(gpv(cs,'-webkit-text-fill-color'));a=rnA;
+if(c===''||a===0){c=colorOf(gpv(cs,'color'));a=rnA;}
+}
+st.c=a===0?'':c;
+st.ff=fontOf(gpv(cs,'font-family')||'');
+var al=gpv(cs,'text-align'),dir=gpv(cs,'direction'),an=svg?gpv(cs,'text-anchor'):'';
+if(svg&&(an==='middle'||an==='end'))st.al=an==='middle'?'c':'r';
+else if(al==='center'||al==='-webkit-center')st.al='c';
+else if(al==='right'||al==='-webkit-right'||(al==='end'&&dir!=='rtl')||(al==='start'&&dir==='rtl'))st.al='r';
+st.ul=underlined(pe);
+var ls=gpv(cs,'letter-spacing');
+st.ls=ls&&ls!=='normal'?mFloor(pf(ls)*sc*100+0.5)/100:0;
+return st;
+}
+/** 回転・縦書きの文字（軸に沿わない変形・SVG の回転・縦書き）か：横書きの箱にできない。画像のまま残す（透明にせず、実行にもしない） */
+function rnRotated(pe,cs,svg){
+if(svg&&gCtm){try{var m=gCtm(pe);if(m&&(mAbs(m.b)>0.001||mAbs(m.c)>0.001))return true;}catch(e){}}
+var wm=gpv(cs,'writing-mode');
+if(wm&&wm!=='horizontal-tb')return true;
+return xformOf(pe).r;
+}
+/** 要素・祖先（スライドまで）の CSS の transform：回転・傾きがあるか（r）・拡大の倍率（s：軸に沿った拡大の積）。要素ごとに 1 度だけ調べる */
+function xformOf(el){
+var hit=mGet(rnRot,el);
+if(hit!==undefined)return hit;
+var r=false,s=1,tr=gpv(RA(GCS,W,[el]),'transform');
+if(tr&&tr!=='none'){
+var n=[],cur='',i,ch;
+for(i=0;i<=tr.length;i++){
+ch=i<tr.length?cc(tr,i):32;
+if((ch>=48&&ch<=57)||ch===46||ch===45||ch===43){cur+=tr[i];continue;}
+if(cur){n[n.length]=pf(cur);cur='';}
+}
+if(slice(tr,0,8)==='matrix3d')r=true;
+else if(n.length>=4){if(mAbs(n[1])>0.001||mAbs(n[2])>0.001)r=true;else if(n[0]>0.01)s=n[0];}
+}
+var up=el!==rnRoot?parentE(el):null;
+if(up){var u=xformOf(up);if(u.r)r=true;s*=u.s;}
+var o={r:r,s:s};
+mSet(rnRot,el,o);
+return o;
+}
+function rnOk(r){return r&&r.width>0.01&&r.height>0.01;}
+/** テキストノード 1 つ：行ごとの矩形に分けて、足す */
+function rnText(tn,pe,cs,svg){
+var data=cdData(tn),n=data.length,i,rg,all,k;
+if(!n)return;
+if(gpv(cs,'visibility')!=='visible')return;
+var any=false;
+for(i=0;i<n;i++)if(!isUWS(cc(data,i))){any=true;break;}
+if(!any)return;
+if(n>RNNODE){rnBad=true;return;}
+rg=mkRange(D);
+rSetStart(rg,tn,0);rSetEnd(rg,tn,n);
+all=rRects(rg);
+var cnt=0,only=null;
+for(k=0;k<all.length;k++)if(rnOk(all[k])){cnt++;only=all[k];}
+if(cnt===0&&svg){var bb=boxOf(pe);if(bb&&bb.width>0.01&&bb.height>0.01){cnt=1;only=bb;}}
+if(cnt===0)return;
+if(rnRotated(pe,cs,svg)){mSet(rnKeep,pe,1);return;}
+var st=rnStyle(pe,cs,svg);
+if(st.c===''||st.fs<=0)return;
+var ws=gpv(cs,'white-space'),pre=RNPRE[ws]===1,tt=gpv(cs,'text-transform');
+if(cnt===1&&!pre){
+rnPush(rnLine(data,false,tt),only.left,only.top,only.right,only.bottom,st);
+return;
+}
+// 複数の行（折り返し・pre）：1 文字ずつ矩形を見て、縦の中心が同じ行の中のものを 1 行にまとめる
+var cur=null,ch,rr,c0,mid;
+function flush(){if(cur&&cur.has)rnPush(rnLine(cur.s,pre,tt),cur.l,cur.t,cur.r,cur.b,st);cur=null;}
+for(i=0;i<n&&!rnBad;i++){
+ch=data[i];
+rSetStart(rg,tn,i);rSetEnd(rg,tn,i+1);
+all=rRects(rg);
+rr=null;
+for(k=0;k<all.length;k++)if(rnOk(all[k])){rr=all[k];break;}
+c0=cc(data,i);
+if(!rr||isUWS(c0)){if(cur)cur.s+=ch;continue;}
+mid=rr.top+rr.height/2;
+if(!cur||mid>cur.b||mid<cur.t){flush();cur={s:'',l:rr.left,r:rr.right,t:rr.top,b:rr.bottom,has:true};}
+else{if(rr.left<cur.l)cur.l=rr.left;if(rr.right>cur.r)cur.r=rr.right;if(rr.top<cur.t)cur.t=rr.top;if(rr.bottom>cur.b)cur.b=rr.bottom;}
+cur.s+=ch;
+}
+flush();
+}
+function rnWalk(el,depth,svg,root){
+if(rnBad)return;
+if(depth>RNDEPTH){rnBad=true;return;}
+var t=lname(el);
+if(RNSKIP[t]===1||(svg&&RNSKIPSVG[t]===1))return;
+var cs=RA(GCS,W,[el]);
+if(!root){
+if(gpv(cs,'display')==='none'||gpv(cs,'opacity')==='0')return;
+if(t==='aside'&&hasClass(el,'notes'))return;
+}
+var sv=svg&&t!=='foreignObject';
+if(t==='svg')sv=true;
+var c=firstC(el),nt;
+for(;c&&!rnBad;c=nextS(c)){
+nt=nType(c);
+if(nt===3)rnText(c,el,cs,sv);
+else if(nt===1)rnWalk(c,depth+1,sv,false);
+}
+}
+/** 生きているスライド el の文字の実行（上限を超えたら null） */
+function collectRuns(el){
+if(!rRects||!mkRange||!sUp||!sLow)return null;
+var b=boxOf(el);
+rnX=b.left;rnY=b.top;rnOut=[];rnN=0;rnC=0;rnBad=false;rnRoot=el;rnRot=new MapC();rnKeep=new MapC();
+try{rnWalk(el,0,false,true);}catch(e){rnBad=true;}
+var o=rnOut;rnOut=null;rnRot=null;
+thKeep=rnKeep;rnKeep=null;
+return rnBad?null:o;
+}
+`;
+
+/**
  * 縮小図・フルサイズ（`thumb-req` の `size`：`thumb`＝480×270・`full`＝1920×1080 の PowerPoint の書き出し〔F75〕→ `slide-thumb`）の断片。`size` は、この 2 つだけ（ほかは、答えない）。**切り離した複製だけに触れる**：要素を作るのは、画像にするための canvas（`createElement`・切り離したまま）だけ。生きている DOM に足す・付けるものはない
  * （現在のスライドの印〔`data-rk-cur`〕の付け替えと、すぐの戻しだけ）。試験（`appframe-deck-bridge.test.ts`）は、この断片を、ほかの断片とは別に走査する。
  */
 export const THUMB_FRAGMENT = `// ---- 縮小図（thumb-req → slide-thumb）：対象のスライドだけを複製して、画像にする。生きている DOM に足すのは、現在のスライドの印（data-rk-cur）の付け替え（と、すぐの戻し）だけ。
 // 付け替え・複製・戻しは、**同期の 1 つのタスクの中**（描画を挟まない：ちらつかない）。複製・シリアライズ・画像化は、複製（切り離した木）に対してだけ行う。
-function thumbDone(id,slide,png){post({__rikai:1,type:'slide-thumb',id:id,slide:slide,png:png});}
+function thumbDone(id,slide,png,text,runs){var m={__rikai:1,type:'slide-thumb',id:id,slide:slide,png:png};if(text)m.runs=png===null?null:runs;post(m);}
 function cssTextOf(cs,gt){
 var t='';
 try{t=gt?gt(cs):'';}catch(e){}
@@ -97,12 +346,14 @@ return t;
 var cssTextGet=typeof CSSStyleDeclaration==='function'?getter(CSSStyleDeclaration.prototype,'cssText'):null;
 var mkEl=DOCP.createElement,cloneNodeFn=NP.cloneNode,animsFn=EP.getAnimations,sReplace=String.prototype.replace,ENC=W.encodeURIComponent,XMLS=W.XMLSerializer,IMG=W.Image;
 var XMLBAD=/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\uFFFE\\uFFFF]/g;
+${RUNS_FRAGMENT}// 文字の実行を撮るとき（full-text）：複製の文字は透明にする（color・text-fill・影・線・下線）。リストの印（::marker）は、文字でなく、画像に残す：li の元の色を --rk-mc に持たせ、marker だけ、その色で描く
+var MKSTYLE='<style xmlns="http://www.w3.org/1999/xhtml">*::marker{color:var(--rk-mc,transparent)!important}</style>';
 function thumbBg(el){
 var c=gpv?gpv(RA(GCS,W,[el]),'background-color'):'';
 return c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent'?c:'';
 }
 /** 同期の 1 タスク：対象のスライドを、計算済みスタイルごと複製して、シリアライズした SVG の文字列にする（full：1920×1080 の等倍・そうでなければ縮小図の大きさ）。撮れなければ null */
-function thumbPrep(k,full){
+function thumbPrep(k,full,text){
 var el=slEls[k];
 if(!el||isConn(el)===false||!gpv||!cloneNodeFn)return null;
 var all=qsaE(el,'*');
@@ -113,6 +364,8 @@ try{
 if(!same){if(ocur)rmAttr(ocur,'data-rk-cur');setAttr(el,'data-rk-cur','');}
 try{
 if(!same&&animsFn){var an=RA(animsFn,el,[{subtree:true}]),ai;for(ai=0;ai<an.length;ai++){try{an[ai].finish();}catch(e){}}}
+thKeep=null;
+if(text){thRuns=collectRuns(el);if(thRuns===null)return null;}
 var c=RA(cloneNodeFn,el,[true]),cl=qsaE(c,'*'),i,s,d,cs;
 if(cl.length!==all.length)return null;
 bg=thumbBg(el)||thumbBg(docBody(D))||thumbBg(docEl(D))||'rgb(255, 255, 255)';
@@ -122,6 +375,11 @@ cs=RA(GCS,W,[s]);
 var css=cssTextOf(cs,cssTextGet),t=lname(d);
 if(i<0)css+='position:absolute;left:0;top:0;margin:0;box-sizing:border-box;overflow:hidden;opacity:1;transform:none;background-color:'+bg+';width:'+THSW+'px;height:'+THSH+'px;max-width:none;max-height:none;';
 css+='animation:none;transition:none;outline:none;';
+if(text&&t!=='input'&&t!=='textarea'&&t!=='select'&&!(thKeep&&mGet(thKeep,s)===1)){
+css+='color:transparent!important;-webkit-text-fill-color:currentcolor!important;-webkit-text-stroke-width:0!important;text-shadow:none!important;text-decoration-color:transparent!important;';
+if(t==='text'||t==='tspan'||t==='textPath')css+='fill:transparent!important;stroke:none!important;';
+if(gpv(cs,'display')==='list-item')css+='--rk-mc:'+gpv(cs,'color')+';';
+}
 if(t==='script'||t==='iframe'||t==='video'||t==='audio'||t==='object'||t==='embed'||t==='link'||t==='canvas')css+='visibility:hidden;';
 setAttr(d,'style',css);
 if(t==='style')setAttr(d,'media','not all');
@@ -130,7 +388,7 @@ else if(t==='img'){rmAttr(d,'srcset');var sv=getAttr(d,'src');if(typeof sv!=='st
 setAttr(c,'xmlns','http://www.w3.org/1999/xhtml');
 var xml=RA(sReplace,new XMLS().serializeToString(c),[XMLBAD,'']);
 if(xml.length>40000000)return null;
-out='<svg xmlns="http://www.w3.org/2000/svg" width="'+(full?THSW:THW)+'" height="'+(full?THSH:THH)+'" viewBox="0 0 '+THSW+' '+THSH+'"><foreignObject x="0" y="0" width="'+THSW+'" height="'+THSH+'">'+xml+'</foreignObject></svg>';
+out='<svg xmlns="http://www.w3.org/2000/svg" width="'+(full?THSW:THW)+'" height="'+(full?THSH:THH)+'" viewBox="0 0 '+THSW+' '+THSH+'"><foreignObject x="0" y="0" width="'+THSW+'" height="'+THSH+'">'+(text?MKSTYLE:'')+xml+'</foreignObject></svg>';
 }finally{
 if(!same){rmAttr(el,'data-rk-cur');if(ocur)setAttr(ocur,'data-rk-cur','');}
 }
@@ -153,12 +411,14 @@ cb(u);
 }
 if(full)go(THSW,THSH);else go(THW,THH);
 }
-function thumbRun(id,slide,full){
-var fin=false;
-function done(png){if(fin)return;fin=true;thBusy=false;thumbDone(id,slide,png);}
+function thumbRun(id,slide,full,text){
+var fin=false,runs=null;
+function done(png){if(fin)return;fin=true;thBusy=false;thumbDone(id,slide,png,text,runs);}
 var svg=null;
 thBusy=true;
-try{svg=thumbPrep(slide,full);}catch(e){svg=null;}
+thRuns=null;
+try{svg=thumbPrep(slide,full,text);}catch(e){svg=null;}
+runs=thRuns;thRuns=null;
 if(svg===null||!IMG||!mkEl||!ENC){done(null);return;}
 later(function(){done(null);},full?THFGIVE:THGIVE);
 try{
@@ -170,9 +430,9 @@ im.src='data:image/svg+xml;charset=utf-8,'+ENC(svg);
 }
 function onThumbReq(d){
 if(!cur||!idOf(d.id,'s')||!isInt(d.slide)||d.slide<0||d.slide>=slEls.length)return;
-if(d.size!=='thumb'&&d.size!=='full')return;
-if(thBusy){thumbDone(d.id,d.slide,null);return;}
-thumbRun(d.id,d.slide,d.size==='full');
+if(d.size!=='thumb'&&d.size!=='full'&&d.size!=='full-text')return;
+if(thBusy){thumbDone(d.id,d.slide,null,d.size==='full-text',null);return;}
+thumbRun(d.id,d.slide,d.size!=='thumb',d.size==='full-text');
 }
 `;
 
