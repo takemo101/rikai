@@ -179,7 +179,7 @@ export function blockLabel(el: BlockEl): string {
   if (el.dataset.fmt) return labelOf(el.dataset.fmt);
   const img = el instanceof HTMLImageElement ? el : el.querySelector('img'); // ブロックそのものが `<img>` のこともある
   const alert = el.dataset.alert as AlertType | undefined;
-  if (alert && alert in ALERT_TITLES) return `${ALERT_TITLES[alert]}: ${trunc(el.textContent, 40)}`; // 題は、表示だけの飾り（文字に入れない）。カードの見出しには、種類を出す
+  if (alert && alert in ALERT_TITLES) return `${ALERT_TITLES[alert]}: ${trunc(contentText(el), 40)}`; // 題は、表示だけの飾り（文字に入れない）。カードの見出しには、種類を出す。描いた数式の文字は、混ぜない
   if (img) return `画像: ${img.alt || ''}`.trim();
   if (el.tagName === 'TABLE') return '表';
   if (el.tagName === 'PRE') return 'コード';
