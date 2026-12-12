@@ -674,7 +674,12 @@ test.describe('最大表示（HTML のページ：F72）', () => {
     // 枠の中の強調の位置（文の行）を、本物のマウスで押す
     const rs = await textRects(page, SENTENCE);
     const r = rs[0] as { left: number; top: number; right: number; bottom: number };
-    await page.mouse.click((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    const x = (r.left + r.right) / 2;
+    const y = (r.top + r.bottom) / 2;
+    // 約 2 秒、マウスを止めると、帯が消え、枠は押せなくなる（枠の上のポインターは親に見えないため）：実際の操作と同じく、先にマウスを動かして、枠が押せる状態に戻ってから、押す
+    await page.mouse.move(x, y);
+    await expect(articleFrame(page)).not.toHaveCSS('pointer-events', 'none');
+    await page.mouse.click(x, y);
     await expect(threadPop(page)).toBeVisible();
     await expect(threadPop(page)).toContainText('強調を押す');
   });
