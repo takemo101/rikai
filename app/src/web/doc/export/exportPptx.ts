@@ -13,13 +13,13 @@ import {
 } from '../../../shared/slides';
 import { pptxFileName } from '../../lib/download';
 import type { View } from '../../lib/view';
-import { ExportError, formatSize, MAX_BYTES } from './exportPage';
+import { ExportError, formatSize, MAX_BYTES } from './exportCommon';
 import { buildPptx, PPTX_MIME, type PptxSlide } from './pptx';
 
-/** 利用者が、やめた（`AbortSignal`）：エラーではない */
+/** 利用者が、やめた（`AbortSignal`）：エラーではない。文言は持たない（呼ぶ側が、`PPTX_CANCELLED` を見せる） */
 export class ExportCancelled extends Error {
   constructor() {
-    super('PowerPoint の保存を、やめました');
+    super();
     this.name = 'ExportCancelled';
   }
 }

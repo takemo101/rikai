@@ -18,6 +18,7 @@ import { openComposer } from '../interact/compose';
 import type { RegionDeps } from '../interact/region';
 import { escapeStep } from '../lib/escape';
 import { type Box, fromRatio, ratioOf } from '../lib/geom';
+import { COMMENT_LATEST_ONLY_REASON } from '../lib/messages';
 import { resolvedTheme } from '../lib/theme';
 import { clampRegionRect } from '../overlay/layout';
 import { type LightboxTarget, toast, useUi } from '../store/ui';
@@ -140,11 +141,7 @@ function AppTools({ built, ctx }: { built: Built; ctx: FocusCtx }) {
         <AppToolbar frame={frame} canPick={ctx.canComment} />
       </div>
       {ctx.view?.readOnly ? null : (
-        <RangeTool
-          enabled={ctx.canComment}
-          reason="最新版にだけ、コメントを付けられます"
-          onStart={() => frame.cancelPick()}
-        />
+        <RangeTool enabled={ctx.canComment} reason={COMMENT_LATEST_ONLY_REASON} onStart={() => frame.cancelPick()} />
       )}
       <WidthNote built={built} ctx={ctx} />
     </>

@@ -41,6 +41,15 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 /** DOMPurify は、属性値に `-->` や `</style` を含むと、属性ごと消すので、図のソースは、URI エンコードして持つ */
 export const encSrc = (s: string): string => encodeURIComponent(String(s));
 
+/** `encSrc` の逆。AI が書いた HTML の属性が不正なことがあるので、読めない（壊れた符号の）ものは、そのまま返す */
+export function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 /**
  * 空白をつぶして、n 文字（…を含む）に切り詰める。文字は、コードポイント単位（絵文字などのサロゲートペアを、半分に割らない）。
  * 見えない文字は、取り除く（通知・タイトルで、表示の向きを乱されない・見えない文を、読ませない）：制御文字（Cc）・書式の文字（Cf：ゼロ幅・方向の制御・タグ文字・BOM）・

@@ -2,10 +2,10 @@
 // **いま見ているスライドのあるページ**（`useSlides`：枠が出ていて、スライドの一覧が届いている・その版のもの）の、いまの版のスライドを、1 枚ずつ撮らせて（`doc/export/exportPptx.ts`）、ダウンロードさせる。
 // 同時に 1 つ（進み具合の置き場 `store/pptxSave.ts` に実行があれば、始めない）。失敗は、エラーのトースト（番号と題つき：成功に見せない）・中止は、普通のトースト・成功は、大きさと枚数をトーストで知らせる。
 import { SLIDES_MAX } from '../../shared/slides';
-import { ExportError, formatSize } from '../doc/export/exportPage';
+import { exportFailureMessage, formatSize } from '../doc/export/exportCommon';
 import { ExportCancelled, exportPptx } from '../doc/export/exportPptx';
 import { saveBlob } from '../lib/download';
-import { PPTX_NOT_READY, PPTX_SAVE_FAILED } from '../lib/messages';
+import { PPTX_CANCELLED, PPTX_NOT_READY, PPTX_SAVE_FAILED, pptxSaved } from '../lib/messages';
 import type { View } from '../lib/view';
 import { usePptxSave } from '../store/pptxSave';
 import { useSlides } from '../store/slides';
@@ -39,13 +39,11 @@ export function startPptxSave(view: View): void {
   )
     .then(({ blob, name, slides, notes, lines }) => {
       saveBlob(name, blob);
-      toast(
-        `PowerPoint を保存しました（${slides} 枚・${formatSize(blob.size)}・文字 ${lines} 行を編集できます${notes ? `・発表者ノート ${notes} 枚` : ''}）`,
-      );
+      toast(pptxSaved(slides, formatSize(blob.size), lines, notes));
     })
     .catch((e: unknown) => {
-      if (e instanceof ExportCancelled) toast('PowerPoint の保存を、やめました');
-      else toast(e instanceof ExportError ? e.message : PPTX_SAVE_FAILED, true);
+      if (e instanceof ExportCancelled) toast(PPTX_CANCELLED);
+      else toast(exportFailureMessage(e, PPTX_SAVE_FAILED), true);
     })
     .finally(() => usePptxSave.getState().end());
 }

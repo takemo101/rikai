@@ -6,7 +6,8 @@
 import { fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../../src/web/App';
-import { ExportError, exportHtml, exportStandaloneHtml } from '../../src/web/doc/export/exportPage';
+import { ExportError } from '../../src/web/doc/export/exportCommon';
+import { exportHtml, exportStandaloneHtml } from '../../src/web/doc/export/exportPage';
 import { saveBlob } from '../../src/web/lib/download';
 import {
   installDialog,

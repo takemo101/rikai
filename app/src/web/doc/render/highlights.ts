@@ -16,7 +16,8 @@ import {
   locKind,
   type ThreadLoc,
 } from '../../store/doc';
-import { blockEls, blockText, frameOf, type TextIndex, textIndex } from './blocks';
+import { blockEls, blockText, frameOf } from './blocks';
+import { type TextIndex, textIndex } from './textIndex';
 
 const statusClass = (t: Pick<Thread, 'resolved'>): string => (t.resolved ? 'resolved' : 'live');
 

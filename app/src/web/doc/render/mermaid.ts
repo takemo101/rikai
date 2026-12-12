@@ -1,6 +1,6 @@
 // Mermaid の図。mermaid は、動的 import（別の chunk。図のない資料では、読まない）。
 // `securityLevel: 'strict'`。図のソースは、`data-mermaid` に、URI エンコードして持つ（DOMPurify が、属性を落とさないように）。
-import { $$, h } from '../../lib/dom';
+import { $$, h, safeDecode } from '../../lib/dom';
 import { type ResolvedTheme, resolvedTheme } from '../../lib/theme';
 
 type MermaidApi = typeof import('mermaid')['default'];
@@ -80,12 +80,7 @@ let mermaidSeq = 0;
 export async function fillMermaid(container: ParentNode, forced?: ResolvedTheme): Promise<void> {
   const jobs: Promise<void>[] = [];
   for (const el of $$('.mermaid-block', container)) {
-    let code: string;
-    try {
-      code = decodeURIComponent(el.dataset.mermaid || '');
-    } catch {
-      code = el.dataset.mermaid || '';
-    }
+    const code = safeDecode(el.dataset.mermaid || '');
     const theme = forced ?? resolvedTheme();
     const key = svgCacheKey(theme, code);
     const cached = svgCache.get(key);

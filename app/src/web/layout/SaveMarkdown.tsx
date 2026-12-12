@@ -7,7 +7,7 @@
 // 版が 1 つの、子でないページでは、`#docbar` は出さない（0.28.0）ので、そこでも使える場所が、必要だった。
 import { Download } from 'lucide-react';
 import { htmlFileName, markdownFileName, saveBlob, saveText } from '../lib/download';
-import { saveFailed } from '../lib/messages';
+import { saveFailed, saveSourceWait } from '../lib/messages';
 import { isHtmlPage, type View } from '../lib/view';
 import { toast, useUi } from '../store/ui';
 import type { SaveSource } from './exportButton';
@@ -25,9 +25,7 @@ export function SaveMarkdown({ view, source }: { view: View; source: SaveSource 
       ? html
         ? `${label}：このページの、いま見ている版（v${version}）を、${name} として保存します（コメントは含みません。スクリプトを含みます：ファイルを直接開くと、隔離されずに動きます）`
         : `${label}：このページの、いま見ている版（v${version}）を、${name} として保存します（コメントは含みません）`
-      : failed
-        ? '本文を取得できないため、保存できません'
-        : '本文を読み込み中です';
+      : saveSourceWait(failed);
   return (
     <button
       type="button"

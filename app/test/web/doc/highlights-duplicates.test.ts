@@ -5,9 +5,10 @@
 import { afterEach, expect, test } from 'vitest';
 import { occurrences } from '../../../src/shared/anchor';
 import type { Anchor, Thread } from '../../../src/shared/types';
-import { markBlocks, textIndex } from '../../../src/web/doc/render/blocks';
+import { markBlocks } from '../../../src/web/doc/render/blocks';
 import { applyHighlights } from '../../../src/web/doc/render/highlights';
 import { mdToFragment } from '../../../src/web/doc/render/markdown';
+import { textIndex } from '../../../src/web/doc/render/textIndex';
 import { anchorFromSelection } from '../../../src/web/interact/selection';
 import { thread } from '../helpers';
 

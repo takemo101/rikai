@@ -2,7 +2,7 @@
 // 「PDF で保存」の、資料の JS の取り除き（`printInert.ts`）が**漏らしたとき**（取り除きの不具合・解釈し直しで現れる構造）：取り除いたあとの文字列の再検査（`activeContentProblems`）が、書き出しを止める（`ExportError`＝印刷しない）。
 // 取り除きの関数を、何もしないものに差し替えて、再検査だけが効く状態にする。
 import { expect, test, vi } from 'vitest';
-import { ExportError } from '../../../src/web/doc/export/exportPage';
+import { ExportError } from '../../../src/web/doc/export/exportCommon';
 import { exportPdfDocument } from '../../../src/web/doc/export/exportPdf';
 import type { View } from '../../../src/web/lib/view';
 

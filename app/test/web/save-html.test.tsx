@@ -4,7 +4,8 @@
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { App } from '../../src/web/App';
-import { ExportError, exportHtml } from '../../src/web/doc/export/exportPage';
+import { ExportError } from '../../src/web/doc/export/exportCommon';
+import { exportHtml } from '../../src/web/doc/export/exportPage';
 import { saveBlob } from '../../src/web/lib/download';
 import { useDoc } from '../../src/web/store/doc';
 import {

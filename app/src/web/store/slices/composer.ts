@@ -4,7 +4,12 @@
 import type { StateCreator } from 'zustand';
 import { FRAME_IMAGE_NOTE } from '../../../shared/htmlapp-note';
 import type { Anchor, FrameMeta } from '../../../shared/types';
-import { READ_ONLY_REASON, REANCHOR_COMPOSER_OPEN, REANCHOR_LATEST_ONLY } from '../../lib/messages';
+import {
+  COMMENT_LATEST_ONLY,
+  READ_ONLY_REASON,
+  REANCHOR_COMPOSER_OPEN,
+  REANCHOR_LATEST_ONLY,
+} from '../../lib/messages';
 import type { UiStore } from '../createUi';
 import type { UiDeps } from '../deps';
 import { toastState } from './settings';
@@ -201,7 +206,7 @@ export const createDraftSlice =
           return false;
         }
         if (!v?.isLatest) {
-          get().showToast('コメントは最新版にだけ付けられます', true);
+          get().showToast(COMMENT_LATEST_ONLY, true);
           return false;
         }
         const { composer, drafts } = get();

@@ -7,8 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { APP_CSP } from '../../../src/shared/htmlapp-csp';
 import { BASE_STYLE } from '../../../src/shared/htmlapp-theme';
 import { PAGE_HTML_MAX } from '../../../src/shared/htmlpage-bridge';
-import { serialize, THEME_BUTTON_ID, THEME_KEY } from '../../../src/web/doc/export/exportCommon';
-import { exportStandaloneHtml, MAX_BYTES } from '../../../src/web/doc/export/exportPage';
+import { MAX_BYTES, serialize, THEME_BUTTON_ID, THEME_KEY } from '../../../src/web/doc/export/exportCommon';
+import { exportStandaloneHtml } from '../../../src/web/doc/export/exportPage';
 import {
   auditStandaloneExport,
   BASE_STYLE_ID,

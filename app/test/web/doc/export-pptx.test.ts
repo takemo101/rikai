@@ -3,7 +3,7 @@
 // 撮る側（`capture`）は、差し替える（枠・ストアを使わない）。撮った PNG の検査は `slideThumbs.test.ts`・実際の Chrome は `e2e/slide-pptx.spec.ts`。
 import { describe, expect, test } from 'vitest';
 import { type CaptureResult, SLIDES_MAX, type SlideItem } from '../../../src/shared/slides';
-import { ExportError, MAX_BYTES } from '../../../src/web/doc/export/exportPage';
+import { ExportError, MAX_BYTES } from '../../../src/web/doc/export/exportCommon';
 import { deckTitle, ExportCancelled, exportPptx, type PptxSource } from '../../../src/web/doc/export/exportPptx';
 import { PPTX_MIME } from '../../../src/web/doc/export/pptx';
 import type { View } from '../../../src/web/lib/view';

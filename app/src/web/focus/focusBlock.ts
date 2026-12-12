@@ -1,7 +1,7 @@
 // 個別表示（F43）が、本文（`#article`）のブロックを指す・探し直す・コメントを絞る。DOM の要素は、本文の描き直しで作り直されるので、要素ではなく、内容の印（`FocusRef`）で持つ。
 import type { Thread } from '../../shared/types';
-import { type BlockEl, frameOf } from '../doc/render/blocks';
-import { type BlockRef, type DocModel, locEl } from '../store/doc';
+import { frameOf } from '../doc/render/blocks';
+import { type BlockEl, type BlockRef, type DocModel, locEl } from '../store/doc';
 import type { FocusRef } from '../store/ui';
 
 /** 画像のブロックで、最初の画像の `src` 属性（ハッシュが、画像のブロックは、どれも同じなので、見分ける） */

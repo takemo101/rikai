@@ -1,22 +1,11 @@
-// 本文のブロックと、コメントの位置づけに使う文字。本文の島（`#article`）と、断片（無害化した DocumentFragment）の、どちらにも使える。
-// `interact/`（選択・範囲）も、ここを import して使う：`frameOf`・`mediaOf`・`blockEls`・`blockText`・`blockLabel`・`blockAnchor`・`textIndex`・`boundaryOffset`・`elOf`。
+// 本文のブロックと、その名前・アンカー。本文の島（`#article`）と、断片（無害化した DocumentFragment）の、どちらにも使える。
+// `interact/`（選択・範囲）も、ここを import して使う：`frameOf`・`mediaOf`・`blockEls`・`blockText`・`blockLabel`・`blockAnchor`。コメントの位置づけの文字の索引は `textIndex.ts`。
 import { EXCERPT } from '../../../shared/anchor';
 import type { Anchor } from '../../../shared/types';
-import { hash, trunc } from '../../lib/dom';
+import { hash, safeDecode, trunc } from '../../lib/dom';
 import type { BlockEl } from '../../store/doc';
 import { ALERT_TITLES, type AlertType, blockMark } from './callouts';
 import { labelOf } from './fmt';
-
-/** AI が書いた HTML の属性が、不正なことがある（読めないものは、そのまま返す） */
-export function safeDecode(s: string): string {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
-  }
-}
-
-export type { BlockEl };
 
 /**
  * 図のブロック（Mermaid・draw.io・数式）の選択子。図の扱い（ラベル・差分・文字の数え方・範囲・拡大表示の入口）は、どれも同じ。
@@ -123,54 +112,6 @@ export function markBlocks(root: ParentNode): void {
     el.classList.add('blk');
   });
 }
-
-export interface TextIndex {
-  /** 本文の文字（コメントの位置づけに使う） */
-  text: string;
-  nodes: { node: Text; start: number }[];
-}
-
-/**
- * 本文の文字と、各テキストノードの開始位置：**選択・引用の位置づけ**のための索引。実行できる枠・図・数式の置き場（`DIAGRAM_SEL`）・差分の箱・`.math-out`・`style`・`script` の文字は、コメントの対象の文字にしない（除く）。
- * `contentText`（ハッシュ・差分用）は、これらの文字を含むので、両者の文字列は、一致しない（契約の違いは、`contentText` に）
- */
-export function textIndex(root: Node): TextIndex {
-  const nodes: TextIndex['nodes'] = [];
-  let text = '';
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(n) {
-      const p = n.parentElement;
-      if (!p || p.closest(`${DIAGRAM_SEL}, .math-out, .htmlapp, .diffbox, style, script`))
-        return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
-    },
-  });
-  for (let n = w.nextNode(); n; n = w.nextNode()) {
-    nodes.push({ node: n as Text, start: text.length });
-    text += n.nodeValue ?? '';
-  }
-  return { text, nodes };
-}
-
-/** DOM の境界（ノード・オフセット）が、`TextIndex.text` の何文字目か */
-export function boundaryOffset(idx: TextIndex, node: Node, off: number): number {
-  if (node.nodeType === 3) {
-    const e = idx.nodes.find((x) => x.node === node);
-    if (e) return e.start + off;
-  }
-  const probe = document.createRange();
-  probe.setStart(node, off);
-  probe.collapse(true);
-  for (const e of idx.nodes) {
-    const r = document.createRange();
-    r.setStart(e.node, 0);
-    r.collapse(true);
-    if (probe.compareBoundaryPoints(Range.START_TO_START, r) <= 0) return e.start;
-  }
-  return idx.text.length;
-}
-
-export const elOf = (n: Node): Element | null => (n.nodeType === 1 ? (n as Element) : n.parentElement);
 
 /** ブロックの名前（カードの見出し・AI に届く label） */
 export function blockLabel(el: BlockEl): string {

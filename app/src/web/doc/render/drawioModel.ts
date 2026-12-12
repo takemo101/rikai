@@ -3,6 +3,7 @@
 // **資料の XML は非信頼のデータ**：大きさ・セルの数・座標・入れ子の深さに上限があり、超えたら `DrawioError`（成功に見せない）。存在しない親は、最上位として扱い、記録する（`notes`）。
 // セル（`mxCell`）：頂点（`vertex`）・線（`edge`）・レイヤー（親が `0` の、頂点でも線でもないセル）。頂点の座標は、親の左上からの相対（`absRect` で、絶対にする）。
 
+import { safeDecode } from '../../lib/dom';
 import { parseStyle, type Style } from './drawioStyle';
 import { htmlToText } from './drawioText';
 
@@ -319,11 +320,7 @@ export async function inflateDiagram(b64: string): Promise<string> {
     off += c.length;
   }
   const text = new TextDecoder().decode(all);
-  try {
-    return decodeURIComponent(text);
-  } catch {
-    return text; // URI エンコードされていない形
-  }
+  return safeDecode(text); // URI エンコードされていない形は、そのまま
 }
 
 /** `<mxGraphModel>` の要素から、モデルを作る */

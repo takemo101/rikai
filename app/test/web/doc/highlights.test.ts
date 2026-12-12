@@ -2,9 +2,10 @@
 // コメントの位置づけと強調：文（引用）・ブロック（同じ内容・近い内容・同じ位置）・見つからない。番号は本文の順。
 import { expect, test } from 'vitest';
 import type { Anchor, Thread } from '../../../src/shared/types';
-import { blockAnchor, markBlocks, textIndex } from '../../../src/web/doc/render/blocks';
+import { blockAnchor, markBlocks } from '../../../src/web/doc/render/blocks';
 import { applyHighlights, clearPending, markPending } from '../../../src/web/doc/render/highlights';
 import { mdToFragment } from '../../../src/web/doc/render/markdown';
+import { textIndex } from '../../../src/web/doc/render/textIndex';
 import { thread } from '../helpers';
 
 function article(md: string): HTMLElement {

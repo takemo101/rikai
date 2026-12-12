@@ -98,3 +98,13 @@ test('保存：押すところで失敗しても、Blob の URL は解き、<a> 
   expect(revoke).toHaveBeenCalledTimes(1);
   expect(document.querySelector('a[download]')).toBeNull(); // 押せなくても、<a> を残さない
 });
+
+test('語幹 `fileStem`：各ファイル名は、語幹＋拡張子（PDF は、語幹をそのまま `<title>` にする）', async () => {
+  const { fileStem, pptxFileName, standaloneFileName } = await import('../../../src/web/lib/download');
+  expect(fileStem('a/b', '日本 語', 3)).toBe('a-b-page-v3');
+  expect(fileStem('t', 'root', 12)).toBe('t-v12');
+  expect(markdownFileName('t', 'p', 1)).toBe(`${fileStem('t', 'p', 1)}.md`);
+  expect(htmlFileName('t', 'p', 1)).toBe(`${fileStem('t', 'p', 1)}.html`);
+  expect(pptxFileName('t', 'p', 1)).toBe(`${fileStem('t', 'p', 1)}.pptx`);
+  expect(standaloneFileName('t', 'p', 1)).toBe(`${fileStem('t', 'p', 1)}-page.html`);
+});

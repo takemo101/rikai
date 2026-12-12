@@ -11,7 +11,7 @@ import { appName } from '../htmlapp/appName';
 import { $, $$, trunc } from '../lib/dom';
 import type { Box, Size } from '../lib/geom';
 import { checkImage, readBase64 } from '../lib/image';
-import { RANGE_TOO_SMALL } from '../lib/messages';
+import { RANGE_TOO_SMALL, REGION_NO_BASE } from '../lib/messages';
 import { getView } from '../lib/view';
 import { toast, useUi } from '../store/ui';
 import { openComposer } from './compose';
@@ -52,7 +52,7 @@ export function finishRegion(vr: Box, deps: RegionDeps): void {
     .filter((h) => overlaps(h.box, vr));
   const blk = pickBase(hits, vr);
   if (!blk) {
-    toast('そこには本文がありません。本文の上で、範囲を選んでください', true);
+    toast(REGION_NO_BASE, true);
     return;
   }
   const frame = frameOf(blk);

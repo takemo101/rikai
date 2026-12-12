@@ -9,7 +9,6 @@ import { layoutFrameThreads, locateTargetsOf, pendingSpot } from '../../../src/w
 import {
   createPageRegion,
   finishPageRegion,
-  PAGE_REGION_NO_BASE,
   PAGE_REGION_NO_IMAGE,
   PAGE_REGION_NOT_READY,
   type PageProbe,
@@ -17,6 +16,7 @@ import {
 } from '../../../src/web/htmlpage/pageRegion';
 import type * as RegionModule from '../../../src/web/interact/region';
 import { commentOnRegion } from '../../../src/web/interact/region';
+import { REGION_NO_BASE } from '../../../src/web/lib/messages';
 import type { PageFrameRef } from '../../../src/web/store/doc';
 import { useUi } from '../../../src/web/store/ui';
 import { pageDoc, wire } from '../../support/page-frame';
@@ -238,7 +238,7 @@ describe('finishPageRegion：範囲を選び終えた', () => {
     const t = setup();
     await finishPageRegion({ left: 0, top: 0, width: 30, height: 30 }, deps);
     expect(t.posts).toHaveLength(0);
-    expect(toastMsg()).toBe(PAGE_REGION_NO_BASE);
+    expect(toastMsg()).toBe(REGION_NO_BASE);
     t.region.dispose();
   });
 
@@ -264,7 +264,7 @@ describe('finishPageRegion：範囲を選び終えた', () => {
     const done = finishPageRegion({ left: 140, top: 160, width: 100, height: 50 }, deps);
     s.region.onProbed(wire('probed', { id: s.posts.at(-1)?.id, base: null }));
     await done;
-    expect(toastMsg()).toBe(PAGE_REGION_NO_BASE);
+    expect(toastMsg()).toBe(REGION_NO_BASE);
     expect(calls()).toHaveLength(0);
     s.region.dispose();
   });
