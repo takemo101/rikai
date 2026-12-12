@@ -8,11 +8,12 @@ import { useRef } from 'react';
 import type { View } from '../lib/view';
 import { Composer } from '../panel/Composer';
 import { PanelContext } from '../panel/panelContext';
+import { useDocFor } from '../store/doc';
 import { composerPopoverOn } from '../store/slices/stage';
 import { type ComposerState, useUi } from '../store/ui';
 import { composerSpot } from './popoverTarget';
 import { useFloatPlace, useOutsideClose } from './useFloat';
-import { useCardActions, useCardModel } from './usePopoverCard';
+import { useCardActions } from './usePopoverCard';
 
 export function ComposerPopover({ view }: { view: View }) {
   const composer = useUi((s) => s.composer);
@@ -23,7 +24,7 @@ export function ComposerPopover({ view }: { view: View }) {
 }
 
 function Card({ view, composer }: { view: View; composer: ComposerState }) {
-  const mine = useCardModel(view);
+  const mine = useDocFor(view);
   const ref = useRef<HTMLDivElement>(null);
   useFloatPlace(ref, () => composerSpot(mine, composer));
   const actions = useCardActions();

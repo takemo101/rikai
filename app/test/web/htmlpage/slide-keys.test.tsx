@@ -27,7 +27,6 @@ beforeAll(() => {
 });
 const EMPTY_SLIDES = {
   key: null,
-  active: false,
   rev: 0,
   items: [],
   ready: false,
@@ -155,7 +154,7 @@ describe('keyTargetBlocked：← → を自分で使う要素', () => {
 describe('slideKeysBlocked：画面の状態', () => {
   const ready = () =>
     useSlides.setState({
-      active: true,
+      key: 'demo/root/1',
       ready: true,
       items: [{ id: 'a', title: 'a', note: '', hash: 'h' }],
       move: () => {},
@@ -165,7 +164,7 @@ describe('slideKeysBlocked：画面の状態', () => {
     expect(slideKeysBlocked()).toBe(false);
   });
   test.each([
-    ['枠がない', { active: false }],
+    ['枠がない', { key: null }],
     ['読み込み中（`slides` がまだ）', { ready: false }],
     ['スライドが 0 枚', { items: [] }],
     ['`move` がない', { move: null }],
@@ -492,7 +491,7 @@ describe('版を並べて比べる画面の枠（`compare: true`）：`key` で�
     ps.onMessage(fx.slidesMsg);
     ps.onMessage(slideStateMessage(1, 0));
     // 画面の本文の置き場も「動かしてよい」状態にして、比べる枠の判定だけを見る
-    useSlides.setState({ active: true, ready: true, items: fx.slides.items, move: () => {} });
+    useSlides.setState({ key: 'demo/root/1', ready: true, items: fx.slides.items, move: () => {} });
     return { ps, posted, gotos: () => posted.filter((m) => (m as { type?: string }).type === 'goto') };
   };
   test('比べる画面の枠：`key` を捨てる（`goto` を送らない）', () => {

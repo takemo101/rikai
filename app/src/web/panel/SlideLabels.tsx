@@ -9,7 +9,7 @@ import { LABELS, type LabelId } from '../../shared/slides';
 import { useMutations } from '../api/mutations';
 import { deletedMessage, SLIDE_LABEL_SENT, slideLabelAdded } from '../lib/messages';
 import { useView, type View } from '../lib/view';
-import { useDoc } from '../store/doc';
+import { useDocFor } from '../store/doc';
 import { useSlides } from '../store/slides';
 import { toast, useUi } from '../store/ui';
 import { labelThreadOf, labelUndoable, slideLabelAnchor } from './slideLogic';
@@ -31,7 +31,7 @@ export function DeckLabels() {
 export function SlideLabels({ view }: { view: View }) {
   const items = useSlides((s) => s.items);
   const cur = useSlides((s) => s.cur);
-  const model = useDoc((s) => s.model);
+  const model = useDocFor(view);
   const { comment, delete: remove } = useMutations();
   const [busy, setBusy] = useState<ReadonlySet<LabelId>>(new Set());
   const busyRef = useRef<Map<LabelId, number>>(new Map());
@@ -43,7 +43,7 @@ export function SlideLabels({ view }: { view: View }) {
     setBusy(new Set(busyRef.current.keys()));
   };
   // このスライドの、スレッド：位置から導いたスライド（`DocModel.slideOf`）。版を進めて、スライドの `id` が変わっても、付いてくる。要確認（近いだけ）のものは、数えない
-  const slideOf = model && model.key === view.key ? model.slideOf : undefined;
+  const slideOf = model?.slideOf;
   const threads = view.topic.threads.filter(
     (t) =>
       t.page === view.page &&

@@ -9,11 +9,12 @@ import type { View } from '../lib/view';
 import { PanelContext } from '../panel/panelContext';
 import { ThreadCard } from '../panel/ThreadCard';
 import { UndoStrip, useStripFor } from '../panel/UndoStrip';
+import { useDocFor } from '../store/doc';
 import { composerPopoverOn } from '../store/slices/stage';
 import { type UndoStrip as Strip, useUi } from '../store/ui';
 import { threadSpot } from './popoverTarget';
 import { useFloatPlace, useOutsideClose } from './useFloat';
-import { useCardActions, useCardModel } from './usePopoverCard';
+import { useCardActions } from './usePopoverCard';
 
 export function ThreadPopover({ view }: { view: View }) {
   const pop = useUi((s) => s.pop);
@@ -34,7 +35,7 @@ export function ThreadPopover({ view }: { view: View }) {
 }
 
 function Card({ view, tid, thread, strip }: { view: View; tid: string; thread: Thread | null; strip: Strip | null }) {
-  const mine = useCardModel(view);
+  const mine = useDocFor(view);
   const editing = useUi((s) => s.editing);
   const ref = useRef<HTMLDivElement>(null);
   useFloatPlace(ref, () => threadSpot(mine?.locs.get(tid)));

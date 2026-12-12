@@ -26,6 +26,7 @@ import {
   slideBodyTexts,
 } from '../../shared/slides';
 import { holdLast } from '../lib/rate';
+import type { ResolvedTheme } from '../lib/theme';
 import { type SlidesStore, slidesStore } from '../store/slides';
 import { postToFrame } from './pageFrameRef';
 import { createKeyGate, slideKeysBlocked } from './slideKeys';
@@ -155,7 +156,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
   };
 
   // ---- 縮小図（枠に撮らせる：`slideThumbs.ts`）。枠の外観（`data-mode`）が変わったら、鍵が変わる（撮り直す） ----
-  const modeOf = (): string => (iframe.dataset.mode === 'dark' ? 'dark' : 'light');
+  const modeOf = (): ResolvedTheme => (iframe.dataset.mode === 'dark' ? 'dark' : 'light');
   const thumbs = createSlideThumbs({
     viewKey: key,
     getInfo: () => info,

@@ -5,7 +5,7 @@ import { type SlideStatus, slideStatus } from '../../shared/slides';
 import type { Thread } from '../../shared/types';
 import type { View } from '../lib/view';
 import { isQuizThread } from '../panel/slideLogic';
-import { useDoc } from '../store/doc';
+import { useDocFor } from '../store/doc';
 import { useSlides } from '../store/slides';
 
 export interface SlideSummary {
@@ -50,8 +50,8 @@ export const summaryNote = (sum: SlideSummary | undefined): string =>
 /** いま見ているページ（`view`）のコメントを、届いているスライドごとに要約する。位置から導いたスライド（`slideOf`）は、描き終えた `DocModel` が、このページ・版のものであるときだけ使う（違えば、どのスライドにも数えない） */
 export function useSlideSummaries(view: View | null): SlideSummary[] {
   const count = useSlides((s) => s.items.length);
-  const model = useDoc((s) => s.model);
-  const slideOf = view && model && model.key === view.key ? model.slideOf : undefined;
+  const model = useDocFor(view);
+  const slideOf = model?.slideOf;
   const threads = view?.topic.threads;
   const page = view?.page;
   return useMemo(

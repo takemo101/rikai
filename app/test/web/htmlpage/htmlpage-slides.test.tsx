@@ -26,7 +26,6 @@ beforeEach(() => {
   resetAll();
   useSlides.setState({
     key: null,
-    active: false,
     rev: 0,
     items: [],
     ready: false,
@@ -103,7 +102,7 @@ test('規約のないページ：枠は `?deck=1` なし。スライドの操作
   expect(frame()?.getAttribute('src')).not.toContain('deck');
   expect(document.querySelector('.deckbar')).toBeNull();
   expect(document.getElementById('article')?.classList.contains('deck')).toBe(false);
-  expect(useSlides.getState().active).toBe(false);
+  expect(useSlides.getState().key).toBeNull();
 });
 
 test('規約のページ：いつも「スライド」で開く（枠は `?deck=1`・隔離は同じ）。「通常｜スライド」の切り替えは、出さない（上のバーも、空なら出ない）', async () => {

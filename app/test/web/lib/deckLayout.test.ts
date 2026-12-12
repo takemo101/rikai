@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 舞台まわりの高さ（`htmlpage/deckLayout.ts`）：寸法を測る（`measureDeck`：本文の領域の高さと、舞台・解説欄を除いた高さ）・変化を見る（`observeDeck`）・解説欄を広げて始めてよいか（`notesFit`：設定した高さの欄を出しても、舞台が 360px 以上）・舞台の下の高さを `#doc` の `--deck-under` に入れ、止めると外す（`trackDeckUnder`）。
+// 舞台まわりの高さ（`lib/deckLayout.ts`）：寸法を測る（`measureDeck`：本文の領域の高さと、舞台・解説欄を除いた高さ）・変化を見る（`observeDeck`）・解説欄を広げて始めてよいか（`notesFit`：設定した高さの欄を出しても、舞台が 360px 以上）・舞台の下の高さを `#doc` の `--deck-under` に入れ、止めると外す（`trackDeckUnder`）。
 // jsdom にはレイアウトがない：寸法は、要素の `clientHeight`・`offsetHeight`・`getBoundingClientRect` を差し替えて与える。実際の寸法は、実際の Chrome の e2e（`e2e/slide-notes.spec.ts`）。
 import { afterEach, expect, test } from 'vitest';
 import {
@@ -10,7 +10,7 @@ import {
   observeDeck,
   STAGE_MIN_H,
   trackDeckUnder,
-} from '../../../src/web/htmlpage/deckLayout';
+} from '../../../src/web/lib/deckLayout';
 
 const size = (e: HTMLElement, props: Record<string, number>): void => {
   for (const [k, v] of Object.entries(props)) Object.defineProperty(e, k, { value: v, configurable: true });

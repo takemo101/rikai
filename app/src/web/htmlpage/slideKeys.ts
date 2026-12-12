@@ -42,7 +42,7 @@ export function keyTargetBlocked(el: EventTarget | null): boolean {
 /** 画面の状態が、スライドを動かしてよいか（動かしてはいけない：スライドがない・読み込み中・概観・ダイアログ・拡大表示・比べる画面・浮かぶスレッド） */
 export function slideKeysBlocked(): boolean {
   const s = useSlides.getState();
-  if (!s.active || !s.ready || s.items.length === 0 || !s.move) return true;
+  if (s.key === null || !s.ready || s.items.length === 0 || !s.move) return true;
   const u = useUi.getState();
   if (u.overview || u.dialog !== null || u.compare !== null || u.lightbox !== null || u.pop !== null) return true;
   return document.querySelector(OPEN_LAYER) !== null;

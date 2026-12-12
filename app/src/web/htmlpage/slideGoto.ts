@@ -14,7 +14,7 @@ const asked = new Set<number>();
 /** 目標のスライド（0 始まり）へ移る。すでにそこにいる・枠がない・範囲外なら、何もしない。戻り値：移れた（または、すでにそこ）か。別の操作が割り込んだら false（トーストは出さない） */
 export function gotoSlide(target: number): Promise<boolean> {
   const st = useSlides.getState();
-  if (!st.active || !st.ready || !st.go) return Promise.resolve(false);
+  if (st.key === null || !st.ready || !st.go) return Promise.resolve(false);
   if (st.cur === target) {
     seq++; // 前の待ちは、取り消す（すでに、ここにいる）
     return Promise.resolve(true);

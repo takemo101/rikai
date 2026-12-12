@@ -4,12 +4,11 @@
 // ブラウザの状態は `store/` に置く（機能フォルダと層が、互いに import しない向きにする）。
 import { createStore, type StoreApi, useStore } from 'zustand';
 import type { CaptureResult, SlideItem } from '../../shared/slides';
+import type { ResolvedTheme } from '../lib/theme';
 
 export interface SlidesStore {
-  /** どの版の本文か（`View.key`）。いまの版のものだけを読む（別のページのスライドを、出さない） */
+  /** どの版の本文か（`View.key`）。いまの版のものだけを読む（別のページのスライドを、出さない）。枠が出ている間だけ値がある（`begin` で入り、`clear` で消える）：「枠が出ているか」は、これが null でないか */
   key: string | null;
-  /** スライド表示の枠が、いま出ているか（`key` の枠）。コメントの入口（`Interact`）が、スライド表示のあいだ、出さない判定に使う */
-  active: boolean;
   /** 枠の文字の索引の版（`PageDoc.rev`）。`slides` と同じ */
   rev: number;
   /** スライドの一覧（検査済み）。`slides` が届くまでは空 */
@@ -30,14 +29,14 @@ export interface SlidesStore {
   /** 縮小図（枠に撮らせた PNG：`htmlpage/slideThumbs.ts` が検査して入れる）。鍵は `thumbKey`（版・外観・`id`・`hash`）。値：PNG の data URL・null＝撮れなかった（「題と番号のカード」を出す）。ないもの＝まだ（要求していない・待っている） */
   thumbs: Readonly<Record<string, string | null>>;
   /** 枠の外観（`light`｜`dark`：縮小図の鍵に入れる。外観が変われば、撮り直す） */
-  mode: string;
+  mode: ResolvedTheme;
   /** 縮小図を撮らせる（見えている行だけ：`want`）・見えなくなった（`unwant`）。枠がなければ null */
   want: ((index: number) => void) | null;
   unwant: ((index: number) => void) | null;
   /** フルサイズ（1920×1080）の PNG を、1 枚撮らせる（PowerPoint の書き出し：`doc/export/exportPptx.ts`）。枠がなければ null */
   capture: ((index: number, id: string, signal?: AbortSignal) => Promise<CaptureResult>) | null;
   setThumb: (key: string, png: string | null) => void;
-  setMode: (mode: string) => void;
+  setMode: (mode: ResolvedTheme) => void;
   /** 枠を作った：前の枠のスライドを、残さない */
   begin: (
     key: string,
@@ -69,7 +68,6 @@ const EMPTY = {
 export function createSlidesStore(): StoreApi<SlidesStore> {
   return createStore<SlidesStore>()((set) => ({
     key: null,
-    active: false,
     ...EMPTY,
     mode: 'light',
     go: null,
@@ -80,7 +78,6 @@ export function createSlidesStore(): StoreApi<SlidesStore> {
     begin: (key, ctl) =>
       set({
         key,
-        active: true,
         go: ctl.go,
         move: ctl.move,
         want: ctl.want ?? null,
@@ -102,9 +99,7 @@ export function createSlidesStore(): StoreApi<SlidesStore> {
     setMode: (mode) => set((s) => (s.mode === mode ? s : { mode })),
     clear: (key) =>
       set((s) =>
-        s.key === key
-          ? { key: null, active: false, go: null, move: null, want: null, unwant: null, capture: null, ...EMPTY }
-          : s,
+        s.key === key ? { key: null, go: null, move: null, want: null, unwant: null, capture: null, ...EMPTY } : s,
       ),
   }));
 }
@@ -116,6 +111,14 @@ export const useSlides = Object.assign(<T>(selector: (s: SlidesStore) => T): T =
   getState: main.getState,
   setState: main.setState,
   subscribe: main.subscribe,
-  getInitialState: main.getInitialState,
 });
 export const slidesStore: StoreApi<SlidesStore> = main;
+
+// 「枠が使える」の判定：読む側ごとに、何を待つかが違う（違いは名前で表す）。`ready`＝`slides` が 1 度でも届いた・`items.length > 0`＝スライドが 1 枚以上ある（空のページと、まだ届かないあいだを、分ける）。
+/** このページ（`key`）の枠が出ていて、`slides` が届いている（枚数は問わない） */
+export const deckReady = (s: SlidesStore, key: string): boolean => s.key === key && s.ready;
+/** このページ（`key`）の枠が出ていて、スライドが 1 枚以上ある（左の一覧を出す） */
+export const deckHasItems = (s: SlidesStore, key: string): boolean => s.key === key && s.items.length > 0;
+/** 枠が出ていて、解説のあるスライドがある（最大表示の「解説」ボタン） */
+export const deckHasNotes = (s: SlidesStore): boolean =>
+  s.key !== null && s.ready && s.items.some((i) => i.note !== '');

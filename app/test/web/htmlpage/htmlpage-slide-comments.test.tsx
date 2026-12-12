@@ -30,7 +30,6 @@ beforeEach(() => {
   resetAll();
   useSlides.setState({
     key: null,
-    active: false,
     rev: 0,
     items: [],
     ready: false,
