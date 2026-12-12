@@ -49,10 +49,10 @@ app/                   開発用のワークスペース（TypeScript）。依�
   src/server/          util・store・written・ask・actions・agent・apply・anchor・follow・app（Hono）・serve・serveInfo・port・image・progressBoard・watch・htmlapp・htmlapp-core・htmlapp-worker・appframe・appframe-bridge・appframe-page-bridge・appframe-deck-bridge・appframe-print
   src/shared/          共有の純粋な関数・型：anchor・reanchor・diff・fresh・progress・progressMsg・types・api・version・undo・where・where-html・html-index・deck-scan・slides・slide-stage・print-frame・assetName・image・mathLex・reveal・frame-check・frame-size・htmlapp-*（bridge・csp・theme）・htmlpage-bridge
   src/web/             画面（React）：api/・store/・doc/（本文の島。render/・export/）・overlay/・panel/・interact/・layout/・lib/・**機能フォルダ 4 つ（`compare/`〔版を並べて比べる〕・`focus/`〔拡大表示〕・`htmlapp/`〔html-app の枠と橋〕・`htmlpage/`〔完全な HTML のページ：F72〕。それぞれ CSS も持つ。他は層のまま：[architecture](architecture.md)）**・styles/・public/（favicon・`assets/theme-init.js`：外観を、描く前に付ける）・index.html・main.tsx・App.tsx・contracts.ts
-  scripts/             ビルド：build.ts（サーバー・CLI）・licenses-plugin.ts（画面のライセンス表。`vite.config.ts` が使う）・version.ts・katex-fonts-license.txt
+  scripts/             ビルド：build.ts（サーバー・CLI）・licenses-plugin.ts（画面のライセンス表。`vite.config.ts` が使う）・version.ts・katex-fonts-license.txt。`manual/`：個人の資料に頼る・目で見る確認（通常の e2e に入れない：`playwright.config.ts`・`pptx-shots.spec.ts`・`real-deck.spec.ts`。[開発手順](development.md#e2e実際の-chrome)）
   eval/                SKILL.md の評価（開発側だけ。配布物に入れない）：README.md・run.ts・runner.ts・adapter.ts・fixture.ts・prompt.ts・score.ts・types.ts・html-page.ts・slides.ts・cases/（[開発手順](development.md#evalskillmd-の評価開発側のみ)）
-  test/                自動テスト（Vitest）。server/・shared/・web/（jsdom）・eval/・support/・build.test.ts・setup/
-  e2e/                 e2e（Playwright。実際の Chrome。`pnpm run test:e2e`）。*.spec.ts と、補助（fixtures.ts・env.ts・ui.ts・samples.ts など）
+  test/                自動テスト（Vitest）。server/・shared/・web/（jsdom。部品は層・機能フォルダごとのフォルダに置く。補助は `helpers.tsx`）・eval/・support/・build.test.ts・setup/
+  e2e/                 e2e（Playwright。実際の Chrome。`pnpm run test:e2e`）。*.spec.ts と、補助（fixtures.ts・env.ts・ui.ts・page-ui.ts・slide-ui.ts・deck-sample.ts・samples.ts・png.ts など：[開発手順](development.md#e2e実際の-chrome)）
 skills/rikai/
   SKILL.md             エージェント向けの手順（/rikai）。本体（毎回読む）
   references/          SKILL.md の補助（必要な場面で読む。案内は SKILL.md）：html-app.md・html-page.md・html-page-examples.md・slides.md・slides-examples.md・doc-format.md・poll-output.md・viewer.md・drawio.md・show-me.md
