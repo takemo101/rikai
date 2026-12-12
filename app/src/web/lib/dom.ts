@@ -1,5 +1,5 @@
-// 小道具：命令的な DOM（本文の島・番号の層）を作る道具（`$`・`$$`・`h`・`trunc`・`hash`・`encSrc`）。
-// React の部品は、これを使わない（JSX で書く）。本文の島（`doc/`・`overlay/`・`interact/`）だけが使う。
+// 小道具。`h`・`$`・`$$` は、本文の島（`doc/`・`overlay/`・`interact/`）の道具：`h` は命令的な DOM を作る（React の部品は JSX で書く）・`$` は DOM を引く。
+// `trunc`・`hash`・`encSrc` は、文字列だけの道具（DOM に触れない）：部品も、純粋な `lib/` も使う。
 
 export const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document): T | null =>
   root.querySelector<T>(selector);

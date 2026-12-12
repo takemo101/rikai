@@ -1,5 +1,5 @@
 // DocModel：本文（命令的な島）を描いたあとの、「どこに何があるか」。
-// **書くのは Article（Markdown の本文）と `htmlpage/pageComments.ts`（完全な HTML のページ：枠の中の位置）だけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
+// **書くのは Article（Markdown の本文）と `htmlpage/pageComments.ts`（完全な HTML のページ：枠の中の位置）。`App.tsx` は、本文がない案内のとき、`setModel(null)` で消すだけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
 // 本文の DOM は、React が差分更新しない島なので、要素への参照は、ここ経由で受け渡す（古いものは、epoch で見分ける）。枠の中の位置は、DOM を持てないので、枠の座標の矩形で持つ（`'frame'`）。
 import { create } from 'zustand';
 import type { FollowReason } from '../../shared/reanchor';

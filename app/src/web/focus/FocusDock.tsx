@@ -15,7 +15,7 @@ import { type PanelActions, PanelContext } from '../panel/panelContext';
 import { ThreadCard } from '../panel/ThreadCard';
 import { UndoStrip, useStripFor } from '../panel/UndoStrip';
 import { useDoc } from '../store/doc';
-import { type FocusRef, useUi } from '../store/ui';
+import { type FocusRef, toast, useUi } from '../store/ui';
 import type { FocusCtx } from './useFocusCtx';
 import { noteMouseDown, zoomOnCardClick } from './zoomOpen';
 
@@ -82,7 +82,7 @@ export function FocusDock({ focus, ctx, frame }: { focus: FocusRef; ctx: FocusCt
   const commentOnTarget = (): void => {
     if (!block) return;
     const r = frameMetaOf({ stateJson: isApp ? (frame?.latestState() ?? null) : null });
-    if (!r.ok) useUi.getState().showToast(r.reason, true); // 状態は付けず、対象だけで開く
+    if (!r.ok) toast(r.reason, true); // 状態は付けず、対象だけで開く
     openComposer(blockAnchor(block), r.ok ? r.meta : undefined);
   };
 

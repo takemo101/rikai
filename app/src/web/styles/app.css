@@ -187,7 +187,6 @@ body.resizing { user-select: none; cursor: col-resize; }
 button.turn-btn { cursor: pointer; }
 button.turn-btn:hover { background: var(--hover); }
 .turn-btn svg.lucide { width: 14px; height: 14px; }
-.turn-go { font-weight: 400; }
 .turn.your-turn .turn-btn { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-line); }
 .turn.your-turn button.turn-btn:hover { background: var(--accent-a22); }
 .turn.unsent .turn-btn { color: var(--warn); border-color: var(--warn); }
@@ -716,7 +715,6 @@ dialog p { margin: 0 0 12px; color: var(--ink-2); }
   #app { --side-w: 168px; }
   #top { gap: 8px; padding: 0 8px; }
   .brand, #top-status .hint { display: none; }
-  .turn-go { display: none; } /* 狭い窓：印は、状態の名前だけ（左の一覧は、アイコンだけ。名前は title・aria-label） */
   #top-title:not(:empty)::before { display: none; }
   #docbar { padding: 4px 10px; }
   #docscroll { --doc-pad-t: 20px; padding: var(--doc-pad-t) 12px 120px 8px; }

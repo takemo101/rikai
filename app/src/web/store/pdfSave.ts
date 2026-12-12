@@ -1,4 +1,4 @@
-// 「PDF で保存」（F76）の状態の置き場（Zustand）：印刷の枠を作ってから、片付くまで、`run` がある。書くのは `layout/pdfSave.ts`（`startPdfSave`）だけ・読むのは、ボタン（`layout/SavePdf.tsx`）と「印刷の画面を開きました」の表示（`PdfOpened`）。
+// 「PDF で保存」（F76）の状態の置き場（Zustand）：印刷の枠を作ってから、片付くまで、`run` がある。書くのは `layout/pdfSave.ts`（`startPdfSave`）だけ・読むのは、ボタン（`layout/SavePdf.tsx`）と「印刷の画面を開きました」の表示（`SavePdf` の中の `#pdf-opened`）。
 // 置き場の理由：ボタンは 2 か所（上のバー・狭い窓の「表示」のメニュー）にあり、表示は別の場所（画面の隅）：どれも、同じ 1 つの実行を見る。実行は、メニューが閉じても続く。
 import { create } from 'zustand';
 

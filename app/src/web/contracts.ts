@@ -10,18 +10,14 @@
 // ## 状態の持ち方
 //   サーバーの状態：api/queries.ts（useTopics・useTopic・usePage）。部品は、props の `view` から読む（`useView()` でも、同じもの）。
 //   画面の状態：store/ui.ts の `useUi`（読むのは selector・書くのは、そこのアクションだけ）。
-//   本文の DOM への参照：store/doc.ts の `useDoc`（DocModel）。**書くのは Article だけ**。
+//   本文の DOM への参照：store/doc.ts の `useDoc`（DocModel）。書くのは、`doc/Article.tsx`（Markdown の本文）・`htmlpage/pageComments.ts`（完全な HTML のページ）・`App.tsx`（本文がない案内のとき `setModel(null)` で消すだけ）。
 //   操作（コメント・返信…）：api/mutations.ts の `useMutations()`。成功したら、トピックを、すぐ取り直す。失敗は、トースト。
 //   トースト：`toast(msg, isErr?)`（store/ui.ts）。
 import type { RefObject } from 'react';
 import type { View } from './lib/view';
 
-export type { View } from './lib/view';
-export type { BlockRef, DiffSummary, DocModel, ThreadLoc } from './store/doc';
-export type { ComposerState, UiState, UiStore } from './store/ui';
-
 /**
- * 本文（`<article id="article" class="md">`）：`doc/Article.tsx` が `export function Article(props: ArticleProps)` を出す。
+ * 本文（`<article id="article" class="md">`）：`doc/Article.tsx` が `export function Article(props: ArticleProps)` を出す。`htmlpage/PageFrame.tsx` も、この props を使う。
  *
  * - 本文は、命令的な島：`<article>` は、子を持たない要素（ref つき）で出し、中身は、Markdown → 無害化 → ブロックの番号づけ → 形式・Mermaid・html-app → 差分 → 強調 の順で、
  *   DOM を作って `replaceChildren` する（`renderTok` で、古い非同期の完了を捨てる）。React は、中身を触らない。
@@ -79,7 +75,7 @@ export interface ThreadsPanelProps {
  *
  * - `view` が null か、最新版でない（`!view.isLatest`）間は、`#regbtn` を出さない。コメントの入口は、最新版にだけ。
  * - 入力欄を開く：`useUi.getState().startComposer(anchor)`（最新版でなければ、トーストを出して false）。開いたら、入力欄の `textarea[data-key="composer"]` にフォーカスを移す・選択を外す・バーを隠す。
- * - 範囲を選ぶ状態：`regMode`（'idle' | 'selecting'）。Esc の順（`lib/escape.ts`）：範囲選択のキャンセル → 範囲の枠をドラッグ中（`regDrag`）なら元に戻す → 拡大表示の道具（範囲選択・要素選択）の中止 → 拡大表示（`lightbox`）を閉じる。
+ * - 範囲を選ぶ状態：`regMode`（'idle' | 'selecting'）。Esc の順は `lib/escape.ts`（1 か所）。
  * - 画像化・添付：`useMutations().attach`。`beginUpload`・`endUpload`・`setComposerRegionImg(composer.id, name)`（入力欄が、同じ id のままのときだけ）。
  * - カードと本文の、お互いの光り：`setLinked(tid)`（`linkedTid`）。
  * - 左の一覧・右の幅が変わる（`useUi` の `ui`）と、配置が変わるので、入口のバーは、隠す。

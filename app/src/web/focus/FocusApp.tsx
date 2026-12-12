@@ -20,7 +20,7 @@ import { escapeStep } from '../lib/escape';
 import { type Box, fromRatio, ratioOf } from '../lib/geom';
 import { resolvedTheme } from '../lib/theme';
 import { clampRegionRect } from '../overlay/layout';
-import { type LightboxTarget, useUi } from '../store/ui';
+import { type LightboxTarget, toast, useUi } from '../store/ui';
 import { DragOverlay } from './DragOverlay';
 import { hoverBox } from './FocusLinks';
 import { RangeTool } from './FocusTools';
@@ -85,7 +85,7 @@ export function FocusApp({
         if (!blk) return;
         const r = frameMetaOf({ pick, stateJson });
         if (!r.ok) {
-          useUi.getState().showToast(r.reason, true);
+          toast(r.reason, true);
           return;
         }
         openComposer({ ...blockAnchor(blk), label: pickLabel(pick) }, r.meta);
