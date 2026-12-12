@@ -2209,6 +2209,18 @@ PR #96 に積んだ、後半の 6 件と削除 1 件（すべてコミット済�
 - **独立レビューは、受けていない**。**利用者の承認は、まだ**。**実際のブラウザは Chrome だけ**。
 - **PowerPoint 実機は、未確認**（Keynote で読み込みを確認しただけ：Google スライドも未確認）。
 
+#### 保存ボタンの入れ替え（Pptx2。0.3.0。2026-12-12。PR #96 に積んだ：コミット済み）
+
+利用者の指摘（2026-12-12）：「普段マークダウンファイルをダウンロードするボタンで、スライドをダウンロードすると表示がおかしいので、あのボタンを pptx ダウンロードにすればいいのでは？」。担当（Pptx の 2 回目の報告：Pptx2。複製 `/tmp/Pptx2`・基準 `/tmp/Pptx2-base`・5 ファイル・パッチ `/tmp/Pptx2.patch`：リポジトリの外：消えうる）。**以下は、担当の報告による**。**独立レビューは、受けていない**。**利用者の承認は、まだ**。**実際のブラウザは Chrome だけ**。
+
+- **変更点**：スライドのあるページ（deck）では、上のバーの「HTML のソースを保存」（`SaveMarkdown`：`vN.html` を AI が書いたまま保存する：橋・土台がなく、開くと 1920px 固定のスライドが縦に並んで崩れる）を**出さず**、その場所に「PowerPoint で保存」を置く。deck でない HTML のページと Markdown のページは、いままでどおり。`TopBar.tsx`（deck の判定はここだけ）：`usePptxButton` の `show`、または `isHtmlPage` かつ `hasDeck(source)` のとき、`SaveMarkdown` を描かない。並びを `SaveMarkdown`・`SavePptx`・`SaveHtml` の順にした（deck のページでは、「PowerPoint で保存」「HTML を保存」の 2 つ：「HTML を保存」の左隣に PowerPoint）。枠が届く前からソースの字句検査 `hasDeck`（`useMemo` で 1 回だけ）でも決めるので、崩れるソースのボタンが一瞬出て消えることはない。比べる画面は、これまでの規則のまま（どちらも出ない）。狭い窓（≤560px）は、PowerPoint が「表示」のメニューの中に出る流儀のまま（deck のページでは、上のバーに保存系のボタンは「HTML を保存」だけになる）。`SaveMarkdown` 本体のロジックには手を入れていない（コメントを `TopBar.tsx` の先頭・`SavePptx.tsx` の冒頭・`SaveMarkdown.tsx` の冒頭に追記）。
+- **テスト**：**先に失敗するテスト**（変更前に落ちることを確かめてから実装）：e2e `slide-pptx.spec.ts` の「場所」の試験（書き換え：`#btn-save-md` が deck にない・PowerPoint が `getBoundingClientRect` で「HTML を保存」の左隣にある・すきまが deck でないページの md ボタンと同じ・deck でない HTML は「HTML のソースを保存」・Markdown は「Markdown を保存」）と、新しい狭い窓の試験（360・375 を含む 5 幅〔1360・560・420・375・360〕で、バーが 1 行・はみ出さない・24px 以上）の 2 件と、Vitest の deck 用 1 件。Vitest（`test/web/save-pptx.test.tsx`）：3 件を足した（deck：枠が届く前も md なし、届けば PowerPoint が「HTML を保存」の左隣／deck でない HTML：md あり・PowerPoint なし／比べる画面：どちらも出ない）・既存 1 件の「HTML を保存」の隣の判定を「左隣」に直した。既存の試験は、deck のページで「HTML のソースを保存」を押すものがなく、更新・削除は不要だった。担当の複製の結果：`biome` は新規のエラー・警告なし（既存の info 1 件のみ）・`tsc` もエラーなし・Vitest は 223 ファイル 2738 件が全通過・`slide-pptx`・`download`・`save-html*`・`html-page-standalone`・`max-view`・`phase3a*`・`slides`・`htmlpage` の e2e は 178 件通過・2 件 skip（撮影用）。
+- **壊して確認**：md を常に出す・`deckSource` を外す・deck 判定を常に真にする・並び順を逆にする、の 4 つとも、Vitest が落ちた。e2e 側でも、deck のページの md 有無と位置の判定が落ちる（**実際に落ちたのは実装前のみ**）。
+- **スクリーンショット**（`/tmp/Pptx2-shots/`）：1360 と 375 のライトを撮り、`bar-1360-crop.png` で、deck のページの上のバーに PowerPoint と HTML の 2 つが並ぶことを担当が見た。`menu-375-light.png` では、メニューに「PowerPoint で保存」が出ている。
+- **件数（親の作業ツリー）**：Vitest **2738 件（223 ファイル）通過**・lint 0（info 1）・typecheck・build 成功・関係する e2e 96 通過・2 スキップ・失敗 1（`max-view:667`：既知の不安定：その後、単独 3 回通過：1 度は 4 回中 3 回落ちたが、再実行で通った：**不安定**）。**全体の e2e は、この変更の後は流していない**：上の「親による全体の再確認（最終：F75・解説の固定の高さの後）」の全体 1091 通過・失敗 0 は、**この変更（Pptx2）の前**の結果。
+- **注意**：**deck のソース（`vN.html` の元ファイル）を保存する手段が、上のバーからはなくなる**（必要なら CLI・ファイルなど別の手段：担当の報告）。**枠が届くまでの短い間、deck のページの上のバーから PowerPoint が一時的に欠ける**（その間は「HTML を保存」のみ）。本文（ソース）が届く前の、一瞬の disabled 状態の md ボタン（既存の動き）は変えていない。
+- **未確認**：全体の e2e（この変更の後）・Chrome 以外・PowerPoint 実機（上のとおり）。
+
 
 ### 人間の確認待ち
 
