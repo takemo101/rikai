@@ -2326,6 +2326,42 @@ AI は、これらを合格にしない。
 - 付けたあと、Vitest を全体で流した結果：**2884 件（241 ファイル）すべて通過**（1 回）。複数回の繰り返しは、していない。
 
 
+### フローモード（F77。FL0〜FL5。0.4.0）（2026-12-15）
+
+**対象**：F77（フローモード。[flow.md](features/flow.md)）。ブランチ `feat/flow`・版 0.4.0。**段階**：FL0（契約）・FL1（表示）・FL2（コメント）・FL3（変更を重ねる）・FL4（書き出し）・FL5（AI への指示・eval）。担当はそれぞれ、複製（`/tmp/<名前>`）で作業し、パッチを作って、親の作業ツリーに合成した。**この節の件数は、親の観測と、各担当の報告を、区別して書く**（担当の報告は、複製での値で、合成後の全体ではない）。**状態は [status.md](status.md)（実装済み・一部確認・利用者の承認はまだ）**。決定は [ADR-0090](decisions/0090-flow-page-kind.md)・[0091](decisions/0091-flow-layout-dagre.md)・[0092](decisions/0092-flow-anchor.md)。
+
+**親の作業ツリー（全部が合成されたあと）の観測**：
+
+- **Vitest：3126 件（259 ファイル）全通過**。
+- **e2e：全体 1 回で、1145 件通過・1 件失敗**。失敗は `flow-comments:236`：**統合の不整合**（各担当は、別々の複製で作っていた）。FL3 の「変更を重ねる」が、v2 の既定表示（`ui.showChanges` の既定 true）になり、FL2 のテストが、カード 4 枚を期待していて、落ちた（[INFERENCE]：「変更を重ねる」の図は、前の版のカードも含む和のグラフなので、枚数が合わなかった）。**テストを「通常」へ切り替えるよう直し、単独で 10 件通過**（`flow-comments.spec` の全体）。**直したあとの、全体の e2e は流していない**。
+- **この節の書き手は、親の作業ツリーでの format・lint・typecheck・build の結果を、観測していない**（記録は、親が足す）。`app/test/build.test.ts`（コミットした `public/` とビルドの出力の一致）は、`public/`・`rikai.js` を、ビルドして、コミットしたあとに通るはず（[INFERENCE]：この節の書き手は、流していない）。
+
+**各担当の確認**（担当の報告。複製での値）：
+
+| 段階 | 確認したこと（観測） |
+|---|---|
+| **FL0 契約**（31 ファイル） | format・lint・typecheck・build・Vitest（251 ファイル・2966 件）が通った（e2e は流していない：画面を作らない）。**検査と分岐を 1 つずつ外す変異 33 件のうち、最初は 7 件が生き残り**、試験を足して、全件が落ちることを確かめた。`schemaFor`（flow で 3・html で 2・なしで 1・下げない）・`pageExt` の網羅・**`golden-before-flow.json`：Markdown・HTML のトピックの `meta.json`・`threads.json` が、1 バイトも変わらない**・`apply` が「誤りが 1 つでもあれば、何も書かない」・`locateFlow`・`diffFlows`・`edgeIdOf`・`where-flow`・`new --flow`・`/api/page` の 3 択・html-app の枠の入口が flow を断ること。**FL1 が差し替える暫定**：`App.tsx` の「準備中」の表示・保存ボタンの停止 |
+| **FL1 表示**（27 ファイル） | Vitest（253 ファイル・2997 件。画面の設定は 171 ファイル・1892 件）が通った。**e2e `flow.spec` 12 件が通った**（枚数・向き・種類の形・色調・選択・拡大縮小・LOD・矢印キー・子ページの往復・ダーク・狭い窓〔520px〕・最大表示・XSS・変更を重ねるなどの非表示・Markdown の不変）。関連の spec（outline・docbar-layout・compare-switch・compare・hide-marks・max-view・bars-and-frames・closed-view・panel）と合わせて 151 件が通った（**負荷で、`compare.spec` の「開閉 50 回」が 1 回、`flow.spec` の「戻ったときの姿勢」が 3.6px ずれて 1 回落ち、単独・再実行では通った**：姿勢は 10px 以内の許容にした）。**壊して確認した 8 通り**（`id` 順の正規化・そろえ・修飾キーと IME のガード・ドラッグ後の click のガード・`DocBar` のゲート・題を `innerHTML` にする・「中央へ寄せる」の合図・札のない線に札を付ける）。**実測**：dagre・chunk・配置の時間・版をまたぐ安定は、[flow.md の「実測」](features/flow.md#実測)・[ADR-0091](decisions/0091-flow-layout-dagre.md)。外への通信は、e2e のフィクスチャで 0 件。lint の info 1 件（`overlay/DensityStrip.tsx:197`）は、基準にもある既存分 |
+| **FL2 コメント**（21 ファイル） | format・lint・typecheck が通った。Vitest（255 ファイル・3045 件）が通った。**e2e `flow-comments.spec` 10 件が通った**。関係する既存の e2e（`flow`・`hide-marks`・`panel`・`max-view`・`reanchor`・`density`・`slide-comments`・`page-comments`・`page-follow`・`focus`・`side-nav`・`outline`）を合わせて 179 件が通った。**壊して確認**：Vitest は 3 か所を壊して 3 件が落ちた・e2e は、フローのコメントに文のページの言葉が混ざる状態にして「版 2」が落ちた（そのとき足した「文の言葉が出ない」の確認が効いた）・印を隠す設定の無視で「印を隠す」が落ちた。**所有外に触れた箇所**：`panel/ThreadCard.tsx`（数行）・`test/web/flow-page.test.tsx` の 1 件 |
+| **FL3 変更を重ねる**（9 ファイル） | **`FlowCanvas` の `marks` の受け口が、まだなく**、そのままでは型が通らない（FL2 と合わせると解消する）。試験用の受け口（最小。パッチには含まない）を入れた状態で、biome・tsc・`vite build`・Vitest（255 ファイル・3044 件）が通った。**e2e `flow-compare.spec` 8 件**と、`flow`・`compare`・`compare-switch`・`html-page-compare`・`slide-compare`・`docbar-layout`・`hide-marks`・`read-only-view` を合わせて 99 件が通った。**壊して確認した 7 通り**（印の取り違え・削除の欠落・印の入れ物がプロトタイプを持つ・前の版の番号・`DocBar` で並べるを出す・線の `id` を書かない・和のグラフを使わない）。ライト・ダーク・520px のスクリーンショットを見た。**未測定**：200 枚の大きいフローでの和のグラフの配置の時間と DOM の数 |
+| **FL4 書き出し**（`public/`・`rikai.js` を除く） | format・lint・typecheck が通った。Vitest（`build.test.ts` を除く 256 ファイル・3091 件）が通った。**新規**：`export-flow.test.ts`（57 件：**壊した文書 44 種を `auditFlowExport` が落とす**：`<script>`・`on*`・`<a href>`・`<img>`・`<iframe>`・`<link>`・`<base>`・`foreignObject`・`url(`・`@import`・CSP の改変など）・`save-flow.test.tsx`（8 件）・`export-golden.test.ts`（**Markdown・`standaloneHtml` 3 種の出力の SHA-256 とファイル名：基準のコードでも同じ値になった**）。**e2e `flow-export.spec` 9 件が通った**（実 Chrome で `file://` 表示・`<script>` 0・外への要求 0〔JS なしも〕・AI の文字が文字として出る・書き換えた文書の CSP・カード位置・線の `d`・札の位置が画面と ±1.5px 以内・長い題とあらすじが 2 行で省かれる様子・ライト／ダークで AA 4.5:1・カード 200 枚・線 400 本で約 1 秒・幅 1280／760／420px でボタン 24px 以上）。**既存**：`download.spec`・`save-html.spec` が通った。**壊して確認**：属性の許可チェックを無効にすると 6 件・`innerHTML` に変えるとエスケープ系 6 件が落ちた（`<script>` の許可は、別の構造検査も落とすため、単独の落ちには出ない）。`App.tsx`（FL1 所有）の 1 行・`flow.spec`・`flow-page.test.tsx` の期待を、更新した |
+| **FL5 AI への指示・eval**（18 ファイル） | biome・tsc・Vitest（252 ファイル・3000 件。`test/eval`・`server/plugin.test.ts` を含む）が通った。**`pnpm run eval:dry`：20 ケースが OK**。**検査の条件を 6 か所ずつ外す変異**で、テストか dry のどちらかが落ちた（`misplaced` だけは、dry が通り、テストだけが落ちた）。`SKILL.md`・`poll-output.md` の例は、本物の `cmdApply`・`poll` に流し直して照合した（`skill-examples.test.ts`）。build・e2e は流していない（`src` を変えていない）。**悪い見本は、合計 44 件** |
+
+**実際の AI の eval**（`claude -p`。各 1 回。**合格とは言えない**）：`flow-create` は、全軸 100%（13 枚・意味の分かる短い `id`）：`flow.md` の `id`・線の説明を直す前の指示での結果。`flow-revise` は、全軸 100%：**1 回目は、ケースが `flow.md` の例と同じ題材・同じコメントで、AI が例をほぼ写せたため、結果として採らず**、ケースの題材を記事の公開に変えて 2 回目を流した（AI の呼び出しは、指示の「最大 2 回」に対し、計 3 回）。`flow-subpage`・`flow-keep-md` は、実際の AI では流していない（dry のみ）。**複数回の平均は、取っていない**。結果の JSON は、担当の複製の `/tmp/FL5-eval-*.json`（リポジトリの外・消えうる）。
+
+**設計書からの変更点**：段階ごとに、[flow.md の「段階ごとの実装」](features/flow.md#10-段階ごとの実装fl0fl5)。**統合のとき、各担当が別々に決めた「契約」の食い違い**：①`FlowCanvas` の `marks`（FL3 が渡し、FL2 が受ける）②`flowSel.reveal`（FL3 が線の中央寄せのために直接 `setState`）③`marks` の `id` の名前空間（カードと線が分かれていない）④FL2 と FL3 の e2e の前提（上の `flow-comments:236`）。①②③は、FL2・FL3 の報告に注意として書かれていた。
+
+**変更範囲**（`git diff --name-only a9c7713..HEAD`。a9c7713 は、設計の基準 `main`）：`app/src` 58 ファイル（`web` 46・`server` 6・`cli` 3・`shared` 3）・`app/test` 25・`app/e2e` 4・`app/eval` 12・`skills/rikai`（`SKILL.md`・`references/flow.md`・`references/poll-output.md` の 3 ファイルと、生成物）。設計時の見積もり（`app/src` 約 48 ファイル）より、10 ファイル多い。
+
+**人の確認待ち**（自動の観測では、していない。**合格にしない**）：
+
+- **実際の使い心地**（実際のマウスで、カードを選ぶ・拡大縮小・移動・子ページへ移る・戻る・コメントを付ける）。**配置が、使えるものか**（構造を変える直しで、カードが動くこと）：利用者は、実物を見る前に、自動配置でよいと決めた。
+- **タッチ**（ピンチ・ドラッグ）・**Safari・Firefox・Windows・Linux**・**スクリーンリーダー**・ブラウザのズーム 110〜125%・実機の GPU Chrome での描画の滑らかさ。
+- **実際の AI が作るフローでの、配置の安定**（実測は、作り物のランダムなフロー）・**実際の AI が、`id` を保つか**（eval は各 1 回）・実際の Claude Code からの通し（`/rikai` で、フローを作り、コメントを受け、新しい版で応える）。
+- 書き出した HTML を、Chrome 以外で `file://` で開くこと・OS の外観の切り替えでの見え方。
+- **N3 の判断（隔離の枠を使わない）の、独立レビュー（安全性）**。
+- 200 枚の和のグラフ（「変更を重ねる」）の時間と DOM の数・古い rikai が flow のトピックを開けない（409）ことの、実際の古い rikai での確認。
+
 ## 更新の扱い
 
 - 新しい確認を足すときは、日付・環境・操作・観測・制約を書く。過去の記録は、書き換えず、新しい記録で結び付ける。
