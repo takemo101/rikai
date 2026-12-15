@@ -44,6 +44,16 @@
 
 - **Vitest（担当の報告）**：関係する 86 ファイル・992 件が通った。`export-flow.test.ts` は 118 件（FL4 の壊した文書 44 種に、スクリプトの書き換え・足したスクリプト・CSP の書き換え・子ページの `<script>`／`onerror`／`javascript:`／`<a href=外>` などを足した）。**子ページ検査を外して実行し、関連する 25 件が落ちることを確かめた**。
 - **e2e（担当の報告）**：`flow-export.spec.ts` 20 件・既存の保存系 5 ファイル（`save-html-md`・`-host`・`-toc`・`-zip`・`html-page-standalone`）68 件が通った。書き換えた文書で、CSP が足されたスクリプトを止めること・50 ページ超（53 ページ）で含めず注記が出ること・スクリプトなしの見え方・ライト・ダーク・狭い窓を、確かめた。
+- **独立レビュー（安全性）を受けた**（2026-12-15。担当 FlowExportSec。**読解による判断で、実行はしていない**：使えたのは読み取りの道具だけで、node を動かせなかった）。**結論：マージ可。High・Medium はなし。Low 4 件・Info 5 件**。文書に入る AI の文字は、すべて `textContent`・`setAttribute` で入るか、`PURIFY` と監査を通った子ページの DOM としてだけ入り、スクリプトに AI のデータが流れる道は、見つからなかった。固定スクリプトに `eval`・`Function`・`innerHTML`・`document.write`・`postMessage`・`location` への代入はなく、`location.hash` は `ID` の形を検査してから使う。CSP は `default-src 'none'`・ハッシュ 1 つの `script-src`・`'unsafe-hashes'` なしで、外へ出る経路が実質ない。
+- **Low 4 件は、すべて直した**（担当 FlowExport2。先に失敗するテスト〔壊す表に 18 件。直す前に落ちたのは 16 件〕を書いてから）：
+  - **L1（子ページの `class` が無制限で、書き出した文書の中で、全画面の偽装ができる）**：子ページのクラスを**許可表**にした（`exportFlowParts.ts` の `isDocClass`・`isIslandClass`。`tidy()` が落とし、`auditDocBody` が同じ表で検査する）。定数 CSS は、`body>.rk-app`・`.rk-app>.rk-links`・`.rk-app>.rk-body` のように、**子の位置で縛った**。**`.rk-docs>.rk-doc{contain:layout paint}`** で、どんなクラス・位置指定でも、子ページの区画の外へ出ない。
+  - **L2（図の CSS の検査が、エスケープと一部の関数で素通りする）**：`CSS_BAD` に `image-set(`・`-webkit-image-set(`・`src(`・`image(`・`cross-fade(`・`element(`・`paint(` を足した。**子ページの図の領域**（`<style>` と `style` 属性）では、`\` があれば拒否する（画面から取った規則の `<style>` には、掛けない：`app.css` が使うため）。
+  - **L3（`img` の `data:image/svg+xml` を許し、`href` では禁止している食い違い）**：子ページの `img` で `data:image/svg…` を拒否する。`tidy()` が、SVG の画像・base64 でない `data:` の画像を、代わりの文字（`.img-blocked`）に置き換える（書き出せなかったものに数え、トーストに出る）。標準の書き出し（非 flow）は変えていない。
+  - **L4（子ページ 1 つに許可外の要素があると、保存ボタン全体が失敗し、原因が分からない）**：検査の説明に**ページ ID** を付ける（「子ページ <ID> の本文が…通らなかった」：ID は `FLOW_PAGE_ID` の形に限り、本文は入れない）。`tidy()` が、動画・音声・`source`・`track`・`picture`・`canvas`・`map`・`area` を、**中の文字にしてから**検査に回す（検査は、緩めていない）。
+  - **Info のうち I1 と I5 も直した**：I1（`.rk-doc` の取り違え）は、`.rk-docs > .rk-doc` に絞り、`byId`・`labels`・`docs` を `Object.create(null)` にした（スクリプトが変わったので `FLOW_SCRIPT_SHA256` を更新した：テストが一致を確かめる）。I5（試験の穴）は、壊す表に足した（`<area href=外>`・SVG `a` の `xlink:href`・`<video src=data:>` は、直す前から落ちていた回帰用）。
+- **直さなかった Info**：**I2**（1 ページ分の Markdown が、5MB の判定より先に、最後まで描かれる：描画の待ちは 1 ページ 15 秒で、全体の上限はない。ローカルのアプリなので、実害は小さい）・**I3**（画像の `..`：`assetSrcOfRef` が `..` を残し、ブラウザが畳むので、同一オリジンの別の `/asset/…` を取りに行ける。標準の書き出しと同じで、今回の変更ではない。サーバー側の `/asset` の検査は、レビューで読んでいない）。I4（トーストにアセット名を出す）は、既存の `htmlSaved` と同じ流儀で、N6 の違反ではないと判断された。
+- **レビューで未確認**：Firefox・Safari での `file://` の CSP とパーサーの差・実ブラウザでの実行・「画像を新しいタブで開く」の `data:` SVG の実挙動（L3）・`app.css` の全文（クラス名だけで `position:fixed` になる規則のすべて）・`/asset/` のサーバー側の検査・`drawioSvg.ts` の全文・Mermaid の出力の実測。**`FLOW_SCRIPT_SHA256` は、レビュー側では再計算していない**（`export-flow.test.ts` の試験が、定数との一致を確かめる）。
+- **直したあとの観測**（担当の報告）：Vitest 全体 262 ファイル・3264 件が通った・`tsc` が通った・e2e は `flow-export` 20 件と `download`・`save-html` の 40 件、保存系 5 ファイルの 68 件が通った・ゴールデン（標準の書き出し）は変わっていない。**直した分の、独立した再レビューは、受けていない**。
 - 全体の件数・全体の e2e は、[検証記録](../verification.md#flowux見やすさ選択の強調と-flowexport2html-の書き出しf770402026-12-15)。
 
 ## 既知の点（残る課題）
@@ -51,5 +61,5 @@
 - 実機のタッチ（2 本指のピンチ）は、実機では試していない。
 - 5MB の合計上限は、単体テストでの代用でだけ確かめた。描画の待ちは、1 ページごとに 15 秒で、全体の上限は設けていない。
 - Mermaid は、jsdom では描けないため、Chrome の e2e だけで確かめた。
-- **N3 の判断（書き出しに定数スクリプトを入れる）の、独立レビュー（安全性）は、受けていない**。
+- **直した分（L1〜L4・I1・I5）の、独立した再レビューは、受けていない**。上の「残るもの」：図・数式の置き場を装った生 HTML（`<div class="math-block">` など）の中では、文書の部品の名前だけを拒む反転した表が適用され、`viewpop` のような画面専用のクラスは通る（`contain` で、子ページの区画の中に閉じ込められるので、影響は、区画内の見た目だけ）。Firefox・Safari での `contain: paint` の見え方・Mermaid が作る CSS に `\` が入る場合は、未確認。
 - 選ぶと矢じりが大きくなる表現は、書き出しにない。
