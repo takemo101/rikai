@@ -165,7 +165,14 @@ test('スクリプトは定数：AI の文字を含まない・ASCII だけ（�
   expect([...s].every((c) => c.charCodeAt(0) < 0x80)).toBe(true);
   expect(s).not.toMatch(/<\/script|<!--/i);
   expect(s).not.toMatch(
-    /\beval\b|new Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|fetch\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|importScripts/,
+    /\beval\b|new Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|fetch\(|XMLHttpRequest|WebSocket|sendBeacon|importScripts|sessionStorage|indexedDB|document\.cookie/,
+  );
+  // 保存は、外観の選び 1 つだけ（標準の書き出しと同じキー：読む・書く・消すだけ）
+  const uses = s.match(/localStorage[^(]*\(/g) ?? [];
+  expect(uses.length).toBeGreaterThan(0);
+  for (const u of uses) expect(u).toMatch(/^localStorage\.(?:getItem|setItem|removeItem)\($/);
+  expect(s.match(/(?:getItem|setItem|removeItem)\(([^)]*)\)/g)?.every((c) => /\((?:KEY|KEY, mode)\)$/.test(c))).toBe(
+    true,
   );
   // 書き出した文書の中のスクリプトは、定数と同じ文字
   const { html } = build();
@@ -180,6 +187,68 @@ test('定数のスタイルに、外を読みに行く記述（@import・url(）
   expect(FLOW_STYLE).toContain('.fe-label-sel');
   expect(FLOW_STYLE).toContain('prefers-color-scheme');
   expect(FLOW_STYLE).toContain('prefers-reduced-motion');
+});
+
+test('定数のスタイル：モーダル（幅 min(960px, 92vw)・高さ最大 88vh・中でスクロール・読みやすい幅 72ch・狭い窓は全面）・外観の選び（data-theme が、OS の設定より先）・印刷はライト・動きを減らす', () => {
+  expect(FLOW_STYLE).toContain('width:min(960px,92vw)');
+  expect(FLOW_STYLE).toContain('max-height:88vh');
+  expect(FLOW_STYLE).toContain('max-width:72ch');
+  expect(FLOW_STYLE).toMatch(/\.rk-pane-scroll\{[^}]*overflow:auto/);
+  expect(FLOW_STYLE).toMatch(/@media \(max-width:760px\)\{[^@]*\.rk-pane\{width:100%;height:100%;max-height:none/);
+  // モーダルは、スクリプトが動くときだけ（動かないときは、図の下に並ぶ）：幕・位置の指定は、html.rk-js の下
+  for (const line of FLOW_STYLE.split('\n').filter((l) => /position:fixed;inset:0;z-index:50/.test(l)))
+    expect(line.startsWith('html.rk-js .rk-modal')).toBe(true);
+  // 外観：選びがあれば（data-theme）、OS の設定より優先。ライト・ダークの両方で描いた図も
+  expect(FLOW_STYLE).toContain(':root[data-theme=light]{color-scheme:light}');
+  expect(FLOW_STYLE).toContain(':root[data-theme=dark]{color-scheme:dark}');
+  expect(FLOW_STYLE).toContain(
+    '@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .rk-light{display:none}:root:not([data-theme=light]) .rk-dark{display:block}}',
+  );
+  expect(FLOW_STYLE).toContain(':root[data-theme=dark] .rk-light{display:none}');
+  // 印刷：選びに関わらず、ライト（`light-dark()` の切り替えの変数も）・ライトの図
+  expect(FLOW_STYLE).toMatch(
+    /@media print\{:root,:root\[data-theme\]\{color-scheme:light;--lightningcss-light:initial;--lightningcss-dark: \}/,
+  );
+  expect(FLOW_STYLE).toContain('.rk-light{display:block!important}.rk-dark{display:none!important}');
+  expect(FLOW_STYLE).toContain(
+    '@media (prefers-reduced-motion:reduce){.fc,.rk-pane,.rk-modal{transition:none!important;animation:none!important}}',
+  );
+  expect(FLOW_STYLE).toContain('@media (prefers-reduced-motion:no-preference){html.rk-js .rk-modal{animation:rk-fade');
+  // スクリプトが動かないとき：外観の選び・ボタンは出さない（効かない）
+  expect(FLOW_STYLE).toContain('html:not(.rk-js) .flowbar :is(button,.fb-pct,.fb-theme){display:none}');
+});
+
+test('外観の選び：自動｜ライト｜ダークの 3 つのボタン（標準の書き出しと同じ文言「ライトとダークを切り替える」）。静的な押した状態はない（スクリプトが付ける）・ボタンは type=button', () => {
+  const doc = parse(build().html);
+  const group = $(doc, '#rk-appearance');
+  expect(group.getAttribute('role')).toBe('group');
+  expect(group.getAttribute('title')).toBe('ライトとダークを切り替える');
+  expect(
+    [...group.querySelectorAll('button')].map((b) => [
+      b.getAttribute('data-mode'),
+      b.textContent,
+      b.getAttribute('type'),
+    ]),
+  ).toEqual([
+    ['auto', '自動', 'button'],
+    ['light', 'ライト', 'button'],
+    ['dark', 'ダーク', 'button'],
+  ]);
+  expect(group.querySelectorAll('[aria-pressed]')).toHaveLength(0);
+  expect(doc.documentElement.hasAttribute('data-theme')).toBe(false); // 保存した選びは、スクリプトが付ける（文書には、埋め込まない）
+});
+
+test('モーダルの骨組み：幕（div.rk-modal）の中に、詳細（section.rk-pane）。role・aria-modal は、静的に持たない（スクリプトが動くときだけ宣言する）・図と並ぶ（body の 2 つめ）', () => {
+  const doc = parse(build().html);
+  const modal = $(doc, '#rk-modal');
+  expect(modal.localName).toBe('div');
+  expect(modal.parentElement?.id).toBe('rk-body');
+  expect([...modal.children].map((e) => e.id)).toEqual(['rk-pane']);
+  const pane = $(doc, '#rk-pane');
+  expect(pane.localName).toBe('section');
+  for (const n of ['role', 'aria-modal', 'tabindex', 'hidden']) expect(pane.hasAttribute(n), n).toBe(false);
+  expect(modal.hasAttribute('role')).toBe(false);
+  expect($(doc, '#rk-pane-close').getAttribute('aria-label')).toBe('閉じる');
 });
 
 // ---- 配置：画面と同じ ----
@@ -542,6 +611,78 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
   ['ボタンの文言を変える', (d) => $(d, '#rk-fit').setAttribute('title', '改ざん')],
   ['面の枠に要素を足す', (d) => $(d, '#rk-pane-scroll').append(d.createElement('div'))],
   ['面に属性を足す', (d) => $(d, '#rk-pane').setAttribute('onclick', 'alert(1)')],
+  // ---- モーダルの骨組み（幕・詳細の枠）・外観の選び：書き換え・偽装 ----
+  ['モーダルの幕に onclick', (d) => $(d, '#rk-modal').setAttribute('onclick', 'alert(1)')],
+  [
+    'モーダルの幕に style（外を覆う位置の指定）',
+    (d) => $(d, '#rk-modal').setAttribute('style', 'position:fixed;inset:0'),
+  ],
+  ['モーダルの幕に、静的な role=dialog', (d) => $(d, '#rk-modal').setAttribute('role', 'dialog')],
+  [
+    'モーダルの詳細に、静的な aria-modal（動かないときに、背景を隠す宣言）',
+    (d) => $(d, '#rk-pane').setAttribute('aria-modal', 'true'),
+  ],
+  ['モーダルの詳細に、静的な role=dialog', (d) => $(d, '#rk-pane').setAttribute('role', 'dialog')],
+  ['モーダルの詳細に、tabindex', (d) => $(d, '#rk-pane').setAttribute('tabindex', '0')],
+  ['モーダルの詳細に hidden', (d) => $(d, '#rk-pane').setAttribute('hidden', '')],
+  ['モーダルの幕の class を変える', (d) => $(d, '#rk-modal').setAttribute('class', 'rk-modal evil')],
+  ['モーダルの幕の id を変える', (d) => $(d, '#rk-modal').setAttribute('id', 'other')],
+  [
+    'モーダルの幕を外して、詳細だけにする',
+    (d) => {
+      const m = $(d, '#rk-modal');
+      m.replaceWith(...m.childNodes);
+    },
+  ],
+  [
+    'モーダルの幕を、2 重にする',
+    (d) => {
+      const m = $(d, '#rk-modal');
+      const outer = d.createElement('div');
+      outer.className = 'rk-modal';
+      m.replaceWith(outer);
+      outer.append(m);
+    },
+  ],
+  ['モーダルの幕に、要素を足す（偽の詳細）', (d) => $(d, '#rk-modal').append(d.createElement('div'))],
+  [
+    'モーダルの詳細を、aside にする',
+    (d) => {
+      const p = $(d, '#rk-pane');
+      const a = d.createElement('aside');
+      for (const n of p.getAttributeNames()) a.setAttribute(n, p.getAttribute(n) ?? '');
+      a.append(...p.childNodes);
+      p.replaceWith(a);
+    },
+  ],
+  ['モーダルの閉じるボタンの文言を変える', (d) => $(d, '#rk-pane-close').setAttribute('aria-label', '改ざん')],
+  ['モーダルの閉じるボタンを submit にする', (d) => $(d, '#rk-pane-close').setAttribute('type', 'submit')],
+  ['モーダルの題の見出しを変える', (d) => setText(d, '#rk-pane-title', '改ざん')],
+  ['モーダルの詳細を、図の外（body の直下）へ出す', (d) => d.body.append($(d, '#rk-modal'))],
+  ['外観の選びのボタンの data-mode を変える', (d) => $(d, '[data-mode="dark"]').setAttribute('data-mode', 'evil')],
+  [
+    '外観の選びのボタンを 1 つ増やす',
+    (d) => $(d, '[data-mode="dark"]').after($(d, '[data-mode="dark"]').cloneNode(true)),
+  ],
+  ['外観の選びのボタンを 1 つ消す', (d) => $(d, '[data-mode="auto"]').remove()],
+  ['外観の選びのボタンの文言を変える', (d) => $(d, '[data-mode="dark"]').lastChild?.replaceWith('改ざん')],
+  ['外観の選びのボタンに onclick', (d) => $(d, '[data-mode="dark"]').setAttribute('onclick', 'alert(1)')],
+  ['外観の選びのボタンを submit にする', (d) => $(d, '[data-mode="dark"]').setAttribute('type', 'submit')],
+  ['外観の選びのボタンに、静的な aria-pressed', (d) => $(d, '[data-mode="dark"]').setAttribute('aria-pressed', 'true')],
+  ['外観の選びの群に、data-unsaved', (d) => $(d, '#rk-appearance').setAttribute('data-unsaved', '')],
+  ['外観の選びの群の説明を変える', (d) => $(d, '#rk-appearance').setAttribute('title', '改ざん')],
+  ['外観の選びの群を消す', (d) => $(d, '#rk-appearance').remove()],
+  [
+    '標準の書き出しの外観ボタン（#rk-theme）を、足す（偽装）',
+    (d) => {
+      const b = d.createElement('button');
+      b.id = 'rk-theme';
+      b.className = 'rk-theme';
+      $(d, '.flowbar').append(b);
+    },
+  ],
+  ['外観の選びの絵を、画像に差し替える', (d) => $(d, '[data-mode="dark"] svg').replaceWith(d.createElement('img'))],
+  ['html に、data-theme を埋め込む（保存した選びを装う）', (d) => d.documentElement.setAttribute('data-theme', 'dark')],
   ['<html> に属性', (d) => d.documentElement.setAttribute('onload', 'alert(1)')],
   ['<body> に属性', (d) => d.body.setAttribute('onload', 'alert(1)')],
   [
@@ -777,6 +918,69 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
     (d) => docBody(d).querySelector('p')?.setAttribute('class', 'fc'),
   ],
   ['子ページの要素に、任意のクラス', (d) => docBody(d).querySelector('p')?.setAttribute('class', 'hidden')],
+  [
+    '子ページに class="rk-modal" の偽の幕（窓いっぱいに覆う）',
+    (d) => {
+      const x = d.createElement('div');
+      x.className = 'rk-modal';
+      x.textContent = '偽';
+      docBody(d).append(x);
+    },
+  ],
+  [
+    '子ページの要素に、class="fb-theme"（外観の選びの偽装）',
+    (d) => docBody(d).querySelector('p')?.setAttribute('class', 'fb-theme'),
+  ],
+  [
+    '子ページの要素に、class="fb-th"（外観の選びのボタンの偽装）',
+    (d) => docBody(d).querySelector('p')?.setAttribute('class', 'fb-th'),
+  ],
+  [
+    '子ページの要素に、class="rk-pane-scroll"',
+    (d) => docBody(d).querySelector('p')?.setAttribute('class', 'rk-pane-scroll'),
+  ],
+  [
+    '子ページに、外観の選びの id（rk-appearance）を持つ要素',
+    (d) => docBody(d).querySelector('p')?.setAttribute('id', 'rk-appearance'),
+  ],
+  [
+    '子ページに、モーダルの id（rk-modal）を持つ要素',
+    (d) => docBody(d).querySelector('p')?.setAttribute('id', 'rk-modal'),
+  ],
+  [
+    '子ページに、data-mode を持つ偽のボタン（外観の選びの偽装）',
+    (d) => {
+      const b = d.createElement('button');
+      b.setAttribute('data-mode', 'dark');
+      docBody(d).append(b);
+    },
+  ],
+  [
+    '子ページの図の中に、文書の部品のクラス（rk-modal）',
+    (d) => {
+      const b = d.createElement('div');
+      b.className = 'mermaid-block';
+      const s = d.createElementNS(svgNs, 'svg');
+      const g = d.createElementNS(svgNs, 'g');
+      g.setAttribute('class', 'rk-modal');
+      s.append(g);
+      b.append(s);
+      docBody(d).append(b);
+    },
+  ],
+  [
+    '子ページの図の中に、外観の選びのクラス（fb-theme）',
+    (d) => {
+      const b = d.createElement('div');
+      b.className = 'mermaid-block';
+      const s = d.createElementNS(svgNs, 'svg');
+      const g = d.createElementNS(svgNs, 'g');
+      g.setAttribute('class', 'fb-theme');
+      s.append(g);
+      b.append(s);
+      docBody(d).append(b);
+    },
+  ],
   [
     '子ページの図の中に、文書の部品のクラス（rk-pane）',
     (d) => {

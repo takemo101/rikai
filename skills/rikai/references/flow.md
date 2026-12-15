@@ -13,7 +13,7 @@
 
 ```json
 {
-  "direction": "LR",
+  "direction": "TB",
   "cards": [
     {"id": "apply", "kind": "start", "title": "申請する", "summary": "申請者が、金額と理由を入力する", "tag": "申請者"},
     {"id": "check", "kind": "decision", "title": "金額は 5 万円以上？"},
@@ -33,7 +33,7 @@
 
 | キー | 意味 |
 | --- | --- |
-| `direction` | 配置の向き：`LR`（左→右。既定）／`TB`（上→下。手順が長く、縦に続くとき）。省略できる |
+| `direction` | 配置の向き：**`TB`（上→下。既定。省略すると、これ）**／`LR`（左→右）。**ふつうは、省略してよい（縦）**：画面は、縦に長い図を、下へ読み進める（ホイール）形で、分岐は横に広がる。**`LR` は、段が 3〜4 つまでの、短い直線の手順**（横に 1 画面で収まる）にだけ使う。長い手順・分岐の多いフローを `LR` にすると、横に長くなりすぎて読めない |
 | `cards[]` | **フローのカード**（1〜200 枚）。下の表 |
 | `edges[]` | **フローの線**（0〜400 本）。向きのある矢印。**戻り線（ループ）・複数の線は書ける**。自分へ戻る線（`from` = `to`）は書けない |
 
@@ -93,7 +93,7 @@
 ```bash
 rikai new expense-flow --title "経費の申請" --flow <<'JSON'
 {
-  "direction": "LR",
+  "direction": "TB",
   "cards": [
     {"id": "apply", "kind": "start", "title": "申請する", "summary": "申請者が、金額と理由を入力する", "tag": "申請者"},
     {"id": "receipt", "kind": "step", "title": "領収書を添付する", "tag": "申請者"},
@@ -136,7 +136,7 @@ JSON
     {
       "page": "root",
       "flow": {
-        "direction": "LR",
+        "direction": "TB",
         "cards": [
           {"id": "apply", "kind": "start", "title": "申請する", "summary": "申請者が、金額と理由を入力する", "tag": "申請者"},
           {"id": "receipt", "kind": "step", "title": "領収書を添付する", "tag": "申請者"},

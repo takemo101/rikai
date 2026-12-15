@@ -32,7 +32,7 @@ test('rikai new --flow：標準入力の Flow JSON から、フローのトピ�
   expect(r).toMatchObject({ ok: true, topic: 'expense', kind: 'flow' });
   expect(r.rootPage).toBe(path.join(dirOf('expense'), 'pages', 'root', 'v1.flow.json'));
   const saved = fs.readFileSync(r.rootPage, 'utf8');
-  expect(saved.startsWith('{\n  "direction": "LR",\n  "cards": [\n')).toBe(true);
+  expect(saved.startsWith('{\n  "direction": "TB",\n  "cards": [\n')).toBe(true);
   expect(JSON.parse(fs.readFileSync(path.join(dirOf('expense'), 'meta.json'), 'utf8'))).toMatchObject({
     schema: 3,
     pages: { root: { kind: 'flow' } },

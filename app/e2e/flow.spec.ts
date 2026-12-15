@@ -230,30 +230,41 @@ test('向き TB：段が、上から下へ。新しい版（apply）で、向き
   expect((await box(cardOf(page, 'apply'))).y).toBeLessThan((await box(cardOf(page, 'check'))).y);
 });
 
-test('選ぶ：カード・線の札・押せる線（本物のマウスで、線の上を押す）を選ぶと詳細が出る。背景を押すと外す。ドラッグのあとは外さない', async ({
+test('選ぶ：カード・線の札・押せる線（本物のマウスで、線の上を押す）を選ぶと、操作帯に出る。もう一度押す・「詳細を見る」で、詳細（モーダル）。背景を押すと外す。ドラッグのあとは外さない', async ({
   app,
   page,
 }) => {
   await make(app, EXPENSE());
   await openFlow(page);
-  await expect(page.locator('.flowdetail')).toHaveCount(0);
+  await expect(page.locator('.flowdetail')).toHaveCount(0); // 図の下の詳細の帯は、ない
+  await expect(page.locator('.flmodal')).toHaveCount(0);
 
   await cardOf(page, 'boss').click();
   await expect(cardOf(page, 'boss')).toHaveAttribute('aria-pressed', 'true');
   await expect(listOf(page, 'boss')).toHaveAttribute('aria-current', 'true');
-  await expect(page.locator('.flowdetail')).toContainText('上長が承認する');
-  await expect(page.locator('.flowdetail')).toContainText('3 営業日以内に判断する');
-  // つながる線（選ぶと、その線）
-  await page.locator('.fd-links button', { hasText: '承認' }).click();
-  await expect(page.locator('g.fe-sel')).toHaveCount(1);
-  await expect(page.locator('[data-edge-label="boss>pay"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.flowdetail')).toContainText('承認');
+  await expect(page.locator('.flowstrip')).toContainText('上長が承認する');
+  await expect(page.locator('.flmodal')).toHaveCount(0); // 1 回押すだけでは、詳細は開かない
+  await page.getByRole('button', { name: '詳細を見る' }).click();
+  const modal = page.getByRole('dialog');
+  await expect(modal).toContainText('上長が承認する');
+  await expect(modal).toContainText('3 営業日以内に判断する');
+  // つながる線（押すと、そのカードの詳細へ移る）
+  await modal.locator('.flm-link', { hasText: '支払う' }).click();
+  await expect(modal.locator('.flm-title')).toHaveText('支払う');
+  await expect(cardOf(page, 'pay')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.flmodal')).toHaveCount(0);
+  await expect(cardOf(page, 'pay')).toHaveAttribute('aria-pressed', 'true'); // 閉じても、選びは残る
 
   // 線の札
   await page.locator('[data-edge-label="check>boss"]').click();
-  await expect(page.locator('.flowdetail')).toContainText('amount >= 50000');
+  await expect(page.locator('.flowstrip')).toContainText('線');
+  await page.getByRole('button', { name: '詳細を見る' }).click();
+  await expect(page.getByRole('dialog')).toContainText('amount >= 50000');
+  await page.keyboard.press('Escape');
 
-  // 押せる線（札のない線）：線の中ほどを、本物のマウスで押す
+  // 押せる線（札のない線）：線の中ほどを、本物のマウスで押す（全体に合わせて、線が窓の中に見えるように）
+  await page.getByRole('button', { name: '全体に合わせる' }).click();
   const pt = await page.locator('[data-edge="apply>check"] .fe-hit').evaluate((p) => {
     const path = p as unknown as SVGPathElement;
     const m = path.getPointAtLength(path.getTotalLength() / 2);
@@ -262,28 +273,27 @@ test('選ぶ：カード・線の札・押せる線（本物のマウスで、�
   });
   await page.mouse.click(pt.x, pt.y);
   await expect(page.locator('g.fe-sel')).toHaveAttribute('data-edge', 'apply>check');
-  await expect(page.locator('.flowdetail')).toContainText('線');
+  await expect(page.locator('.flowstrip')).toContainText('線');
 
   // 背景を押すと外す
   const vp = await box(page.locator('.flowvp'));
   await page.mouse.click(vp.x + 6, vp.y + 6);
-  await expect(page.locator('.flowdetail')).toHaveCount(0);
+  await expect(page.locator('.flowstrip[data-sel-bar]')).toHaveCount(0);
 
   // ドラッグ（拡大してから、背景をつかんで動かす）：移動する・選びは外れない
   await cardOf(page, 'pay').click();
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '拡大', exact: true }).click();
   const before = await worldTransform(page);
   const vp2 = await box(page.locator('.flowvp'));
-  // 詳細の帯は、図の上端か下端に重なる：図の真ん中の高さで、つかむ
   await page.mouse.move(vp2.x + 8, vp2.y + vp2.height / 2);
   await page.mouse.down();
   await page.mouse.move(vp2.x + 80, vp2.y + vp2.height / 2 - 40, { steps: 6 });
   await page.mouse.up();
   expect(await worldTransform(page)).not.toBe(before);
-  await expect(page.locator('.flowdetail')).toContainText('支払う');
+  await expect(page.locator('.flowstrip')).toContainText('支払う');
 });
 
-test('拡大縮小：ボタン・ホイール（カーソルを中心に）・全体に合わせる・密度（LOD：縮小が進むと、あらすじ→題を出さない）', async ({
+test('拡大縮小：ボタン・Ctrl＋ホイール（カーソルを中心に）・全体に合わせる・密度（LOD：縮小が進むと、あらすじ→題を出さない）。ふつうのホイールは、移動', async ({
   app,
   page,
 }) => {
@@ -299,7 +309,9 @@ test('拡大縮小：ボタン・ホイール（カーソルを中心に）・�
   // ボタンで拡大
   const b = await box(vp);
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.keyboard.down('Control');
   for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -300);
+  await page.keyboard.up('Control');
   await expect.poll(() => pct(page)).toBeGreaterThan(fit * 2);
   // 読める倍率まで：題が出る→あらすじも出る
   while ((await pct(page)) < 70) await page.getByRole('button', { name: '拡大', exact: true }).click();
@@ -311,7 +323,9 @@ test('拡大縮小：ボタン・ホイール（カーソルを中心に）・�
   expect(await pct(page)).toBe(fit);
   await expect(vp).toHaveAttribute('data-lod', 'box');
   // 下限は全体に合わせる（これ以上、縮まない）
+  await page.keyboard.down('Control');
   await page.mouse.wheel(0, 1500);
+  await page.keyboard.up('Control');
   await expect.poll(() => pct(page)).toBe(fit);
 });
 
@@ -366,21 +380,27 @@ test('左のカード一覧：1 枚 1 行・Tab の止まりは 1 つ・矢印�
   await expect(cardOf(page, 'apply')).toBeInViewport({ ratio: 1 });
 });
 
-test('カードを開く：ダブルクリックで子ページへ（パンくずつき）・戻ると、選んでいたカードと拡大の姿勢が残る。page のないカードは動かない。詳細の「開く」・ブラウザの戻る', async ({
+test('カードを開く：ダブルクリックで詳細（モーダル）・「ページとして開く」で子ページへ（パンくずつき）・戻ると、選んでいたカードと拡大の姿勢が残る。page のないカードには、「ページとして開く」がない・ブラウザの戻る', async ({
   app,
   page,
 }) => {
   await makeWithPages(app);
   await openFlow(page);
-  await cardOf(page, 'apply').dblclick(); // page がない
+  await cardOf(page, 'apply').dblclick(); // page がない：詳細は開くが、移らない
   await expect(page).toHaveURL(new RegExp(`#/${SLUG}/root$`));
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ページとして開く' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   // 拡大して、カードを選び、開く
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '拡大', exact: true }).click();
   await listOf(page, 'boss').click();
-  await expect(page.locator('.flowdetail')).toBeVisible();
+  await expect(page.locator('.flowstrip[data-sel-bar]')).toBeVisible();
   const zoom = await pct(page);
   const transform = await settledTransform(page);
   await cardOf(page, 'boss').dblclick();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`#/${SLUG}/root$`)); // 詳細を開くだけ
+  await page.getByRole('button', { name: 'ページとして開く' }).click();
   await expect(page).toHaveURL(new RegExp(`#/${SLUG}/boss-approval$`));
   await expect(page.locator('#article')).toContainText('3 営業日以内。');
   await expect(page.locator('#article')).not.toHaveClass(/\bflow\b/);
@@ -399,9 +419,10 @@ test('カードを開く：ダブルクリックで子ページへ（パンく�
   expect(k1).toBeCloseTo(k0, 5);
   expect(Math.abs(x1 - x0)).toBeLessThanOrEqual(10);
   expect(Math.abs(y1 - y0)).toBeLessThanOrEqual(10);
-  // 詳細の「開く」・ブラウザの戻る
-  await listOf(page, 'check').click(); // 拡大した窓では、カードが、窓の端（左の一覧の取っ手の下）にあるので、一覧から選ぶ
-  await page.getByRole('button', { name: /子ページ「判断の規則」を開く/ }).click();
+  // 詳細の「ページとして開く」・ブラウザの戻る
+  await listOf(page, 'check').click(); // 拡大した窓では、カードが、窓の端（左の一覧の取っ手の下）にあるので、一覧から選ぶ（もう一度押すと、詳細）
+  await listOf(page, 'check').click();
+  await page.getByRole('button', { name: 'ページとして開く' }).click();
   await expect(page).toHaveURL(new RegExp(`#/${SLUG}/check-rules$`));
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`#/${SLUG}/root$`));
@@ -438,7 +459,8 @@ test('AI の文字は、文字として出る：<img onerror>・<script> を実�
   await openFlow(page);
   await expect(cardOf(page, 'check')).toContainText('<img src=x onerror="window.__xss=1">');
   await cardOf(page, 'check').click();
-  await expect(page.locator('.flowdetail')).toContainText('<script>window.__xss=2</script>');
+  await page.getByRole('button', { name: '詳細を見る' }).click();
+  await expect(page.getByRole('dialog')).toContainText('<script>window.__xss=2</script>');
   expect(await page.evaluate(() => window.__xss)).toBeUndefined();
   expect(await page.locator('#app img[src="x"], #article script, #article img').count()).toBe(0);
   expect(app.external).toEqual([]);
@@ -502,7 +524,13 @@ test('狭い窓（520px）：図は使える（ボタン・ドラッグ）・一
   await listOf(page, 'pay').click();
   await expect(cardOf(page, 'pay')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('nav.fl-list')).toBeHidden(); // ドロワーは、選んだら閉じる
-  await expect(page.locator('.flowdetail')).toContainText('支払う');
+  await expect(page.locator('.flowstrip')).toContainText('支払う');
+  // 狭い窓の詳細は、全面
+  await page.getByRole('button', { name: '詳細を見る' }).click();
+  const m = await box(page.getByRole('dialog'));
+  expect(m.width).toBeGreaterThanOrEqual(519);
+  expect(m.height).toBeGreaterThanOrEqual(799);
+  await expect(page.getByRole('dialog')).toContainText('支払う');
 });
 
 test('最大表示（F74）：図が窓いっぱい・選びが残る。Esc の順は、いつもどおり（最大表示を解く）。印を隠しても、図は変わらない', async ({
@@ -673,7 +701,7 @@ test('カードの選び：図の上のクリックでは、図は動かない�
   expect(await pct(page)).toBe(90);
 });
 
-test('小さい全体表示から、カードをダブルクリックして、子ページが開ける（1 回目の選びで、図は動かない：2 回目も、同じカードの上に当たる）', async ({
+test('小さい全体表示から、カードをダブルクリックして、詳細が開く → 「ページとして開く」で子ページへ（1 回目の選びで、図は動かない：2 回目も、同じカードの上に当たる）', async ({
   app,
   page,
 }) => {
@@ -684,11 +712,13 @@ test('小さい全体表示から、カードをダブルクリックして、�
   await settledTransform(page);
   const b = await box(cardOf(page, 'w03'));
   await humanDblclick(page, center(b).x, center(b).y);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'ページとして開く' }).click();
   await expect(page).toHaveURL(new RegExp(`#/${SLUG}/child-a$`));
   await expect(page.locator('#article')).toContainText('場面です。');
 });
 
-test('開いた直後（0.9）の位置からも、カードをダブルクリックして、子ページが開ける。拡大していても同じ', async ({
+test('開いた直後（0.9）の位置からも、カードをダブルクリックして、詳細が開く → 子ページへ。拡大していても同じ', async ({
   app,
   page,
 }) => {
@@ -699,19 +729,26 @@ test('開いた直後（0.9）の位置からも、カードをダブルクリ�
   await settledTransform(page);
   const b = await box(cardOf(page, 'w03'));
   await humanDblclick(page, center(b).x, center(b).y);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'ページとして開く' }).click();
   await expect(page).toHaveURL(new RegExp(`#/${SLUG}/child-a$`));
 });
 
-test('詳細の帯は、図に重なる（選んでも、選びを外しても、図の窓の大きさ・位置が変わらない）。選んだカードを覆うときだけ、上に出る（最大で図の 40%）', async ({
+test('操作帯は、図を覆わない・図を押さない：図の窓の下に、いつも同じ高さで置く（選んでも、選びを外しても、図の窓の大きさ・位置が変わらない）。細い 1 行・影も覆い（グラデーション）もない', async ({
   app,
   page,
 }) => {
   await makeWide(app, 'TB');
   await openFlow(page);
   const vp = page.locator('.flowvp');
+  const strip = page.locator('.flowstrip');
   const before = await box(vp);
+  const stripBefore = await box(strip);
   const t0 = await settledTransform(page);
-  // 図の下の端にあるカード（すっかり見えている中で、いちばん下）を、図の上で押す
+  // 図の窓の下に、重ならずに続く・細い 1 行
+  expect(stripBefore.y).toBeGreaterThanOrEqual(before.y + before.height - 1);
+  expect(stripBefore.height).toBeLessThanOrEqual(56);
+  // 図の下の端のカード（すっかり見えている中で、いちばん下）を選ぶ
   const bottom = await page.locator('#article .fc').evaluateAll((els, vpBox) => {
     const rows = els
       .map((e) => ({ id: e.getAttribute('data-card'), r: e.getBoundingClientRect() }))
@@ -728,32 +765,45 @@ test('詳細の帯は、図に重なる（選んでも、選びを外しても�
   expect(bottom).toBeTruthy();
   const low = await box(cardOf(page, bottom as string));
   await page.mouse.click(center(low).x, center(low).y);
-  await expect(page.locator('.flowdetail')).toBeVisible();
-  const after = await box(vp);
-  expect(after).toEqual(before); // 窓は、縮まない
+  await expect(page.locator('.flowstrip[data-sel-bar]')).toBeVisible();
+  expect(await box(vp)).toEqual(before); // 窓は、縮まない
   expect(await worldTransform(page)).toBe(t0); // 図は、動かない
-  const d = await box(page.locator('.flowdetail'));
-  expect(d.height).toBeLessThanOrEqual(after.height * 0.4 + 1);
-  expect(d.y).toBeGreaterThanOrEqual(after.y - 1);
-  expect(d.y + d.height).toBeLessThanOrEqual(after.y + after.height + 1);
-  // 選んだカードを覆わない：下の端のカードなら、上に出る
+  const sel = await box(strip);
+  expect(sel.y).toBe(stripBefore.y); // 帯は、同じ場所・同じ高さ
+  expect(sel.height).toBe(stripBefore.height);
+  // 選んだカードを覆わない（帯は、図の外）
   const card = await box(cardOf(page, bottom as string));
-  const covers = (a: { y: number; height: number }, b: { y: number; height: number }) =>
-    a.y < b.y + b.height && a.y + a.height > b.y;
-  expect(covers(card, d), '詳細の帯が、選んだカードを覆っている').toBe(false);
-  // 背景を押して外す（上に出た帯の下にあるカードは、押せない：外してから）。上の端のカードを選ぶと、下に出る
-  await page.mouse.click(after.x + after.width - 6, after.y + after.height / 2);
-  await expect(page.locator('.flowdetail')).toHaveCount(0);
-  const top = await box(cardOf(page, 'w00'));
-  await page.mouse.click(center(top).x, center(top).y);
-  await expect(cardOf(page, 'w00')).toHaveAttribute('aria-pressed', 'true');
-  const d2 = await box(page.locator('.flowdetail'));
-  expect(covers(await box(cardOf(page, 'w00')), d2)).toBe(false);
-  expect(d2.y + d2.height).toBeGreaterThan(after.y + after.height - 2);
-  // 背景を押して外す：窓は、そのまま
-  await page.mouse.click(after.x + after.width - 6, after.y + after.height / 2);
-  await expect(page.locator('.flowdetail')).toHaveCount(0);
+  expect(card.y + card.height).toBeLessThanOrEqual(sel.y + 1);
+  // 覆い・影を持たない（白いグラデーションのような覆いが、図の上に出ない）
+  const look = await strip.evaluate((e) => {
+    const cs = getComputedStyle(e);
+    const before = getComputedStyle(e, '::before');
+    const after = getComputedStyle(e, '::after');
+    return {
+      shadow: cs.boxShadow,
+      image: cs.backgroundImage,
+      position: cs.position,
+      before: before.content,
+      after: after.content,
+    };
+  });
+  expect(look.shadow).toBe('none');
+  expect(look.image).toBe('none');
+  expect(look.position).not.toBe('absolute');
+  expect(look.position).not.toBe('fixed');
+  expect(['none', 'normal']).toContain(look.before);
+  expect(['none', 'normal']).toContain(look.after);
+  // 図の窓の下端の、すぐ上の点は、図（窓・カード・線）の要素：帯ではない
+  const top = await page.evaluate(
+    (r) => document.elementFromPoint(r.x + r.w / 2, r.y + r.h - 2)?.closest('.flowstrip') != null,
+    { x: before.x, y: before.y, w: before.width, h: before.height },
+  );
+  expect(top).toBe(false);
+  // 背景を押して外す：窓も帯も、そのまま
+  await page.mouse.click(before.x + before.width - 6, before.y + before.height / 2);
+  await expect(page.locator('.flowstrip[data-sel-bar]')).toHaveCount(0);
   expect(await box(vp)).toEqual(before);
+  expect((await box(strip)).height).toBe(stripBefore.height);
 });
 
 test('図の窓が、一時的に 0 の大きさになっても（隠れて、また出る）、姿勢は、全体表示に戻らない（開いた倍率・動かした位置が、残る）', async ({

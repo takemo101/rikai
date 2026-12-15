@@ -1,6 +1,6 @@
 // フローのコメント（F77）の、純粋な計算（React・ストア・DOM に触れない）：スレッド（`anchor.flow`）の付け先を、いまの版のフローから探し（`locateFlow`：保存しない。表示のたびに求め直す）、
 // ・付け先（カード・線）ごとの印（番号の丸）・右のパネルの絞り込み・左の一覧の件数・版の追従の知らせ（moved／要確認／位置なし）・コメントの対象（`Anchor`）を作る。
-// 画面（`useFlowComments.ts`・`FlowMarks.tsx`・`FlowDetail.tsx`・`CardList.tsx`・`ThreadsPanel.tsx`）は、ここを通す。**スライドの `panel/slideLogic.ts` と同じ位置づけ**。
+// 画面（`useFlowComments.ts`・`FlowMarks.tsx`・`FlowStrip.tsx`・`FlowModal.tsx`・`CardList.tsx`・`ThreadsPanel.tsx`）は、ここを通す。**スライドの `panel/slideLogic.ts` と同じ位置づけ**。
 import { edgeIdsOf, FLOW_REF_TITLE_MAX, type Flow, type FlowCard, type FlowEdge, locateFlow } from '../../shared/flow';
 import type { Anchor, FlowRef, Thread } from '../../shared/types';
 import type { FlowAtView, FlowFollowView } from '../store/doc';

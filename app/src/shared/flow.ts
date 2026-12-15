@@ -219,7 +219,7 @@ export function normFlow(raw: unknown, w: string, errs: string[], opts: NormFlow
     return null;
   }
   checkKeys(raw, FLOW_KEYS, w, errs, lenient);
-  const direction = enumOf(raw, 'direction', FLOW_DIRECTIONS, 'LR', w, errs);
+  const direction = enumOf(raw, 'direction', FLOW_DIRECTIONS, 'TB', w, errs);
 
   const rawCards = listOf(raw, 'cards', FLOW_CARDS_MAX, w, errs);
   if (rawCards && rawCards.length === 0 && own(raw, 'cards') != null) errs.push(`${w}.cards は 1 個以上`);

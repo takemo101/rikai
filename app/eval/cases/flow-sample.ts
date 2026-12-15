@@ -4,7 +4,7 @@
 import type { Flow } from '../../src/shared/flow';
 
 export const ARTICLE: Flow = {
-  direction: 'LR',
+  direction: 'TB',
   cards: [
     { id: 'draft', kind: 'start', title: '記事を書く', summary: '下書きを、共有フォルダに置く', tag: '筆者' },
     { id: 'selfcheck', kind: 'step', title: '自分で読み直す', tag: '筆者' },

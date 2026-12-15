@@ -78,7 +78,7 @@ test('フローのトピックの保存形：meta.json のキーの順・schema 
   "schema": 3
 }`);
   expect(files['pages/root/v1.flow.json']).toBe(`{
-  "direction": "LR",
+  "direction": "TB",
   "cards": [
     {
       "id": "a",

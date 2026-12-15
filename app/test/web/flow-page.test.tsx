@@ -86,6 +86,11 @@ const cardEl = (id: string): HTMLElement => document.querySelector(`#article [da
 const listItem = (id: string): HTMLElement => document.querySelector(`nav.fl-list [data-card="${id}"]`) as HTMLElement;
 const edgeLabel = (id: string): HTMLElement =>
   document.querySelector(`#article [data-edge-label="${id}"]`) as HTMLElement;
+const detailButton = (): HTMLElement =>
+  [...document.querySelectorAll<HTMLElement>('.flowstrip button')].find((b) =>
+    b.textContent?.includes('詳細を見る'),
+  ) as HTMLElement;
+const modalEl = (): HTMLElement | null => document.querySelector('.flmodal');
 const go = (hash: string): void => {
   location.hash = hash;
   fireEvent(window, new HashChangeEvent('hashchange'));
@@ -135,39 +140,59 @@ test('フローのページを開く：カードと線の札が出る。種類�
   expect(model?.locs.size).toBe(0); // コメントはない
 });
 
-test('AI の文字は、文字として出る：<img onerror>・<script> は、要素にならない（カード・一覧・詳細）', async () => {
+test('AI の文字は、文字として出る：<img onerror>・<script> は、要素にならない（カード・一覧・操作帯・詳細のモーダル）', async () => {
   serve();
   await openFlow();
   fireEvent.click(cardEl('b'));
-  const root = document.getElementById('app') as HTMLElement;
-  expect(root.querySelector('#article img, #article script, nav.fl-list img, #article section img')).toBeNull();
+  fireEvent.click(detailButton());
+  const modal = document.querySelector('.flmodal') as HTMLElement;
+  expect(modal).toBeTruthy();
+  expect(
+    document.querySelector('#article img, #article script, nav.fl-list img, .flowstrip img, .flmodal img'),
+  ).toBeNull();
+  expect(document.querySelector('.flmodal script, .flmodal [onerror]')).toBeNull();
   expect(cardEl('b')).toHaveTextContent(EVIL);
-  expect(document.querySelector('.flowdetail')).toHaveTextContent(EVIL);
-  expect(document.querySelector('.flowdetail')).toHaveTextContent('<script>alert(2)</script>');
+  expect(document.querySelector('.flowstrip')).toHaveTextContent(EVIL);
+  expect(modal).toHaveTextContent(EVIL);
+  expect(modal).toHaveTextContent('<script>alert(2)</script>');
   expect(listItem('b')).toHaveTextContent(EVIL);
 });
 
-test('選ぶ：カードを押すと選ぶ（詳細・一覧の現在）・線の札で線を選ぶ・背景を押すと外す・ドラッグのあとは外さない', async () => {
+test('選ぶ：カードを押すと選ぶ（操作帯・一覧の現在。詳細は開かない）・もう一度押すと詳細・線の札で線を選ぶ・背景を押すと外す・ドラッグのあとは外さない', async () => {
   serve();
   await openFlow();
-  expect(document.querySelector('.flowdetail')).toBeNull();
+  expect(document.querySelector('.flowdetail')).toBeNull(); // 図の下の詳細の帯は、ない
+  expect(document.querySelector('.flowstrip[data-sel-bar]')).toBeNull(); // 選んでいない：案内だけ
+  expect(document.querySelector('.flowstrip')).toHaveTextContent('カード・線を押すと選べます');
   fireEvent.click(cardEl('c'));
   expect(cardEl('c')).toHaveAttribute('aria-pressed', 'true');
   expect(listItem('c')).toHaveAttribute('aria-current', 'true');
-  const detail = document.querySelector('.flowdetail') as HTMLElement;
-  expect(detail).toHaveTextContent('上長が承認');
-  expect(detail).toHaveTextContent('子ページ「平文」を開く');
+  const strip = document.querySelector('.flowstrip[data-sel-bar]') as HTMLElement;
+  expect(strip).toHaveTextContent('上長が承認');
+  expect(strip).toHaveTextContent('詳細を見る');
+  expect(modalEl()).toBeNull(); // 1 回押すだけでは、詳細を開かない
+  // 選んでいるカードを、もう一度押す：詳細（モーダル）
+  fireEvent.click(cardEl('c'));
+  expect(modalEl()).toHaveAttribute('role', 'dialog');
+  expect(modalEl()).toHaveAttribute('aria-modal', 'true');
+  expect(modalEl()).toHaveTextContent('上長が承認');
+  expect(modalEl()).toHaveTextContent('ページとして開く');
+  fireEvent.click(modalEl()?.querySelector('.flm-close') as HTMLElement);
+  expect(modalEl()).toBeNull();
   // 線
   fireEvent.click(edgeLabel('b>c'));
   expect(cardEl('c')).toHaveAttribute('aria-pressed', 'false');
   expect(edgeLabel('b>c')).toHaveAttribute('aria-pressed', 'true');
-  expect(document.querySelector('.flowdetail')).toHaveTextContent('amount >= 50000');
+  expect(document.querySelector('.flowstrip[data-sel-bar]')).toHaveTextContent('判断');
+  fireEvent.click(detailButton());
+  expect(modalEl()).toHaveTextContent('amount >= 50000');
+  fireEvent.click(modalEl()?.querySelector('.flm-close') as HTMLElement);
   expect(document.querySelector('g.fe-sel')).toBeTruthy();
   // 背景を押すと外す
   const vp = document.querySelector('.flowvp') as HTMLElement;
   fireEvent.click(vp);
   expect(useFlowSel.getState().sel).toBeNull();
-  expect(document.querySelector('.flowdetail')).toBeNull();
+  expect(document.querySelector('.flowstrip[data-sel-bar]')).toBeNull();
   // ドラッグ（4px 超）のあとの click は、選びを外さない
   fireEvent.click(cardEl('a'));
   fireEvent.pointerDown(vp, { clientX: 10, clientY: 10, button: 0, pointerId: 1 });
@@ -177,13 +202,13 @@ test('選ぶ：カードを押すと選ぶ（詳細・一覧の現在）・線�
   expect(useFlowSel.getState().sel).toEqual({ kind: 'card', id: 'a' });
 });
 
-test('選びの見え方：選ぶと、選んだカードに「✓」・つながるカードに印・ほかは薄める目印（data-sel）。詳細にも「✓ 選択中」と「外す」・一覧の行にも「✓」。外すと全部消える', async () => {
+test('選びの見え方：選ぶと、選んだカードに「✓」・つながるカードに印・ほかは薄める目印（data-sel）。操作帯にも「✓ 選択中」と「外す」・一覧の行にも「✓」。外すと全部消える', async () => {
   serve();
   await openFlow();
   const vp = document.querySelector('.flowvp') as HTMLElement;
   // 選んでいないとき：どこにも印がない（全体が薄まらない）
   expect(vp).not.toHaveAttribute('data-sel');
-  expect(document.querySelector('.fc.sel, .fc.rel, .fc-check, .fl-check, .fd-selmark')).toBeNull();
+  expect(document.querySelector('.fc.sel, .fc.rel, .fc-check, .fl-check, .fs-sel')).toBeNull();
   // カードを選ぶ：b（前 a・後ろ c と d）
   fireEvent.click(cardEl('b'));
   expect(vp).toHaveAttribute('data-sel', 'card');
@@ -198,8 +223,7 @@ test('選びの見え方：選ぶと、選んだカードに「✓」・つな�
   expect(document.querySelectorAll('.fc.sel, .fc.rel')).toHaveLength(4);
   expect(listItem('b').querySelector('.fl-check')).toBeTruthy();
   expect(document.querySelectorAll('nav.fl-list .fl-check')).toHaveLength(1);
-  const detail = document.querySelector('.flowdetail') as HTMLElement;
-  expect(detail.querySelector('.fd-selmark')).toHaveTextContent('選択中');
+  expect(document.querySelector('.flowstrip .fs-sel')).toHaveTextContent('選択中');
   // 線を選ぶ：両端のカードがつながり・ほかのカードは、つながらない
   fireEvent.click(edgeLabel('b>c'));
   expect(vp).toHaveAttribute('data-sel', 'edge');
@@ -208,29 +232,35 @@ test('選びの見え方：選ぶと、選んだカードに「✓」・つな�
   expect(cardEl('a')).not.toHaveClass('rel');
   expect(document.querySelector('.fc.sel')).toBeNull();
   expect(document.querySelector('.fe-halo')).toBeTruthy(); // 選んだ線の外側の光
-  expect(document.querySelector('.flowdetail .fd-selmark')).toHaveTextContent('選択中');
+  expect(document.querySelector('.flowstrip .fs-sel')).toHaveTextContent('選択中');
   // 「外す」：選びを外す（背景を押さなくても）
-  fireEvent.click(document.querySelector('.flowdetail button.fd-close') as HTMLElement);
+  fireEvent.click(document.querySelector('.flowstrip button.fs-off') as HTMLElement);
   expect(useFlowSel.getState().sel).toBeNull();
   expect(vp).not.toHaveAttribute('data-sel');
-  expect(document.querySelector('.fc.sel, .fc.rel, .fc-check, .fl-check, .flowdetail, .fe-halo')).toBeNull();
+  expect(document.querySelector('.fc.sel, .fc.rel, .fc-check, .fl-check, .fs-sel, .fe-halo')).toBeNull();
 });
 
-test('詳細のつながる線から、線を選べる・線の両端から、カードへ移れる（キーボードでも、移り歩ける）', async () => {
+test('詳細（モーダル）の、つながる線から、そのカードの詳細へ移れる（選びも移る）・「線」で線の詳細へ・線の両端から、カードの詳細へ戻れる', async () => {
   serve();
   await openFlow();
   fireEvent.click(cardEl('b'));
-  const link = [...document.querySelectorAll('.fd-links button')].find((b) =>
-    b.textContent?.includes('はい'),
-  ) as HTMLElement;
-  expect(link).toHaveTextContent('→ 上長が承認（はい）');
-  fireEvent.click(link);
-  expect(useFlowSel.getState().sel).toEqual({ kind: 'edge', id: 'b>c' });
-  const ends = document.querySelectorAll('.fd-end');
-  expect(ends[1]).toHaveTextContent('上長が承認');
-  fireEvent.click(ends[1] as HTMLElement);
+  fireEvent.click(detailButton());
+  const links = [...(modalEl()?.querySelectorAll<HTMLElement>('.flm-link') ?? [])];
+  expect(links.map((l) => l.textContent)).toEqual(['上長が承認はい', '終わりいいえ', '始まり']); // 出る線（このあと）→ 入る線（このまえ）
+  fireEvent.click(links[0] as HTMLElement);
   expect(useFlowSel.getState().sel).toEqual({ kind: 'card', id: 'c' });
-  expect(useFlowSel.getState().reveal?.id).toBe('c'); // キャンバスが、そのカードを中央へ寄せる
+  expect(useFlowSel.getState().reveal?.id).toBe('c'); // 閉じたとき、図は、そのカードを中央へ寄せている
+  expect(modalEl()?.querySelector('.flm-title')).toHaveTextContent('上長が承認'); // 詳細は、開いたまま、中身が移る
+  expect(modalEl()).toHaveTextContent('子ページ「平文」');
+  // 線そのもの：入る線の「線」
+  fireEvent.click(modalEl()?.querySelector('.flm-linkedge') as HTMLElement);
+  expect(useFlowSel.getState().sel).toEqual({ kind: 'edge', id: 'c>d' });
+  const ends = modalEl()?.querySelectorAll('.flm-end') as NodeListOf<HTMLElement>;
+  expect(ends[0]).toHaveTextContent('上長が承認');
+  expect(ends[1]).toHaveTextContent('終わり');
+  fireEvent.click(ends[0] as HTMLElement);
+  expect(useFlowSel.getState().sel).toEqual({ kind: 'card', id: 'c' });
+  expect(useFlowSel.getState().detail).toBe(true);
 });
 
 test('左のカード一覧：1 枚 1 行（原本の順）・Tab の止まりは 1 つ・矢印キー／Home／End で動く・押すと選ぶ・子ページのしるし・未解決のコメントの数', async () => {
@@ -281,14 +311,23 @@ test('左のカード一覧：1 枚 1 行（原本の順）・Tab の止まり�
   expect(cardEl('b')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('カードを開く：ダブルクリックで子ページへ（page のあるカードだけ）。戻ると、選んでいたカードが残る。左のページの木に、フローのアイコン', async () => {
+test('カードの詳細：ダブルクリックでモーダル（page のないカードも）。「ページとして開く」で子ページへ（page のあるカードだけ）。戻ると、選んでいたカードが残る。左のページの木に、フローのアイコン', async () => {
   serve();
   await openFlow();
-  fireEvent.doubleClick(cardEl('a')); // page がない：動かない
+  fireEvent.doubleClick(cardEl('a')); // page がない：詳細は開くが、「ページとして開く」はない
   expect(location.hash).toBe('#/demo/root');
+  expect(modalEl()).toBeTruthy();
+  expect(modalEl()).not.toHaveTextContent('ページとして開く');
+  fireEvent.click(modalEl()?.querySelector('.flm-close') as HTMLElement);
   fireEvent.click(cardEl('c'));
   fireEvent.doubleClick(cardEl('c'));
+  expect(location.hash).toBe('#/demo/root'); // 詳細を開くだけ：移らない
+  const open = [...(modalEl()?.querySelectorAll('button') ?? [])].find((b) =>
+    b.textContent?.includes('ページとして開く'),
+  ) as HTMLElement;
+  fireEvent.click(open);
   expect(location.hash).toBe('#/demo/plain');
+  expect(modalEl()).toBeNull();
   await waitFor(() => expect(byId('article')).toHaveTextContent('本文です。'));
   expect(byId('article')).not.toHaveClass('flow');
   expect(document.querySelector('nav.fl-list')).toBeNull(); // 一覧は、Markdown の目次へ戻る
@@ -299,6 +338,7 @@ test('カードを開く：ダブルクリックで子ページへ（page のあ
   await waitFor(() => expect(cardEl('c')).toBeTruthy());
   expect(cardEl('c')).toHaveAttribute('aria-pressed', 'true');
   expect(listItem('c')).toHaveAttribute('aria-current', 'true');
+  expect(useFlowSel.getState().detail).toBe(false); // 戻ったとき、詳細は閉じている
 });
 
 test('Markdown の保存・コメントの入口・「変更を重ねる」「並べて比べる」は、フローでは出さない（保存は「フロー（JSON）」「HTML」：`layout/save-flow.test.tsx`）。版の選択は、そのまま', async () => {
@@ -316,7 +356,7 @@ test('Markdown の保存・コメントの入口・「変更を重ねる」「�
   expect(document.querySelector('#docbar .verpick select')).toBeTruthy();
 });
 
-test('拡大縮小の操作：＋／−／全体に合わせる（％の表示）。ホイールで、カーソルを中心に拡大縮小（ページのスクロールにしない）', async () => {
+test('拡大縮小の操作：＋／−／全体に合わせる（％の表示）。ホイール＝移動・Ctrl／⌘ ＋ ホイール＝拡大縮小（どちらも、ページのスクロールにしない）', async () => {
   serve();
   await openFlow();
   const pct = (): string => document.querySelector('.fb-pct')?.textContent ?? '';
@@ -327,11 +367,18 @@ test('拡大縮小の操作：＋／−／全体に合わせる（％の表示�
   expect(pct()).toBe(start);
   const vp = document.querySelector('.flowvp') as HTMLElement;
   expect(vp.dataset.lod).toBe('full');
-  const ev = new WheelEvent('wheel', { deltaY: -200, bubbles: true, cancelable: true });
-  act(() => {
-    vp.dispatchEvent(ev);
-  });
-  expect(ev.defaultPrevented).toBe(true);
+  const wheel = (init: WheelEventInit): WheelEvent => {
+    const ev = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
+    act(() => {
+      vp.dispatchEvent(ev);
+    });
+    return ev;
+  };
+  const before = pct();
+  expect(wheel({ deltaY: -200 }).defaultPrevented).toBe(true);
+  expect(pct()).toBe(before); // ふつうのホイール：拡大縮小しない（移動）
+  expect(wheel({ deltaY: -200, ctrlKey: true }).defaultPrevented).toBe(true);
+  expect(wheel({ deltaY: -200, metaKey: true }).defaultPrevented).toBe(true);
 });
 
 test('壊れた版のファイルは、案内を出す（落ちない）', async () => {
@@ -427,7 +474,7 @@ test('変更を重ねる（既定）：和のグラフ。追加・変更・削�
   fireEvent.click(changeItem('card', 'old'));
   expect(useFlowSel.getState().sel).toEqual({ kind: 'card', id: 'old' });
   expect(useFlowSel.getState().reveal?.id).toBe('old');
-  expect(document.querySelector('.flowdetail')).toHaveTextContent('古い手順');
+  expect(document.querySelector('.flowstrip')).toHaveTextContent('古い手順');
   expect(changesHead()).toHaveAttribute('aria-expanded', 'false');
   expect(changesHead()).toHaveFocus();
   fireEvent.click(changesHead());

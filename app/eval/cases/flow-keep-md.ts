@@ -53,7 +53,7 @@ export const flowKeepMd: EvalCase = {
               title: 'ログの保存期間（フロー）',
               parent: 'root',
               flow: {
-                direction: 'LR',
+                direction: 'TB',
                 cards: [
                   { id: 'investigate', kind: 'start', title: '障害を調査する' },
                   { id: 'within-30', kind: 'decision', title: '30 日以内のログで分かる？' },

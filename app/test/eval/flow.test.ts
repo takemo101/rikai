@@ -23,7 +23,7 @@ import { type Flow, serializeFlow } from '../../src/shared/flow';
 
 /** 作り物のフロー（経費の申請：9 枚。`references/flow.md` の `new` の例と同じ形）。規約どおり：`decision` の線にすべて `label`・終わりが 2 つ・戻り線 */
 const EXPENSE: Flow = {
-  direction: 'LR',
+  direction: 'TB',
   cards: [
     { id: 'apply', kind: 'start', title: '申請する', summary: '申請者が、金額と理由を入力する', tag: '申請者' },
     { id: 'receipt', kind: 'step', title: '領収書を添付する', tag: '申請者' },

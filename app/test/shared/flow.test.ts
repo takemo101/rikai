@@ -54,7 +54,7 @@ const mini = (over: Record<string, unknown> = {}) => ({ cards: [card('a'), card(
 
 // ---- 検査：正しい入力 ----
 
-test('設計書の例（経費の申請）は通る。キーの順・既定（kind は step・tone は neutral を書かない・direction は LR）が決まった形になる', () => {
+test('設計書の例（経費の申請）は通る。キーの順・既定（kind は step・tone は neutral を書かない・direction は TB）が決まった形になる', () => {
   const f = ok(SAMPLE);
   expect(f.direction).toBe('TB');
   expect(f.cards.map((c) => Object.keys(c))).toEqual([
@@ -73,7 +73,7 @@ test('設計書の例（経費の申請）は通る。キーの順・既定（ki
     ['from', 'to', 'label'],
     ['id', 'from', 'to', 'label'],
   ]);
-  expect(ok(mini()).direction).toBe('LR');
+  expect(ok(mini()).direction).toBe('TB'); // 省略した向きは、上から下（縦に長い）
   expect(ok(mini({ cards: [card('a', { tone: 'neutral' })] })).cards[0]).not.toHaveProperty('tone');
 });
 

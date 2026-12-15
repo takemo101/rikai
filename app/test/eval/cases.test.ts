@@ -74,7 +74,7 @@ describe('ケース', () => {
         assert.equal(item?.anchor?.where?.version, 1);
       }
       assert.deepEqual(fx.spec.commentedFlow, { cards: ['needfix'], edges: ['clear>shelve'] });
-      assert.match(buildPrompt(c, fx), /````json\n\{\n {2}"direction": "LR"/);
+      assert.match(buildPrompt(c, fx), /````json\n\{\n {2}"direction": "TB"/);
     } finally {
       fx.dispose();
     }

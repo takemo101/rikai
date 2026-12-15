@@ -1,4 +1,4 @@
-// 左のカード一覧（F77）：フローのページで、「見出し」（`Outline`）の位置に出る（スライドの `SlideList` と同じ置き場）。1 枚 1 行：種類のアイコン・題・コメントの数（未解決）・子ページを開くリンク。押す＝選んで、キャンバスの中央へ寄せる。
+// 左のカード一覧（F77）：フローのページで、「見出し」（`Outline`）の位置に出る（スライドの `SlideList` と同じ置き場）。1 枚 1 行：種類のアイコン・題・コメントの数（未解決）・子ページを開くリンク。押す（Enter）＝選んで、キャンバスの中央へ寄せる・選んでいるものをもう一度押す（Enter）＝詳細（モーダル）を開く。
 // **キーボード**：Tab の止まりは 1 つ（`stopIndex`）・↑↓・Home・End でカードの間・←→で、行の中（項目 ↔ 子ページのリンク）。部品の中の移動で、グローバルなショートカットではない（Q8）。
 // 順は、原本（AI が書いた順）。件数は、そのカードに付いた未解決のコメント（付け先は、`locateFlow` で探し直す：版をまたいで、付いてくる）。コメントの印を隠すモード（F56）でも、一覧の数は出す。
 // 選んでいるもの・描いているフローは、`store/flowSel.ts`（本文の側と、このストアでつなぐ：互いに import しない）。
@@ -95,7 +95,10 @@ export function CardList({ view }: { view: View }) {
                 aria-label={`${KIND_LABEL[c.kind]}：${c.title}${n ? `（未解決のコメント ${n} 件）` : ''}`}
                 onFocus={() => setFocused(i)}
                 onClick={() => {
-                  useFlowSel.getState().select({ kind: 'card', id: c.id }, true);
+                  // 1 回目（Enter も同じ）：選んで、図の中央へ寄せる。選んでいるものを、もう一度：詳細（モーダル）を開く
+                  const st = useFlowSel.getState();
+                  if (here && st.sel?.kind === 'card' && st.sel.id === c.id) st.openDetail();
+                  else st.select({ kind: 'card', id: c.id }, true);
                   useUi.getState().closeSideDrawer(); // 重ねて出している一覧（ドロワー）は、選んだら、しまう
                 }}
               >

@@ -24,7 +24,7 @@ const ROOT = `# 問い合わせの対応
 `;
 
 const GOOD: Flow = {
-  direction: 'LR',
+  direction: 'TB',
   cards: [
     {
       id: 'receive',
@@ -116,7 +116,7 @@ export const flowCreate: EvalCase = {
       {
         name: 'カードが少なすぎる（4 枚）',
         payload: create({
-          direction: 'LR',
+          direction: 'TB',
           cards: [
             { id: 'receive', kind: 'start', title: '受け付ける' },
             { id: 'kind', kind: 'decision', title: '種類は？' },

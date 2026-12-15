@@ -122,7 +122,7 @@ test('選んでいないとき：どのカード・線も薄めない・枠・�
     expect(await opacityOf(cardOf(page, id)), id).toBe(1);
     await expect(cardOf(page, id)).toHaveAttribute('aria-pressed', 'false');
   }
-  await expect(page.locator('.fc-check, .fl-check, .fd-selmark')).toHaveCount(0);
+  await expect(page.locator('.fc-check, .fl-check, .fs-sel')).toHaveCount(0);
   expect(await opacityOf(page.locator('g.fe').first())).toBe(1);
 });
 
@@ -166,18 +166,18 @@ test('カードを選ぶ：太い枠（画面の上で 2.5px 以上）・光・�
   expect(await opacityOf(page.locator('g.fe[data-edge="boss>pay"]'))).toBe(1);
   await expect.poll(() => opacityOf(page.locator('g.fe[data-edge="apply>check"]'))).toBeLessThan(0.4);
   expect(await css(page.locator('g.fe[data-edge="boss>pay"] .fe-line'), 'stroke-width')).toBe('2.5px');
-  // 詳細の帯・一覧の行：同じ印（「✓」）
-  await expect(page.locator('.flowdetail .fd-selmark')).toHaveText('選択中');
+  // 操作帯・一覧の行：同じ印（「✓」）
+  await expect(page.locator('.flowstrip .fs-sel')).toHaveText('選択中');
   await expect(listOf(page, 'boss').locator('.fl-check')).toBeVisible();
   await expect(page.locator('nav.fl-list .fl-check')).toHaveCount(1);
   expect(await css(listOf(page, 'boss').locator('xpath=..'), 'box-shadow')).toMatch(/inset/);
   // 「外す」（24px 以上）：選びを外す。すべて戻る
-  const off = page.locator('.flowdetail button.fd-close');
+  const off = page.locator('.flowstrip button.fs-off');
   await expect(off).toHaveAccessibleName('選択を外す');
   expect((await box(off)).height).toBeGreaterThanOrEqual(24);
   await off.click();
   await expect(page.locator('.flowvp')).not.toHaveAttribute('data-sel', /.*/);
-  await expect(page.locator('.fc-check, .fl-check, .flowdetail')).toHaveCount(0);
+  await expect(page.locator('.fc-check, .fl-check, .flowstrip[data-sel-bar]')).toHaveCount(0);
   for (const id of ['apply', 'check', 'boss']) await expect.poll(() => opacityOf(cardOf(page, id)), id).toBe(1);
   await expect.poll(() => opacityOf(page.locator('g.fe[data-edge="apply>check"]'))).toBe(1);
 });
@@ -198,9 +198,11 @@ test('線を選ぶ：札は塗りつぶし（白い文字 4.5:1 以上）・太�
   await expect(page.locator('g.fe[data-edge="check>boss"] .fe-halo')).toHaveCount(1);
   for (const id of ['check', 'boss']) await expect(cardOf(page, id)).toHaveClass(/\brel\b/);
   await expect.poll(() => opacityOf(cardOf(page, 'pay'))).toBeLessThan(1);
-  await expect(page.locator('.flowdetail .fd-selmark')).toHaveText('選択中');
-  await expect(page.locator('.flowdetail .fd-chip').first()).toHaveText('線');
-  await expect(page.locator('.flowdetail')).toContainText('amount >= 50000'); // `condition` は、詳細に
+  await expect(page.locator('.flowstrip .fs-sel')).toHaveText('選択中');
+  await expect(page.locator('.flowstrip .fs-kind')).toHaveText('線');
+  await page.getByRole('button', { name: '詳細を見る' }).click();
+  await expect(page.getByRole('dialog')).toContainText('amount >= 50000'); // `condition` は、詳細（モーダル）に
+  await page.keyboard.press('Escape');
   // 背景を押しても外れる（これまでどおり）
   const vp = await box(page.locator('.flowvp'));
   await page.mouse.click(vp.x + 30, vp.y + 30);
@@ -263,7 +265,7 @@ test('薄めたカードの題も、背景と 4.5:1 以上（ライト・ダー�
     const back = mix(await css(dimmed, 'background-color'), paper);
     expect(contrast(text, back), scheme).toBeGreaterThanOrEqual(4.5);
   }
-  // 詳細の帯は、図に重なる：カードの、帯に覆われていない所（実際にカードが当たる点）にマウスを置く
+  // カードの、実際に当たる点にマウスを置く（帯は、図の外：カードを覆わない）
   const pt = await cardOf(page, 'apply').evaluate((el) => {
     const r = el.getBoundingClientRect();
     for (let fy = 0.5; fy > 0; fy -= 0.1)
@@ -279,7 +281,7 @@ test('薄めたカードの題も、背景と 4.5:1 以上（ライト・ダー�
   await expect.poll(() => opacityOf(cardOf(page, 'apply'))).toBe(1);
 });
 
-test('狭い窓（520px）・ダーク：選んだカードの枠・「✓」が見える。詳細の帯は、図の 40% 以内・「外す」を押せる', async ({
+test('狭い窓（520px）・ダーク：選んだカードの枠・「✓」が見える。操作帯は、1 行（細い）で、窓の幅に収まる・「外す」を押せる', async ({
   app,
   page,
 }) => {
@@ -290,15 +292,16 @@ test('狭い窓（520px）・ダーク：選んだカードの枠・「✓」が
   await cardOf(page, 'apply').click();
   await expect(cardOf(page, 'apply').locator('.fc-check')).toBeVisible();
   expect(await shown(page, cardOf(page, 'apply'), 'outlineWidth')).toBeGreaterThanOrEqual(2.5);
-  const detail = await box(page.locator('.flowdetail'));
-  const body = await box(page.locator('.flowbody'));
-  expect(detail.height).toBeLessThanOrEqual(body.height * 0.4 + 1);
-  const off = page.locator('.flowdetail button.fd-close');
+  const strip = await box(page.locator('.flowstrip'));
+  expect(strip.height).toBeLessThanOrEqual(56); // 1 行
+  expect(strip.x + strip.width).toBeLessThanOrEqual(520);
+  const off = page.locator('.flowstrip button.fs-off');
   const ob = await box(off);
   expect(ob.width).toBeGreaterThanOrEqual(24);
+  expect(ob.height).toBeGreaterThanOrEqual(24);
   expect(ob.x + ob.width).toBeLessThanOrEqual(520);
   await off.click();
-  await expect(page.locator('.flowdetail')).toHaveCount(0);
+  await expect(page.locator('.flowstrip[data-sel-bar]')).toHaveCount(0);
 });
 
 test('動きを減らす設定：選んだカードは浮かない（移動なし）・動きの時間も 0', async ({ app, page }) => {

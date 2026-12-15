@@ -9,6 +9,7 @@ import {
   fitOf,
   isFitted,
   isShown,
+  isZoomWheel,
   LOD_SUMMARY,
   LOD_TITLE,
   lodOf,
@@ -16,12 +17,15 @@ import {
   OPEN_FIT_MIN,
   openPose,
   PAD,
+  panByWheel,
   READ_SCALE,
   readableScale,
   resizedPose,
   screenOf,
   startCard,
   transformOf,
+  wheelPx,
+  zoomWheelFactor,
 } from '../../src/web/flow/viewport';
 import { clampPan, fitPose, type Pose } from '../../src/web/focus/zoom';
 import { isNavKey, type NavKey, nextInRow, nextRow, stopIndex } from '../../src/web/layout/cardNav';
@@ -312,5 +316,45 @@ describe('左のカード一覧のキーボード（部品の中の矢印キー�
     expect(stopIndex(null, -1, 5)).toBe(0);
     expect(stopIndex(9, 0, 5)).toBe(4);
     expect(stopIndex(null, -1, 0)).toBe(0);
+  });
+});
+
+describe('ホイール：ふつうのホイール＝移動・Ctrl／⌘ ＋ ホイール＝拡大縮小', () => {
+  test('isZoomWheel：Ctrl か ⌘ が付いたときだけ（つまむ動きは、Ctrl つきのホイールで届く）', () => {
+    expect(isZoomWheel({ ctrlKey: false, metaKey: false })).toBe(false);
+    expect(isZoomWheel({ ctrlKey: true, metaKey: false })).toBe(true);
+    expect(isZoomWheel({ ctrlKey: false, metaKey: true })).toBe(true);
+  });
+
+  test('wheelPx：px はそのまま・行は 16px・ページは窓の大きさ', () => {
+    expect(wheelPx(30, 0, 700)).toBe(30);
+    expect(wheelPx(3, 1, 700)).toBe(48);
+    expect(wheelPx(1, 2, 700)).toBe(700);
+    expect(wheelPx(-2, 2, 500)).toBe(-1000);
+  });
+
+  test('zoomWheelFactor：上へ回すと拡大・下へで縮小。つまむ動き（小さな deltaY）も、強めに効く。大きな値は、拡大表示（wheelFactor）と同じ', () => {
+    expect(zoomWheelFactor(-100, 0)).toBeGreaterThan(1);
+    expect(zoomWheelFactor(100, 0)).toBeLessThan(1);
+    expect(zoomWheelFactor(0, 0)).toBe(1);
+    expect(zoomWheelFactor(-5, 0)).toBeGreaterThan(1.03); // つまむ：1 回が 5px でも、3% 以上
+    expect(zoomWheelFactor(-5, 0)).toBeLessThan(zoomWheelFactor(-19, 0));
+    expect(zoomWheelFactor(-100, 0)).toBeCloseTo(Math.exp(0.15), 6);
+    expect(zoomWheelFactor(-3, 1)).toBeCloseTo(Math.exp(3 * 16 * 0.0015), 6); // 行
+  });
+
+  test('panByWheel：下へ回すと、図は上へ動く（読み進める）・移動の範囲を超えない・倍率は変えない・全体表示（動かす余地のない窓）は動かない', () => {
+    const nat = natOf(BOUNDS);
+    const pose: Pose = { scale: 1, x: 0, y: 0 };
+    const down = panByWheel(pose, 0, 120, nat, VIEW);
+    expect(down).toEqual({ scale: 1, x: 0, y: -120 });
+    const right = panByWheel(pose, 80, 0, nat, VIEW);
+    expect(right.x).toBe(-80);
+    const far = panByWheel(pose, 0, 1e6, nat, VIEW);
+    expect(far).toEqual(clampPan({ scale: 1, x: 0, y: -1e6 }, nat, VIEW));
+    expect(far.y).toBeGreaterThan(-1e6);
+    expect(far.scale).toBe(1);
+    const fit = fitOf(nat, VIEW);
+    expect(panByWheel(fitPose(fit), 0, 300, nat, VIEW)).toEqual(fitPose(fit)); // 全体が収まっている：動かない
   });
 });

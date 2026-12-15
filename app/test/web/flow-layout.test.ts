@@ -1,7 +1,7 @@
 // フローの自動配置（F77：`web/flow/layout.ts`）：決定的・id 順の正規化（配列の順に依らない）・向き・空・1 枚・上限（200 枚・400 本）・固定の大きさ（文字だけ直しても動かない）・前の版との平行移動のそろえ。
 import { describe, expect, test } from 'vitest';
 import { edgeIdsOf, type Flow, type FlowCard, type FlowEdge } from '../../src/shared/flow';
-import { CARD_H, CARD_W, type FlowLayout } from '../../src/web/flow/laid';
+import { CARD_H, CARD_W, type FlowLayout, type LaidCard } from '../../src/web/flow/laid';
 import { alignTo, layoutFlow } from '../../src/web/flow/layout';
 
 const card = (id: string, over: Partial<FlowCard> = {}): FlowCard => ({ id, kind: 'step', title: `題 ${id}`, ...over });
@@ -47,6 +47,77 @@ function bigFlow(n: number, extra: number): Flow {
   for (let k = 0; k < extra * 3 && edges.length < n - 1 + extra; k++) add(Math.floor(rnd() * n), Math.floor(rnd() * n));
   return flow(cards, edges);
 }
+
+/** 経費の申請に近い形：開始 → 判断 →（はい：上長 → 経理／いいえ：経理）→ 確認 → 判断 →（不備なし：支払い／不備あり：修正）。幅の広い分岐・縦の鎖 */
+const BRANCHY = (direction: Flow['direction'], loop = false): Flow =>
+  flow(
+    ['apply', 'check', 'boss', 'acct', 'audit', 'budget', 'join', 'ok', 'pay', 'fix'].map((id) => card(id)),
+    [
+      { from: 'apply', to: 'check' },
+      { from: 'check', to: 'boss', label: 'はい' },
+      { from: 'check', to: 'acct', label: 'いいえ' },
+      { from: 'boss', to: 'acct' },
+      { from: 'acct', to: 'audit' },
+      { from: 'acct', to: 'budget' },
+      { from: 'audit', to: 'join' },
+      { from: 'budget', to: 'join' },
+      { from: 'join', to: 'ok' },
+      { from: 'ok', to: 'pay', label: '不備なし' },
+      { from: 'ok', to: 'fix', label: '不備あり' },
+      ...(loop ? [{ from: 'fix', to: 'apply', label: '再提出' }] : []),
+    ],
+    direction,
+  );
+
+describe('縦（TB）の配置：縦に長く・分岐は横に広がる', () => {
+  test('TB は、縦長（高さが幅より大きい）。LR は、横長。同じフローで、向きだけが違う', () => {
+    const tb = layoutFlow(BRANCHY('TB'));
+    const lr = layoutFlow(BRANCHY('LR'));
+    expect(tb.bounds.h).toBeGreaterThan(tb.bounds.w);
+    expect(lr.bounds.w).toBeGreaterThan(lr.bounds.h);
+  });
+
+  test('TB：同じ段の分岐（監査・予算／成功・修正）は、同じ高さ（y）で、横に並ぶ（窓の幅を使う）', () => {
+    const l = layoutFlow(BRANCHY('TB'));
+    expect(at(l, 'audit').y).toBe(at(l, 'budget').y);
+    expect(at(l, 'audit').x).not.toBe(at(l, 'budget').x);
+    expect(Math.abs(at(l, 'audit').x - at(l, 'budget').x)).toBeGreaterThanOrEqual(CARD_W); // 重ならない
+    expect(at(l, 'pay').y).toBe(at(l, 'fix').y);
+    // 上から下：段が進むほど、y が増える
+    for (const [a, b] of [
+      ['apply', 'check'],
+      ['check', 'acct'],
+      ['acct', 'join'],
+      ['join', 'ok'],
+      ['ok', 'pay'],
+    ] as const)
+      expect(at(l, b).y).toBeGreaterThan(at(l, a).y + CARD_H - 1);
+  });
+
+  test('TB の線の点列：ループのない線は、すべて下へ進む。ループ（再提出）があると、戻る線が 1 本以上でき、ほかは下へ進む', () => {
+    const goesDown = (e: FlowLayout['edges'][number]): boolean =>
+      (e.points[e.points.length - 1]?.y ?? 0) > (e.points[0]?.y ?? 0);
+    const down = (l: FlowLayout): number => l.edges.filter(goesDown).length;
+    const dag = layoutFlow(BRANCHY('TB'));
+    expect(down(dag)).toBe(dag.edges.length);
+    const loop = layoutFlow(BRANCHY('TB', true));
+    expect(down(loop)).toBeLessThan(loop.edges.length);
+    expect(down(loop)).toBeGreaterThan(loop.edges.length / 2);
+  });
+
+  test('TB と LR で、段の間隔が違っても、どちらも、カードは重ならない（同じ段の間は 32px 以上）', () => {
+    for (const dir of ['TB', 'LR'] as const) {
+      const l = layoutFlow(bigFlow(40, 14).cards.length ? { ...bigFlow(40, 14), direction: dir } : BRANCHY(dir));
+      for (let i = 0; i < l.cards.length; i++)
+        for (let j = i + 1; j < l.cards.length; j++) {
+          const a = l.cards[i] as LaidCard;
+          const b = l.cards[j] as LaidCard;
+          const apart = a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+          expect(apart, `${dir}: ${a.card.id} と ${b.card.id}`).toBe(true);
+        }
+    }
+  });
+});
 
 describe('layoutFlow', () => {
   test('決定的：同じ入力は、同じ出力。入力を変えない', () => {

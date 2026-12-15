@@ -3,7 +3,7 @@
 // 外接には、余白（`PAD`）を足した大きさ（`nat`）で、移動の範囲を決める。
 
 import type { FlowDirection } from '../../shared/flow';
-import { clampPan, clampScale, fitPose, fitScale, type Pose } from '../focus/zoom';
+import { clampPan, clampScale, fitPose, fitScale, type Pose, wheelFactor } from '../focus/zoom';
 import type { Size } from '../lib/geom';
 import type { Rect } from './laid';
 
@@ -129,3 +129,25 @@ export function resizedPose(pose: Pose, nat: Size, prev: Size, view: Size): Pose
 
 /** 全体表示か（倍率が、全体表示と、ほぼ同じ） */
 export const isFitted = (pose: Pose, fit: number): boolean => pose.scale <= fit + 1e-6;
+
+// ホイール：**ふつうのホイール・2 本指のスクロール＝移動**（縦に長いフローを、下へ読み進められる）・**Ctrl／⌘ ＋ ホイール（トラックパッドのつまむ動きも、この形で届く）＝拡大縮小**。
+/** ホイールの 1 回分の移動量（px）。`mode`：0 = px・1 = 行・2 = ページ（窓の大きさ `page`） */
+export const wheelPx = (delta: number, mode: number, page: number): number =>
+  mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta;
+
+/** 拡大縮小のホイールか（Ctrl・⌘ つき：つまむ動きは、ブラウザが Ctrl つきのホイールとして渡す） */
+export const isZoomWheel = (e: { ctrlKey: boolean; metaKey: boolean }): boolean => e.ctrlKey || e.metaKey;
+
+/**
+ * 拡大縮小の 1 回分の倍率：つまむ動きは、1 回の `deltaY` が小さい（数 px）ので、強めにかける。マウスのホイール（20px 以上・行・ページ）は、拡大表示と同じ（`wheelFactor`）
+ */
+export function zoomWheelFactor(deltaY: number, mode: number): number {
+  return mode === 0 && Math.abs(deltaY) < 20
+    ? Math.exp(-Math.max(-20, Math.min(20, deltaY)) * 0.008)
+    : wheelFactor(deltaY, mode);
+}
+
+/** 移動：`dx`・`dy`（ホイールの向きのまま：下へ回すと、図は上へ動く）。移動の範囲を守る */
+export function panByWheel(pose: Pose, dx: number, dy: number, nat: Size, view: Size): Pose {
+  return clampPan({ ...pose, x: pose.x - dx, y: pose.y - dy }, nat, view);
+}

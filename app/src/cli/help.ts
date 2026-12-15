@@ -100,7 +100,7 @@ const COMMANDS: CommandDoc[] = [
     detail: [
       'topic は、トピックの名前（英小文字・数字・ハイフン、48 字以内）。同じ名前が、すでにあるとき・資料が空のときは、失敗する。',
       '`--html` を付けると、標準入力は、完全な HTML（`<!doctype html>` から）のページとして読む。画面では、隔離した枠に、ページ全体が出る（枠の中の JavaScript は動くが、外へ通信できず、画面にも触れない）。ページの種類は、作ったときに決まり、変えられない（直すときは、`apply` の `revisions[].html` に全文を渡す）。',
-      '`--flow` を付けると、標準入力は、フロー（カードと線のつながり）の JSON `{"direction": "LR"（省略可。LR か TB）, "cards": [{"id", "kind"?, "title", "summary"?, "tag"?, "tone"?, "page"?}], "edges": [{"from", "to", "label"?, "condition"?, "id"?}]}` として読む。座標は書かない（rikai が自動で配置する）。検査して、保存する形（`v1.flow.json`）で書く。ページの種類は、作ったときに決まり、変えられない（直すときは、`apply` の `revisions[].flow` に全文を渡す）。`--html` とは、同時に指定できない。',
+      '`--flow` を付けると、標準入力は、フロー（カードと線のつながり）の JSON `{"direction": "TB"（省略可。既定は TB＝上から下。LR は短い直線の手順向け）, "cards": [{"id", "kind"?, "title", "summary"?, "tag"?, "tone"?, "page"?}], "edges": [{"from", "to", "label"?, "condition"?, "id"?}]}` として読む。座標は書かない（rikai が自動で配置する）。検査して、保存する形（`v1.flow.json`）で書く。ページの種類は、作ったときに決まり、変えられない（直すときは、`apply` の `revisions[].flow` に全文を渡す）。`--html` とは、同時に指定できない。',
       '作ったあと、`rikai open <topic>` で、ブラウザに出す。',
     ],
     options: [TITLE_OPT, SOURCE_OPT, HTML_OPT, FLOW_OPT, ROOT_OPT],

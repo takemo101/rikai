@@ -1,4 +1,4 @@
-// フローの HTML の書き出し（F77）の、文書の組み立て（DOM）：上の操作帯・図（カード・線・線の札）・右の面（子ページ）。**書き出し（`exportFlow.ts`）と、検査（`auditFlowExport.ts`）が、同じ部品を使う**：
+// フローの HTML の書き出し（F77）の、文書の組み立て（DOM）：上の操作帯（拡大縮小・外観の選び）・図（カード・線・線の札）・カードの詳細のモーダル（子ページ）。**書き出し（`exportFlow.ts`）と、検査（`auditFlowExport.ts`）が、同じ部品を使う**：
 // 検査は、同じ関数で作り直した要素と、書き出した文書の要素を、文字で突き合わせる（位置の数値だけは、文書から読む）。
 // 文字は、すべて `textContent`・`setAttribute` で入れる（`innerHTML` を使わない：AI の文字は、エスケープされた文字になる）。クラス名は、列挙の表（`lib/flowNames.ts`）から引く。SVG は、数値と列挙だけから作る
 // （`foreignObject`・`<image>`・`href`・`marker`〔`url(#…)`〕を作らない：矢じりも、数値から作った `<path>`）。
@@ -7,7 +7,7 @@ import { VERSION } from '../../../shared/version';
 import { edgePath, isBackEdge, type Pt } from '../../flow/edgePath';
 import { CARD_H, CARD_W, type FlowLayout, type Rect } from '../../flow/laid';
 import { KIND_CLASS, KIND_LABEL, TONE_CLASS } from '../../lib/flowNames';
-import { icon, metaTag, type Shape } from './exportCommon';
+import { icon, MOON_SHAPES, metaTag, type Shape, SUN_SHAPES } from './exportCommon';
 import type { FlowDocPage } from './exportFlowPages';
 import {
   DOC_NOTES,
@@ -44,8 +44,14 @@ export const TEXT = {
   closeTitle: '閉じる（Esc）',
   links: 'つながる線',
   noDoc: 'このカードに、子ページはありません',
-  hasDoc: '子ページがあります（選ぶと、右に表示されます）',
+  hasDoc: '子ページがあります（選ぶと、詳細が開きます）',
   hasDocSr: '子ページあり',
+  appearance: '外観',
+  appearanceTitle: 'ライトとダークを切り替える',
+  auto: '自動',
+  autoTitle: 'OS の設定に従う',
+  light: 'ライト',
+  dark: 'ダーク',
   edgeList: '線の一覧',
 } as const;
 
@@ -104,8 +110,15 @@ export function svg(doc: Document, tag: string, attrs: Attrs = {}): SVGElement {
 export const box = (x: number, y: number, w: number, h: number): string =>
   `left:${num(x)}px;top:${num(y)}px;width:${num(w)}px;height:${num(h)}px`;
 
-/** 操作帯・面のボタンの絵（lucide：minus・plus・maximize・x・file-text）。画面の `lucide-react` と同じ線 */
-const ICONS: Record<'minus' | 'plus' | 'maximize' | 'x' | 'fileText', Shape[]> = {
+/** 操作帯・モーダルのボタンの絵（lucide：minus・plus・maximize・x・file-text・monitor・sun・moon）。画面の `lucide-react` と同じ線 */
+const ICONS: Record<'minus' | 'plus' | 'maximize' | 'x' | 'fileText' | 'monitor' | 'sun' | 'moon', Shape[]> = {
+  sun: SUN_SHAPES,
+  moon: MOON_SHAPES,
+  monitor: [
+    ['rect', { width: '20', height: '14', x: '2', y: '3', rx: '2' }],
+    ['path', { d: 'M8 21h8' }],
+    ['path', { d: 'M12 17v4' }],
+  ],
   minus: [['path', { d: 'M5 12h14' }]],
   plus: [
     ['path', { d: 'M5 12h14' }],
@@ -202,7 +215,36 @@ export function edgeEl(doc: Document, id: string, edge: FlowEdge, d: string, hea
   return g;
 }
 
-/** 上の操作帯：題・拡大縮小・全体に合わせる・1 行の説明（画面の `FlowBar` と同じ作り） */
+/** 外観の選び（自動｜ライト｜ダーク）の、ボタンの並び：`data-mode` が、スクリプトへの印。押した状態（`aria-pressed`）は、スクリプトが付ける */
+export const APPEARANCE: ReadonlyArray<{
+  mode: 'auto' | 'light' | 'dark';
+  label: string;
+  title: string;
+  icon: Shape[];
+}> = [
+  { mode: 'auto', label: TEXT.auto, title: TEXT.autoTitle, icon: ICONS.monitor },
+  { mode: 'light', label: TEXT.light, title: TEXT.appearanceTitle, icon: ICONS.sun },
+  { mode: 'dark', label: TEXT.dark, title: TEXT.appearanceTitle, icon: ICONS.moon },
+];
+
+/** 外観の選び：既定は「自動」（OS の設定に従う）。標準の書き出し（Markdown・スライド）と同じ保存先（`THEME_KEY`）・同じ文言（「ライトとダークを切り替える」）・同じ絵（太陽・月） */
+export function appearanceEl(doc: Document): HTMLElement {
+  const group = html(doc, 'div', {
+    id: FLOW_IDS.appearance,
+    class: 'fb-theme',
+    role: 'group',
+    'aria-label': TEXT.appearance,
+    title: TEXT.appearanceTitle,
+  });
+  for (const a of APPEARANCE) {
+    const b = html(doc, 'button', { type: 'button', class: 'fb-th', 'data-mode': a.mode, title: a.title });
+    b.append(lucide(doc, a.icon), doc.createTextNode(a.label));
+    group.append(b);
+  }
+  return group;
+}
+
+/** 上の操作帯：題・拡大縮小・全体に合わせる・外観の選び・1 行の説明（画面の `FlowBar` と同じ作り） */
 export function barEl(doc: Document, flow: Flow, info: FlowExportInfo): HTMLElement {
   const bar = html(doc, 'header', { class: 'rk-bar flowtop' });
   const tools = html(doc, 'div', { class: 'flowbar', role: 'toolbar', 'aria-label': TEXT.toolbar });
@@ -218,14 +260,26 @@ export function barEl(doc: Document, flow: Flow, info: FlowExportInfo): HTMLElem
   zin.append(lucide(doc, ICONS.plus));
   const fit = html(doc, 'button', { type: 'button', id: FLOW_IDS.fit, class: 'fb-fit', title: TEXT.fitTitle });
   fit.append(lucide(doc, ICONS.maximize), doc.createTextNode(TEXT.fit));
-  tools.append(out, pct, zin, fit, html(doc, 'span', { class: 'fb-info rk-meta' }, metaLine(flow, info.version)));
+  tools.append(
+    out,
+    pct,
+    zin,
+    fit,
+    appearanceEl(doc),
+    html(doc, 'span', { class: 'fb-info rk-meta' }, metaLine(flow, info.version)),
+  );
   bar.append(html(doc, 'h1', { class: 'rk-title' }, info.title), tools);
   return bar;
 }
 
-/** 右（狭い窓は下）の面：選んだカードの種類・題・閉じる／あらすじ・つながる線（スクリプトが埋める）／子ページ（描いた Markdown）。閉じている間は、見えない（スクリプトが動かないときは、子ページが、図の下に並ぶ） */
-export function paneEl(doc: Document, pages: readonly FlowDocPage[]): HTMLElement {
-  const pane = html(doc, 'aside', { id: FLOW_IDS.pane, class: 'rk-pane', 'aria-label': TEXT.pane });
+/**
+ * カードの詳細のモーダル（背景の幕〔`.rk-modal`〕と、その中の詳細〔`.rk-pane`〕）：選んだカードの種類・題・閉じる／あらすじ・つながる線（スクリプトが埋める）／子ページ（描いた Markdown）。
+ * 開いている間だけ、見える（スクリプトが動くとき：`.rk-body[data-pane]`）。`role="dialog"`・`aria-modal` は、スクリプトが付ける（動かないときは、図の下に、ふつうの区画として並ぶ：モーダルと宣言しない）。
+ * 動かないときは、子ページが、図の下に、全部並ぶ。
+ */
+export function modalEl(doc: Document, pages: readonly FlowDocPage[]): HTMLElement {
+  const modal = html(doc, 'div', { id: FLOW_IDS.modal, class: 'rk-modal' });
+  const pane = html(doc, 'section', { id: FLOW_IDS.pane, class: 'rk-pane', 'aria-label': TEXT.pane });
   const head = html(doc, 'div', { class: 'rk-pane-head' });
   const close = button(doc, FLOW_IDS.paneClose, 'rk-pane-close', TEXT.close, TEXT.closeTitle);
   close.append(lucide(doc, ICONS.x));
@@ -254,7 +308,8 @@ export function paneEl(doc: Document, pages: readonly FlowDocPage[]): HTMLElemen
     docs,
   );
   pane.append(head, scroll);
-  return pane;
+  modal.append(pane);
+  return modal;
 }
 
 /** 図の中身の入れ物（`transform` で動く）：大きさは、外接 */
@@ -283,7 +338,7 @@ export const viewportEl = (doc: Document, direction: Flow['direction']): HTMLEle
     'data-lod': 'full',
   });
 
-/** 図と面を並べる入れ物 */
+/** 図とモーダルの入れ物（モーダルは、窓いっぱいに重なる：図の大きさは、変わらない） */
 export const bodyEl = (doc: Document): HTMLElement => html(doc, 'div', { id: FLOW_IDS.body, class: 'rk-body' });
 
 /** 読み上げ用：線の一覧（図の線は、`aria-hidden`）。見えない */
@@ -353,7 +408,7 @@ export function buildFlowDocument(
   const vp = viewportEl(doc, flow.direction);
   vp.append(world);
   const body = bodyEl(doc);
-  body.append(vp, paneEl(doc, pages));
+  body.append(vp, modalEl(doc, pages));
   const main = html(doc, 'main', { class: 'rk-app' });
   main.append(barEl(doc, flow, info), body, linksEl(doc, flow));
   doc.body.append(main);

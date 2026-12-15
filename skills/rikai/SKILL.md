@@ -25,7 +25,7 @@ description: 資料（説明・PR・設計・コード解説）を Markdown で�
 - ユーザーが視覚優先（「図で見せて」「show me」「視覚的に」）を頼んだ → `references/show-me.md`
 - ユーザーが、見た目が主役の**ページ全体**（図解・インフォグラフィック・UI の見本・比較表）を頼んだ、または `rikai new --html`・`apply` の `html` を使う → `references/html-page.md`（例は `references/html-page-examples.md`）
 - ユーザーが、**スライドで 1 枚ずつ理解したい**（「スライドで」）と頼んだ、またはスライドのページ（`section.slide`）を作る・直す・確認問題を付ける → `references/slides.md`（Markdown の資料には、新しい HTML のページとして作る。例は `references/slides-examples.md`）
-- ユーザーが、**分岐・手順・業務の流れを、カードのつながり（フロー）で見たい**（「フローで」）と頼んだ、またはフローのページ（`rikai new --flow`・`apply` の `flow`）を作る・直す・カードやコメントの付いた線を読む → `references/flow.md`（Markdown の資料には、新しいフローのページとして作る。座標は書かない）
+- ユーザーが、**分岐・手順・業務の流れを、カードのつながり（フロー）で見たい**（「フローで」）と頼んだ、またはフローのページ（`rikai new --flow`・`apply` の `flow`）を作る・直す・カードやコメントの付いた線を読む → `references/flow.md`（Markdown の資料には、新しいフローのページとして作る。座標は書かない。向きは縦〔`TB`〕が既定）
 - **どの形にするか**：文章が中心 → Markdown（既定。迷ったら、これ）／Markdown に図・木・diff を足す → show-me／Markdown の途中に、触れる部品が 1 つ → `html-app`／**ページ全体が見た目 → HTML のページ**（`rikai new --html`。ページごとに決まり、混ぜない）／**1 枚ずつ順に理解させたい（頼まれたとき）→ スライド**（HTML のページ ＋ スライドの規約）／**分岐・手順をカードの線で追わせ、カードごとにコメントしたい → フロー**（`rikai new --flow`。ページごとに決まり、混ぜない）。
 
 ## 守ること（補助を読まなくても）

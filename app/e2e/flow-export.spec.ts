@@ -1,7 +1,8 @@
 // フローのページの書き出し（F77）：上のバーの「フロー（JSON）を保存」「HTML を保存」。実際の Chrome・本物のサーバー・本物のダウンロード。資料は、作り物。
 // 確かめること：ボタンは 2 つだけ（Markdown・HTML のソース・PowerPoint・PDF は出ない。Markdown の子ページは、これまでどおり）／**JSON は、サーバーの `vN.flow.json` と、バイト単位で一致**（最新版・過去の版・名前）／
-// **HTML を `file://` で開く（動く 1 枚の HTML）**：窓いっぱい・ボタン／ホイール／ドラッグ／ピンチ相当／ダブルクリックで拡大縮小・移動・「全体に合わせる」・開いたときの倍率は画面と同じ規則・**カードを押すと、子ページ（Markdown：見出し・表・コード・数式・Mermaid・画像）が出る**・
-// つながる線・カードの強調・`page:` のリンク・Esc／背景／閉じるで閉じる・`#card=` で開く・キーボード（Tab・Enter）・`page` のないカード・**位置・線の形・折り返し・色が、画面と同じ**・ライト／ダーク・狭い窓（面は下）・スクリプトなし・外への要求 0（JS ありで）・コンソールのエラー 0・
+// **HTML を `file://` で開く（動く 1 枚の HTML）**：窓いっぱい・ボタン／ホイール／ドラッグ／ピンチ相当／ダブルクリックで拡大縮小・移動・「全体に合わせる」・開いたときの倍率は画面と同じ規則・**カードを押すと、詳細のモーダルが開く（子ページ〔Markdown：見出し・表・コード・数式・Mermaid・画像〕・つながる線）**・
+// モーダルの中で、つながる線・`page:` のリンクで別のカードへ移る・幕を押す／Esc／閉じるで、モーダルだけ閉じる（選びは残る）・Esc の 2 段目で選びを外す・`#card=` で開く（モーダルも開く）・キーボード（Tab の閉じ込め・Enter・Esc・焦点の戻り）・読みやすい幅・狭い窓は全面・開いている間は図が動かない・
+// **外観の選び（自動｜ライト｜ダーク）：文書・図・カード・モーダル・子ページ・Mermaid が追従・再読み込みで残る・保存できない環境でも動く・印刷はライト**・`page` のないカード・**位置・線の形・折り返し・色が、画面と同じ**・スクリプトなし・外への要求 0（JS ありで）・コンソールのエラー 0・
 // **子ページの `<script>`・`onerror` が動かない**・**書き換えた文書（スクリプト・イベント属性・外の画像）を、CSP が動かさない**・取れない子ページは保存しない・上限（50 ページ）を超えた分は含めずトーストで知らせる・最大の大きさ（カード 200 枚・線 400 本）でも書き出せる。
 // **検査（`auditFlowExport`）を壊して落ちる試験は、Vitest**（`test/web/doc/export-flow.test.ts`）。スクリーンショット：環境変数 `FX_SHOTS`（保存先のディレクトリ）を付けて流すと、保存する。
 import fs from 'node:fs';
@@ -163,6 +164,7 @@ const SHOTS = process.env.FX_SHOTS ?? '';
 async function shot(p: Page, name: string): Promise<void> {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
+  await p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)))); // 幕の動きが終わってから撮る
   await p.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 }
 
@@ -248,6 +250,15 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
       expect(Math.min(b?.width ?? 0, b?.height ?? 0), name).toBeGreaterThanOrEqual(24);
     }
     await expect(p.getByRole('button', { name: '全体に合わせる' })).toBeVisible();
+    // 外観の選び：自動（既定）・ライト・ダーク。24px 以上・名前がある・押した状態は「自動」
+    for (const name of ['自動', 'ライト', 'ダーク']) {
+      const b = await p.getByRole('button', { name, exact: true }).boundingBox();
+      expect(Math.min(b?.width ?? 0, b?.height ?? 0), name).toBeGreaterThanOrEqual(24);
+    }
+    await expect(p.getByRole('button', { name: '自動', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(p.getByRole('button', { name: 'ライト', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(p.getByRole('button', { name: 'ダーク', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(p.locator('html')).not.toHaveAttribute('data-theme', /.+/);
     await shot(p, 'open-light');
     expect(o.requests, '外への要求').toEqual([]);
     expect(o.errors).toEqual([]);
@@ -350,7 +361,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await o.close();
   });
 
-  test('カードを押す：子ページ（Markdown）が右に出る。見出し・表・コード・数式・Mermaid・画像が描かれている。つながる線・カードの強調・ハッシュ', async ({
+  test('カードを押す：詳細のモーダルが開く。見出し・表・コード・数式・Mermaid・画像が描かれている。つながる線・カードの強調・ハッシュ・つながる線で別のカードへ', async ({
     app,
     page,
     browser,
@@ -360,10 +371,14 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
     const p = o.page;
     await expect(p.locator('#rk-pane')).toBeHidden();
-    await p.locator('[data-card="boss"]').click();
+    await p.locator('[data-card="boss"]').click(); // 1 回押す＝選ぶ＋開く
     const pane = p.locator('#rk-pane');
     await expect(pane).toBeVisible();
+    await expect(pane).toHaveAttribute('role', 'dialog');
+    await expect(pane).toHaveAttribute('aria-modal', 'true');
+    await expect(p.getByRole('dialog')).toHaveCount(1);
     await expect(p.locator('#rk-pane-title')).toHaveText(LONG_TITLE);
+    await expect(p.getByRole('dialog', { name: LONG_TITLE })).toBeVisible();
     await expect(p.locator('#rk-pane-kind')).toHaveText('手順');
     await expect(p.locator('#rk-pane-sum')).toHaveText(LONG_SUM);
     const doc = p.locator('section[data-doc="boss-note"]');
@@ -383,12 +398,14 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await expect(img).toBeVisible();
     expect(await img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(64);
     expect(await img.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
-    // 右に出る（図の右）。図は、窓から外れていない
-    const vp = await rectOf(p, '#rk-vp');
+    // モーダル：幅 min(960px, 92vw)・高さ 88vh 以内・中央・窓の中。図は、そのまま全面（重なる）
     const pn = await rectOf(p, '#rk-pane');
-    expect(pn.x).toBeGreaterThanOrEqual(vp.right - 1);
-    expect(pn.right).toBeLessThanOrEqual(1360 + 1);
-    expect(pn.w).toBeGreaterThan(300);
+    expect(pn.w).toBeCloseTo(Math.min(960, 1360 * 0.92), 0);
+    expect(pn.h).toBeLessThanOrEqual(900 * 0.88 + 1);
+    expect(Math.abs(pn.x + pn.w / 2 - 680), '横の中央').toBeLessThanOrEqual(1);
+    expect(Math.abs(pn.y + pn.h / 2 - 450), '縦の中央').toBeLessThanOrEqual(1);
+    const vp = await rectOf(p, '#rk-vp');
+    expect(vp.w).toBe(1360);
     // 選びの印：選んだカード・つながる線・つながるカード
     await expect(p.locator('.fc.sel')).toHaveCount(1);
     await expect(p.locator('[data-card="boss"]')).toHaveAttribute('aria-pressed', 'true');
@@ -396,23 +413,24 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await expect(p.locator('g.fe.fe-rel')).toHaveCount(3); // check>boss・boss>pay・boss>reject
     await expect(p.locator('.fc.rel')).toHaveCount(3);
     await expect(p.locator('#rk-vp')).toHaveAttribute('data-sel', 'card');
-    // 選んだカードが、窓の中に、すっかり見える
+    // 選んだカードが、窓の中に、すっかり見える（閉じたとき、見える）
     const sel = await rectOf(p, '[data-card="boss"]');
-    const vp2 = await rectOf(p, '#rk-vp');
-    expect(sel.x).toBeGreaterThanOrEqual(vp2.x - 1);
-    expect(sel.right).toBeLessThanOrEqual(vp2.right + 1);
-    expect(sel.y).toBeGreaterThanOrEqual(vp2.y - 1);
-    expect(sel.bottom).toBeLessThanOrEqual(vp2.bottom + 1);
+    expect(sel.x).toBeGreaterThanOrEqual(vp.x - 1);
+    expect(sel.right).toBeLessThanOrEqual(vp.right + 1);
+    expect(sel.y).toBeGreaterThanOrEqual(vp.y - 1);
+    expect(sel.bottom).toBeLessThanOrEqual(vp.bottom + 1);
     // ハッシュ
     expect(await p.evaluate(() => location.hash)).toBe('#card=boss');
-    // つながる線：押すと、そのカードへ
+    // つながる線：押すと、そのカードの詳細へ移る（モーダルは開いたまま）
     await expect(p.locator('#rk-pane-links button')).toHaveCount(3);
     await p.locator('#rk-pane-links button', { hasText: '支払う' }).click();
     await expect(p.locator('#rk-pane-title')).toHaveText('支払う');
+    await expect(pane).toBeVisible();
     await expect(p.locator('section[data-doc="pay-note"]')).toBeVisible();
     await expect(p.locator('section[data-doc="boss-note"]')).toBeHidden();
+    await expect(p.locator('#rk-pane-scroll')).toBeFocused();
     expect(await p.evaluate(() => location.hash)).toBe('#card=pay');
-    await shot(p, 'selected-light');
+    await shot(p, 'modal-light');
     expect(o.requests).toEqual([]);
     expect(o.errors).toEqual([]);
     expect(o.pageErrors).toEqual([]);
@@ -442,7 +460,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await o.close();
   });
 
-  test('閉じる：背景を押す・閉じるボタン・Esc。ハッシュも消える。page のないカードは、題・あらすじ・つながる線だけ（子ページはありません）', async ({
+  test('閉じる：幕を押す・閉じるボタン・Esc は、モーダルだけ閉じる（選びは残る）。選びを外すのは、図の背景・Esc の 2 段目。page のないカードは、題・あらすじ・つながる線だけ（子ページはありません）', async ({
     app,
     page,
     browser,
@@ -453,17 +471,33 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const p = o.page;
     await p.locator('[data-card="pay"]').click();
     await expect(p.locator('#rk-pane')).toBeVisible();
-    await p.mouse.click(40, 640); // 背景
+    await p.mouse.click(20, 20); // 幕（モーダルの外）
     await expect(p.locator('#rk-pane')).toBeHidden();
+    await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'pay'); // 選びは残る
+    expect(await p.evaluate(() => location.hash)).toBe('#card=pay');
+    await expect(p.locator('[data-card="pay"]')).toBeFocused();
+    await p.mouse.click(40, 640); // 図の背景：選びを外す
+    await expect(p.locator('.fc.sel, .fc.rel, g.fe-rel')).toHaveCount(0);
     expect(await p.evaluate(() => location.hash)).toBe('');
+    // 詳細の中を押しても、閉じない・閉じるボタン
     await p.locator('[data-card="boss"]').click();
+    await p.locator('#rk-pane-title').click();
+    await p.locator('#rk-pane-sum').click();
+    await expect(p.locator('#rk-pane')).toBeVisible();
     await p.getByRole('button', { name: '閉じる' }).click();
     await expect(p.locator('#rk-pane')).toBeHidden();
-    await expect(p.locator('.fc.sel, .fc.rel, g.fe-rel')).toHaveCount(0);
+    await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
+    // もう一度、同じカードを押すと、開き直す
     await p.locator('[data-card="boss"]').click();
+    await expect(p.locator('#rk-pane')).toBeVisible();
+    // Esc の 1 段目：モーダルを閉じる・2 段目：選びを外す
     await p.keyboard.press('Escape');
     await expect(p.locator('#rk-pane')).toBeHidden();
+    await expect(p.locator('.fc.sel')).toHaveCount(1);
+    await p.keyboard.press('Escape');
+    await expect(p.locator('.fc.sel')).toHaveCount(0);
     await expect(p.locator('#rk-vp')).not.toHaveAttribute('data-sel', /.+/);
+    expect(await p.evaluate(() => location.hash)).toBe('');
     // page のないカード
     await p.locator('[data-card="apply"]').click();
     await expect(p.locator('#rk-pane-title')).toHaveText('申請する');
@@ -471,6 +505,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await expect(p.locator('#rk-nodoc')).toBeVisible();
     await expect(p.locator('section.rk-doc:visible')).toHaveCount(0);
     await expect(p.locator('#rk-pane-links button')).toHaveCount(2); // check へ・差し戻し（reject）から
+    await p.keyboard.press('Escape');
     // 判断のカード（あらすじなし）：あらすじの欄は出ない
     await p.locator('[data-card="check"]').click();
     await expect(p.locator('#rk-pane-sum')).toBeHidden();
@@ -478,7 +513,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await o.close();
   });
 
-  test('#card=<id> で開く：そのカードを選んで、子ページを出す。不正・存在しない id は、何も選ばない', async ({
+  test('#card=<id> で開く：そのカードを選んで、モーダルを開き、子ページを出す（焦点はモーダル）。不正・存在しない id は、何も選ばない・開かない', async ({
     app,
     page,
     browser,
@@ -487,7 +522,12 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const saved = await download(page);
     const o = await openFile(browser, saved.file, { ready: '#rk-vp', hash: '#card=boss' });
     await expect(o.page.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
+    await expect(o.page.locator('#rk-pane')).toBeVisible();
+    await expect(o.page.locator('#rk-pane-scroll')).toBeFocused();
     await expect(o.page.locator('section[data-doc="boss-note"] h1')).toBeVisible();
+    await o.page.keyboard.press('Escape');
+    await expect(o.page.locator('#rk-pane')).toBeHidden();
+    await expect(o.page.locator('[data-card="boss"]')).toBeFocused();
     await o.close();
     for (const hash of ['#card=nope', '#card=__proto__', '#card=%3Cimg%20src=x%3E', '#boss']) {
       const q = await openFile(browser, saved.file, { ready: '#rk-vp', hash });
@@ -498,7 +538,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     }
   });
 
-  test('キーボード：Tab でカードに届き、Enter で開く。焦点は、面へ移り、Esc で、元のカードへ戻る。グローバルなショートカットは、ない（矢印・+/-・0 は、何もしない）', async ({
+  test('キーボード：Tab でカードに届き、Enter／Space で開く。焦点はモーダルへ移り、Tab は中を回る（閉じ込め）。Esc で、元のカードへ戻る。グローバルなショートカットは、ない（矢印・+/-・0 は、何もしない）', async ({
     app,
     page,
     browser,
@@ -515,17 +555,94 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await p.keyboard.press('Enter');
     await expect(p.locator('#rk-pane')).toBeVisible();
     await expect(p.locator('#rk-pane-scroll')).toBeFocused();
+    // Tab の閉じ込め：何度回っても、焦点は、モーダルの中（背景のカード・操作帯へ出ない）
+    const inside = () => p.evaluate(() => !!document.activeElement?.closest('#rk-pane'));
+    const seen = new Set<string>();
+    for (let i = 0; i < 14; i++) {
+      await p.keyboard.press('Tab');
+      expect(await inside(), `Tab ${i + 1} 回目`).toBe(true);
+      seen.add(
+        await p.evaluate(() => document.activeElement?.id || document.activeElement?.textContent?.slice(0, 12) || ''),
+      );
+    }
+    expect(seen.has('rk-pane-close'), '閉じるボタンにも届く').toBe(true);
+    expect(seen.size, '中の別の要素を巡る（つながる線・子ページのリンク）').toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < 14; i++) {
+      await p.keyboard.press('Shift+Tab');
+      expect(await inside(), `Shift+Tab ${i + 1} 回目`).toBe(true);
+    }
+    // 背景は、読み上げ・操作の対象外（inert）
+    await expect(p.locator('.rk-bar')).toHaveAttribute('inert', '');
+    await expect(p.locator('#rk-vp')).toHaveAttribute('inert', '');
     await p.keyboard.press('Escape');
     await expect(p.locator('#rk-pane')).toBeHidden();
     await expect(p.locator('[data-card="boss"]')).toBeFocused();
+    await expect(p.locator('#rk-vp')).not.toHaveAttribute('inert', /.*/);
     // Space でも
     await p.keyboard.press('Space');
     await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
-    // Tab で、操作帯のボタンにも届く
+    await expect(p.locator('#rk-pane')).toBeVisible();
+    // Tab で、操作帯のボタンにも届く（閉じたあと）
+    await p.keyboard.press('Escape');
     await p.keyboard.press('Escape');
     await p.locator('#rk-out').focus();
     await p.keyboard.press('Enter');
     expect((await poseOf(p)).s).toBeLessThanOrEqual(before.s);
+    await o.close();
+  });
+
+  test('モーダル：本文は読みやすい幅（72ch 程度）・大きな文字・中でスクロール。背景は動かない（スクロール・拡大縮小・移動）。閉じたら、動く。モーダルを開いても、図の窓の大きさは変わらない', async ({
+    app,
+    page,
+    browser,
+  }) => {
+    await makeWithPages(app, page);
+    const saved = await download(page);
+    const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
+    const p = o.page;
+    const vp0 = await rectOf(p, '#rk-vp');
+    const pose0 = await poseOf(p);
+    await p.locator('[data-card="boss"]').click();
+    await expect(p.locator('#rk-pane')).toBeVisible();
+    expect(await rectOf(p, '#rk-vp')).toEqual(vp0);
+    // 読みやすい幅・大きな文字（画面は 15px）
+    const md = await p.locator('section[data-doc="boss-note"] article.md').evaluate((e) => {
+      const cs = getComputedStyle(e);
+      return {
+        w: e.getBoundingClientRect().width,
+        fs: Number.parseFloat(cs.fontSize),
+        lh: Number.parseFloat(cs.lineHeight),
+      };
+    });
+    expect(md.fs).toBeGreaterThanOrEqual(16);
+    expect(md.w, '本文の幅は、72 文字ぶんより広くない').toBeLessThanOrEqual(md.fs * 0.62 * 72 + 40);
+    expect(md.w, '本文は、極端に狭くない').toBeGreaterThan(400);
+    expect(md.lh / md.fs).toBeGreaterThanOrEqual(1.7);
+    const pane = await rectOf(p, '#rk-pane');
+    expect(pane.w - md.w, 'モーダルの幅に、余白がある').toBeGreaterThan(100);
+    // 中でスクロールする（本が長いので）：ホイールで、詳細の中が動き、背景（ページ・図）は動かない
+    const sc = p.locator('#rk-pane-scroll');
+    expect(await sc.evaluate((e) => e.scrollHeight > e.clientHeight + 50)).toBe(true);
+    await p.mouse.move(pane.x + pane.w / 2, pane.y + pane.h / 2);
+    await p.mouse.wheel(0, 300);
+    await expect.poll(() => sc.evaluate((e) => e.scrollTop)).toBeGreaterThan(50);
+    expect(await p.evaluate(() => window.scrollY)).toBe(0);
+    expect(await poseOf(p)).toEqual(pose0);
+    // 幕の上のホイール・ピンチ：図は、動かない
+    await p.mouse.move(20, 450);
+    await p.mouse.wheel(0, -600);
+    await p.keyboard.down('Control');
+    await p.mouse.wheel(0, -600);
+    await p.keyboard.up('Control');
+    expect(await poseOf(p)).toEqual(pose0);
+    expect(await pct(p)).toBe(Math.round(pose0.s * 100));
+    // 操作帯・図は、操作できない（inert）
+    await expect(p.locator('.rk-bar')).toHaveAttribute('inert', '');
+    // 閉じたら、動く
+    await p.keyboard.press('Escape');
+    await p.mouse.move(vp0.x + vp0.w / 2, vp0.y + vp0.h / 2);
+    await p.mouse.wheel(0, -400);
+    expect((await poseOf(p)).s).toBeGreaterThan(pose0.s);
     await o.close();
   });
 
@@ -694,7 +811,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await o.close();
   });
 
-  test('ライト・ダーク：OS の外観に従う。文字が地に対して AA（4.5:1）・カード・面の地が変わる。面の中の子ページも、AA', async ({
+  test('ライト・ダーク：OS の外観に従う（自動）。文字が地に対して AA（4.5:1）・カード・モーダルの地が変わる。モーダルの中の子ページも、AA', async ({
     app,
     page,
     browser,
@@ -726,7 +843,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
           scheme: getComputedStyle(document.documentElement).colorScheme,
         };
       });
-      await shot(o.page, `selected-${scheme}`);
+      await shot(o.page, `modal-${scheme}`);
       await o.close();
       return g;
     };
@@ -752,15 +869,161 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
         `${name}：カードへのリンク（薄い地は、半透明：面の地に対して）`,
       ).toBeGreaterThanOrEqual(4.5);
     }
-    // 印刷でもライト
-    // 印刷：ブラウザは、印刷では、ライトで描く（`prefers-color-scheme` は、ライト）
+    // 印刷でもライト：ブラウザは、印刷では、ライトで描く（`prefers-color-scheme` は、ライト）
     const o = await openFile(browser, saved.file, { scheme: 'dark', ready: '#rk-vp' });
     await o.page.emulateMedia({ media: 'print', colorScheme: 'light' });
     expect(await o.page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
     await o.close();
+    // 利用者が「ダーク」を選んでいても、印刷はライト（文書・ライトの図）
+    const q = await openFile(browser, saved.file, { scheme: 'dark', ready: '#rk-vp' });
+    await q.page.getByRole('button', { name: 'ダーク', exact: true }).click();
+    await q.page.emulateMedia({ media: 'print', colorScheme: 'light' });
+    expect(await q.page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
+    expect(await q.page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');
+    await q.close();
   });
 
-  test('動きを減らす設定・狭い窓（520px：面は図の下）・スクリプトなし（図はスクロール・子ページは図の下に全部・外への要求 0）', async ({
+  test('外観の選び：自動（OS に従う）・ライト・ダーク。文書・図・カード・モーダル・子ページ・Mermaid が、選びに追従する。再読み込みで、選びが残る（標準の書き出しと同じキー）。自動に戻すと、残らない', async ({
+    app,
+    page,
+    browser,
+  }) => {
+    await makeWithPages(app, page);
+    const saved = await download(page);
+    const o = await openFile(browser, saved.file, { scheme: 'dark', ready: '#rk-vp' }); // OS はダーク
+    const p = o.page;
+    const btn = (name: string) => p.getByRole('button', { name, exact: true });
+    const state = () =>
+      p.evaluate(() => {
+        const css = (sel: string, prop: string) =>
+          getComputedStyle(document.querySelector(sel) as Element).getPropertyValue(prop);
+        const shown = (sel: string) => {
+          const e = document.querySelector(sel);
+          return !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+        };
+        return {
+          theme: document.documentElement.getAttribute('data-theme'),
+          scheme: css('html', 'color-scheme'),
+          body: css('body', 'background-color'),
+          card: css('[data-card="apply"]', 'background-color'),
+          pane: css('#rk-pane', 'background-color'),
+          scrim: css('#rk-modal', 'background-color'),
+          h1: css('section[data-doc="boss-note"] h1', 'color'),
+          code: css('section[data-doc="boss-note"] pre', 'background-color'),
+          lightSvg: shown('.mermaid-block.rk-light svg'),
+          darkSvg: shown('.mermaid-block.rk-dark svg'),
+          pressed: ['自動', 'ライト', 'ダーク'].map((n) =>
+            [...document.querySelectorAll('#rk-appearance button')]
+              .find((b) => b.textContent?.trim() === n)
+              ?.getAttribute('aria-pressed'),
+          ),
+        };
+      });
+    /** 選んで、カードを開いて（モーダル・子ページ・Mermaid を見える状態に）、状態を読む */
+    const pick = async (name: '自動' | 'ライト' | 'ダーク') => {
+      await btn(name).click();
+      await p.locator('[data-card="boss"]').click();
+      await expect(p.locator('section[data-doc="boss-note"] .mermaid-block svg:visible')).toHaveCount(1);
+      const st = await state();
+      await shot(p, `modal-pick-${name}`);
+      await p.keyboard.press('Escape');
+      await p.keyboard.press('Escape');
+      return st;
+    };
+    const auto = await pick('自動');
+    expect(auto.theme).toBeNull();
+    expect(auto.pressed).toEqual(['true', 'false', 'false']);
+    expect(auto.body).toBe('rgb(9, 9, 11)'); // OS のダーク
+    expect(auto.darkSvg).toBe(true);
+    expect(auto.lightSvg).toBe(false);
+    const light = await pick('ライト');
+    expect(light.theme).toBe('light');
+    expect(light.pressed).toEqual(['false', 'true', 'false']);
+    expect(light.scheme).toBe('light');
+    expect(light.body).toBe('rgb(255, 255, 255)'); // OS がダークでも、ライト
+    expect(light.lightSvg).toBe(true);
+    expect(light.darkSvg).toBe(false);
+    const dark = await pick('ダーク');
+    expect(dark.theme).toBe('dark');
+    expect(dark.pressed).toEqual(['false', 'false', 'true']);
+    expect(dark.scheme).toBe('dark');
+    expect(dark.body).toBe('rgb(9, 9, 11)');
+    expect(dark.darkSvg).toBe(true);
+    expect(dark.lightSvg).toBe(false);
+    // 文書・カード・モーダル・本文・幕が、ライトとダークで、すべて変わる
+    for (const k of ['body', 'card', 'pane', 'h1', 'code'] as const) expect(light[k], k).not.toBe(dark[k]);
+    expect(light.scrim).not.toBe(dark.scrim);
+    expect(auto.card).toBe(dark.card); // 自動（OS ダーク）＝ダーク
+    expect(auto.pane).toBe(dark.pane);
+    // OS を変えると、自動は追従する・選んだ（ダーク）は、追従しない
+    await p.emulateMedia({ colorScheme: 'light' });
+    expect((await state()).body).toBe('rgb(9, 9, 11)');
+    const autoLight = await pick('自動');
+    expect(autoLight.body).toBe('rgb(255, 255, 255)');
+    expect(autoLight.lightSvg).toBe(true);
+    expect(autoLight.darkSvg).toBe(false);
+    // 保存：標準の書き出しと同じキー・再読み込みで残る
+    await btn('ダーク').click();
+    expect(await p.evaluate(() => localStorage.getItem('rikai-html-theme'))).toBe('dark');
+    await p.reload();
+    await p.locator('#rk-vp').waitFor({ state: 'attached' });
+    expect((await state()).theme).toBe('dark');
+    expect((await state()).pressed).toEqual(['false', 'false', 'true']);
+    expect((await state()).body).toBe('rgb(9, 9, 11)'); // OS はライトでも、選びはダーク
+    await btn('ライト').click();
+    await p.reload();
+    await p.locator('#rk-vp').waitFor({ state: 'attached' });
+    expect((await state()).theme).toBe('light');
+    // 自動に戻すと、保存も消える（再読み込みで、OS に従う）
+    await btn('自動').click();
+    expect(await p.evaluate(() => localStorage.getItem('rikai-html-theme'))).toBeNull();
+    await p.reload();
+    await p.locator('#rk-vp').waitFor({ state: 'attached' });
+    expect((await state()).theme).toBeNull();
+    expect((await state()).pressed).toEqual(['true', 'false', 'false']);
+    // キーボード：Tab で届き、Enter で選べる
+    await btn('ダーク').focus();
+    await p.keyboard.press('Enter');
+    expect((await state()).theme).toBe('dark');
+    expect(o.requests).toEqual([]);
+    expect(o.errors).toEqual([]);
+    expect(o.pageErrors).toEqual([]);
+    await o.close();
+  });
+
+  test('外観の選び：保存できない環境（localStorage が使えない：file:// の一部）でも、動く。選びは、開いている間だけ有効・そのことを、印と説明で知らせる。エラーなし', async ({
+    app,
+    page,
+    browser,
+  }) => {
+    await makeWithPages(app, page);
+    const saved = await download(page);
+    const o = await openFile(browser, saved.file, { scheme: 'light', ready: '#rk-vp' });
+    const p = o.page;
+    await p.context().addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('denied', 'SecurityError');
+        },
+      });
+    });
+    await p.reload();
+    await p.locator('#rk-vp').waitFor({ state: 'attached' });
+    await expect(p.locator('html')).toHaveClass(/rk-js/); // スクリプトは、動いている
+    await p.getByRole('button', { name: 'ダーク', exact: true }).click();
+    await expect(p.locator('html')).toHaveAttribute('data-theme', 'dark');
+    expect(await p.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(9, 9, 11)');
+    await expect(p.locator('#rk-appearance')).toHaveAttribute('data-unsaved', '');
+    expect(await p.locator('#rk-appearance').getAttribute('title')).toContain('保存できません');
+    await expect(p.getByRole('button', { name: 'ダーク', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await p.locator('[data-card="boss"]').click(); // 図・モーダルも、動く
+    await expect(p.locator('#rk-pane')).toBeVisible();
+    expect(o.pageErrors).toEqual([]);
+    expect(o.requests).toEqual([]);
+    await o.close();
+  });
+
+  test('動きを減らす設定・狭い窓（520px：モーダルは全面）・スクリプトなし（図はスクロール・子ページは図の下に全部・外への要求 0）', async ({
     app,
     page,
     browser,
@@ -776,22 +1039,35 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const p = o.page;
     await p.locator('[data-card="pay"]').click();
     await expect(p.locator('#rk-pane')).toBeVisible();
-    const vp = await rectOf(p, '#rk-vp');
     const pn = await rectOf(p, '#rk-pane');
-    expect(pn.y, '面は、図の下').toBeGreaterThanOrEqual(vp.bottom - 1);
-    expect(pn.w).toBeGreaterThan(500);
-    expect(pn.bottom).toBeLessThanOrEqual(801);
-    expect(vp.h).toBeGreaterThan(150);
-    // 選んだカードは、狭くなった図の中に見える
+    expect(pn.x, '全面').toBe(0);
+    expect(pn.y).toBe(0);
+    expect(pn.w).toBe(520);
+    expect(pn.h).toBe(800);
+    // 動きを減らす設定：幕の動きなし
+    expect(await p.locator('#rk-modal').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
+    // 閉じるボタンは、窓の中・24px 以上
+    const x = await rectOf(p, '#rk-pane-close');
+    expect(Math.min(x.w, x.h)).toBeGreaterThanOrEqual(24);
+    expect(x.right).toBeLessThanOrEqual(520);
+    await shot(p, 'narrow');
+    // 横にはみ出さない
+    expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // 閉じると、図は全面・選んだカードは、窓の中に見える
+    await p.keyboard.press('Escape');
+    const vp = await rectOf(p, '#rk-vp');
     const c = await rectOf(p, '[data-card="pay"]');
+    expect(vp.h).toBeGreaterThan(500);
     expect(c.y).toBeGreaterThanOrEqual(vp.y - 1);
     expect(c.bottom).toBeLessThanOrEqual(vp.bottom + 1);
     expect(c.x).toBeGreaterThanOrEqual(-1);
     expect(c.right).toBeLessThanOrEqual(521);
-    await shot(p, 'narrow');
-    // 横にはみ出さない
-    expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // 動きを減らさない設定では、幕が、ふわっと出る
     await o.close();
+    const m = await openFile(browser, saved.file, { width: 520, height: 800, ready: '#rk-vp' });
+    await m.page.locator('[data-card="pay"]').click();
+    expect(await m.page.locator('#rk-modal').evaluate((e) => getComputedStyle(e).animationName)).toBe('rk-fade');
+    await m.close();
     // スクリプトなし
     const n = await openFile(browser, saved.file, { js: false, ready: '#rk-vp' });
     const q = n.page;

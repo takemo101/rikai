@@ -1,9 +1,10 @@
 // 選んでいるものとつながるカード（F77・`flow/related.ts`）と、線の向き・曲線（`flow/edgePath.ts`）：純粋関数。
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import type { Flow } from '../../src/shared/flow';
 import { edgePath, isBackEdge } from '../../src/web/flow/edgePath';
 import { layoutFlow } from '../../src/web/flow/layout';
 import { relatedCards } from '../../src/web/flow/related';
+import { resetFlowSel, useFlowSel } from '../../src/web/store/flowSel';
 
 const FLOW: Flow = {
   direction: 'LR',
@@ -99,5 +100,44 @@ describe('edgePath（向きつき）：段の方向に接線をそろえる', ()
         { x: 10, y: 5 },
       ]),
     ).toBe('M0 0L10 5');
+  });
+});
+
+describe('flowSel：詳細（モーダル）の状態', () => {
+  const ONE: Flow = { direction: 'TB', cards: [{ id: 'a', kind: 'step', title: 'a' }], edges: [] };
+  beforeEach(() => resetFlowSel());
+
+  test('選んでいないときは、開けない・開いたあと、選びを外すと閉じる・つながる線で選びを移しても、開いたまま', () => {
+    const st = () => useFlowSel.getState();
+    st().openDetail();
+    expect(st().detail).toBe(false); // 選んでいない
+    st().select({ kind: 'card', id: 'a' });
+    expect(st().detail).toBe(false); // 選ぶだけでは、開かない
+    st().openDetail();
+    expect(st().detail).toBe(true);
+    st().select({ kind: 'edge', id: 'a>b' }, true);
+    expect(st().detail).toBe(true); // モーダルの中で移る
+    st().select(null);
+    expect(st().detail).toBe(false);
+    st().select({ kind: 'card', id: 'a' });
+    st().openDetail();
+    st().closeDetail();
+    expect(st().detail).toBe(false);
+    expect(st().sel).toEqual({ kind: 'card', id: 'a' }); // 閉じても、選びは残る
+  });
+
+  test('別のページへ移る（publish）・描くのをやめる（retract）と、閉じる。同じページで版が進むときは、そのまま', () => {
+    const st = () => useFlowSel.getState();
+    st().publish('demo/root', 'k1', ONE);
+    st().select({ kind: 'card', id: 'a' });
+    st().openDetail();
+    st().publish('demo/root', 'k2', ONE); // 版が進んだ
+    expect(st().detail).toBe(true);
+    st().publish('demo/other', 'k3', ONE); // 別のページ
+    expect(st().detail).toBe(false);
+    st().select({ kind: 'card', id: 'a' });
+    st().openDetail();
+    st().retract('demo/other');
+    expect(st().detail).toBe(false);
   });
 });

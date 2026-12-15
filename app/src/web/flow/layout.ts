@@ -8,12 +8,14 @@
 // 構造を変える直し（挿入・つなぎ替え）は、層の配置では、動く所が出る（報告の実測）。
 
 import { Graph, layout } from '@dagrejs/dagre';
-import { edgeIdsOf, type Flow, type FlowEdge } from '../../shared/flow';
+import { edgeIdsOf, type Flow, type FlowDirection, type FlowEdge } from '../../shared/flow';
 import { CARD_H, CARD_W, type FlowLayout, LABEL_H, LABEL_W, type LaidCard, type LaidEdge, type Rect } from './laid';
 
-/** 段の間・同じ段の間（px） */
-const RANK_SEP = 72;
-const NODE_SEP = 32;
+/** 段の間・同じ段の間（px）。向きごと：`LR` は、段が横に進み、同じ段のカードが縦に並ぶ（カードの高さ 108）。`TB` は、段が縦に進み、同じ段のカードが横に並ぶ（カードの幅 240：分岐が横に広がる） */
+const SEP: Record<FlowDirection, { rank: number; node: number }> = {
+  LR: { rank: 72, node: 32 },
+  TB: { rank: 56, node: 32 },
+};
 
 const EMPTY: FlowLayout = { direction: 'LR', cards: [], edges: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
 
@@ -42,7 +44,14 @@ export function layoutFlow(flow: Flow, prev: FlowLayout | null = null): FlowLayo
 
   const ids = edgeIdsOf(flow.edges);
   const g = new Graph({ multigraph: true });
-  g.setGraph({ rankdir: flow.direction, ranksep: RANK_SEP, nodesep: NODE_SEP, edgesep: 16, marginx: 0, marginy: 0 });
+  g.setGraph({
+    rankdir: flow.direction,
+    ranksep: SEP[flow.direction].rank,
+    nodesep: SEP[flow.direction].node,
+    edgesep: 16,
+    marginx: 0,
+    marginy: 0,
+  });
   g.setDefaultEdgeLabel(() => ({}));
   // ① id の昇順で渡す（カード・線）
   for (const c of [...flow.cards].sort((a, b) => byText(a.id, b.id)))

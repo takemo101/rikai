@@ -53,7 +53,12 @@ const cardOf = (page: Page, id: string): Locator => page.locator(`#article [data
 const labelOf = (page: Page, id: string): Locator => page.locator(`#article [data-edge-label="${id}"]`);
 const markOf = (page: Page, key: string): Locator => page.locator(`#article .fm[data-fmark="${key}"]`);
 const threads = (page: Page): Locator => page.locator('#threads .thread:not(.composer)');
-const commentBtn = (page: Page): Locator => page.locator('.flowdetail .fd-comment');
+/** カードを選ぶ（もう選んでいるなら、押さない：もう一度押すと、詳細〔モーダル〕が開く） */
+async function pickCard(page: Page, id: string): Promise<void> {
+  if ((await cardOf(page, id).getAttribute('aria-pressed')) !== 'true') await cardOf(page, id).click();
+  await expect(cardOf(page, id)).toHaveAttribute('aria-pressed', 'true');
+}
+const commentBtn = (page: Page): Locator => page.locator('.flowstrip .fd-comment');
 
 /** 線（札のない線も）の、中ほどの画面の座標：押せる太い線の上 */
 async function edgePoint(page: Page, id: string): Promise<{ x: number; y: number }> {
@@ -100,7 +105,7 @@ test('カードにコメント：詳細の「コメント」→入力欄（対�
   await openFlow(page);
   const u = ui(page);
   await cardOf(page, 'check').click();
-  await expect(page.locator('.flowdetail')).toBeVisible();
+  await expect(page.locator('.flowstrip[data-sel-bar]')).toBeVisible();
   await commentBtn(page).click();
   await expect(u.composer).toBeVisible();
   await expect(u.composer.locator('.quote')).toContainText('カード：金額は 5 万円以上？');
@@ -145,7 +150,7 @@ test('線にコメント：札のある線（札を押す）も、札のない�
   const u = ui(page);
   // 札のある線
   await labelOf(page, 'check>boss').click();
-  await expect(page.locator('.flowdetail')).toContainText('線');
+  await expect(page.locator('.flowstrip')).toContainText('線');
   await commentBtn(page).click();
   await expect(u.composer.locator('.quote')).toContainText('線：金額は 5 万円以上？ → 上長が承認する（はい）');
   await expect(labelOf(page, 'check>boss')).toHaveClass(/\bpending\b/);
@@ -153,7 +158,7 @@ test('線にコメント：札のある線（札を押す）も、札のない�
   // 札のない線：押せる太い線を、本物のマウスで押す
   const p = await edgePoint(page, 'apply>check');
   await page.mouse.click(p.x, p.y);
-  await expect(page.locator('.flowdetail')).toContainText('申請する');
+  await expect(page.locator('.flowstrip')).toContainText('申請する');
   await commentBtn(page).click();
   await fillAndAdd(page, 'ここで、何が確定しますか');
   await page.locator('[data-flfilter="all"]').click();
@@ -328,8 +333,8 @@ test('AI が threads[].anchor.flow で作るスレッドも、同じ丸で出る
   await expect(threads(page).first()).toContainText('未回答の質問');
   // スレッドを押す → 付け先が選ばれる（線も）
   await threads(page).filter({ hasText: '却下の条件' }).locator('.th-head').click();
-  await expect(page.locator('.flowdetail')).toContainText('線');
-  await expect(page.locator('.flowdetail')).toContainText('上長が承認する');
+  await expect(page.locator('.flowstrip')).toContainText('線');
+  await expect(page.locator('.flowstrip')).toContainText('上長が承認する');
   // 解決すると、丸は「✓」つきの緑（解決済みだけ）
   await page.locator('[data-flfilter="all"]').click();
   await threads(page).filter({ hasText: '却下の条件' }).getByRole('button', { name: '解決' }).click();
@@ -349,7 +354,7 @@ test('印を隠す（F56）：丸は消える（入力中の対象の点線の�
   await page.locator('#marks-toggle').click();
   await expect(page.locator('body')).toHaveClass(/hide-marks/);
   await expect(page.locator('#article .fm')).toHaveCount(0);
-  await cardOf(page, 'check').click();
+  await pickCard(page, 'check');
   await commentBtn(page).click(); // 入力中の対象は、隠さない
   await expect(cardOf(page, 'check')).toHaveClass(/\bpending\b/);
   await expect(page.locator('#article .fm')).toHaveCount(0);
@@ -407,8 +412,8 @@ test('入口が出ない：過去の版（最新版でない）・終了した�
     location.hash = h;
   }, `#/${SLUG}/root/v1`);
   await expect(page.locator('#article.flow .fc')).toHaveCount(5);
-  await cardOf(page, 'apply').click();
-  await expect(page.locator('.flowdetail')).toBeVisible();
+  await pickCard(page, 'apply');
+  await expect(page.locator('.flowstrip[data-sel-bar]')).toBeVisible();
   await expect(commentBtn(page)).toHaveCount(0);
   // 最新版へ戻して、終了する
   await page.evaluate((h) => {
@@ -418,8 +423,8 @@ test('入口が出ない：過去の版（最新版でない）・終了した�
   await ui(page).end.click();
   await ui(page).enddlg.getByRole('button', { name: /終了/ }).last().click();
   await expect(ui(page).closedbar).toBeVisible();
-  await cardOf(page, 'apply').click();
-  await expect(page.locator('.flowdetail')).toBeVisible();
+  await pickCard(page, 'apply');
+  await expect(page.locator('.flowstrip[data-sel-bar]')).toBeVisible();
   await expect(commentBtn(page)).toHaveCount(0);
 });
 

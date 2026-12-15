@@ -237,7 +237,7 @@ test('一覧の項目を押すと、そのカードへ移る（選ぶ・拡大�
   await item(page, 'card', 'reject').click(); // 削除したカード
   await expect(cardOf(page, 'reject')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => inView(cardOf(page, 'reject'))).toBe(true);
-  await expect(page.locator('.flowdetail')).toContainText('差し戻す');
+  await expect(page.locator('.flowstrip')).toContainText('差し戻す');
   // 線：線を選ぶ・元のカード（`boss`）が窓の中へ
   await openChanges(page);
   await item(page, 'edge', 'boss>reject').click();

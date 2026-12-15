@@ -4,7 +4,7 @@
 // ## 見た目：画面（`flow/flow.css`）と、同じ元から作る
 //   画面のフローの CSS（`flow/flow.css`：カード・線・線の札・上のバー）を、**そのまま**（`?raw`）、書き出した文書の `<style id="rk-flow-style">` に入れる（定数）。画面のカードの色・形・折り返し・選びの印を直せば、書き出しにも、そのまま効く（手で写さない）。
 //   色・書体の変数（トークン）・本文（Markdown）の規則・数式のフォントは、書き出しのときに、画面に読み込んだ CSS から、**文書の要素に当たる規則だけ**を取る（`exportCss.ts` の `pruneCss`。Markdown の書き出しと同じ）：もう 1 つの `<style id="rk-flow-screen">`。
-//   この文書に固有の規則（全画面の枠・子ページの面・矢じり・狭い窓・印刷・スクリプトなしのとき）だけ、ここ（`FLOW_DOC_CSS`）に、手で書く。外観は、`prefers-color-scheme`（OS の設定）に従う。
+//   この文書に固有の規則（全画面の枠・外観の選び・カードの詳細のモーダル・矢じり・狭い窓・印刷・スクリプトなしのとき）だけ、ここ（`FLOW_DOC_CSS`）に、手で書く。外観は、`<html data-theme>`（ライト／ダーク：操作帯の選びが付ける）があればそれ・なければ（自動）`prefers-color-scheme`（OS の設定）に従う。
 // **外への読み込みなし**：`url(`〔`data:`・`#` 以外〕・`@import`・外のフォント・画像を持たない。矢じりも、`marker`（`url(#…)` の参照）でなく、数値から作った `<path>`。
 import type { Flow, FlowEdge } from '../../../shared/flow';
 import flowScreenCss from '../../flow/flow.css?raw';
@@ -25,13 +25,17 @@ const ID = (k: keyof typeof FLOW_IDS): string => `#${FLOW_IDS[k]}`;
 
 /**
  * この文書に固有の規則（画面のフローの CSS のあとに置く：同じ強さなら、こちらが勝つ）。
- *  - 全画面：スクリプトが動くとき（`html.rk-js`）は、窓いっぱいに、上の操作帯＋図（＋右の面：狭い窓は下）。動かないときは、ふつうの縦の並び（図は、スクロール・子ページは、図の下に全部）。
- *  - 面（`.rk-pane`）：選んだカードの題・種類・あらすじ・つながる線・子ページ（`section.rk-doc`）。閉じている間は、見えない（`body` の `data-pane` がない間）。
+ *  - 全画面：スクリプトが動くとき（`html.rk-js`）は、窓いっぱいに、上の操作帯＋図。動かないときは、ふつうの縦の並び（図は、スクロール・子ページは、図の下に全部）。
+ *  - 外観の選び（`.fb-theme`：操作帯の自動｜ライト｜ダーク）・文書の `color-scheme`・ライト／ダークの両方で描いた図（`.rk-light`・`.rk-dark`）は、`html[data-theme]`（なければ OS の設定）に従う。印刷は、いつもライト。
+ *  - 詳細（`.rk-pane`）：モーダル（`.rk-modal`：窓いっぱいの幕の中央・幅 min(960px, 92vw)・高さ最大 88vh・中でスクロール・狭い窓は全面）。選んだカードの題・種類・あらすじ・つながる線・子ページ（`section.rk-doc`）。閉じている間は、見えない（`body` の `data-pane` がない間）。
  *  - 印の追加：つながるカード（`.rk-rel`）。矢じり（`.fe-arrow`）の色は、線と同じ（選ぶと、アクセントの色）。
- *  - 子ページの本文（`.md`）：Markdown の書き出しと同じ見た目（画面の規則は、`<style id="rk-flow-screen">`）。ライト・ダークの両方で描いた図は、OS の設定で、どちらかを出す。
+ *  - 子ページの本文（`.md`）：Markdown の書き出しと同じ見た目（画面の規則は、`<style id="rk-flow-screen">`）。モーダルの中は、大きな文字・読みやすい幅（72ch）。
  */
 export const FLOW_DOC_CSS = [
+  // 外観：`<html data-theme>`（ライト／ダーク：ボタンで選ぶ）がなければ、OS の設定（自動）。画面の CSS（`<style id="rk-flow-screen">`）と同じ規則を、ここにも置く（画面の CSS を取れないとき〔試験〕も、選びが効く）
   ':root{color-scheme:light dark}',
+  ':root[data-theme=light]{color-scheme:light}',
+  ':root[data-theme=dark]{color-scheme:dark}',
   '[hidden]{display:none!important}',
   'html,body{height:100%;margin:0}',
   'body{background:var(--paper);color:var(--ink)}',
@@ -41,58 +45,78 @@ export const FLOW_DOC_CSS = [
   // 上の操作帯：画面の `.flowtop`・`.flowbar` と同じ。題は、左に
   '.rk-title{margin:0;flex:none;max-width:min(40ch,50%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600;line-height:1.4;color:var(--ink)}',
   '.flowbar .fb-info{overflow:hidden;text-overflow:ellipsis}',
+  // 外観の選び（自動｜ライト｜ダーク）：つながった 3 つのボタン。選んでいるものは、色・太字・地（色だけにしない：`aria-pressed`）
+  '.fb-theme{display:inline-flex;align-items:stretch;overflow:hidden;border:1px solid var(--line-strong);border-radius:var(--r);background:var(--card)}',
+  '.flowbar .fb-th{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 10px;font-size:var(--fs-s);color:var(--ink-2);background:transparent;border:0;border-radius:0;white-space:nowrap}',
+  '.flowbar .fb-th+.fb-th{border-left:1px solid var(--line-strong)}',
+  '.flowbar .fb-th:hover{background:var(--hover);color:var(--ink)}',
+  '.flowbar .fb-th[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-ink);font-weight:700}',
+  '.flowbar .fb-th:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}',
   '.rk-app>.rk-body{position:relative;flex:1 1 0;min-height:0;display:flex}',
   '.rk-app>.rk-body>.flowvp{min-width:0}',
   '.flowvp:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}',
   '.fe-label{cursor:default}',
-  '.fe-arrow{fill:var(--muted)}',
+  '.fe-arrow{fill:var(--fl-edge)}',
   '.fe-rel .fe-arrow,.fe-sel .fe-arrow{fill:var(--accent)}',
   '.flowvp[data-sel] .fe-plain .fe-arrow{opacity:.28}',
-  // 面
-  '.rk-pane{flex:none;display:flex;flex-direction:column;width:min(46%,560px);min-width:0;background:var(--surface);border-left:1px solid var(--line-strong);color:var(--ink)}',
-  'html.rk-js .rk-app>.rk-body:not([data-pane]) .rk-pane{display:none}',
-  '.rk-pane-head{flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--line)}',
-  '.rk-pane-kind{flex:none;display:inline-flex;align-items:center;min-height:20px;padding:0 8px;font-size:11px;font-weight:600;color:var(--ink-2);border:1px solid var(--line-strong);border-radius:10px}',
-  '.rk-pane-title{flex:1 1 auto;min-width:0;margin:0;overflow-wrap:anywhere;font-size:14px;font-weight:600;line-height:1.4}',
-  '.rk-pane-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;color:var(--ink-2);background:var(--card);border:1px solid var(--line-strong);border-radius:var(--r)}',
+  // 詳細のモーダル（スクリプトが動くとき）：窓いっぱいの幕（`.rk-modal`）の中央に、詳細（`.rk-pane`：幅 min(960px, 92vw)・高さ最大 88vh・中でスクロール）。開いていない間は、見えない（`.rk-body` の `data-pane` がない間）。狭い窓は、全面
+  'html.rk-js .rk-app>.rk-body:not([data-pane]) .rk-modal{display:none}',
+  'html.rk-js .rk-modal{position:fixed;inset:0;z-index:50;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:6vh 4vw;background:var(--scrim);overscroll-behavior:contain}',
+  '.rk-pane{display:flex;flex-direction:column;min-width:0;background:var(--surface);color:var(--ink)}',
+  'html.rk-js .rk-pane{width:min(960px,92vw);max-height:88vh;overflow:hidden;border:1px solid var(--line-strong);border-radius:var(--r-l);box-shadow:0 24px 64px rgba(0,0,0,.35)}',
+  '.rk-pane-head{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 14px 8px 24px;border-bottom:1px solid var(--line)}',
+  '.rk-pane-kind{flex:none;display:inline-flex;align-items:center;min-height:22px;padding:0 10px;font-size:12px;font-weight:600;color:var(--ink-2);border:1px solid var(--line-strong);border-radius:11px}',
+  '.rk-pane-title{flex:1 1 auto;min-width:0;margin:0;overflow-wrap:anywhere;font-size:18px;font-weight:600;line-height:1.4}',
+  '.rk-pane-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;color:var(--ink-2);background:var(--card);border:1px solid var(--line-strong);border-radius:var(--r)}',
   '.rk-pane-close:hover{background:var(--hover);color:var(--ink)}',
-  '.rk-pane-scroll{flex:1 1 0;min-height:0;overflow:auto;padding:12px 16px 40px;overscroll-behavior:contain}',
+  '.rk-pane-close:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+  '.rk-pane-scroll{flex:1 1 auto;min-height:0;overflow:auto;padding:12px 16px 40px;overscroll-behavior:contain}',
+  'html.rk-js .rk-pane-scroll{padding:16px 24px 40px;font-size:17px}',
   '.rk-pane-scroll:focus{outline:none}',
   '.rk-pane-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}',
+  // 読みやすい幅：あらすじ・つながる線・子ページの本文は、同じ幅（72 文字ぶん）の列に、中央で揃える
+  'html.rk-js .rk-pane-scroll>*{max-width:72ch;margin-left:auto;margin-right:auto}',
   '.rk-pane-sum{margin:0 0 8px;color:var(--ink-2);line-height:1.6;overflow-wrap:anywhere}',
-  '.rk-pane-links{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;padding:0}',
-  '.rk-pane-links button{display:inline-flex;align-items:center;min-height:28px;padding:3px 10px;font-size:var(--fs-s);color:var(--ink-2);background:var(--card);border:1px solid var(--line-strong);border-radius:var(--r);text-align:left}',
+  '.rk-pane-links{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;padding:0}',
+  '.rk-pane-links button{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;font-size:var(--fs-s);color:var(--ink-2);background:var(--card);border:1px solid var(--line-strong);border-radius:var(--r);text-align:left}',
   '.rk-pane-links button:hover{background:var(--hover);border-color:var(--accent)}',
+  '.rk-pane-links button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
   '.rk-nodoc{margin:12px 0 0;color:var(--muted);font-size:var(--fs-s)}',
+  'html.rk-js .rk-nodoc{font-size:inherit}',
   '.rk-doc{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}',
-  '.rk-doc-title{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted)}',
+  '.rk-doc-title{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--muted)}',
   '.rk-note{margin:8px 0;padding:6px 10px;color:var(--ink-2);border:1px dashed var(--line-strong);border-radius:var(--r)}',
   // 子ページの本文が、どんなクラス・位置の指定を持っても、この区画の外へ出ない（`position: fixed`・`absolute` の基準になり、はみ出しは切る）：クラスの許可表（検査）の、もう一重の守り
   '.rk-docs>.rk-doc{contain:layout paint}',
   '.rk-doc .md{min-width:0;overflow-wrap:anywhere}',
+  'html.rk-js .rk-doc .md{font-size:inherit;line-height:1.85}',
   '.rk-doc .md>svg,.rk-doc .md>p>svg{max-width:100%;height:auto}',
   '.rk-doc .md a.rk-cardlink{color:var(--accent-ink);background:var(--accent-soft);text-decoration:none;padding:0 5px;border-radius:var(--r-s)}',
   // 読み上げ用の、線の一覧（見えない）
   '.rk-app>.rk-links{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;list-style:none}',
-  // ライト・ダークの両方で描いた図：OS の設定で、どちらかを出す
+  // ライト・ダークの両方で描いた図：外観の選び（`data-theme`）で、どちらかを出す。選びがなければ（自動）、OS の設定
   '.rk-dark{display:none}',
-  '@media (prefers-color-scheme:dark){.rk-light{display:none}.rk-dark{display:block}}',
-  // 狭い窓：面は、下に出る
-  '@media (max-width:760px){.rk-app>.rk-body{flex-direction:column}.rk-pane{width:auto;height:55%;border-left:0;border-top:1px solid var(--line-strong)}}',
+  '@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .rk-light{display:none}:root:not([data-theme=light]) .rk-dark{display:block}}',
+  ':root[data-theme=dark] .rk-light{display:none}',
+  ':root[data-theme=dark] .rk-dark{display:block}',
+  // 狭い窓：モーダルは、全面
+  '@media (max-width:760px){html.rk-js .rk-modal{padding:0}html.rk-js .rk-pane{width:100%;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none}.rk-pane-head{padding-left:14px}.rk-pane-scroll{padding:12px 14px 32px}}',
   // スクリプトが動かないとき：図は、スクロール・子ページは、図の下に、全部（選ぶ操作の部品は、出さない）
   'html:not(.rk-js) body>.rk-app{min-height:0}',
   'html:not(.rk-js) .rk-app>.rk-body{display:block}',
   'html:not(.rk-js) .flowvp{height:70vh;overflow:auto}',
   'html:not(.rk-js) .flowworld{position:relative}',
   'html:not(.rk-js) .fc,html:not(.rk-js) .flowvp{cursor:default}',
-  'html:not(.rk-js) .rk-pane{display:block;width:auto;border-left:0;border-top:1px solid var(--line-strong)}',
+  'html:not(.rk-js) .rk-pane{display:block;border-top:1px solid var(--line-strong)}',
   `html:not(.rk-js) :is(.rk-pane-head,.rk-pane-sum,.rk-pane-links,${ID('noDoc')}){display:none}`,
-  'html:not(.rk-js) .rk-pane-scroll{overflow:visible}',
-  'html:not(.rk-js) .flowbar :is(button,.fb-pct){display:none}',
-  // 動きを減らす設定
-  '@media (prefers-reduced-motion:reduce){.fc,.rk-pane{transition:none!important}}',
-  // 印刷：ライトの配色・色を落とさない・操作帯と面の枠は出さない（図は、いま見ている範囲）
-  '@media print{:root{color-scheme:light}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.flowtop button{display:none}}',
+  'html:not(.rk-js) .rk-pane-scroll{overflow:visible;font-size:inherit}',
+  'html:not(.rk-js) .flowbar :is(button,.fb-pct,.fb-theme){display:none}',
+  // 動き：モーダルは、ふわっと出る。動きを減らす設定では、出さない
+  '@keyframes rk-fade{from{opacity:0}to{opacity:1}}',
+  '@media (prefers-reduced-motion:no-preference){html.rk-js .rk-modal{animation:rk-fade .14s ease-out}}',
+  '@media (prefers-reduced-motion:reduce){.fc,.rk-pane,.rk-modal{transition:none!important;animation:none!important}}',
+  // 印刷：ライトの配色（外観の選びに関わらず：画面の CSS は、`light-dark()` を、`:root` の変数の切り替え〔`--lightningcss-light`・`--lightningcss-dark`〕に変えているので、`color-scheme` に加えて、その切り替えも、ライトに戻す）・ライトの図・色を落とさない・操作帯の部品と詳細の枠は出さない（図は、いま見ている範囲）
+  '@media print{:root,:root[data-theme]{color-scheme:light;--lightningcss-light:initial;--lightningcss-dark: }.rk-light{display:block!important}.rk-dark{display:none!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.flowtop button,.fb-theme{display:none}}',
 ].join('\n');
 
 /** 書き出した文書の `<style id="rk-flow-style">`（定数）：画面のフローの CSS＋この文書の規則 */
@@ -106,6 +130,7 @@ export const FLOW_CLASSES: Readonly<Record<string, true>> = {
   'rk-meta': true,
   'rk-body': true,
   'rk-links': true,
+  'rk-modal': true,
   'rk-pane': true,
   'rk-pane-head': true,
   'rk-pane-kind': true,
@@ -128,6 +153,8 @@ export const FLOW_CLASSES: Readonly<Record<string, true>> = {
   'fb-pct': true,
   'fb-fit': true,
   'fb-info': true,
+  'fb-theme': true,
+  'fb-th': true,
   lucide: true,
   'turn-sr': true,
   fe: true,

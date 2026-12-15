@@ -2,7 +2,7 @@
 // スライドの書き出し（`auditStandaloneExport`）と同じ流儀：**固定の定数との完全一致**で確かめる。AI の文字が、スクリプトとして入る道を、持たない。
 //
 // ## 2 つの領域
-//  1. **フローの領域**（操作帯・図・面の枠・線の一覧）：書き出し（`exportFlowDom.ts`）と**同じ関数で、要素を作り直して**、文書の要素と、文字（`outerHTML`）で突き合わせる（位置・大きさの数値だけは、文書から読む：数値の形を検査）。
+//  1. **フローの領域**（操作帯〔外観の選びを含む〕・図・詳細のモーダルの枠・線の一覧）：書き出し（`exportFlowDom.ts`）と**同じ関数で、要素を作り直して**、文書の要素と、文字（`outerHTML`）で突き合わせる（位置・大きさの数値だけは、文書から読む：数値の形を検査）。
 //     カードの枚数・順序・`id`・種類・色調・題・あらすじ・札・`data-page`・線の本数・`id`・端点・線の札・読み上げの一覧・見出し・説明は、フロー（`flow`）と一致していること。**表にない要素・属性・クラスは、1 つも通らない**。
 //  2. **子ページの領域**（`.rk-docs > .rk-doc > article.md` の中：Markdown を描いた HTML）：要素の中身は、AI の文字から作った HTML なので、**禁止の表**で調べる：スクリプト・フレーム・フォーム・ボタン・`<link>`・`<base>`・`<object>`・イベント属性（`on*`）・外を読む属性
 //     （`src`〔`data:` の画像だけ〕・`srcset`・`poster`・`data`・`action` …）・`href`（`a` は、フローのカードへの `#card=<id>` だけ・SVG の `use`・`image` は `#`・`data:` だけ）・`url(`（`#`・`data:` 以外）・`@import`・`expression(`・`id`・`name`（図・数式の中を除く）・コメント。
@@ -25,7 +25,7 @@ import {
   type FlowExportInfo,
   labelEl,
   linksEl,
-  paneEl,
+  modalEl,
   viewportEl,
   worldEl,
 } from './exportFlowDom';
@@ -325,32 +325,32 @@ export function auditFlowExport(
   const shallow = (e: Element): string => (e.cloneNode(false) as Element).outerHTML;
   same(header, barEl(doc, flow, info), '操作帯');
   same(links, linksEl(doc, flow), '線の一覧（読み上げ用）');
-  if (shallow(body) !== shallow(bodyEl(doc))) bad('図と面の入れ物が、想定と違います');
+  if (shallow(body) !== shallow(bodyEl(doc))) bad('図とモーダルの入れ物が、想定と違います');
 
-  const [vp, pane] = kidsOf(body);
+  const [vp, modal] = kidsOf(body);
   const docPages = docs.map((d) => ({
     page: d.page,
     title: d.title,
     note: d.note,
     body: d.note ? null : el(doc, 'div'),
   }));
-  let paneOk = false;
-  if (kidsOf(body).length !== 2 || !vp || !pane) bad('図と面が、想定の 2 つではありません');
+  let modalOk = false;
+  if (kidsOf(body).length !== 2 || !vp || !modal) bad('図とモーダルが、想定の 2 つではありません');
   else {
-    // 面：子ページの本文（`article.md` の中）を空にして、突き合わせる
-    const emptied = pane.cloneNode(true) as Element;
+    // モーダル（幕・詳細の枠・子ページの一覧）：子ページの本文（`article.md` の中）を空にして、突き合わせる
+    const emptied = modal.cloneNode(true) as Element;
     for (const a of emptied.querySelectorAll('.rk-docs > .rk-doc > article')) a.replaceChildren();
-    paneOk = same(emptied, paneEl(doc, docPages), '面（子ページの一覧）');
+    modalOk = same(emptied, modalEl(doc, docPages), 'モーダル（子ページの一覧）');
     if (shallow(vp) !== shallow(viewportEl(doc, flow.direction))) bad('図の窓が、想定と違います');
     auditWorld(vp, flow, docs, doc, bad, same, shallow);
   }
 
   // ---- 子ページの領域 ----
-  if (paneOk && pane) {
+  if (modalOk && modal) {
     const linkable = new Set(flow.cards.filter((c) => c.page && docs.some((d) => d.page === c.page)).map((c) => c.id));
-    for (const art of pane.querySelectorAll('.rk-docs > .rk-doc > article'))
+    for (const art of modal.querySelectorAll('.rk-docs > .rk-doc > article'))
       auditDocBody(art, linkable, bad, art.parentElement?.getAttribute('data-doc') ?? '');
-    const notes = [...pane.querySelectorAll('.rk-doc > p.rk-note')].map((p) => p.textContent);
+    const notes = [...modal.querySelectorAll('.rk-doc > p.rk-note')].map((p) => p.textContent);
     if (notes.some((t) => !Object.values(DOC_NOTES).includes((t ?? '') as (typeof DOC_NOTES)[DocNote])))
       bad('子ページの注記が、定数と一致しません');
   }

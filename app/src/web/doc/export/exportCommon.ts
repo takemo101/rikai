@@ -130,6 +130,18 @@ export function iconButton(
   return b;
 }
 
+/** 外観の絵（lucide：sun・moon）。外観のボタン（`themeButton`）と、フローの書き出しの外観の選び（`exportFlowDom.ts`）が、同じ線を使う */
+export const SUN_SHAPES: Shape[] = [
+  ['circle', { cx: '12', cy: '12', r: '4' }],
+  [
+    'path',
+    {
+      d: 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41',
+    },
+  ],
+];
+export const MOON_SHAPES: Shape[] = [['path', { d: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z' }]];
+
 /** ライト／ダークの切り替えのボタン（右上に固定）。太陽・月（画面の外観のボタンと同じ絵）：どちらを出すかは、CSS が、いまの外観で決める。動作は、ホストのスクリプト（`exportScript.ts`・`exportStandaloneScript.ts`） */
 export const themeButton = (doc: Document): HTMLButtonElement =>
   iconButton(
@@ -137,14 +149,6 @@ export const themeButton = (doc: Document): HTMLButtonElement =>
     THEME_BUTTON_ID,
     'rk-theme',
     'ライトとダークを切り替える',
-    icon(doc, 'rk-sun', [
-      ['circle', { cx: '12', cy: '12', r: '4' }],
-      [
-        'path',
-        {
-          d: 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41',
-        },
-      ],
-    ]),
-    icon(doc, 'rk-moon', [['path', { d: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z' }]], 'currentColor'),
+    icon(doc, 'rk-sun', SUN_SHAPES),
+    icon(doc, 'rk-moon', MOON_SHAPES, 'currentColor'),
   );

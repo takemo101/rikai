@@ -4,18 +4,22 @@
 // 通信しない・`eval` しない・外部の参照なし・`innerHTML` なし。DOM は、属性・class・`textContent`・`createElement` だけ。**文字は、すべて、文書の DOM から `textContent` で読み、`textContent` で書く**（HTML を組み立てない）。
 //
 // ## 役目
+//   0. **外観（ライト／ダーク）の選び**（上の操作帯：自動｜ライト｜ダーク）：`<html data-theme="light|dark">` を付ける（自動は、付けない＝OS の設定に従う：CSS が、`data-theme` と `prefers-color-scheme` で、文書・図・カード・モーダルの色と、ライト／ダークの両方で描いた図を、切り替える）。
+//      選びは `localStorage`（キーは、標準の書き出しと同じ：1 度選べば、どの書き出しにも効く）に保存する。保存できなければ（`file://` など）、選びは、この文書を開いている間だけ有効（`data-unsaved`・説明を付ける：黙って握り潰さない）。保存した選びは、**描く前に**（`<head>` の中で）付ける。
 //   1. **全画面の図の、拡大縮小・移動**（画面の `FlowCanvas` と同じ操作・同じ規則）：ホイール（Ctrl＋ホイール＝トラックパッドのピンチ）・2 本指のピンチ・ドラッグ・ダブルクリック（背景：全体 ↔ 等倍）・ボタン（縮小・拡大・全体に合わせる）。
 //      倍率の下限は「全体に合わせる」・上限は 800%。**開いたときの倍率**：全体が収まる倍率が OPEN_FIT_MIN（0.75）以上なら全体・未満なら READ_SCALE（0.9） で、開始カードを左寄り（`TB` は上寄り）・中央に見せる。密度（LOD）：縮小が進むと、あらすじ・題を出さない（`data-lod`）。
 //      計算（`FLOW_MATH_SOURCE`）は、画面の純粋関数（`focus/zoom.ts`・`flow/viewport.ts`）と同じ式：**単体テストが、同じ文字列を実行して、画面の関数と、答えを突き合わせる**（食い違えば、落ちる）。
-//   2. **カードを選ぶ**（押す・Tab で届いて Enter）：そのカードに `sel`・つながる線に `fe-rel`（線の札に `fe-label-rel`）・つながるカードに `rel` を付ける（画面の印の流儀）。右（狭い窓は下）の面が開き、題・種類・あらすじ・つながる線（押すと、そのカードへ移る）と、
-//      **そのカードの `page` の子ページ**（書き出した文書に、描いて入れてある `section.rk-doc`）を出す。子ページ内の `a[href="#card=<id>"]`（`page:` のリンク）を押すと、ハッシュが変わり、そのカードへ移る。
-//      選びを外す：背景を押す・面の「閉じる」・Esc（IME 中は除く：この文書の中だけ。ほかのショートカットは、持たない）。**選んだカードは、URL のハッシュ（`#card=<id>`）に残す**（`history.replaceState`：履歴を積まない）。開いたとき、ハッシュのカードを選ぶ。
-//      キーボードで選んだら（Enter・Space）、焦点を面へ移す・閉じたら、元のカードへ戻す。
+//   2. **カードを選ぶ・詳細を開く**（押す・Tab で届いて Enter／Space）：そのカードに `sel`・つながる線に `fe-rel`（線の札に `fe-label-rel`）・つながるカードに `rel` を付ける（画面の印の流儀）。**カードの詳細のモーダル**（`role="dialog"`・`aria-modal="true"`：このスクリプトが付ける）が開き、
+//      題・種類・あらすじ・つながる線（押すと、そのカードの詳細へ移る＝モーダルの中で前後に移れる）と、**そのカードの `page` の子ページ**（書き出した文書に、描いて入れてある `section.rk-doc`）を出す。子ページ内の `a[href="#card=<id>"]`（`page:` のリンク）を押すと、ハッシュが変わり、そのカードへ移る。
+//      開いている間：背景（上の操作帯・図・線の一覧）は `inert`・図の拡大縮小・移動は止まる・焦点はモーダルの中に閉じ込める（Tab・Shift+Tab は、中を回る）・背景（幕）を押す・「閉じる」・Esc で、モーダルだけ閉じる（**選びは残る**）。
+//      選びを外す：図の背景を押す・（モーダルが閉じているときの）Esc。IME 中の Esc は除く：この文書の中だけ。ほかのショートカットは、持たない。閉じたら、焦点は、選んでいるカードへ戻る。
+//      **選んだカードは、URL のハッシュ（`#card=<id>`）に残す**（`history.replaceState`：履歴を積まない）。開いたとき・ハッシュが変わったとき、ハッシュのカードを選び、モーダルを開く。
 //   3. スクリプトが動かない（`rk-js` が付かない）とき：図は、スクロールで見られ、子ページは、図の下に、全部並ぶ（CSS：`exportFlowParts.ts`）。
-// 付けるのは、`<html>` の class（`rk-js`）・要素の class（`sel`・`rel`・`fe-plain`↔`fe-rel`・`fe-label-plain`↔`fe-label-rel`）・`aria-pressed`・`hidden`・`transform`・`data-lod`・`data-sel`・`--fz`・`--fr`・選んだカードの「✓」（`.fc-check`）と、リンクのボタンの文字だけ。画面（`flow/flow.css`）が決める印の流儀：選んだカードに `sel`・つながるカードに `rel`・つながる線に `fe-rel`・図の窓に `data-sel`（ほかを薄める）。
+// 付けるのは、`<html>` の class（`rk-js`）・`data-theme`・要素の class（`sel`・`rel`・`fe-plain`↔`fe-rel`・`fe-label-plain`↔`fe-label-rel`）・`aria-pressed`・`hidden`・`inert`・`role`・`aria-modal`・`aria-labelledby`・`transform`・`data-lod`・`data-sel`・`--fz`・`--fr`・選んだカードの「✓」（`.fc-check`）と、リンクのボタンの文字だけ。画面（`flow/flow.css`）が決める印の流儀：選んだカードに `sel`・つながるカードに `rel`・つながる線に `fe-rel`・図の窓に `data-sel`（ほかを薄める）。
 
 import { FIT_CAP, LOD_SUMMARY, LOD_TITLE, OPEN_FIT_MIN, PAD, READ_SCALE } from '../../flow/viewport';
 import { CLICK_SLOP, FIT_H, FIT_W, ZOOM_MAX, ZOOM_STEP } from '../../focus/zoom';
+import { THEME_KEY } from './exportCommon';
 
 /** 書き出した文書の、要素の `id`（実行部が、`getElementById` で探す） */
 export const FLOW_IDS = {
@@ -26,6 +30,8 @@ export const FLOW_IDS = {
   fit: 'rk-fit',
   pct: 'rk-pct',
   body: 'rk-body',
+  appearance: 'rk-appearance',
+  modal: 'rk-modal',
   pane: 'rk-pane',
   paneKind: 'rk-pane-kind',
   paneTitle: 'rk-pane-title',
@@ -154,8 +160,57 @@ const ID_SOURCE = '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$';
 
 export const STANDALONE_FLOW_SCRIPT = `(function () {
   'use strict';
+  var KEY = '${THEME_KEY}';
   var root = document.documentElement;
   root.classList.add('rk-js');
+  function explicit() {
+    var t = root.getAttribute('data-theme');
+    return t === 'light' || t === 'dark' ? t : null;
+  }
+  function load() {
+    try {
+      var v = window.localStorage.getItem(KEY);
+      return v === 'light' || v === 'dark' ? v : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function store(mode) {
+    try {
+      if (mode) window.localStorage.setItem(KEY, mode);
+      else window.localStorage.removeItem(KEY);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  var saved = load();
+  if (saved) root.setAttribute('data-theme', saved);
+  function wireAppearance(group) {
+    var buttons = group.querySelectorAll('button[data-mode]');
+    var note = group.getAttribute('title');
+    function mark() {
+      var cur = explicit() || 'auto';
+      for (var k = 0; k < buttons.length; k++)
+        buttons[k].setAttribute('aria-pressed', String(buttons[k].getAttribute('data-mode') === cur));
+    }
+    group.addEventListener('click', function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('button[data-mode]') : null;
+      var mode = b ? b.getAttribute('data-mode') : null;
+      if (mode !== 'auto' && mode !== 'light' && mode !== 'dark') return;
+      if (mode === 'auto') root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', mode);
+      if (store(mode === 'auto' ? null : mode)) {
+        group.removeAttribute('data-unsaved');
+        group.setAttribute('title', note);
+      } else {
+        group.setAttribute('data-unsaved', '');
+        group.setAttribute('title', note + '\\uff08\\u3053\\u306e\\u74b0\\u5883\\u3067\\u306f\\u3001\\u9078\\u3073\\u3092\\u4fdd\\u5b58\\u3067\\u304d\\u307e\\u305b\\u3093\\uff09');
+      }
+      mark();
+    });
+    mark();
+  }
   ${FLOW_MATH_SOURCE}
   var ID = /${ID_SOURCE}/;
   var PREFIX = '${CARD_HASH_PREFIX}';
@@ -166,6 +221,8 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
     var vp = $('${FLOW_IDS.viewport}');
     var world = $('${FLOW_IDS.world}');
     var body = $('${FLOW_IDS.body}');
+    var group = $('${FLOW_IDS.appearance}');
+    var modal = $('${FLOW_IDS.modal}');
     var pane = $('${FLOW_IDS.pane}');
     var zoomOut = $('${FLOW_IDS.zoomOut}');
     var zoomIn = $('${FLOW_IDS.zoomIn}');
@@ -178,8 +235,14 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
     var paneSum = $('${FLOW_IDS.paneSum}');
     var paneLinks = $('${FLOW_IDS.paneLinks}');
     var noDoc = $('${FLOW_IDS.noDoc}');
-    if (!vp || !world || !body || !pane || !zoomOut || !zoomIn || !fitBtn || !pct) return;
+    var header = document.querySelector('.rk-app > .rk-bar');
+    var links = document.querySelector('.rk-app > .rk-links');
+    if (group) wireAppearance(group);
+    if (!vp || !world || !body || !modal || !pane || !header || !links || !zoomOut || !zoomIn || !fitBtn || !pct) return;
     if (!paneKind || !paneTitle || !paneClose || !paneScroll || !paneSum || !paneLinks || !noDoc) return;
+    pane.setAttribute('role', 'dialog');
+    pane.setAttribute('aria-modal', 'true');
+    pane.setAttribute('aria-labelledby', '${FLOW_IDS.paneTitle}');
     var direction = vp.getAttribute('data-direction') === 'TB' ? 'TB' : 'LR';
     var bounds = { x: 0, y: 0, w: world.offsetWidth, h: world.offsetHeight };
     var nat = natOf(bounds);
@@ -220,7 +283,8 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
     var pose = fitPose(1);
     var opened = false;
     var sel = null;
-    var lastFocus = null;
+    var open = false;
+    var behind = [header, vp, links];
     var dragged = false;
     var drag = null;
     var ptrs = {};
@@ -368,41 +432,74 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
       noDoc.hidden = shown;
       paneScroll.scrollTop = 0;
     }
-    function select(id, how) {
+    function select(id) {
       if (!has(byId, id)) return;
-      var wasOpen = sel !== null;
       sel = id;
       paint(id);
-      body.setAttribute('data-pane', 'open');
-      measure();
       reveal(byId[id]);
       setHash(id);
-      if (how === 'key') {
-        if (!wasOpen) lastFocus = byId[id];
-        paneScroll.focus();
+    }
+    function inertBehind(on) {
+      for (var k = 0; k < behind.length; k++) {
+        if (on) behind[k].setAttribute('inert', '');
+        else behind[k].removeAttribute('inert');
       }
     }
-    function close() {
+    function openModal() {
       if (sel === null) return;
-      var focusBack = pane.contains(document.activeElement) ? lastFocus || byId[sel] : null;
+      open = true;
+      body.setAttribute('data-pane', 'open');
+      inertBehind(true);
+      paneScroll.focus();
+    }
+    function closeModal() {
+      if (!open) return;
+      open = false;
+      body.removeAttribute('data-pane');
+      inertBehind(false);
+      if (sel !== null) byId[sel].focus({ preventScroll: true });
+    }
+    function clearSel() {
+      closeModal();
+      if (sel === null) return;
       sel = null;
       clearMarks();
-      body.removeAttribute('data-pane');
-      measure();
       setHash('');
-      if (focusBack) focusBack.focus();
-      lastFocus = null;
+    }
+    function show(id) {
+      select(id);
+      openModal();
     }
     function fromHash(initial) {
       var h = window.location.hash;
       if (h.slice(0, PREFIX.length) === PREFIX) {
         var id = h.slice(PREFIX.length);
         if (ID.test(id) && has(byId, id)) {
-          select(id, 'hash');
+          show(id);
           return;
         }
       }
-      if (!initial && sel !== null) close();
+      if (!initial && sel !== null) clearSel();
+    }
+    function focusables() {
+      var all = pane.querySelectorAll('button, a[href], [tabindex="0"]');
+      var list = [];
+      for (var k = 0; k < all.length; k++) if (!all[k].disabled && !all[k].closest('[hidden]')) list.push(all[k]);
+      return list;
+    }
+    function trap(ev) {
+      var list = focusables();
+      var first = list[0];
+      var last = list[list.length - 1];
+      var at = document.activeElement;
+      var inside = pane.contains(at);
+      if (!first) {
+        ev.preventDefault();
+        paneScroll.focus();
+      } else if (ev.shiftKey ? at === first || !inside : at === last || !inside) {
+        ev.preventDefault();
+        (ev.shiftKey ? last : first).focus();
+      }
     }
 
     function zoomBy(factor) {
@@ -410,23 +507,40 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
       commit(zoomAt(pose, nat, g.view, g.fit, pose.scale * factor, { x: 0, y: 0 }));
     }
     zoomOut.addEventListener('click', function () {
-      zoomBy(1 / ZOOM_STEP);
+      if (!open) zoomBy(1 / ZOOM_STEP);
     });
     zoomIn.addEventListener('click', function () {
-      zoomBy(ZOOM_STEP);
+      if (!open) zoomBy(ZOOM_STEP);
     });
     fitBtn.addEventListener('click', function () {
-      commit(fitPose(geometry().fit));
+      if (!open) commit(fitPose(geometry().fit));
     });
-    paneClose.addEventListener('click', close);
+    var downOnVeil = null;
+    paneClose.addEventListener('click', closeModal);
+    modal.addEventListener('pointerdown', function (ev) {
+      downOnVeil = ev.target === modal;
+    });
+    modal.addEventListener('click', function (ev) {
+      var veil = ev.target === modal && downOnVeil !== false;
+      downOnVeil = null;
+      if (veil) closeModal();
+    });
+    modal.addEventListener(
+      'wheel',
+      function (ev) {
+        if (ev.target === modal) ev.preventDefault();
+      },
+      { passive: false }
+    );
     paneLinks.addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('button[data-go]') : null;
-      if (b) select(b.getAttribute('data-go'), ev.detail === 0 ? 'key' : 'mouse');
+      if (b) show(b.getAttribute('data-go'));
     });
 
     vp.addEventListener(
       'wheel',
       function (ev) {
+        if (open) return;
         ev.preventDefault();
         var r = vp.getBoundingClientRect();
         var cursor = { x: ev.clientX - r.left - r.width / 2, y: ev.clientY - r.top - r.height / 2 };
@@ -445,7 +559,7 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
       return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     }
     vp.addEventListener('pointerdown', function (ev) {
-      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      if (open || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
       ptrs[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
       if (count() === 1) {
         dragged = false;
@@ -488,6 +602,7 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
     vp.addEventListener('pointerup', endPointer);
     vp.addEventListener('pointercancel', endPointer);
     vp.addEventListener('click', function (ev) {
+      if (open) return;
       if (dragged) {
         dragged = false;
         return;
@@ -496,24 +611,33 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
       if (!t || !t.closest) return;
       var card = t.closest('.fc');
       if (card) {
-        select(card.getAttribute('data-card'), ev.detail === 0 ? 'key' : 'mouse');
+        show(card.getAttribute('data-card'));
         return;
       }
       if (t.closest('.fe-label')) return;
-      close();
+      clearSel();
     });
     vp.addEventListener('dblclick', function (ev) {
-      if (ev.target !== vp && ev.target !== world) return;
+      if (open || (ev.target !== vp && ev.target !== world)) return;
       var r = vp.getBoundingClientRect();
       var cursor = { x: ev.clientX - r.left - r.width / 2, y: ev.clientY - r.top - r.height / 2 };
       var g = geometry();
       commit(zoomAt(pose, nat, g.view, g.fit, toggleScale(pose.scale, g.fit), cursor));
     });
     document.addEventListener('keydown', function (ev) {
-      if (ev.key !== 'Escape' || ev.isComposing || ev.keyCode === 229) return;
-      if (sel === null) return;
-      ev.preventDefault();
-      close();
+      if (ev.isComposing || ev.keyCode === 229) return;
+      if (ev.key === 'Escape') {
+        if (open) {
+          ev.preventDefault();
+          closeModal();
+        } else if (sel !== null) {
+          ev.preventDefault();
+          clearSel();
+        }
+      } else if (ev.key === 'Tab' && open) trap(ev);
+    });
+    document.addEventListener('focusin', function (ev) {
+      if (open && ev.target instanceof Node && !modal.contains(ev.target)) paneScroll.focus();
     });
     window.addEventListener('hashchange', function () {
       fromHash(false);
@@ -530,4 +654,4 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
  * `STANDALONE_FLOW_SCRIPT` の SHA-256（base64）。書き出した文書の CSP が、この値のスクリプトだけを許す（`FLOW_CSP`）。
  * **スクリプトを変えたら、この値も変える**：単体テストが、スクリプトから求めた値と比べ、食い違えば、正しい値を示して落ちる
  */
-export const FLOW_SCRIPT_SHA256 = 'rjEBJHKZZmBnGGU5ghFJlJ0Rqiejy+SLb8XiDmF5CQY=';
+export const FLOW_SCRIPT_SHA256 = 'SjhGrx59XnaMyID9P/pkwLuctu+PkuKy8dmnkjDdrm0=';

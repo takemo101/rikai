@@ -1,6 +1,6 @@
 // フローのカード 1 枚（F77）：種類（`start`・`step`・`decision`・`end`）は、**形**で区別する（開始＝丸みの強い箱・手順＝箱・判断＝切り欠きのある形・終了＝二重の枠）。色だけにしない：種類の名前（「開始」「判断」…）を、文字でも出す。
 // 色調（`tone`）・札（`tag`）・あらすじ（`summary`）。**文字は、React の文字として出す**（`innerHTML` を使わない）。クラス名は、列挙の表から引く（`lib/flowNames.ts`）。
-// 子ページ（`page`）のあるカードは、しるしを出す・ダブルクリックで開く（開く処理は、キャンバスが持つ）。**Tab の止まりにしない**（`tabIndex=-1`：200 枚を Tab で通らせない。キーボードは、左のカード一覧）。
+// 子ページ（`page`）のあるカードは、しるしを出す。ダブルクリック（と、選んでいるカードをもう一度押す）で、詳細（モーダル：`FlowModal.tsx`）を開く（開く処理は、キャンバスが持つ）。**Tab の止まりにしない**（`tabIndex=-1`：200 枚を Tab で通らせない。キーボードは、左のカード一覧）。
 import { Check, FileText } from 'lucide-react';
 import { memo } from 'react';
 import { KIND_CLASS, KIND_LABEL, TONE_CLASS } from '../lib/flowNames';
@@ -70,7 +70,7 @@ export const FlowCardView = memo(function FlowCardView({
       }}
       onDoubleClick={(e) => {
         e.stopPropagation();
-        if (hasPage) onOpen(card.id);
+        onOpen(card.id);
       }}
     >
       {card.kind === 'decision' ? (
@@ -93,7 +93,7 @@ export const FlowCardView = memo(function FlowCardView({
         <span className="fc-kind">{KIND_LABEL[card.kind]}</span>
         {card.tag ? <span className="fc-tag">{card.tag}</span> : null}
         {hasPage ? (
-          <span className="fc-page" title="子ページがあります（ダブルクリックで開く）">
+          <span className="fc-page" title="子ページがあります（詳細で、プレビューを見られます）">
             <FileText aria-hidden="true" focusable="false" />
             <span className="turn-sr">子ページあり</span>
           </span>

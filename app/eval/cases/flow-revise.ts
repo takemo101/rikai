@@ -105,7 +105,7 @@ export const flowRevise: EvalCase = {
       {
         name: '差分だけを渡す（直したカードと線だけ・全文ではない）',
         payload: revise({
-          direction: 'LR',
+          direction: 'TB',
           cards: [
             { id: 'review', kind: 'step', title: '編集者がレビューする' },
             { id: 'lint', kind: 'step', title: '文字数・表記を自動でチェックする' },
