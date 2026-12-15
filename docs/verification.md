@@ -2377,7 +2377,7 @@ AI は、これらを合格にしない。
 
 **観測**（担当の報告・複製での値）：format・lint・typecheck・build が通った（lint の info 1 件は、既存の `overlay/DensityStrip.tsx`）。**Vitest：3143 件（259 ファイル）全通過**。**関係する e2e：169 件**（`flow`・`flow-comments`・`flow-compare`・`flow-export`・`outline`・`max-view`・`hide-marks`・`docbar-layout`・`compare-switch`・`read-only-view`・`panel`・`closed-view`・`bars-and-frames`・`side-nav`）が通った。**`bars-and-frames` の 1 件は、4 ワーカーの負荷で一度だけ 60 秒で落ち、単独では通った**。**実測**（1360×860・ライト）：開いた倍率 15%／19% → 60%／60%（520px：6%／8% → 60%／60%）・図の高さ 596／646px → 739／739px・変更の一覧 帯 143px・93px → 見出し 28px（表は [flow.md の「実測」](features/flow.md#実測)）。**壊して確認した 10 通り**（いずれも落ちた）：`retract` のページ確認を外す・開く倍率を常に全体にする・開始カードを無視する・一覧を `position: relative` にする・一覧の既定を広げた状態にする・一覧の 40% の上限を外す・図の上のクリックでも寄せる・詳細の帯を通常の流れに戻す・詳細を上に出さない・窓が 0 になったときの確認を外す。スクリーンショット（ライト・ダーク・520px）を、担当が見て、題が読めることを確認した。**既存の期待を更新した**：`flow.spec`・`flow-comments.spec`（拡大 8 回 → 5 回）・`flow-compare.spec`・`flow-page.test`（一覧が既定でたたんである前提）。
 
-**この節の書き手は、全体の e2e の結果を、観測していない**（親が流している。結果は、別に足す）。
+**全体の e2e（親・2 回目：FlowFix を適用した最終の作業ツリー・`workers: 4`・2026-12-15）：1 回で、1155 件通過・失敗 0（7.6 分）**。上の統合の不整合（`flow-comments:236`）は、直したあとのこの回で通った。1 回の結果で、安定の保証ではない。
 
 **未確認**：タッチ（ピンチ・ドラッグ）・Safari・Firefox・200 枚級のフローを開いたときの見え方・0.6 での文字の大きさ（題 約 8.4px・あらすじ 約 7.2px：1x の画面で読めるのは題まで）。あらすじも読ませたい場合の `READ_SCALE` 0.7 への引き上げは、案だけで、実装していない（[INFERENCE]）。
 
