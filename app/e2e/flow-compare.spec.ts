@@ -70,6 +70,12 @@ const cardOf = (page: Page, id: string) => page.locator(`#article [data-card="${
 const edgeOf = (page: Page, id: string) => page.locator(`#article g.fe[data-edge="${id}"]`);
 const item = (page: Page, target: 'card' | 'edge', id: string) =>
   page.locator(`.flowchg [data-target="${target}"][data-id="${id}"]`);
+const toggle = (page: Page) => page.locator('.flowchg button.fch-head');
+/** 変えた項目の一覧を、広げる（既定は、たたんである。広げていれば、そのまま） */
+async function openChanges(page: Page): Promise<void> {
+  if ((await toggle(page).getAttribute('aria-expanded')) !== 'true') await toggle(page).click();
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
+}
 const box = async (loc: Locator) => {
   const b = await loc.boundingBox();
   if (!b) throw new Error('見えません');
@@ -129,7 +135,9 @@ test('版 2：追加・変更・削除の印（削除したカード・線は、
   await expect(head).toContainText('追加 3');
   await expect(head).toContainText('変更 2');
   await expect(head).toContainText('削除 4');
-  // 一覧：題（文字）・印の名前（色だけにしない）・変えた項目
+  // 一覧：題（文字）・印の名前（色だけにしない）・変えた項目（既定はたたんである：見出しを押して、広げる）
+  await expect(page.locator('.flowchg .fch-list')).toBeHidden();
+  await openChanges(page);
   await expect(item(page, 'card', 'audit')).toContainText('追加');
   await expect(item(page, 'card', 'audit')).toContainText('監査する');
   await expect(item(page, 'card', 'boss')).toContainText('変更');
@@ -219,14 +227,19 @@ test('一覧の項目を押すと、そのカードへ移る（選ぶ・拡大�
       b.y + b.height <= vp.y + vp.height + 1
     );
   };
+  await openChanges(page);
   await item(page, 'card', 'audit').click();
   await expect(cardOf(page, 'audit')).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false'); // 選んだら、たたむ（図を覆わない）。焦点は、見出しへ戻る
+  await expect(toggle(page)).toBeFocused();
   await expect.poll(() => inView(cardOf(page, 'audit'))).toBe(true);
+  await openChanges(page);
   await item(page, 'card', 'reject').click(); // 削除したカード
   await expect(cardOf(page, 'reject')).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => inView(cardOf(page, 'reject'))).toBe(true);
   await expect(page.locator('.flowdetail')).toContainText('差し戻す');
   // 線：線を選ぶ・元のカード（`boss`）が窓の中へ
+  await openChanges(page);
   await item(page, 'edge', 'boss>reject').click();
   await expect(page.locator('#article g.fe-sel[data-edge="boss>reject"]')).toHaveCount(1);
   await expect.poll(() => inView(cardOf(page, 'boss'))).toBe(true);
@@ -267,15 +280,22 @@ test('変わりがない版：一覧に「変わった所はありません」�
   await expect(page.locator('.fb-info').first()).toHaveText('向き：上から下');
 });
 
-test('ダーク：一覧の印の文字・枠が読める（コントラスト）。ライトとダークで、帯の地が変わる', async ({ app, page }) => {
+test('ダーク：一覧の印の文字・枠が読める（コントラスト）。ライトとダークで、一覧の地が変わる。見出しの数も読める', async ({
+  app,
+  page,
+}) => {
   await make(app);
   await revise(app, V2);
   await openFlow(page);
   await expect(page.locator('.flowchg')).toBeVisible();
+  await openChanges(page);
   const read = async () =>
     page.locator('.flowchg').evaluate((root) => {
       const bg = getComputedStyle(root.querySelector('.fch-item') as Element).backgroundColor;
-      const out: Record<string, string> = { bg, band: getComputedStyle(root).backgroundColor };
+      const out: Record<string, string> = {
+        bg,
+        band: getComputedStyle(root.querySelector('.fch-panel') as Element).backgroundColor,
+      };
       for (const m of ['add', 'chg', 'del']) {
         const el = root.querySelector(`.fch-item.fch-${m} .fch-mark`) as Element;
         out[m] = getComputedStyle(el).color;
@@ -299,18 +319,111 @@ test('ダーク：一覧の印の文字・枠が読める（コントラスト�
   expect(await markOf(cardOf(page, 'audit'))).toBe('add');
 });
 
-test('狭い窓（520px）：一覧は、窓からはみ出さず、図を潰さない。項目は 24px 以上・押せる', async ({ app, page }) => {
+test('狭い窓（520px）：一覧は、窓からはみ出さず、図を潰さない（広げても、図の領域は縮まない）。見出し・項目は 24px 以上・押せる', async ({
+  app,
+  page,
+}) => {
   await make(app);
   await revise(app, V2);
   await page.setViewportSize({ width: 520, height: 800 });
   await openFlow(page);
   await expect(page.locator('.flowchg')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-  const list = await box(page.locator('.flowchg'));
-  expect(list.height).toBeLessThan(800 * 0.4);
-  expect((await box(page.locator('.flowvp'))).height).toBeGreaterThan(250);
+  const vp0 = await box(page.locator('.flowvp'));
+  expect(vp0.height).toBeGreaterThan(250);
+  const head = await box(toggle(page));
+  expect(Math.min(head.width, head.height)).toBeGreaterThanOrEqual(24);
+  await openChanges(page);
+  const panel = await box(page.locator('.fch-panel'));
+  expect(panel.x).toBeGreaterThanOrEqual(0);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(520 + 1);
+  expect(panel.height).toBeLessThanOrEqual(800 * 0.4 + 1);
+  expect(Math.abs((await box(page.locator('.flowvp'))).height - vp0.height)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   const b = await box(item(page, 'card', 'audit'));
   expect(b.height).toBeGreaterThanOrEqual(24);
   await item(page, 'card', 'audit').click();
   await expect(cardOf(page, 'audit')).toHaveAttribute('aria-pressed', 'true');
+});
+
+/** 変更の多い版：v1 は n 枚の鎖・v2 は、題を全部変え、各カードの先に、新しいカードと線を足す（変更 n・追加 2n：カード n・線 n） */
+const chainOf = (n: number, prefix: string, extra: boolean) => {
+  const ids = Array.from({ length: n }, (_, i) => `c${String(i).padStart(2, '0')}`);
+  const cards = ids.map((id, i) => card(id, `${prefix}${i} 手順`, i === 0 ? { kind: 'start' } : {}));
+  const edges: Array<Record<string, unknown>> = ids.slice(1).map((id, i) => ({ from: ids[i], to: id }));
+  if (extra)
+    for (const [i, id] of ids.entries()) {
+      cards.push(card(`x${String(i).padStart(2, '0')}`, `追加 ${i} の手順`));
+      edges.push({ from: id, to: `x${String(i).padStart(2, '0')}`, label: `分岐 ${i}` });
+    }
+  return { direction: 'LR', cards, edges };
+};
+
+test('変更の一覧：既定はたたむ（常時表示の帯は、図を押さえない）。見出し（追加・変更・削除）を押すと、広げる／たたむ（aria-expanded・24px 以上）。広げても、図に重なる（図の領域は縮まない）・最大で画面の 40%・中でスクロール', async ({
+  app,
+  page,
+}) => {
+  await make(app, chainOf(30, 'A', false));
+  await revise(app, chainOf(30, 'B', true));
+  await openFlow(page);
+  await expect(page.locator('.flowchg .fch-head')).toContainText('追加 60');
+  await expect(page.locator('.flowchg .fch-head')).toContainText('変更 30');
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.flowchg .fch-list')).toBeHidden();
+  const head = await box(toggle(page));
+  expect(Math.min(head.width, head.height)).toBeGreaterThanOrEqual(24);
+
+  // 図の領域：「通常」（印も、一覧もない）と、同じ高さ・同じ位置（帯が、上から、圧迫していない）
+  const vp = page.locator('.flowvp');
+  const overlay = await box(vp);
+  await page.locator('#docbar [data-mode="normal"]').click();
+  await expect(page.locator('.flowchg')).toHaveCount(0);
+  const normal = await box(vp);
+  expect(Math.abs(normal.height - overlay.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(normal.y - overlay.y)).toBeLessThanOrEqual(1);
+  await page.locator('#btn-changes').click();
+  await expect(toggle(page)).toBeVisible();
+
+  // 広げる：図に重なる・図の領域は縮まない・最大 40%・中でスクロール
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
+  const panel = page.locator('.fch-panel');
+  await expect(panel).toBeVisible();
+  await expect(page.locator('.fch-item')).toHaveCount(90);
+  const win = page.viewportSize() ?? { width: 1360, height: 900 };
+  const p = await box(panel);
+  expect(p.height).toBeLessThanOrEqual(win.height * 0.4 + 1);
+  expect(p.y).toBeGreaterThanOrEqual(overlay.y - 1); // 図の上端より下から、重ねて出る
+  expect(p.y).toBeLessThan(overlay.y + overlay.height);
+  const grown = await box(vp);
+  expect(Math.abs(grown.height - overlay.height)).toBeLessThanOrEqual(1);
+  const scroll = await page
+    .locator('.fch-list')
+    .evaluate((e) => ({ over: getComputedStyle(e).overflowY, scrollable: e.scrollHeight > e.clientHeight }));
+  expect(scroll.over).toBe('auto');
+  expect(scroll.scrollable).toBe(true);
+  // 項目は 24px 以上。最後の項目へ、中でスクロールして届く
+  const last = page.locator('.fch-item').last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  expect((await box(last)).height).toBeGreaterThanOrEqual(24);
+  // 図の窓が、一覧の上から見えて、押せる（一覧の外は、図）
+  const out = await box(page.locator('.flowtop'));
+  expect(out.y + out.height).toBeLessThanOrEqual(p.y + 1);
+
+  // たたむ：見出し・Esc
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel).toBeHidden();
+  await toggle(page).click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(toggle(page)).toBeFocused();
+  // 図の背景を押しても、たたむ（外を押す）
+  await toggle(page).click();
+  await expect(panel).toBeVisible();
+  const v = await box(vp);
+  await page.mouse.click(v.x + v.width - 6, v.y + v.height - 6);
+  await expect(panel).toBeHidden();
 });

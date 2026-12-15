@@ -1,17 +1,25 @@
-/* 「変更を重ねる」の、変えた項目の一覧（F77・FL3）：図の上の帯。色は、トークン（ライト・ダークとも）。**色だけで区別しない**：印の名前（追加・変更・削除）を、文字で出す。押す場所は 24px 以上。
-   図の印（カード・線の枠）は、`flow.css`（`flow-mark-*`）。 */
-.flowchg { flex: none; padding: 4px 12px 6px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: var(--fs-s); color: var(--ink-2); }
-.fch-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 24px; }
+/* 「変更を重ねる」の、変えた項目（F77・FL3）：上のバーの右端の見出し（追加 n・変更 n・削除 n）と、押して広げる一覧。一覧は、バーの下に、**図に重ねて**出す（図の領域を縮めない・最大で画面の 40%・中でスクロール）。
+   色は、トークン（ライト・ダークとも）。**色だけで区別しない**：印の名前（追加・変更・削除）を、文字で出す。押す場所は 24px 以上。図の印（カード・線の枠）は、`flow.css`（`flow-mark-*`）。 */
+.flowchg { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; font-size: var(--fs-s); color: var(--ink-2); }
+.fch-head { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 28px; padding: 2px 8px; font: inherit; font-size: var(--fs-s); color: var(--ink-2); text-align: left; }
+button.fch-head { background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r); cursor: pointer; }
+button.fch-head:hover { background: var(--hover); }
+button.fch-head[aria-expanded="true"] { border-color: var(--accent); }
+.fch-chev { flex: none; width: 14px; height: 14px; color: var(--muted); }
 .fch-title { color: var(--ink); font-size: var(--fs-s); }
-.fch-n { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--ink-2); background: var(--card); border: 1px solid var(--line-strong); border-radius: 10px; font-variant-numeric: tabular-nums; }
+.fch-n { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--ink-2); background: var(--paper); border: 1px solid var(--line-strong); border-radius: 10px; font-variant-numeric: tabular-nums; }
 .fch-n::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--fch-c); }
 .fch-del::before { background: transparent; border: 1.5px dashed var(--fch-c); }
 .fch-add { --fch-c: var(--ok); }
 .fch-chg { --fch-c: var(--warn); }
 .fch-del { --fch-c: var(--err); }
 .fch-dir, .fch-none, .fch-note { color: var(--muted); }
-.fch-note { margin: 0; padding: 4px 12px; font-size: var(--fs-s); border-bottom: 1px solid var(--line); background: var(--surface); }
-.fch-list { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; padding: 0; max-height: min(104px, 22vh); overflow: auto; }
+.fch-note { margin: 0; font-size: var(--fs-s); }
+
+/* 広げた一覧：バー（`.flowtop`）の下に重ねる。外側は、40%（画面）まで・中の一覧が、スクロールする */
+.fch-panel { position: absolute; z-index: 5; top: 100%; right: 8px; box-sizing: border-box; width: min(720px, calc(100% - 16px)); max-height: 40vh; display: flex; flex-direction: column; padding: 6px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: 0 8px 24px light-dark(rgba(24, 24, 27, 0.18), rgba(0, 0, 0, 0.55)); }
+.fch-panel[hidden] { display: none; }
+.fch-list { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; min-height: 0; margin: 0; padding: 0; overflow: auto; }
 .fch-item { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; max-width: 100%; padding: 2px 8px; font-size: var(--fs-s); color: var(--ink); background: var(--card); border: 1px solid var(--line-strong); border-left: 3px solid var(--fch-c); border-radius: var(--r); text-align: left; }
 .fch-item:hover { background: var(--hover); }
 .fch-item.fch-del { border-left-style: dashed; }
@@ -24,7 +32,6 @@
 .fch-fields::after { content: "）"; }
 
 @media (max-width: 760px) {
-  .flowchg { padding: 4px 8px 6px; }
-  .fch-list { max-height: min(88px, 18vh); }
+  .fch-panel { left: 8px; width: auto; }
   .fch-text { max-width: 22ch; }
 }

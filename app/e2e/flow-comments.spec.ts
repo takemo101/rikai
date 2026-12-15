@@ -205,7 +205,7 @@ test('右のパネル：選んだもの｜すべて（選んでいなければ�
   await expect(page.locator('[data-flfilter="all"]')).toHaveAttribute('aria-selected', 'true');
 
   // 拡大して、窓の外へ出たカードのスレッドを押す → そのカードが選ばれ、窓の中へ（中央へ寄せる。図の端は、動かせる範囲に収まる）
-  for (let i = 0; i < 8; i++) await page.locator('.flowbar button[aria-label="拡大"]').click();
+  for (let i = 0; i < 5; i++) await page.locator('.flowbar button[aria-label="拡大"]').click(); // 開いた倍率（0.6）から、約 1.8 倍：カードが、窓に収まる大きさ
   const vp = page.locator('.flowvp');
   const inside = async (id: string): Promise<boolean> => {
     const c = await box(cardOf(page, id));

@@ -2,22 +2,34 @@
 // 座標：「世界」＝配置の座標（`FlowLayout`）。`q`＝世界の点から、外接の左上を引いたもの（キャンバスの中身の、左上が原点）。`Pose` の x・y は、**外接の中心**が、窓の中心から、どれだけ離れているか（px）。
 // 外接には、余白（`PAD`）を足した大きさ（`nat`）で、移動の範囲を決める。
 
+import type { FlowDirection } from '../../shared/flow';
 import { clampPan, clampScale, fitPose, fitScale, type Pose } from '../focus/zoom';
 import type { Size } from '../lib/geom';
 import type { Rect } from './laid';
 
 /** 全体の外に取る余白（px。世界の座標） */
 export const PAD = 56;
-/** カードを 1 枚、中央に寄せるとき、最低でも、この倍率まで寄せる（縮小しすぎて読めない所では、寄せる） */
-export const FOCUS_MIN_SCALE = 0.75;
 /** 全体表示の上限（等倍）：小さなフローを、窓いっぱいに引き伸ばさない */
 export const FIT_CAP = 1;
+
+// 倍率の規則（1 か所）：
+//   下限（縮小の限界）＝**全体に合わせる**（`fitOf`。`focus/zoom.ts` の `clampScale`）。上限＝800%（`ZOOM_MAX`）。「全体に合わせる」ボタンは、いつも、この純粋な全体。
+//   **読める倍率**（`readableScale`）：全体が収まる倍率（`fit`）が `OPEN_FIT_MIN`（0.5）以上なら、全体のまま（読める）。未満なら `READ_SCALE`（0.6）。
+//     ・フローを開いたとき（`openPose`）・一覧／コメント／変更の項目から、カードを中央へ寄せるとき（`centerOn`）は、この倍率を下限にする（それ以上に寄せていれば、倍率は変えない）。
+//     ・図の上のクリックでは、寄せない（`flowSel` の `reveal` を出さない）：ダブルクリックが、動かない図の上で、続けて同じカードに当たる。
+/** 全体が収まる倍率が、これ以上なら、開いたとき・寄せるとき、全体のまま（読める）。未満なら、`READ_SCALE` を下限にする */
+export const OPEN_FIT_MIN = 0.5;
+/** 読める倍率：題・あらすじ・札まで出る（密度 `LOD_SUMMARY` 以上）最小の倍率 */
+export const READ_SCALE = 0.6;
 
 /** 密度（LOD）：縮小が進むと、文字を出さない（200 枚でも、読めるまで寄れば、読める）。`full`＝題・あらすじ・札・`title`＝題だけ・`box`＝色の箱だけ */
 export type Lod = 'full' | 'title' | 'box';
 export const LOD_SUMMARY = 0.55;
 export const LOD_TITLE = 0.35;
 export const lodOf = (scale: number): Lod => (scale < LOD_TITLE ? 'box' : scale < LOD_SUMMARY ? 'title' : 'full');
+
+/** 開く・寄せるときの下限の倍率：全体が読める（`OPEN_FIT_MIN` 以上）なら全体（`fit`）・読めないなら `READ_SCALE` */
+export const readableScale = (fit: number): number => (fit >= OPEN_FIT_MIN ? fit : READ_SCALE);
 
 /** 移動の範囲を決める、中身の大きさ（外接＋余白） */
 export const natOf = (bounds: Rect): Size => ({ w: bounds.w + PAD * 2, h: bounds.h + PAD * 2 });
@@ -39,18 +51,40 @@ export function transformOf(pose: Pose, bounds: Rect, view: Size): string {
   return `translate(${Math.round(t.x * 100) / 100}px, ${Math.round(t.y * 100) / 100}px) scale(${pose.scale})`;
 }
 
-/** 点 `q` が、窓の真ん中に来る姿勢（倍率は、いまのものを、`minScale` まで上げる）。移動の範囲は、守る */
-export function centerOn(
-  pose: Pose,
-  bounds: Rect,
-  view: Size,
-  fit: number,
-  q: { x: number; y: number },
-  minScale = FOCUS_MIN_SCALE,
-): Pose {
-  const scale = clampScale(Math.max(pose.scale, minScale), fit);
+/** 点 `q` が、窓の真ん中に来る姿勢（倍率は、いまのものを、読める倍率〔`readableScale`〕まで上げる。それ以上なら、変えない）。移動の範囲は、守る */
+export function centerOn(pose: Pose, bounds: Rect, view: Size, fit: number, q: { x: number; y: number }): Pose {
+  const scale = clampScale(Math.max(pose.scale, readableScale(fit)), fit);
   const next = { scale, x: -(q.x - bounds.w / 2) * scale, y: -(q.y - bounds.h / 2) * scale };
   return clampPan(next, natOf(bounds), view);
+}
+
+/** 開始カード：最初の `start`（なければ、1 番目のカード）。`skip` が真のもの（版の差で、前の版にだけあるカード）は、数えない。カードがなければ null */
+export function startCard<T extends { card: { id: string; kind: string } }>(
+  cards: readonly T[],
+  skip?: (id: string) => boolean,
+): T | null {
+  const live = skip ? cards.filter((c) => !skip(c.card.id)) : cards;
+  return live.find((c) => c.card.kind === 'start') ?? live[0] ?? null;
+}
+
+/**
+ * フローを開いたときの姿勢：全体が収まる倍率が `OPEN_FIT_MIN` 以上なら全体に合わせる。未満なら `READ_SCALE` で、**開始カード**を、LR なら左寄り（外接の余白の分）・中央の高さ、
+ * TB なら上寄り・中央の横位置に見せる（横長・縦長のフローが、色の塊の全体表示で開かない）。移動の範囲は、守る。開始カードがなければ（空のフロー）、全体表示
+ */
+export function openPose(bounds: Rect, view: Size, direction: FlowDirection, start: Rect | null): Pose {
+  const nat = natOf(bounds);
+  const fit = fitOf(nat, view);
+  const scale = readableScale(fit);
+  if (!start || scale <= fit + 1e-6) return fitPose(fit);
+  const qx = start.x - bounds.x;
+  const qy = start.y - bounds.y;
+  const edge = PAD * scale; // 外接の余白の分だけ、窓の縁から離す
+  // 窓の中の位置（screenOf）の式を、姿勢 x・y について解く
+  const pose =
+    direction === 'TB'
+      ? { scale, x: -(qx + start.w / 2 - bounds.w / 2) * scale, y: edge - view.h / 2 - (qy - bounds.h / 2) * scale }
+      : { scale, x: edge - view.w / 2 - (qx - bounds.w / 2) * scale, y: -(qy + start.h / 2 - bounds.h / 2) * scale };
+  return clampPan(pose, nat, view);
 }
 
 /** 矩形（`q` の座標）が、窓に、すっかり見えているか */
@@ -79,6 +113,18 @@ export function carryPose(
     y: pose.y + shift.y * pose.scale,
   };
   return clampPan(moved, nat, view);
+}
+
+/**
+ * 窓の大きさが変わった（`prev` → `view`）ときの姿勢：全体表示のままだった（`prev` の全体表示と同じ倍率）なら、新しい窓の全体表示に合わせ直す。そうでなければ、倍率・位置を保ち、移動の範囲に収める。
+ * **0 の窓（隠れている）は、数えない**：新しい大きさが 0 なら、姿勢を動かさない。前の大きさが 0 なら、全体表示だったとは見ない。窓が一時的に 0 になって戻ったとき、開いた倍率・動かした位置を、全体表示・等倍に戻さない（`fitOf` は、0 の窓に 1 を返すので、見分けないと、全体表示と取り違える）
+ */
+export function resizedPose(pose: Pose, nat: Size, prev: Size, view: Size): Pose {
+  if (view.w <= 0 || view.h <= 0) return pose; // 隠れている間（0 の窓）は、動かさない
+  const fit = fitOf(nat, view);
+  const known = prev.w > 0 && prev.h > 0;
+  if (known && isFitted(pose, fitOf(nat, prev))) return fitPose(fit);
+  return clampPan({ ...pose, scale: Math.max(pose.scale, fit) }, nat, view);
 }
 
 /** 全体表示か（倍率が、全体表示と、ほぼ同じ） */

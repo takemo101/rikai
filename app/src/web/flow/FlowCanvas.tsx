@@ -1,9 +1,12 @@
 // フローのキャンバス（F77）：窓（`.flowvp`：はみ出しは隠す・ポインター操作）→ 中身（`.flowworld`：`transform` だけで動く）→ 線（SVG）＋ カード（HTML）＋ 線の札（HTML）。
 // 拡大縮小・移動：`focus/zoom.ts` の純粋な関数（拡大表示と同じ）を、そのまま使う。**姿勢（`Pose`）は ref に持ち、`transform` を直接書く**（拡大縮小のたびに、カード 200 枚を、描き直さない）。React の状態は、倍率の表示（％）だけ。
 //   ホイール＝カーソルを中心に拡大縮小・ドラッグ＝移動（4px を超えたら：`isClickGesture`）・ダブルクリック（背景）＝全体表示 ↔ 等倍・下限は「全体に合わせる」。
-// 選ぶ：カード・線・線の札を押す（背景を押すと、外す）。ドラッグのあとの `click` は、選びにしない。**カードを開く**（`page` があるもの）：ダブルクリック・詳細の「開く」（マウスだけ。新しいキーボードのショートカットは、足さない）。
+// **開いたときの倍率**（`viewport.ts` の `openPose`）：全体が 0.5 以上で収まるなら全体に合わせ、未満なら 0.6 で、開始カードを左寄り（TB は上寄り）・中央に見せる。「全体に合わせる」は、純粋な全体。
+// 選ぶ：カード・線・線の札を押す（背景を押すと、外す）。ドラッグのあとの `click` は、選びにしない。**図の上のクリックでは、図は動かない**（拡大も移動もしない：続けてダブルクリックしても、同じカードに当たる）。
+//   中央へ寄せるのは、左の一覧・右のコメント・変更の項目から選んだとき（`flowSel` の `reveal`）だけ。詳細の帯は、図に重ねる（図の窓が、選ぶたびに、縮まない）。
+//   **カードを開く**（`page` があるもの）：ダブルクリック・詳細の「開く」（マウスだけ。新しいキーボードのショートカットは、足さない）。
 // 密度（LOD：`lodOf`）：縮小が進むと、あらすじ・題を出さない（`data-lod`）。**子ページへ移っても、戻ったとき、選びと姿勢を戻す**（`store/flowSel.ts` の覚え）。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   clampPan,
   fitPose,
@@ -29,7 +32,19 @@ import { FlowMarks } from './FlowMarks';
 import type { FlowKey } from './flowThreads';
 import type { FlowLayout } from './laid';
 import { newFlowEls, useFlowComments } from './useFlowComments';
-import { carryPose, centerOn, fitOf, isFitted, isShown, lodOf, natOf, transformOf } from './viewport';
+import {
+  carryPose,
+  centerOn,
+  fitOf,
+  isFitted,
+  isShown,
+  lodOf,
+  natOf,
+  openPose,
+  resizedPose,
+  startCard,
+  transformOf,
+} from './viewport';
 
 /** 倍率の表示（％） */
 const pctOf = (scale: number): number => Math.round(scale * 100);
@@ -39,13 +54,17 @@ export function FlowCanvas({
   view,
   page,
   marks,
+  changes,
 }: {
   layout: FlowLayout;
   view: View;
   page: string;
   /** 版の違いの印（「変更を重ねる」：FL3 が、和のグラフと一緒に渡す）：カード・線の `id` → `add`（追加）・`del`（削除）・`chg`（変更）。なければ、印なし */
   marks?: FlowDiffMarks;
+  /** 上のバーの右端に出す、変更の見出し（`FlowChanges`：押すと、一覧が、図に重なって開く）。なければ、出さない */
+  changes?: ReactNode;
 }) {
+  const body = useRef<HTMLDivElement>(null);
   const vp = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const pose = useRef<Pose>(fitPose(1));
@@ -58,11 +77,31 @@ export function FlowCanvas({
   const els = useRef(newFlowEls()); // カード・線の要素（`id` → 要素）：コメントの位置を、`id` で引く
   const viewRef = useRef(view);
   viewRef.current = view;
+  const marksRef = useRef(marks);
+  marksRef.current = marks;
   const { marks: commentMarks, pending } = useFlowComments(layout, view, els.current);
   const showMarks = useUi((s) => s.ui.marks); // コメントの印を隠している間（F56）は、置かない
   const sel = useFlowSel((s) => s.sel);
   const reveal = useFlowSel((s) => s.reveal);
   const { bounds } = layout;
+
+  // 詳細の帯は、図に重ねて、下に出す（図の窓の大きさが、選ぶたびに変わらない：図が、ずれない）。選んだカード・線を覆うときだけ、上に出す（選んだとき・寄せたあとに決める：動かしても、跳ねない）
+  const placeDetail = useCallback((picked: FlowTarget | null): void => {
+    const root = body.current;
+    if (!root) return;
+    root.dataset.detail = 'bottom';
+    const detail = root.querySelector<HTMLElement>('.flowdetail');
+    if (!picked || !detail) return;
+    const target =
+      picked.kind === 'card'
+        ? els.current.card.get(picked.id)
+        : (els.current.edge.get(picked.id) ?? els.current.edgeLabel.get(picked.id));
+    if (!target) return;
+    const t = target.getBoundingClientRect();
+    const d = detail.getBoundingClientRect();
+    if (t.bottom > d.top && t.top < d.bottom) root.dataset.detail = 'top';
+  }, []);
+  useLayoutEffect(() => placeDetail(sel), [sel, placeDetail]);
 
   const geometry = useCallback(() => {
     const b = laidRef.current.bounds;
@@ -86,7 +125,33 @@ export function FlowCanvas({
     [geometry, page],
   );
 
-  // 窓の大きさ：変わったら、全体表示のままなら、全体表示に合わせ直す（そうでなければ、移動の範囲に収める）
+  // 開く姿勢：子ページから戻ったなら、覚えの姿勢。そうでなければ、開く倍率（全体が読めるなら全体・読めないなら、開始カードを読める倍率で）。**窓の大きさが分かってから**決める（隠れて 0 の窓に、決めない）
+  const opened = useRef(false);
+  const mem0 = useRef<PageMemory | null>(null);
+  if (!mem0.current) mem0.current = recallFlow(page); // 窓の大きさの測りが、姿勢を覚えに書く前に、読む（子ページから戻ったときの覚え）
+  const openNow = useCallback((): boolean => {
+    const g = geometry();
+    if (g.view.w <= 0 || g.view.h <= 0) return false;
+    opened.current = true;
+    const lay = laidRef.current;
+    const mem = mem0.current ?? recallFlow(page);
+    if (mem.view) {
+      const shift = { x: g.b.x + g.b.w / 2 - mem.view.cx, y: g.b.y + g.b.h / 2 - mem.view.cy };
+      let next = carryPose(mem.view, shift, g.nat, g.view, g.fit, false);
+      const card = mem.sel?.kind === 'card' ? lay.cards.find((c) => c.card.id === mem.sel?.id) : undefined;
+      if (card && !isShown(next, g.b, g.view, { x: card.x - g.b.x, y: card.y - g.b.y, w: card.w, h: card.h })) {
+        next = centerOn(next, g.b, g.view, g.fit, { x: card.x - g.b.x + card.w / 2, y: card.y - g.b.y + card.h / 2 });
+      }
+      commit(next);
+    } else {
+      // 前の版にだけあるカード（削除の印）は、開始にしない
+      const start = startCard(lay.cards, (id) => diffMarkOf(marksRef.current, id) === 'del');
+      commit(openPose(g.b, g.view, lay.direction, start));
+    }
+    return true;
+  }, [geometry, commit, page]);
+
+  // 窓の大きさ：変わったら、全体表示のままなら、全体表示に合わせ直す（そうでなければ、移動の範囲に収める）。最初に大きさが分かったとき、開く姿勢を決める
   useLayoutEffect(() => {
     const el = vp.current;
     if (!el) return;
@@ -94,41 +159,23 @@ export function FlowCanvas({
       const r = el.getBoundingClientRect();
       const prev = size.current;
       size.current = { w: r.width, h: r.height };
+      if (!opened.current && openNow()) return;
       const g = geometry();
-      const wasFit = isFitted(pose.current, fitOf(g.nat, prev));
-      commit(
-        wasFit
-          ? fitPose(g.fit)
-          : clampPan({ ...pose.current, scale: Math.max(pose.current.scale, g.fit) }, g.nat, g.view),
-      );
+      commit(resizedPose(pose.current, g.nat, prev, g.view));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [geometry, commit]);
+  }, [geometry, commit, openNow]);
 
-  // 配置が届いた・変わった：最初は、覚え（子ページから戻った）か全体表示・版が変わったときは、世界の同じ所を見せる
-  const first = useRef(true);
-  const mem0 = useRef<PageMemory | null>(null);
-  if (!mem0.current) mem0.current = recallFlow(page); // 窓の大きさの測りが、姿勢を覚えに書く前に、読む（子ページから戻ったときの覚え）
+  // 配置が変わった（版が変わった）：世界の同じ所を、同じ画面の位置に見せる
   useLayoutEffect(() => {
     const prevLaid = laidRef.current;
     laidRef.current = layout;
-    const g = geometry();
-    if (first.current) {
-      first.current = false;
-      const mem = mem0.current ?? recallFlow(page);
-      if (mem.view) {
-        const shift = { x: g.b.x + g.b.w / 2 - mem.view.cx, y: g.b.y + g.b.h / 2 - mem.view.cy };
-        let next = carryPose(mem.view, shift, g.nat, g.view, g.fit, false);
-        const card = mem.sel?.kind === 'card' ? layout.cards.find((c) => c.card.id === mem.sel?.id) : undefined;
-        if (card && !isShown(next, g.b, g.view, { x: card.x - g.b.x, y: card.y - g.b.y, w: card.w, h: card.h })) {
-          next = centerOn(next, g.b, g.view, g.fit, { x: card.x - g.b.x + card.w / 2, y: card.y - g.b.y + card.h / 2 });
-        }
-        commit(next);
-      } else commit(fitPose(g.fit));
-    } else {
+    if (!opened.current) openNow();
+    else if (prevLaid !== layout) {
+      const g = geometry();
       const shift = {
         x: g.b.x + g.b.w / 2 - (prevLaid.bounds.x + prevLaid.bounds.w / 2),
         y: g.b.y + g.b.h / 2 - (prevLaid.bounds.y + prevLaid.bounds.h / 2),
@@ -153,7 +200,7 @@ export function FlowCanvas({
         : layout.edges.some((e) => e.id === cur.id))
     )
       useFlowSel.getState().select(null);
-  }, [layout, geometry, commit, page]);
+  }, [layout, geometry, commit, openNow]);
 
   // 左の一覧から選んだカード：中央へ寄せる
   useEffect(() => {
@@ -172,7 +219,8 @@ export function FlowCanvas({
       else if (mid) at = mid;
     }
     if (at) commit(centerOn(pose.current, g.b, g.view, g.fit, { x: at.x - g.b.x, y: at.y - g.b.y }));
-  }, [reveal, layout, geometry, commit]);
+    placeDetail(useFlowSel.getState().sel);
+  }, [reveal, layout, geometry, commit, placeDetail]);
 
   // ホイール：カーソルを中心に拡大縮小（ページのスクロールにしない：`passive: false`）
   useEffect(() => {
@@ -262,57 +310,60 @@ export function FlowCanvas({
         onZoomIn={() => zoomBy(ZOOM_STEP)}
         onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
         onFit={fitAll}
+        extra={changes}
       />
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: 図の窓（ドラッグで移動・ホイールで拡大縮小・背景を押して選びを外す）。キーボードは、左のカード一覧（Tab の止まりを増やさない） */}
-      <div
-        ref={vp}
-        className="flowvp"
-        role="application"
-        aria-label="フローの図"
-        data-lod="full"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onClick={() => {
-          if (dragged.current) return; // ドラッグのあとの click は、選びを外さない
-          useFlowSel.getState().select(null);
-        }}
-        onDoubleClick={(e) => {
-          if (e.target !== e.currentTarget && e.target !== world.current) return; // 背景だけ（カード・線の上は、除く）
-          const g = geometry();
-          const r = e.currentTarget.getBoundingClientRect();
-          const cursor = { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
-          commit(zoomAt(pose.current, g.nat, g.view, g.fit, toggleScale(pose.current.scale, g.fit), cursor));
-        }}
-      >
-        <div ref={world} className="flowworld" style={{ width: bounds.w, height: bounds.h }}>
-          <FlowEdges
-            layout={layout}
-            selected={sel}
-            pendingId={pending?.kind === 'edge' ? pending.id : null}
-            marks={marks}
-            reg={regEdge}
-            onPick={pickEdge}
-          />
-          {layout.cards.map((c) => (
-            <FlowCardView
-              key={c.card.id}
-              laid={c}
-              origin={origin}
-              selected={selCard === c.card.id}
-              hasPage={!!c.card.page && !!view.pages[c.card.page]}
-              pending={pending?.kind === 'card' && pending.id === c.card.id}
-              mark={diffMarkOf(marks, c.card.id)}
-              reg={regCard}
-              onPick={pickCard}
-              onOpen={open}
+      <div ref={body} className="flowbody" data-detail="bottom">
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: 図の窓（ドラッグで移動・ホイールで拡大縮小・背景を押して選びを外す）。キーボードは、左のカード一覧（Tab の止まりを増やさない） */}
+        <div
+          ref={vp}
+          className="flowvp"
+          role="application"
+          aria-label="フローの図"
+          data-lod="full"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onClick={() => {
+            if (dragged.current) return; // ドラッグのあとの click は、選びを外さない
+            useFlowSel.getState().select(null);
+          }}
+          onDoubleClick={(e) => {
+            if (e.target !== e.currentTarget && e.target !== world.current) return; // 背景だけ（カード・線の上は、除く）
+            const g = geometry();
+            const r = e.currentTarget.getBoundingClientRect();
+            const cursor = { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
+            commit(zoomAt(pose.current, g.nat, g.view, g.fit, toggleScale(pose.current.scale, g.fit), cursor));
+          }}
+        >
+          <div ref={world} className="flowworld" style={{ width: bounds.w, height: bounds.h }}>
+            <FlowEdges
+              layout={layout}
+              selected={sel}
+              pendingId={pending?.kind === 'edge' ? pending.id : null}
+              marks={marks}
+              reg={regEdge}
+              onPick={pickEdge}
             />
-          ))}
-          {showMarks ? <FlowMarks layout={layout} marks={commentMarks} origin={origin} onPick={pickMark} /> : null}
+            {layout.cards.map((c) => (
+              <FlowCardView
+                key={c.card.id}
+                laid={c}
+                origin={origin}
+                selected={selCard === c.card.id}
+                hasPage={!!c.card.page && !!view.pages[c.card.page]}
+                pending={pending?.kind === 'card' && pending.id === c.card.id}
+                mark={diffMarkOf(marks, c.card.id)}
+                reg={regCard}
+                onPick={pickCard}
+                onOpen={open}
+              />
+            ))}
+            {showMarks ? <FlowMarks layout={layout} marks={commentMarks} origin={origin} onPick={pickMark} /> : null}
+          </div>
         </div>
+        <FlowDetail layout={layout} view={view} onOpen={open} />
       </div>
-      <FlowDetail layout={layout} view={view} onOpen={open} />
     </div>
   );
 }

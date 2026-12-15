@@ -2,6 +2,8 @@
 // 確かめること：カードと線が出る（枚数・向き〔LR／TB〕・種類の形・色調）・配置の部品は、フローを開いたときだけ読む（Markdown のページでは読まない）・
 // カード・線（札・押せる線）の選択と詳細・背景で外す・ドラッグで移動・ホイール／ボタンで拡大縮小・密度（LOD）・左のカード一覧（矢印キー・Tab の止まり）・
 // カードを開いて子ページへ移る／戻ると選びと姿勢が残る・ダーク・狭い窓・最大表示・コメントの印を隠す・AI の文字が文字として出る（`<img onerror>` を実行しない）・外への通信 0 件。
+// デモで見つかった直し：トピックを切り替えても、左のカード一覧が消えない・開いたときの倍率（全体が 0.5 以上なら全体・未満なら 0.6 で、開始カードを見せる）・図の上のクリックで、図が動かない（一覧から選んだときだけ寄せる）・
+// 小さい全体表示からのダブルクリックで、子ページが開く・詳細の帯は図に重なる（窓が縮まない）・窓が一時的に 0 になっても、姿勢が戻らない。
 import type { Locator, Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
@@ -57,6 +59,34 @@ function bigFlow(n: number) {
   return { direction: 'LR', cards, edges };
 }
 
+/**
+ * 横長（LR）・縦長（TB）のフロー：17 枚（開始 1 つ＋手順の鎖。途中に判断・近道）。全体に合わせると、題が読めない小ささになる（LR で、窓の幅の 6 分の 1 ほど）。
+ * `w03` に子ページ（`child-a`）。デモ（経費精算・物語）と同じ形：版 2 で、子ページを足す
+ */
+const WIDE_IDS = Array.from({ length: 17 }, (_, i) => `w${String(i).padStart(2, '0')}`);
+function wideFlow(direction: 'LR' | 'TB' = 'LR', withPage = false) {
+  const cards = WIDE_IDS.map((id, i) =>
+    card(id, i === 0 ? '始まりの手順' : `手順 ${i} を行う`, {
+      kind: i === 0 ? 'start' : i === 16 ? 'end' : i % 5 === 0 ? 'decision' : 'step',
+      summary: `手順 ${i} の説明`,
+      ...(withPage && i === 3 ? { page: 'child-a' } : {}),
+    }),
+  );
+  const edges: Array<Record<string, unknown>> = WIDE_IDS.slice(1).map((id, i) => ({ from: WIDE_IDS[i], to: id }));
+  edges.push({ from: 'w05', to: 'w08', label: '近道' }, { from: 'w10', to: 'w13', label: '飛ばす' });
+  return { direction, cards, edges };
+}
+async function makeWide(app: RikaiApp, direction: 'LR' | 'TB' = 'LR'): Promise<void> {
+  await make(app, wideFlow(direction));
+  await app.apply(
+    {
+      pages: [{ id: 'child-a', title: '手順 3 の絵コンテ', markdown: '# 手順 3\n\n場面です。\n', parent: 'root' }],
+      revisions: [{ page: 'root', flow: wideFlow(direction, true) }],
+    },
+    { topic: SLUG },
+  );
+}
+
 async function make(app: RikaiApp, flow: unknown, slug = SLUG, title = TITLE): Promise<void> {
   const made = await app.cli(['new', slug, '--flow', '--title', title], JSON.stringify(flow));
   expect(made.code, made.stdout.slice(0, 300)).toBe(0);
@@ -91,7 +121,7 @@ const pct = async (page: Page): Promise<number> =>
   Number.parseInt((await page.locator('.fb-pct').textContent()) ?? '0', 10);
 const worldTransform = (page: Page): Promise<string> =>
   page.locator('.flowworld').evaluate((e) => (e as HTMLElement).style.transform);
-/** 姿勢が落ち着くまで待つ（詳細の帯が出て、窓の大きさが変わると、姿勢が、範囲に収め直される）：続けて 2 回、同じ値 */
+/** 姿勢が落ち着くまで待つ（窓の大きさが変わると、姿勢が、範囲に収め直される）：続けて 2 回、同じ値 */
 async function settledTransform(page: Page): Promise<string> {
   let last = '';
   await expect
@@ -133,7 +163,8 @@ test('フローが出る：カード 5 枚・線 6 本・向き LR（段が左�
   expect(await x('apply')).toBeLessThan(await x('check'));
   expect(await x('check')).toBeLessThan(await x('boss'));
   expect(await x('boss')).toBeLessThan(await x('pay'));
-  // 全体表示で、すべてのカードが窓に収まる
+  // 全体表示で、すべてのカードが窓に収まる（開いたときは、全体が 0.5 未満なら、読める倍率〔0.6〕で開く：窓の幅しだい。ここでは、全体に合わせて確かめる）
+  await page.getByRole('button', { name: '全体に合わせる' }).click();
   const vp = await box(page.locator('.flowvp'));
   for (const id of ['apply', 'check', 'boss', 'pay', 'reject']) {
     const b = await box(cardOf(page, id));
@@ -243,9 +274,10 @@ test('選ぶ：カード・線の札・押せる線（本物のマウスで、�
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '拡大', exact: true }).click();
   const before = await worldTransform(page);
   const vp2 = await box(page.locator('.flowvp'));
-  await page.mouse.move(vp2.x + 8, vp2.y + vp2.height - 8);
+  // 詳細の帯は、図の上端か下端に重なる：図の真ん中の高さで、つかむ
+  await page.mouse.move(vp2.x + 8, vp2.y + vp2.height / 2);
   await page.mouse.down();
-  await page.mouse.move(vp2.x + 80, vp2.y + vp2.height - 60, { steps: 6 });
+  await page.mouse.move(vp2.x + 80, vp2.y + vp2.height / 2 - 40, { steps: 6 });
   await page.mouse.up();
   expect(await worldTransform(page)).not.toBe(before);
   await expect(page.locator('.flowdetail')).toContainText('支払う');
@@ -258,6 +290,8 @@ test('拡大縮小：ボタン・ホイール（カーソルを中心に）・�
   await make(app, bigFlow(60));
   await openFlow(page);
   const vp = page.locator('.flowvp');
+  expect(await pct(page)).toBe(60); // 開いたときは、読める倍率（全体が 0.5 未満のとき）
+  await page.getByRole('button', { name: '全体に合わせる' }).click();
   const fit = await pct(page);
   expect(fit).toBeLessThan(35); // 60 枚の鎖は、窓に収めると、小さい
   await expect(vp).toHaveAttribute('data-lod', 'box');
@@ -514,4 +548,231 @@ test('Markdown のページは、変わらない：本文の番号づけが出�
   await expect(page.locator('#article.flow')).toHaveCount(0);
   await expect(page.locator('nav.fl-list')).toHaveCount(0);
   await expect(page.locator('#btn-save-md')).toBeVisible();
+});
+
+// ───────── デモで見つかった 4 つ（フローの直し） ─────────
+
+/** 人の、ダブルクリック：1 回目と 2 回目の間は、間（既定 150ms）を置く（描き直し・窓の大きさの測り直しが、はさまる） */
+async function humanDblclick(page: Page, x: number, y: number, gap = 150): Promise<void> {
+  await page.mouse.move(x, y);
+  await page.mouse.down({ clickCount: 1 });
+  await page.mouse.up({ clickCount: 1 });
+  await page.waitForTimeout(gap);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+}
+const center = (b: { x: number; y: number; width: number; height: number }) => ({
+  x: b.x + b.width / 2,
+  y: b.y + b.height / 2,
+});
+
+test('トピックを切り替えても、左のカード一覧は消えない（左のトピック一覧のリンクで、別のフローへ・戻っても）。リロードしなくても、出る', async ({
+  app,
+  page,
+}) => {
+  await make(app, EXPENSE());
+  await make(app, wideFlow('LR'), 'story', '物語の分岐');
+  await openFlow(page);
+  await expect(page.locator('nav.fl-list .fl-item')).toHaveCount(5);
+
+  await page.locator('#side a.topic-link', { hasText: '物語の分岐' }).click();
+  await expect(page.locator('#top-title')).toHaveText('物語の分岐');
+  await expect(page.locator('#article.flow [data-card="w00"]')).toBeVisible();
+  await expect(page.locator('nav.fl-list .fl-item')).toHaveCount(17);
+  await listOf(page, 'w02').click(); // 一覧から選べる（選びが、図へ届く）
+  await expect(cardOf(page, 'w02')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.locator('#side a.topic-link', { hasText: TITLE }).click();
+  await expect(page.locator('#top-title')).toHaveText(TITLE);
+  await expect(page.locator('nav.fl-list .fl-item')).toHaveCount(5);
+  await page.locator('#side a.topic-link', { hasText: '物語の分岐' }).click();
+  await expect(page.locator('nav.fl-list .fl-item')).toHaveCount(17);
+});
+
+test('開いたときの倍率：全体が収まる倍率が 0.5 以上なら全体に合わせ、未満なら 0.6（読める倍率）。開始カードを、左寄り・中央の高さで見せる。「全体に合わせる」は、これまでどおり', async ({
+  app,
+  page,
+}) => {
+  await makeWide(app);
+  await openFlow(page);
+  const vp = page.locator('.flowvp');
+  expect(await pct(page)).toBe(60);
+  await expect(vp).toHaveAttribute('data-lod', 'full');
+  // 開始カード：左寄り（窓の左端の近く）・中央の高さ。題・あらすじが、読める（隠れていない）
+  const v = await box(vp);
+  const start = await box(cardOf(page, 'w00'));
+  expect(start.x).toBeGreaterThanOrEqual(v.x);
+  expect(start.x - v.x).toBeLessThan(80);
+  expect(Math.abs(center(start).y - center(v).y)).toBeLessThan(v.height * 0.1); // 中央の高さ（図が窓より低いときは、図が中央：開始カードは、その近く）
+  await expect(cardOf(page, 'w00').locator('.fc-title')).toBeVisible();
+  await expect(cardOf(page, 'w00').locator('.fc-sum')).toBeVisible();
+  // 「全体に合わせる」：純粋な全体（0.5 未満・密度が荒い）
+  await page.getByRole('button', { name: '全体に合わせる' }).click();
+  expect(await pct(page)).toBeLessThan(50);
+  await expect(vp).toHaveAttribute('data-lod', 'box');
+  for (const id of WIDE_IDS) {
+    const b = await box(cardOf(page, id));
+    const w = await box(vp);
+    expect(b.x).toBeGreaterThanOrEqual(w.x - 1);
+    expect(b.x + b.width).toBeLessThanOrEqual(w.x + w.width + 1);
+  }
+  // 縮小の下限は、全体に合わせる（開いた倍率ではない）
+  await page.mouse.wheel(0, 1500);
+  await expect.poll(() => pct(page)).toBeLessThan(50);
+});
+
+test('開いたときの倍率（縦長・TB）：開始カードを、上寄り・中央の横位置で見せる。小さなフロー（全体が 0.5 以上）は、全体に合わせて開く', async ({
+  app,
+  page,
+}) => {
+  await makeWide(app, 'TB');
+  await openFlow(page);
+  expect(await pct(page)).toBe(60);
+  const v = await box(page.locator('.flowvp'));
+  const start = await box(cardOf(page, 'w00'));
+  expect(start.y - v.y).toBeLessThan(80);
+  expect(Math.abs(center(start).x - center(v).x)).toBeLessThan(v.width * 0.1); // 中央の横位置（図が窓より狭いときは、図が中央：開始カードは、その近く）
+  // 小さなフロー（3 枚）：全体に合わせて開く（読める大きさのまま、全体が収まる）
+  const small = {
+    direction: 'LR',
+    cards: [card('s1', '申請する', { kind: 'start' }), card('s2', '承認する'), card('s3', '支払う', { kind: 'end' })],
+    edges: [
+      { from: 's1', to: 's2' },
+      { from: 's2', to: 's3' },
+    ],
+  };
+  await make(app, small, 'small', '小さなフロー');
+  await openFlow(page, 'small', '小さなフロー');
+  expect(await pct(page)).toBeGreaterThanOrEqual(50);
+  const vp = await box(page.locator('.flowvp'));
+  for (const id of ['s1', 's2', 's3']) {
+    const b = await box(cardOf(page, id));
+    expect(b.x).toBeGreaterThanOrEqual(vp.x - 1);
+    expect(b.x + b.width).toBeLessThanOrEqual(vp.x + vp.width + 1);
+  }
+});
+
+test('カードの選び：図の上のクリックでは、図は動かない（拡大も移動もしない）。一覧から選んだときだけ、中央へ寄せる（読める倍率 0.6 まで：開いた倍率のままなら、倍率は変えない）', async ({
+  app,
+  page,
+}) => {
+  await makeWide(app);
+  await openFlow(page);
+  await page.getByRole('button', { name: '全体に合わせる' }).click();
+  const fit = await pct(page);
+  const before = await settledTransform(page);
+  const b = await box(cardOf(page, 'w08'));
+  await page.mouse.click(center(b).x, center(b).y);
+  await expect(cardOf(page, 'w08')).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(300);
+  expect(await worldTransform(page)).toBe(before); // 選んでも、図は動かない
+  expect(await pct(page)).toBe(fit);
+  // 一覧から：中央へ寄せる（全体が読めないほど小さいので、0.6 まで）
+  await listOf(page, 'w12').click();
+  await expect.poll(() => pct(page)).toBe(60);
+  await expect(cardOf(page, 'w12')).toBeInViewport({ ratio: 0.99 });
+  // もう 0.6 以上のときは、倍率を変えない（動かすだけ）
+  await listOf(page, 'w15').click();
+  expect(await pct(page)).toBe(60);
+});
+
+test('小さい全体表示から、カードをダブルクリックして、子ページが開ける（1 回目の選びで、図は動かない：2 回目も、同じカードの上に当たる）', async ({
+  app,
+  page,
+}) => {
+  await makeWide(app);
+  await openFlow(page);
+  await page.getByRole('button', { name: '全体に合わせる' }).click();
+  expect(await pct(page)).toBeLessThan(50);
+  await settledTransform(page);
+  const b = await box(cardOf(page, 'w03'));
+  await humanDblclick(page, center(b).x, center(b).y);
+  await expect(page).toHaveURL(new RegExp(`#/${SLUG}/child-a$`));
+  await expect(page.locator('#article')).toContainText('場面です。');
+});
+
+test('開いた直後（0.6）の位置からも、カードをダブルクリックして、子ページが開ける。拡大していても同じ', async ({
+  app,
+  page,
+}) => {
+  await makeWide(app);
+  await openFlow(page);
+  await page.getByRole('button', { name: '拡大', exact: true }).click();
+  await settledTransform(page);
+  const b = await box(cardOf(page, 'w03'));
+  await humanDblclick(page, center(b).x, center(b).y);
+  await expect(page).toHaveURL(new RegExp(`#/${SLUG}/child-a$`));
+});
+
+test('詳細の帯は、図に重なる（選んでも、選びを外しても、図の窓の大きさ・位置が変わらない）。選んだカードを覆うときだけ、上に出る（最大で図の 40%）', async ({
+  app,
+  page,
+}) => {
+  await makeWide(app, 'TB');
+  await openFlow(page);
+  const vp = page.locator('.flowvp');
+  const before = await box(vp);
+  const t0 = await settledTransform(page);
+  // 図の下の端にあるカード（すっかり見えている中で、いちばん下）を、図の上で押す
+  const bottom = await page.locator('#article .fc').evaluateAll((els, vpBox) => {
+    const rows = els
+      .map((e) => ({ id: e.getAttribute('data-card'), r: e.getBoundingClientRect() }))
+      .filter(
+        (c) =>
+          c.r.top >= vpBox.y &&
+          c.r.bottom <= vpBox.y + vpBox.height &&
+          c.r.left >= vpBox.x &&
+          c.r.right <= vpBox.x + vpBox.width,
+      )
+      .sort((a, b) => b.r.bottom - a.r.bottom);
+    return rows[0]?.id ?? null;
+  }, before);
+  expect(bottom).toBeTruthy();
+  const low = await box(cardOf(page, bottom as string));
+  await page.mouse.click(center(low).x, center(low).y);
+  await expect(page.locator('.flowdetail')).toBeVisible();
+  const after = await box(vp);
+  expect(after).toEqual(before); // 窓は、縮まない
+  expect(await worldTransform(page)).toBe(t0); // 図は、動かない
+  const d = await box(page.locator('.flowdetail'));
+  expect(d.height).toBeLessThanOrEqual(after.height * 0.4 + 1);
+  expect(d.y).toBeGreaterThanOrEqual(after.y - 1);
+  expect(d.y + d.height).toBeLessThanOrEqual(after.y + after.height + 1);
+  // 選んだカードを覆わない：下の端のカードなら、上に出る
+  const card = await box(cardOf(page, bottom as string));
+  const covers = (a: { y: number; height: number }, b: { y: number; height: number }) =>
+    a.y < b.y + b.height && a.y + a.height > b.y;
+  expect(covers(card, d), '詳細の帯が、選んだカードを覆っている').toBe(false);
+  // 背景を押して外す（上に出た帯の下にあるカードは、押せない：外してから）。上の端のカードを選ぶと、下に出る
+  await page.mouse.click(after.x + after.width - 6, after.y + after.height / 2);
+  await expect(page.locator('.flowdetail')).toHaveCount(0);
+  const top = await box(cardOf(page, 'w00'));
+  await page.mouse.click(center(top).x, center(top).y);
+  await expect(cardOf(page, 'w00')).toHaveAttribute('aria-pressed', 'true');
+  const d2 = await box(page.locator('.flowdetail'));
+  expect(covers(await box(cardOf(page, 'w00')), d2)).toBe(false);
+  expect(d2.y + d2.height).toBeGreaterThan(after.y + after.height - 2);
+  // 背景を押して外す：窓は、そのまま
+  await page.mouse.click(after.x + after.width - 6, after.y + after.height / 2);
+  await expect(page.locator('.flowdetail')).toHaveCount(0);
+  expect(await box(vp)).toEqual(before);
+});
+
+test('図の窓が、一時的に 0 の大きさになっても（隠れて、また出る）、姿勢は、全体表示に戻らない（開いた倍率・動かした位置が、残る）', async ({
+  app,
+  page,
+}) => {
+  await makeWide(app);
+  await openFlow(page);
+  expect(await pct(page)).toBe(60);
+  await page.getByRole('button', { name: '拡大', exact: true }).click();
+  const zoomed = await pct(page);
+  const t0 = await settledTransform(page);
+  const vp = page.locator('.flowvp');
+  await vp.evaluate((e) => ((e as HTMLElement).style.display = 'none'));
+  await page.waitForTimeout(150);
+  await vp.evaluate((e) => ((e as HTMLElement).style.display = ''));
+  await page.waitForTimeout(150);
+  expect(await pct(page)).toBe(zoomed);
+  expect(await settledTransform(page)).toBe(t0);
 });

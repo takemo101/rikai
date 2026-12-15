@@ -54,7 +54,8 @@ interface FlowStore {
   setFilter: (filter: FlowFilter) => void;
   /** フローを描き始めた・版が変わった（ページが同じなら、選びは保つ。違えば、そのページの覚えから） */
   publish: (page: string, key: string, flow: Flow) => void;
-  retract: () => void;
+  /** 描くのをやめた（アンマウント）。**まだ、自分（`page`）のものが入っているときだけ**空にする：フローからフローへ移るとき、新しい方の `publish` が先で、古い方の片づけ（`useEffect` の戻り）が後に走る。その片づけが、新しい方を消さない */
+  retract: (page: string) => void;
   /** 選ぶ（null で外す）。`reveal`：左の一覧から（キャンバスが、中央へ寄せる）。覚えにも入れる */
   select: (target: FlowTarget | null, reveal?: boolean) => void;
 }
@@ -69,7 +70,7 @@ export const useFlowSel = create<FlowStore>()((set, get) => ({
   setFilter: (filter) => set((s) => (s.filter === filter ? s : { filter })),
   publish: (page, key, flow) =>
     set((s) => ({ page, key, flow, sel: s.page === page ? s.sel : recallFlow(page).sel, reveal: null })),
-  retract: () => set({ page: null, key: null, flow: null, sel: null, reveal: null }),
+  retract: (page) => set((s) => (s.page === page ? { page: null, key: null, flow: null, sel: null, reveal: null } : s)),
   select: (target, reveal = false) => {
     const { page, reveal: prev } = get();
     if (page) rememberFlow(page, { sel: target });

@@ -1,4 +1,4 @@
-/* フロー（F77）の見た目：キャンバス・カード・線・線の札・上のバー・詳細・左のカード一覧。`main.tsx` で、`compare.css` の次に読む。
+/* フロー（F77）の見た目：キャンバス・カード・線・線の札・上のバー・詳細（図に重ねる）・左のカード一覧。`main.tsx` で、`compare.css` の次に読む。
    色は、トークン（`styles/app.css` の `:root`：ライト・ダークを、`light-dark()` で、1 か所に持つ）。**色だけで区別しない**：カードの種類は形と名前・線の選びは太さ。押す場所は 24px 以上。
    クラス名は、列挙の表から引く（`lib/flowNames.ts`）。AI の文字から、CSS を作らない。 */
 
@@ -7,9 +7,13 @@
 #article.flow { flex: 1 1 0; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .flow-msg { margin: auto; padding: 24px; color: var(--muted); }
 .flowstage { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+/* 図の窓と、重ねる詳細の置き場：詳細は、図に重ねる（選ぶたびに、図の窓の大きさが変わらない：図が、ずれない） */
+.flowbody { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 
-/* 上のバー */
-.flowbar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 4px 12px; border-bottom: 1px solid var(--line); background: var(--paper); font-size: var(--fs-s); color: var(--muted); }
+/* 上のバー：`.flowtop`（バーと、右端の変更の見出し。広げた一覧が、このバーの下に重なる：位置の基準）。図の領域を取るのは、このバーだけ（変更の一覧・詳細は、図に重なる） */
+.flowtop { position: relative; z-index: 4; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 4px 12px; border-bottom: 1px solid var(--line); background: var(--paper); font-size: var(--fs-s); color: var(--muted); }
+.flowbar { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.fb-extra { flex: none; margin-left: auto; max-width: 100%; }
 .flowbar button.iconbtn { width: 28px; height: 28px; border: 1px solid var(--line-strong); background: var(--card); color: var(--ink-2); }
 .flowbar button.iconbtn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .flowbar .fb-pct { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink-2); }
@@ -73,8 +77,9 @@
 .flowvp[data-lod="box"] :is(.fc-sum, .fc-head, .fc-title, .fe-label) { display: none; }
 .flowvp[data-lod="box"] .fc { --tn-bg: color-mix(in srgb, var(--tn) 35%, var(--card)); }
 
-/* 詳細（選んだカード・線）：キャンバスの下の帯。図の外（拡大縮小で動かない） */
-.flowdetail { flex: none; max-height: 38%; overflow: auto; padding: 8px 14px 10px; border-top: 1px solid var(--line); background: var(--surface); font-size: 13px; }
+/* 詳細（選んだカード・線）：図の下に重ねる帯（図の窓は、縮まない）。選んだものを覆うときだけ、上に出す（`FlowCanvas` が `data-detail` で決める）。最大で、図の 40% */
+.flowdetail { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; max-height: 40%; overflow: auto; padding: 8px 14px 10px; border-top: 1px solid var(--line-strong); background: var(--surface); box-shadow: 0 -4px 14px light-dark(rgba(24, 24, 27, 0.1), rgba(0, 0, 0, 0.4)); font-size: 13px; }
+.flowbody[data-detail="top"] .flowdetail { top: 0; bottom: auto; border-top: 0; border-bottom: 1px solid var(--line-strong); box-shadow: 0 4px 14px light-dark(rgba(24, 24, 27, 0.1), rgba(0, 0, 0, 0.4)); }
 .fd-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
 .fd-chip { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: 10px; }
 .fd-title { min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
@@ -98,10 +103,10 @@
 
 /* 狭い窓：一覧（☰）の案内を出す・バーを詰める・詳細を低く */
 @media (max-width: 760px) {
-  .flowbar { padding: 4px 8px; }
+  .flowtop { padding: 4px 8px; }
   .flowbar .fb-hint { display: inline; flex: 1 1 100%; }
   .flowbar .fb-info { display: none; }
-  .flowdetail { max-height: 45%; padding: 6px 10px 8px; }
+  .flowdetail { max-height: 40%; padding: 6px 10px 8px; }
   .fd-open { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .fc { transition: none; } }

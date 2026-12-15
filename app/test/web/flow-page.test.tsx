@@ -348,6 +348,9 @@ function serveRevised(over: { seen?: string[]; prevMissing?: boolean } = {}) {
 const edgeEl = (id: string): Element | null => document.querySelector(`#article g.fe[data-edge="${id}"]`);
 const changeItem = (target: string, id: string): HTMLElement =>
   document.querySelector(`.flowchg [data-target="${target}"][data-id="${id}"]`) as HTMLElement;
+/** 変えた項目の見出し（押すと、一覧を、広げる／たたむ） */
+const changesHead = (): HTMLElement => document.querySelector('.flowchg button.fch-head') as HTMLElement;
+const changesPanel = (): HTMLElement => document.querySelector('.flowchg .fch-panel') as HTMLElement;
 
 test('変更を重ねる（既定）：和のグラフ。追加・変更・削除の印（クラス）。削除したカードは図に残り、左の一覧には出ない。変えた項目の一覧（数・題）', async () => {
   serveRevised();
@@ -371,15 +374,24 @@ test('変更を重ねる（既定）：和のグラフ。追加・変更・削�
   expect(head).toHaveTextContent('追加 3');
   expect(head).toHaveTextContent('変更 1');
   expect(head).toHaveTextContent('削除 2');
+  // 一覧は、既定でたたんである（見出しを押すと広げる）
+  expect(changesHead()).toHaveAttribute('aria-expanded', 'false');
+  expect(changesPanel()).not.toBeVisible();
+  fireEvent.click(changesHead());
+  expect(changesHead()).toHaveAttribute('aria-expanded', 'true');
+  expect(changesPanel()).toBeVisible();
   expect(changeItem('card', 'd')).toHaveTextContent('追加カード終わり');
   expect(changeItem('card', 'c')).toHaveTextContent('変更カード上長が承認題');
   expect(changeItem('card', 'old')).toHaveTextContent('削除カード古い手順');
   expect(changeItem('edge', 'b>old')).toHaveTextContent('削除線判断');
-  // 押すと、そのカードへ移る（選ぶ・中央へ寄せる合図）
+  // 押すと、そのカードへ移る（選ぶ・中央へ寄せる合図）。たたむ（焦点は、見出しへ戻る）
   fireEvent.click(changeItem('card', 'old'));
   expect(useFlowSel.getState().sel).toEqual({ kind: 'card', id: 'old' });
   expect(useFlowSel.getState().reveal?.id).toBe('old');
   expect(document.querySelector('.flowdetail')).toHaveTextContent('古い手順');
+  expect(changesHead()).toHaveAttribute('aria-expanded', 'false');
+  expect(changesHead()).toHaveFocus();
+  fireEvent.click(changesHead());
   fireEvent.click(changeItem('edge', 'b>old'));
   expect(useFlowSel.getState().sel).toEqual({ kind: 'edge', id: 'b>old' });
   expect(useFlowSel.getState().reveal?.id).toBe('b'); // 線は、元のカードへ寄せる
@@ -420,4 +432,58 @@ test('前の版を読み込めなければ、印は出さず、案内を出す�
   expect(document.querySelector('.flowchg')).toBeNull();
   expect(cardEl('d')).toBeTruthy();
   expect(cardEl('old')).toBeNull();
+});
+
+test('フローからフローへ移っても、左のカード一覧は消えない（古いフローの片づけが、新しいフローの登録を消さない）', async () => {
+  const FLOW2: Flow = {
+    direction: 'TB',
+    cards: [
+      { id: 'x', kind: 'start', title: '別の始まり' },
+      { id: 'y', kind: 'end', title: '別の終わり' },
+    ],
+    edges: [{ from: 'x', to: 'y' }],
+  };
+  const second = { title: '別のフロー', parent: null, versions: 1, createdAt: '', kind: 'flow' as const };
+  serveTopic({
+    state: topicState({ meta: meta({ pages: { ...pages, second } }), threads: [] }),
+    pages: { root: () => flowPage(FLOW), second: () => flowPage(FLOW2), plain: () => mdPage('# 平文\n') },
+  });
+  await openFlow();
+  expect(document.querySelectorAll('nav.fl-list .fl-item')).toHaveLength(4);
+  go('#/demo/second');
+  await waitFor(() => expect(cardEl('x')).toBeTruthy());
+  await waitFor(() => expect(document.querySelectorAll('nav.fl-list .fl-item')).toHaveLength(2));
+  expect(useFlowSel.getState().page).toBe('demo/second');
+  expect(listItem('x')).toHaveTextContent('別の始まり');
+  go('#/demo/root');
+  await waitFor(() => expect(document.querySelectorAll('nav.fl-list .fl-item')).toHaveLength(4));
+  expect(useFlowSel.getState().page).toBe('demo/root');
+  // フローでないページへ移ったら、描いているフローは、空になる（一覧は、出ない）
+  go('#/demo/plain');
+  await waitFor(() => expect(cardEl('a')).toBeFalsy());
+  expect(useFlowSel.getState().page).toBeNull();
+  expect(document.querySelector('nav.fl-list')).toBeNull();
+});
+
+test('図の上のカードを押しても、「中央へ寄せる」の合図は出ない（出るのは、一覧・コメント・変更の項目から選んだとき）', async () => {
+  serve();
+  await openFlow();
+  fireEvent.click(cardEl('b'));
+  expect(useFlowSel.getState().sel).toEqual({ kind: 'card', id: 'b' });
+  expect(useFlowSel.getState().reveal).toBeNull();
+  fireEvent.click(edgeLabel('b>c'));
+  expect(useFlowSel.getState().reveal).toBeNull();
+  fireEvent.click(listItem('d'));
+  expect(useFlowSel.getState().reveal?.id).toBe('d');
+});
+
+test('描くのをやめた（retract）のは、自分のページが入っているときだけ。ほかのページが入っていれば、何もしない', () => {
+  const { publish, retract } = useFlowSel.getState();
+  publish('demo/root', 'k1', FLOW);
+  retract('demo/second'); // 古いフローの片づけが、あとから来ても
+  expect(useFlowSel.getState().page).toBe('demo/root');
+  expect(useFlowSel.getState().flow).toBe(FLOW);
+  retract('demo/root');
+  expect(useFlowSel.getState().page).toBeNull();
+  expect(useFlowSel.getState().flow).toBeNull();
 });
