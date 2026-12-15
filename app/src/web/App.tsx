@@ -32,7 +32,7 @@ import { isImeKey } from './lib/keys';
 import { navigate, type Route, useRoute } from './lib/route';
 import { useResolvedTheme } from './lib/theme';
 import { docTitle } from './lib/turn';
-import { buildView, isHtmlPage, type View } from './lib/view';
+import { buildView, isFlowPage, isHtmlPage, type View } from './lib/view';
 import { Connectors } from './overlay/Connectors';
 import { DensityStrip } from './overlay/DensityStrip';
 import { Overlays } from './overlay/Overlays';
@@ -61,9 +61,11 @@ export function App() {
 
   // 完全な HTML のページ（`kind: 'html'`）：前の版の本文は要らない（変更を重ねる・差分は出さない）。本文の取得（`usePage`）は、HTML のソース（保存が使う）
   const isHtml = !!view && isHtmlPage(view);
+  const isFlow = !!view && isFlowPage(view); // フローのページ（F77）：画面は、FL1 が作る。それまでは、案内だけ（前の版の取得・保存・コメントの入口は、出さない）
   const pageQ = usePage(view?.slug ?? null, view?.page ?? 'root', view?.version ?? 0);
-  const prevQ = usePage(view?.slug ?? null, view?.page ?? 'root', isHtml ? 0 : (view?.version ?? 0) - 1);
-  const ready = !!view && pageQ.data !== undefined && (view.version === 1 || isHtml || prevQ.data !== undefined);
+  const prevQ = usePage(view?.slug ?? null, view?.page ?? 'root', isHtml || isFlow ? 0 : (view?.version ?? 0) - 1);
+  const ready =
+    !!view && pageQ.data !== undefined && (view.version === 1 || isHtml || isFlow || prevQ.data !== undefined);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const { w, side, sideShown, drawer, autoHidden, narrow } = usePanelGeometry();
@@ -114,13 +116,14 @@ export function App() {
     held.current = {
       view,
       markdown: pageQ.data ?? '',
-      prevMarkdown: view.version > 1 && !isHtml ? (prevQ.data ?? null) : null,
+      prevMarkdown: view.version > 1 && !isHtml && !isFlow ? (prevQ.data ?? null) : null,
     };
 
-  // 本文がないあいだ（案内）、DocModel を残さない
+  // 本文がないあいだ（案内・フローのページの仮の表示）、DocModel を残さない
+  const flowShown = !!held.current && isFlowPage(held.current.view);
   useEffect(() => {
-    if (notice !== null) useDoc.getState().setModel(null);
-  }, [notice]);
+    if (notice !== null || flowShown) useDoc.getState().setModel(null);
+  }, [notice, flowShown]);
 
   // 本文の中のページへのリンクを押したら、入力欄の対象は、閉じる
   useEffect(() => {
@@ -137,6 +140,7 @@ export function App() {
   let body: ReactNode;
   if (notice !== null) body = <Notice text={notice} />;
   else if (compare && view) body = <CompareView view={view} compare={compare} />;
+  else if (flowShown) body = <Notice text={NOTICE.flowPending} />;
   else if (held.current)
     body = isHtmlPage(held.current.view) ? <PageFrame {...held.current} /> : <Article {...held.current} />;
   else body = <Notice text="" />;
@@ -167,7 +171,7 @@ export function App() {
         <TopBar
           view={view}
           status={status}
-          save={{ text: pageQ.data, failed: pageQ.isError }}
+          save={isFlow ? undefined : { text: pageQ.data, failed: pageQ.isError }}
           aiNote={(!unsupported && target?.aiNote) || null}
         />
         <MaxChrome view={view} />
@@ -181,7 +185,10 @@ export function App() {
           </div>
           <DensityStrip view={comparing ? null : view} scrollRef={scrollRef} />
           {/* 見せている本文が、いまのページ・版のものでない間（取得中・取得に失敗）は、コメントの入口を出さない：食い違う本文に、コメントを付けないため */}
-          <Interact view={!comparing && held.current?.view.key === view?.key ? view : null} scrollRef={scrollRef} />
+          <Interact
+            view={!comparing && !flowShown && held.current?.view.key === view?.key ? view : null}
+            scrollRef={scrollRef}
+          />
         </main>
         <ThreadsPanel view={view} />
         <Resizer />

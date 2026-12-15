@@ -153,8 +153,8 @@ var EXCERPT = 200;
 var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var has = Object.prototype.hasOwnProperty;
 var exactKeys = (o, keys) => {
-  const own3 = Object.keys(o);
-  return own3.length === keys.length && keys.every((k) => has.call(o, k));
+  const own4 = Object.keys(o);
+  return own4.length === keys.length && keys.every((k) => has.call(o, k));
 };
 var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
 var int = (v2, min, max) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
@@ -167,12 +167,6 @@ function rectOf(v2, max) {
   return x2 === null || y2 === null || w2 === null || h === null ? null : { x: x2, y: y2, w: w2, h };
 }
 var flat = (s) => s.replace(/\s+/g, " ").trim();
-
-// src/shared/image.ts
-var IMG_MAX_MB = 5;
-var IMG_MAX_BYTES = IMG_MAX_MB * 1024 * 1024;
-var IMG_MAX_N = 4;
-var IMG_OUT_MAX_SIDE = 2400;
 
 // src/shared/reveal.ts
 var SELECTOR_MAX = 200;
@@ -219,6 +213,318 @@ function normSel(v2) {
   const sel = flat(reveal(v2));
   return shownLength(sel) <= SELECTOR_MAX ? sel : "";
 }
+
+// src/shared/flow.ts
+var FLOW_CARDS_MAX = 200;
+var FLOW_EDGES_MAX = 400;
+var FLOW_TITLE_MAX = 80;
+var FLOW_SUMMARY_MAX = 200;
+var FLOW_TAG_MAX = 20;
+var FLOW_LABEL_MAX = 60;
+var FLOW_CONDITION_MAX = 120;
+var FLOW_REF_TITLE_MAX = 120;
+var FLOW_JSON_MAX = 512 * 1024;
+var FLOW_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+var FLOW_DERIVED_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}>[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}(?:#(?:[2-9]|[1-9][0-9]{1,2}))?$/;
+var FLOW_PAGE_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
+var FLOW_KINDS = ["start", "step", "decision", "end"];
+var FLOW_TONES = ["neutral", "info", "good", "warn", "bad"];
+var FLOW_DIRECTIONS = ["LR", "TB"];
+var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var own = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
+var SHOWN = /\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g;
+var cpLength = (s) => Array.from(s.replace(SHOWN, ".")).length;
+var RAW_FACTOR = 12;
+var CARD_KEYS = ["id", "kind", "title", "summary", "tag", "tone", "page"];
+var EDGE_KEYS = ["id", "from", "to", "label", "condition"];
+var FLOW_KEYS = ["direction", "cards", "edges"];
+var GEOMETRY_KEYS = /* @__PURE__ */ new Set(["x", "y", "w", "h", "pos", "position", "width", "height", "left", "top", "size"]);
+function unknownKey(w2, key, allowed) {
+  const shown = Array.from(flat(reveal(key))).slice(0, 40).join("");
+  const lower = key.toLowerCase();
+  if (GEOMETRY_KEYS.has(lower))
+    return `${w2}.${shown} \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF08\u5EA7\u6A19\u30FB\u5927\u304D\u3055\u306F\u66F8\u3051\u307E\u305B\u3093\u3002rikai \u304C\u81EA\u52D5\u3067\u914D\u7F6E\u3057\u307E\u3059\uFF09`;
+  let best = null;
+  let score = 0.5;
+  for (const k of allowed) {
+    const s = similarity(lower, k);
+    if (s >= score) {
+      best = k;
+      score = s;
+    }
+  }
+  return `${w2}.${shown} \u306F\u4F7F\u3048\u307E\u305B\u3093${best ? `\u3002\`${best}\` \u3067\u306F\uFF1F` : `\uFF08\u4F7F\u3048\u308B\u30AD\u30FC\uFF1A${allowed.join("\u30FB")}\uFF09`}`;
+}
+function checkKeys(o, allowed, w2, errs, lenient2) {
+  if (lenient2) return;
+  for (const k of Object.keys(o)) if (!allowed.includes(k)) errs.push(unknownKey(w2, k, allowed));
+}
+function textOf(o, key, max, w2, errs, required2 = false) {
+  const v2 = own(o, key);
+  if (v2 == null) {
+    if (required2) errs.push(`${w2}.${key} \u304C\u5FC5\u8981\u3067\u3059`);
+    return void 0;
+  }
+  if (typeof v2 !== "string") {
+    errs.push(`${w2}.${key} \u306F\u6587\u5B57\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return void 0;
+  }
+  if (v2.length > max * RAW_FACTOR) {
+    errs.push(`${w2}.${key} \u306F ${max} \u5B57\u307E\u3067`);
+    return void 0;
+  }
+  const s = flat(reveal(v2));
+  if (!s) {
+    if (required2) errs.push(`${w2}.${key} \u304C\u7A7A`);
+    return void 0;
+  }
+  if (cpLength(s) > max) {
+    errs.push(`${w2}.${key} \u306F ${max} \u5B57\u307E\u3067`);
+    return void 0;
+  }
+  return s;
+}
+function enumOf(o, key, values, fallback, w2, errs) {
+  const v2 = own(o, key);
+  if (v2 == null) return fallback;
+  if (typeof v2 === "string" && values.includes(v2)) return v2;
+  errs.push(`${w2}.${key} \u306F ${values.join(" / ")} \u306E\u3069\u308C\u304B`);
+  return fallback;
+}
+function idOf(o, key, w2, errs, required2) {
+  const v2 = own(o, key);
+  if (v2 == null) {
+    if (required2) errs.push(`${w2}.${key} \u304C\u5FC5\u8981\u3067\u3059`);
+    return void 0;
+  }
+  if (typeof v2 !== "string" || !FLOW_ID.test(v2)) {
+    errs.push(`${w2}.${key} \u306F\u3001\u82F1\u6570\u5B57\u3067\u59CB\u307E\u308B 64 \u5B57\u307E\u3067\u306E\u8B58\u5225\u5B50\uFF08\u82F1\u6570\u5B57\u3068 _ . : - \uFF09`);
+    return void 0;
+  }
+  return v2;
+}
+function listOf(o, key, max, w2, errs) {
+  const v2 = own(o, key);
+  if (v2 == null) return [];
+  if (!Array.isArray(v2)) {
+    errs.push(`${w2}.${key} \u306F\u914D\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return null;
+  }
+  if (v2.length > max) {
+    errs.push(`${w2}.${key} \u306F ${max} \u500B\u307E\u3067`);
+    return null;
+  }
+  return v2;
+}
+function normFlow(raw2, w2, errs, opts = {}) {
+  const lenient2 = opts.lenient === true;
+  const before = errs.length;
+  if (!isObj2(raw2)) {
+    errs.push(
+      typeof raw2 === "string" ? `${w2} \u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08JSON \u3092\u6587\u5B57\u306B\u3057\u305F\u3082\u306E\u306F\u4E0D\u53EF\uFF09` : `${w2} \u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
+    );
+    return null;
+  }
+  checkKeys(raw2, FLOW_KEYS, w2, errs, lenient2);
+  const direction = enumOf(raw2, "direction", FLOW_DIRECTIONS, "LR", w2, errs);
+  const rawCards = listOf(raw2, "cards", FLOW_CARDS_MAX, w2, errs);
+  if (rawCards && rawCards.length === 0 && own(raw2, "cards") != null) errs.push(`${w2}.cards \u306F 1 \u500B\u4EE5\u4E0A`);
+  else if (own(raw2, "cards") == null) errs.push(`${w2}.cards \u304C\u5FC5\u8981\u3067\u3059`);
+  const cards = [];
+  const cardIds = /* @__PURE__ */ new Set();
+  (rawCards ?? []).forEach((c, i) => {
+    const cw = `${w2}.cards[${i}]`;
+    if (!isObj2(c)) {
+      errs.push(`${cw} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      return;
+    }
+    checkKeys(c, CARD_KEYS, cw, errs, lenient2);
+    const id = idOf(c, "id", cw, errs, true);
+    if (id !== void 0) {
+      if (cardIds.has(id)) errs.push(`${cw}.id \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
+      cardIds.add(id);
+    }
+    const kind = enumOf(c, "kind", FLOW_KINDS, "step", cw, errs);
+    const title = textOf(c, "title", FLOW_TITLE_MAX, cw, errs, true);
+    const summary = textOf(c, "summary", FLOW_SUMMARY_MAX, cw, errs);
+    const tag = textOf(c, "tag", FLOW_TAG_MAX, cw, errs);
+    const tone = enumOf(c, "tone", FLOW_TONES, "neutral", cw, errs);
+    const rawPage = own(c, "page");
+    let page;
+    if (rawPage != null) {
+      if (typeof rawPage === "string" && FLOW_PAGE_ID.test(rawPage)) page = rawPage;
+      else errs.push(`${cw}.page \u306F\u3001\u30DA\u30FC\u30B8\u306E ID\uFF08\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u3067 48 \u5B57\u307E\u3067\uFF09`);
+    }
+    cards.push({
+      id: id ?? "",
+      kind,
+      title: title ?? "",
+      ...summary ? { summary } : {},
+      ...tag ? { tag } : {},
+      ...tone !== "neutral" ? { tone } : {},
+      ...page ? { page } : {}
+    });
+  });
+  const rawEdges = listOf(raw2, "edges", FLOW_EDGES_MAX, w2, errs);
+  const edges = [];
+  (rawEdges ?? []).forEach((e, i) => {
+    const ew = `${w2}.edges[${i}]`;
+    if (!isObj2(e)) {
+      errs.push(`${ew} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      return;
+    }
+    checkKeys(e, EDGE_KEYS, ew, errs, lenient2);
+    const id = idOf(e, "id", ew, errs, false);
+    const from = idOf(e, "from", ew, errs, true);
+    const to = idOf(e, "to", ew, errs, true);
+    if (from !== void 0 && !cardIds.has(from)) errs.push(`${ew}.from \u304C\u3001\u5B58\u5728\u3057\u306A\u3044\u30AB\u30FC\u30C9\u3092\u6307\u3057\u3066\u3044\u307E\u3059`);
+    if (to !== void 0 && !cardIds.has(to)) errs.push(`${ew}.to \u304C\u3001\u5B58\u5728\u3057\u306A\u3044\u30AB\u30FC\u30C9\u3092\u6307\u3057\u3066\u3044\u307E\u3059`);
+    if (from !== void 0 && from === to) errs.push(`${ew} \u306F\u81EA\u5DF1\u30EB\u30FC\u30D7\uFF08from \u3068 to \u304C\u540C\u3058\uFF09\u306B\u3067\u304D\u307E\u305B\u3093`);
+    const label = textOf(e, "label", FLOW_LABEL_MAX, ew, errs);
+    const condition = textOf(e, "condition", FLOW_CONDITION_MAX, ew, errs);
+    edges.push({
+      ...id ? { id } : {},
+      from: from ?? "",
+      to: to ?? "",
+      ...label ? { label } : {},
+      ...condition ? { condition } : {}
+    });
+  });
+  const edgeIds = /* @__PURE__ */ new Set();
+  edges.forEach((e, i) => {
+    if (e.id === void 0) return;
+    if (edgeIds.has(e.id)) errs.push(`${w2}.edges[${i}].id \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
+    edgeIds.add(e.id);
+  });
+  if (errs.length > before) return null;
+  const flow = { direction, cards, edges };
+  if (byteLength(serializeFlow(flow)) > FLOW_JSON_MAX) {
+    errs.push(`${w2} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08\u4FDD\u5B58\u3059\u308B\u5F62\u3067 ${FLOW_JSON_MAX / 1024}KB \u307E\u3067\uFF09`);
+    return null;
+  }
+  return flow;
+}
+var byteLength = (s) => new TextEncoder().encode(s).length;
+function flowPageErrors(flow, w2, hasPage, self) {
+  const errs = [];
+  flow.cards.forEach((c, i) => {
+    if (c.page === void 0) return;
+    if (c.page === self) errs.push(`${w2}.cards[${i}].page \u306F\u3001\u3053\u306E\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u81EA\u8EAB\u3092\u6307\u305B\u307E\u305B\u3093`);
+    else if (!hasPage(c.page)) errs.push(`${w2}.cards[${i}].page \u304C\u5B58\u5728\u3057\u306A\u3044: ${c.page}`);
+  });
+  return errs;
+}
+var serializeFlow = (flow) => `${JSON.stringify(flow, null, 2)}
+`;
+function readFlow(text) {
+  let raw2;
+  try {
+    raw2 = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return normFlow(raw2, "flow", [], { lenient: true });
+}
+var edgeIdOf = (e, nth) => e.id ?? (nth <= 1 ? `${e.from}>${e.to}` : `${e.from}>${e.to}#${nth}`);
+function edgeIdsOf(edges) {
+  const seen = /* @__PURE__ */ new Map();
+  return edges.map((e) => {
+    const key = `${e.from}>${e.to}`;
+    const nth = (seen.get(key) ?? 0) + 1;
+    seen.set(key, nth);
+    return edgeIdOf(e, nth);
+  });
+}
+var isEdgeRefId = (id) => FLOW_ID.test(id) || FLOW_DERIVED_ID.test(id);
+function flowHas(flow, ref) {
+  return ref.kind === "card" ? flow.cards.some((c) => c.id === ref.id) : edgeIdsOf(flow.edges).includes(ref.id);
+}
+function flowRefOf(flow, ref) {
+  if (ref.kind === "card") {
+    const c = flow.cards.find((x2) => x2.id === ref.id);
+    return c ? { kind: "card", id: ref.id, title: Array.from(c.title).slice(0, FLOW_REF_TITLE_MAX).join("") } : ref;
+  }
+  const at2 = edgeIdsOf(flow.edges).indexOf(ref.id);
+  const e = flow.edges[at2];
+  return e ? { kind: "edge", id: ref.id, from: e.from, to: e.to, ...e.label ? { label: e.label } : {} } : ref;
+}
+var FLOW_CARD_FIELDS = ["kind", "title", "summary", "tag", "tone", "page"];
+var FLOW_EDGE_FIELDS = ["from", "to", "label", "condition"];
+function changedFields(a, b, fields) {
+  const out2 = [];
+  for (const f of fields) {
+    const x2 = a[f] ?? (f === "tone" ? "neutral" : void 0);
+    const y2 = b[f] ?? (f === "tone" ? "neutral" : void 0);
+    if (x2 !== y2) out2.push(f);
+  }
+  return out2;
+}
+function diffRows(prev, prevIds, next, nextIds, fields) {
+  const prevAt = /* @__PURE__ */ new Map();
+  prevIds.forEach((id, i) => {
+    if (!prevAt.has(id)) prevAt.set(id, i);
+  });
+  const nextAt = /* @__PURE__ */ new Map();
+  nextIds.forEach((id, i) => {
+    if (!nextAt.has(id)) nextAt.set(id, i);
+  });
+  const counts = { same: 0, changed: 0, added: 0, removed: 0 };
+  const removedAfter = /* @__PURE__ */ new Map();
+  const lead = [];
+  let last = null;
+  prevIds.forEach((id, i) => {
+    if (prevAt.get(id) !== i) return;
+    if (nextAt.has(id)) {
+      last = id;
+      return;
+    }
+    if (last === null) lead.push(i);
+    else removedAfter.set(last, [...removedAfter.get(last) ?? [], i]);
+  });
+  const rows = [];
+  const pushRemoved = (i) => {
+    rows.push({ id: prevIds[i], kind: "removed", fields: [], prev: i, next: null });
+    counts.removed++;
+  };
+  for (const i of lead) pushRemoved(i);
+  nextIds.forEach((id, ni) => {
+    if (nextAt.get(id) !== ni) return;
+    const pi = prevAt.get(id);
+    if (pi === void 0) {
+      rows.push({ id, kind: "added", fields: [], prev: null, next: ni });
+      counts.added++;
+    } else {
+      const changed = changedFields(prev[pi], next[ni], fields);
+      const kind = changed.length ? "changed" : "same";
+      rows.push({ id, kind, fields: changed, prev: pi, next: ni });
+      counts[kind]++;
+    }
+    for (const r of removedAfter.get(id) ?? []) pushRemoved(r);
+  });
+  return { rows, counts };
+}
+function diffFlows(prev, next) {
+  const c = diffRows(
+    prev.cards,
+    prev.cards.map((x2) => x2.id),
+    next.cards,
+    next.cards.map((x2) => x2.id),
+    FLOW_CARD_FIELDS
+  );
+  const e = diffRows(prev.edges, edgeIdsOf(prev.edges), next.edges, edgeIdsOf(next.edges), FLOW_EDGE_FIELDS);
+  return {
+    cards: c.rows,
+    edges: e.rows,
+    counts: { cards: c.counts, edges: e.counts },
+    directionChanged: prev.direction !== next.direction
+  };
+}
+
+// src/shared/image.ts
+var IMG_MAX_MB = 5;
+var IMG_MAX_BYTES = IMG_MAX_MB * 1024 * 1024;
+var IMG_MAX_N = 4;
+var IMG_OUT_MAX_SIDE = 2400;
 
 // src/shared/htmlapp-bridge.ts
 var STATE_MAX_BYTES = 8192;
@@ -293,7 +599,7 @@ function pickFields(data, len) {
     frame: { w: fw, h: fh }
   };
 }
-var byteLength = (s) => new TextEncoder().encode(s).length;
+var byteLength2 = (s) => new TextEncoder().encode(s).length;
 function withinLimits(v2, len) {
   let nodes = 0;
   const walk = (x2, depth) => {
@@ -308,10 +614,10 @@ function withinLimits(v2, len) {
 function checkState(v2, len) {
   if (v2 === null || typeof v2 !== "object" || !withinLimits(v2, len)) return null;
   const out2 = JSON.stringify(revealDeep(v2));
-  return byteLength(out2) <= STATE_MAX_BYTES ? out2 : null;
+  return byteLength2(out2) <= STATE_MAX_BYTES ? out2 : null;
 }
 function stateText(json3, len) {
-  if (typeof json3 !== "string" || !json3 || byteLength(json3) > STATE_MAX_BYTES) return null;
+  if (typeof json3 !== "string" || !json3 || byteLength2(json3) > STATE_MAX_BYTES) return null;
   let v2;
   try {
     v2 = JSON.parse(json3);
@@ -348,7 +654,7 @@ function parseFrameMeta(data) {
   }
   if (meta3.pick === void 0 && meta3.state === void 0 && !meta3.imageFromFrame)
     return rejected("frameMeta \u304C\u7A7A\u3067\u3059");
-  if (byteLength(JSON.stringify(meta3)) > FRAME_META_MAX_BYTES)
+  if (byteLength2(JSON.stringify(meta3)) > FRAME_META_MAX_BYTES)
     return { ok: false, reason: `frameMeta \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${FRAME_META_MAX_BYTES / 1024}KB \u307E\u3067\uFF09`, tooBig: true };
   return { ok: true, meta: meta3 };
 }
@@ -3112,6 +3418,44 @@ function whereOf(doc, a, version2) {
   return null;
 }
 
+// src/shared/where-flow.ts
+function indexFlow(text) {
+  const lines = text.split("\n");
+  const cards = [];
+  const edges = [];
+  let into = null;
+  let start = 0;
+  lines.forEach((line, i) => {
+    if (line === '  "cards": [') into = cards;
+    else if (line === '  "edges": [') into = edges;
+    else if (line === "  ]," || line === "  ]") into = null;
+    else if (into && line === "    {") start = i + 1;
+    else if (into && (line === "    }" || line === "    },") && start > 0) {
+      into.push([start, i + 1]);
+      start = 0;
+    }
+  });
+  return { cards, edges, lines };
+}
+function whereOfFlow(text, flow, ref, version2) {
+  const idx = indexFlow(text);
+  if (idx.cards.length !== flow.cards.length || idx.edges.length !== flow.edges.length) return null;
+  let at2;
+  let range;
+  if (ref.kind === "card") {
+    at2 = flow.cards.findIndex((c) => c.id === ref.id);
+    range = idx.cards[at2];
+    if (range && idx.lines[range[0]] !== `      "id": ${JSON.stringify(ref.id)},`) return null;
+  } else {
+    at2 = edgeIdsOf(flow.edges).indexOf(ref.id);
+    range = idx.edges[at2];
+    const e = flow.edges[at2];
+    if (range && e && !idx.lines.slice(range[0], range[1]).includes(`      "from": ${JSON.stringify(e.from)},`))
+      return null;
+  }
+  return range ? { headings: [], lines: [range[0], range[1]], version: version2 } : null;
+}
+
 // src/shared/where-html.ts
 var HITS_MAX = 200;
 var CONTEXT_MIN = 2;
@@ -3205,12 +3549,12 @@ function select(idx, sel) {
 }
 var compact = (s) => s.replace(/\s+/g, "");
 function related(idx, node2, hints, strict) {
-  const own3 = idx.cs.slice(node2.cFrom, node2.cTo);
+  const own4 = idx.cs.slice(node2.cFrom, node2.cTo);
   const hs = hints.map(compact).filter(Boolean);
-  if (!own3 || !hs.length) return true;
-  const head = own3.slice(0, EXCERPT);
+  if (!own4 || !hs.length) return true;
+  const head = own4.slice(0, EXCERPT);
   return hs.some(
-    (h) => own3.includes(h) || h.includes(own3) || !strict && similarity(head, h.slice(0, EXCERPT)) >= SIMILAR
+    (h) => own4.includes(h) || h.includes(own4) || !strict && similarity(head, h.slice(0, EXCERPT)) >= SIMILAR
   );
 }
 function elementOf(idx, sel, hints) {
@@ -3374,18 +3718,44 @@ function normRect(r) {
   const h = c(raw2[3], 0, 1e3);
   return w2 < 5e-4 || h < 5e-4 ? null : { x: c(raw2[0], -100, 100), y: c(raw2[1], -100, 100), w: w2, h };
 }
-var own = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
+var own2 = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
 function normSlide(v2) {
   if (!v2 || typeof v2 !== "object" || Array.isArray(v2)) return null;
-  const id = own(v2, "id");
+  const id = own2(v2, "id");
   if (typeof id !== "string" || !SLIDE_ID.test(id)) return null;
-  const n = own(v2, "n");
-  const rawTitle = own(v2, "title");
+  const n = own2(v2, "n");
+  const rawTitle = own2(v2, "title");
   const title = typeof rawTitle === "string" && rawTitle.length <= SLIDE_TITLE_MAX * 10 ? flat(reveal(rawTitle)) : "";
   return {
     id,
     ...typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 999 ? { n } : {},
     ...title && shownLength(title) <= SLIDE_TITLE_MAX ? { title } : {}
+  };
+}
+var hint = (v2, max) => {
+  if (typeof v2 !== "string" || v2.length > max * 10) return "";
+  const s = flat(reveal(v2));
+  return s && shownLength(s) <= max ? s : "";
+};
+function normFlowRef(v2) {
+  if (!v2 || typeof v2 !== "object" || Array.isArray(v2)) return null;
+  const kind = own2(v2, "kind");
+  const id = own2(v2, "id");
+  if (kind !== "card" && kind !== "edge") return null;
+  if (typeof id !== "string" || !(kind === "card" ? FLOW_ID.test(id) : isEdgeRefId(id))) return null;
+  if (kind === "card") {
+    const title = hint(own2(v2, "title"), FLOW_REF_TITLE_MAX);
+    return { kind, id, ...title ? { title } : {} };
+  }
+  const from = own2(v2, "from");
+  const to = own2(v2, "to");
+  const label = hint(own2(v2, "label"), FLOW_LABEL_MAX);
+  return {
+    kind,
+    id,
+    ...typeof from === "string" && FLOW_ID.test(from) ? { from } : {},
+    ...typeof to === "string" && FLOW_ID.test(to) ? { to } : {},
+    ...label ? { label } : {}
   };
 }
 function normAnchor(a) {
@@ -3394,6 +3764,7 @@ function normAnchor(a) {
   const rect = normRect(o.rect);
   const sel = normSel(o.sel);
   const slide = normSlide(o.slide);
+  const flow = normFlowRef(o.flow);
   return {
     blockId: str(o.blockId, 40),
     blockHash: str(o.blockHash, 40),
@@ -3405,7 +3776,8 @@ function normAnchor(a) {
     label: str(o.label, 120),
     ...rect ? { rect } : {},
     ...sel ? { sel } : {},
-    ...slide ? { slide } : {}
+    ...slide ? { slide } : {},
+    ...flow ? { flow } : {}
   };
 }
 
@@ -3685,9 +4057,10 @@ function checkSlug(s, what = "\u30C8\u30D4\u30C3\u30AF\u540D") {
     throw new HttpError(400, `${what}\u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u306748\u5B57\u4EE5\u5185\u306B\u3057\u3066\u304F\u3060\u3055\u3044: ${s}`);
   return s;
 }
-var SCHEMA = 2;
+var SCHEMA = 3;
 var schemaFor = (m) => {
-  const needed = Object.values(m.pages ?? {}).some((p) => p.kind === "html") ? 2 : 1;
+  const kinds = new Set(Object.values(m.pages ?? {}).map((p) => p.kind));
+  const needed = kinds.has("flow") ? 3 : kinds.has("html") ? 2 : 1;
   return Math.max(Number.isInteger(m.schema) ? m.schema : 1, needed);
 };
 var schemaOf = (m) => m.schema === void 0 ? 1 : m.schema;
@@ -3706,6 +4079,34 @@ function countUnsent(th) {
   return n;
 }
 var nextId = (th, prefix) => `${prefix}${++th.seq}`;
+function pageExt(kind) {
+  switch (kind ?? "md") {
+    case "md":
+      return "md";
+    case "html":
+      return "html";
+    case "flow":
+      return "flow.json";
+    default: {
+      const unknown3 = kind;
+      throw new HttpError(409, `\u77E5\u3089\u306A\u3044\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u3067\u3059\uFF08${JSON.stringify(unknown3)}\uFF09\u3002meta.json \u304C\u58CA\u308C\u3066\u3044\u307E\u3059`);
+    }
+  }
+}
+var kindEntry = (kind) => kind === "md" ? {} : { kind };
+function flowBodyOf(text, self) {
+  let raw2;
+  try {
+    raw2 = JSON.parse(text);
+  } catch (e) {
+    throw new HttpError(400, `Flow JSON \u304C\u4E0D\u6B63\u3067\u3059: ${e.message}`);
+  }
+  const errs = [];
+  const flow = normFlow(raw2, "flow", errs);
+  if (flow) errs.push(...flowPageErrors(flow, "flow", () => false, self));
+  if (!flow || errs.length) throw new HttpError(400, errs.join("\n"));
+  return serializeFlow(flow);
+}
 var htmlTooBigMessage = (body, subject) => Buffer.byteLength(body, "utf8") > PAGE_HTML_MAX ? `${subject} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF081 \u3064\u306E\u7248\u306F ${PAGE_HTML_MAX / 1024 / 1024}MB \u307E\u3067\uFF09` : null;
 function createStore(root) {
   const base = import_node_path.default.join(root, ".rikai");
@@ -3771,7 +4172,7 @@ function createStore(root) {
   const loadThreads = (slug) => readJSON(threadsFile(slug), { seq: 0, threads: [] });
   const saveThreads = (slug, t) => writeJSON(threadsFile(slug), t);
   const pageOf = (meta3, page) => Object.hasOwn(meta3.pages, page) ? meta3.pages[page] ?? null : null;
-  const pageFileOf = (meta3, page, v2) => import_node_path.default.join(tdir(meta3.slug), "pages", page, `v${v2}.${meta3.pages[page]?.kind === "html" ? "html" : "md"}`);
+  const pageFileOf = (meta3, page, v2) => import_node_path.default.join(tdir(meta3.slug), "pages", page, `v${v2}.${pageExt(meta3.pages[page]?.kind)}`);
   function mutate(slug, fn) {
     loadMeta(slug);
     return withLock(slug, () => {
@@ -3808,14 +4209,11 @@ function createStore(root) {
   }
   function newTopic(slug, title, source, body, kind = "md") {
     checkSlug(slug);
-    const html = kind === "html";
-    if (!String(body || "").trim())
-      throw new HttpError(
-        400,
-        html ? "\u8CC7\u6599(HTML)\u304C\u7A7A\u3067\u3059\u3002\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044" : "\u8CC7\u6599(Markdown)\u304C\u7A7A\u3067\u3059\u3002\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044"
-      );
-    const tooBig = html ? htmlTooBigMessage(body, "HTML") : null;
+    const what = { md: "Markdown", html: "HTML", flow: "Flow JSON" }[kind];
+    if (!String(body || "").trim()) throw new HttpError(400, `\u8CC7\u6599(${what})\u304C\u7A7A\u3067\u3059\u3002\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044`);
+    const tooBig = kind === "html" ? htmlTooBigMessage(body, "HTML") : null;
     if (tooBig) throw new HttpError(400, tooBig);
+    const text = kind === "flow" ? flowBodyOf(body, "root") : body;
     ensureBase();
     import_node_fs3.default.mkdirSync(tdir(slug), { recursive: true });
     return withLock(slug, () => {
@@ -3828,7 +4226,7 @@ function createStore(root) {
         parent: null,
         versions: 1,
         createdAt: now(),
-        ...html ? { kind: "html" } : {}
+        ...kindEntry(kind)
       };
       const meta3 = {
         slug,
@@ -3841,7 +4239,7 @@ function createStore(root) {
         pending: [],
         pages: { root: rootPage }
       };
-      import_node_fs3.default.writeFileSync(pageFileOf(meta3, "root", 1), body);
+      import_node_fs3.default.writeFileSync(pageFileOf(meta3, "root", 1), text);
       saveMeta(meta3);
       saveThreads(slug, { seq: 0, threads: [] });
       return meta3;
@@ -3900,7 +4298,7 @@ function createStore(root) {
 }
 
 // src/server/apply.ts
-var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var isObj3 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 function itemsOf(v2, key, errs) {
   if (v2 == null) return [];
   if (!Array.isArray(v2)) {
@@ -3908,64 +4306,88 @@ function itemsOf(v2, key, errs) {
     return [];
   }
   return v2.map((x2, i) => {
-    if (isObj2(x2)) return x2;
+    if (isObj3(x2)) return x2;
     errs.push(`${key}[${i}] \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
     return null;
   });
 }
-function textOf(o, key, w2, errs) {
+function textOf2(o, key, w2, errs) {
   const v2 = o[key];
   if (v2 == null) return "";
   if (typeof v2 === "string") return v2;
   errs.push(`${w2}.${key} \u306F\u6587\u5B57\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
   return void 0;
 }
+var KEY_OF = { md: "markdown", html: "html", flow: "flow" };
+var NAME_OF = { md: "Markdown", html: "HTML", flow: "\u30D5\u30ED\u30FC" };
 function bodyOf(o, w2, want, errs) {
-  const hasMd = o.markdown != null;
-  const hasHtml = o.html != null;
-  const kind = want ?? (hasHtml ? "html" : "md");
-  if (hasMd && hasHtml) {
-    errs.push(`${w2} \u306F\u3001markdown \u3068 html \u306E\u3001\u3069\u3061\u3089\u304B 1 \u3064\u3060\u3051\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-    return { kind, body: "" };
-  }
-  const key = kind === "html" ? "html" : "markdown";
-  const wrong = kind === "html" ? "markdown" : "html";
-  if (o[wrong] != null) {
+  const given = ["md", "html", "flow"].filter((k) => o[KEY_OF[k]] != null);
+  const kind = want ?? given[0] ?? "md";
+  if (given.length > 1) {
     errs.push(
-      `${w2}.${wrong} \u306F\u6E21\u305B\u307E\u305B\u3093\u3002\u3053\u306E\u30DA\u30FC\u30B8\u306F ${kind === "html" ? "HTML" : "Markdown"} \u306E\u30DA\u30FC\u30B8\u3067\u3059\u3002${key} \u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044`
+      given.includes("flow") ? `${w2} \u306F\u3001markdown\u30FBhtml\u30FBflow \u306E\u3001\u3069\u308C\u304B 1 \u3064\u3060\u3051\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044` : `${w2} \u306F\u3001markdown \u3068 html \u306E\u3001\u3069\u3061\u3089\u304B 1 \u3064\u3060\u3051\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
     );
-    return { kind, body: "" };
+    return { kind, body: "", flow: null };
   }
-  const body = textOf(o, key, w2, errs);
+  const key = KEY_OF[kind];
+  const wrong = given.filter((k) => k !== kind);
+  if (wrong.length) {
+    for (const k of wrong)
+      errs.push(`${w2}.${KEY_OF[k]} \u306F\u6E21\u305B\u307E\u305B\u3093\u3002\u3053\u306E\u30DA\u30FC\u30B8\u306F ${NAME_OF[kind]} \u306E\u30DA\u30FC\u30B8\u3067\u3059\u3002${key} \u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return { kind, body: "", flow: null };
+  }
+  if (kind === "flow") {
+    if (o.flow == null) {
+      errs.push(`${w2}.flow \u304C\u7A7A`);
+      return { kind, body: "", flow: null };
+    }
+    const flow = normFlow(o.flow, `${w2}.flow`, errs);
+    return { kind, body: flow ? serializeFlow(flow) : "", flow };
+  }
+  const body = textOf2(o, key, w2, errs);
   if (body !== void 0 && !body.trim()) errs.push(`${w2}.${key} \u304C\u7A7A`);
   else if (kind === "html" && body !== void 0) {
     const tooBig = htmlTooBigMessage(body, `${w2}.html`);
     if (tooBig) errs.push(tooBig);
   }
-  return { kind, body: body ?? "" };
+  return { kind, body: body ?? "", flow: null };
+}
+function flowSummaryOf(next, page, version2, prev, th) {
+  if (!prev) return null;
+  const d = diffFlows(prev, next);
+  const part = (c) => ({ kept: c.same + c.changed, added: c.added, removed: c.removed });
+  const commented = [];
+  for (const t of th.threads) {
+    const ref = t.anchor?.flow;
+    if (t.page !== page || t.resolved || !ref) continue;
+    commented.push({ thread: t.id, kind: ref.kind, id: ref.id, state: flowHas(next, ref) ? "kept" : "removed" });
+  }
+  return { page, version: version2, cards: part(d.counts.cards), edges: part(d.counts.edges), commented };
 }
 function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th, written) {
-  if (payload != null && !isObj2(payload)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
+  if (payload != null && !isObj3(payload)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
   const P2 = payload ?? {};
   const errs = [];
   const known = new Set(Object.keys(meta3.pages));
   const created = /* @__PURE__ */ new Set();
   const hasPage = (id) => known.has(id) || created.has(id);
   const newPages = [];
+  const flows = [];
   itemsOf(P2.pages, "pages", errs).forEach((p, i) => {
     if (!p) return;
     const w2 = `pages[${i}]`;
     const id = typeof p.id === "string" ? p.id : "";
     if (!SLUG_RE.test(id)) errs.push(`${w2}.id \u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3`);
     else if (hasPage(id)) errs.push(`${w2}.id \u304C\u65E2\u5B58: ${id}`);
-    const title = textOf(p, "title", w2, errs);
+    const title = textOf2(p, "title", w2, errs);
     if (title !== void 0 && !title.trim()) errs.push(`${w2}.title \u304C\u7A7A`);
-    const { kind, body } = bodyOf(p, w2, null, errs);
+    const { kind, body, flow } = bodyOf(p, w2, null, errs);
+    if (flow && SLUG_RE.test(id)) flows.push({ w: `${w2}.flow`, flow, self: id });
     const rawParent = p.parent || "root";
     const parent = typeof rawParent === "string" ? rawParent : null;
     if (parent === null || !hasPage(parent)) errs.push(`${w2}.parent \u304C\u5B58\u5728\u3057\u306A\u3044: ${rawParent}`);
     if (SLUG_RE.test(id)) created.add(id);
-    newPages.push({ id, title: (title ?? "").trim(), kind, body, parent: parent ?? "root" });
+    newPages.push({ id, title: (title ?? "").trim(), kind, body, flow, parent: parent ?? "root" });
   });
   const revised = /* @__PURE__ */ new Map();
   const revisions = [];
@@ -3976,17 +4398,19 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
     if (!known.has(page)) errs.push(`${w2}.page \u304C\u65E2\u5B58\u30DA\u30FC\u30B8\u3067\u306F\u306A\u3044: ${r.page}`);
     else if (revised.has(page)) errs.push(`${w2}.page \u30921\u56DE\u306E apply \u30672\u56DE\u76F4\u305B\u306A\u3044: ${r.page}`);
     else revised.set(page, (meta3.pages[page]?.versions ?? 0) + 1);
-    const { body } = bodyOf(r, w2, known.has(page) ? meta3.pages[page]?.kind ?? "md" : null, errs);
-    const title = textOf(r, "title", w2, errs);
-    revisions.push({ page, body, title: title ? title.trim() : null });
+    const { body, flow } = bodyOf(r, w2, known.has(page) ? meta3.pages[page]?.kind ?? "md" : null, errs);
+    if (flow) flows.push({ w: `${w2}.flow`, flow, self: page });
+    const title = textOf2(r, "title", w2, errs);
+    revisions.push({ page, body, flow, title: title ? title.trim() : null });
   });
+  for (const f of flows) errs.push(...flowPageErrors(f.flow, f.w, hasPage, f.self));
   const replies = [];
   itemsOf(P2.replies, "replies", errs).forEach((r, i) => {
     if (!r) return;
     const w2 = `replies[${i}]`;
     const thread2 = typeof r.thread === "string" ? r.thread : "";
     if (!th.threads.some((t) => t.id === thread2)) errs.push(`${w2}.thread \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.thread}`);
-    const body = textOf(r, "body", w2, errs);
+    const body = textOf2(r, "body", w2, errs);
     if (body !== void 0 && !body.trim()) errs.push(`${w2}.body \u304C\u7A7A`);
     if (r.page != null && !(typeof r.page === "string" && hasPage(r.page)))
       errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
@@ -4011,7 +4435,7 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
     }
   };
   const slideErrors = (raw2, page, w2) => {
-    if (!isObj2(raw2)) {
+    if (!isObj3(raw2)) {
       errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
       return;
     }
@@ -4035,23 +4459,62 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
     if (idx && !hasSlideSection(idx, slide.id))
       errs.push(`${w2}.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${slide.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E section.slide \u306E data-slide-id \u304B id\uFF09`);
   };
+  const pageKind = (page) => newPages.find((x2) => x2.id === page)?.kind ?? meta3.pages[page]?.kind ?? "md";
+  const latestFlows = /* @__PURE__ */ new Map();
+  const latestFlow = (page) => {
+    if (!latestFlows.has(page)) {
+      const next = revisions.find((x2) => x2.page === page)?.flow ?? newPages.find((x2) => x2.id === page)?.flow;
+      const src = next ? null : slideSource(page);
+      latestFlows.set(page, next ?? (src === null ? null : readFlow(src)));
+    }
+    return latestFlows.get(page) ?? null;
+  };
+  const flowErrors = (raw2, page, w2) => {
+    if (!isObj3(raw2)) {
+      errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      return;
+    }
+    const ref = normFlowRef(raw2);
+    if (!ref) {
+      errs.push(
+        `${w2} \u304C\u4E0D\u6B63\u3067\u3059\uFF08{ "kind": "card" \u304B "edge", "id" }\u3002id \u306F\u3001\u30AB\u30FC\u30C9\u306E id\u30FB\u7DDA\u306E id \u304B\u3001\u5C0E\u3044\u305F ID \u306E \`from>to\`\u30FB\`from>to#2\`\uFF09`
+      );
+      return;
+    }
+    if (!hasPage(page)) return;
+    if (pageKind(page) !== "flow") {
+      errs.push(`${w2} \u306F\u3001\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF08${page} \u306F ${NAME_OF[pageKind(page)]} \u306E\u30DA\u30FC\u30B8\u3067\u3059\uFF09`);
+      return;
+    }
+    const flow = latestFlow(page);
+    if (flow && !flowHas(flow, ref))
+      errs.push(
+        `${w2}.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${ref.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E\u6700\u65B0\u7248\u306E ${ref.kind === "card" ? "cards[].id" : "edges[].id \u304B\u3001\u5C0E\u3044\u305F ID"}\uFF09`
+      );
+  };
   const newThreads = [];
   itemsOf(P2.threads, "threads", errs).forEach((r, i) => {
     if (!r) return;
     const w2 = `threads[${i}]`;
     const page = typeof r.page === "string" ? r.page : "";
     if (!hasPage(page)) errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
-    const body = textOf(r, "body", w2, errs);
+    const body = textOf2(r, "body", w2, errs);
     if (body !== void 0 && !body.trim()) errs.push(`${w2}.body \u304C\u7A7A`);
     if (r.link != null && !(typeof r.link === "string" && hasPage(r.link)))
       errs.push(`${w2}.link \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.link}`);
-    if (r.anchor != null && !isObj2(r.anchor)) errs.push(`${w2}.anchor \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-    else if (r.anchor?.slide != null) slideErrors(r.anchor.slide, page, `${w2}.anchor.slide`);
+    if (r.anchor != null && !isObj3(r.anchor)) errs.push(`${w2}.anchor \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    else {
+      if (r.anchor?.slide != null) slideErrors(r.anchor.slide, page, `${w2}.anchor.slide`);
+      if (r.anchor?.flow != null) flowErrors(r.anchor.flow, page, `${w2}.anchor.flow`);
+    }
+    const anchor2 = normAnchor(r.anchor);
+    const flow = anchor2?.flow && latestFlow(page);
+    if (anchor2?.flow && flow) anchor2.flow = flowRefOf(flow, anchor2.flow);
     newThreads.push({
       page,
       body: body ?? "",
       link: typeof r.link === "string" && r.link ? r.link : null,
-      anchor: normAnchor(r.anchor),
+      anchor: anchor2,
       ask: normAsk(r.ask, w2, errs)
     });
   });
@@ -4073,13 +4536,26 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
       parent: p.parent,
       versions: 1,
       createdAt: now(),
-      ...p.kind === "html" ? { kind: "html" } : {}
+      ...kindEntry(p.kind)
     };
     written.save(pageFileOf(meta3, p.id, 1), p.body);
   }
+  const readFlowVersion = (page, v2) => {
+    try {
+      return readFlow(import_node_fs4.default.readFileSync(pageFileOf(meta3, page, v2), "utf8"));
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    }
+  };
+  const flowSummaries = [];
   for (const r of revisions) {
     const pg = meta3.pages[r.page];
     if (!pg) continue;
+    if (r.flow) {
+      const summary = flowSummaryOf(r.flow, r.page, pg.versions + 1, readFlowVersion(r.page, pg.versions), th);
+      if (summary) flowSummaries.push(summary);
+    }
     pg.versions += 1;
     if (r.title) pg.title = r.title;
     written.save(pageFileOf(meta3, r.page, pg.versions), r.body);
@@ -4144,7 +4620,7 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
   const budget = newBudget();
   for (const r of revisions) {
     const pg = meta3.pages[r.page];
-    const doc = pg && pg.kind !== "html" ? plainDocOf(r.body) : null;
+    const doc = pg && (pg.kind ?? "md") === "md" ? plainDocOf(r.body) : null;
     if (!pg || !doc) continue;
     for (const t of th.threads) {
       if (t.page !== r.page || t.resolved || !t.anchor?.quote || t.version >= pg.versions) continue;
@@ -4160,6 +4636,7 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
     repliedThreads: replied,
     newThreads: started,
     ...followed.length ? { follow: followed } : {},
+    ...flowSummaries.length ? { flow: flowSummaries } : {},
     ...unanswered.length ? { unansweredThreads: unanswered, warning: "\u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308A\u307E\u3059" } : {}
   };
 }
@@ -4210,27 +4687,53 @@ function createAgent(store) {
       }
       return htmls.get(key) ?? null;
     };
+    const flows = /* @__PURE__ */ new Map();
+    const flowOf = (page, version2) => {
+      const key = `${page}@${version2}`;
+      if (!flows.has(key)) {
+        const text = sourceOf(page, version2);
+        const flow = text === null ? null : readFlow(text);
+        flows.set(key, text !== null && flow ? { text, flow } : null);
+      }
+      return flows.get(key) ?? null;
+    };
     const plains = /* @__PURE__ */ new Map();
     const budget = newBudget();
     return items2.map((it2) => {
       if (!it2.anchor) return { ...it2, anchor: null };
       const thread2 = threadById.get(it2.thread);
-      const html = pages[it2.page]?.kind === "html";
+      const kind = pages[it2.page]?.kind ?? "md";
       const current = !thread2 || thread2.version === it2.createdOnVersion;
       const full = thread2?.anchor ?? it2.anchor;
       let where = null;
-      if (current && html) {
-        const idx = htmlOf(it2.page, it2.createdOnVersion);
-        const picks = [...it2.history, ...it2.new].flatMap(
-          (m) => m.frameMeta?.pick && m.frameMeta.pick.selector === full.sel ? [m.frameMeta.pick.text] : []
-        );
-        where = idx ? whereOfHtml(idx, full, it2.createdOnVersion, picks) : null;
-      } else if (current) {
-        const doc = docOf(it2.page, it2.createdOnVersion);
-        where = doc ? whereOf(doc, full, it2.createdOnVersion) : null;
+      if (current) {
+        switch (kind) {
+          case "html": {
+            const idx = htmlOf(it2.page, it2.createdOnVersion);
+            const picks = [...it2.history, ...it2.new].flatMap(
+              (m) => m.frameMeta?.pick && m.frameMeta.pick.selector === full.sel ? [m.frameMeta.pick.text] : []
+            );
+            where = idx ? whereOfHtml(idx, full, it2.createdOnVersion, picks) : null;
+            break;
+          }
+          case "flow": {
+            const src = full.flow ? flowOf(it2.page, it2.createdOnVersion) : null;
+            where = src && full.flow ? whereOfFlow(src.text, src.flow, full.flow, it2.createdOnVersion) : null;
+            break;
+          }
+          case "md": {
+            const doc = docOf(it2.page, it2.createdOnVersion);
+            where = doc ? whereOf(doc, full, it2.createdOnVersion) : null;
+            break;
+          }
+          default: {
+            const unknown3 = kind;
+            throw new Error(`\u77E5\u3089\u306A\u3044\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u3067\u3059: ${String(unknown3)}`);
+          }
+        }
       }
       let follow = null;
-      if (current && !html && full.quote && it2.latestVersion > it2.createdOnVersion) {
+      if (current && kind === "md" && full.quote && it2.latestVersion > it2.createdOnVersion) {
         const latest = docOf(it2.page, it2.latestVersion);
         if (latest) {
           if (!plains.has(latest)) plains.set(latest, plainDocFrom(latest));
@@ -4325,7 +4828,7 @@ function createAgent(store) {
               parent: p.parent,
               versions: p.versions,
               file: pageFileOf(m, id, p.versions),
-              ...p.kind === "html" ? { kind: "html" } : {}
+              ...kindEntry(p.kind ?? "md")
             }
           ])
         )
@@ -5914,7 +6417,7 @@ function createActions(store, hooks = {}) {
             title: pg.title,
             version: pg.versions,
             file: pageFileOf(meta3, t.page, pg.versions),
-            ...pg.kind === "html" ? { kind: "html" } : {}
+            ...kindEntry(pg.kind ?? "md")
           };
           items2.push({
             thread: t.id,
@@ -5928,7 +6431,8 @@ function createActions(store, hooks = {}) {
               suffix: t.anchor.suffix,
               ...t.anchor.rect ? { region: t.anchor.rect } : {},
               ...t.anchor.sel ? { sel: t.anchor.sel } : {},
-              ...t.anchor.slide ? { slide: t.anchor.slide } : {}
+              ...t.anchor.slide ? { slide: t.anchor.slide } : {},
+              ...t.anchor.flow ? { flow: t.anchor.flow } : {}
             } : null,
             ...resolveChange ? { userMarked: t.resolved ? "resolved" : "reopened" } : {},
             history: t.messages.filter((m) => !fresh.includes(m)).map(compact2),
@@ -7746,19 +8250,19 @@ var RegExpRouter = class {
     const staticMap = createNullObject();
     const handlerData = [];
     const [regexp, indexReplacementMap, paramReplacementMap] = trie.buildRegExp();
-    const own3 = createNullObject();
+    const own4 = createNullObject();
     const entries = handlers.map(([h, p], i) => {
-      (own3[p] ??= []).push(i);
+      (own4[p] ??= []).push(i);
       return [h, trie.paths[p][1].reduceRight((map2, [key, varIndex]) => {
         map2[key] = paramReplacementMap[varIndex];
         return map2;
       }, createNullObject())];
     });
-    const wildcards = Object.keys(own3).filter((p) => endsWithWildcard(trie.paths[p][2]));
+    const wildcards = Object.keys(own4).filter((p) => endsWithWildcard(trie.paths[p][2]));
     for (const path12 in trie.paths) {
       const [index2, , keys] = trie.paths[path12];
-      const indexes = [...own3[path12]];
-      for (const p of wildcards) if (p !== path12 && covers(trie.paths[p][2], keys)) indexes.push(...own3[p]);
+      const indexes = [...own4[path12]];
+      for (const p of wildcards) if (p !== path12 && covers(trie.paths[p][2], keys)) indexes.push(...own4[p]);
       const data = indexes.sort((a, b) => a - b).map((i) => entries[i]);
       if (index2 === -1) {
         const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
@@ -8785,7 +9289,7 @@ __export(util_exports, {
   objectClone: () => objectClone,
   omit: () => omit,
   optionalKeys: () => optionalKeys,
-  own: () => own2,
+  own: () => own3,
   parsedType: () => parsedType,
   partial: () => partial,
   pick: () => pick,
@@ -9478,12 +9982,12 @@ function members(proto, table2) {
       defineBound(proto, key, desc.value);
   }
 }
-function own2(inst, key, value, enumerable = true) {
+function own3(inst, key, value, enumerable = true) {
   Object.defineProperty(inst, key, { configurable: true, writable: true, enumerable, value });
   return value;
 }
 function hide(inst, key, value) {
-  return own2(inst, key, value, false);
+  return own3(inst, key, value, false);
 }
 // @__NO_SIDE_EFFECTS__
 function derived(computes, table2) {
@@ -9493,10 +9997,10 @@ function derived(computes, table2) {
       configurable: true,
       enumerable: true,
       get() {
-        return own2(this, key, compute(this));
+        return own3(this, key, compute(this));
       },
       set(value) {
-        own2(this, key, value);
+        own3(this, key, value);
       }
     });
   }
@@ -9506,10 +10010,10 @@ function defineBound(proto, key, fn) {
   Object.defineProperty(proto, key, {
     configurable: true,
     get() {
-      return this == null ? fn : own2(this, key, fn.bind(this));
+      return this == null ? fn : own3(this, key, fn.bind(this));
     },
     set(value) {
-      own2(this, key, value);
+      own3(this, key, value);
     }
   });
 }
@@ -9635,12 +10139,12 @@ function $constructor(name, initializer3, proto, params) {
     inst._zod.traits.add(name);
     initializer3(inst, def);
     if (initialized) {
-      const own3 = Object.getPrototypeOf(inst);
+      const own4 = Object.getPrototypeOf(inst);
       const ctorProto = inst._zod.constr.prototype;
-      let up = own3;
+      let up = own4;
       while (up && up !== ctorProto)
         up = Object.getPrototypeOf(up);
-      const target = up ?? own3;
+      const target = up ?? own4;
       if (!initialized.has(target)) {
         initialized.add(target);
         members(target, protoMembers);
@@ -10860,7 +11364,7 @@ var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
     return hide(this, "~standard", standardProps(this));
   },
   set "~standard"(value) {
-    own2(this, "~standard", value);
+    own3(this, "~standard", value);
   }
 });
 var toStandardResult = (r, ctx) => r.issues.length ? { issues: r.issues.map((iss) => finalizeIssue(iss, ctx, config())) } : { value: r.value };
@@ -12998,20 +13502,20 @@ function leafPattern(schema) {
     return "(?!)";
   if (minimum !== void 0 || maximum !== void 0)
     return string({ minimum, maximum }).source;
-  const own3 = schema._zod.pattern;
-  return (isInt && own3 === number ? integer : own3)?.source;
+  const own4 = schema._zod.pattern;
+  return (isInt && own4 === number ? integer : own4)?.source;
 }
 function partPattern(schema) {
   const def = schema._zod.def;
-  const own3 = schema._zod.pattern?.source;
+  const own4 = schema._zod.pattern?.source;
   const inner = def.innerType ?? schema._zod.innerType;
   if (inner) {
     const before = inner._zod.pattern?.source;
     const after = partPattern(inner);
-    if (own3 && before && after && after !== before) {
-      return own3.replace(cleanRegex(before), () => cleanRegex(after));
+    if (own4 && before && after && after !== before) {
+      return own4.replace(cleanRegex(before), () => cleanRegex(after));
     }
-    return own3;
+    return own4;
   }
   if (def.options) {
     const sources = def.options.map(partPattern);
@@ -30091,7 +30595,22 @@ function createApp(opts) {
     const pg = store.pageOf(meta3, page);
     if (!pg || v2 < 1 || v2 > pg.versions) throw new HttpError(404, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
     const text = import_node_fs9.default.readFileSync(store.pageFileOf(meta3, page, v2), "utf8");
-    return pg.kind === "html" ? c.json({ kind: "html", html: text }, 200, JSON_HEADERS) : c.json({ markdown: text }, 200, JSON_HEADERS);
+    const kind = pg.kind ?? "md";
+    switch (kind) {
+      case "md":
+        return c.json({ markdown: text }, 200, JSON_HEADERS);
+      case "html":
+        return c.json({ kind: "html", html: text }, 200, JSON_HEADERS);
+      case "flow": {
+        const flow = readFlow(text);
+        if (!flow) throw new HttpError(500, "\u30D5\u30ED\u30FC\u306E\u7248\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u3081\u307E\u305B\u3093\uFF08\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09");
+        return c.json({ kind: "flow", flow }, 200, JSON_HEADERS);
+      }
+      default: {
+        const unknown3 = kind;
+        throw new HttpError(500, `\u77E5\u3089\u306A\u3044\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u3067\u3059: ${String(unknown3)}`);
+      }
+    }
   }).post("/attach", ...action(apiBodies.attach, actions.attach, MAX_ATTACH_BODY)).post("/comment", ...action(apiBodies.comment, actions.comment)).post("/reply", ...action(apiBodies.reply, actions.reply)).post("/answer", ...action(apiBodies.answer, actions.answer)).post("/edit", ...action(apiBodies.edit, actions.edit)).post("/delete", ...action(apiBodies.delete, actions.delete)).post("/restore", ...action(apiBodies.restore, actions.restore)).post("/reanchor", ...action(apiBodies.reanchor, actions.reanchor)).post("/unreanchor", ...action(apiBodies.unreanchor, actions.unreanchor)).post("/resolve", ...action(apiBodies.resolve, actions.resolve)).post("/submit", ...action(apiBodies.submit, actions.submit)).post("/end", ...action(apiBodies.end, endTopic)).post("/progress", ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY)).post("/progress/clear", ...action(apiBodies.progressClear, clearProgress2, MAX_PROGRESS_BODY));
   const indexPage = (c) => {
     const host = hostOf(c);
@@ -30202,7 +30721,7 @@ function createApp(opts) {
       }
       return frameResponse(frameDocument(html, mode, { page: true, deck: parseDeck(c.req.queries("deck")) }));
     }
-    if (pg.kind === "html") return notFoundText();
+    if ((pg.kind ?? "md") !== "md") return notFoundText();
     const apps = await frames.appsOfPage(slug, page, v2);
     const frame = apps[Number(m[4])];
     if (frame === void 0) return notFoundText();
@@ -30330,7 +30849,7 @@ var TOPIC_COMMANDS = /* @__PURE__ */ new Set(["new", "open", "poll", "pull", "ap
 function requireTopic(cmd, slug) {
   if (!slug) throw new HttpError(400, `\u30C8\u30D4\u30C3\u30AF\u540D\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B\uFF1Arikai ${cmd} <topic>\uFF09`);
 }
-var BOOLEAN_FLAGS = /* @__PURE__ */ new Set(["no-open", "view", "html", "help", "version"]);
+var BOOLEAN_FLAGS = /* @__PURE__ */ new Set(["no-open", "view", "html", "flow", "help", "version"]);
 var SHORT_FLAGS = { "-h": "help", "-v": "version" };
 function parseArgs(argv) {
   const pos = [];
@@ -30379,6 +30898,11 @@ var HTML_OPT = {
   text: "\u6A19\u6E96\u5165\u529B\u3092\u3001\u5B8C\u5168\u306A HTML \u306E\u30DA\u30FC\u30B8\u3068\u3057\u3066\u8AAD\u3080\uFF08\u56F3\u89E3\u30FB\u30B9\u30E9\u30A4\u30C9\u306A\u3069\u3001\u898B\u305F\u76EE\u3067\u7406\u89E3\u3055\u305B\u308B\u8CC7\u6599\u30021 \u3064\u306E\u7248\u306F 2MB \u307E\u3067\u3002\u65E2\u5B9A: Markdown\uFF09",
   only: "new"
 };
+var FLOW_OPT = {
+  flag: "--flow",
+  text: "\u6A19\u6E96\u5165\u529B\u3092\u3001\u30D5\u30ED\u30FC\uFF08\u30AB\u30FC\u30C9\u3068\u7DDA\u306E\u3064\u306A\u304C\u308A\uFF09\u306E JSON \u3068\u3057\u3066\u8AAD\u3080\uFF08\u5206\u5C90\u30FB\u696D\u52D9\u306E\u6D41\u308C\u30FB\u753B\u9762\u306E\u9077\u79FB\u3002\u5EA7\u6A19\u306F\u66F8\u304B\u306A\u3044\uFF1Arikai \u304C\u81EA\u52D5\u3067\u914D\u7F6E\u3059\u308B\u3002\u30AB\u30FC\u30C9\u306F 200 \u500B\u30FB\u7DDA\u306F 400 \u672C\u307E\u3067\u3002\u65E2\u5B9A: Markdown\uFF09",
+  only: "new"
+};
 var NO_OPEN_OPT = { flag: "--no-open", text: "\u30D6\u30E9\u30A6\u30B6\u3092\u81EA\u52D5\u3067\u958B\u304B\u306A\u3044\uFF08URL \u3060\u3051\u51FA\u3059\uFF09", only: "open" };
 var VIEW_OPT = {
   flag: "--view",
@@ -30409,18 +30933,21 @@ var COMMANDS = [
     name: "new",
     group: "make",
     synopsis: "new <topic>",
-    summary: "\u6A19\u6E96\u5165\u529B\u306E Markdown\uFF08--html \u306A\u3089 HTML\uFF09\u304B\u3089\u3001\u65B0\u3057\u3044\u30C8\u30D4\u30C3\u30AF\uFF08\u8CC7\u6599\uFF09\u3092\u4F5C\u308B",
-    usage: "new <topic> [--title <\u984C\u540D>] [--source <\u5BFE\u8C61>] [--html] [--root <dir>]",
+    summary: "\u6A19\u6E96\u5165\u529B\u306E Markdown\uFF08--html \u306A\u3089 HTML\u30FB--flow \u306A\u3089\u30D5\u30ED\u30FC\u306E JSON\uFF09\u304B\u3089\u3001\u65B0\u3057\u3044\u30C8\u30D4\u30C3\u30AF\uFF08\u8CC7\u6599\uFF09\u3092\u4F5C\u308B",
+    usage: "new <topic> [--title <\u984C\u540D>] [--source <\u5BFE\u8C61>] [--html | --flow] [--root <dir>]",
     detail: [
       "topic \u306F\u3001\u30C8\u30D4\u30C3\u30AF\u306E\u540D\u524D\uFF08\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u300148 \u5B57\u4EE5\u5185\uFF09\u3002\u540C\u3058\u540D\u524D\u304C\u3001\u3059\u3067\u306B\u3042\u308B\u3068\u304D\u30FB\u8CC7\u6599\u304C\u7A7A\u306E\u3068\u304D\u306F\u3001\u5931\u6557\u3059\u308B\u3002",
       "`--html` \u3092\u4ED8\u3051\u308B\u3068\u3001\u6A19\u6E96\u5165\u529B\u306F\u3001\u5B8C\u5168\u306A HTML\uFF08`<!doctype html>` \u304B\u3089\uFF09\u306E\u30DA\u30FC\u30B8\u3068\u3057\u3066\u8AAD\u3080\u3002\u753B\u9762\u3067\u306F\u3001\u9694\u96E2\u3057\u305F\u67A0\u306B\u3001\u30DA\u30FC\u30B8\u5168\u4F53\u304C\u51FA\u308B\uFF08\u67A0\u306E\u4E2D\u306E JavaScript \u306F\u52D5\u304F\u304C\u3001\u5916\u3078\u901A\u4FE1\u3067\u304D\u305A\u3001\u753B\u9762\u306B\u3082\u89E6\u308C\u306A\u3044\uFF09\u3002\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u306F\u3001\u4F5C\u3063\u305F\u3068\u304D\u306B\u6C7A\u307E\u308A\u3001\u5909\u3048\u3089\u308C\u306A\u3044\uFF08\u76F4\u3059\u3068\u304D\u306F\u3001`apply` \u306E `revisions[].html` \u306B\u5168\u6587\u3092\u6E21\u3059\uFF09\u3002",
+      '`--flow` \u3092\u4ED8\u3051\u308B\u3068\u3001\u6A19\u6E96\u5165\u529B\u306F\u3001\u30D5\u30ED\u30FC\uFF08\u30AB\u30FC\u30C9\u3068\u7DDA\u306E\u3064\u306A\u304C\u308A\uFF09\u306E JSON `{"direction": "LR"\uFF08\u7701\u7565\u53EF\u3002LR \u304B TB\uFF09, "cards": [{"id", "kind"?, "title", "summary"?, "tag"?, "tone"?, "page"?}], "edges": [{"from", "to", "label"?, "condition"?, "id"?}]}` \u3068\u3057\u3066\u8AAD\u3080\u3002\u5EA7\u6A19\u306F\u66F8\u304B\u306A\u3044\uFF08rikai \u304C\u81EA\u52D5\u3067\u914D\u7F6E\u3059\u308B\uFF09\u3002\u691C\u67FB\u3057\u3066\u3001\u4FDD\u5B58\u3059\u308B\u5F62\uFF08`v1.flow.json`\uFF09\u3067\u66F8\u304F\u3002\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u306F\u3001\u4F5C\u3063\u305F\u3068\u304D\u306B\u6C7A\u307E\u308A\u3001\u5909\u3048\u3089\u308C\u306A\u3044\uFF08\u76F4\u3059\u3068\u304D\u306F\u3001`apply` \u306E `revisions[].flow` \u306B\u5168\u6587\u3092\u6E21\u3059\uFF09\u3002`--html` \u3068\u306F\u3001\u540C\u6642\u306B\u6307\u5B9A\u3067\u304D\u306A\u3044\u3002',
       "\u4F5C\u3063\u305F\u3042\u3068\u3001`rikai open <topic>` \u3067\u3001\u30D6\u30E9\u30A6\u30B6\u306B\u51FA\u3059\u3002"
     ],
-    options: [TITLE_OPT, SOURCE_OPT, HTML_OPT, ROOT_OPT],
-    input: ["\u6A19\u6E96\u5165\u529B\uFF1A\u8CC7\u6599\u306E Markdown\uFF08`--html` \u306A\u3089 HTML\uFF09\uFF08\u5FC5\u9808\u3002\u30D2\u30A2\u30C9\u30AD\u30E5\u30E1\u30F3\u30C8\u304B\u3001\u30EA\u30C0\u30A4\u30EC\u30AF\u30C8\u3067\u6E21\u3059\uFF09"],
+    options: [TITLE_OPT, SOURCE_OPT, HTML_OPT, FLOW_OPT, ROOT_OPT],
+    input: [
+      "\u6A19\u6E96\u5165\u529B\uFF1A\u8CC7\u6599\u306E Markdown\uFF08`--html` \u306A\u3089 HTML\u30FB`--flow` \u306A\u3089 Flow JSON\uFF09\uFF08\u5FC5\u9808\u3002\u30D2\u30A2\u30C9\u30AD\u30E5\u30E1\u30F3\u30C8\u304B\u3001\u30EA\u30C0\u30A4\u30EC\u30AF\u30C8\u3067\u6E21\u3059\uFF09"
+    ],
     output: [
-      '{"ok": true, "topic", "dir", "rootPage", "assets"}   --html \u306E\u3068\u304D\u306F "kind": "html" \u3082\u4ED8\u304F',
-      "  dir \u2026 \u30C8\u30D4\u30C3\u30AF\u306E\u4FDD\u5B58\u5148\uFF08.rikai/<topic>/\uFF09  rootPage \u2026 \u6700\u521D\u306E\u30DA\u30FC\u30B8\uFF08v1.md\u3002--html \u306A\u3089 v1.html\uFF09  assets \u2026 \u753B\u50CF\u306A\u3069\u3092\u7F6E\u304F\u5834\u6240",
+      '{"ok": true, "topic", "dir", "rootPage", "assets"}   --html \u306E\u3068\u304D\u306F "kind": "html"\u30FB--flow \u306E\u3068\u304D\u306F "kind": "flow" \u3082\u4ED8\u304F',
+      "  dir \u2026 \u30C8\u30D4\u30C3\u30AF\u306E\u4FDD\u5B58\u5148\uFF08.rikai/<topic>/\uFF09  rootPage \u2026 \u6700\u521D\u306E\u30DA\u30FC\u30B8\uFF08v1.md\u3002--html \u306A\u3089 v1.html\u30FB--flow \u306A\u3089 v1.flow.json\uFF09  assets \u2026 \u753B\u50CF\u306A\u3069\u3092\u7F6E\u304F\u5834\u6240",
       FAIL
     ],
     examples: [
@@ -30429,7 +30956,11 @@ var COMMANDS = [
         cmd: [`rikai new auth-flow --title "\u8A8D\u8A3C\u306E\u6D41\u308C" --source "PR #12" <<'MD'`, "# \u8A8D\u8A3C\u306E\u6D41\u308C", "\u2026", "MD"]
       },
       { note: "\u30D5\u30A1\u30A4\u30EB\u304B\u3089\u6E21\u3059", cmd: ['rikai new auth-flow --title "\u8A8D\u8A3C\u306E\u6D41\u308C" < doc.md'] },
-      { note: "\u5B8C\u5168\u306A HTML \u306E\u30DA\u30FC\u30B8\u3068\u3057\u3066\u6E21\u3059", cmd: ['rikai new auth-flow --title "\u8A8D\u8A3C\u306E\u6D41\u308C" --html < page.html'] }
+      { note: "\u5B8C\u5168\u306A HTML \u306E\u30DA\u30FC\u30B8\u3068\u3057\u3066\u6E21\u3059", cmd: ['rikai new auth-flow --title "\u8A8D\u8A3C\u306E\u6D41\u308C" --html < page.html'] },
+      {
+        note: "\u30D5\u30ED\u30FC\uFF08\u30AB\u30FC\u30C9\u3068\u7DDA\u306E\u3064\u306A\u304C\u308A\uFF09\u3068\u3057\u3066\u6E21\u3059",
+        cmd: ['rikai new expense-flow --title "\u7D4C\u8CBB\u306E\u7533\u8ACB" --flow < flow.json']
+      }
     ],
     see: "open"
   },
@@ -30468,7 +30999,7 @@ var COMMANDS = [
     options: [ROOT_OPT],
     output: [
       "JSON \u306E\u914D\u5217\uFF08\u30C8\u30D4\u30C3\u30AF\u304C 1 \u3064\u3067\u3082\u3001\u914D\u5217\uFF09\u3002\u30C8\u30D4\u30C3\u30AF\u3054\u3068\u306B\uFF1A",
-      '  topic\u30FBtitle\u30FBclosed\uFF08\u7D42\u4E86\u3057\u305F\u304B\uFF09\u30FBpendingRounds\uFF08\u672A\u51E6\u7406\u306E round \u306E\u756A\u53F7\uFF09\u30FBunsentInBrowser\uFF08\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\u30B3\u30E1\u30F3\u30C8\u306E\u6570\uFF09\u30FBprogress\uFF08\u89E3\u6C7A\u30FB\u56DE\u7B54\u306E\u6570\uFF09\u30FBpages\uFF08\u30DA\u30FC\u30B8\u3054\u3068\u306E\u984C\u30FB\u7248\u30FB\u6700\u65B0\u7248\u306E\u30D5\u30A1\u30A4\u30EB\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u304C vN.html \u3067\u3001kind: "html" \u304C\u4ED8\u304F\uFF09',
+      '  topic\u30FBtitle\u30FBclosed\uFF08\u7D42\u4E86\u3057\u305F\u304B\uFF09\u30FBpendingRounds\uFF08\u672A\u51E6\u7406\u306E round \u306E\u756A\u53F7\uFF09\u30FBunsentInBrowser\uFF08\u307E\u3060\u9001\u3063\u3066\u3044\u306A\u3044\u30B3\u30E1\u30F3\u30C8\u306E\u6570\uFF09\u30FBprogress\uFF08\u89E3\u6C7A\u30FB\u56DE\u7B54\u306E\u6570\uFF09\u30FBpages\uFF08\u30DA\u30FC\u30B8\u3054\u3068\u306E\u984C\u30FB\u7248\u30FB\u6700\u65B0\u7248\u306E\u30D5\u30A1\u30A4\u30EB\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u304C vN.html \u3067\u3001kind: "html" \u304C\u4ED8\u304F\u3002\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306F\u3001vN.flow.json \u3067\u3001kind: "flow"\uFF09',
       FAIL
     ],
     examples: [
@@ -30504,7 +31035,7 @@ var COMMANDS = [
     options: [POLL_TIMEOUT_OPT, ROOT_OPT],
     output: [
       "1 \u3064\u306E JSON\u3002status \u3067\u3001\u6B21\u306E 3 \u3064\u306B\u5206\u304B\u308C\u308B\uFF1A",
-      '  "feedback" \u2026 \u30B3\u30E1\u30F3\u30C8\u304C\u5C4A\u3044\u305F\u3002round\u30FBitems\uFF08\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306E\u3001\u30B9\u30EC\u30C3\u30C9\u30FB\u6587\u8108\u30FB\u65B0\u3057\u3044\u767A\u8A00\u3002anchor.where \u306F\u3001\u30B3\u30E1\u30F3\u30C8\u3092\u4ED8\u3051\u305F\u7248\u306E vN.md \u306E\u884C\u306A\u3069\u306E\u3001\u4F4D\u7F6E\u306E\u624B\u304C\u304B\u308A\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F vN.html \u306E\u884C\u3014block \u306F\u4ED8\u304B\u306A\u3044\u3002\u898B\u3064\u304B\u3089\u306A\u3051\u308C\u3070\u4ED8\u304B\u306A\u3044\u3015\uFF09\u30FBpages\uFF08\u30DA\u30FC\u30B8\u3054\u3068\u306E\u984C\u30FB\u7248\u30FB\u30D5\u30A1\u30A4\u30EB\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u304C vN.html \u3067\u3001kind: "html" \u304C\u4ED8\u304F\uFF09\u30FBoverallNote\uFF08\u5168\u4F53\u3078\u306E\u4F1D\u8A00\uFF09\u306A\u3069\u3092\u542B\u3080',
+      '  "feedback" \u2026 \u30B3\u30E1\u30F3\u30C8\u304C\u5C4A\u3044\u305F\u3002round\u30FBitems\uFF08\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306E\u3001\u30B9\u30EC\u30C3\u30C9\u30FB\u6587\u8108\u30FB\u65B0\u3057\u3044\u767A\u8A00\u3002anchor.where \u306F\u3001\u30B3\u30E1\u30F3\u30C8\u3092\u4ED8\u3051\u305F\u7248\u306E vN.md \u306E\u884C\u306A\u3069\u306E\u3001\u4F4D\u7F6E\u306E\u624B\u304C\u304B\u308A\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F vN.html \u306E\u884C\u3014block \u306F\u4ED8\u304B\u306A\u3044\u3002\u898B\u3064\u304B\u3089\u306A\u3051\u308C\u3070\u4ED8\u304B\u306A\u3044\u3015\u30FB\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306F vN.flow.json \u306E\u3001\u4ED8\u3051\u5148\u306E\u30AB\u30FC\u30C9\u30FB\u7DDA\u306E\u884C\u3002anchor.flow \u306F\u3001\u4ED8\u3051\u5148\uFF1A{kind: card \u304B edge, id, \u2026}\uFF09\u30FBpages\uFF08\u30DA\u30FC\u30B8\u3054\u3068\u306E\u984C\u30FB\u7248\u30FB\u30D5\u30A1\u30A4\u30EB\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u304C vN.html \u3067\u3001kind: "html" \u304C\u4ED8\u304F\u3002\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306F vN.flow.json \u3067\u3001kind: "flow"\uFF09\u30FBoverallNote\uFF08\u5168\u4F53\u3078\u306E\u4F1D\u8A00\uFF09\u306A\u3069\u3092\u542B\u3080',
       '  "closed"   \u2026 \u30E6\u30FC\u30B6\u30FC\u304C\u300C\u7D42\u4E86\u300D\u3092\u62BC\u3057\u305F',
       '  "timeout"  \u2026 --timeout \u306E\u9593\u306B\u3001\u5C4A\u304B\u306A\u304B\u3063\u305F\u3002\u3082\u3046\u4E00\u5EA6 poll \u3059\u308B',
       FAIL
@@ -30578,14 +31109,15 @@ var COMMANDS = [
       "\u6A19\u6E96\u5165\u529B\uFF1AJSON\uFF08\u30AD\u30FC\u306F\u3001\u3059\u3079\u3066\u7701\u7565\u3067\u304D\u308B\uFF09",
       "  round        \u51E6\u7406\u3059\u308B round \u306E\u756A\u53F7\uFF08\u672A\u51E6\u7406\u306E round \u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001\u5FC5\u9808\uFF09",
       "  replies[]    \u30B9\u30EC\u30C3\u30C9\u3078\u306E\u8FD4\u4FE1\uFF1A{thread, body, page?, ask?}",
-      "  revisions[]  \u8CC7\u6599\u306E\u65B0\u3057\u3044\u7248\uFF08\u5168\u6587\uFF09\uFF1A{page, markdown, title?}\uFF08HTML \u306E\u30DA\u30FC\u30B8\u306F {page, html, title?}\uFF09",
-      "  pages[]      \u5B50\u30DA\u30FC\u30B8\uFF1A{id, title, markdown, parent?}\uFF08HTML \u306E\u30DA\u30FC\u30B8\u306F {id, title, html, parent?}\uFF09",
-      "  threads[]    AI \u304B\u3089\u59CB\u3081\u308B\u30B9\u30EC\u30C3\u30C9\uFF08\u78BA\u8A8D\u306E\u8CEA\u554F\u306A\u3069\uFF09\uFF1A{page, body, anchor?, ask?, link?}"
+      "  revisions[]  \u8CC7\u6599\u306E\u65B0\u3057\u3044\u7248\uFF08\u5168\u6587\uFF09\uFF1A{page, markdown, title?}\uFF08HTML \u306E\u30DA\u30FC\u30B8\u306F {page, html, title?}\u30FB\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306F {page, flow, title?}\uFF1Aflow \u306F\u3001JSON \u306E\u300C\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u300D\uFF09",
+      "  pages[]      \u5B50\u30DA\u30FC\u30B8\uFF1A{id, title, markdown, parent?}\uFF08HTML \u306E\u30DA\u30FC\u30B8\u306F {id, title, html, parent?}\u30FB\u30D5\u30ED\u30FC\u306F {id, title, flow, parent?}\uFF09\u3002markdown\u30FBhtml\u30FBflow \u306F\u3001\u3069\u308C\u304B 1 \u3064\u3002\u30D5\u30ED\u30FC\u306E\u30AB\u30FC\u30C9\u306E page \u306F\u3001\u65E2\u5B58\u306E\u30DA\u30FC\u30B8\u304B\u3001\u540C\u3058\u5165\u529B\u3067\u4F5C\u308B\u30DA\u30FC\u30B8\u306E ID",
+      '  threads[]    AI \u304B\u3089\u59CB\u3081\u308B\u30B9\u30EC\u30C3\u30C9\uFF08\u78BA\u8A8D\u306E\u8CEA\u554F\u306A\u3069\uFF09\uFF1A{page, body, anchor?, ask?, link?}\uFF08\u30D5\u30ED\u30FC\u306E\u30AB\u30FC\u30C9\u30FB\u7DDA\u3092\u6307\u3059\u306A\u3089 anchor: {flow: {kind: "card" \u304B "edge", id}}\uFF09'
     ],
     output: [
       '{"ok": true, "handledRounds", "newPages", "revised", "repliedThreads", "newThreads"}',
       "  \u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308B\u3068\u304D\u306F\u3001unansweredThreads \u3068 warning \u3082\u4ED8\u304F",
       "  \u8CC7\u6599\u3092\u76F4\u3057\u305F\uFF08revisions\uFF09\u30DA\u30FC\u30B8\u3067\u3001\u30B3\u30E1\u30F3\u30C8\u306E\u4F4D\u7F6E\u304C\u3001\u65B0\u3057\u3044\u7248\u3067\u305D\u306E\u307E\u307E\u898B\u3064\u304B\u3089\u306A\u304F\u306A\u3063\u305F\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308B\u3068\u304D\u306F\u3001follow[]\uFF08{thread, page, state, reason, score}\uFF09\u3082\u4ED8\u304F",
+      "  \u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u3092\u76F4\u3057\u305F\u3068\u304D\u306F\u3001flow[]\uFF08{page, version, cards:{kept, added, removed}, edges:{\u2026}, commented:[{thread, kind, id, state: kept \u304B removed}]}\uFF09\u3082\u4ED8\u304F\u3002\u30B3\u30E1\u30F3\u30C8\u306E\u3042\u308B\u30AB\u30FC\u30C9\u30FB\u7DDA\u304C removed \u306A\u3089\u3001\u8FD4\u4FE1\u3067\u7406\u7531\u3092\u66F8\u304F",
       '\u691C\u67FB\u306B\u5931\u6557\u3057\u305F\u3068\u304D\u306F\u3001\u4F55\u3082\u66F8\u304B\u305A\u306B {"ok": false, "errors": [\u7406\u7531\u2026]} \u3092\u51FA\u3057\u3066\u3001\u7D42\u4E86\u30B3\u30FC\u30C9 1 \u3067\u7D42\u308F\u308B\u3002'
     ],
     examples: [
@@ -30670,9 +31202,18 @@ function topHelp(color) {
   lines.push(p.bold("\u30AA\u30D7\u30B7\u30E7\u30F3"));
   lines.push(
     ...table(
-      [ROOT_OPT, TITLE_OPT, SOURCE_OPT, HTML_OPT, NO_OPEN_OPT, VIEW_OPT, TIMEOUT_OPT, HELP_OPT, VERSION_OPT].map(
-        (o) => [o.flag, o.only ? `${o.only}: ${o.text}` : o.text]
-      ),
+      [
+        ROOT_OPT,
+        TITLE_OPT,
+        SOURCE_OPT,
+        HTML_OPT,
+        FLOW_OPT,
+        NO_OPEN_OPT,
+        VIEW_OPT,
+        TIMEOUT_OPT,
+        HELP_OPT,
+        VERSION_OPT
+      ].map((o) => [o.flag, o.only ? `${o.only}: ${o.text}` : o.text]),
       (s) => s
     )
   );
@@ -31039,20 +31580,16 @@ async function main() {
       case "serve":
         return cmdServe(store);
       case "new": {
-        const meta3 = store.newTopic(
-          slug,
-          flags.title,
-          flags.source,
-          await readStdin(),
-          flags.html ? "html" : "md"
-        );
+        if (flags.html && flags.flow) throw new HttpError(400, "--html \u3068 --flow \u306F\u3001\u540C\u6642\u306B\u6307\u5B9A\u3067\u304D\u307E\u305B\u3093");
+        const kind = flags.flow ? "flow" : flags.html ? "html" : "md";
+        const meta3 = store.newTopic(slug, flags.title, flags.source, await readStdin(), kind);
         return out({
           ok: true,
           topic: meta3.slug,
           dir: store.tdir(meta3.slug),
           rootPage: store.pageFileOf(meta3, "root", 1),
           assets: import_node_path11.default.join(store.tdir(meta3.slug), "assets"),
-          ...flags.html ? { kind: "html" } : {}
+          ...kind === "md" ? {} : { kind }
         });
       }
       case "open":

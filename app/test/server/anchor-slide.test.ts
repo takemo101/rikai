@@ -1,10 +1,10 @@
 // コメントの位置（Anchor）の `slide`（F73：スライド全体を指す印 `{ id, n?, title? }`）：`normAnchor`・`normSlide` は、検査して持つだけ。
-// **既存の保存形は、変わらない**：`slide` がなければ、出力にキーが現れない（threads.json のバイトが、同じ）。`SCHEMA` は上げない。
+// **既存の保存形は、変わらない**：`slide` がなければ、出力にキーが現れない（threads.json のバイトが、同じ）。`slide` のために、`SCHEMA` は上げない（上がるのは、フローのページがあるトピックだけ：F77）。
 import { expect, test } from 'vitest';
 import { normAnchor, normSlide } from '../../src/server/anchor';
-import { SCHEMA } from '../../src/server/store';
 import { SLIDE_TITLE_MAX } from '../../src/shared/slides';
 import type { Anchor } from '../../src/shared/types';
+import { removeProject, tempProject } from './helpers';
 
 const old = {
   blockId: 'b3',
@@ -105,6 +105,25 @@ test('normSlide：自分の持つキーだけを読む・余分なキーは持�
   expect(Object.keys(normSlide(hostile) as object)).toEqual(['id']);
 });
 
-test('SCHEMA は、上げない（slide は省略できる項目：古い保存データは、そのまま読める）', () => {
-  expect(SCHEMA).toBe(2);
+test('slide は省略できる項目：HTML のページのトピックは、スライドのコメントを付けても、データの版は 2 のまま（版を上げるのは、フローのページだけ）', () => {
+  const p = tempProject();
+  try {
+    p.store.newTopic(
+      'deck',
+      '題',
+      '試験',
+      '<!doctype html><section class="slide" data-slide-id="s1"><h1>題</h1></section>',
+      'html',
+    );
+    p.actions.comment({
+      topic: 'deck',
+      page: 'root',
+      version: 1,
+      anchor: { slide: { id: 's1', n: 1 }, label: 'スライド 1' } as never,
+      text: '質問',
+    });
+    expect(p.store.loadMeta('deck').schema).toBe(2);
+  } finally {
+    removeProject(p);
+  }
 });

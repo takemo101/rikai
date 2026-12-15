@@ -4,6 +4,7 @@
 // - usePage：版は変わらないので、staleTime: Infinity
 import { type QueryClient, type UseQueryResult, useQuery } from '@tanstack/react-query';
 import type { InferResponseType } from 'hono/client';
+import { type Flow, serializeFlow } from '../../shared/flow';
 import type { Meta, Thread } from '../../shared/types';
 import { useUi } from '../store/ui';
 import { api, read } from './client';
@@ -104,11 +105,12 @@ export function usePage(slug: string | null, page: string, version: number): Use
     enabled: slug !== null && version >= 1,
     staleTime: Number.POSITIVE_INFINITY,
     queryFn: async () => {
-      const r = await read<{ markdown: string } | { kind: 'html'; html: string }>(
+      const r = await read<{ markdown: string } | { kind: 'html'; html: string } | { kind: 'flow'; flow: Flow }>(
         await api.api.page[':slug'][':page'][':v'].$get({
           param: { slug: slug ?? '', page, v: String(version) },
         }),
       );
+      if ('flow' in r) return serializeFlow(r.flow); // フローのページ：保存した原本と同じ文字（画面の表示は、FL1 が、`Flow` のまま扱う）
       return 'html' in r ? r.html : r.markdown;
     },
   });
