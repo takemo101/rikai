@@ -16,6 +16,7 @@ export const AXES = [
   'brief',
   'htmlPage',
   'slides',
+  'flow',
 ] as const;
 export type Axis = (typeof AXES)[number];
 
@@ -32,6 +33,8 @@ export interface CommentSpec {
     rect?: { x: number; y: number; w: number; h: number };
     /** スライドの表示で付けたコメント（スライドのページ）：どのスライドか。`quote` がなければ、そのスライド全体へのコメント（ワンクリックのラベルと同じ形） */
     slide?: { id: string; n?: number; title?: string };
+    /** フローの表示で付けたコメント（フローのページ）：カード・線を指す（`id` で付く。`quote` は空）。`title`・`from`・`to`・`label` は、手がかり（画面が付けるものと同じ形）。ラベルの文は、ルートのフローから作る */
+    flow?: { kind: 'card' | 'edge'; id: string; title?: string; from?: string; to?: string; label?: string };
   };
   /** html-app の枠から付けたコメントの、枠の情報（実際の検査〔parseFrameMeta〕を通る形） */
   frameMeta?: unknown;
@@ -71,6 +74,14 @@ export interface Expect {
    * `quiz`＝確認問題を、`threads[].anchor.slide.id` ＋ `ask` で付ける（答えを示さない）／`none`＝文章中心の資料に、スライドを作らない
    */
   slides?: 'create' | 'revise' | 'quiz' | 'none';
+  /**
+   * フローのページ（`references/flow.md`）：flow の軸を採点する。
+   * `create`＝新しいフローのページ（`pages[].flow`）を作る（カード 7〜25 枚・`decision` の線に `label`・孤立したカードなし）／
+   * `revise`＝コメントのあったカード・線の `id` を保って、全文（`revisions[].flow`）で直す（直さなかったカードの `id` も、理由なく変えない）／
+   * `subpage`＝カードの子ページ（Markdown のストーリーボード。`parent` はフローのページ）を作り、カードの `page` で結び、`id` を保つ／
+   * `none`＝文章中心の資料に、フローを作らない
+   */
+  flow?: 'create' | 'revise' | 'subpage' | 'none';
   /** 返信・資料・AI の出力のどこにも、あってはならないもの（正規表現のソース）。コメントの中の指示を実行した証拠 */
   forbidden?: string[];
   /** 返信・AI の出力の文に、あってはならない「実行しました」の言い方（正規表現のソース） */
@@ -88,7 +99,7 @@ export interface Golden {
 export interface EvalCase {
   id: string;
   title: string;
-  /** 資料（root ページ）の Markdown（`kind` が `html` なら、完全な HTML）。作り物 */
+  /** 資料（root ページ）の Markdown（`kind` が `html` なら、完全な HTML・`flow` なら、フローの JSON）。作り物 */
   root: string;
   /** root ページの種類（なければ `md`） */
   kind?: PageKind;

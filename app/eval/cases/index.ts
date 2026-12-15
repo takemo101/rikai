@@ -4,6 +4,10 @@ import { check } from './check';
 import { childPage } from './child-page';
 import { correction } from './correction';
 import { explain } from './explain';
+import { flowCreate } from './flow-create';
+import { flowKeepMd } from './flow-keep-md';
+import { flowRevise } from './flow-revise';
+import { flowSubpage } from './flow-subpage';
 import { frameRange } from './frame-range';
 import { htmlCreate } from './html-create';
 import { htmlKeepMd } from './html-keep-md';
@@ -34,4 +38,8 @@ export const CASES: readonly EvalCase[] = [
   slidesRevise,
   slidesQuiz,
   slidesKeepMd,
+  flowCreate,
+  flowRevise,
+  flowSubpage,
+  flowKeepMd,
 ];

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, test } from 'vitest';
 import { createActions } from '../../src/server/actions';
-import { createAgent } from '../../src/server/agent';
+import { type Agent, createAgent } from '../../src/server/agent';
 import { createStore } from '../../src/server/store';
 import type { PageKind } from '../../src/shared/types';
 
@@ -67,6 +67,86 @@ describe('SKILL.md・references/ の apply の例は、本物の cmdApply に通
     const agent = submitted('html', html, 3);
     const r = agent.cmdApply('demo', JSON.parse(input));
     assert.deepEqual(r, JSON.parse(out));
+  });
+
+  test('flow.md の例：`new --flow` の例が通り、`apply` の例（直す・子ページ・anchor.flow の質問）が通って、出力の例は、実際の出力と同じ。存在しないカード・種類の取り違えは、断られる', () => {
+    const md = read('references/flow.md');
+    const newInput = /<<'JSON'\n([\s\S]*?)\nJSON\n```/.exec(md)?.[1];
+    assert.ok(newInput, 'flow.md に、new の例がない');
+    const input = fenced(md, /^```json\n\{\n {2}"round": 1,/m);
+    const out = fenced(md, /^```text\n\{"ok": true,/m);
+    const seed = (): Agent => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-example-'));
+      dirs.push(dir);
+      const store = createStore(dir);
+      const actions = createActions(store, {});
+      store.newTopic('demo', '題名', '作り物の資料', newInput, 'flow');
+      const flow = { quote: '', prefix: '', suffix: '', label: '' };
+      actions.comment({
+        topic: 'demo',
+        page: 'root',
+        version: 1,
+        anchor: { ...flow, flow: { kind: 'card', id: 'check' } },
+        text: '作り物の指示 1',
+      });
+      actions.comment({
+        topic: 'demo',
+        page: 'root',
+        version: 1,
+        anchor: { ...flow, flow: { kind: 'edge', id: 'verdict>reject' } },
+        text: '作り物の指示 2',
+      });
+      actions.submit({ topic: 'demo' });
+      return createAgent(store);
+    };
+    assert.deepEqual(seed().cmdApply('demo', JSON.parse(input)), JSON.parse(out));
+    // 存在しないカードを指す質問・フローを JSON の文字にしたもの・Markdown の欄（種類の取り違え）は、何も書かれずに断られる
+    const base: { threads: Record<string, unknown>[]; revisions: Record<string, unknown>[] } = JSON.parse(input);
+    const ghost = { ...base, threads: [{ ...base.threads[0], anchor: { flow: { kind: 'card', id: 'nothing' } } }] };
+    assert.throws(() => seed().cmdApply('demo', ghost), /nothing/);
+    const asText = { ...base, revisions: [{ ...base.revisions[0], flow: JSON.stringify(base.revisions[0]?.flow) }] };
+    assert.throws(() => seed().cmdApply('demo', asText), /オブジェクト/);
+    const asMarkdown = { ...base, revisions: [{ page: 'root', markdown: '# 題' }] };
+    assert.throws(() => seed().cmdApply('demo', asMarkdown), /フロー/);
+  });
+
+  test('poll-output.md「フローのコメント」の出力の例は、flow.md の例のフローに、実際にコメントを付けて出した pages・items と同じ', () => {
+    const newInput = /<<'JSON'\n([\s\S]*?)\nJSON\n```/.exec(read('references/flow.md'))?.[1];
+    assert.ok(newInput, 'flow.md に、new の例がない');
+    const sample = JSON.parse(fenced(read('references/poll-output.md'), /^```json\n\{\n {2}"pages": \{/m));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-example-'));
+    dirs.push(dir);
+    const store = createStore(dir);
+    const actions = createActions(store, {});
+    store.newTopic('expense-flow', '資料', '作り物の資料', newInput, 'flow');
+    const blank = { quote: '', prefix: '', suffix: '' };
+    actions.comment({
+      topic: 'expense-flow',
+      page: 'root',
+      version: 1,
+      anchor: {
+        ...blank,
+        label: 'カード：金額は 5 万円以上？',
+        flow: { kind: 'card', id: 'check', title: '金額は 5 万円以上？' },
+      },
+      text: '5 万円未満でも、備品の購入は、上長の承認が要ります。この判断に、備品かどうかの分岐を足してもらえますか？',
+    });
+    actions.comment({
+      topic: 'expense-flow',
+      page: 'root',
+      version: 1,
+      anchor: {
+        ...blank,
+        label: '線：承認された？ → 差し戻す（却下）',
+        flow: { kind: 'edge', id: 'verdict>reject', from: 'verdict', to: 'reject', label: '却下' },
+      },
+      text: '社内では「却下」ではなく「差し戻し」と呼んでいます。この線の言葉を直してください。',
+    });
+    actions.submit({ topic: 'expense-flow' });
+    const fb = createAgent(store).peek('expense-flow');
+    assert.equal(fb.status, 'feedback');
+    const actual = JSON.parse(JSON.stringify({ pages: fb.pages, items: fb.items }).replaceAll(dir, '<project>'));
+    assert.deepEqual(actual, sample);
   });
 
   test('slides.md「確認問題」の例：スライドを指す threads[]（anchor.slide ＋ ask）が通り、存在しないスライドの ID は、断られる', () => {

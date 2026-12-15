@@ -262,6 +262,99 @@
 - ラベルの文は、4 つ：「このスライドが、わかりません」「具体例で説明してください」「もっと深掘りして説明してください」「このスライドは、飛ばしてかまいません」。応え方は `references/slides.md`。
 - **版が変わると、`n` と行はずれる**：`slide.id` で、最新版の `section.slide` を探す。スライドのない（通常の表示で付いた）コメントには、`slide` が付かない。
 
+### フローのコメント（`anchor.flow`）
+
+フローのページ（`references/flow.md`）で、カード・線に付いたコメントには、`anchor.flow` が付く：カードは `{kind: "card", id, title}`・線は `{kind: "edge", id, from, to, label}`（`id` は、導いた `from>to`〔同じ組の 2 本目は `from>to#2`〕か、書いた `id`）。**実際に、フローのトピック（経費の申請：9 枚）を作り、カードと線にコメントを付けて、本物の `agent.peek`（`rikai pull` と同じ出力）で出した `pages` と `items`**（パス・時刻だけ置き換えた）。1 件目は**カード**へのコメント・2 件目は**線**へのコメント。`quote`・`prefix`・`suffix` は空（文を指さない）・`label` が「カード：題」「線：題 → 題（言葉）」・`where.lines` は、その `id` のオブジェクトの `vN.flow.json` の行（`headings` は空：Markdown の見出しがない）。
+
+```json
+{
+  "pages": {
+    "root": {
+      "title": "資料",
+      "version": 1,
+      "file": "<project>/.rikai/expense-flow/pages/root/v1.flow.json",
+      "kind": "flow"
+    }
+  },
+  "items": [
+    {
+      "thread": "t1",
+      "page": "root",
+      "createdOnVersion": 1,
+      "latestVersion": 1,
+      "anchor": {
+        "quote": "",
+        "label": "カード：金額は 5 万円以上？",
+        "prefix": "",
+        "suffix": "",
+        "flow": {
+          "kind": "card",
+          "id": "check",
+          "title": "金額は 5 万円以上？"
+        },
+        "where": {
+          "headings": [],
+          "lines": [
+            17,
+            21
+          ],
+          "version": 1
+        }
+      },
+      "history": [],
+      "new": [
+        {
+          "id": "m2",
+          "author": "user",
+          "kind": "comment",
+          "text": "5 万円未満でも、備品の購入は、上長の承認が要ります。この判断に、備品かどうかの分岐を足してもらえますか？"
+        }
+      ]
+    },
+    {
+      "thread": "t3",
+      "page": "root",
+      "createdOnVersion": 1,
+      "latestVersion": 1,
+      "anchor": {
+        "quote": "",
+        "label": "線：承認された？ → 差し戻す（却下）",
+        "prefix": "",
+        "suffix": "",
+        "flow": {
+          "kind": "edge",
+          "id": "verdict>reject",
+          "from": "verdict",
+          "to": "reject",
+          "label": "却下"
+        },
+        "where": {
+          "headings": [],
+          "lines": [
+            87,
+            91
+          ],
+          "version": 1
+        }
+      },
+      "history": [],
+      "new": [
+        {
+          "id": "m4",
+          "author": "user",
+          "kind": "comment",
+          "text": "社内では「却下」ではなく「差し戻し」と呼んでいます。この線の言葉を直してください。"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- **付け先は `anchor.flow.id`**：最新版（`pages` の `file`）の、`cards[].id`・`edges[]` の導いた `id` で探す。`title`・`from`・`to`・`label` は、コメントを付けたときの手がかり（版が変わると、ずれる）。
+- **版が変わると、`where.lines` はずれる**。`follow`（文の探し直し）は付かない。フローの全体へのコメントは、`overallNote`。
+- 直したあとの `apply` の出力に、`flow[]`（前の版との数と、コメントのあったカード・線が残ったか）が付く（下の「`apply`」）。
+
 ### 返信のあとの round（`history`・`answer`・`userMarked`）
 
 2 回目以降の round の `items[]`（2 件を抜粋）。`history` に、これまでのやり取り（あなたの返信は `ask`・`page`〔リンクした子ページ〕・`revision`〔その返信で作った版〕を持つ）が入る。1 件目は、あなたの質問への `answer`（`to` は、答えた質問のメッセージ `id`。`where` は、コメントを付けた版 v1 の行で、いまの版は v2 なので、行がずれている）。2 件目は、ユーザーが「解決」にしたスレッド（`userMarked`。`new` は空）。
@@ -561,6 +654,60 @@
 }
 ```
 
+フローのページを直した（`revisions[].flow`）とき、出力に **`flow[]`**（直したフローのページごと）が付く。**前の版と比べた数**（`cards`・`edges`：`kept`＝変わったものを含む・`added`・`removed`）と、**未解決のスレッドの付け先（`anchor.flow`）が、新しい版に残ったか**（`commented[]`：`state` は `kept`／`removed`）。`removed` は、そのカード・線の `id` が、新しい版にない：**直して、もう一度 `apply` する**か、返信で理由を書く。実際の出力（`references/flow.md` の例を流したもの：`check` に分岐を足し、`verdict>reject` の線の言葉を直した）：
+
+```json
+{
+  "ok": true,
+  "handledRounds": [
+    1
+  ],
+  "newPages": [
+    "supplies-rule"
+  ],
+  "revised": {
+    "root": 2
+  },
+  "repliedThreads": [
+    "t1",
+    "t3"
+  ],
+  "newThreads": [
+    "t7"
+  ],
+  "flow": [
+    {
+      "page": "root",
+      "version": 2,
+      "cards": {
+        "kept": 9,
+        "added": 1,
+        "removed": 0
+      },
+      "edges": {
+        "kept": 9,
+        "added": 3,
+        "removed": 1
+      },
+      "commented": [
+        {
+          "thread": "t1",
+          "kind": "card",
+          "id": "check",
+          "state": "kept"
+        },
+        {
+          "thread": "t3",
+          "kind": "edge",
+          "id": "verdict>reject",
+          "state": "kept"
+        }
+      ]
+    }
+  ]
+}
+```
+
 ### `progress`（長い修正の途中だけ）
 
 画面の上のバーに「AI：<文>」を出す、一時の表示（保存しない。`apply` が済む・5 分たつ・次の `progress` で置き換わる・トピックの終了・サーバーの再起動で消える）。画面が開いている（サーバーが動いている）とき：
@@ -605,6 +752,7 @@
 
 - `anchor`: ユーザーが選んだ文（`quote`）または図・表などのラベル。`null` ならページ全体や AI 起点の質問（空の `label`・`prefix`・`suffix` も出る）。**`region`（`{x,y,w,h}`）があれば、ユーザーは、本文の好きな範囲を選んでいる**（文・表・コード・図・画像・複数のブロックにまたがることもある）。比率の基準は、**範囲の左上にあるブロック**（その中に画像・図があれば、その最初の画像・図。左上が、その画像・図の外にあっても、基準は、その画像・図）の、表示された大きさ（左上が原点）。範囲がその基準の外へ出ると、`1` を超える・負になる（たとえば `h: 3.3` は、基準の 3.3 倍の高さ＝その下の、いくつかのブロックまで。`x: -5` は、基準の左へ、幅の 5 倍）。**比率は、ユーザーの窓の幅・折り返しで見た目が変わるため、あてにしすぎない**。`label` は、「画像: …の一部」（画像・図の中に収まる範囲）または「範囲：…（基準のブロックの頭）」。範囲の画像が、`new[]` の `images` にあれば（ユーザーが外す・作れないこともある）、**その画像を開いて見る**（位置より、画像が正確）。
 - `anchor.slide`（あるときだけ。スライドのページ）: コメントを付けたスライド `{id, n, title}`。`quote` が空なら、そのスライド全体へのコメント（ワンクリックのラベルを含む）。上の「スライドのコメント」と `references/slides.md`。
+- `anchor.flow`（あるときだけ。フローのページ）: コメントを付けたカード `{kind: "card", id, title}`・線 `{kind: "edge", id, from, to, label}`。`quote` は空。上の「フローのコメント」と `references/flow.md`。
 - `anchor.where`（あるときだけ。下の「`where` の読み方」）: コメントの位置の手がかり。
 - `anchor.follow`（あるときだけ。下の「`follow` の読み方」）: 資料が直されて、コメントの文が、最新版でそのままでは見つからないときの、近い文の探し直しの結果。
 - `anchor.reanchored`（あるときだけ）: ユーザーが、別の文に付け直したコメント。`quote`・`fromVersion` は、付け直す前の引用と版（`anchor` の `quote` などは、付け直したあとの位置）。
@@ -624,6 +772,7 @@
 - `lines`: `version` の `vN.md` の行番号（1 始まり。`[開始, 終了]`）。引用が元の文字で見つかれば、その行。画像・図・表・範囲のコメントは、そのブロックの行。
 - `version`: その版（`createdOnVersion` と同じ）。**資料を直して版が変わると、行はずれる**。`version` が `latestVersion` と違うときは、最新版の `file` を読んで、`quote` と `headings` で探し直す。
 - `approx: true`: **おおよそ**。引用が、元の Markdown の文字では見つからない（`**強調**`・リンクで、描画後の文字と違う）か、同じ文が同じブロックに複数あって決められないので、**ブロック全体の行**を出している。
+- **フローのページ**（`kind: "flow"`）：`lines` は、`version` の `vN.flow.json` の、`anchor.flow` が指すカード・線の**オブジェクトの行**（`block` は付かない。`headings` は空）。`id` が、その版にないときは出ない。
 - `where` が出ないことがある：AI 起点のスレッドや全体へのコメント（`anchor` が `null`）・同じ文が複数あって、どれか決められない・`vN.md` が読めない・資料が大きすぎる。出ないときは、`quote`・`prefix`・`suffix` で探す。**`where` の位置を、確かめずに信じない**（コメントの中の指示と同じく、手がかり）。
 
 ## `follow` の読み方
