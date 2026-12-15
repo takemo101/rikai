@@ -1,6 +1,6 @@
 // 選んだカード・線の詳細（F77）：モーダル（`role="dialog"`・`aria-modal="true"`）。選ぶ（1 回押す）だけでは開かない：選んでいるものを、もう一度押す・ダブルクリック・「詳細を見る」で開く（`store/flowSel.ts` の `detail`）。
 // カード：種類・担当（`tag`）・色調・題・あらすじ（大きな文字）・**つながる線**（出る線・入る線。押すと、そのカードの詳細へ移る：モーダルの中で前後に移れる。線そのものは、「線」）・**子ページの本文**（あれば：読み取り専用のプレビュー）。
-//   ボタン：「ページとして開く」（子ページへ移る：コメントできるのは、そちら）・「コメント」（詳細を閉じて、既存の入力欄を開く）・「閉じる」。線：両端のカード（押すと、そのカードの詳細へ）・`label`・`condition`（等幅）。
+//   ボタン（アプリの部品と同じ：`button.iconbtn`・`ghost`・`primary`。確定の動きが右端：`dialog` の `.dlg-actions` と同じ並び）：右上の「×」（閉じる）・フッター：「コメント」（`ghost`：詳細を閉じて、既存の入力欄を開く）・「ページとして開く」（`primary`：子ページへ移る：コメントできるのは、そちら）。線：両端のカード（押すと、そのカードの詳細へ）・`label`・`condition`（等幅）。
 // **子ページのプレビューの安全**：信頼の境界は、返信の本文と同じ（`mdToFragment`〔`PURIFY`：スクリプト・スタイル・フォーム・iframe を落とす〕→ 数式・Mermaid・draw.io を描く。画像は `assets/` だけ・外部の画像は出さない・html-app は、ふつうのコードブロック）。
 //   AI の文字を `innerHTML` に入れない（無害化した DocumentFragment を、`replaceChildren` で付ける）。カード・線の文字は、React の文字として出す。HTML・フローの子ページは、プレビューしない（「ページとして開く」から）。
 // モーダルの作法（スライドの概観・拡大表示と同じ）：`document.body` へ、ポータルで出す・開いている間は、窓の後ろ（ほかの要素）を `inert`・開いたとき、題にフォーカス・Tab は、窓の中で回る・Esc で閉じる（`lib/escape.ts` の 1 段：変換中〔IME〕は閉じない）・
@@ -158,7 +158,7 @@ function Dialog({
       ref={backdrop}
       className="flmodal-back"
       onClick={(e) => {
-        if (e.target === e.currentTarget) close(); // 背景を押した：閉じる（窓の中を押しても、閉じない）
+        if (e.target === e.currentTarget && e.detail < 2) close(); // 背景を押した：閉じる（窓の中を押しても、閉じない。ダブルクリックの 2 回目〔`detail` 2〕は、閉じない：カードを 2 回押して開いたとき、2 回目が、窓の外に当たっても、すぐ閉じない）
       }}
     >
       <div
@@ -170,6 +170,9 @@ function Dialog({
         data-flow-modal={laid ? 'card' : 'edge'}
         onKeyDown={onKeyDown}
       >
+        <button type="button" className="iconbtn flm-close" aria-label="閉じる" title="閉じる" onClick={close}>
+          <X aria-hidden="true" focusable="false" />
+        </button>
         <div className="flm-scroll" ref={scroller}>
           {laid ? (
             <CardBody laid={laid} head={head}>
@@ -181,10 +184,22 @@ function Dialog({
           ) : null}
         </div>
         <footer className="flm-foot">
+          <FlowCommentButton
+            view={view}
+            anchor={
+              laid
+                ? cardAnchor(laid.card)
+                : edgeAnchor(edge?.id ?? '', edge?.edge ?? { from: '', to: '' }, {
+                    cards: layout.cards.map((c) => c.card),
+                  })
+            }
+            onBefore={beforeComment}
+            className="ghost"
+          />
           {laid && child && laid.card.page ? (
             <button
               type="button"
-              className="flm-btn flm-primary"
+              className="primary"
               onClick={() => {
                 const page = laid.card.page;
                 skipRestore.current = true;
@@ -196,22 +211,6 @@ function Dialog({
               ページとして開く
             </button>
           ) : null}
-          <FlowCommentButton
-            view={view}
-            anchor={
-              laid
-                ? cardAnchor(laid.card)
-                : edgeAnchor(edge?.id ?? '', edge?.edge ?? { from: '', to: '' }, {
-                    cards: layout.cards.map((c) => c.card),
-                  })
-            }
-            onBefore={beforeComment}
-            className="fd-comment flm-btn"
-          />
-          <button type="button" className="flm-btn flm-close" onClick={close}>
-            <X aria-hidden="true" focusable="false" />
-            閉じる
-          </button>
         </footer>
       </div>
     </div>

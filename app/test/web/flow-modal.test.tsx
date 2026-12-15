@@ -199,7 +199,9 @@ test('背景を押すと閉じる（窓の中を押しても閉じない）。�
   fireEvent.doubleClick(cardEl('a'));
   fireEvent.click(modal()?.querySelector('.flm-sum') as HTMLElement);
   expect(modal()).toBeTruthy();
-  fireEvent.click(document.querySelector('.flmodal-back') as HTMLElement);
+  fireEvent.click(document.querySelector('.flmodal-back') as HTMLElement, { detail: 2 }); // ダブルクリックの 2 回目：開いた直後に、窓の外へ当たっても、閉じない
+  expect(modal()).toBeTruthy();
+  fireEvent.click(document.querySelector('.flmodal-back') as HTMLElement, { detail: 1 });
   expect(modal()).toBeNull();
   expect(useFlowSel.getState().sel).toEqual({ kind: 'card', id: 'a' });
   expect(cardEl('a')).toHaveAttribute('aria-pressed', 'true');
@@ -217,7 +219,7 @@ test('カードの詳細の中身：種類・担当・題・あらすじ・つ�
   expect(m.querySelector('[aria-label="出る線（このあと）"]')).toHaveTextContent('判断する');
   expect(m.querySelector('[aria-label="入る線（このまえ）"]')).toBeNull(); // 入る線はない
   expect(m.querySelector('.flm-child')).toBeNull();
-  expect([...m.querySelectorAll('.flm-foot button')].map((b) => b.textContent)).toEqual(['コメント', '閉じる']);
+  expect([...m.querySelectorAll('.flm-foot button')].map((b) => b.textContent)).toEqual(['コメント']);
 });
 
 test('子ページのプレビュー：読み取り専用の Markdown。<script>・<img onerror> は要素にならない・外部の画像は出さない・html のページはプレビューしない', async () => {

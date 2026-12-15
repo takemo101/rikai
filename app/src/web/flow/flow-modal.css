@@ -18,46 +18,46 @@
 /* ---- 詳細のモーダル ---- */
 html.fl-modal-open { overflow: hidden; }
 .flmodal-back { position: fixed; inset: 0; z-index: 75; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 4vh 4vw; background: var(--scrim); overscroll-behavior: contain; animation: flm-fade 0.12s ease-out; }
-.flmodal { box-sizing: border-box; width: min(960px, 92vw); max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 16px 48px light-dark(rgba(24, 24, 27, 0.28), rgba(0, 0, 0, 0.7)); animation: flm-in 0.14s ease-out; }
-.flm-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 22px 28px 12px; }
-.flm-body { display: flex; flex-direction: column; gap: 14px; }
-.flm-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.flm-chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 10px; font-size: 12px; font-weight: 600; color: var(--ink-2); background: var(--card); border: 1px solid var(--line-strong); border-radius: 11px; }
-.flm-kind { color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-soft); }
-.flm-title { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; outline: none; }
+/* 窓：`dialog`（`styles/app.css`）と同じ面・角丸・影。ボタンは、アプリの `button.primary`・`ghost`・`iconbtn` をそのまま使う（このファイルでは、ボタンの形を作らない） */
+.flmodal { position: relative; box-sizing: border-box; width: min(960px, 92vw); max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; color: var(--ink); background: var(--card); border-radius: var(--r-l); box-shadow: var(--shadow-dialog); animation: flm-in 0.14s ease-out; }
+.flm-close { position: absolute; top: 14px; right: 16px; z-index: 1; width: 28px; height: 28px; }
+.flm-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 24px 16px; }
+.flm-body { display: flex; flex-direction: column; gap: 12px; }
+.flm-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 24px; padding-right: 36px; }
+.flm-chip { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: 10px; }
+.flm-kind { color: var(--accent-ink); border-color: var(--accent-line); }
+.flm-title { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; outline: none; }
 .flm-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--r-s); }
-.flm-sum { margin: 0; font-size: 18px; line-height: 1.75; color: var(--ink); overflow-wrap: anywhere; }
+.flm-sum { margin: 0; font-size: 16px; line-height: 1.75; color: var(--ink); overflow-wrap: anywhere; }
 .flm-nosum { margin: 0; color: var(--muted); font-size: var(--fs); }
-.flm-cond { margin: 0; padding: 10px 14px; font-family: var(--mono); font-size: 14px; line-height: 1.6; color: var(--ink-2); background: var(--card); border: 1px solid var(--line); border-radius: var(--r); overflow-wrap: anywhere; }
+.flm-cond { margin: 0; padding: 8px 12px; font-family: var(--mono); font-size: 13px; line-height: 1.6; color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow-wrap: anywhere; }
 .flm-ends { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 
-.flm-linkwrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px 24px; }
-.flm-h { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
-.flm-h svg.lucide { width: 15px; height: 15px; color: var(--muted); }
+.flm-linkwrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px 24px; margin-top: 4px; }
+.flm-h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; font-size: var(--fs-s); font-weight: 600; color: var(--muted); }
+.flm-h svg.lucide { color: var(--muted); }
 .flm-links ul { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }
 .flm-links li { display: flex; align-items: stretch; gap: 6px; }
-.flm-link, .flm-end, .flm-linkedge { font-size: 14px; color: var(--ink); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r); text-align: left; }
-.flm-link { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; padding: 4px 12px; }
-.flm-link-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.flm-link-l { flex: none; padding: 0 8px; font-size: 12px; color: var(--ink-2); background: var(--fl-chip, var(--hover)); border: 1px solid var(--line-strong); border-radius: 10px; }
-.flm-linkedge { flex: none; min-width: 34px; padding: 0 8px; font-size: 12px; color: var(--muted); }
-.flm-end { min-height: 34px; padding: 4px 12px; font-weight: 600; }
-.flm-link:hover, .flm-end:hover, .flm-linkedge:hover { background: var(--hover); border-color: var(--accent); }
+/* 行：ふつうのボタン（`button.ghost`）と同じ面・枠・角丸・文字の大きさ */
+.flm-link, .flm-end, .flm-linkedge { font-size: var(--fs); line-height: 1.4; color: var(--ink-2); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r); text-align: left; }
+.flm-link { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; padding: 4px 12px; }
+.flm-link-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.flm-link-l { flex: none; display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: 10px; }
+.flm-linkedge { flex: none; min-width: 30px; padding: 0 8px; font-size: var(--fs-s); text-align: center; color: var(--muted); }
+.flm-end { min-height: 30px; padding: 4px 12px; color: var(--ink); }
+.flm-link:hover, .flm-end:hover, .flm-linkedge:hover { background: var(--hover); color: var(--ink); }
+.flm-link:active, .flm-end:active, .flm-linkedge:active { background: var(--line); }
 .flm-more { color: var(--muted); font-size: var(--fs-s); }
 
-.flm-child { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
-.flm-ro { margin-left: 8px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 10px; }
+.flm-child { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.flm-ro { margin-left: 4px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 10px; }
 .flm-md { padding: 4px 4px 8px; }
 .flm-md > :first-child { margin-top: 0; }
 
-.flm-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 28px; background: var(--surface); border-top: 1px solid var(--line-strong); }
-.flm-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 16px; font-size: 14px; color: var(--ink-2); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r); }
-.flm-btn:hover { background: var(--hover); border-color: var(--accent); }
-.flm-btn svg.lucide { width: 16px; height: 16px; }
-.flm-btn.fd-comment { color: var(--accent-ink); border-color: var(--accent-line); }
-.flm-btn.fd-comment:hover { background: var(--accent-soft); }
-.flm-primary { margin-right: auto; color: #fff; background: var(--fill); border-color: var(--fill); font-weight: 600; }
-.flm-primary:hover { background: var(--fill-hover); border-color: var(--fill-hover); }
+/* 下の帯：`.dlg-actions` と同じ並び（右寄せ・間 8px・確定の動きが右端）。面は窓と同じ・上に細い線 */
+.flm-foot { flex: none; display: flex; flex-wrap: wrap; align-items: stretch; justify-content: flex-end; gap: 8px; padding: 10px 24px; border-top: 1px solid var(--line); }
+.flm-foot:empty { display: none; }
+.flmodal button.ghost[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-line); }
 
 @keyframes flm-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes flm-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -68,10 +68,11 @@ html.fl-modal-open { overflow: hidden; }
   .flowstrip { padding: 6px 8px; gap: 6px; }
   .fs-kind { display: none; }
   .flmodal-back { padding: 0; }
-  .flmodal { width: 100vw; max-height: none; height: 100dvh; border: 0; border-radius: 0; }
-  .flm-scroll { padding: 16px 16px 8px; }
+  .flmodal { width: 100vw; max-height: none; height: 100dvh; border-radius: 0; box-shadow: none; }
+  .flm-close { top: 10px; right: 10px; }
+  .flm-scroll { padding: 14px 16px 12px; }
   .flm-foot { padding: 10px 16px; }
-  .flm-title { font-size: 21px; }
-  .flm-sum { font-size: 16px; }
-  .flm-primary { margin-right: 0; flex: 1 1 100%; justify-content: center; }
+  .flm-foot button { flex: 1 1 auto; min-height: 32px; }
+  .flm-title { font-size: 18px; }
+  .flm-sum { font-size: 15px; }
 }

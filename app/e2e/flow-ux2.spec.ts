@@ -464,7 +464,7 @@ test('中身：種類・担当・題・あらすじ（大きな文字）・つ�
   await expect(m.locator('.flm-kind')).toHaveText('手順');
   await expect(m).toContainText('上長');
   await expect(m.locator('.flm-title')).toHaveText('上長が承認する');
-  expect(Number.parseFloat(await css(m.locator('.flm-sum'), 'font-size'))).toBeGreaterThanOrEqual(17);
+  expect(Number.parseFloat(await css(m.locator('.flm-sum'), 'font-size'))).toBeGreaterThanOrEqual(16);
   await expect(m.getByRole('region', { name: '出る線（このあと）' })).toContainText('支払う');
   await expect(m.getByRole('region', { name: '出る線（このあと）' })).toContainText('差し戻す');
   await expect(m.getByRole('region', { name: '入る線（このまえ）' })).toContainText('金額は 5 万円以上？');
@@ -567,9 +567,41 @@ test('狭い窓（520px）：詳細は全面・スクロールできる・閉じ
   for (const name of ['ページとして開く', 'コメント', '閉じる']) {
     const b = await box(modal(page).getByRole('button', { name }));
     expect(Math.min(b.width, b.height), name).toBeGreaterThanOrEqual(24);
-    expect(b.x + b.width).toBeLessThanOrEqual(520);
+    expect(b.x + b.width, name).toBeLessThanOrEqual(520);
+    expect(b.x, name).toBeGreaterThanOrEqual(0);
   }
   await modal(page).getByRole('button', { name: '閉じる' }).click();
+  await expect(modal(page)).toHaveCount(0);
+});
+
+test('部品はアプリの共通（`button.primary`・`ghost`・`iconbtn`）：フッターの 2 つは同じ高さ・角丸 6px・文字 13px。「×」で閉じる（24px 以上）・「コメント」が左・「ページとして開く」が右端', async ({
+  app,
+  page,
+}) => {
+  await make(app, EXPENSE(), true);
+  await openFlow(page);
+  await cardOf(page, 'boss').dblclick();
+  const m = modal(page);
+  const open = m.locator('.flm-foot button.primary');
+  const comment = m.locator('.flm-foot button.ghost');
+  await expect(open).toHaveText('ページとして開く');
+  await expect(comment).toHaveText('コメント');
+  await expect(m.locator('.flm-foot button')).toHaveCount(2);
+  const [o, c] = [await box(open), await box(comment)];
+  expect(Math.abs(o.height - c.height)).toBeLessThanOrEqual(1);
+  expect(o.height).toBeLessThanOrEqual(34); // 他のバーのボタンと同じ大きさ（大きなボタンにしない）
+  expect(c.x + c.width).toBeLessThanOrEqual(o.x);
+  for (const b of [open, comment]) {
+    expect(await css(b, 'border-radius')).toBe('6px');
+    expect(await css(b, 'font-size')).toBe('13px');
+  }
+  const x = m.locator('button.iconbtn[aria-label="閉じる"]');
+  const xb = await box(x);
+  expect(Math.min(xb.width, xb.height)).toBeGreaterThanOrEqual(24);
+  expect(xb.y).toBeLessThan(o.y); // ヘッダー（右上）にある
+  await x.focus();
+  await expect(x).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(modal(page)).toHaveCount(0);
 });
 
