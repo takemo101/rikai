@@ -2432,6 +2432,36 @@ AI は、これらを合格にしない。
 - **解釈**：失敗した specs は、回ごとに違い、どれも単独では通る（負荷が高い並列の下だけ）。**1 回ずつの結果で、安定の保証ではない。原因は、確かめていない**（[INFERENCE]：タイミングの揺れ）。
 - Vitest：**262 ファイル・3264 件通過**・format・lint（info 1 件は既存）・typecheck・build。
 
+### FlowUx2（縦長・配色・詳細のモーダル）と FlowExport3（書き出しの外観・モーダル）（F77。0.4.0）（2026-12-15）
+
+**対象**：F77。利用者の依頼（2026-12-15）：①フロー図は縦長に ②ライト・ダークで見やすく ③選択中のカードの内容は、帯でなくモーダルで ④HTML の書き出しでライト／ダークを選べるように ⑤書き出しの Markdown の面は、小さい（右の面）ので、モーダルに。担当は **FlowUx2**（①〜③）と **FlowExport3**（④⑤）。それぞれ複製で作業し、パッチを親の作業ツリーに合成した。**この節の件数は、各担当の報告（複製での値）と、親から伝えられた統合後の値。この節の書き手は、全体の e2e を観測していない**（親が流している。結果は、別に足す）。**状態は [status.md](status.md)（承認はまだ・PR #98 は未マージ）**。仕様は [flow.md](features/flow.md)。決定は [ADR-0094](decisions/0094-flow-detail-modal.md)・[ADR-0093](decisions/0093-flow-export-runtime.md)（変更の記録）・[ADR-0091](decisions/0091-flow-layout-dagre.md)（`TB` の実測の追記）。
+
+**統合後の親の作業ツリー（親から伝えられた値）**：**Vitest：263 ファイル・3337 件が通った**。
+
+**FlowUx2**（パッチ 37 ファイル）：
+
+- **観測**（担当の報告）：format・lint・tsc が通った（lint の info 1 件は、既存の `DensityStrip.tsx`）。再ビルドして **Vitest 全体 263 ファイル・3284 件が通った**。**`pnpm run eval:dry`：20 ケースが通った**。**e2e**：新規 `flow-ux2.spec.ts` **19 件**が通った。`flow`・`flow-comments`・`flow-compare`・`flow-ux`・`max-view`・`hide-marks`・`docbar-layout`・`outline`・`side-nav` の **126 件**が通った（そのうち `flow-comments` の 2 件と `flow.spec` の 1 件は、期待値を直したあと、該当テストだけ再実行して通した）。`flow-export.spec.ts` の 20 件も、この複製（FlowExport3 の変更なし）で通った。
+- **壊して確認した 11 通り**（いずれも落ちた）：Esc の段・`inert`・「もう一度押す」・既定を `LR` に戻す・プレビューを `innerHTML` にする・IME のガード・焦点の戻り・`select(null)` で詳細を閉じない・ホイールを常に拡大縮小にする・線の色を薄くする・操作帯に影を付ける・選びの枠を消す。
+- **実測**（開いた画面で）：`TB` の配置（経費 17 枚 704×2032・物語 16 枚 1000×1680・経費の `LR` は 4152×353）・全体に合わせた倍率 27〜29%・版をまたぐ安定（`LR` と `TB` の表。しきい値 136px の注記）・コントラスト（線／地 6.5／8.1 ほか）：値は [flow.md の「実測」](features/flow.md#実測)・[ADR-0091](decisions/0091-flow-layout-dagre.md)。
+- **既存の動作が変わった**：選んでいるカードをもう一度押す・ダブルクリックは、詳細を開く（以前は子ページへ移った）・ホイールは移動（以前は拡大縮小）・向きの既定が `TB`。既存の e2e・Vitest の期待を更新した（`flow.spec`・`flow-comments`・`flow-compare`・`flow-ux`・`flow-page`・`flow.test`・`flow-cli`・`flow-golden`・`eval/cases`・`eval/flow`）。
+- **誤操作（記録）**：**担当が、`pkill -f "playwright test"` を 1 回誤って実行した**（担当外のプロセスを止める可能性のある操作：規約で禁止）。**FlowExport3 に伝え、影響はなかったと返信があった**。この節の書き手は、影響の有無を、独自には確認していない。
+- **担当外のファイルを触った**：`lib/escape.ts` に Esc の段（2.5）を 1 つ足した。**未確認**：200 枚級のフロー・タッチ・ピンチ・Safari・Firefox・書き出し側の e2e を、FlowExport3 のパッチを当てた状態では確認していない・`cli/help.ts` の `direction` の説明は、既定を書いていない（担当外）。
+- **残る限界**：全体表示（27〜29%）は、まだ色の塊（ミニマップは、作っていない）。札（`tag`）の枠は、ダークで約 2.4:1（文字は 4.5:1 以上）。
+
+**FlowExport3**（`rikai.js`・`public/`・docs を除く）：
+
+- **観測**（担当の報告）：**Vitest 全体 262 ファイル・3317 件が通った**。`tsc` が通った。`biome` は、既存の `DensityStrip.tsx` の info 1 件だけ。**e2e：`flow-export` 23 件**と、`save-html-md`・`-host`・`-toc`・`-zip`・`html-page-standalone`・`download`・`save-html`・`flow` を足して**計 131 件**が通った。**非 flow の書き出しは変わっていない**（`export-golden.test.ts` を含む `test/web/doc` の 41 ファイル・666 件が通った）。スクリーンショット（`open-light`・`modal-light`・`modal-dark`・`modal-pick-自動／ライト／ダーク`・`narrow`〔520px〕・`no-script`）のうち、ライト・ダーク・520px を、担当が見て確かめた（`/tmp/FlowExport3-shots/`：リポジトリの外・消えうる）。
+- **壊して確認**：`auditFlowExport` のモーダル照合を外すと、新しい壊す表の 20 件ほどが落ちた・外観の選びのクラス（`fb-theme`）を許可表から外すと、図の中の偽装のテストが落ちた・スクリプトでは、`inert`・Tab の閉じ込め・拡大縮小の停止・Esc の 2 段・`focusin`・保存失敗の印・起動時の復元・幕を押して閉じる、をそれぞれ外して、対応するテストが落ちた。壊す表を約 40 件足した。
+- **未確認**：Firefox・Safari での見え方と、`inert`・`contain: paint`・`@keyframes`（確認は Chrome だけ）・Safari の `file://` などで `localStorage` が例外になる実機（例外を模した試験だけ）・モーダルを開いている間に OS の外観が変わる場合・**`--lightningcss-*` の印刷対策は、ビルド後の CSS の形に依存する**（lightningcss が変数名を変えると効かなくなり、e2e の「ダーク選択後の印刷」で落ちる）・**直した分の、独立した再レビューは、受けていない**（[ADR-0093](decisions/0093-flow-export-runtime.md) の安全性レビューは、FlowExport3 の前）。
+
+**人の確認待ち**（合格にしない）：**見た目の主観**（縦長の見やすさ・ライト／ダークの配色・選んでいるカードの分かりやすさ：利用者が実際の画面で見て決める）・**実機のタッチ（ピンチ・ドラッグ）**・**Safari・Firefox**・200 枚級のフロー・**書き出した HTML のモーダルの使い心地**（実際のブラウザで `file://` で開いて、外観を選び、カードを選び、子ページを読む）・書き出した HTML の、OS の外観の切り替えでの見え方・印刷。
+
+#### 親による全体の再確認（向き・配色・モーダル・書き出しの外観のあと。2026-12-15）
+
+- **全体の e2e（`workers: 4`・FlowUx2・FlowExport3 と、矢じりの色・`help` の手直しを統合した作業ツリー）：1 回で、1198 件通過・失敗 0（7.8 分）**。1 回の結果で、安定の保証ではない（直前までの回は、回ごとに別の specs が負荷で落ちた）。
+- Vitest：**263 ファイル・3337 件通過**・format・lint（info 1 件は既存）・typecheck・build。
+- 統合のとき、親が直した 2 点：書き出しの矢じり（`.fe-arrow`）を画面の `--fl-edge` に揃えた・`rikai help` の `direction` の説明を `TB` が既定に直した。
+
 ## 更新の扱い
 
 - 新しい確認を足すときは、日付・環境・操作・観測・制約を書く。過去の記録は、書き換えず、新しい記録で結び付ける。
