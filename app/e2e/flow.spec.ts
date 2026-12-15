@@ -2,7 +2,7 @@
 // 確かめること：カードと線が出る（枚数・向き〔LR／TB〕・種類の形・色調）・配置の部品は、フローを開いたときだけ読む（Markdown のページでは読まない）・
 // カード・線（札・押せる線）の選択と詳細・背景で外す・ドラッグで移動・ホイール／ボタンで拡大縮小・密度（LOD）・左のカード一覧（矢印キー・Tab の止まり）・
 // カードを開いて子ページへ移る／戻ると選びと姿勢が残る・ダーク・狭い窓・最大表示・コメントの印を隠す・AI の文字が文字として出る（`<img onerror>` を実行しない）・外への通信 0 件。
-// デモで見つかった直し：トピックを切り替えても、左のカード一覧が消えない・開いたときの倍率（全体が 0.5 以上なら全体・未満なら 0.6 で、開始カードを見せる）・図の上のクリックで、図が動かない（一覧から選んだときだけ寄せる）・
+// デモで見つかった直し：トピックを切り替えても、左のカード一覧が消えない・開いたときの倍率（全体が 0.75 以上なら全体・未満なら 0.9 で、開始カードを見せる）・図の上のクリックで、図が動かない（一覧から選んだときだけ寄せる）・
 // 小さい全体表示からのダブルクリックで、子ページが開く・詳細の帯は図に重なる（窓が縮まない）・窓が一時的に 0 になっても、姿勢が戻らない。
 import type { Locator, Page } from '@playwright/test';
 import { contrast } from './color';
@@ -163,7 +163,7 @@ test('フローが出る：カード 5 枚・線 6 本・向き LR（段が左�
   expect(await x('apply')).toBeLessThan(await x('check'));
   expect(await x('check')).toBeLessThan(await x('boss'));
   expect(await x('boss')).toBeLessThan(await x('pay'));
-  // 全体表示で、すべてのカードが窓に収まる（開いたときは、全体が 0.5 未満なら、読める倍率〔0.6〕で開く：窓の幅しだい。ここでは、全体に合わせて確かめる）
+  // 全体表示で、すべてのカードが窓に収まる（開いたときは、全体が 0.75 未満なら、読める倍率〔0.9〕で開く：窓の幅しだい。ここでは、全体に合わせて確かめる）
   await page.getByRole('button', { name: '全体に合わせる' }).click();
   const vp = await box(page.locator('.flowvp'));
   for (const id of ['apply', 'check', 'boss', 'pay', 'reject']) {
@@ -290,7 +290,7 @@ test('拡大縮小：ボタン・ホイール（カーソルを中心に）・�
   await make(app, bigFlow(60));
   await openFlow(page);
   const vp = page.locator('.flowvp');
-  expect(await pct(page)).toBe(60); // 開いたときは、読める倍率（全体が 0.5 未満のとき）
+  expect(await pct(page)).toBe(90); // 開いたときは、読める倍率（全体が 0.75 未満のとき）
   await page.getByRole('button', { name: '全体に合わせる' }).click();
   const fit = await pct(page);
   expect(fit).toBeLessThan(35); // 60 枚の鎖は、窓に収めると、小さい
@@ -302,7 +302,7 @@ test('拡大縮小：ボタン・ホイール（カーソルを中心に）・�
   for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -300);
   await expect.poll(() => pct(page)).toBeGreaterThan(fit * 2);
   // 読める倍率まで：題が出る→あらすじも出る
-  while ((await pct(page)) < 60) await page.getByRole('button', { name: '拡大', exact: true }).click();
+  while ((await pct(page)) < 70) await page.getByRole('button', { name: '拡大', exact: true }).click();
   await expect(vp).toHaveAttribute('data-lod', 'full');
   await expect(page.locator('#article .fc:visible .fc-sum').first()).toBeVisible();
   await page.getByRole('button', { name: '縮小', exact: true }).click();
@@ -589,14 +589,14 @@ test('トピックを切り替えても、左のカード一覧は消えない�
   await expect(page.locator('nav.fl-list .fl-item')).toHaveCount(17);
 });
 
-test('開いたときの倍率：全体が収まる倍率が 0.5 以上なら全体に合わせ、未満なら 0.6（読める倍率）。開始カードを、左寄り・中央の高さで見せる。「全体に合わせる」は、これまでどおり', async ({
+test('開いたときの倍率：全体が収まる倍率が 0.75 以上なら全体に合わせ、未満なら 0.9（読める倍率）。開始カードを、左寄り・中央の高さで見せる。「全体に合わせる」は、これまでどおり', async ({
   app,
   page,
 }) => {
   await makeWide(app);
   await openFlow(page);
   const vp = page.locator('.flowvp');
-  expect(await pct(page)).toBe(60);
+  expect(await pct(page)).toBe(90);
   await expect(vp).toHaveAttribute('data-lod', 'full');
   // 開始カード：左寄り（窓の左端の近く）・中央の高さ。題・あらすじが、読める（隠れていない）
   const v = await box(vp);
@@ -606,7 +606,7 @@ test('開いたときの倍率：全体が収まる倍率が 0.5 以上なら全
   expect(Math.abs(center(start).y - center(v).y)).toBeLessThan(v.height * 0.1); // 中央の高さ（図が窓より低いときは、図が中央：開始カードは、その近く）
   await expect(cardOf(page, 'w00').locator('.fc-title')).toBeVisible();
   await expect(cardOf(page, 'w00').locator('.fc-sum')).toBeVisible();
-  // 「全体に合わせる」：純粋な全体（0.5 未満・密度が荒い）
+  // 「全体に合わせる」：純粋な全体（0.4 未満・密度が荒い）
   await page.getByRole('button', { name: '全体に合わせる' }).click();
   expect(await pct(page)).toBeLessThan(50);
   await expect(vp).toHaveAttribute('data-lod', 'box');
@@ -621,38 +621,35 @@ test('開いたときの倍率：全体が収まる倍率が 0.5 以上なら全
   await expect.poll(() => pct(page)).toBeLessThan(50);
 });
 
-test('開いたときの倍率（縦長・TB）：開始カードを、上寄り・中央の横位置で見せる。小さなフロー（全体が 0.5 以上）は、全体に合わせて開く', async ({
+test('開いたときの倍率（縦長・TB）：開始カードを、上寄り・中央の横位置で見せる。小さなフロー（全体が 0.75 以上）は、全体に合わせて開く', async ({
   app,
   page,
 }) => {
   await makeWide(app, 'TB');
   await openFlow(page);
-  expect(await pct(page)).toBe(60);
+  expect(await pct(page)).toBe(90);
   const v = await box(page.locator('.flowvp'));
   const start = await box(cardOf(page, 'w00'));
   expect(start.y - v.y).toBeLessThan(80);
   expect(Math.abs(center(start).x - center(v).x)).toBeLessThan(v.width * 0.1); // 中央の横位置（図が窓より狭いときは、図が中央：開始カードは、その近く）
-  // 小さなフロー（3 枚）：全体に合わせて開く（読める大きさのまま、全体が収まる）
+  // 小さなフロー（2 枚）：全体に合わせて開く（読める大きさのまま、全体が収まる）
   const small = {
     direction: 'LR',
-    cards: [card('s1', '申請する', { kind: 'start' }), card('s2', '承認する'), card('s3', '支払う', { kind: 'end' })],
-    edges: [
-      { from: 's1', to: 's2' },
-      { from: 's2', to: 's3' },
-    ],
+    cards: [card('s1', '申請する', { kind: 'start' }), card('s2', '支払う', { kind: 'end' })],
+    edges: [{ from: 's1', to: 's2' }],
   };
   await make(app, small, 'small', '小さなフロー');
   await openFlow(page, 'small', '小さなフロー');
-  expect(await pct(page)).toBeGreaterThanOrEqual(50);
+  expect(await pct(page)).toBeGreaterThanOrEqual(75);
   const vp = await box(page.locator('.flowvp'));
-  for (const id of ['s1', 's2', 's3']) {
+  for (const id of ['s1', 's2']) {
     const b = await box(cardOf(page, id));
     expect(b.x).toBeGreaterThanOrEqual(vp.x - 1);
     expect(b.x + b.width).toBeLessThanOrEqual(vp.x + vp.width + 1);
   }
 });
 
-test('カードの選び：図の上のクリックでは、図は動かない（拡大も移動もしない）。一覧から選んだときだけ、中央へ寄せる（読める倍率 0.6 まで：開いた倍率のままなら、倍率は変えない）', async ({
+test('カードの選び：図の上のクリックでは、図は動かない（拡大も移動もしない）。一覧から選んだときだけ、中央へ寄せる（読める倍率 0.9 まで：開いた倍率のままなら、倍率は変えない）', async ({
   app,
   page,
 }) => {
@@ -667,13 +664,13 @@ test('カードの選び：図の上のクリックでは、図は動かない�
   await page.waitForTimeout(300);
   expect(await worldTransform(page)).toBe(before); // 選んでも、図は動かない
   expect(await pct(page)).toBe(fit);
-  // 一覧から：中央へ寄せる（全体が読めないほど小さいので、0.6 まで）
+  // 一覧から：中央へ寄せる（全体が読めないほど小さいので、0.9 まで）
   await listOf(page, 'w12').click();
-  await expect.poll(() => pct(page)).toBe(60);
+  await expect.poll(() => pct(page)).toBe(90);
   await expect(cardOf(page, 'w12')).toBeInViewport({ ratio: 0.99 });
-  // もう 0.6 以上のときは、倍率を変えない（動かすだけ）
+  // もう 0.9 以上のときは、倍率を変えない（動かすだけ）
   await listOf(page, 'w15').click();
-  expect(await pct(page)).toBe(60);
+  expect(await pct(page)).toBe(90);
 });
 
 test('小さい全体表示から、カードをダブルクリックして、子ページが開ける（1 回目の選びで、図は動かない：2 回目も、同じカードの上に当たる）', async ({
@@ -691,13 +688,14 @@ test('小さい全体表示から、カードをダブルクリックして、�
   await expect(page.locator('#article')).toContainText('場面です。');
 });
 
-test('開いた直後（0.6）の位置からも、カードをダブルクリックして、子ページが開ける。拡大していても同じ', async ({
+test('開いた直後（0.9）の位置からも、カードをダブルクリックして、子ページが開ける。拡大していても同じ', async ({
   app,
   page,
 }) => {
   await makeWide(app);
   await openFlow(page);
   await page.getByRole('button', { name: '拡大', exact: true }).click();
+  await listOf(page, 'w03').click(); // 開いた倍率（0.9）では、4 枚目は窓の外：一覧から、中央へ寄せる
   await settledTransform(page);
   const b = await box(cardOf(page, 'w03'));
   await humanDblclick(page, center(b).x, center(b).y);
@@ -764,7 +762,7 @@ test('図の窓が、一時的に 0 の大きさになっても（隠れて、�
 }) => {
   await makeWide(app);
   await openFlow(page);
-  expect(await pct(page)).toBe(60);
+  expect(await pct(page)).toBe(90);
   await page.getByRole('button', { name: '拡大', exact: true }).click();
   const zoomed = await pct(page);
   const t0 = await settledTransform(page);

@@ -2,7 +2,7 @@
 // カード：種類・札・題・あらすじ（全文）・色調・「開く」（子ページ：`page` があり、トピックにあるときだけ）・つながる線（押すと、その線を選ぶ）。
 // 線：両端のカード（押すと、そのカードを選んで、中央へ寄せる）・`label`・`condition`（等幅）。カード・線の移り歩きが、キーボードでもできる（詳細の中の、普通のボタン）。
 // **文字は、React の文字として出す**（`innerHTML` を使わない）。選んでいるものがなければ、何も出さない。
-import { FileText, MessageSquarePlus } from 'lucide-react';
+import { Check, FileText, MessageSquarePlus, X } from 'lucide-react';
 import type { Anchor } from '../../shared/types';
 import { openComposer } from '../interact/compose';
 import { KIND_LABEL, TONE_LABEL } from '../lib/flowNames';
@@ -25,6 +25,30 @@ function CommentButton({ view, anchor }: { view: View; anchor: Anchor }) {
     <button type="button" className="fd-comment" aria-pressed={on} onClick={() => openComposer(anchor)}>
       <MessageSquarePlus aria-hidden="true" focusable="false" />
       コメント
+    </button>
+  );
+}
+
+/** 選びの印（図のカード・一覧の行と同じ「✓」）と、「選択を外す」（図の背景を押しても外れる：外し方が、見つかる場所に、ボタンでも置く） */
+function SelMark() {
+  return (
+    <span className="fd-selmark">
+      <Check aria-hidden="true" focusable="false" />
+      選択中
+    </span>
+  );
+}
+function Unselect() {
+  return (
+    <button
+      type="button"
+      className="fd-close"
+      title="選択を外す（図の背景を押しても外れます）"
+      aria-label="選択を外す"
+      onClick={() => useFlowSel.getState().select(null)}
+    >
+      <X aria-hidden="true" focusable="false" />
+      外す
     </button>
   );
 }
@@ -63,6 +87,8 @@ function CardDetail({
   return (
     <section className="flowdetail" aria-label={`選んだカード：${card.title}`}>
       <div className="fd-head">
+        <SelMark />
+        <Unselect />
         <span className="fd-chip">{KIND_LABEL[card.kind]}</span>
         {card.tag ? <span className="fd-chip">{card.tag}</span> : null}
         {card.tone && card.tone !== 'neutral' ? <span className="fd-chip">色：{TONE_LABEL[card.tone]}</span> : null}
@@ -99,6 +125,8 @@ function EdgeDetail({ edge, layout, view }: { edge: LaidEdge; layout: FlowLayout
   return (
     <section className="flowdetail" aria-label="選んだ線">
       <div className="fd-head">
+        <SelMark />
+        <Unselect />
         <span className="fd-chip">線</span>
         <button type="button" className="fd-end" onClick={() => go(from)}>
           {titleOf(layout, from)}

@@ -177,6 +177,45 @@ test('選ぶ：カードを押すと選ぶ（詳細・一覧の現在）・線�
   expect(useFlowSel.getState().sel).toEqual({ kind: 'card', id: 'a' });
 });
 
+test('選びの見え方：選ぶと、選んだカードに「✓」・つながるカードに印・ほかは薄める目印（data-sel）。詳細にも「✓ 選択中」と「外す」・一覧の行にも「✓」。外すと全部消える', async () => {
+  serve();
+  await openFlow();
+  const vp = document.querySelector('.flowvp') as HTMLElement;
+  // 選んでいないとき：どこにも印がない（全体が薄まらない）
+  expect(vp).not.toHaveAttribute('data-sel');
+  expect(document.querySelector('.fc.sel, .fc.rel, .fc-check, .fl-check, .fd-selmark')).toBeNull();
+  // カードを選ぶ：b（前 a・後ろ c と d）
+  fireEvent.click(cardEl('b'));
+  expect(vp).toHaveAttribute('data-sel', 'card');
+  expect(cardEl('b')).toHaveClass('sel');
+  expect(cardEl('b')).toHaveAttribute('aria-pressed', 'true');
+  expect(cardEl('b').querySelector('.fc-check')).toHaveTextContent('選択中'); // 色・太さだけにしない
+  for (const id of ['a', 'c', 'd']) {
+    expect(cardEl(id)).toHaveClass('rel');
+    expect(cardEl(id)).not.toHaveClass('sel');
+    expect(cardEl(id).querySelector('.fc-check')).toBeNull();
+  }
+  expect(document.querySelectorAll('.fc.sel, .fc.rel')).toHaveLength(4);
+  expect(listItem('b').querySelector('.fl-check')).toBeTruthy();
+  expect(document.querySelectorAll('nav.fl-list .fl-check')).toHaveLength(1);
+  const detail = document.querySelector('.flowdetail') as HTMLElement;
+  expect(detail.querySelector('.fd-selmark')).toHaveTextContent('選択中');
+  // 線を選ぶ：両端のカードがつながり・ほかのカードは、つながらない
+  fireEvent.click(edgeLabel('b>c'));
+  expect(vp).toHaveAttribute('data-sel', 'edge');
+  expect(cardEl('b')).toHaveClass('rel');
+  expect(cardEl('c')).toHaveClass('rel');
+  expect(cardEl('a')).not.toHaveClass('rel');
+  expect(document.querySelector('.fc.sel')).toBeNull();
+  expect(document.querySelector('.fe-halo')).toBeTruthy(); // 選んだ線の外側の光
+  expect(document.querySelector('.flowdetail .fd-selmark')).toHaveTextContent('選択中');
+  // 「外す」：選びを外す（背景を押さなくても）
+  fireEvent.click(document.querySelector('.flowdetail button.fd-close') as HTMLElement);
+  expect(useFlowSel.getState().sel).toBeNull();
+  expect(vp).not.toHaveAttribute('data-sel');
+  expect(document.querySelector('.fc.sel, .fc.rel, .fc-check, .fl-check, .flowdetail, .fe-halo')).toBeNull();
+});
+
 test('詳細のつながる線から、線を選べる・線の両端から、カードへ移れる（キーボードでも、移り歩ける）', async () => {
   serve();
   await openFlow();

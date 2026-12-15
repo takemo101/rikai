@@ -14,18 +14,18 @@ export const FIT_CAP = 1;
 
 // 倍率の規則（1 か所）：
 //   下限（縮小の限界）＝**全体に合わせる**（`fitOf`。`focus/zoom.ts` の `clampScale`）。上限＝800%（`ZOOM_MAX`）。「全体に合わせる」ボタンは、いつも、この純粋な全体。
-//   **読める倍率**（`readableScale`）：全体が収まる倍率（`fit`）が `OPEN_FIT_MIN`（0.5）以上なら、全体のまま（読める）。未満なら `READ_SCALE`（0.6）。
+//   **読める倍率**（`readableScale`）：全体が収まる倍率（`fit`）が `OPEN_FIT_MIN`（0.75）以上なら、全体のまま（読める）。未満なら `READ_SCALE`（0.9）。
 //     ・フローを開いたとき（`openPose`）・一覧／コメント／変更の項目から、カードを中央へ寄せるとき（`centerOn`）は、この倍率を下限にする（それ以上に寄せていれば、倍率は変えない）。
 //     ・図の上のクリックでは、寄せない（`flowSel` の `reveal` を出さない）：ダブルクリックが、動かない図の上で、続けて同じカードに当たる。
 /** 全体が収まる倍率が、これ以上なら、開いたとき・寄せるとき、全体のまま（読める）。未満なら、`READ_SCALE` を下限にする */
-export const OPEN_FIT_MIN = 0.5;
-/** 読める倍率：題・あらすじ・札まで出る（密度 `LOD_SUMMARY` 以上）最小の倍率 */
-export const READ_SCALE = 0.6;
+export const OPEN_FIT_MIN = 0.75;
+/** 読める倍率：カードの字（題 15px・あらすじ 12.5px：`flow.css`）が、画面の上で、題 13px 以上・あらすじ 11px 以上になる倍率。題・あらすじ・札まで出る（密度 `LOD_SUMMARY` 以上） */
+export const READ_SCALE = 0.9;
 
 /** 密度（LOD）：縮小が進むと、文字を出さない（200 枚でも、読めるまで寄れば、読める）。`full`＝題・あらすじ・札・`title`＝題だけ・`box`＝色の箱だけ */
 export type Lod = 'full' | 'title' | 'box';
-export const LOD_SUMMARY = 0.55;
-export const LOD_TITLE = 0.35;
+export const LOD_SUMMARY = 0.65;
+export const LOD_TITLE = 0.4;
 export const lodOf = (scale: number): Lod => (scale < LOD_TITLE ? 'box' : scale < LOD_SUMMARY ? 'title' : 'full');
 
 /** 開く・寄せるときの下限の倍率：全体が読める（`OPEN_FIT_MIN` 以上）なら全体（`fit`）・読めないなら `READ_SCALE` */

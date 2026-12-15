@@ -1,13 +1,15 @@
 // フローのページの保存（上のバー `#top`。F77・FL4）：「フロー（JSON）を保存」と「HTML を保存」の 2 つ。**フローでは、Markdown・HTML のソース・PowerPoint・PDF・zip は、出さない**（フローは、Markdown でもスライドでもない：`TopBar.tsx` が、ボタンを出し分ける）。
 // - **フロー（JSON）を保存**（`btn-save-flow`）：保存してある原本（`vN.flow.json`）と**同じ文字**を、ファイルにする（`usePage` が返す文字は、`serializeFlow`＝原本の形）。`<トピック>-<ページ>-v<版>.flow.json`。コメントは含まない。
-// - **HTML を保存**（`btn-save-html`）：いま見ている版を、**スクリプトなしの、静的な 1 つの文書**（カード＝HTML・線＝SVG）として保存する（`doc/export/exportFlow.ts`：配置は画面と同じ・検査を通ったものだけ）。`<トピック>-<ページ>-v<版>.html`。子ページへのリンクは、含まない。
+// - **HTML を保存**（`btn-save-html`）：いま見ている版を、**動く 1 枚の HTML**として保存する（`doc/export/exportFlow.ts`）：全画面で拡大縮小・移動でき、カードを選ぶと、そのカードの子ページ（**最新の版**の Markdown を、書き出すときに取って、描いて入れる）が見える。
+//   配置は画面と同じ・スクリプトは定数 1 つ・検査を通ったものだけ。`<トピック>-<ページ>-v<版>.html`。コメントは含まない。子ページが取れなければ、保存しない（エラーのトースト）。上限（ページ数・大きさ）を超えた子ページは、含めず、トーストで知らせる。
 // 見た目・置き場は、`SaveMarkdown.tsx`・`SaveHtml.tsx` と同じ（アイコンだけの `iconbtn`・並べて比べる画面では出さない）。本文が届くまで・作っている間は、押せない（理由は `title`）。成功のトーストは、HTML だけ（大きさを知らせる）。失敗は、エラーのトースト。
 import { Download, FileCode } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { exportFailureMessage, formatSize } from '../doc/export/exportCommon';
 import { exportFlowHtml } from '../doc/export/exportFlow';
+import { DOC_BYTES_MAX, DOC_PAGES_MAX } from '../doc/export/exportFlowPages';
 import { flowFileName, htmlFileName, saveBlob } from '../lib/download';
-import { FLOW_HTML_SAVE_FAILED, htmlSaved, saveFailed, saveSourceWait } from '../lib/messages';
+import { FLOW_HTML_SAVE_FAILED, flowHtmlSaved, saveFailed, saveSourceWait } from '../lib/messages';
 import type { View } from '../lib/view';
 import { toast, useUi } from '../store/ui';
 import type { SaveSource } from './exportButton';
@@ -30,9 +32,19 @@ export function SaveFlow({ view, source }: { view: View; source: SaveSource }) {
     running.current = true;
     setBusy(true);
     try {
-      const { blob } = await exportFlowHtml(src, { title: view.pages[page]?.title ?? slug, version });
+      const {
+        blob,
+        docs,
+        failed: lost,
+      } = await exportFlowHtml(src, { title: view.pages[page]?.title ?? slug, version }, view);
       saveBlob(htmlName, blob);
-      toast(htmlSaved(formatSize(blob.size), []));
+      const saved = flowHtmlSaved(
+        formatSize(blob.size),
+        docs,
+        lost,
+        `${DOC_PAGES_MAX} ページ・${DOC_BYTES_MAX / 1024 / 1024} MB`,
+      );
+      toast(saved.text, saved.warn);
     } catch (e) {
       toast(exportFailureMessage(e, FLOW_HTML_SAVE_FAILED), true);
     } finally {
@@ -72,7 +84,7 @@ export function SaveFlow({ view, source }: { view: View; source: SaveSource }) {
           busy
             ? 'HTML を作成しています'
             : (wait ??
-              `${HTML_LABEL}：このフローの、いま見ている版（v${version}）を、${htmlName} として保存します（スクリプトを含まない、1 つで完結する HTML。子ページへのリンク・コメントは含みません）`)
+              `${HTML_LABEL}：このフローの、いま見ている版（v${version}）を、${htmlName} として保存します（1 つで完結する HTML：全画面で拡大縮小でき、カードを選ぶと、子ページ〔最新の版〕の Markdown が見えます。コメントは含みません）`)
         }
         aria-label={HTML_LABEL}
         aria-busy={busy || undefined}

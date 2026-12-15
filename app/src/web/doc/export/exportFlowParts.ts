@@ -1,105 +1,141 @@
-// 「フローの HTML を保存」（F77・FL4）の、文書の決まりごと：CSP・`<style>` の中身（定数）・クラス名の許可の表・説明の文字。**書き出し（`exportFlow.ts`）と、検査（`auditFlowExport.ts`）が、同じ定数を読む**（検査は、`<style>` が定数と完全に一致することを求める）。
-// 見た目は、画面（`flow/flow.css`）のカード・線・線の札と同じ規則（色・枠・形・折り返し・省略）：**カード・線の位置は、画面と同じ配置（`flow/layout.ts`）から求める**。色は、画面のトークン（`styles/app.css`）の値：外観は、`prefers-color-scheme`（OS の設定）に従う。
-// **スクリプトなし・外の読み込みなし**：`url(`・`@import`・外のフォント・画像を持たない。矢じりも、`marker`（`url(#…)` の参照）でなく、数値から作った `<path>`。
-
+// 「フローの HTML を保存」（F77）の、文書の決まりごと：CSP・`<style>` の中身（定数）・クラス名の許可の表・説明の文字・子ページの面の注記。
+// **書き出し（`exportFlow.ts`）と、検査（`auditFlowExport.ts`）が、同じ定数を読む**（検査は、スクリプト・定数の `<style>` が、定数と完全に一致することを求める）。
+//
+// ## 見た目：画面（`flow/flow.css`）と、同じ元から作る
+//   画面のフローの CSS（`flow/flow.css`：カード・線・線の札・上のバー）を、**そのまま**（`?raw`）、書き出した文書の `<style id="rk-flow-style">` に入れる（定数）。画面のカードの色・形・折り返し・選びの印を直せば、書き出しにも、そのまま効く（手で写さない）。
+//   色・書体の変数（トークン）・本文（Markdown）の規則・数式のフォントは、書き出しのときに、画面に読み込んだ CSS から、**文書の要素に当たる規則だけ**を取る（`exportCss.ts` の `pruneCss`。Markdown の書き出しと同じ）：もう 1 つの `<style id="rk-flow-screen">`。
+//   この文書に固有の規則（全画面の枠・子ページの面・矢じり・狭い窓・印刷・スクリプトなしのとき）だけ、ここ（`FLOW_DOC_CSS`）に、手で書く。外観は、`prefers-color-scheme`（OS の設定）に従う。
+// **外への読み込みなし**：`url(`〔`data:`・`#` 以外〕・`@import`・外のフォント・画像を持たない。矢じりも、`marker`（`url(#…)` の参照）でなく、数値から作った `<path>`。
 import type { Flow, FlowEdge } from '../../../shared/flow';
+import flowScreenCss from '../../flow/flow.css?raw';
 import { DIRECTION_LABEL } from '../../lib/flowNames';
+import { FLOW_IDS, FLOW_SCRIPT_SHA256 } from './exportFlowScript';
 
-/** 書き出した文書の最初の子の CSP：すべてを止め、`style-src` だけ（`<style>` と `style` 属性）を許す。スクリプト・通信・フレーム・画像・フォントの読み込みは、すべて止まる */
-export const FLOW_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+/**
+ * 書き出した文書の最初の子の CSP：すべてを止め、**スクリプトは、定数のスクリプトの SHA-256 だけ**（`script-src 'sha256-…'`：ほかのスクリプト・イベント属性は、動かない）・`style-src` は `<style>` と `style` 属性（KaTeX の組版）・
+ * 画像・フォントは `data:` だけ。通信（`connect-src`）・フレーム・フォーム・`<base>`・`<object>` は、すべて止まる。外への要求は、0
+ */
+export const FLOW_CSP = `default-src 'none'; script-src 'sha256-${FLOW_SCRIPT_SHA256}'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'`;
 
-/** `<style>` の `id`（検査が探す） */
+/** `<style>` の `id`：画面から取った規則（トークン・本文・フォント。書き出すときに作る）／定数（画面のフローの CSS＋この文書の規則） */
+export const FLOW_SCREEN_STYLE_ID = 'rk-flow-screen';
 export const FLOW_STYLE_ID = 'rk-flow-style';
 
-const SANS = '-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Segoe UI",sans-serif';
-const MONO = 'ui-monospace,"SF Mono",Menlo,Consolas,monospace';
+const ID = (k: keyof typeof FLOW_IDS): string => `#${FLOW_IDS[k]}`;
 
-/** 外観の変数（`styles/app.css` の `light-dark(ライト, ダーク)` の値と同じ） */
-const LIGHT = {
-  paper: '#fff',
-  card: '#fff',
-  line: '#e4e4e7',
-  lineStrong: '#d4d4d8',
-  ink: '#18181b',
-  ink2: '#3f3f46',
-  muted: '#63636b',
-  accent: '#2563eb',
-  ok: '#15803d',
-  warn: '#b45309',
-  err: '#b91c1c',
-} as const;
-const DARK = {
-  paper: '#09090b',
-  card: '#18181b',
-  line: '#27272a',
-  lineStrong: '#52525b',
-  ink: '#fafafa',
-  ink2: '#d4d4d8',
-  muted: '#a1a1aa',
-  accent: '#60a5fa',
-  ok: '#4ade80',
-  warn: '#fbbf24',
-  err: '#f87171',
-} as const;
-
-const vars = (v: typeof LIGHT | typeof DARK): string =>
-  `--paper:${v.paper};--card:${v.card};--line:${v.line};--line-strong:${v.lineStrong};--ink:${v.ink};--ink-2:${v.ink2};--muted:${v.muted};--accent:${v.accent};--ok:${v.ok};--warn:${v.warn};--err:${v.err}`;
-
-/** 書き出した文書の `<style>` の中身（定数） */
-export const FLOW_STYLE = [
-  `:root{color-scheme:light dark;${vars(LIGHT)}}`,
-  `@media (prefers-color-scheme:dark){:root{${vars(DARK)}}}`,
-  '*{box-sizing:border-box}',
-  `html,body{margin:0}body{font:13px/1.6 ${SANS};color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}`,
-  '.rk-flow{padding:24px}',
-  '.rk-head h1{margin:0 0 4px;font-size:20px;line-height:1.3;font-weight:700;overflow-wrap:anywhere}',
-  '.rk-meta{margin:0 0 16px;font-size:12px;color:var(--muted)}',
-  '.rk-scroll{overflow:auto;padding:24px;border:1px solid var(--line);border-radius:8px}',
-  '.rk-stage{position:relative}',
-  '.rk-edges{position:absolute;left:0;top:0;overflow:visible}',
-  '.fe-line{fill:none;stroke:var(--muted);stroke-width:1.5px}',
+/**
+ * この文書に固有の規則（画面のフローの CSS のあとに置く：同じ強さなら、こちらが勝つ）。
+ *  - 全画面：スクリプトが動くとき（`html.rk-js`）は、窓いっぱいに、上の操作帯＋図（＋右の面：狭い窓は下）。動かないときは、ふつうの縦の並び（図は、スクロール・子ページは、図の下に全部）。
+ *  - 面（`.rk-pane`）：選んだカードの題・種類・あらすじ・つながる線・子ページ（`section.rk-doc`）。閉じている間は、見えない（`body` の `data-pane` がない間）。
+ *  - 印の追加：つながるカード（`.rk-rel`）。矢じり（`.fe-arrow`）の色は、線と同じ（選ぶと、アクセントの色）。
+ *  - 子ページの本文（`.md`）：Markdown の書き出しと同じ見た目（画面の規則は、`<style id="rk-flow-screen">`）。ライト・ダークの両方で描いた図は、OS の設定で、どちらかを出す。
+ */
+export const FLOW_DOC_CSS = [
+  ':root{color-scheme:light dark}',
+  '[hidden]{display:none!important}',
+  'html,body{height:100%;margin:0}',
+  'body{background:var(--paper);color:var(--ink)}',
+  '.rk-app{display:flex;flex-direction:column;min-height:100%}',
+  'html.rk-js body{overflow:hidden}',
+  'html.rk-js .rk-app{position:fixed;inset:0;min-height:0}',
+  // 上の操作帯：画面の `.flowtop`・`.flowbar` と同じ。題は、左に
+  '.rk-title{margin:0;flex:none;max-width:min(40ch,50%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600;line-height:1.4;color:var(--ink)}',
+  '.flowbar .fb-info{overflow:hidden;text-overflow:ellipsis}',
+  '.rk-body{position:relative;flex:1 1 0;min-height:0;display:flex}',
+  `.rk-body .flowvp{min-width:0}`,
+  '.flowvp:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}',
+  '.fe-label{cursor:default}',
   '.fe-arrow{fill:var(--muted)}',
-  // 線の札
-  `.fe-label{position:absolute;display:flex;align-items:center;gap:4px;padding:0 8px;overflow:hidden;white-space:nowrap;font-size:11px;line-height:1;color:var(--ink-2);background:var(--paper);border:1px solid var(--line-strong);border-radius:12px}`,
-  '.fe-lt{flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-weight:600}',
-  `.fe-ct{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;font-family:${MONO};font-size:10px;color:var(--muted)}`,
-  // カード：種類は形（開始＝丸みの強い箱・手順＝箱・判断＝切り欠き・終了＝二重の枠）。色調は枠と地の色
-  `.fc{--tn:var(--muted);--tn-bg:var(--card);position:absolute;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:8px 12px;overflow:hidden;text-align:left;font-size:13px;color:var(--ink);background:var(--tn-bg);border:1.5px solid var(--tn);border-radius:8px}`,
-  '.fc.t-info{--tn:var(--accent)}',
-  '.fc.t-good{--tn:var(--ok)}',
-  '.fc.t-warn{--tn:var(--warn)}',
-  '.fc.t-bad{--tn:var(--err)}',
-  '.fc:is(.t-info,.t-good,.t-warn,.t-bad){--tn-bg:color-mix(in srgb,var(--tn) 9%,var(--card))}',
-  '.fc.k-start{border-radius:54px;padding-inline:26px}',
-  '.fc.k-end{box-shadow:inset 0 0 0 3px var(--tn-bg),inset 0 0 0 4.5px var(--tn)}',
-  '.fc.k-decision{border:0;background:transparent;padding-inline:38px}',
-  '.fc.k-decision .fc-shape{position:absolute;inset:0;width:100%;height:100%}',
-  '.fc.k-decision .fc-shape polygon{fill:var(--tn-bg);stroke:var(--tn);stroke-width:1.5px}',
-  '.fc>:not(.fc-shape){position:relative}',
-  '.fc-head{display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;line-height:16px;color:var(--muted)}',
-  '.fc-kind{flex:none;font-weight:600}',
-  '.fc-tag{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;border:1px solid var(--line-strong);border-radius:8px}',
-  '.fc-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;font-size:14px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}',
-  '.fc-sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;font-size:12px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}',
+  '.fe-rel .fe-arrow,.fe-sel .fe-arrow{fill:var(--accent)}',
+  '.flowvp[data-sel] .fe-plain .fe-arrow{opacity:.28}',
+  // 面
+  '.rk-pane{flex:none;display:flex;flex-direction:column;width:min(46%,560px);min-width:0;background:var(--surface);border-left:1px solid var(--line-strong);color:var(--ink)}',
+  'html.rk-js .rk-body:not([data-pane]) .rk-pane{display:none}',
+  '.rk-pane-head{flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--line)}',
+  '.rk-pane-kind{flex:none;display:inline-flex;align-items:center;min-height:20px;padding:0 8px;font-size:11px;font-weight:600;color:var(--ink-2);border:1px solid var(--line-strong);border-radius:10px}',
+  '.rk-pane-title{flex:1 1 auto;min-width:0;margin:0;overflow-wrap:anywhere;font-size:14px;font-weight:600;line-height:1.4}',
+  '.rk-pane-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;color:var(--ink-2);background:var(--card);border:1px solid var(--line-strong);border-radius:var(--r)}',
+  '.rk-pane-close:hover{background:var(--hover);color:var(--ink)}',
+  '.rk-pane-scroll{flex:1 1 0;min-height:0;overflow:auto;padding:12px 16px 40px;overscroll-behavior:contain}',
+  '.rk-pane-scroll:focus{outline:none}',
+  '.rk-pane-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}',
+  '.rk-pane-sum{margin:0 0 8px;color:var(--ink-2);line-height:1.6;overflow-wrap:anywhere}',
+  '.rk-pane-links{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;padding:0}',
+  '.rk-pane-links button{display:inline-flex;align-items:center;min-height:28px;padding:3px 10px;font-size:var(--fs-s);color:var(--ink-2);background:var(--card);border:1px solid var(--line-strong);border-radius:var(--r);text-align:left}',
+  '.rk-pane-links button:hover{background:var(--hover);border-color:var(--accent)}',
+  '.rk-nodoc{margin:12px 0 0;color:var(--muted);font-size:var(--fs-s)}',
+  '.rk-doc{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}',
+  '.rk-doc-title{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted)}',
+  '.rk-note{margin:8px 0;padding:6px 10px;color:var(--ink-2);border:1px dashed var(--line-strong);border-radius:var(--r)}',
+  '.rk-doc .md{min-width:0;overflow-wrap:anywhere}',
+  '.rk-doc .md>svg,.rk-doc .md>p>svg{max-width:100%;height:auto}',
+  '.rk-doc .md a.rk-cardlink{color:var(--accent-ink);background:var(--accent-soft);text-decoration:none;padding:0 5px;border-radius:var(--r-s)}',
   // 読み上げ用の、線の一覧（見えない）
   '.rk-links{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;list-style:none}',
-  // 印刷：ライトの配色・色を落とさない・図は、切らずに全体を出す
-  `@media print{:root{color-scheme:light;${vars(LIGHT)}}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.rk-flow{padding:0}.rk-scroll{overflow:visible;border:0;padding:8px}}`,
-].join('');
+  // ライト・ダークの両方で描いた図：OS の設定で、どちらかを出す
+  '.rk-dark{display:none}',
+  '@media (prefers-color-scheme:dark){.rk-light{display:none}.rk-dark{display:block}}',
+  // 狭い窓：面は、下に出る
+  '@media (max-width:760px){.rk-body{flex-direction:column}.rk-pane{width:auto;height:55%;border-left:0;border-top:1px solid var(--line-strong)}}',
+  // スクリプトが動かないとき：図は、スクロール・子ページは、図の下に、全部（選ぶ操作の部品は、出さない）
+  'html:not(.rk-js) .rk-app{min-height:0}',
+  'html:not(.rk-js) .rk-body{display:block}',
+  'html:not(.rk-js) .flowvp{height:70vh;overflow:auto}',
+  'html:not(.rk-js) .flowworld{position:relative}',
+  'html:not(.rk-js) .fc,html:not(.rk-js) .flowvp{cursor:default}',
+  'html:not(.rk-js) .rk-pane{display:block;width:auto;border-left:0;border-top:1px solid var(--line-strong)}',
+  `html:not(.rk-js) :is(.rk-pane-head,.rk-pane-sum,.rk-pane-links,${ID('noDoc')}){display:none}`,
+  'html:not(.rk-js) .rk-pane-scroll{overflow:visible}',
+  'html:not(.rk-js) .flowbar :is(button,.fb-pct){display:none}',
+  // 動きを減らす設定
+  '@media (prefers-reduced-motion:reduce){.fc,.rk-pane{transition:none!important}}',
+  // 印刷：ライトの配色・色を落とさない・操作帯と面の枠は出さない（図は、いま見ている範囲）
+  '@media print{:root{color-scheme:light}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.flowtop button{display:none}}',
+].join('\n');
 
-/** 書き出した文書の `class` に使ってよい語（検査の許可の表）。ここにない語は、許さない */
+/** 書き出した文書の `<style id="rk-flow-style">`（定数）：画面のフローの CSS＋この文書の規則 */
+export const FLOW_STYLE = `${flowScreenCss}\n${FLOW_DOC_CSS}`;
+
+/** 書き出した文書の、フローの部分（`.rk-app`）の `class` に使ってよい語（検査の許可の表）。ここにない語は、許さない。子ページの本文（`article.md` の中）は、別の検査 */
 export const FLOW_CLASSES: Readonly<Record<string, true>> = {
-  'rk-flow': true,
-  'rk-head': true,
+  'rk-app': true,
+  'rk-bar': true,
+  'rk-title': true,
   'rk-meta': true,
-  'rk-scroll': true,
-  'rk-stage': true,
-  'rk-edges': true,
+  'rk-body': true,
   'rk-links': true,
+  'rk-pane': true,
+  'rk-pane-head': true,
+  'rk-pane-kind': true,
+  'rk-pane-title': true,
+  'rk-pane-close': true,
+  'rk-pane-scroll': true,
+  'rk-pane-sum': true,
+  'rk-pane-links': true,
+  'rk-nodoc': true,
+  'rk-docs': true,
+  'rk-doc': true,
+  'rk-doc-title': true,
+  'rk-note': true,
+  flowtop: true,
+  flowbar: true,
+  flowvp: true,
+  flowworld: true,
+  flowedges: true,
+  iconbtn: true,
+  'fb-pct': true,
+  'fb-fit': true,
+  'fb-info': true,
+  lucide: true,
+  'turn-sr': true,
   fe: true,
+  'fe-plain': true,
+  'fe-back': true,
   'fe-line': true,
   'fe-arrow': true,
   'fe-label': true,
+  'fe-label-plain': true,
+  'has-lt': true,
   'fe-lt': true,
   'fe-ct': true,
   fc: true,
@@ -109,6 +145,7 @@ export const FLOW_CLASSES: Readonly<Record<string, true>> = {
   'fc-tag': true,
   'fc-title': true,
   'fc-sum': true,
+  'fc-page': true,
   'k-start': true,
   'k-step': true,
   'k-decision': true,
@@ -118,12 +155,23 @@ export const FLOW_CLASSES: Readonly<Record<string, true>> = {
   't-good': true,
   't-warn': true,
   't-bad': true,
+  md: true,
 };
 
-/** 見出しの下の、1 行の説明 */
+/** 子ページの面に出す注記（定数。検査は、この表にある文だけを許す）。`omitted`：上限を超えた・`notmd`：Markdown でないページ（HTML・フロー） */
+export const DOC_NOTES = {
+  omitted: 'この子ページは、書き出しの上限（ページ数・大きさ）を超えたため、含めていません。アプリで開いてください。',
+  notmd: 'この子ページは、Markdown ではない（HTML・フロー）ため、書き出しには含めていません。アプリで開いてください。',
+} as const;
+export type DocNote = keyof typeof DOC_NOTES;
+
+/** 操作帯の、1 行の説明 */
 export const metaLine = (flow: Flow, version: number): string =>
   `v${version}・カード ${flow.cards.length} 枚・線 ${flow.edges.length} 本・向き：${DIRECTION_LABEL[flow.direction]}`;
 
 /** 読み上げ用の、線の 1 行：`始点 → 終点（label）`。端点のカードがなければ、`id` */
 export const linkLine = (e: FlowEdge, titleOf: ReadonlyMap<string, string>): string =>
   `${titleOf.get(e.from) ?? e.from} → ${titleOf.get(e.to) ?? e.to}${e.label ? `（${e.label}）` : ''}`;
+
+/** `href` に付ける、カードへのリンク（子ページの中の `page:` のリンク）：`#card=<id>` */
+export { CARD_HASH_PREFIX } from './exportFlowScript';

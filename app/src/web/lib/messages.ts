@@ -29,6 +29,23 @@ export const htmlSaved = (size: string, lost: readonly string[]): string =>
   lost.length
     ? `HTML を保存しました（${size}）。読み込めなかったものは、文字に置き換えました：${lost.join('、')}`
     : `HTML を保存しました（${size}）`;
+/**
+ * フローの HTML を保存した（`size`：大きさの表示）。子ページ：`included` 件を入れた・`omitted` 件は、上限（`limit`：表示用）を超えて、入れなかった・`skipped` 件は、Markdown でないので、入れなかった。
+ * `lost`：読み込めず、文字に置き換えたもの（画像・実行できる枠）。入れなかったもの・置き換えたものがあれば、`warn`（注意のトースト：黙って切らない）
+ */
+export function flowHtmlSaved(
+  size: string,
+  docs: { included: number; omitted: number; skipped: number },
+  lost: readonly string[],
+  limit: string,
+): { text: string; warn: boolean } {
+  let text = `HTML を保存しました（${size}）`;
+  if (docs.included) text += `。子ページ ${docs.included} 件を含めました`;
+  if (docs.omitted) text += `。上限（${limit}）を超えた子ページ ${docs.omitted} 件は、含めていません`;
+  if (docs.skipped) text += `。Markdown でない子ページ ${docs.skipped} 件は、含めていません`;
+  if (lost.length) text += `。読み込めなかったものは、文字に置き換えました：${lost.join('、')}`;
+  return { text, warn: docs.omitted > 0 || docs.skipped > 0 || lost.length > 0 };
+}
 /** フローの HTML を、ファイルとして保存できない（作る途中の失敗・ブラウザがファイルを作れなかった） */
 export const FLOW_HTML_SAVE_FAILED = 'フローの HTML を保存できませんでした。もう一度、「HTML を保存」を押してください';
 /** フローは、PDF・PowerPoint・Markdown では保存できない（ボタンは出さない。始められたときの案内：書き出した HTML を、ブラウザの印刷から PDF にできる） */

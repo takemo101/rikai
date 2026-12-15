@@ -216,7 +216,7 @@ test('一覧の項目を押すと、そのカードへ移る（選ぶ・拡大�
   await openFlow(page);
   await expect(cardOf(page, 'reject')).toBeVisible();
   // 拡大して、窓の外にカードが出る状態にする
-  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: '拡大', exact: true }).click();
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '拡大', exact: true }).click();
   const inView = async (loc: Locator): Promise<boolean> => {
     const vp = await box(page.locator('.flowvp'));
     const b = await box(loc);

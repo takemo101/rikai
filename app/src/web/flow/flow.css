@@ -29,74 +29,109 @@
 .flowworld { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .flowedges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 
-/* 線：見える太さ 1.5px（拡大縮小しても一定：non-scaling-stroke）・押せる太さ 14px（透明） */
-.fe-line { fill: none; stroke: var(--muted); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+/* 線：見える太さ 2px（拡大縮小しても一定：non-scaling-stroke）・押せる太さ 14px（透明）。戻り線（`fe-back`：段の方向と逆）は破線。選んだ線は、太い線＋外側の光（`fe-halo`）・矢じりも大きい。
+   選んでいるものがあるとき（`.flowvp[data-sel]`）、つながらない線は薄める：選んだものに目が行く */
+.fe-line { fill: none; stroke: var(--muted); stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .fe-hit { fill: none; stroke: transparent; stroke-width: 14px; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: pointer; }
-.fe-rel .fe-line { stroke: var(--accent); }
-.fe-sel .fe-line { stroke: var(--accent); stroke-width: 3px; }
+.fe-back .fe-line { stroke-dasharray: 7 5; }
+.fe-back.fe-plain { opacity: 0.8; }
+.fe-halo { fill: none; stroke: var(--fl-halo); stroke-width: 10px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.fe-rel .fe-line { stroke: var(--accent); stroke-width: 2.5px; }
+.fe-sel .fe-line { stroke: var(--accent); stroke-width: 4px; }
 .fl-mk path { fill: var(--muted); }
 .fl-mk-rel path, .fl-mk-sel path { fill: var(--accent); }
+.flowvp[data-sel] .fe-plain { opacity: 0.28; transition: opacity 0.12s; }
 
-/* 線の札：`label`（太字）・`condition`（等幅・小さく）。固定の大きさ（文字で変えない：配置が、動かない）。長い文字は省く（全文は title・詳細） */
-.fe-label { position: absolute; display: flex; align-items: center; gap: 4px; box-sizing: border-box; padding: 0 8px; overflow: hidden; white-space: nowrap; font-size: 11px; line-height: 1; color: var(--ink-2); background: var(--paper); border: 1px solid var(--line-strong); border-radius: 12px; cursor: pointer; }
-.fe-label:hover { border-color: var(--accent); }
-.fe-label-rel { border-color: var(--accent-line); }
-.fe-label-sel { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent); font-weight: 600; box-shadow: 0 0 0 1px var(--accent); }
-.fe-lt { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; } /* label は、condition に、押しつぶされない（condition が、先に省かれる） */
-.fe-ct { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+/* 線の札：`label`（太字）。`condition` は、`label` がなければ出す（あれば、ホバーの title・詳細に出す：固定の大きさ〔文字で変えない：配置が、動かない〕に、収まらない）。
+   選んだ札は、塗りつぶす（白い文字）＋外側の光 */
+.fe-label { position: absolute; display: flex; align-items: center; gap: 4px; box-sizing: border-box; padding: 0 8px; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 1; color: var(--ink); background: var(--paper); border: 1px solid var(--line-strong); border-radius: 12px; cursor: pointer; transition: opacity 0.12s; }
+.fe-label:hover { border-color: var(--accent); z-index: 2; }
+.fe-label-rel { border-color: var(--accent); color: var(--accent-ink); }
+.fe-label-sel { z-index: 3; color: #fff; background: var(--fill); border-color: var(--fill); font-weight: 600; box-shadow: 0 0 0 4px var(--fl-halo); }
+.flowvp[data-sel] .fe-label-plain:not(:hover) { opacity: 0.55; }
+.fe-lt { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.fe-ct { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.fe-label-sel .fe-ct { color: inherit; }
+.fe-label.has-lt .fe-ct { display: none; }
 
-/* カード：種類は形（開始＝丸みの強い箱・手順＝箱・判断＝切り欠き・終了＝二重の枠）と、名前の文字。色調（tone）は、枠と地の色 */
-.fc { --tn: var(--muted); --tn-bg: var(--card); position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 12px; overflow: hidden; text-align: left; font: inherit; font-size: 13px; color: var(--ink); background: var(--tn-bg); border: 1.5px solid var(--tn); border-radius: 8px; cursor: pointer; }
-.fc.t-info { --tn: var(--accent); }
+/* カード：種類は形（開始＝丸みの強い箱・手順＝箱・判断＝切り欠き・終了＝二重の枠）と、名前の文字。色調（tone）は、枠と地の色。
+   字は、開いた倍率（0.9：`viewport.ts` の `READ_SCALE`）で、題が 13px 以上・あらすじが 11px 以上になる大きさ。
+   **選んでいるカード**（`.sel`）：accent の太い枠（3px）＋外側の光（7px）＋ 浮き（影・2px 上）＋ 地を accent で薄く染める ＋ 「✓」の札（`.fc-check`）。色だけにしない（太さ・光・✓・`aria-pressed`）。
+   **つながるカード**（`.rel`）：細い accent の枠。選んでいるものがあるとき（`.flowvp[data-sel]`）、どちらでもないカードは薄める（ホバーで戻す）。 */
+.flowvp { --fl-info: light-dark(#0e7490, #22d3ee); --fl-halo: color-mix(in srgb, var(--accent) 28%, transparent); --fl-lift: light-dark(rgba(37, 99, 235, 0.3), rgba(0, 0, 0, 0.65)); }
+.fc { --tn: var(--muted); --tn-bg: var(--card); position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 7px 12px; overflow: hidden; text-align: left; font: inherit; font-size: 13px; color: var(--ink); background: var(--tn-bg); border: 1.5px solid var(--tn); border-radius: 8px; cursor: pointer; transition: box-shadow 0.12s, transform 0.12s, opacity 0.12s; }
+.fc.t-info { --tn: var(--fl-info); } /* 「情報」は、選びの色（accent の青）と別の色（青緑）：選んだカードが、色調に埋もれない */
 .fc.t-good { --tn: var(--ok); }
 .fc.t-warn { --tn: var(--warn); }
 .fc.t-bad { --tn: var(--err); }
 .fc:is(.t-info, .t-good, .t-warn, .t-bad) { --tn-bg: color-mix(in srgb, var(--tn) 9%, var(--card)); }
 .fc:hover { box-shadow: 0 1px 6px light-dark(rgba(24, 24, 27, 0.14), rgba(0, 0, 0, 0.5)); }
-.fc.sel { outline: 2.5px solid var(--accent); outline-offset: 3px; }
 .fc.k-start { border-radius: 54px; padding-inline: 26px; }
 .fc.k-end { box-shadow: inset 0 0 0 3px var(--tn-bg), inset 0 0 0 4.5px var(--tn); }
 .fc.k-end:hover { box-shadow: inset 0 0 0 3px var(--tn-bg), inset 0 0 0 4.5px var(--tn), 0 1px 6px light-dark(rgba(24, 24, 27, 0.14), rgba(0, 0, 0, 0.5)); }
-.fc.k-decision { border: 0; background: transparent; padding-inline: 38px; }
+.fc.k-decision { border: 0; background: transparent; padding-inline: 34px; }
 .fc.k-decision:hover { box-shadow: none; }
 .fc.k-decision .fc-shape { position: absolute; inset: 0; width: 100%; height: 100%; }
 .fc.k-decision .fc-shape polygon { fill: var(--tn-bg); stroke: var(--tn); stroke-width: 1.5px; }
-.fc.k-decision.sel { outline: 0; }
-.fc.k-decision.sel .fc-shape polygon { stroke: var(--accent); stroke-width: 3px; }
+/* 選んでいる */
+.fc.sel { z-index: 2; transform: translateY(-2px); border-color: var(--accent); --tn-bg: color-mix(in srgb, var(--accent) 10%, var(--card)); outline: calc(3px * var(--fr, 1)) solid var(--accent); outline-offset: calc(1px * var(--fr, 1)); box-shadow: 0 0 0 calc(8px * var(--fr, 1)) var(--fl-halo), 0 12px 24px var(--fl-lift); }
+.fc.k-end.sel { box-shadow: inset 0 0 0 3px var(--tn-bg), inset 0 0 0 4.5px var(--accent), 0 0 0 calc(8px * var(--fr, 1)) var(--fl-halo), 0 12px 24px var(--fl-lift); }
+.fc.k-decision.sel { outline: 0; box-shadow: none; }
+.fc.k-decision.sel .fc-shape { filter: drop-shadow(0 0 calc(3px * var(--fr, 1)) var(--accent)) drop-shadow(0 8px 10px var(--fl-lift)); }
+.fc.k-decision.sel .fc-shape polygon { stroke: var(--accent); stroke-width: 4px; }
+/* 縮小しても、選びの枠・光は、画面の上で同じ太さ（`--fr`：キャンバスが、倍率の逆数を入れる：`FlowCanvas` の `commit`） */
+/* つながる */
+.fc.rel { outline: calc(2px * var(--fr, 1)) solid var(--accent-a55); outline-offset: calc(1px * var(--fr, 1)); }
+.fc.k-decision.rel { outline: 0; }
+.fc.k-decision.rel .fc-shape polygon { stroke: var(--accent); stroke-width: 2.5px; }
+.flowvp[data-sel] .fc:not(.sel, .rel) { opacity: 0.6; }
+.flowvp[data-sel] .fc:not(.sel, .rel):hover { opacity: 1; }
 .fc > :not(.fc-shape) { position: relative; }
-.fc-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; line-height: 16px; color: var(--muted); }
+.fc-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; line-height: 15px; color: var(--muted); }
+.fc-check { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; margin: -1px 0; border-radius: 50%; color: #fff; background: var(--fill); }
+.fc-check svg.lucide { width: 12px; height: 12px; stroke-width: 3; }
 .fc-kind { flex: none; font-weight: 600; }
 .fc-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 8px; }
 .fc-page { margin-left: auto; flex: none; display: inline-flex; color: var(--accent-ink); }
 .fc-page svg.lucide { width: 13px; height: 13px; }
-.fc-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.fc-sum { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 12px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+.fc-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.28; overflow-wrap: anywhere; }
+.fc-sum { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 12.5px; line-height: 1.3; color: var(--ink-2); overflow-wrap: anywhere; }
 
-/* 密度（LOD）：縮小が進むと、文字を出さない。`title`＝あらすじ・札を出さない／`box`＝題も出さず、色の箱だけ */
-.flowvp[data-lod="title"] :is(.fc-sum, .fc-head) { display: none; }
+/* 密度（LOD）：縮小が進むと、文字を出さない。`title`＝あらすじ・札を出さない（選びの「✓」だけ残す）／`box`＝題も出さず、色の箱だけ */
+.flowvp[data-lod="title"] .fc-head > :not(.fc-check) { display: none; }
+.flowvp[data-lod="title"] .fc-head:not(:has(> .fc-check)) { display: none; }
+.flowvp[data-lod="title"] .fc-sum { display: none; }
 .flowvp[data-lod="box"] :is(.fc-sum, .fc-head, .fc-title, .fe-label) { display: none; }
 .flowvp[data-lod="box"] .fc { --tn-bg: color-mix(in srgb, var(--tn) 35%, var(--card)); }
 
-/* 詳細（選んだカード・線）：図の下に重ねる帯（図の窓は、縮まない）。選んだものを覆うときだけ、上に出す（`FlowCanvas` が `data-detail` で決める）。最大で、図の 40% */
-.flowdetail { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; max-height: 40%; overflow: auto; padding: 8px 14px 10px; border-top: 1px solid var(--line-strong); background: var(--surface); box-shadow: 0 -4px 14px light-dark(rgba(24, 24, 27, 0.1), rgba(0, 0, 0, 0.4)); font-size: 13px; }
-.flowbody[data-detail="top"] .flowdetail { top: 0; bottom: auto; border-top: 0; border-bottom: 1px solid var(--line-strong); box-shadow: 0 4px 14px light-dark(rgba(24, 24, 27, 0.1), rgba(0, 0, 0, 0.4)); }
+/* 詳細（選んだカード・線）：図の下に重ねる帯（図の窓は、縮まない）。選んだものを覆うときだけ、上に出す（`FlowCanvas` が `data-detail` で決める）。最大で、図の 40%。
+   選びと同じ印：accent の太い縁・「✓ 選択中」の札（図のカードの「✓」と同じ）。「選択を外す」ボタンも置く（図の背景を押しても外れる） */
+.flowdetail { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; max-height: 40%; overflow: auto; padding: 8px 14px 10px; border-top: 3px solid var(--accent); background: var(--surface); box-shadow: 0 -6px 18px light-dark(rgba(24, 24, 27, 0.12), rgba(0, 0, 0, 0.45)); font-size: 13px; }
+.flowbody[data-detail="top"] .flowdetail { top: 0; bottom: auto; border-top: 0; border-bottom: 3px solid var(--accent); box-shadow: 0 6px 18px light-dark(rgba(24, 24, 27, 0.12), rgba(0, 0, 0, 0.45)); }
 .fd-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.fd-selmark { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 9px 0 6px; font-size: 11px; font-weight: 700; color: #fff; background: var(--fill); border-radius: 11px; }
+.fd-selmark svg.lucide { width: 13px; height: 13px; stroke-width: 3; }
 .fd-chip { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; font-size: 11px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: 10px; }
-.fd-title { min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
-.fd-open, .fd-end, .fd-links button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px; font-size: var(--fs-s); color: var(--accent-ink); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r); text-align: left; }
-.fd-open:hover, .fd-end:hover, .fd-links button:hover { background: var(--hover); border-color: var(--accent); }
-.fd-open svg.lucide { width: 14px; height: 14px; }
+.fd-title { min-width: 0; overflow-wrap: anywhere; color: var(--ink); font-size: 14px; }
+.fd-open, .fd-end, .fd-close, .fd-links button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px; font-size: var(--fs-s); color: var(--accent-ink); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r); text-align: left; }
+.fd-open:hover, .fd-end:hover, .fd-close:hover, .fd-links button:hover { background: var(--hover); border-color: var(--accent); }
+.fd-open svg.lucide, .fd-close svg.lucide { width: 14px; height: 14px; }
 .fd-open { margin-left: auto; }
+.fd-close { color: var(--ink-2); }
 .fd-sum { margin: 6px 0 0; color: var(--ink-2); line-height: 1.5; overflow-wrap: anywhere; }
 .fd-cond { margin: 6px 0 0; font-family: var(--mono); font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
 .fd-links { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; }
 .fd-links button { color: var(--ink-2); }
 .fd-more { align-self: center; color: var(--muted); font-size: var(--fs-s); }
 
-/* 左のカード一覧：`Outline`（`.toc`）と同じ作り・見た目（行・件数の札）。種類のアイコンと、子ページのリンク */
+/* 左のカード一覧：`Outline`（`.toc`）と同じ作り・見た目（行・件数の札）。種類のアイコンと、子ページのリンク。
+   選んでいる行：図のカードと同じ印（accent の太い縁・薄く染めた地・太字・「✓」） */
 .fl-item .fl-kind { flex: none; width: 13px; height: 13px; color: var(--muted); }
-.fl-item[aria-current="true"] { color: var(--accent-ink); font-weight: 600; }
+.fl-list .toc-row.cur { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent), inset 0 0 0 1px var(--accent-line); }
+.fl-item[aria-current="true"] { color: var(--accent-ink); font-weight: 700; }
 .fl-item[aria-current="true"] .fl-kind { color: var(--accent-ink); }
+.fl-check { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; color: #fff; background: var(--fill); }
+.fl-check svg.lucide { width: 11px; height: 11px; stroke-width: 3; }
 .toc-nb.fl-open { color: var(--accent-ink); text-decoration: none; }
 .toc-nb.fl-open svg.lucide { width: 14px; height: 14px; }
 .toc-nb.fl-open:hover { background: var(--hover); }
@@ -109,4 +144,4 @@
   .flowdetail { max-height: 40%; padding: 6px 10px 8px; }
   .fd-open { margin-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .fc { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .fc, .fe-label, .fe-plain { transition: none; } .fc.sel { transform: none; } }

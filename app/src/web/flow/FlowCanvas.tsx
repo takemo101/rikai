@@ -1,7 +1,7 @@
 // フローのキャンバス（F77）：窓（`.flowvp`：はみ出しは隠す・ポインター操作）→ 中身（`.flowworld`：`transform` だけで動く）→ 線（SVG）＋ カード（HTML）＋ 線の札（HTML）。
 // 拡大縮小・移動：`focus/zoom.ts` の純粋な関数（拡大表示と同じ）を、そのまま使う。**姿勢（`Pose`）は ref に持ち、`transform` を直接書く**（拡大縮小のたびに、カード 200 枚を、描き直さない）。React の状態は、倍率の表示（％）だけ。
 //   ホイール＝カーソルを中心に拡大縮小・ドラッグ＝移動（4px を超えたら：`isClickGesture`）・ダブルクリック（背景）＝全体表示 ↔ 等倍・下限は「全体に合わせる」。
-// **開いたときの倍率**（`viewport.ts` の `openPose`）：全体が 0.5 以上で収まるなら全体に合わせ、未満なら 0.6 で、開始カードを左寄り（TB は上寄り）・中央に見せる。「全体に合わせる」は、純粋な全体。
+// **開いたときの倍率**（`viewport.ts` の `openPose`）：全体が 0.75 以上で収まるなら全体に合わせ、未満なら 0.9 で、開始カードを左寄り（TB は上寄り）・中央に見せる。「全体に合わせる」は、純粋な全体。
 // 選ぶ：カード・線・線の札を押す（背景を押すと、外す）。ドラッグのあとの `click` は、選びにしない。**図の上のクリックでは、図は動かない**（拡大も移動もしない：続けてダブルクリックしても、同じカードに当たる）。
 //   中央へ寄せるのは、左の一覧・右のコメント・変更の項目から選んだとき（`flowSel` の `reveal`）だけ。詳細の帯は、図に重ねる（図の窓が、選ぶたびに、縮まない）。
 //   **カードを開く**（`page` があるもの）：ダブルクリック・詳細の「開く」（マウスだけ。新しいキーボードのショートカットは、足さない）。
@@ -31,6 +31,7 @@ import { FlowEdges } from './FlowEdges';
 import { FlowMarks } from './FlowMarks';
 import type { FlowKey } from './flowThreads';
 import type { FlowLayout } from './laid';
+import { relatedCards } from './related';
 import { newFlowEls, useFlowComments } from './useFlowComments';
 import {
   carryPose,
@@ -118,6 +119,7 @@ export function FlowCanvas({
       if (vp.current) {
         vp.current.dataset.lod = lodOf(next.scale);
         vp.current.style.setProperty('--fz', String(Math.min(4, Math.max(0.4, 1 / next.scale)))); // 番号の丸は、画面の上で、一定の大きさ
+        vp.current.style.setProperty('--fr', String(Math.min(10, Math.max(0.6, 1 / next.scale)))); // 選びの枠・光は、縮小しても、画面の上で 3px 前後（縮小が深いほど、太く）
       }
       setPct((p) => (p === pctOf(next.scale) ? p : pctOf(next.scale)));
       rememberFlow(page, { view: { ...next, cx: g.b.x + g.b.w / 2, cy: g.b.y + g.b.h / 2 } });
@@ -301,6 +303,8 @@ export function FlowCanvas({
 
   const origin = useMemo(() => ({ x: bounds.x, y: bounds.y }), [bounds.x, bounds.y]);
   const selCard = sel?.kind === 'card' ? sel.id : null;
+  // 選んでいるものとつながるカード（選んだカードの前後・選んだ線の両端）：選びと同じ印の弱い版を付け、ほかを薄める（図の読み取りを、選んだものに寄せる）
+  const related = useMemo(() => relatedCards(layout, sel), [layout, sel]);
 
   return (
     <div className="flowstage">
@@ -320,6 +324,7 @@ export function FlowCanvas({
           role="application"
           aria-label="フローの図"
           data-lod="full"
+          data-sel={sel?.kind}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
@@ -351,6 +356,7 @@ export function FlowCanvas({
                 laid={c}
                 origin={origin}
                 selected={selCard === c.card.id}
+                related={related.has(c.card.id)}
                 hasPage={!!c.card.page && !!view.pages[c.card.page]}
                 pending={pending?.kind === 'card' && pending.id === c.card.id}
                 mark={diffMarkOf(marks, c.card.id)}

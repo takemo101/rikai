@@ -44,7 +44,7 @@ function checkedBlob(html: string, problems: readonly string[]): Blob {
 }
 
 /** 同じオリジンの画像を、`data:` の URL に（同じ画像は、1 度だけ読む）。画像でなければ、投げる */
-function imageLoader(): ExportDeps['imageData'] {
+export function imageLoader(): ExportDeps['imageData'] {
   const cache = new Map<string, Promise<string>>();
   return (src) => {
     let p = cache.get(src);
@@ -82,22 +82,35 @@ function titleOf(article: HTMLElement, view: View): string {
 }
 
 /** `p` を、`ms` で打ち切る（超えたら、`ExportError`）。`p` 自体は、止められない（結果は、捨てる） */
-function within<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+export function within<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
   const { promise, resolve, reject } = Promise.withResolvers<T>();
   const t = setTimeout(() => reject(new ExportError(message)), ms);
   p.then(resolve, reject).finally(() => clearTimeout(t));
   return promise;
 }
 
+/** `renderBody` の結果：仕上げた本文（`.md` の置き場：画面の外の要素。書き出す文書には、子だけを移す）・使っている KaTeX のフォントの CSS・書き出せなかったもの */
+export interface RenderedBody {
+  body: HTMLElement;
+  fontCss: string;
+  failed: Failed;
+}
+
 /**
- * `markdown`（いま見ているページ・版の本文）から、HTML を作る。
- * 描画が終わらない（`RENDER_TIMEOUT_MS`）・上限（`MAX_BYTES`）を超える・検査が通らない、ときは、`ExportError`（保存しない）
+ * Markdown を、書き出せる本文にする（Markdown のページの書き出し〔`exportHtml`〕と、フローの子ページの書き出し〔`exportFlowPages.ts`〕が、同じ手順を使う）：
+ * 画面と同じ `mdToFragment` → 画面の外の置き場に置いて図・数式を描く（Mermaid・draw.io は、ライトとダークの両方）→ 対にする → 画像を `data:` に・枠を隔離したまま入れる（`finishBody`）。
+ * `prepare`：画面から外したあと・`finishBody` の前に、本文を書き換える（フローの子ページの、`page:` のリンク）。描画が終わらなければ、`ExportError`
  */
-export async function exportHtml(view: View, markdown: string): Promise<ExportResult> {
+export async function renderBody(
+  slug: string,
+  markdown: string,
+  deps: ExportDeps,
+  prepare?: (body: HTMLElement) => void,
+): Promise<RenderedBody> {
   const light = offscreen();
   const dark = offscreen();
   try {
-    const frag = mdToFragment(markdown, { slug: view.slug, kind: 'doc' });
+    const frag = mdToFragment(markdown, { slug, kind: 'doc' });
     const lightBlocks = $$('.mermaid-block, .drawio-block', frag);
     const darkBlocks = lightBlocks.map((b) => b.cloneNode(true) as HTMLElement); // 描く前の置き場の複製（ソースつき）
     light.append(frag);
@@ -118,36 +131,49 @@ export async function exportHtml(view: View, markdown: string): Promise<ExportRe
     pairThemes(lightBlocks, darkBlocks);
     // 画面から外す（枠の `srcdoc` が、画面の中で、読み込まれて、画面の CSP に止められないように）。以降は、本文の DOM だけを書き換える
     light.remove();
-
-    const failed = await finishBody(light, {
-      imageData: imageLoader(),
-      frame: async (n, fixed) => {
-        const url = frameUrl(view, n);
-        const srcdoc = await fetchFrameDoc(url);
-        const height = fixed ?? (await measureFrameHeight(url, ARTICLE_WIDTH)) ?? FALLBACK_HEIGHT;
-        return { srcdoc, height };
-      },
-    });
-
-    // 元の Markdown（F50 と同じ中身：コメントなし）を、UTF-8 の base64 にして、書き出す文書に持たせる（ダウンロードのボタンが使う）。ファイル名は、F50 と同じ規則
-    const md = {
-      name: markdownFileName(view.slug, view.page, view.version),
-      base64: await readBase64(new Blob([new TextEncoder().encode(markdown)])),
-      missingImages: failed.images.length,
-    };
-    const title = titleOf(light, view);
-    const toc = prepareToc(light, title); // 見出しが足りなければ、空（サイドバーなし）
-    const doc = buildDocument(light, { title, generator: `rikai ${VERSION}`, csp: HOST_CSP, toc, md });
-    const style = doc.createElement('style');
-    style.textContent = `${pruneCss(pageRules(), doc)}${fontCss}${EXPORT_CSS}${toc.length ? TOC_CSS : ''}`;
-    doc.head.append(style);
-
-    const html = serialize(doc);
-    return { blob: checkedBlob(html, auditExport(html)), failed };
+    prepare?.(light);
+    const failed = await finishBody(light, deps);
+    return { body: light, fontCss, failed };
   } finally {
     light.remove();
     dark.remove();
   }
+}
+
+/**
+ * `markdown`（いま見ているページ・版の本文）から、HTML を作る。
+ * 描画が終わらない（`RENDER_TIMEOUT_MS`）・上限（`MAX_BYTES`）を超える・検査が通らない、ときは、`ExportError`（保存しない）
+ */
+export async function exportHtml(view: View, markdown: string): Promise<ExportResult> {
+  const {
+    body: light,
+    fontCss,
+    failed,
+  } = await renderBody(view.slug, markdown, {
+    imageData: imageLoader(),
+    frame: async (n, fixed) => {
+      const url = frameUrl(view, n);
+      const srcdoc = await fetchFrameDoc(url);
+      const height = fixed ?? (await measureFrameHeight(url, ARTICLE_WIDTH)) ?? FALLBACK_HEIGHT;
+      return { srcdoc, height };
+    },
+  });
+
+  // 元の Markdown（F50 と同じ中身：コメントなし）を、UTF-8 の base64 にして、書き出す文書に持たせる（ダウンロードのボタンが使う）。ファイル名は、F50 と同じ規則
+  const md = {
+    name: markdownFileName(view.slug, view.page, view.version),
+    base64: await readBase64(new Blob([new TextEncoder().encode(markdown)])),
+    missingImages: failed.images.length,
+  };
+  const title = titleOf(light, view);
+  const toc = prepareToc(light, title); // 見出しが足りなければ、空（サイドバーなし）
+  const doc = buildDocument(light, { title, generator: `rikai ${VERSION}`, csp: HOST_CSP, toc, md });
+  const style = doc.createElement('style');
+  style.textContent = `${pruneCss(pageRules(), doc)}${fontCss}${EXPORT_CSS}${toc.length ? TOC_CSS : ''}`;
+  doc.head.append(style);
+
+  const html = serialize(doc);
+  return { blob: checkedBlob(html, auditExport(html)), failed };
 }
 
 /**

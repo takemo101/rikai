@@ -50,9 +50,9 @@ describe('密度（LOD）・全体表示', () => {
 
 describe('中央へ寄せる・見えているか', () => {
   const fit = fitOf(natOf(BOUNDS), VIEW);
-  const q = { x: 1100, y: 640 }; // 外接の左上が原点の点（読める倍率 0.6 でも、移動の範囲に収まる所）
+  const q = { x: 1100, y: 640 }; // 外接の左上が原点の点（読める倍率 0.9 でも、移動の範囲に収まる所）
 
-  test('点が、窓の真ん中に来る。全体が読めない（0.5 未満）なら、倍率は、読める倍率（READ_SCALE）まで上がる', () => {
+  test('点が、窓の真ん中に来る。全体が読めない（0.75 未満）なら、倍率は、読める倍率（READ_SCALE）まで上がる', () => {
     expect(fit).toBeLessThan(OPEN_FIT_MIN);
     const p = centerOn(fitPose(fit), BOUNDS, VIEW, fit, q);
     expect(p.scale).toBeCloseTo(READ_SCALE, 5);
@@ -61,11 +61,11 @@ describe('中央へ寄せる・見えているか', () => {
     expect(s.y).toBeCloseTo(VIEW.h / 2, 3);
   });
 
-  test('開いたときと同じ規則：読める倍率（0.6）の姿勢なら、倍率は変えない（動かすだけ）。全体が 0.5 以上で読める図は、拡大しない', () => {
+  test('開いたときと同じ規則：読める倍率（0.9）の姿勢なら、倍率は変えない（動かすだけ）。全体が 0.75 以上で読める図は、拡大しない', () => {
     const open = openPose(BOUNDS, VIEW, 'LR', { x: BOUNDS.x, y: 400, w: 240, h: 108 });
     expect(open.scale).toBe(READ_SCALE);
     expect(centerOn(open, BOUNDS, VIEW, fit, q).scale).toBe(READ_SCALE);
-    const small: Rect = { x: 0, y: 0, w: 1000, h: 400 };
+    const small: Rect = { x: 0, y: 0, w: 700, h: 300 };
     const smallFit = fitOf(natOf(small), VIEW);
     expect(smallFit).toBeGreaterThanOrEqual(OPEN_FIT_MIN);
     expect(centerOn(fitPose(smallFit), small, VIEW, smallFit, { x: 500, y: 200 }).scale).toBe(smallFit);
@@ -100,29 +100,32 @@ describe('開いたときの倍率（openPose・readableScale）', () => {
   const wide: Rect = { x: 100, y: -40, w: 6000, h: 2000 }; // 横長：全体に合わせると 0.2 に届かない
   const cardAt = (x: number, y: number): Rect => ({ x, y, w: 240, h: 108 });
 
-  test('規則：全体が収まる倍率が 0.5 以上なら全体に合わせ、未満なら 0.6。境の値は、全体に合わせる側', () => {
+  test('規則：全体が収まる倍率が 0.75 以上なら全体に合わせ、未満なら 0.9。境の値は、全体に合わせる側', () => {
     expect(readableScale(1)).toBe(1);
     expect(readableScale(OPEN_FIT_MIN)).toBe(OPEN_FIT_MIN);
     expect(readableScale(OPEN_FIT_MIN - 0.001)).toBe(READ_SCALE);
     expect(readableScale(0.19)).toBe(READ_SCALE);
-    expect(READ_SCALE).toBe(0.6);
-    expect(OPEN_FIT_MIN).toBe(0.5);
+    expect(READ_SCALE).toBe(0.9);
+    expect(OPEN_FIT_MIN).toBe(0.75);
   });
 
-  test('密度（LOD）との整合：読める倍率は、あらすじ・札まで出る（full）。開く倍率（0.5 以上）は、題が出る（box にならない）', () => {
+  test('密度（LOD）との整合：読める倍率は、あらすじ・札まで出る（full）。開く倍率（0.75 以上）は、あらすじまで出る（full）。読める倍率でカードの字が読める大きさ（題 13px・あらすじ 11px 以上）', () => {
     expect(READ_SCALE).toBeGreaterThanOrEqual(LOD_SUMMARY);
     expect(lodOf(READ_SCALE)).toBe('full');
     expect(OPEN_FIT_MIN).toBeGreaterThan(LOD_TITLE);
-    expect(lodOf(OPEN_FIT_MIN)).not.toBe('box');
+    expect(lodOf(OPEN_FIT_MIN)).toBe('full');
+    // カードの字（`flow.css`：題 15px・あらすじ 12.5px）を、読める倍率で画面に出したときの大きさ
+    expect(15 * READ_SCALE).toBeGreaterThanOrEqual(13);
+    expect(12.5 * READ_SCALE).toBeGreaterThanOrEqual(11);
   });
 
-  test('全体が 0.5 以上：全体に合わせる（中央）。開始カードの位置は、使わない', () => {
-    const small: Rect = { x: 0, y: 0, w: 1000, h: 400 };
+  test('全体が 0.75 以上：全体に合わせる（中央）。開始カードの位置は、使わない', () => {
+    const small: Rect = { x: 0, y: 0, w: 700, h: 300 };
     const p = openPose(small, VIEW, 'LR', cardAt(0, 150));
     expect(p).toEqual(fitPose(fitOf(natOf(small), VIEW)));
   });
 
-  test('LR：0.6 で、開始カードの左端が、窓の左寄り（外接の余白の分）・高さは、窓の真ん中', () => {
+  test('LR：0.9 で、開始カードの左端が、窓の左寄り（外接の余白の分）・高さは、窓の真ん中', () => {
     const start = cardAt(wide.x, 800);
     const p = openPose(wide, VIEW, 'LR', start);
     expect(p.scale).toBe(READ_SCALE);
@@ -134,7 +137,7 @@ describe('開いたときの倍率（openPose・readableScale）', () => {
     expect(isShown(p, wide, VIEW, { x: start.x - wide.x, y: start.y - wide.y, w: start.w, h: start.h })).toBe(true);
   });
 
-  test('TB：0.6 で、開始カードの上端が、窓の上寄り・横は、窓の真ん中', () => {
+  test('TB：0.9 で、開始カードの上端が、窓の上寄り・横は、窓の真ん中', () => {
     const tall: Rect = { x: -40, y: 100, w: 700, h: 6000 };
     const start = cardAt(tall.x + (tall.w - 240) / 2, tall.y);
     const p = openPose(tall, VIEW, 'TB', start);
@@ -187,7 +190,7 @@ describe('resizedPose（窓の大きさが変わった）', () => {
     expect(resizedPose(fitPose(was), nat, small, VIEW)).toEqual(fitPose(fitOf(nat, VIEW)));
   });
 
-  test('読める倍率（0.6）・動かした位置は、保つ（移動の範囲には収める）', () => {
+  test('読める倍率（0.9）・動かした位置は、保つ（移動の範囲には収める）', () => {
     const open: Pose = { scale: READ_SCALE, x: 120, y: 0 };
     expect(resizedPose(open, nat, VIEW, { w: 900, h: 640 })).toEqual(clampPan(open, nat, { w: 900, h: 640 }));
     expect(resizedPose(open, nat, VIEW, { w: 900, h: 640 }).scale).toBe(READ_SCALE);

@@ -2,8 +2,8 @@
 // **キーボード**：Tab の止まりは 1 つ（`stopIndex`）・↑↓・Home・End でカードの間・←→で、行の中（項目 ↔ 子ページのリンク）。部品の中の移動で、グローバルなショートカットではない（Q8）。
 // 順は、原本（AI が書いた順）。件数は、そのカードに付いた未解決のコメント（付け先は、`locateFlow` で探し直す：版をまたいで、付いてくる）。コメントの印を隠すモード（F56）でも、一覧の数は出す。
 // 選んでいるもの・描いているフローは、`store/flowSel.ts`（本文の側と、このストアでつなぐ：互いに import しない）。
-import { CircleStop, Diamond, FileText, type LucideIcon, Play, Square } from 'lucide-react';
-import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { Check, CircleStop, Diamond, FileText, type LucideIcon, Play, Square } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import type { FlowKind } from '../../shared/flow';
 import { locateThreads, openCountsByCard } from '../flow/flowThreads';
 import { KIND_LABEL } from '../lib/flowNames';
@@ -30,6 +30,14 @@ export function CardList({ view }: { view: View }) {
     const here = threads.filter((t) => t.page === view.page);
     return openCountsByCard(locateThreads(here, view.page, view.version, flow), here);
   }, [threads, view.page, view.version, flow, shown]);
+
+  // 図で選んだとき、その行が一覧の外にあれば、見える所へ（動きなし・足りない分だけ）。一覧から選んだときは、すでに見えている（何も動かない）
+  const selId = sel?.kind === 'card' ? sel.id : null;
+  useEffect(() => {
+    if (!selId || !shown) return;
+    for (const el of nav.current?.querySelectorAll<HTMLElement>('.fl-item') ?? [])
+      if (el.dataset.card === selId) el.scrollIntoView?.({ block: 'nearest' });
+  }, [selId, shown]);
 
   if (!shown || !flow || flow.cards.length === 0) return null;
   const cards = flow.cards;
@@ -93,6 +101,11 @@ export function CardList({ view }: { view: View }) {
               >
                 <Icon className="fl-kind" aria-hidden="true" focusable="false" />
                 <span className="t">{c.title}</span>
+                {here ? (
+                  <span className="fl-check" title="選択中" aria-hidden="true">
+                    <Check focusable="false" />
+                  </span>
+                ) : null}
               </button>
               {n || child ? (
                 <span className="toc-ns">

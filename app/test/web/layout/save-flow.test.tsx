@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { type Flow, serializeFlow } from '../../../src/shared/flow';
 import { App } from '../../../src/web/App';
 import { ExportError } from '../../../src/web/doc/export/exportCommon';
-import { exportFlowHtml } from '../../../src/web/doc/export/exportFlow';
+import { exportFlowHtml, type FlowExportResult } from '../../../src/web/doc/export/exportFlow';
 import { startPdfSave } from '../../../src/web/layout/pdfSave';
 import { startPptxSave } from '../../../src/web/layout/pptxSave';
 import { saveBlob } from '../../../src/web/lib/download';
@@ -69,7 +69,11 @@ const server = () =>
   });
 const jsonBtn = () => byId('btn-save-flow') as HTMLButtonElement;
 const htmlBtn = () => byId('btn-save-html') as HTMLButtonElement;
-const okBlob = (size = 2048) => ({ blob: new Blob([new Uint8Array(size)], { type: 'text/html' }) });
+const okBlob = (size = 2048, docs = { included: 0, omitted: 0, skipped: 0 }, failed: string[] = []) => ({
+  blob: new Blob([new Uint8Array(size)], { type: 'text/html' }),
+  docs,
+  failed,
+});
 async function openFlow(hash = '#/demo/root'): Promise<void> {
   server();
   location.hash = hash;
@@ -88,7 +92,8 @@ test('フローのページ：保存は「フロー（JSON）を保存」と「H
   }
   expect(jsonBtn().getAttribute('title')).toContain('demo-v3.flow.json');
   expect(jsonBtn().getAttribute('title')).toContain('原本と同じ');
-  expect(htmlBtn().getAttribute('title')).toContain('スクリプトを含まない');
+  expect(htmlBtn().getAttribute('title')).toContain('全画面で拡大縮小');
+  expect(htmlBtn().getAttribute('title')).toContain('子ページ');
   expect(document.getElementById('btn-save-md')).toBeNull();
   expect(document.getElementById('btn-save-pdf')).toBeNull();
   expect(document.getElementById('btn-save-pptx')).toBeNull();
@@ -124,13 +129,38 @@ test('HTML：exportFlowHtml が、いま見ている版の原本・ページの�
   await openFlow('#/demo/root/v1');
   fireEvent.click(htmlBtn());
   await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1));
-  const [source, info] = vi.mocked(exportFlowHtml).mock.calls[0] as [string, { title: string; version: number }];
+  const [source, info, viewArg] = vi.mocked(exportFlowHtml).mock.calls[0] as [
+    string,
+    { title: string; version: number },
+    { slug: string; pages: Record<string, { title: string }> },
+  ];
   expect(source).toBe(serializeFlow(flowOf(1)));
   expect(info).toEqual({ title: '経費の申請', version: 1 });
+  expect(viewArg.slug).toBe('demo'); // 子ページの題・種類・最新の版を、トピックから引く
+  expect(viewArg.pages.plain?.title).toBe('平文');
   expect(vi.mocked(saveBlob).mock.calls[0]?.[0]).toBe('demo-v1.html');
   await waitFor(() => expect(byId('toast')).toHaveTextContent('HTML を保存しました（5 KB）'));
   expect(byId('toast')).not.toHaveClass('err');
   await waitFor(() => expect(htmlBtn()).toBeEnabled());
+});
+
+test('HTML：子ページの件数を、トーストで知らせる。上限で含めなかった・Markdown でなくて含めなかった・読み込めなかったものがあれば、注意のトースト（黙って切らない）', async () => {
+  vi.mocked(exportFlowHtml).mockResolvedValueOnce(okBlob(3 * 1024, { included: 2, omitted: 0, skipped: 0 }));
+  await openFlow();
+  fireEvent.click(htmlBtn());
+  await waitFor(() => expect(byId('toast')).toHaveTextContent('子ページ 2 件を含めました'));
+  expect(byId('toast')).not.toHaveClass('err');
+  await waitFor(() => expect(htmlBtn()).toBeEnabled());
+  vi.mocked(exportFlowHtml).mockResolvedValueOnce(
+    okBlob(3 * 1024, { included: 50, omitted: 3, skipped: 1 }, ['実行できる枠 1']),
+  );
+  fireEvent.click(htmlBtn());
+  await waitFor(() =>
+    expect(byId('toast')).toHaveTextContent('上限（50 ページ・5 MB）を超えた子ページ 3 件は、含めていません'),
+  );
+  expect(byId('toast')).toHaveTextContent('Markdown でない子ページ 1 件は、含めていません');
+  expect(byId('toast')).toHaveTextContent('実行できる枠 1');
+  expect(byId('toast')).toHaveClass('err');
 });
 
 test('HTML：検査で拒まれたら、その文言のエラーのトースト（保存しない）。それ以外の失敗は、一般の文言（内部の詳細を出さない）', async () => {
@@ -151,7 +181,7 @@ test('HTML：検査で拒まれたら、その文言のエラーのトースト�
 });
 
 test('HTML：作っている間は、押せない（aria-busy・二重に始めない）', async () => {
-  let done: (v: ReturnType<typeof okBlob>) => void = () => {};
+  let done: (v: FlowExportResult) => void = () => {};
   vi.mocked(exportFlowHtml).mockReturnValue(new Promise((r) => (done = r)));
   await openFlow();
   fireEvent.click(htmlBtn());

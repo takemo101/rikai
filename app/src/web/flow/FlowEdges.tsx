@@ -4,7 +4,7 @@
 import { memo, useMemo } from 'react';
 import type { FlowTarget } from '../store/flowSel';
 import { DIFF_MARK, diffMarkOf, type FlowDiffMark, type FlowDiffMarks } from './diffMarks';
-import { edgePath } from './edgePath';
+import { edgePath, isBackEdge } from './edgePath';
 import type { FlowLayout, LaidEdge, Rect } from './laid';
 
 export interface FlowEdgesProps {
@@ -20,6 +20,8 @@ export interface FlowEdgesProps {
 }
 
 const MARKERS = { plain: 'fl-arrow', rel: 'fl-arrow-rel', sel: 'fl-arrow-sel' } as const;
+/** 矢じりの大きさ（世界の座標：線の太さに依らず、読める大きさ）。選んだ線は、少し大きい */
+const MARKER_SIZE = { plain: 12, rel: 12, sel: 15 } as const;
 
 /** その線が、選んだカードにつながっているか・選んだ線か */
 function stateOf(e: LaidEdge, sel: FlowTarget | null): 'sel' | 'rel' | 'plain' {
@@ -30,7 +32,10 @@ function stateOf(e: LaidEdge, sel: FlowTarget | null): 'sel' | 'rel' | 'plain' {
 
 export const FlowEdges = memo(function FlowEdges({ layout, selected, pendingId, marks, reg, onPick }: FlowEdgesProps) {
   const { bounds } = layout;
-  const paths = useMemo(() => layout.edges.map((e) => edgePath(e.points)), [layout.edges]);
+  const paths = useMemo(
+    () => layout.edges.map((e) => edgePath(e.points, layout.direction)),
+    [layout.edges, layout.direction],
+  );
   return (
     <>
       <svg
@@ -50,8 +55,8 @@ export const FlowEdges = memo(function FlowEdges({ layout, selected, pendingId, 
               viewBox="0 0 10 10"
               refX="9"
               refY="5"
-              markerWidth="10"
-              markerHeight="10"
+              markerWidth={MARKER_SIZE[k]}
+              markerHeight={MARKER_SIZE[k]}
               markerUnits="userSpaceOnUse"
               orient="auto"
             >
@@ -63,11 +68,18 @@ export const FlowEdges = memo(function FlowEdges({ layout, selected, pendingId, 
           const st = stateOf(e, selected);
           const d = paths[i] ?? '';
           const mk = diffMarkOf(marks, e.id);
-          const cls = ['fe', `fe-${st}`, e.id === pendingId ? 'pending' : '', mk ? DIFF_MARK[mk].cls : '']
+          const cls = [
+            'fe',
+            `fe-${st}`,
+            isBackEdge(e.points, layout.direction) ? 'fe-back' : '',
+            e.id === pendingId ? 'pending' : '',
+            mk ? DIFF_MARK[mk].cls : '',
+          ]
             .filter(Boolean)
             .join(' ');
           return (
             <g key={e.id} className={cls} data-edge={e.id} ref={(el) => reg('g', e.id, el)}>
+              {st === 'sel' ? <path className="fe-halo" d={d} /> : null}
               <path className="fe-line" d={d} markerEnd={`url(#${MARKERS[st]})`} />
               {/* biome-ignore lint/a11y/noStaticElementInteractions: 押せる太い透明の線（マウスだけ）。線は、詳細の「つながる線」・線の札（ボタン）からも選べる */}
               <path
@@ -144,7 +156,13 @@ function EdgeLabel({
   return (
     <button
       type="button"
-      className={['fe-label', `fe-label-${state}`, pending ? 'pending' : '', mark ? DIFF_MARK[mark].cls : '']
+      className={[
+        'fe-label',
+        `fe-label-${state}`,
+        label ? 'has-lt' : '',
+        pending ? 'pending' : '',
+        mark ? DIFF_MARK[mark].cls : '',
+      ]
         .filter(Boolean)
         .join(' ')}
       data-edge-label={edge.id}
