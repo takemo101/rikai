@@ -31,12 +31,15 @@ import {
 } from './exportFlowDom';
 import {
   CARD_HASH_PREFIX,
+  DOC_ISLAND,
   DOC_NOTES,
   type DocNote,
   FLOW_CSP,
   FLOW_SCREEN_STYLE_ID,
   FLOW_STYLE,
   FLOW_STYLE_ID,
+  isDocClass,
+  isIslandClass,
 } from './exportFlowParts';
 import { STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
 import { IMAGE_DATA_URL } from './exportZip';
@@ -59,7 +62,23 @@ const PATH_RE = /^[MLCz0-9 .,-]*$/;
 const CARD_LINK_RE = new RegExp(`^${CARD_HASH_PREFIX}([A-Za-z0-9][A-Za-z0-9_.:-]{0,63})$`);
 
 /** 外へ読みに行く CSS の記述（`url(` は、`#`・`data:` の先だけ許す）・古い実行の記述 */
-const CSS_BAD = /@import|expression\(|javascript:|behavior\s*:|-moz-binding|url\(\s*(?!["']?(?:data:|#))/i;
+const CSS_BAD =
+  /@import|expression\(|javascript:|behavior\s*:|-moz-binding|url\(\s*(?!["']?(?:data:|#))|(?<![\w-])(?:-webkit-)?(?:image-set|image|src|cross-fade|element|paint)\(/i;
+/** 子ページの図の CSS（`<style>`・`style` 属性）：上に加えて、`\`（CSS のエスケープ：`u\72l(`・`@\69mport` は、`url(`・`@import` と同じ意味になり、上の文字の検査をすり抜ける）は、持たせない */
+const CSS_BAD_DOC = new RegExp(`${CSS_BAD.source}|\\\\`, 'i');
+
+/** 子ページの検査の説明に付ける、ページの印（`（子ページ <ID>）`：ページの ID は、`FLOW_PAGE_ID` の形〔小文字・数字・ハイフン〕で、資料の中身ではない）。書き出しが、これを読んで、どの子ページかを利用者に知らせる */
+export const DOC_PAGE_MARK = (page: string): string =>
+  FLOW_PAGE_ID.test(page) ? `（子ページ ${page}）` : '（子ページ）';
+/** 説明（`problems`）から、子ページの ID を集める */
+export function docPagesOf(problems: readonly string[]): string[] {
+  const ids = new Set<string>();
+  for (const p of problems) {
+    const m = /（子ページ ([a-z0-9][a-z0-9-]{0,47})）$/.exec(p);
+    if (m?.[1]) ids.add(m[1]);
+  }
+  return [...ids];
+}
 
 /** 説明に入れてよい、要素・属性の名前（パーサーが決めた名前：短く・文字を絞る） */
 const nameOf = (s: string): string =>
@@ -137,22 +156,29 @@ const DOC_FORBIDDEN_ATTR = new Set([
 ]);
 /** URL の検査をしない属性（人の読む文字：`url(` の文字を書いてあっても、読み込まれない） */
 const TEXT_ATTR = /^(?:alt|title|aria-[a-z-]+|data-[a-z0-9_.:-]+)$/;
-/** 図・数式の置き場（中は、Mermaid・draw.io・KaTeX の出力。`id`・`style` などを持つ） */
-const ISLAND = '.mermaid-block, .drawio-block, .math-block, .math-inline';
 
 /** 子ページ 1 つ（`article.md`）の検査。`linkable`：リンクの行き先にしてよいカードの `id`（子ページを持つカード） */
-function auditDocBody(root: Element, linkable: ReadonlySet<string>, bad: (s: string) => void): void {
+function auditDocBody(root: Element, linkable: ReadonlySet<string>, report: (s: string) => void, page: string): void {
+  // どの子ページか（ページの ID：資料の中身ではない）を、説明に付ける（書き出しが、利用者に知らせる：`exportFlowHtml`）
+  const bad = (s: string): void => report(`${s}${DOC_PAGE_MARK(page)}`);
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
   if (walker.nextNode()) bad('子ページの本文に、コメントがあります');
   for (const e of root.querySelectorAll('*')) {
     const tag = e.localName.toLowerCase();
-    const island = !!e.closest(ISLAND);
+    const island = !!e.closest(DOC_ISLAND);
     const svgNs = e.namespaceURI === 'http://www.w3.org/2000/svg';
     if (DOC_FORBIDDEN.has(tag) && !(svgNs && tag === 'title'))
       bad(`子ページの本文に、許可していない要素があります：<${nameOf(tag)}>`);
     else if (tag === 'style' && !(island && svgNs)) bad('子ページの本文に、<style> があります');
     else if (tag === 'foreignobject' && !island) bad('子ページの本文に、<foreignObject> があります');
-    else if (tag === 'style' && CSS_BAD.test(e.textContent ?? '')) bad('子ページの図の <style> が、外を読みに行きます');
+    else if (tag === 'style' && CSS_BAD_DOC.test(e.textContent ?? ''))
+      bad('子ページの図の <style> が、外を読みに行きます');
+    // `class`：図・数式の外は、許可表の語だけ・図・数式の中身は、文書の部品の名前だけ拒む（置き場そのものは、外と同じ表）
+    const inside = !!e.parentElement?.closest(DOC_ISLAND);
+    const inFmt = !!e.closest('.fmt');
+    for (const token of e.getAttribute('class')?.split(/\s+/).filter(Boolean) ?? [])
+      if (inside ? !isIslandClass(token) : !isDocClass(token, inFmt))
+        bad(`子ページの本文に、許可していないクラスがあります：<${nameOf(tag)}>`);
     for (const attr of [...e.attributes]) {
       const name = attr.name.toLowerCase();
       const v = attr.value;
@@ -169,9 +195,14 @@ function auditDocBody(root: Element, linkable: ReadonlySet<string>, bad: (s: str
         } else if (!/^(?:#|data:image\/)/i.test(v.trim()) || /^data:image\/svg/i.test(v.trim()))
           bad(`子ページの本文に、外を読みに行く参照があります：${where}`);
       } else if (name === 'src') {
-        if (tag !== 'img' || !IMAGE_DATA_URL.test(v) || v.slice(v.indexOf(',') + 1).length % 4 !== 0)
+        if (
+          tag !== 'img' ||
+          !IMAGE_DATA_URL.test(v) ||
+          /^data:image\/svg/i.test(v) ||
+          v.slice(v.indexOf(',') + 1).length % 4 !== 0
+        )
           bad(`子ページの本文に、data: の画像でない src があります：${where}`);
-      } else if (!TEXT_ATTR.test(name) && CSS_BAD.test(v))
+      } else if (!TEXT_ATTR.test(name) && (name === 'style' ? CSS_BAD_DOC : CSS_BAD).test(v))
         bad(`子ページの本文に、外を読む・動かす記述があります：${where}`);
     }
   }
@@ -317,7 +348,8 @@ export function auditFlowExport(
   // ---- 子ページの領域 ----
   if (paneOk && pane) {
     const linkable = new Set(flow.cards.filter((c) => c.page && docs.some((d) => d.page === c.page)).map((c) => c.id));
-    for (const art of pane.querySelectorAll('.rk-docs > .rk-doc > article')) auditDocBody(art, linkable, bad);
+    for (const art of pane.querySelectorAll('.rk-docs > .rk-doc > article'))
+      auditDocBody(art, linkable, bad, art.parentElement?.getAttribute('data-doc') ?? '');
     const notes = [...pane.querySelectorAll('.rk-doc > p.rk-note')].map((p) => p.textContent);
     if (notes.some((t) => !Object.values(DOC_NOTES).includes((t ?? '') as (typeof DOC_NOTES)[DocNote])))
       bad('子ページの注記が、定数と一致しません');

@@ -19,8 +19,7 @@ import { pageKey } from '../../api/queries';
 import { queryClient } from '../../api/queryClient';
 import type { View } from '../../lib/view';
 import { ExportError } from './exportCommon';
-import type { DocNote } from './exportFlowParts';
-import { CARD_HASH_PREFIX } from './exportFlowParts';
+import { CARD_HASH_PREFIX, DOC_ISLAND, type DocNote, isDocClass, isIslandClass } from './exportFlowParts';
 import type { Failed } from './exportHtml';
 import { imageLoader, renderBody } from './exportPage';
 import { ASSET_ATTR } from './exportScript';
@@ -82,18 +81,45 @@ function linkCards(body: HTMLElement, cardOf: ReadonlyMap<string, string>): void
   }
 }
 
+/** 本文に入れない要素（文字にする）：画面の本文の無害化は通るが、この文書の検査が許さないもの（動画・音声・地図）。標準の書き出しは、そのまま入れる */
+const REPLACED = 'video, audio, source, track, picture, canvas, map, area';
+const IMG_DATA = /^data:image\/(?!svg)[a-z0-9.+-]+;base64,[A-Za-z0-9+/]*={0,2}$/i;
+
 /**
- * 仕上げた本文の、書き出し向けの後始末：`#card=` 以外のリンクは、文字にする（外へ移る道を、作らない）・`id`・`name` は、図・数式の中以外から外す（文書の部品の `id` に、重ならない）。
- * 図・数式の中（Mermaid・draw.io・KaTeX）は、内部の参照（`url(#…)`・`<use href="#…">`）が、`id` に頼るので、そのまま
+ * 仕上げた本文の、書き出し向けの後始末（検査 `auditFlowExport` が通るように、**書き出す側で、先に、文字にする・落とす**：検査は、緩めない）：
+ *  - `#card=` 以外のリンクは、文字にする（外へ移る道を、作らない）。
+ *  - 動画・音声・地図（`REPLACED`）は、中の文字だけにする。`data:` でない画像・SVG の画像（`data:image/svg…`：「画像を新しいタブで開く」で、単独の文書として開き得る）・base64 でない `data:` の画像は、代わりの文字（`.img-blocked`）にする（`failed.images` に数える）。
+ *  - `class` は、許可表（`isDocClass`）の語だけ残す（図・数式の中身は、文書の部品の名前〔`isIslandClass`〕だけ落とす）：AI が、文書の部品・画面の CSS のクラスを付けて、文書全体を覆う偽の面・見えない文字を作る道を、断つ。
+ *  - `id`・`name` は、図・数式の中以外から外す（文書の部品の `id` に、重ならない）。図・数式の中（Mermaid・draw.io・KaTeX）は、内部の参照（`url(#…)`・`<use href="#…">`）が、`id` に頼るので、そのまま。
  */
-function tidy(body: HTMLElement): void {
+function tidy(body: HTMLElement, failed: Failed): void {
   for (const a of body.querySelectorAll('a')) {
     if (a.classList.contains('rk-cardlink') && a.getAttribute('href')?.startsWith(CARD_HASH_PREFIX)) continue;
     a.replaceWith(...a.childNodes);
   }
+  for (const el of body.querySelectorAll(REPLACED)) el.replaceWith(...el.childNodes);
+  for (const img of body.querySelectorAll('img')) {
+    if (IMG_DATA.test(img.getAttribute('src') ?? '')) continue;
+    const alt = img.getAttribute('alt')?.trim() || '画像';
+    const name = alt.length > 40 ? `${alt.slice(0, 40)}…` : alt;
+    failed.images.push(name);
+    const note = body.ownerDocument.createElement('span');
+    note.className = 'img-blocked';
+    note.textContent = `（画像を書き出せませんでした：${name}）`;
+    img.replaceWith(note);
+  }
   for (const img of body.querySelectorAll(`img[${ASSET_ATTR}]`)) img.removeAttribute(ASSET_ATTR); // zip の名前の印：この文書には、ダウンロードがない
+  for (const el of body.querySelectorAll('[class]')) {
+    const inside = !!el.parentElement?.closest(DOC_ISLAND);
+    const inFmt = !!el.closest('.fmt');
+    const keep = (el.getAttribute('class') ?? '')
+      .split(/\s+/)
+      .filter((t) => t && (inside ? isIslandClass(t) : isDocClass(t, inFmt)));
+    if (keep.length) el.setAttribute('class', keep.join(' '));
+    else el.removeAttribute('class');
+  }
   for (const el of body.querySelectorAll('[id], [name]')) {
-    if (el.closest('.mermaid-block, .drawio-block, .math-block, .math-inline')) continue;
+    if (el.closest(DOC_ISLAND)) continue;
     el.removeAttribute('id');
     el.removeAttribute('name');
   }
@@ -154,7 +180,7 @@ export async function collectFlowPages(view: Pick<View, 'slug' | 'pages'>, flow:
       },
       (b) => linkCards(b, cardOf),
     );
-    tidy(rendered.body);
+    tidy(rendered.body, rendered.failed);
     const size = sizeOf(rendered.body);
     if (total + size > DOC_BYTES_MAX) {
       full = true; // これ以降は、詰めない（カードの順に、前から詰める）

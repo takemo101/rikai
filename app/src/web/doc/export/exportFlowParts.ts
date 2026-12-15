@@ -35,14 +35,14 @@ export const FLOW_DOC_CSS = [
   '[hidden]{display:none!important}',
   'html,body{height:100%;margin:0}',
   'body{background:var(--paper);color:var(--ink)}',
-  '.rk-app{display:flex;flex-direction:column;min-height:100%}',
+  'body>.rk-app{display:flex;flex-direction:column;min-height:100%}',
   'html.rk-js body{overflow:hidden}',
-  'html.rk-js .rk-app{position:fixed;inset:0;min-height:0}',
+  'html.rk-js body>.rk-app{position:fixed;inset:0;min-height:0}',
   // 上の操作帯：画面の `.flowtop`・`.flowbar` と同じ。題は、左に
   '.rk-title{margin:0;flex:none;max-width:min(40ch,50%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600;line-height:1.4;color:var(--ink)}',
   '.flowbar .fb-info{overflow:hidden;text-overflow:ellipsis}',
-  '.rk-body{position:relative;flex:1 1 0;min-height:0;display:flex}',
-  `.rk-body .flowvp{min-width:0}`,
+  '.rk-app>.rk-body{position:relative;flex:1 1 0;min-height:0;display:flex}',
+  '.rk-app>.rk-body>.flowvp{min-width:0}',
   '.flowvp:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}',
   '.fe-label{cursor:default}',
   '.fe-arrow{fill:var(--muted)}',
@@ -50,7 +50,7 @@ export const FLOW_DOC_CSS = [
   '.flowvp[data-sel] .fe-plain .fe-arrow{opacity:.28}',
   // 面
   '.rk-pane{flex:none;display:flex;flex-direction:column;width:min(46%,560px);min-width:0;background:var(--surface);border-left:1px solid var(--line-strong);color:var(--ink)}',
-  'html.rk-js .rk-body:not([data-pane]) .rk-pane{display:none}',
+  'html.rk-js .rk-app>.rk-body:not([data-pane]) .rk-pane{display:none}',
   '.rk-pane-head{flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 10px 6px 14px;border-bottom:1px solid var(--line)}',
   '.rk-pane-kind{flex:none;display:inline-flex;align-items:center;min-height:20px;padding:0 8px;font-size:11px;font-weight:600;color:var(--ink-2);border:1px solid var(--line-strong);border-radius:10px}',
   '.rk-pane-title{flex:1 1 auto;min-width:0;margin:0;overflow-wrap:anywhere;font-size:14px;font-weight:600;line-height:1.4}',
@@ -67,19 +67,21 @@ export const FLOW_DOC_CSS = [
   '.rk-doc{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}',
   '.rk-doc-title{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted)}',
   '.rk-note{margin:8px 0;padding:6px 10px;color:var(--ink-2);border:1px dashed var(--line-strong);border-radius:var(--r)}',
+  // 子ページの本文が、どんなクラス・位置の指定を持っても、この区画の外へ出ない（`position: fixed`・`absolute` の基準になり、はみ出しは切る）：クラスの許可表（検査）の、もう一重の守り
+  '.rk-docs>.rk-doc{contain:layout paint}',
   '.rk-doc .md{min-width:0;overflow-wrap:anywhere}',
   '.rk-doc .md>svg,.rk-doc .md>p>svg{max-width:100%;height:auto}',
   '.rk-doc .md a.rk-cardlink{color:var(--accent-ink);background:var(--accent-soft);text-decoration:none;padding:0 5px;border-radius:var(--r-s)}',
   // 読み上げ用の、線の一覧（見えない）
-  '.rk-links{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;list-style:none}',
+  '.rk-app>.rk-links{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;list-style:none}',
   // ライト・ダークの両方で描いた図：OS の設定で、どちらかを出す
   '.rk-dark{display:none}',
   '@media (prefers-color-scheme:dark){.rk-light{display:none}.rk-dark{display:block}}',
   // 狭い窓：面は、下に出る
-  '@media (max-width:760px){.rk-body{flex-direction:column}.rk-pane{width:auto;height:55%;border-left:0;border-top:1px solid var(--line-strong)}}',
+  '@media (max-width:760px){.rk-app>.rk-body{flex-direction:column}.rk-pane{width:auto;height:55%;border-left:0;border-top:1px solid var(--line-strong)}}',
   // スクリプトが動かないとき：図は、スクロール・子ページは、図の下に、全部（選ぶ操作の部品は、出さない）
-  'html:not(.rk-js) .rk-app{min-height:0}',
-  'html:not(.rk-js) .rk-body{display:block}',
+  'html:not(.rk-js) body>.rk-app{min-height:0}',
+  'html:not(.rk-js) .rk-app>.rk-body{display:block}',
   'html:not(.rk-js) .flowvp{height:70vh;overflow:auto}',
   'html:not(.rk-js) .flowworld{position:relative}',
   'html:not(.rk-js) .fc,html:not(.rk-js) .flowvp{cursor:default}',
@@ -175,3 +177,34 @@ export const linkLine = (e: FlowEdge, titleOf: ReadonlyMap<string, string>): str
 
 /** `href` に付ける、カードへのリンク（子ページの中の `page:` のリンク）：`#card=<id>` */
 export { CARD_HASH_PREFIX } from './exportFlowScript';
+
+// ---- 子ページの本文の `class`（許可表） ----
+// 子ページの本文は、AI が書いた Markdown（生の HTML を含む）から作る。`class` は、無害化（`PURIFY`）を通っても残るので、**文書の部品の名前（`rk-app`・`fc`・`rk-pane` …）や、画面の CSS のクラス**（`turn-sr`・`viewpop` …）を付けて、
+// 文書全体を覆う偽の面・見えない文字を作れてしまう。そこで、**本文が、実際に使うクラスだけ**を許す（書き出し `tidy()` が、ほかを落とす・検査 `auditDocBody` が、表にないものを拒む）。
+
+/** 本文のどこにでも付いてよいクラス：本文の描画が付けるもの（`md`・コードの言語・タスク・アラート・図・数式・代わりの文字・`page:` のカードへのリンク・ライト／ダークの対） */
+const DOC_CLASS_ANY =
+  /^(?:rk-cardlink|rk-light|rk-dark|img-blocked|mm-err|dx-note|mermaid-block|mermaid-error|drawio-block|math-(?:block|inline|src|out|done|error)|task-(?:item|box|done)|language-[A-Za-z0-9_+#.-]{1,40})$/;
+/** 整形ブロック（`.fmt`：diff・json・terminal・trace）の中だけのクラス：`fmt.ts` が付けるもの */
+const DOC_CLASS_FMT =
+  /^(?:fmt|fmt-(?:diff|json|term|trace)|dl|meta|hunk|add|del|a-[fg]\d{1,3}|a-[bdiu]|j[bcklnps]|t[bdmnrstz])$/;
+/** 図・数式の中身（Mermaid・draw.io・KaTeX が作る要素）に付いてはいけないクラス：文書の部品・画面のフローの部品の名前（`FLOW_CLASSES`）と、その選びの印。図の中のクラス名は、AI が、図の定義（`classDef` など）で、決められる */
+const FLOW_STATE_CLASSES: Readonly<Record<string, true>> = {
+  sel: true,
+  rel: true,
+  'fe-rel': true,
+  'fe-sel': true,
+  'fe-label-rel': true,
+  'fe-label-sel': true,
+  'fc-check': true,
+  'fc-halo': true,
+  pending: true,
+};
+/** 図・数式の外：`class` の 1 語が、許されるか。`fmt` の語は、`.fmt` の中（`inFmt`）だけ */
+export const isDocClass = (token: string, inFmt: boolean): boolean =>
+  DOC_CLASS_ANY.test(token) || ((inFmt || token === 'fmt' || token.startsWith('fmt-')) && DOC_CLASS_FMT.test(token));
+/** 図・数式の中身：`class` の 1 語が、許されるか（文書の部品・画面のフローの部品の名前だけを、拒む） */
+export const isIslandClass = (token: string): boolean =>
+  !(Object.hasOwn(FLOW_CLASSES, token) || Object.hasOwn(FLOW_STATE_CLASSES, token) || token.startsWith('rk-'));
+/** 図・数式の置き場（中は、Mermaid・draw.io・KaTeX の出力）：`tidy`・検査が、同じ範囲を見る */
+export const DOC_ISLAND = '.mermaid-block, .drawio-block, .math-block, .math-inline';

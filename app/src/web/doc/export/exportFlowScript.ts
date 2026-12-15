@@ -5,7 +5,7 @@
 //
 // ## 役目
 //   1. **全画面の図の、拡大縮小・移動**（画面の `FlowCanvas` と同じ操作・同じ規則）：ホイール（Ctrl＋ホイール＝トラックパッドのピンチ）・2 本指のピンチ・ドラッグ・ダブルクリック（背景：全体 ↔ 等倍）・ボタン（縮小・拡大・全体に合わせる）。
-//      倍率の下限は「全体に合わせる」・上限は 800%。**開いたときの倍率**：全体が収まる倍率が 0.5 以上なら全体・未満なら 0.6 で、開始カードを左寄り（`TB` は上寄り）・中央に見せる。密度（LOD）：縮小が進むと、あらすじ・題を出さない（`data-lod`）。
+//      倍率の下限は「全体に合わせる」・上限は 800%。**開いたときの倍率**：全体が収まる倍率が OPEN_FIT_MIN（0.75）以上なら全体・未満なら READ_SCALE（0.9） で、開始カードを左寄り（`TB` は上寄り）・中央に見せる。密度（LOD）：縮小が進むと、あらすじ・題を出さない（`data-lod`）。
 //      計算（`FLOW_MATH_SOURCE`）は、画面の純粋関数（`focus/zoom.ts`・`flow/viewport.ts`）と同じ式：**単体テストが、同じ文字列を実行して、画面の関数と、答えを突き合わせる**（食い違えば、落ちる）。
 //   2. **カードを選ぶ**（押す・Tab で届いて Enter）：そのカードに `sel`・つながる線に `fe-rel`（線の札に `fe-label-rel`）・つながるカードに `rel` を付ける（画面の印の流儀）。右（狭い窓は下）の面が開き、題・種類・あらすじ・つながる線（押すと、そのカードへ移る）と、
 //      **そのカードの `page` の子ページ**（書き出した文書に、描いて入れてある `section.rk-doc`）を出す。子ページ内の `a[href="#card=<id>"]`（`page:` のリンク）を押すと、ハッシュが変わり、そのカードへ移る。
@@ -184,7 +184,7 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
     var bounds = { x: 0, y: 0, w: world.offsetWidth, h: world.offsetHeight };
     var nat = natOf(bounds);
     var cards = Array.prototype.slice.call(world.querySelectorAll('.fc'));
-    var byId = {};
+    var byId = Object.create(null);
     var i;
     for (i = 0; i < cards.length; i++) {
       var cid = cards[i].getAttribute('data-card');
@@ -192,7 +192,7 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
       cards[i].setAttribute('aria-pressed', 'false');
     }
     var edges = [];
-    var labels = {};
+    var labels = Object.create(null);
     var labelEls = world.querySelectorAll('.fe-label');
     for (i = 0; i < labelEls.length; i++) labels[labelEls[i].getAttribute('data-edge-label')] = labelEls[i];
     var gs = world.querySelectorAll('g.fe');
@@ -205,8 +205,8 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
         label: Object.prototype.hasOwnProperty.call(labels, eid) ? labels[eid] : null
       });
     }
-    var docs = {};
-    var docEls = pane.querySelectorAll('.rk-doc');
+    var docs = Object.create(null);
+    var docEls = pane.querySelectorAll('.rk-docs > .rk-doc');
     for (i = 0; i < docEls.length; i++) docs[docEls[i].getAttribute('data-doc')] = docEls[i];
     function has(map, key) {
       return key !== null && Object.prototype.hasOwnProperty.call(map, key);
@@ -530,4 +530,4 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
  * `STANDALONE_FLOW_SCRIPT` の SHA-256（base64）。書き出した文書の CSP が、この値のスクリプトだけを許す（`FLOW_CSP`）。
  * **スクリプトを変えたら、この値も変える**：単体テストが、スクリプトから求めた値と比べ、食い違えば、正しい値を示して落ちる
  */
-export const FLOW_SCRIPT_SHA256 = 'sXZYxY0RTza9fUnPXMIDKAu1HMqFzu/kIBSrlXZceBM=';
+export const FLOW_SCRIPT_SHA256 = 'rjEBJHKZZmBnGGU5ghFJlJ0Rqiejy+SLb8XiDmF5CQY=';

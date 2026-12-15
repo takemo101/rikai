@@ -168,7 +168,7 @@ async function shot(p: Page, name: string): Promise<void> {
 
 const BT = '```';
 const BOSS_MD = `# 上長の承認\n\n金額が大きいときは、上長が承認します。[支払いの注意](page:pay-note) と [外のページ](https://example.com/a) と [無いページ](page:nowhere)。\n\n## 条件\n\n| 金額 | 承認者 |\n| --- | --- |\n| 5 万円以上 | 上長 |\n| 50 万円以上 | 部長 |\n\n${BT}js\nconst limit = 50000;\n${BT}\n\n数式 $x^2 + y^2$ と\n\n$$\\frac{a}{b}$$\n\n${BT}mermaid\ngraph TD; A[申請]-->B[承認]\n${BT}\n\n![縞](assets/pic.png)\n\n> [!NOTE]\n> 注意書きです。\n`;
-const EVIL_MD = `# 悪い子ページ\n\n<img src=x onerror="window.__xss=11">\n\n<script>window.__xss=12</script>\n\n[js](javascript:window.__xss=13) [外](https://example.com/evil)\n\n<a href="https://example.com/b" onclick="window.__xss=14">リンク</a>\n\n<iframe src="https://example.com/"></iframe>\n\n<svg onload="window.__xss=15"></svg>\n`;
+const EVIL_MD = `# 悪い子ページ\n\n<img src=x onerror="window.__xss=11">\n\n<script>window.__xss=12</script>\n\n[js](javascript:window.__xss=13) [外](https://example.com/evil)\n\n<a href="https://example.com/b" onclick="window.__xss=14">リンク</a>\n\n<iframe src="https://example.com/"></iframe>\n\n<svg onload="window.__xss=15"></svg>\n\n<div class="rk-app fc turn-sr viewpop"><p>偽の面</p></div>\n\n<video src="data:video/mp4;base64,AAAA">動画の代わり</video>\n\n<img alt="図" src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=">\n`;
 /** 子ページを持つフロー：上長・支払いに子ページ・「差し戻す」には、子ページがない */
 const FLOWP = () => {
   const f = FLOW(2);
@@ -857,6 +857,24 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await expect(p.locator('section[data-doc="boss-note"]')).toContainText('リンク');
     await expect(p.locator('section[data-doc="boss-note"]')).toContainText('外');
     expect(await p.locator('script').count()).toBe(1);
+    // クラスの偽装：文書の部品の名前・画面の CSS のクラスは、落ちる（本物の .rk-app は、1 つだけ）・文字だけが残る・窓を覆わない
+    expect(await p.locator('.rk-app').count()).toBe(1);
+    await expect(p.locator('section[data-doc="boss-note"]')).toContainText('偽の面');
+    expect(
+      await p
+        .locator(
+          'section[data-doc="boss-note"] [class*="rk-app"], section[data-doc="boss-note"] .fc, section[data-doc="boss-note"] .turn-sr, section[data-doc="boss-note"] .viewpop',
+        )
+        .count(),
+    ).toBe(0);
+    const fake = await rectOf(p, 'section[data-doc="boss-note"] p:has-text("偽の面")');
+    const pane = await rectOf(p, '#rk-pane');
+    expect(fake.x).toBeGreaterThanOrEqual(pane.x - 1);
+    expect(fake.right).toBeLessThanOrEqual(pane.right + 1);
+    // 動画・SVG の画像は、書き出されない：文字・代わりの文字になる（保存は、止まらない）。トーストで知らせる
+    await expect(p.locator('section[data-doc="boss-note"]')).toContainText('動画の代わり');
+    expect(await p.locator('section[data-doc="boss-note"] :is(video, img)').count()).toBe(0);
+    await expect(p.locator('section[data-doc="boss-note"] .img-blocked', { hasText: '図' })).toHaveCount(1);
     expect(o.requests).toEqual([]);
     expect(o.errors).toEqual([]);
     expect(o.pageErrors).toEqual([]);

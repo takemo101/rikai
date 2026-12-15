@@ -6,7 +6,7 @@
 import { type Flow, readFlow } from '../../../shared/flow';
 import type { FlowLayout } from '../../flow/laid';
 import type { View } from '../../lib/view';
-import { auditFlowExport, type FlowDocMeta } from './auditFlowExport';
+import { auditFlowExport, docPagesOf, type FlowDocMeta } from './auditFlowExport';
 import { assertExportable, ExportError, serialize } from './exportCommon';
 import { pageRules, pruneCss } from './exportCss';
 import { buildFlowDocument, type FlowExportInfo } from './exportFlowDom';
@@ -57,7 +57,14 @@ export async function exportFlowHtml(
   const screen = doc.getElementById(FLOW_SCREEN_STYLE_ID);
   if (screen) screen.textContent = `${pruneCss(pageRules(), doc)}${pages.fontCss}`;
   const out = serialize(doc);
-  assertExportable(out, auditFlowExport(out, flow, info, docMetaOf(pages.pages)));
+  const problems = auditFlowExport(out, flow, info, docMetaOf(pages.pages));
+  // 子ページの本文が原因なら、どの子ページかを知らせる（ページの ID：資料の中身ではない）。ほかは、一般の文言（`assertExportable`）
+  const bad = docPagesOf(problems);
+  if (bad.length)
+    throw new ExportError(
+      `子ページ ${bad.slice(0, 5).join('・')}${bad.length > 5 ? ' ほか' : ''} の本文が、書き出しの安全の検査に通らなかったため、保存できませんでした。そのページの本文を、確かめてください`,
+    );
+  assertExportable(out, problems);
   return {
     blob: new Blob([out], { type: 'text/html;charset=utf-8' }),
     docs: {

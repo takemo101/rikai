@@ -168,13 +168,14 @@ const visibleDocs = (): string[] =>
     .filter((d) => !d.hidden)
     .map((d) => d.getAttribute('data-doc') ?? '');
 
-function mount(hash = ''): void {
+function mount(hash = '', before?: () => void): void {
   const built = buildFlowDocument(FLOW, LAYOUT, { title: '題', version: 1 }, PAGES);
   document.documentElement.className = '';
   document.body.replaceChildren(...Array.from(built.body.childNodes, (n) => document.importNode(n, true)));
   window.history.replaceState(null, '', `/${hash}`);
   viewport = WIDE;
   roCallbacks = [];
+  before?.(); // 実行部が走る前に、文書を、書き換える
   new Function(STANDALONE_FLOW_SCRIPT)();
 }
 const run = (): void => {
@@ -529,4 +530,18 @@ test('通信・eval・HTML の組み立てを、しない', () => {
   mount();
   click(card('boss'));
   expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test('子ページの本文の中の、偽の .rk-doc（生の HTML）は、子ページの一覧に数えない：本物の .rk-docs > .rk-doc だけが、出し入れの対象', () => {
+  const fake = document.createElement('div');
+  fake.className = 'rk-doc';
+  fake.setAttribute('data-doc', 'pay-note');
+  fake.textContent = '偽';
+  mount('', () => document.querySelector('section[data-doc="pay-note"] article')?.append(fake)); // 本物のあとに、数えられる位置
+  click(card('boss'));
+  expect((document.querySelector('section[data-doc="pay-note"]') as HTMLElement).hidden).toBe(true); // 本物が、ちゃんと隠れる（偽の要素に、取り違えない）
+  expect(fake.hidden).toBe(false); // 出し入れの対象でない
+  click(card('pay'));
+  expect((document.querySelector('section[data-doc="pay-note"]') as HTMLElement).hidden).toBe(false);
+  expect((document.querySelector('section[data-doc="boss-approval"]') as HTMLElement).hidden).toBe(true);
 });

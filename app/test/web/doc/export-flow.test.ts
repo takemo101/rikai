@@ -721,6 +721,121 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
       ).setAttribute('style', 'background:url(https://example.com/x)'),
   ],
   ['子ページの article に属性', (d) => docBody(d).setAttribute('onclick', 'alert(1)')],
+  // ---- 独立レビューの指摘（FlowExportSec）：先に落ちることを確かめた穴 ----
+  [
+    '子ページに <area href=外>',
+    (d) => {
+      const map = d.createElement('map');
+      const a = d.createElement('area');
+      a.setAttribute('href', 'https://example.com/');
+      map.append(a);
+      docBody(d).append(map);
+    },
+  ],
+  [
+    '子ページの svg の <a xlink:href=外>',
+    (d) => {
+      const s = d.createElementNS(svgNs, 'svg');
+      const a = d.createElementNS(svgNs, 'a');
+      a.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', 'https://example.com/');
+      s.append(a);
+      docBody(d).append(s);
+    },
+  ],
+  [
+    '子ページに <video src=data:>',
+    (d) => {
+      const v = d.createElement('video');
+      v.setAttribute('src', 'data:video/mp4;base64,AAAA');
+      docBody(d).append(v);
+    },
+  ],
+  [
+    '子ページの <img src=data:image/svg+xml;base64>',
+    (d) => {
+      const i = d.createElement('img');
+      i.setAttribute('src', 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=');
+      docBody(d).append(i);
+    },
+  ],
+  [
+    '子ページの img の src を data:image/svg+xml に',
+    (d) =>
+      $(d, 'section[data-doc="boss-approval"] img').setAttribute('src', 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4='),
+  ],
+  [
+    '子ページに class="rk-app" の偽の面（文書の部品の名前）',
+    (d) => {
+      const x = d.createElement('div');
+      x.className = 'rk-app';
+      x.textContent = '偽';
+      docBody(d).append(x);
+    },
+  ],
+  [
+    '子ページの要素に、画面の CSS に当たるクラス（fc）',
+    (d) => docBody(d).querySelector('p')?.setAttribute('class', 'fc'),
+  ],
+  ['子ページの要素に、任意のクラス', (d) => docBody(d).querySelector('p')?.setAttribute('class', 'hidden')],
+  [
+    '子ページの図の中に、文書の部品のクラス（rk-pane）',
+    (d) => {
+      const b = d.createElement('div');
+      b.className = 'mermaid-block';
+      const s = d.createElementNS(svgNs, 'svg');
+      const g = d.createElementNS(svgNs, 'g');
+      g.setAttribute('class', 'rk-pane');
+      s.append(g);
+      b.append(s);
+      docBody(d).append(b);
+    },
+  ],
+  ...(
+    [
+      ['image-set()', 'svg{background:image-set("https://example.com/x.png" 1x)}'],
+      ['-webkit-image-set()', 'svg{background:-webkit-image-set("https://example.com/x.png" 1x)}'],
+      ['src()', 'svg{background:src("https://example.com/x.png")}'],
+      ['image()', 'svg{background:image("https://example.com/x.png")}'],
+      ['cross-fade()', 'svg{background:cross-fade("https://example.com/x.png",none)}'],
+      ['エスケープした url(', 'svg{background:u\\72l(https://example.com/x.png)}'],
+      ['エスケープした @import', '@\\69mport "https://example.com/x.css";'],
+      ['エスケープした image-set(', 'svg{background:image\\2d set("https://example.com/x.png" 1x)}'],
+    ] as const
+  ).map(([name, css]): [string, (doc: Document) => void] => [
+    `図の <style> に ${name}`,
+    (d) => {
+      const b = d.createElement('div');
+      b.className = 'mermaid-block';
+      const s = d.createElementNS(svgNs, 'svg');
+      const st = d.createElementNS(svgNs, 'style');
+      st.textContent = css;
+      s.append(st);
+      b.append(s);
+      docBody(d).append(b);
+    },
+  ]),
+  [
+    '図の要素の style 属性に image-set(',
+    (d) => {
+      const b = d.createElement('div');
+      b.className = 'drawio-block';
+      const s = d.createElementNS(svgNs, 'svg');
+      s.setAttribute('style', 'background:image-set("https://example.com/x.png" 1x)');
+      b.append(s);
+      docBody(d).append(b);
+    },
+  ],
+  [
+    '図の要素の style 属性にエスケープした url(',
+    (d) => {
+      const b = d.createElement('div');
+      b.className = 'drawio-block';
+      const s = d.createElementNS(svgNs, 'svg');
+      s.setAttribute('style', 'background:u\\72l(https://example.com/x.png)');
+      b.append(s);
+      docBody(d).append(b);
+    },
+  ],
   [
     '子ページの注記の段落に、要素を足す',
     (d) => {

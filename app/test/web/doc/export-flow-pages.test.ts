@@ -104,7 +104,8 @@ test('標準の書き出しと同じ描画：見出し・表・コード・数�
   expect(intro.querySelector('[id], [name], [target], [data-page], .pagelink')).toBeNull();
   // 実行できる枠は、入れない：代わりの文字（トーストで知らせる）
   expect(intro.querySelector('iframe')).toBeNull();
-  expect(intro.querySelector('.htmlapp .img-blocked')?.textContent).toContain('実行できる枠');
+  expect(intro.querySelector('.htmlapp')).toBeNull(); // 枠の置き場のクラス（画面の CSS に当たる）は、残さない
+  expect([...intro.querySelectorAll('.img-blocked')].map((e) => e.textContent).join()).toContain('実行できる枠');
   expect(r.failed.frames).toEqual(['実行できる枠 1']);
   // フォントは、同じ面を 1 度だけ（子ページが 2 つあっても）
   const faces = r.fontCss.split('@font-face').slice(1);
@@ -211,4 +212,64 @@ test('子ページのない・子ページが Markdown でないだけのフロ�
   const r = await exportFlowHtml(serializeFlow(flow), { title: 't', version: 1 }, view);
   expect(r.docs).toEqual({ included: 0, omitted: 0, skipped: 1 });
   expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test('後始末（tidy）：AI が付けたクラスは、許可表の語だけ残る（文書の部品・画面の CSS のクラスは、落ちる）。`rk-app` の偽装は、クラスのない要素（文字）になる', async () => {
+  seed(
+    'intro',
+    '<div class="rk-app fc turn-sr hidden">偽の面</div>\n\n<p class="rk-pane md">段落</p>\n\n- [x] 完了\n\n```js\nconst a = 1;\n```\n',
+  );
+  seed('detail', '# 詳細\n');
+  const r = await collectFlowPages(view, FLOW);
+  const intro = r.pages[0]?.body as HTMLElement;
+  expect(intro.textContent).toContain('偽の面');
+  expect(intro.querySelector('.rk-app, .fc, .turn-sr, .hidden, .rk-pane, .md')).toBeNull();
+  expect(intro.innerHTML).not.toMatch(/rk-app|turn-sr|rk-pane|hidden/);
+  // 本文が使うクラスは、残る
+  expect(intro.querySelector('li.task-item .task-box')).not.toBeNull();
+  expect(intro.querySelector('li.task-done')).not.toBeNull();
+  expect(intro.querySelector('code.language-js')).not.toBeNull();
+});
+
+test('後始末（tidy）：動画・音声・地図は文字になる・SVG の画像・base64 でない data: の画像は、代わりの文字（書き出せなかったものに数える）。検査は、緩めない', async () => {
+  seed(
+    'intro',
+    '<video src="data:video/mp4;base64,AAAA">動画の代わり</video>\n\n<map name="m"><area href="https://example.com/"></map>\n\n<img alt="図 A" src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=">\n\n<img alt="図 B" src="data:image/svg+xml,%3Csvg/%3E">\n\n<img alt="図 C" src="data:image/png;base64,iVBORw0KGgo=">\n',
+  );
+  seed('detail', '# 詳細\n');
+  const r = await collectFlowPages(view, FLOW);
+  const intro = r.pages[0]?.body as HTMLElement;
+  expect(intro.querySelector('video, audio, source, map, area')).toBeNull();
+  expect(intro.textContent).toContain('動画の代わり');
+  expect([...intro.querySelectorAll('img')].map((i) => i.getAttribute('alt'))).toEqual(['図 C']);
+  expect(r.failed.images).toEqual(['図 A', '図 B']);
+  expect([...intro.querySelectorAll('.img-blocked')].map((e) => e.textContent)).toEqual([
+    '（画像を書き出せませんでした：図 A）',
+    '（画像を書き出せませんでした：図 B）',
+  ]);
+  // 書き出した文書は、検査を通る
+  const out = await exportFlowHtml(serializeFlow(FLOW), { title: 'フロー', version: 3 }, view);
+  expect(out.failed).toEqual(expect.arrayContaining(['図 A', '図 B']));
+});
+
+test('子ページの検査に落ちたら、どの子ページか（ページの ID）を、利用者に知らせる。保存しない。メッセージに、本文は入れない', async () => {
+  seed('intro', '# はじめに\n');
+  seed('detail', '# 詳細\n');
+  // 書き出しの手順の外で、許可外のものが入った状況：`renderBody` の結果に、スクリプトの要素を混ぜる
+  vi.mocked(exportPage.renderBody).mockImplementationOnce(async () => {
+    const body = document.createElement('div');
+    body.innerHTML = '<p>まとも</p>';
+    return { body, fontCss: '', failed: { images: [], frames: [] } };
+  });
+  vi.mocked(exportPage.renderBody).mockImplementationOnce(async () => {
+    const body = document.createElement('div');
+    body.append(document.createElement('iframe'));
+    body.append('秘密の本文');
+    return { body, fontCss: '', failed: { images: [], frames: [] } };
+  });
+  const err = await exportFlowHtml(serializeFlow(FLOW), { title: 'フロー', version: 3 }, view).catch((e: Error) => e);
+  expect(err).toBeInstanceOf(ExportError);
+  expect((err as Error).message).toContain('detail');
+  expect((err as Error).message).not.toContain('intro');
+  expect((err as Error).message).not.toContain('秘密の本文');
 });
