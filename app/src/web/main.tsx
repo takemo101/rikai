@@ -15,6 +15,7 @@ import './layout/slide.css';
 import './panel/slides.css';
 import './layout/slideOverview.css';
 import './compare/compare.css';
+import './flow/flow.css';
 import './focus/focus.css';
 import './styles/connectors.css';
 

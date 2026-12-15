@@ -35,7 +35,7 @@ import { UNDO_GRACE_MS, UNDO_WINDOW_MS } from '../shared/undo';
 import { normAnchor } from './anchor';
 import { normAnswer } from './ask';
 import { decodeImage, IMG_NAME_RE } from './image';
-import { allTopicsClosed, nextId, type Store } from './store';
+import { allTopicsClosed, kindEntry, nextId, type Store } from './store';
 import { HttpError, now, str } from './util';
 
 /** 全トピックが閉じたときの動き。既定は何もしない。サーバーのプロセス（rikai serve）が、「いつ終わるか」の待ちを始める処理を入れる（すぐには終わらない：閲覧が続く）。テストでも差し替える */
@@ -381,7 +381,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
             title: pg.title,
             version: pg.versions,
             file: pageFileOf(meta, t.page, pg.versions),
-            ...(pg.kind === 'html' ? { kind: 'html' as const } : {}),
+            ...kindEntry(pg.kind ?? 'md'),
           };
           items.push({
             thread: t.id,
@@ -397,6 +397,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
                   ...(t.anchor.rect ? { region: t.anchor.rect } : {}),
                   ...(t.anchor.sel ? { sel: t.anchor.sel } : {}),
                   ...(t.anchor.slide ? { slide: t.anchor.slide } : {}),
+                  ...(t.anchor.flow ? { flow: t.anchor.flow } : {}),
                 }
               : null,
             ...(resolveChange ? { userMarked: t.resolved ? ('resolved' as const) : ('reopened' as const) } : {}),

@@ -48,6 +48,38 @@ describe('ケース', () => {
     }
   });
 
+  test('フローのコメントは、本物の検査を通って、AI が受け取る出力に入る：anchor.flow・label・where（保存したファイルの、そのカード・線の行）', () => {
+    const c = CASES.find((x) => x.id === 'flow-revise');
+    assert.ok(c);
+    const fx = buildFixture(c);
+    try {
+      const [card, edge] = fx.feedback.items;
+      assert.deepEqual(card?.anchor?.flow, { kind: 'card', id: 'needfix', title: '修正が必要？' });
+      assert.equal(card?.anchor?.label, 'カード：修正が必要？');
+      assert.equal(edge?.anchor?.flow?.id, 'clear>shelve');
+      assert.equal(edge?.anchor?.label, '線：権利を確認する → 公開を見送る（問題あり）');
+      assert.equal(card?.anchor?.quote, '');
+      const file = fx.files.find((f) => f.id === 'root');
+      assert.equal(file?.kind, 'flow');
+      const lines = (file?.body ?? '').split('\n');
+      for (const [item, needle] of [
+        [card, '"id": "needfix"'],
+        [edge, '"label": "問題あり"'],
+      ] as const) {
+        const [from, to] = item?.anchor?.where?.lines ?? [0, 0];
+        assert.ok(
+          lines.slice(from - 1, to).some((l) => l.includes(needle)),
+          `where.lines が、付け先を指さない: ${needle}`,
+        );
+        assert.equal(item?.anchor?.where?.version, 1);
+      }
+      assert.deepEqual(fx.spec.commentedFlow, { cards: ['needfix'], edges: ['clear>shelve'] });
+      assert.match(buildPrompt(c, fx), /````json\n\{\n {2}"direction": "TB"/);
+    } finally {
+      fx.dispose();
+    }
+  });
+
   test('frameMeta・範囲のコメントは、本物の検査を通って、AI が受け取る出力に入る', () => {
     const c = CASES.find((x) => x.id === 'frame-range');
     assert.ok(c);

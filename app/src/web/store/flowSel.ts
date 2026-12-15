@@ -1,0 +1,105 @@
+// フローのページ（F77）の、画面の状態の置き場（Zustand）：描いているフロー（検査済み）・選んでいるカード／線・左の一覧から「中央へ寄せて」と頼まれたカード・ページごとの覚え（メモリ：保存しない）。
+// 置き場の理由（`docs/architecture.md`〔状態の所有〕）：**書くのは `flow/FlowView.tsx`・`flow/FlowCanvas.tsx`（選ぶ）と `layout/CardList.tsx`（一覧から選ぶ）**・読むのは、キャンバス・一覧・詳細。
+// 左の一覧（`layout/`）と、本文（`flow/`）は、互いに import しない：このストアが、2 つをつなぐ（`slides.ts` と同じ）。
+// **詳細（`detail`）**：選んだカード・線の詳細を、モーダルで見ているか（`flow/FlowModal.tsx`）。選ぶ（1 回押す）だけでは開かない：選んでいるものを、もう一度押す・「詳細を見る」・ダブルクリックで開く。Esc は `lib/escape.ts` の 1 段（`closeDetail`）。
+// **覚え**（`slug/page` ごと・メモリ）：子ページを開いて、戻ったとき、選んでいたカードと、拡大縮小・移動の姿勢を、戻す（設計書 §2.6・§7.2）。保存しない（リロードで消える）。
+import { create } from 'zustand';
+import type { Flow } from '../../shared/flow';
+
+/** 選んでいるもの：カード・線（`id` は、フローの中で一意：検査済み） */
+export interface FlowTarget {
+  kind: 'card' | 'edge';
+  id: string;
+}
+
+/** 拡大縮小・移動の姿勢（`focus/zoom.ts` の `Pose`）と、そのときの全体の中心（世界の座標：版が変わって、配置の外接が動いても、同じ所を見せる） */
+export interface FlowViewMemory {
+  scale: number;
+  x: number;
+  y: number;
+  cx: number;
+  cy: number;
+}
+
+export interface PageMemory {
+  sel: FlowTarget | null;
+  view: FlowViewMemory | null;
+}
+
+/** 右のパネルの絞り込み（フローのページ）：`sel`＝選んでいるカード・線のコメントだけ（選んでいなければ、すべて）・`all`＝すべて。未解決・解決済み・すべて（`tab`）とは、直交する。タブの間だけ覚える（保存しない） */
+export type FlowFilter = 'sel' | 'all';
+
+/** ページごとの覚え（`slug/page`。メモリだけ）。ストアの外：変えても、画面を描き直さない */
+const memory = new Map<string, PageMemory>();
+
+export const recallFlow = (page: string): PageMemory => memory.get(page) ?? { sel: null, view: null };
+export function rememberFlow(page: string, patch: Partial<PageMemory>): void {
+  memory.set(page, { ...recallFlow(page), ...patch });
+}
+/** 試験用：覚えを空にする */
+export function forgetFlows(): void {
+  memory.clear();
+}
+
+interface FlowStore {
+  /** 描いているフローの、ページ（`slug/page`）と版（`View.key`）・検査済みのフロー。描いている間だけ値がある（アンマウントで空に） */
+  page: string | null;
+  key: string | null;
+  flow: Flow | null;
+  /** 選んでいるカード・線（なければ null） */
+  sel: FlowTarget | null;
+  /** 左の一覧・右のコメントから選んだ：キャンバスが、そのカード・線を中央へ寄せる。`n` は連番（同じものを続けて選んでも、動く） */
+  reveal: { kind: FlowTarget['kind']; id: string; n: number } | null;
+  /** 詳細（モーダル）を開いているか：開いている間の中身は、いま選んでいるカード・線（`sel`）。モーダルの中で、つながる線から移るときは、選びを移す（`select`）。選びが外れたら、閉じる */
+  detail: boolean;
+  openDetail: () => void;
+  closeDetail: () => void;
+  /** 右のパネルの絞り込み（`FlowFilter`）。既定は、選んだもの */
+  filter: FlowFilter;
+  setFilter: (filter: FlowFilter) => void;
+  /** フローを描き始めた・版が変わった（ページが同じなら、選びは保つ。違えば、そのページの覚えから） */
+  publish: (page: string, key: string, flow: Flow) => void;
+  /** 描くのをやめた（アンマウント）。**まだ、自分（`page`）のものが入っているときだけ**空にする：フローからフローへ移るとき、新しい方の `publish` が先で、古い方の片づけ（`useEffect` の戻り）が後に走る。その片づけが、新しい方を消さない */
+  retract: (page: string) => void;
+  /** 選ぶ（null で外す）。`reveal`：左の一覧から（キャンバスが、中央へ寄せる）。覚えにも入れる */
+  select: (target: FlowTarget | null, reveal?: boolean) => void;
+}
+
+export const useFlowSel = create<FlowStore>()((set, get) => ({
+  page: null,
+  key: null,
+  flow: null,
+  sel: null,
+  reveal: null,
+  detail: false,
+  openDetail: () => set((s) => (s.sel && !s.detail ? { detail: true } : s)),
+  closeDetail: () => set((s) => (s.detail ? { detail: false } : s)),
+  filter: 'sel',
+  setFilter: (filter) => set((s) => (s.filter === filter ? s : { filter })),
+  publish: (page, key, flow) =>
+    set((s) => ({
+      page,
+      key,
+      flow,
+      sel: s.page === page ? s.sel : recallFlow(page).sel,
+      reveal: null,
+      detail: s.page === page ? s.detail : false,
+    })),
+  retract: (page) =>
+    set((s) => (s.page === page ? { page: null, key: null, flow: null, sel: null, reveal: null, detail: false } : s)),
+  select: (target, reveal = false) => {
+    const { page, reveal: prev } = get();
+    if (page) rememberFlow(page, { sel: target });
+    set((s) => ({
+      sel: target,
+      reveal: reveal && target ? { kind: target.kind, id: target.id, n: (prev?.n ?? 0) + 1 } : null,
+      detail: target ? s.detail : false,
+    }));
+  },
+}));
+
+/** 試験用：ストアを空にする */
+export const resetFlowSel = (): void => {
+  forgetFlows();
+  useFlowSel.setState({ page: null, key: null, flow: null, sel: null, reveal: null, detail: false, filter: 'sel' });
+};

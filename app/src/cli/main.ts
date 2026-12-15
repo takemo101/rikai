@@ -12,6 +12,7 @@ import { allTopicsClosed, createStore, type Store } from '../server/store';
 import { HttpError, now } from '../server/util';
 import { createChangeFeed } from '../server/watch';
 import { normProgress } from '../shared/progressMsg';
+import type { PageKind } from '../shared/types';
 import { type Flags, parseArgs, pollTimeoutSec, projectRoot, requireTopic, TOPIC_COMMANDS } from './args';
 import { infoReply } from './help';
 import { readStdin } from './stdin';
@@ -137,21 +138,17 @@ async function main(): Promise<void> {
       case 'serve':
         return cmdServe(store);
       case 'new': {
-        // `--html`：標準入力は、完全な HTML のページ（`pages/root/v1.html`・データの版 2）。なければ、従来どおり Markdown
-        const meta = store.newTopic(
-          slug,
-          flags.title as string,
-          flags.source as string,
-          await readStdin(),
-          flags.html ? 'html' : 'md',
-        );
+        // `--html`：標準入力は、完全な HTML のページ（`pages/root/v1.html`・データの版 2）。`--flow`：標準入力は、Flow JSON（`pages/root/v1.flow.json`・データの版 3）。なければ、従来どおり Markdown
+        if (flags.html && flags.flow) throw new HttpError(400, '--html と --flow は、同時に指定できません');
+        const kind: PageKind = flags.flow ? 'flow' : flags.html ? 'html' : 'md';
+        const meta = store.newTopic(slug, flags.title as string, flags.source as string, await readStdin(), kind);
         return out({
           ok: true,
           topic: meta.slug,
           dir: store.tdir(meta.slug),
           rootPage: store.pageFileOf(meta, 'root', 1),
           assets: path.join(store.tdir(meta.slug), 'assets'),
-          ...(flags.html ? { kind: 'html' } : {}),
+          ...(kind === 'md' ? {} : { kind }),
         });
       }
       case 'open':

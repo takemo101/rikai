@@ -8,12 +8,13 @@ import { OFFLINE_HINT, STALE_SERVER_CHIP, STALE_SERVER_HINT } from '../lib/messa
 import { loadSendHintSeen, saveSendHintSeen } from '../lib/storage';
 import { nextTheme, THEME_LABEL, useResolvedTheme } from '../lib/theme';
 import { submitOffReason } from '../lib/turn';
-import type { View } from '../lib/view';
+import { isFlowPage, type View } from '../lib/view';
 import { toast, useUi } from '../store/ui';
 import { AiProgress } from './AiProgress';
 import { type SaveSource, usePdfButton, usePptxButton } from './exportButton';
 import { sideAutoHidden, usePanelGeometry } from './geometry';
 import { NotifyBell } from './NotifyBell';
+import { SaveFlow } from './SaveFlow';
 import { SaveHtml } from './SaveHtml';
 import { SaveMarkdown } from './SaveMarkdown';
 import { SavePdf } from './SavePdf';
@@ -27,7 +28,7 @@ import { ViewMenu } from './ViewMenu';
 export interface TopBarProps {
   view: View | null;
   status: ServerStatus;
-  /** 「Markdown を保存」「HTML を保存」が使う、いま見ているページ・版の本文（なければ、ボタンを出さない） */
+  /** 「Markdown を保存」「HTML を保存」「フロー（JSON）を保存」が使う、いま見ているページ・版の本文（なければ、ボタンを出さない） */
   save?: SaveSource;
   /** AI の進捗メッセージ（`rikai progress`。見ているトピックのものだけ。なければ null） */
   aiNote?: string | null;
@@ -49,6 +50,7 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
   // スライドのあるページ（deck）：「HTML のソースを保存」（`SaveMarkdown`）は出さず、その場所に「PowerPoint で保存」を置く（ソースの `vN.html` は、橋・土台がなく、開くと 1920px 固定のスライドが縦に並んで崩れる）。
   // 枠が届く前から、ソースの字句の検査（枠が deck になる条件と同じ）で決める：枠が届くまで、崩れるソースのボタンを、出さない（出して、消さない）
   const deckPage = useDeckPage(view, save?.text);
+  const flowPage = !!view && isFlowPage(view); // フローのページ（F77）：保存は「フロー（JSON）」と「HTML」の 2 つだけ（`SaveFlow`）。Markdown・HTML のソース・PowerPoint・PDF は、出さない
   const pptx = usePptxButton(view); // 狭い窓では、「表示」のメニューの中に出す（上のバーの `SavePptx` は、CSS で隠れる）
   const pdf = usePdfButton(view, save?.text, deckPage); // 「PDF で保存」：スライドのあるページだけ。狭い窓では、「表示」のメニューの中に出す（上のバーの `SavePdf` は、CSS で隠れる）
   const topic = view?.topic;
@@ -94,9 +96,10 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
       </div>
       <div id="top-title">{topic ? topic.meta.title : ''}</div>
       <div className="spacer" />
-      {view && save && !deckPage ? <SaveMarkdown view={view} source={save} /> : null}
+      {view && save && flowPage ? <SaveFlow view={view} source={save} /> : null}
+      {view && save && !deckPage && !flowPage ? <SaveMarkdown view={view} source={save} /> : null}
       <SavePptx pptx={pptx} />
-      {view && save ? <SaveHtml view={view} source={save} /> : null}
+      {view && save && !flowPage ? <SaveHtml view={view} source={save} /> : null}
       <SavePdf pdf={pdf} />
       <NotifyBell />
       <ViewMenu canMax={!!view && !comparing} pptx={pptx.show ? pptx : null} pdf={pdf.show ? pdf : null} />

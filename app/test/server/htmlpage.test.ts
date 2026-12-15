@@ -97,13 +97,14 @@ test('schemaFor：HTML のページがあれば 2・なければ 1。いまの�
   assert.equal(schemaFor({ schema: 2, ...md }), 2, '下げない');
   assert.equal(schemaFor({ schema: 'x' as unknown as number, ...md }), 1);
   assert.equal(schemaFor({} as never), 1);
-  assert.equal(SCHEMA, 2);
+  assert.equal(SCHEMA, 3);
 });
 
-test('データの版：2 まで読める。それより新しい版・不正な版は 409 で断る。HTML のページのあるトピックは、保存し直しても 2', () => {
+test('データの版：3 まで読める。それより新しい版・不正な版は 409 で断る。HTML のページのあるトピックは、保存し直しても 2', () => {
   makePage();
   assert.equal(isSupported({ schema: 2 }), true);
-  assert.equal(isSupported({ schema: 3 }), false);
+  assert.equal(isSupported({ schema: 3 }), true);
+  assert.equal(isSupported({ schema: 4 }), false);
   assert.equal(p.store.loadMeta('page').slug, 'page');
   p.store.mutate('page', () => ({}));
   assert.equal(metaJson().schema, 2);

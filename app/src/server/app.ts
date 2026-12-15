@@ -12,6 +12,7 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import type { ZodType, z } from 'zod';
 import { apiBodies, type EndBody, type ProgressBody, type ProgressClearBody, topicQuery } from '../shared/api';
+import { readFlow } from '../shared/flow';
 import { FRESH_TOPICS_MAX, freshWindow } from '../shared/fresh';
 import { APP_CSP, PRINT_CSP } from '../shared/htmlapp-csp';
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge';
@@ -335,10 +336,24 @@ export function createApp(opts: AppOptions) {
       const pg = store.pageOf(meta, page);
       if (!pg || v < 1 || v > pg.versions) throw new HttpError(404, 'ページがありません');
       const text = fs.readFileSync(store.pageFileOf(meta, page, v), 'utf8');
-      // Markdown のページは、従来のまま（`{ markdown }`）。完全な HTML のページは、`{ kind: 'html', html }`（保存・ソースの差分が使う。枠の表示は、`/appframe/…/page`）
-      return pg.kind === 'html'
-        ? c.json({ kind: 'html' as const, html: text }, 200, JSON_HEADERS)
-        : c.json({ markdown: text }, 200, JSON_HEADERS);
+      // Markdown のページは、従来のまま（`{ markdown }`）。完全な HTML のページは、`{ kind: 'html', html }`（保存・ソースの差分が使う。枠の表示は、`/appframe/…/page`）。
+      // フローのページは、`{ kind: 'flow', flow }`（保存した文字を、`readFlow` で読み直した検査済みの形。座標は持たない：画面が配置する）。**種類の分岐は、網羅（`never`）**：種類を足すと、ここが型エラーになる
+      const kind = pg.kind ?? 'md';
+      switch (kind) {
+        case 'md':
+          return c.json({ markdown: text }, 200, JSON_HEADERS);
+        case 'html':
+          return c.json({ kind: 'html' as const, html: text }, 200, JSON_HEADERS);
+        case 'flow': {
+          const flow = readFlow(text);
+          if (!flow) throw new HttpError(500, 'フローの版のファイルを読めません（壊れています）');
+          return c.json({ kind: 'flow' as const, flow }, 200, JSON_HEADERS);
+        }
+        default: {
+          const unknown: never = kind;
+          throw new HttpError(500, `知らないページの種類です: ${String(unknown)}`);
+        }
+      }
     })
     // 操作（POST）：定型は `action`
     .post('/attach', ...action(apiBodies.attach, actions.attach, MAX_ATTACH_BODY))
@@ -488,7 +503,7 @@ export function createApp(opts: AppOptions) {
       }
       return frameResponse(frameDocument(html, mode, { page: true, deck: parseDeck(c.req.queries('deck')) }));
     }
-    if (pg.kind === 'html') return notFoundText();
+    if ((pg.kind ?? 'md') !== 'md') return notFoundText(); // html-app のフェンスは、Markdown のページだけ（HTML・フローのページを、Markdown として読まない）
     const apps = await frames.appsOfPage(slug, page, v);
     const frame = apps[Number(m[4])];
     if (frame === undefined) return notFoundText();

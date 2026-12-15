@@ -3,12 +3,13 @@
 // （並べて比べる画面を、閉じたあと、重ねる・通常は、開く前のまま）。「変更を重ねる」は、前の版がある（v2 以降を見ている）ときだけ。「並べて比べる」は、版が 2 つ以上あるページだけ（比べる相手がない：押せない顔のボタンを置かない）。
 // 押している（`aria-pressed`）ものを、もう一度押すと、切る（重ねる・並べるを止めて、通常へ。旧：チェックを外す・同じボタンで閉じる）。並べて比べているときも、この切り替えが残り、ここから戻れる。
 // **本文の列が十分なら 1 行**（1360px・右のコメント 380 で 40px）：長い説明は、`title` に移し、見える文字を短くした（凡例は、件数の札の頭の、色の見本・過去の版の警告は、縮められる）。**足りなければ、折り返す**（窓の幅でなく、本文の列の幅で決まる：右のコメントを取っ手で広げても、右の端が隠れない）。
+// **フローのページ**（F77）：「通常｜変更を重ねる」だけ（「並べて比べる」は出さない。v1 は、重ねる相手がないので、切り替え自体を出さない）。「変更を重ねる」は、図に、追加・削除・変更の印を重ねる（`flow/FlowView.tsx`）。
 // 中身が何もないとき（版が 1 つの、子でないページ）は、出さない（`hidden`：高さ 0。ID は残る）。
 // 版を並べて比べているときは、パンくずと、この切り替えだけ（版の選択・差分の表示は、比べる画面の中にある）。切り替えは、列の右端に寄せる（版の選択・件数が、その左に並ぶ）：最新版では、並べて比べるに替わっても、本文の列の右端から、同じ位置にある（過去の版では、警告が、右に並ぶ）。
 import { ArrowRight, ChevronRight, History } from 'lucide-react';
 import { Fragment, useEffect, useRef } from 'react';
 import { hrefOf, navigate } from '../lib/route';
-import { isHtmlPage, type View } from '../lib/view';
+import { isFlowPage, isHtmlPage, type View } from '../lib/view';
 import { useDocFor } from '../store/doc';
 import { useUi } from '../store/ui';
 
@@ -37,6 +38,8 @@ export function DocBar({ view }: { view: View | null }) {
   const empty = !compare && crumbs.length <= 1 && latest <= 1 && view.isLatest;
   // 完全な HTML のページ：「変更を重ねる」は出さない（前の版の本文を、重ねられない）。「並べて比べる」は、出す（枠 2 つ＋ソースの差分）。版の選択は、そのまま
   const isHtml = isHtmlPage(view);
+  // フローのページ（F77）：「通常｜変更を重ねる」だけ（「並べて比べる」は出さない）。v1 は、重ねる相手（前の版）がないので、切り替え自体を出さない
+  const isFlow = isFlowPage(view);
   const overlay = !isHtml && showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
   const mode: ChangeMode = compare ? 'side' : overlay ? 'overlay' : 'normal';
 
@@ -94,8 +97,15 @@ export function DocBar({ view }: { view: View | null }) {
           変更 {diff.changed}・追加 {diff.added}・削除 {diff.removed}
         </span>
       ) : null}
-      {latest > 1 ? (
-        <ChangeModeSwitch mode={mode} canOverlay={version > 1 && !isHtml} isPage={isHtml} sideBtn={sideBtn} />
+      {latest > 1 && !(isFlow && version <= 1) ? (
+        <ChangeModeSwitch
+          mode={mode}
+          canOverlay={version > 1 && !isHtml}
+          canSide={!isFlow}
+          isPage={isHtml}
+          isFlow={isFlow}
+          sideBtn={sideBtn}
+        />
       ) : null}
       {!compare && !view.isLatest ? (
         <>
@@ -123,12 +133,17 @@ export function DocBar({ view }: { view: View | null }) {
 function ChangeModeSwitch({
   mode,
   canOverlay,
+  canSide,
   isPage,
+  isFlow,
   sideBtn,
 }: {
   mode: ChangeMode;
   canOverlay: boolean;
+  /** 「並べて比べる」を出す（フローでは出さない） */
+  canSide: boolean;
   isPage: boolean;
+  isFlow: boolean;
   sideBtn: React.RefObject<HTMLButtonElement | null>;
 }) {
   const choose = (next: ChangeMode): void => {
@@ -160,29 +175,31 @@ function ChangeModeSwitch({
           id="btn-changes"
           data-mode="overlay"
           aria-pressed={mode === 'overlay'}
-          title="前の版からの変更を、本文に重ねて表示します"
+          title={isFlow ? '前の版からの変更を、図に重ねて表示します' : '前の版からの変更を、本文に重ねて表示します'}
           onClick={() => choose('overlay')}
         >
           変更を重ねる
         </button>
       ) : null}
-      <button
-        ref={sideBtn}
-        type="button"
-        id="btn-compare"
-        data-mode="side"
-        aria-pressed={mode === 'side'}
-        title={
-          mode === 'side'
-            ? '並べて比べるを閉じます（Esc）'
-            : isPage
-              ? '版を左右に並べて、見た目とソースの差分を見ます（読み取り専用）'
-              : '版を左右に並べて、違いを見ます（読み取り専用）'
-        }
-        onClick={() => choose('side')}
-      >
-        並べて比べる
-      </button>
+      {canSide ? (
+        <button
+          ref={sideBtn}
+          type="button"
+          id="btn-compare"
+          data-mode="side"
+          aria-pressed={mode === 'side'}
+          title={
+            mode === 'side'
+              ? '並べて比べるを閉じます（Esc）'
+              : isPage
+                ? '版を左右に並べて、見た目とソースの差分を見ます（読み取り専用）'
+                : '版を左右に並べて、違いを見ます（読み取り専用）'
+          }
+          onClick={() => choose('side')}
+        >
+          並べて比べる
+        </button>
+      ) : null}
     </div>
   );
 }

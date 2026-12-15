@@ -5,8 +5,8 @@
 import { exportFailureMessage } from '../doc/export/exportCommon';
 import { exportPdfDocument } from '../doc/export/exportPdf';
 import { openPrintFrame } from '../doc/export/printFrame';
-import { PDF_PRINT_BLOCKED, PDF_SAVE_FAILED, PDF_SCRIPTS_NOT_RUN } from '../lib/messages';
-import type { View } from '../lib/view';
+import { FLOW_NO_OTHER_EXPORT, PDF_PRINT_BLOCKED, PDF_SAVE_FAILED, PDF_SCRIPTS_NOT_RUN } from '../lib/messages';
+import { isFlowPage, type View } from '../lib/view';
 import { usePdfSave } from '../store/pdfSave';
 import { toast } from '../store/ui';
 
@@ -14,6 +14,10 @@ import { toast } from '../store/ui';
 export function startPdfSave(view: View, source: string): void {
   const store = usePdfSave.getState();
   if (store.run) return;
+  if (isFlowPage(view)) {
+    toast(FLOW_NO_OTHER_EXPORT, true); // フロー（F77）は、スライドではない：ボタンは出さない。始められたときの案内
+    return;
+  }
   let doc: { html: string; removed: number };
   try {
     doc = exportPdfDocument(view, source);

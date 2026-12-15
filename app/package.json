@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
+    "@dagrejs/dagre": "^3.1.5",
     "@hono/node-server": "^2.1.11",
     "@hono/zod-validator": "^0.9.1",
     "@playwright/test": "^1.65.1",

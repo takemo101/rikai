@@ -2,15 +2,17 @@
 // プロジェクトは、createAgent(store) の引数で渡す（モジュールの状態を持たない）。
 import fs from 'node:fs';
 import path from 'node:path';
+import { type Flow, readFlow } from '../shared/flow';
 import { type HtmlIndex, indexHtml } from '../shared/html-index';
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import { newBudget } from '../shared/reanchor';
-import type { Anchor, FeedbackItem, FollowOut, Round, RoundItem, Thread, Where } from '../shared/types';
+import type { Anchor, FeedbackItem, FollowOut, PageKind, Round, RoundItem, Thread, Where } from '../shared/types';
 import { type DocIndex, parseDoc, whereOf } from '../shared/where';
+import { whereOfFlow } from '../shared/where-flow';
 import { whereOfHtml } from '../shared/where-html';
 import { type ApplyResult, applyChanges } from './apply';
 import { followOut, type PlainDoc, plainDocFrom } from './follow';
-import { countUnsent, isSupported, type Store, schemaOf, topicTitle } from './store';
+import { countUnsent, isSupported, kindEntry, type Store, schemaOf, topicTitle } from './store';
 import { readJSON, sleep } from './util';
 
 /** peek の結果。status は、feedback（届いている）・closed（終了）・none（まだ）。round のレコードの status（pending / handled）とは別の語 */
@@ -43,7 +45,10 @@ export type TopicStatus =
       pendingRounds: number[];
       unsentInBrowser: number;
       progress: Progress;
-      pages: Record<string, { title: string; parent: string | null; versions: number; file: string; kind?: 'html' }>;
+      pages: Record<
+        string,
+        { title: string; parent: string | null; versions: number; file: string; kind?: Exclude<PageKind, 'md'> }
+      >;
     };
 
 const POLL_NEXT_STEP =
@@ -88,7 +93,7 @@ export function createAgent(store: Store): Agent {
   }
 
   // 出力にだけ付ける位置の手がかり（`where`）と、近い文の探し直しの結果（`follow`。F70）。保存した round・threads.json は、変えない。
-  // `where`：コメントを付けた版の vN.md（HTML のページは vN.html。`shared/where-html.ts`）を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
+  // `where`：コメントを付けた版の vN.md（HTML のページは vN.html。`shared/where-html.ts`・フローのページは vN.flow.json の、付け先〔カード・線〕の行。`shared/where-flow.ts`）を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
   // HTML のページ：引用（`quote`）か要素（`sel`）に当たる、`vN.html` の行。見つからない・決められなければ、出さない（嘘の位置を出さない）。`frameMeta.pick.text`（枠の自己申告）は、
   // `sel` が決めた要素を確かめる手がかりにだけ使う。**HTML のページには `follow` を出さない**（サーバーが読む文字は、ブラウザが描く文字と一致しない）。
   // `follow`：最新版の資料で、引用がそのままでは見つからないものだけ（見つかるものには、付けない）。コメントを付けた版が最新版なら、探さない（付けた版の本文には、必ずある）。
@@ -130,29 +135,56 @@ export function createAgent(store: Store): Agent {
       }
       return htmls.get(key) ?? null;
     };
+    const flows = new Map<string, { text: string; flow: Flow } | null>();
+    const flowOf = (page: string, version: number): { text: string; flow: Flow } | null => {
+      const key = `${page}@${version}`;
+      if (!flows.has(key)) {
+        const text = sourceOf(page, version);
+        const flow = text === null ? null : readFlow(text);
+        flows.set(key, text !== null && flow ? { text, flow } : null);
+      }
+      return flows.get(key) ?? null;
+    };
     const plains = new Map<DocIndex, PlainDoc>();
     const budget = newBudget();
     return items.map((it): FeedbackItem => {
       if (!it.anchor) return { ...it, anchor: null };
       const thread = threadById.get(it.thread);
-      const html = pages[it.page]?.kind === 'html';
+      const kind: PageKind = pages[it.page]?.kind ?? 'md';
       // 送ったあとに、付け直された（位置を付けた版が、round の記録と違う）：記録の位置は、いまの位置ではない。where・follow は、出さない（嘘の位置を出さない）
       const current = !thread || thread.version === it.createdOnVersion;
       const full: Partial<Anchor> = thread?.anchor ?? it.anchor;
       let where: Where | null = null;
-      if (current && html) {
-        const idx = htmlOf(it.page, it.createdOnVersion);
-        // 枠が申告した、選んだ要素の文字：`sel` が決めた要素の確かめにだけ使う
-        const picks = [...it.history, ...it.new].flatMap((m) =>
-          m.frameMeta?.pick && m.frameMeta.pick.selector === full.sel ? [m.frameMeta.pick.text] : [],
-        );
-        where = idx ? whereOfHtml(idx, full, it.createdOnVersion, picks) : null;
-      } else if (current) {
-        const doc = docOf(it.page, it.createdOnVersion);
-        where = doc ? whereOf(doc, full, it.createdOnVersion) : null;
+      if (current) {
+        // ページの種類ごとの、位置の手がかり（**種類の分岐は網羅**：足すと、ここが型エラーになる。フローのページを Markdown として読まない）
+        switch (kind) {
+          case 'html': {
+            const idx = htmlOf(it.page, it.createdOnVersion);
+            // 枠が申告した、選んだ要素の文字：`sel` が決めた要素の確かめにだけ使う
+            const picks = [...it.history, ...it.new].flatMap((m) =>
+              m.frameMeta?.pick && m.frameMeta.pick.selector === full.sel ? [m.frameMeta.pick.text] : [],
+            );
+            where = idx ? whereOfHtml(idx, full, it.createdOnVersion, picks) : null;
+            break;
+          }
+          case 'flow': {
+            const src = full.flow ? flowOf(it.page, it.createdOnVersion) : null;
+            where = src && full.flow ? whereOfFlow(src.text, src.flow, full.flow, it.createdOnVersion) : null;
+            break;
+          }
+          case 'md': {
+            const doc = docOf(it.page, it.createdOnVersion);
+            where = doc ? whereOf(doc, full, it.createdOnVersion) : null;
+            break;
+          }
+          default: {
+            const unknown: never = kind;
+            throw new Error(`知らないページの種類です: ${String(unknown)}`);
+          }
+        }
       }
       let follow: FollowOut | null = null;
-      if (current && !html && full.quote && it.latestVersion > it.createdOnVersion) {
+      if (current && kind === 'md' && full.quote && it.latestVersion > it.createdOnVersion) {
         const latest = docOf(it.page, it.latestVersion);
         if (latest) {
           if (!plains.has(latest)) plains.set(latest, plainDocFrom(latest));
@@ -264,7 +296,7 @@ export function createAgent(store: Store): Agent {
               parent: p.parent,
               versions: p.versions,
               file: pageFileOf(m, id, p.versions),
-              ...(p.kind === 'html' ? { kind: 'html' as const } : {}),
+              ...kindEntry(p.kind ?? 'md'),
             },
           ]),
         ),

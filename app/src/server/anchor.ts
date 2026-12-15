@@ -1,8 +1,9 @@
 // アンカー（コメントの範囲）の整形：外から来た値を、境界で一度だけ、型のある形にする（文字数を切る・範囲を丸める）。
+import { FLOW_ID, FLOW_LABEL_MAX, FLOW_REF_TITLE_MAX, isEdgeRefId } from '../shared/flow';
 import { flat } from '../shared/frame-check';
 import { normSel, reveal, shownLength } from '../shared/reveal';
 import { SLIDE_ID, SLIDE_TITLE_MAX } from '../shared/slides';
-import type { Anchor, Rect, SlideRef } from '../shared/types';
+import type { Anchor, FlowRef, Rect, SlideRef } from '../shared/types';
 import { str } from './util';
 
 type Loose = Record<string, unknown>;
@@ -41,12 +42,46 @@ export function normSlide(v: unknown): SlideRef | null {
   };
 }
 
+/** 手がかりの文字（見える形・空白は 1 つに整える・`max` 字〔`\uXXXX` は 1 字〕まで。長すぎる・空は省く：切らない＝何度かけても同じ） */
+const hint = (v: unknown, max: number): string => {
+  if (typeof v !== 'string' || v.length > max * 10) return '';
+  const s = flat(reveal(v));
+  return s && shownLength(s) <= max ? s : '';
+};
+
+/**
+ * フローのカード・線を指す印（`Anchor.flow`：F77）の整形：`kind`（`card`・`edge`）と `id`（カード：`FLOW_ID`・線：`FLOW_ID` か導いた ID `from>to[#n]`）が、そろわなければ、`flow` ごと持たない。
+ * 手がかり：カードの `title`（`FLOW_REF_TITLE_MAX` 字まで）・線の `from`・`to`（`FLOW_ID`）・`label`（`FLOW_LABEL_MAX` 字まで）。種類に合わない手がかりは省く。自分の持つキーだけを読む。AI の `threads[].anchor.flow` は、`{ kind, id }` だけでよい
+ */
+export function normFlowRef(v: unknown): FlowRef | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const kind = own(v, 'kind');
+  const id = own(v, 'id');
+  if (kind !== 'card' && kind !== 'edge') return null;
+  if (typeof id !== 'string' || !(kind === 'card' ? FLOW_ID.test(id) : isEdgeRefId(id))) return null;
+  if (kind === 'card') {
+    const title = hint(own(v, 'title'), FLOW_REF_TITLE_MAX);
+    return { kind, id, ...(title ? { title } : {}) };
+  }
+  const from = own(v, 'from');
+  const to = own(v, 'to');
+  const label = hint(own(v, 'label'), FLOW_LABEL_MAX);
+  return {
+    kind,
+    id,
+    ...(typeof from === 'string' && FLOW_ID.test(from) ? { from } : {}),
+    ...(typeof to === 'string' && FLOW_ID.test(to) ? { to } : {}),
+    ...(label ? { label } : {}),
+  };
+}
+
 export function normAnchor(a: unknown): Anchor | null {
   if (!a || typeof a !== 'object') return null;
   const o = a as Loose;
   const rect = normRect(o.rect);
   const sel = normSel(o.sel);
   const slide = normSlide(o.slide);
+  const flow = normFlowRef(o.flow);
   return {
     blockId: str(o.blockId, 40),
     blockHash: str(o.blockHash, 40),
@@ -59,5 +94,6 @@ export function normAnchor(a: unknown): Anchor | null {
     ...(rect ? { rect } : {}),
     ...(sel ? { sel } : {}),
     ...(slide ? { slide } : {}),
+    ...(flow ? { flow } : {}),
   };
 }

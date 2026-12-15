@@ -21,15 +21,17 @@ import { type TopicState, topicKey } from '../api/queries';
 import { queryClient } from '../api/queryClient';
 import { LostDraft } from '../compare/LostDraft';
 import type { ThreadsPanelProps } from '../contracts';
+import { scopeToFlow } from '../flow/flowThreads';
 import { ZoomModal } from '../focus/ZoomModal';
 import { noteMouseDown, zoomOnCardClick } from '../focus/zoomOpen';
 import { gotoSlide } from '../htmlpage/slideGoto';
 import { ComposerPopover } from '../interact/ComposerPopover';
 import { ThreadPopover } from '../interact/ThreadPopover';
 import { trunc } from '../lib/dom';
-import type { View } from '../lib/view';
+import { isFlowPage, type View } from '../lib/view';
 import { scrollToLoc } from '../overlay/locs';
 import { type DocModel, docOrder, locEl, locOrder, useDoc, useDocFor } from '../store/doc';
+import { useFlowSel } from '../store/flowSel';
 import { composerPopoverOn } from '../store/slices/stage';
 import { deckReady, useSlides } from '../store/slides';
 import { type Tab, useUi } from '../store/ui';
@@ -50,6 +52,8 @@ const EMPTY_HINT_BLOCK = '図や表は、マウスを置くと出る「コメン
 /** スライド表示のときの案内（文を選ぶ・ワンクリックのラベル）。「ブロックにマウスを置く」は、枠の中のスライドには、ない */
 const EMPTY_HINT_SLIDE = 'スライドの文を選ぶと「コメント」が出ます。';
 const EMPTY_HINT_SLIDE_LABEL = '上のボタンで、このスライド全体へのコメントを、1 クリックで作れます。';
+/** フローのページのときの案内（カード・線を選ぶ）。「文を選ぶ」「ブロックにマウスを置く」「範囲を選ぶ」は、フローには、ない */
+const EMPTY_HINT_FLOW = 'カードか線を選んで、「コメント」を押してください。';
 const EMPTY_HINT_MORE = '右下の「範囲を選ぶ」から、本文の好きな範囲を、ドラッグで選んでも、コメントできます。';
 
 export function ThreadsPanel({ view }: ThreadsPanelProps) {
@@ -189,6 +193,11 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   const curSlide = useSlides((s) => s.cur);
   const slideFilter = useUi((s) => s.slideFilter);
   const setSlideFilter = useUi((s) => s.setSlideFilter);
+  // フローのページ（F77）：「選んだもの｜すべて」。選んだもの＝選んでいるカード・線のコメント（付け先が決まったもの：`DocModel.flowAt`）。選んでいなければ、すべて
+  const isFlow = isFlowPage(view);
+  const flowFilter = useFlowSel((s) => s.filter);
+  const setFlowFilter = useFlowSel((s) => s.setFilter);
+  const flowSel = useFlowSel((s) => s.sel);
   // 見たものの一覧は、ここで読む（購読しない）：見たことになっても、パネルは、描き直さない。描き直すときの値を、カードに渡す
   const seen = useUi.getState().seen;
 
@@ -196,7 +205,13 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   // 「このスライド」：いまのスライドの、コメント（位置から導く：`DocModel.slideOf`。位置が決まらないものは、「すべて」にだけ出る）。位置づけが済む前（`slideOf` なし）は、絞らない
   const slideOf = model?.slideOf;
   const thisSlide = deck && slideFilter === 'this' && !!slideOf;
-  const list = thisSlide ? scopeToSlide(everyThread, slideOf, curSlide) : everyThread;
+  const flowAt = model?.flowAt;
+  const thisFlow = isFlow && flowFilter === 'sel' && !!flowAt && !!flowSel;
+  const list = thisSlide
+    ? scopeToSlide(everyThread, slideOf, curSlide)
+    : thisFlow
+      ? scopeToFlow(everyThread, flowAt, flowSel)
+      : everyThread;
   const order = (a: Thread, b: Thread): number => docOrder(model, a.id, b.id);
   // 確認問題（未回答の質問）は、上に（スライド表示：答えの入力は、「このスライド」の先頭）
   const quizFirst = (a: Thread, b: Thread): number =>
@@ -223,7 +238,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
       コメント
       <span className="panel-h-tools">
         <MarksToggle id="marks-toggle" />
-        <LinksToggle id="links-toggle" />
+        {isFlow ? null : <LinksToggle id="links-toggle" />}
       </span>
     </div>,
   ];
@@ -246,6 +261,26 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
             <span className="n">
               {(k === 'this' ? scopeToSlide(everyThread, slideOf, curSlide) : everyThread).length}
             </span>
+          </button>
+        ))}
+      </div>,
+    );
+  if (isFlow && everyThread.length)
+    top.push(
+      <div className="tabs slfilter" role="tablist" aria-label="コメントの範囲" key="flfilter">
+        {(['sel', 'all'] as const).map((k) => (
+          <button
+            type="button"
+            role="tab"
+            className={`tab${flowFilter === k ? ' on' : ''}`}
+            aria-selected={flowFilter === k}
+            data-flfilter={k}
+            key={k}
+            title={k === 'sel' ? '選んでいるカード・線のコメントだけ（選んでいなければ、すべて）' : undefined}
+            onClick={() => setFlowFilter(k)}
+          >
+            {k === 'sel' ? '選んだもの' : 'すべて'}
+            <span className="n">{(k === 'sel' ? scopeToFlow(everyThread, flowAt, flowSel) : everyThread).length}</span>
           </button>
         ))}
       </div>,
@@ -287,6 +322,13 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
           <p>「すべて」で、ほかのスライドのコメントを見られます。</p>
         </div>,
       );
+    else if (!list.length && !composerNode && thisFlow && everyThread.length)
+      body.push(
+        <div className="empty" key="empty-flow">
+          <p>選んだカード・線には、コメントがありません。</p>
+          <p>「すべて」で、ほかのカード・線のコメントを見られます。</p>
+        </div>,
+      );
     else if (!list.length && !composerNode)
       body.push(
         view.readOnly ? (
@@ -295,12 +337,18 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
           </div>
         ) : (
           <div className="empty" key="empty">
-            <p>{deck ? EMPTY_HINT_SLIDE : EMPTY_HINT}</p>
-            <p>{deck ? EMPTY_HINT_SLIDE_LABEL : EMPTY_HINT_BLOCK}</p>
-            <details className="empty-more">
-              <summary>ほかの付け方</summary>
-              <p>{EMPTY_HINT_MORE}</p>
-            </details>
+            {isFlow ? (
+              <p>{EMPTY_HINT_FLOW}</p>
+            ) : (
+              <>
+                <p>{deck ? EMPTY_HINT_SLIDE : EMPTY_HINT}</p>
+                <p>{deck ? EMPTY_HINT_SLIDE_LABEL : EMPTY_HINT_BLOCK}</p>
+                <details className="empty-more">
+                  <summary>ほかの付け方</summary>
+                  <p>{EMPTY_HINT_MORE}</p>
+                </details>
+              </>
+            )}
           </div>
         ),
       );

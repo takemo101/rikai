@@ -16,6 +16,19 @@ export interface SlideRef {
   title?: string;
 }
 
+/**
+ * フローのカード・線を指す印（F77。`Anchor.flow`・`RoundAnchor.flow`）：`kind`＝カード（`card`）か線（`edge`）・`id`＝版をまたぐ安定した ID（カード：`FlowCard.id`・線：`FlowEdge.id`か、導いた ID `from>to`・`from>to#2`）。
+ * 以降は手がかり（作ったときの値。見つからないときの探し直しに使う）：`title`＝カードの題（120 字まで）・`from`・`to`＝線の端点・`label`＝線の `label`。位置は `id` で決まる（文字の索引は、ない）
+ */
+export interface FlowRef {
+  kind: 'card' | 'edge';
+  id: string;
+  title?: string;
+  from?: string;
+  to?: string;
+  label?: string;
+}
+
 export interface Anchor {
   blockId: string;
   blockHash: string;
@@ -30,6 +43,8 @@ export interface Anchor {
   sel?: string;
   /** スライドのあるページ（F73）の、スライド表示で作ったコメントだけ：作った時点のスライド。ラベル・確認問題は、これだけで位置を表す（文・要素も、手がかりとして持つ）。ないものは、いままでと同じ形（`SCHEMA` は上げない） */
   slide?: SlideRef;
+  /** フローのページ（`PageKind` が `flow`。F77）の、カード・線へのコメントだけ：位置の正本（文字の索引は、ない）。ないものは、いままでと同じ形（省略できる項目：版は、上げない） */
+  flow?: FlowRef;
 }
 
 export type AskType = 'single_choice' | 'multi_choice' | 'yes_no' | 'scale' | 'free_text';
@@ -172,8 +187,8 @@ export interface ThreadsFile {
   threads: Thread[];
 }
 
-/** ページの種類：`md`（Markdown。既定）・`html`（完全な HTML のページ。隔離した枠に、ページ全体を入れる）。作ったときに決まり、版をまたいで変えない */
-export type PageKind = 'md' | 'html';
+/** ページの種類：`md`（Markdown。既定）・`html`（完全な HTML のページ。隔離した枠に、ページ全体を入れる）・`flow`（カードと線のつながり：F77。原本は `vN.flow.json`）。作ったときに決まり、版をまたいで変えない */
+export type PageKind = 'md' | 'html' | 'flow';
 
 export interface PageInfo {
   title: string;
@@ -209,6 +224,8 @@ export interface RoundAnchor {
   sel?: string;
   /** スライド表示で作ったコメントだけ（`Anchor.slide`）。ないものは、いままでと同じ形 */
   slide?: SlideRef;
+  /** フローのカード・線へのコメントだけ（`Anchor.flow`）。ないものは、いままでと同じ形 */
+  flow?: FlowRef;
 }
 
 /**
@@ -230,6 +247,7 @@ export interface FollowOut {
  * `lines`：`version` の `vN.md` の行番号（1 始まり。開始・終了）。`approx`：引用が元の文字で見つからない・決められないので、**ブロック全体の行**
  * HTML のページ（`kind: html`）：`vN.html` から求める（`shared/where-html.ts`・`html-index.ts`）。`block` は付かない。`lines` は、引用の最初の文字から最後の文字まで（要素・範囲は、開始タグから終了タグまで）の、`vN.html` の行。
  * `approx` は、同じ引用が要素の中に複数あって決められないので、**要素全体の行**。見つからない・決められないものには、`where` を付けない（嘘の位置を出さない）
+ * フローのページ（`kind: flow`）：`vN.flow.json` から求める（`shared/where-flow.ts`）。付け先（`anchor.flow`）のカード・線の、`{` から `}` までの行。`headings` は空・`block`・`approx` は付かない
  */
 export interface Where {
   headings: string[];
@@ -283,7 +301,7 @@ export interface RoundPage {
   title: string;
   version: number;
   file: string;
-  /** ページの種類。ない = `md`（`file` は `vN.md`）。`html` なら、`file` は `vN.html` */
+  /** ページの種類。ない = `md`（`file` は `vN.md`）。`html` なら、`file` は `vN.html`・`flow` なら、`file` は `vN.flow.json` */
   kind?: PageKind;
 }
 
