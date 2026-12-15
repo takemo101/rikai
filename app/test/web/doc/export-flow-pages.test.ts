@@ -188,10 +188,10 @@ test('exportFlowHtml：原本の文字から、検査を通った HTML の Blob�
   expect(auditFlowExport(html, flow, { title: 'フロー', version: 3 }, docMetaOf(pages.pages))).toEqual([]);
   const doc = new DOMParser().parseFromString(html, 'text/html');
   expect(doc.querySelectorAll('.fc')).toHaveLength(6);
-  expect(doc.querySelector('[data-card="b"]')?.getAttribute('data-page')).toBe('detail');
-  expect(doc.querySelector('[data-card="c"]')?.getAttribute('data-page')).toBe('detail');
+  expect(doc.querySelector('.fc[data-card="b"]')?.getAttribute('data-page')).toBe('detail');
+  expect(doc.querySelector('.fc[data-card="c"]')?.getAttribute('data-page')).toBe('detail');
   expect(doc.querySelectorAll('section[data-doc="detail"]')).toHaveLength(1); // 同じページは、1 つ
-  expect(doc.querySelector('[data-card="f"]')?.hasAttribute('data-page')).toBe(false); // 消えたページ
+  expect(doc.querySelector('.fc[data-card="f"]')?.hasAttribute('data-page')).toBe(false); // 消えたページ
   expect(doc.querySelector('section[data-doc="html-page"] .rk-note')?.textContent).toContain('Markdown ではない');
   expect(doc.querySelectorAll('script')).toHaveLength(1);
 });

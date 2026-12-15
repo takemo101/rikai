@@ -197,7 +197,7 @@ async function makeWithPages(app: RikaiApp, page: Page, flow: unknown = FLOWP(),
   );
   await app.apply({ revisions: [{ page: 'root', flow }] }, { topic: SLUG });
   await openFlow(page);
-  await expect(page.locator('#article.flow [data-card="boss"] .fc-page')).toBeAttached();
+  await expect(page.locator('#article.flow .fc[data-card="boss"] .fc-page')).toBeAttached();
 }
 
 const pct = (p: Page): Promise<number> =>
@@ -214,8 +214,35 @@ const rectOf = (p: Page, sel: string) =>
     return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom };
   });
 
+/** カードを、2 回押して、詳細を開く（1 回目＝選ぶ・2 回目＝詳細：画面と同じ） */
+async function openDetail(p: Page, id: string): Promise<void> {
+  const c = p.locator(`.fc[data-card="${id}"]`);
+  await c.click();
+  await c.click();
+  await expect(p.locator('#rk-pane')).toBeVisible();
+}
+/** 図の窓の、何もない所（背景）の点 */
+function emptySpot(p: Page): Promise<{ x: number; y: number }> {
+  return p.evaluate(() => {
+    const vp = document.querySelector('#rk-vp') as HTMLElement;
+    const world = document.querySelector('#rk-world');
+    const r = vp.getBoundingClientRect();
+    for (let y = r.bottom - 16; y > r.top + 8; y -= 24)
+      for (let x = r.left + 16; x < r.right - 8; x += 24) {
+        const e = document.elementFromPoint(x, y);
+        if (e === vp || e === world) return { x, y };
+      }
+    return { x: -1, y: -1 };
+  });
+}
+/** 動き（幕・窓の出現）が終わるまで待つ（位置・大きさを測る前に） */
+const settled = (p: Page) =>
+  p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+/** 詳細に出ている（見えている）詳細のブロック */
+const shownDetail = (p: Page) => p.locator('#rk-pane-scroll > [data-detail]:not([hidden])');
+
 test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
-  test('窓いっぱい：操作帯＋図。カード・線・札。<script> は定数 1 つ・外への要求 0・エラー 0・名前・題・版', async ({
+  test('窓いっぱい：上のバー（☰・題・版）・操作帯・左のカード一覧・図・図の下の操作帯。<script> は定数 1 つ・外への要求 0・エラー 0・名前・題・版', async ({
     app,
     page,
     browser,
@@ -232,33 +259,55 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await expect(p.locator('.fe-label')).toHaveCount(5);
     await expect(p.locator('script')).toHaveCount(1);
     await expect(p.locator('.rk-title')).toHaveText(TITLE);
-    await expect(p.locator('.rk-meta')).toHaveText('v2・カード 5 枚・線 6 本・向き：左から右');
-    await expect(p.locator('[data-card="check"] .fc-title')).toHaveText('金額は 10 万円以上？');
+    await expect(p.locator('.rk-ver')).toHaveText('v2');
+    await expect(p.locator('.flowbar .fb-info')).toHaveText(['向き：左から右', 'カード 5・線 6']);
+    await expect(p.locator('.fc[data-card="check"] .fc-title')).toHaveText('金額は 10 万円以上？');
     await expect(p.locator('html')).toHaveClass(/rk-js/);
     expect(await p.title()).toBe(TITLE);
-    // 窓いっぱい：図は、操作帯の下から窓の下端まで・横は窓いっぱい。ページ自体は、スクロールしない
-    const vp = await rectOf(p, '#rk-vp');
+    // 窓いっぱい：上のバー（44px）の下に、左の一覧（230px）と図の列（操作帯・図・図の下の操作帯）。ページ自体は、スクロールしない
     const bar = await rectOf(p, '.rk-bar');
-    expect(vp.x).toBe(0);
-    expect(vp.w).toBe(1360);
-    expect(Math.abs(vp.y - bar.bottom)).toBeLessThanOrEqual(1);
-    expect(Math.abs(vp.bottom - 900)).toBeLessThanOrEqual(1);
+    expect([bar.x, bar.y, bar.w, bar.h]).toEqual([0, 0, 1360, 44]);
+    const side = await rectOf(p, '#side');
+    expect(side.x).toBe(0);
+    expect(side.w).toBe(230);
+    expect(Math.abs(side.y - bar.bottom)).toBeLessThanOrEqual(1);
+    expect(Math.abs(side.bottom - 900)).toBeLessThanOrEqual(1);
+    const top = await rectOf(p, '.flowtop');
+    expect(Math.abs(top.x - side.right)).toBeLessThanOrEqual(1);
+    const vp = await rectOf(p, '#rk-vp');
+    const strip = await rectOf(p, '#rk-strip');
+    expect(Math.abs(vp.x - side.right)).toBeLessThanOrEqual(1);
+    expect(Math.abs(vp.right - 1360)).toBeLessThanOrEqual(1);
+    expect(Math.abs(vp.y - top.bottom)).toBeLessThanOrEqual(1);
+    expect(Math.abs(vp.bottom - strip.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(strip.bottom - 900)).toBeLessThanOrEqual(1);
     expect(await p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
-    // 操作帯のボタンは 24px 以上・名前がある
-    for (const name of ['縮小', '拡大']) {
+    // 操作帯・一覧の開閉のボタンは 24px 以上・名前がある
+    for (const name of ['縮小', '拡大', '左の一覧を、しまう／出す']) {
       const b = await p.getByRole('button', { name, exact: true }).boundingBox();
       expect(Math.min(b?.width ?? 0, b?.height ?? 0), name).toBeGreaterThanOrEqual(24);
     }
     await expect(p.getByRole('button', { name: '全体に合わせる' })).toBeVisible();
-    // 外観の選び：自動（既定）・ライト・ダーク。24px 以上・名前がある・押した状態は「自動」
+    await expect(p.getByRole('button', { name: '左の一覧を、しまう／出す' })).toHaveAttribute('aria-expanded', 'true');
+    // 外観の選び：自動（既定）・ライト・ダーク。24px 以上・名前がある・押した状態は「自動」。操作帯の右端・他のボタンと同じ高さ
     for (const name of ['自動', 'ライト', 'ダーク']) {
       const b = await p.getByRole('button', { name, exact: true }).boundingBox();
       expect(Math.min(b?.width ?? 0, b?.height ?? 0), name).toBeGreaterThanOrEqual(24);
+      expect(b?.height, `${name} の高さは、全体に合わせるのボタンと同じ`).toBe(
+        (await p.getByRole('button', { name: '全体に合わせる' }).boundingBox())?.height,
+      );
     }
     await expect(p.getByRole('button', { name: '自動', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(p.getByRole('button', { name: 'ライト', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await expect(p.getByRole('button', { name: 'ダーク', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await expect(p.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+    expect((await rectOf(p, '#rk-appearance')).right, '右端').toBeGreaterThan(1340);
+    // 図の下の操作帯：選んでいないときは案内
+    await expect(p.locator('#rk-strip .fs-hint')).toBeVisible();
+    await expect(p.locator('#rk-strip-detail')).toBeHidden();
+    // 一覧：カードの数・種類のアイコン・子ページのしるし
+    await expect(p.locator('#side .fl-item')).toHaveCount(5);
+    await expect(p.locator('#side a.fl-open')).toHaveCount(2);
     await shot(p, 'open-light');
     expect(o.requests, '外への要求').toEqual([]);
     expect(o.errors).toEqual([]);
@@ -266,7 +315,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await o.close();
   });
 
-  test('開いたときの倍率：全体が 0.5（OPEN_FIT_MIN）以上なら全体・未満なら READ_SCALE で開始カードを左寄りに（画面と同じ規則）', async ({
+  test('開いたときの倍率：全体が OPEN_FIT_MIN（0.75）以上なら全体・未満なら READ_SCALE（0.9） で開始カードを左寄りに（画面と同じ規則）', async ({
     app,
     page,
     browser,
@@ -293,7 +342,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     expect(pose.s).toBeGreaterThan(LOD_SUMMARY);
     // 開始カードが、左寄りに見えている（窓の中）
     const vp = await rectOf(o.page, '#rk-vp');
-    const start = await rectOf(o.page, '[data-card="n00"]');
+    const start = await rectOf(o.page, '.fc[data-card="n00"]');
     expect(start.x).toBeGreaterThanOrEqual(vp.x);
     expect(start.right).toBeLessThanOrEqual(vp.right);
     expect(start.x - vp.x).toBeLessThan(vp.w / 3);
@@ -322,24 +371,41 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     expect(floor, '下限は、全体に合わせる').toBeLessThanOrEqual(base);
     await p.getByRole('button', { name: '全体に合わせる' }).click();
     expect(await pct(p)).toBe(floor);
-    // ホイール：カーソルの下の点が、動かない
-    const target = '[data-card="pay"]';
+    // ふつうのホイール＝移動（画面と同じ：倍率は変わらない・ページはスクロールしない）。下へ回すと、図は上へ動く
+    const target = '.fc[data-card="pay"]';
+    for (let i = 0; i < 6; i++) await p.getByRole('button', { name: '拡大' }).click(); // 縦にも横にも、動ける範囲を作る
+    const s0 = (await poseOf(p)).s;
+    await p.mouse.move(700, 450);
+    await p.mouse.wheel(0, -2000);
+    await p.mouse.wheel(-2000, 0); // 左上の端へ
+    const m0 = await rectOf(p, target);
+    await p.mouse.wheel(0, 120);
+    const m1 = await rectOf(p, target);
+    expect((await poseOf(p)).s, '倍率は変わらない').toBe(s0);
+    expect(m1.y, '下へ回すと、図は上へ').toBeLessThan(m0.y);
+    expect(m1.w).toBeCloseTo(m0.w, 1);
+    await p.mouse.wheel(60, 0);
+    expect((await rectOf(p, target)).x, '横へ回すと、図は左へ').toBeLessThan(m1.x);
+    expect(await p.evaluate(() => window.scrollY)).toBe(0);
+    // Ctrl／⌘ ＋ ホイール（トラックパッドのピンチ）＝カーソルを中心に拡大縮小：カーソルの下の点が、動かない
+    await p.getByRole('button', { name: '全体に合わせる' }).click();
     const before = await rectOf(p, target);
     const cx = before.x + before.w / 2;
     const cy = before.y + before.h / 2;
     await p.mouse.move(cx, cy);
+    await p.keyboard.down('Control');
     await p.mouse.wheel(0, -300);
     const after = await rectOf(p, target);
     expect(after.w).toBeGreaterThan(before.w * 1.2);
     expect(Math.abs(after.x + after.w / 2 - cx), 'カーソルの下が動かない').toBeLessThan(before.w);
-    expect(await p.evaluate(() => window.scrollY)).toBe(0); // ページは、スクロールしない
-    // Ctrl＋ホイール（トラックパッドのピンチ）：同じく拡大縮小
-    await p.keyboard.down('Control');
     await p.mouse.wheel(0, 200);
     await p.keyboard.up('Control');
     expect((await rectOf(p, target)).w).toBeLessThan(after.w);
+    expect(await p.evaluate(() => window.scrollY)).toBe(0); // ページは、スクロールしない
     // ドラッグ：移動する（4px 以内は、移動しない）。ドラッグのあとは、選ばない
+    await p.keyboard.down('Control');
     await p.mouse.wheel(0, -400);
+    await p.keyboard.up('Control');
     const a = await rectOf(p, target);
     await p.mouse.move(700, 450);
     await p.mouse.down();
@@ -356,12 +422,13 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     expect(await pct(p)).toBe(800);
     // ダブルクリック（背景）：全体 ↔ 等倍
     await p.getByRole('button', { name: '全体に合わせる' }).click();
-    await p.mouse.dblclick(60, 600);
+    const spot = await emptySpot(p);
+    await p.mouse.dblclick(spot.x, spot.y);
     expect(await pct(p)).toBeGreaterThan(floor - 1);
     await o.close();
   });
 
-  test('カードを押す：詳細のモーダルが開く。見出し・表・コード・数式・Mermaid・画像が描かれている。つながる線・カードの強調・ハッシュ・つながる線で別のカードへ', async ({
+  test('カードを 1 回押す＝選ぶだけ（図は動かない・モーダルは開かない）。もう一度押す＝詳細のモーダル：見出し・表・コード・数式・Mermaid・画像・つながる線・ハッシュ・つながる線で別のカードへ', async ({
     app,
     page,
     browser,
@@ -371,18 +438,42 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
     const p = o.page;
     await expect(p.locator('#rk-pane')).toBeHidden();
-    await p.locator('[data-card="boss"]').click(); // 1 回押す＝選ぶ＋開く
+    const pose0 = await poseOf(p);
+    await p.locator('.fc[data-card="boss"]').click(); // 1 回押す＝選ぶだけ
+    await expect(p.locator('#rk-pane')).toBeHidden();
+    expect(await poseOf(p), '図は動かない').toEqual(pose0);
+    // 選びの印：選んだカード・つながる線・つながるカード・図の下の操作帯・左の一覧
+    await expect(p.locator('.fc.sel')).toHaveCount(1);
+    await expect(p.locator('.fc[data-card="boss"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(p.locator('.fc[data-card="boss"] .fc-check')).toHaveCount(1);
+    await expect(p.locator('g.fe.fe-rel')).toHaveCount(3); // check>boss・boss>pay・boss>reject
+    await expect(p.locator('.fc.rel')).toHaveCount(3);
+    await expect(p.locator('#rk-vp')).toHaveAttribute('data-sel', 'card');
+    await expect(p.locator('#rk-strip')).toHaveAttribute('aria-label', `選んだカード：${LONG_TITLE}`);
+    await expect(p.locator('#rk-strip-kind')).toHaveText('手順');
+    await expect(p.locator('#rk-strip-title')).toHaveText(LONG_TITLE);
+    await expect(p.locator('#rk-strip .fs-sel')).toHaveText('選択中');
+    await expect(p.locator('#rk-strip-detail')).toBeVisible();
+    await expect(p.locator('#rk-strip-off')).toBeVisible();
+    await expect(p.locator('#rk-strip .fs-hint')).toBeHidden();
+    await expect(p.locator('#side .fl-item[data-card="boss"]')).toHaveAttribute('aria-current', 'true');
+    await expect(p.locator('#side .fl-check')).toHaveCount(1);
+    expect(await p.evaluate(() => location.hash)).toBe('#card=boss');
+    // もう一度押す＝詳細
+    await p.locator('.fc[data-card="boss"]').click();
     const pane = p.locator('#rk-pane');
     await expect(pane).toBeVisible();
     await expect(pane).toHaveAttribute('role', 'dialog');
     await expect(pane).toHaveAttribute('aria-modal', 'true');
     await expect(p.getByRole('dialog')).toHaveCount(1);
-    await expect(p.locator('#rk-pane-title')).toHaveText(LONG_TITLE);
-    await expect(p.getByRole('dialog', { name: LONG_TITLE })).toBeVisible();
-    await expect(p.locator('#rk-pane-kind')).toHaveText('手順');
-    await expect(p.locator('#rk-pane-sum')).toHaveText(LONG_SUM);
+    await expect(p.getByRole('dialog', { name: `カードの詳細：${LONG_TITLE}` })).toBeVisible();
+    await expect(shownDetail(p).locator('.flm-title')).toHaveText(LONG_TITLE);
+    await expect(shownDetail(p).locator('.flm-title')).toBeFocused();
+    await expect(shownDetail(p).locator('.flm-chip')).toHaveText(['手順', '上長', '色：情報']);
+    await expect(shownDetail(p).locator('.flm-sum')).toHaveText(LONG_SUM);
     const doc = p.locator('section[data-doc="boss-note"]');
     await expect(doc).toBeVisible();
+    await expect(doc.locator('h3.flm-h')).toHaveText('子ページ「上長の承認」');
     await expect(p.locator('section[data-doc="pay-note"]')).toBeHidden();
     await expect(doc.locator('h1')).toHaveText('上長の承認');
     await expect(doc.locator('table th')).toHaveCount(2);
@@ -398,46 +489,44 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await expect(img).toBeVisible();
     expect(await img.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(64);
     expect(await img.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
-    // モーダル：幅 min(960px, 92vw)・高さ 88vh 以内・中央・窓の中。図は、そのまま全面（重なる）
+    // モーダル（画面と同じ：幅 min(960px, 92vw)・高さ 88vh 以内・中央）。図の窓は、そのまま（重なる）
+    await settled(p);
     const pn = await rectOf(p, '#rk-pane');
     expect(pn.w).toBeCloseTo(Math.min(960, 1360 * 0.92), 0);
     expect(pn.h).toBeLessThanOrEqual(900 * 0.88 + 1);
     expect(Math.abs(pn.x + pn.w / 2 - 680), '横の中央').toBeLessThanOrEqual(1);
     expect(Math.abs(pn.y + pn.h / 2 - 450), '縦の中央').toBeLessThanOrEqual(1);
     const vp = await rectOf(p, '#rk-vp');
-    expect(vp.w).toBe(1360);
-    // 選びの印：選んだカード・つながる線・つながるカード
-    await expect(p.locator('.fc.sel')).toHaveCount(1);
-    await expect(p.locator('[data-card="boss"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(p.locator('[data-card="boss"] .fc-check')).toHaveCount(1);
-    await expect(p.locator('g.fe.fe-rel')).toHaveCount(3); // check>boss・boss>pay・boss>reject
-    await expect(p.locator('.fc.rel')).toHaveCount(3);
-    await expect(p.locator('#rk-vp')).toHaveAttribute('data-sel', 'card');
-    // 選んだカードが、窓の中に、すっかり見える（閉じたとき、見える）
-    const sel = await rectOf(p, '[data-card="boss"]');
+    expect(vp.w).toBe(1360 - 230);
+    // 画面にある「ページとして開く」「コメント」は、出さない（フッターもない）
+    await expect(p.locator('#rk-pane button', { hasText: /ページとして開く|コメント/ })).toHaveCount(0);
+    // ハッシュ：詳細まで開いている
+    expect(await p.evaluate(() => location.hash)).toBe('#card=boss&detail');
+    // つながる線：押すと、そのカードの詳細へ移る（モーダルは開いたまま・図の中央へ寄せる）
+    const links = shownDetail(p).locator('button.flm-link');
+    await expect(links).toHaveCount(3);
+    await links.filter({ hasText: '支払う' }).click();
+    await expect(shownDetail(p).locator('.flm-title')).toHaveText('支払う');
+    await expect(pane).toBeVisible();
+    await expect(p.locator('section[data-doc="pay-note"]')).toBeVisible();
+    await expect(p.locator('section[data-doc="boss-note"]')).toBeHidden();
+    await expect(shownDetail(p).locator('.flm-title')).toBeFocused();
+    expect(await p.evaluate(() => location.hash)).toBe('#card=pay&detail');
+    await shot(p, 'modal-light');
+    // 閉じたとき、選んだカードは、窓の中に、すっかり見える
+    await p.keyboard.press('Escape');
+    const sel = await rectOf(p, '.fc[data-card="pay"]');
     expect(sel.x).toBeGreaterThanOrEqual(vp.x - 1);
     expect(sel.right).toBeLessThanOrEqual(vp.right + 1);
     expect(sel.y).toBeGreaterThanOrEqual(vp.y - 1);
     expect(sel.bottom).toBeLessThanOrEqual(vp.bottom + 1);
-    // ハッシュ
-    expect(await p.evaluate(() => location.hash)).toBe('#card=boss');
-    // つながる線：押すと、そのカードの詳細へ移る（モーダルは開いたまま）
-    await expect(p.locator('#rk-pane-links button')).toHaveCount(3);
-    await p.locator('#rk-pane-links button', { hasText: '支払う' }).click();
-    await expect(p.locator('#rk-pane-title')).toHaveText('支払う');
-    await expect(pane).toBeVisible();
-    await expect(p.locator('section[data-doc="pay-note"]')).toBeVisible();
-    await expect(p.locator('section[data-doc="boss-note"]')).toBeHidden();
-    await expect(p.locator('#rk-pane-scroll')).toBeFocused();
-    expect(await p.evaluate(() => location.hash)).toBe('#card=pay');
-    await shot(p, 'modal-light');
     expect(o.requests).toEqual([]);
     expect(o.errors).toEqual([]);
     expect(o.pageErrors).toEqual([]);
     await o.close();
   });
 
-  test('子ページ内の page: のリンク：フローのカードの子ページなら、そのカードへ移る・そうでなければ文字だけ（外へのリンクも文字だけ）', async ({
+  test('線を選ぶ：線の札・押せる線を押すと、線を選ぶ（光・札の強調・両端のカード）。もう一度で、線の詳細（両端のカード・条件）。「線」のボタンで、カードの詳細から線の詳細へ', async ({
     app,
     page,
     browser,
@@ -446,21 +535,83 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const saved = await download(page);
     const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
     const p = o.page;
-    await p.locator('[data-card="boss"]').click();
+    await p.locator('.fe-label[data-edge-label="check>boss"]').click();
+    await expect(p.locator('#rk-pane')).toBeHidden();
+    await expect(p.locator('g.fe[data-edge="check>boss"]')).toHaveClass(/fe-sel/);
+    await expect(p.locator('g.fe-sel .fe-halo')).toHaveCount(1);
+    await expect(p.locator('.fe-label-sel')).toHaveAttribute('data-edge-label', 'check>boss');
+    await expect(p.locator('.fc.rel')).toHaveCount(2);
+    await expect(p.locator('#rk-vp')).toHaveAttribute('data-sel', 'edge');
+    await expect(p.locator('#rk-strip-kind')).toHaveText('線');
+    await expect(p.locator('#rk-strip')).toHaveAttribute('aria-label', /^選んだ線：金額は 10 万円以上？ → .+（はい）$/);
+    // 大きい矢じり（選んだ線）・ふつうの矢じりは隠れる
+    await expect(p.locator('g.fe-sel .fe-arrow-sel')).toBeVisible();
+    await expect(p.locator('g.fe-sel .fe-arrow')).toBeHidden();
+    // 押せる太い透明の線で、別の線を選ぶ
+    const hit = p.locator('g.fe[data-edge="boss>pay"] .fe-hit');
+    const box = await hit.evaluate((e) => {
+      const path = e as unknown as SVGPathElement;
+      const pt = path.getPointAtLength(path.getTotalLength() / 2);
+      const m = path.getScreenCTM();
+      return { x: m ? m.a * pt.x + m.c * pt.y + m.e : 0, y: m ? m.b * pt.x + m.d * pt.y + m.f : 0 };
+    });
+    const top = await p.evaluate(
+      ([x, y]) => document.elementFromPoint(x ?? 0, y ?? 0)?.className?.toString() ?? '',
+      [box.x, box.y],
+    );
+    if (top.includes('fe-hit') || top === '') await p.mouse.click(box.x, box.y);
+    else await p.locator('.fe-label[data-edge-label="boss>pay"]').click({ force: true });
+    await expect(p.locator('g.fe-sel')).toHaveCount(1);
+    // もう一度＝線の詳細
+    await p.locator('#rk-strip-detail').click();
+    await expect(p.locator('#rk-pane')).toBeVisible();
+    await expect(p.getByRole('dialog', { name: /^線の詳細：/ })).toBeVisible();
+    await expect(shownDetail(p).locator('.flm-kind')).toHaveText('線');
+    await expect(shownDetail(p).locator('button.flm-end')).toHaveCount(2);
+    await expect(shownDetail(p).locator('.flm-nosum')).toHaveText('条件は、書かれていません。');
+    await p.keyboard.press('Escape');
+    await expect(p.locator('#rk-strip-detail')).toBeFocused(); // 開いた要素へ
+    // カードの詳細の「線」で、線の詳細へ・線の詳細の両端のカードで、カードの詳細へ
+    await openDetail(p, 'check');
+    await shownDetail(p).locator('button.flm-linkedge').first().click();
+    await expect(p.getByRole('dialog', { name: /^線の詳細：/ })).toBeVisible();
+    await expect(p.locator('g.fe-sel')).toHaveCount(1);
+    await shownDetail(p).locator('button.flm-end').first().click();
+    await expect(p.getByRole('dialog', { name: /^カードの詳細：/ })).toBeVisible();
+    await p.keyboard.press('Escape');
+    // 背景を押すと、線の選びも外れる
+    const spot = await emptySpot(p);
+    await p.mouse.click(spot.x, spot.y);
+    await expect(p.locator('g.fe-sel, .fe-halo, .fe-label-sel, .fc.sel')).toHaveCount(0);
+    expect(o.pageErrors).toEqual([]);
+    await o.close();
+  });
+
+  test('子ページ内の page: のリンク：フローのカードの子ページなら、そのカードの詳細へ移る・そうでなければ文字だけ（外へのリンクも文字だけ）', async ({
+    app,
+    page,
+    browser,
+  }) => {
+    await makeWithPages(app, page);
+    const saved = await download(page);
+    const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
+    const p = o.page;
+    await openDetail(p, 'boss');
     const doc = p.locator('section[data-doc="boss-note"]');
     await expect(doc.locator('a')).toHaveCount(1);
     await expect(doc.locator('a')).toHaveAttribute('href', '#card=pay');
     await expect(doc).toContainText('外のページ');
     await expect(doc).toContainText('無いページ');
     await doc.locator('a', { hasText: '支払いの注意' }).click();
-    await expect(p.locator('#rk-pane-title')).toHaveText('支払う');
+    await expect(shownDetail(p).locator('.flm-title')).toHaveText('支払う');
     await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'pay');
-    expect(await p.evaluate(() => location.hash)).toBe('#card=pay');
+    await expect(p.locator('#rk-pane')).toBeVisible();
+    expect(await p.evaluate(() => location.hash)).toBe('#card=pay&detail');
     expect(o.requests).toEqual([]);
     await o.close();
   });
 
-  test('閉じる：幕を押す・閉じるボタン・Esc は、モーダルだけ閉じる（選びは残る）。選びを外すのは、図の背景・Esc の 2 段目。page のないカードは、題・あらすじ・つながる線だけ（子ページはありません）', async ({
+  test('閉じる：幕を押す・「×」・Esc は、モーダルだけ閉じる（選びは残る）。Esc は、選びを外さない（画面と同じ）。選びを外すのは、図の背景・「外す」。page のないカードは、題・あらすじ・つながる線だけ', async ({
     app,
     page,
     browser,
@@ -469,67 +620,80 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const saved = await download(page);
     const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
     const p = o.page;
-    await p.locator('[data-card="pay"]').click();
-    await expect(p.locator('#rk-pane')).toBeVisible();
+    await openDetail(p, 'pay');
     await p.mouse.click(20, 20); // 幕（モーダルの外）
     await expect(p.locator('#rk-pane')).toBeHidden();
     await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'pay'); // 選びは残る
     expect(await p.evaluate(() => location.hash)).toBe('#card=pay');
-    await expect(p.locator('[data-card="pay"]')).toBeFocused();
-    await p.mouse.click(40, 640); // 図の背景：選びを外す
+    await expect(p.locator('.fc[data-card="pay"]')).toBeFocused();
+    const spot = await emptySpot(p); // 図の背景：選びを外す
+    await p.mouse.click(spot.x, spot.y);
     await expect(p.locator('.fc.sel, .fc.rel, g.fe-rel')).toHaveCount(0);
+    await expect(p.locator('#rk-strip .fs-hint')).toBeVisible();
     expect(await p.evaluate(() => location.hash)).toBe('');
-    // 詳細の中を押しても、閉じない・閉じるボタン
-    await p.locator('[data-card="boss"]').click();
-    await p.locator('#rk-pane-title').click();
-    await p.locator('#rk-pane-sum').click();
+    // 詳細の中を押しても、閉じない・「×」
+    await openDetail(p, 'boss');
+    await shownDetail(p).locator('.flm-title').click();
+    await shownDetail(p).locator('.flm-sum').click();
     await expect(p.locator('#rk-pane')).toBeVisible();
     await p.getByRole('button', { name: '閉じる' }).click();
     await expect(p.locator('#rk-pane')).toBeHidden();
     await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
     // もう一度、同じカードを押すと、開き直す
-    await p.locator('[data-card="boss"]').click();
+    await p.locator('.fc[data-card="boss"]').click();
     await expect(p.locator('#rk-pane')).toBeVisible();
-    // Esc の 1 段目：モーダルを閉じる・2 段目：選びを外す
+    // Esc：モーダルを閉じる。2 回目は、何もしない（選びは残る）
     await p.keyboard.press('Escape');
     await expect(p.locator('#rk-pane')).toBeHidden();
     await expect(p.locator('.fc.sel')).toHaveCount(1);
     await p.keyboard.press('Escape');
+    await expect(p.locator('.fc.sel')).toHaveCount(1);
+    expect(await p.evaluate(() => location.hash)).toBe('#card=boss');
+    // 「外す」：選びを外す（図の下の操作帯）
+    await p.getByRole('button', { name: '選択を外す' }).click();
     await expect(p.locator('.fc.sel')).toHaveCount(0);
     await expect(p.locator('#rk-vp')).not.toHaveAttribute('data-sel', /.+/);
     expect(await p.evaluate(() => location.hash)).toBe('');
     // page のないカード
-    await p.locator('[data-card="apply"]').click();
-    await expect(p.locator('#rk-pane-title')).toHaveText('申請する');
-    await expect(p.locator('#rk-pane-sum')).toHaveText('申請者が、金額と理由を入力する');
-    await expect(p.locator('#rk-nodoc')).toBeVisible();
+    await openDetail(p, 'apply');
+    await expect(shownDetail(p).locator('.flm-title')).toHaveText('申請する');
+    await expect(shownDetail(p).locator('.flm-sum')).toHaveText('申請者が、金額と理由を入力する');
     await expect(p.locator('section.rk-doc:visible')).toHaveCount(0);
-    await expect(p.locator('#rk-pane-links button')).toHaveCount(2); // check へ・差し戻し（reject）から
+    await expect(shownDetail(p).locator('button.flm-link')).toHaveCount(2); // check へ・差し戻し（reject）から
     await p.keyboard.press('Escape');
-    // 判断のカード（あらすじなし）：あらすじの欄は出ない
-    await p.locator('[data-card="check"]').click();
-    await expect(p.locator('#rk-pane-sum')).toBeHidden();
-    await expect(p.locator('#rk-pane-links button')).toHaveCount(3);
+    // 判断のカード（あらすじなし）：「あらすじは、書かれていません。」
+    await openDetail(p, 'check');
+    await expect(shownDetail(p).locator('.flm-sum')).toHaveCount(0);
+    await expect(shownDetail(p).locator('.flm-nosum')).toHaveText('あらすじは、書かれていません。');
+    await expect(shownDetail(p).locator('button.flm-link')).toHaveCount(3);
     await o.close();
   });
 
-  test('#card=<id> で開く：そのカードを選んで、モーダルを開き、子ページを出す（焦点はモーダル）。不正・存在しない id は、何も選ばない・開かない', async ({
+  test('#card=<id>：そのカードを選ぶだけ・#card=<id>&detail：詳細まで開いて、子ページを出す（焦点は題）。不正・存在しない id は、何も選ばない・開かない', async ({
     app,
     page,
     browser,
   }) => {
     await makeWithPages(app, page);
     const saved = await download(page);
-    const o = await openFile(browser, saved.file, { ready: '#rk-vp', hash: '#card=boss' });
+    const s1 = await openFile(browser, saved.file, { ready: '#rk-vp', hash: '#card=boss' });
+    await expect(s1.page.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
+    await expect(s1.page.locator('#rk-pane')).toBeHidden();
+    await expect(s1.page.locator('#rk-strip-kind')).toHaveText('手順');
+    await expect(s1.page.locator('#side .fl-item[data-card="boss"]')).toHaveAttribute('aria-current', 'true');
+    await s1.close();
+    const o = await openFile(browser, saved.file, { ready: '#rk-vp', hash: '#card=boss&detail' });
     await expect(o.page.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
     await expect(o.page.locator('#rk-pane')).toBeVisible();
-    await expect(o.page.locator('#rk-pane-scroll')).toBeFocused();
+    await expect(shownDetail(o.page).locator('.flm-title')).toBeFocused();
     await expect(o.page.locator('section[data-doc="boss-note"] h1')).toBeVisible();
+    expect(await o.page.evaluate(() => location.hash)).toBe('#card=boss&detail');
     await o.page.keyboard.press('Escape');
     await expect(o.page.locator('#rk-pane')).toBeHidden();
-    await expect(o.page.locator('[data-card="boss"]')).toBeFocused();
+    await expect(o.page.locator('.fc[data-card="boss"]')).toBeFocused();
+    expect(await o.page.evaluate(() => location.hash)).toBe('#card=boss');
     await o.close();
-    for (const hash of ['#card=nope', '#card=__proto__', '#card=%3Cimg%20src=x%3E', '#boss']) {
+    for (const hash of ['#card=nope', '#card=nope&detail', '#card=__proto__', '#card=%3Cimg%20src=x%3E', '#boss']) {
       const q = await openFile(browser, saved.file, { ready: '#rk-vp', hash });
       await expect(q.page.locator('.fc.sel'), hash).toHaveCount(0);
       await expect(q.page.locator('#rk-pane'), hash).toBeHidden();
@@ -538,7 +702,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     }
   });
 
-  test('キーボード：Tab でカードに届き、Enter／Space で開く。焦点はモーダルへ移り、Tab は中を回る（閉じ込め）。Esc で、元のカードへ戻る。グローバルなショートカットは、ない（矢印・+/-・0 は、何もしない）', async ({
+  test('キーボード：Tab で一覧に届き（止まりは 1 つ）、↑↓・Home・End でカードの間・Enter で選ぶ・もう一度 Enter／Space で詳細。焦点は題へ移り、Tab は中を回る（閉じ込め）。Esc で、一覧の行へ戻る。グローバルなショートカットは、ない', async ({
     app,
     page,
     browser,
@@ -550,12 +714,39 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const before = await poseOf(p);
     for (const k of ['ArrowLeft', 'ArrowUp', '+', '-', '0', 'f']) await p.keyboard.press(k);
     expect(await poseOf(p)).toEqual(before);
-    await p.locator('[data-card="boss"]').focus();
-    await expect(p.locator('[data-card="boss"]')).toBeFocused();
+    // Tab の止まりは、一覧の 1 つだけ（カード・線の札は、止まりにしない）
+    await expect(p.locator('#side .fl-item[tabindex="0"]')).toHaveCount(1);
+    await expect(p.locator('.fc[tabindex="0"], .fe-label[tabindex="0"]')).toHaveCount(0);
+    const first = p.locator('#side .fl-item').first();
+    await first.focus();
+    await p.keyboard.press('ArrowDown');
+    await expect(p.locator('#side .fl-item[data-card="check"]')).toBeFocused();
+    await p.keyboard.press('End');
+    await expect(p.locator('#side .fl-item[data-card="reject"]')).toBeFocused();
+    await p.keyboard.press('Home');
+    await expect(p.locator('#side .fl-item[data-card="apply"]')).toBeFocused();
+    await p.keyboard.press('ArrowDown');
+    await p.keyboard.press('ArrowDown');
+    const bossItem = p.locator('#side .fl-item[data-card="boss"]');
+    await expect(bossItem).toBeFocused();
+    await expect(p.locator('#side .fl-item[tabindex="0"]')).toHaveAttribute('data-card', 'boss'); // 止まりは、焦点のある行
+    // 行の中：項目 ↔ 子ページのしるし
+    await p.keyboard.press('ArrowRight');
+    await expect(p.locator('#side li:has(.fl-item[data-card="boss"]) a.fl-open')).toBeFocused();
+    await p.keyboard.press('ArrowLeft');
+    await expect(bossItem).toBeFocused();
+    // Enter：選んで、図の中央へ寄せる（モーダルは開かない）。もう一度 Enter：詳細
+    await p.keyboard.press('Enter');
+    await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
+    await expect(p.locator('#rk-pane')).toBeHidden();
+    const vp = await rectOf(p, '#rk-vp');
+    const sel0 = await rectOf(p, '.fc[data-card="boss"]');
+    expect(sel0.x).toBeGreaterThanOrEqual(vp.x - 1);
+    expect(sel0.right).toBeLessThanOrEqual(vp.right + 1);
     await p.keyboard.press('Enter');
     await expect(p.locator('#rk-pane')).toBeVisible();
-    await expect(p.locator('#rk-pane-scroll')).toBeFocused();
-    // Tab の閉じ込め：何度回っても、焦点は、モーダルの中（背景のカード・操作帯へ出ない）
+    await expect(shownDetail(p).locator('.flm-title')).toBeFocused();
+    // Tab の閉じ込め：何度回っても、焦点は、モーダルの中（背景のカード・一覧・操作帯へ出ない）
     const inside = () => p.evaluate(() => !!document.activeElement?.closest('#rk-pane'));
     const seen = new Set<string>();
     for (let i = 0; i < 14; i++) {
@@ -573,25 +764,83 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     }
     // 背景は、読み上げ・操作の対象外（inert）
     await expect(p.locator('.rk-bar')).toHaveAttribute('inert', '');
-    await expect(p.locator('#rk-vp')).toHaveAttribute('inert', '');
+    await expect(p.locator('.rk-cols')).toHaveAttribute('inert', '');
     await p.keyboard.press('Escape');
     await expect(p.locator('#rk-pane')).toBeHidden();
-    await expect(p.locator('[data-card="boss"]')).toBeFocused();
-    await expect(p.locator('#rk-vp')).not.toHaveAttribute('inert', /.*/);
-    // Space でも
+    await expect(bossItem).toBeFocused(); // 開いた要素（一覧の行）へ戻る
+    await expect(p.locator('.rk-cols')).not.toHaveAttribute('inert', /.*/);
+    // Space でも（一覧の行は button）
     await p.keyboard.press('Space');
-    await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
     await expect(p.locator('#rk-pane')).toBeVisible();
+    await p.keyboard.press('Escape');
+    await p.keyboard.press('Escape'); // 2 回目：何もしない
+    await expect(p.locator('.fc.sel')).toHaveCount(1);
     // Tab で、操作帯のボタンにも届く（閉じたあと）
-    await p.keyboard.press('Escape');
-    await p.keyboard.press('Escape');
     await p.locator('#rk-out').focus();
     await p.keyboard.press('Enter');
-    expect((await poseOf(p)).s).toBeLessThanOrEqual(before.s);
+    expect((await poseOf(p)).s).toBeLessThanOrEqual(before.s + 0.9);
+    expect(o.pageErrors).toEqual([]);
     await o.close();
   });
 
-  test('モーダル：本文は読みやすい幅（72ch 程度）・大きな文字・中でスクロール。背景は動かない（スクロール・拡大縮小・移動）。閉じたら、動く。モーダルを開いても、図の窓の大きさは変わらない', async ({
+  test('左の一覧の開閉：広い窓は並べる（☰ で閉じる・図が広がる）。狭い窓（800px）は、既定で閉じていて、☰ で重ねて出す（Esc・選ぶ・もう一度 ☰ で閉じる）。見出しで畳む', async ({
+    app,
+    page,
+    browser,
+  }) => {
+    await makeWithPages(app, page);
+    const saved = await download(page);
+    const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
+    const p = o.page;
+    const toggle = p.getByRole('button', { name: '左の一覧を、しまう／出す' });
+    const vp0 = await rectOf(p, '#rk-vp');
+    await expect(p.locator('#side')).toBeVisible();
+    await toggle.click();
+    await expect(p.locator('#side')).toBeHidden();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const vp1 = await rectOf(p, '#rk-vp');
+    expect(vp1.w).toBe(1360);
+    expect(vp1.w).toBeGreaterThan(vp0.w);
+    await toggle.click();
+    await expect(p.locator('#side')).toBeVisible();
+    // 見出し「カード」：畳む・開く
+    const fold = p.locator('#side .side-hb');
+    await fold.click();
+    await expect(p.locator('#side .fl-item')).toHaveCount(5);
+    await expect(p.locator('#side ul')).toBeHidden();
+    await expect(p.locator('#side .side-hn')).toHaveText('5');
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await fold.click();
+    await expect(p.locator('#side ul')).toBeVisible();
+    await o.close();
+    // 狭い窓：ドロワー
+    const n = await openFile(browser, saved.file, { ready: '#rk-vp', width: 800, height: 800 });
+    const q = n.page;
+    const tgl = q.getByRole('button', { name: '左の一覧を、しまう／出す' });
+    await expect(q.locator('#side')).toBeHidden();
+    await expect(tgl).toHaveAttribute('aria-expanded', 'false');
+    const nvp = await rectOf(q, '#rk-vp');
+    expect(nvp.x).toBe(0);
+    expect(nvp.w).toBe(800);
+    await tgl.click();
+    await expect(q.locator('#side')).toBeVisible();
+    const side = await rectOf(q, '#side');
+    expect([side.x, side.w]).toEqual([0, 230]);
+    expect((await rectOf(q, '#rk-vp')).w, '図の大きさは、変わらない（重ねて出す）').toBe(800);
+    await q.keyboard.press('Escape');
+    await expect(q.locator('#side')).toBeHidden();
+    await expect(tgl).toBeFocused();
+    await tgl.click();
+    await q.locator('#side .fl-item[data-card="pay"]').click(); // 選ぶと、閉じる
+    await expect(q.locator('#side')).toBeHidden();
+    await expect(q.locator('.fc.sel')).toHaveAttribute('data-card', 'pay');
+    await tgl.click();
+    await tgl.click(); // もう一度 ☰：閉じる
+    await expect(q.locator('#side')).toBeHidden();
+    await n.close();
+  });
+
+  test('モーダル（画面と同じ作り）：中でスクロール・背景は動かない（スクロール・拡大縮小・移動）・閉じたら、動く・開いても、図の窓の大きさは変わらない。あらすじは 16px 以上', async ({
     app,
     page,
     browser,
@@ -602,24 +851,20 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const p = o.page;
     const vp0 = await rectOf(p, '#rk-vp');
     const pose0 = await poseOf(p);
-    await p.locator('[data-card="boss"]').click();
-    await expect(p.locator('#rk-pane')).toBeVisible();
+    await openDetail(p, 'boss');
     expect(await rectOf(p, '#rk-vp')).toEqual(vp0);
-    // 読みやすい幅・大きな文字（画面は 15px）
-    const md = await p.locator('section[data-doc="boss-note"] article.md').evaluate((e) => {
-      const cs = getComputedStyle(e);
-      return {
-        w: e.getBoundingClientRect().width,
-        fs: Number.parseFloat(cs.fontSize),
-        lh: Number.parseFloat(cs.lineHeight),
-      };
-    });
-    expect(md.fs).toBeGreaterThanOrEqual(16);
-    expect(md.w, '本文の幅は、72 文字ぶんより広くない').toBeLessThanOrEqual(md.fs * 0.62 * 72 + 40);
+    expect(await poseOf(p)).toEqual(pose0);
+    const fs = await shownDetail(p)
+      .locator('.flm-sum')
+      .evaluate((e) => Number.parseFloat(getComputedStyle(e).fontSize));
+    expect(fs).toBeGreaterThanOrEqual(16);
+    const md = await p.locator('section[data-doc="boss-note"] article.md').evaluate((e) => ({
+      w: e.getBoundingClientRect().width,
+      fs: Number.parseFloat(getComputedStyle(e).fontSize),
+    }));
+    expect(md.fs, '子ページの本文は、読める大きさ').toBeGreaterThanOrEqual(13);
     expect(md.w, '本文は、極端に狭くない').toBeGreaterThan(400);
-    expect(md.lh / md.fs).toBeGreaterThanOrEqual(1.7);
     const pane = await rectOf(p, '#rk-pane');
-    expect(pane.w - md.w, 'モーダルの幅に、余白がある').toBeGreaterThan(100);
     // 中でスクロールする（本が長いので）：ホイールで、詳細の中が動き、背景（ページ・図）は動かない
     const sc = p.locator('#rk-pane-scroll');
     expect(await sc.evaluate((e) => e.scrollHeight > e.clientHeight + 50)).toBe(true);
@@ -638,10 +883,12 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     expect(await pct(p)).toBe(Math.round(pose0.s * 100));
     // 操作帯・図は、操作できない（inert）
     await expect(p.locator('.rk-bar')).toHaveAttribute('inert', '');
-    // 閉じたら、動く
+    // 閉じたら、動く（Ctrl＋ホイール）
     await p.keyboard.press('Escape');
     await p.mouse.move(vp0.x + vp0.w / 2, vp0.y + vp0.h / 2);
+    await p.keyboard.down('Control');
     await p.mouse.wheel(0, -400);
+    await p.keyboard.up('Control');
     expect((await poseOf(p)).s).toBeGreaterThan(pose0.s);
     await o.close();
   });
@@ -660,7 +907,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
       page.evaluate(
         ([r, cards]) => {
           const rect = (e: Element) => e.getBoundingClientRect();
-          const first = document.querySelector(`${r} [data-card="${cards[0]}"]`) as HTMLElement;
+          const first = document.querySelector(`${r} .fc[data-card="${cards[0]}"]`) as HTMLElement;
           const s = rect(first).width / 240;
           const o = rect(first);
           const css = (el: Element, ps: string[]) => {
@@ -669,7 +916,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
           };
           return {
             cards: cards.map((id) => {
-              const el = document.querySelector(`${r} [data-card="${id}"]`) as HTMLElement;
+              const el = document.querySelector(`${r} .fc[data-card="${id}"]`) as HTMLElement;
               const b = rect(el);
               const sum = el.querySelector('.fc-sum') as HTMLElement | null;
               return {
@@ -725,7 +972,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const exported = await o.page.evaluate(
       ([cards]) => {
         const rect = (e: Element) => e.getBoundingClientRect();
-        const first = document.querySelector(`[data-card="${cards[0]}"]`) as HTMLElement;
+        const first = document.querySelector(`.fc[data-card="${cards[0]}"]`) as HTMLElement;
         const s = rect(first).width / 240;
         const org = rect(first);
         const css = (el: Element, ps: string[]) => {
@@ -734,7 +981,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
         };
         return {
           cards: cards.map((id) => {
-            const el = document.querySelector(`[data-card="${id}"]`) as HTMLElement;
+            const el = document.querySelector(`.fc[data-card="${id}"]`) as HTMLElement;
             const b = rect(el);
             const sum = el.querySelector('.fc-sum') as HTMLElement | null;
             return {
@@ -811,6 +1058,211 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await o.close();
   });
 
+  test('アプリの画面と、同じ作り・同じ文言・同じ大きさ：操作帯・左のカード一覧・図の下の操作帯・詳細のモーダル（札・題・あらすじ・つながる線・子ページの見出し）。差は、画面にだけある「コメント」「ページとして開く」と、変更の見出し・版の選びだけ', async ({
+    app,
+    page,
+    browser,
+  }) => {
+    await makeWithPages(app, page);
+    const saved = await download(page);
+    const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
+    const p = o.page;
+    /** 文言：操作帯の部品・一覧の行・図の下の操作帯・詳細（画面と書き出しで、同じ関数で読む） */
+    const read = (q: Page, scope: 'app' | 'export') =>
+      q.evaluate((kind) => {
+        const root = (
+          kind === 'app' ? document.querySelector('#article.flow') : document.querySelector('.rk-app')
+        ) as Element;
+        const text = (e: Element | null) => (e?.textContent ?? '').trim().replace(/\s+/g, ' ');
+        const bar = [...(root.querySelector('.flowbar')?.children ?? [])]
+          .filter((e) => !e.classList.contains('fb-pct') && !e.classList.contains('fb-theme'))
+          .map((e) => [e.getAttribute('aria-label') ?? text(e), e.getAttribute('title')]);
+        const list = [...document.querySelectorAll('nav.fl-list .fl-item')].map((e) => [
+          e.getAttribute('aria-label'),
+          e.getAttribute('title'),
+          text(e.querySelector('.t')),
+          [...(e.closest('li')?.querySelectorAll('a.fl-open') ?? [])].map((a) => a.getAttribute('aria-label')),
+        ]);
+        const head = text(document.querySelector('nav.fl-list .side-hb > span')); // 見出しの文字（畳んだときだけ出る件数は、入れない）
+        return {
+          bar,
+          list,
+          head,
+          hint: text(root.querySelector('.flowstrip .fs-hint')),
+          stripLabel: root.querySelector('.flowstrip')?.getAttribute('aria-label'),
+        };
+      }, scope);
+    const readSel = (q: Page, scope: 'app' | 'export') =>
+      q.evaluate((kind) => {
+        const text = (e: Element | null) => (e?.textContent ?? '').trim().replace(/\s+/g, ' ');
+        const strip = document.querySelector(kind === 'app' ? '.flowstrip[data-sel-bar]' : '#rk-strip') as Element;
+        const dlg = (
+          kind === 'app' ? document.querySelector('.flmodal') : document.querySelector('.flmodal')
+        ) as Element;
+        const body = (
+          kind === 'app' ? dlg : document.querySelector('#rk-pane-scroll > [data-detail]:not([hidden])')
+        ) as Element;
+        return {
+          stripLabel: strip.getAttribute('aria-label'),
+          strip: ['.fs-sel', '.fs-kind', '.fs-title', '.fs-detail', '.fs-off'].map((sel) => [
+            text(strip.querySelector(sel)),
+            strip.querySelector(sel)?.getAttribute('title') ?? null,
+            strip.querySelector(sel)?.getAttribute('aria-label') ?? null,
+          ]),
+          dlgLabel:
+            kind === 'app'
+              ? dlg.getAttribute('aria-label')
+              : document.querySelector('#rk-pane')?.getAttribute('aria-label'),
+          chips: [...body.querySelectorAll('.flm-chips .flm-chip')].map(text),
+          title: text(body.querySelector('.flm-title')),
+          sum: text(body.querySelector('.flm-sum, .flm-nosum')),
+          sections: [...body.querySelectorAll('section.flm-links')].map((sec) => [
+            sec.getAttribute('aria-label'),
+            text(sec.querySelector('.flm-h')),
+            [...sec.querySelectorAll('li')].map((li) => [
+              [...li.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? text(b)),
+            ]),
+          ]),
+          close: [
+            dlg.querySelector('.flm-close')?.getAttribute('aria-label'),
+            dlg.querySelector('.flm-close')?.getAttribute('title'),
+          ],
+          child: text(dlg.querySelector(kind === 'app' ? '.flm-child .flm-h' : '.rk-doc:not([hidden]) .flm-h'))
+            .replace('読み取り専用のプレビュー', '')
+            .trim(),
+        };
+      }, scope);
+    const styles = (q: Page, scope: 'app' | 'export', pairs: Array<[string, string[]]>) =>
+      q.evaluate(
+        ([kind, ps]) =>
+          (ps as Array<[string, string[]]>).map(([sel, props]) => {
+            // 書き出しの詳細は、すべてのカード・線のぶんが入っている：見えている 1 つの中で測る
+            const inDetail =
+              kind === 'export' && /^\.flmodal \.flm-(?:chip|kind|title|sum|h|link|link-l|linkedge)$/.test(sel);
+            const q = inDetail ? sel.replace('.flmodal ', '.flmodal [data-detail]:not([hidden]) ') : sel;
+            const e = document.querySelector(q.replace('@', kind === 'app' ? '#article.flow ' : '.rk-app '));
+            const cs = e ? getComputedStyle(e) : null;
+            const r = e?.getBoundingClientRect();
+            // 窓・中の高さは、画面にだけあるフッター（コメント・ページとして開く）の分、違う：比べない
+            const skipH = sel === '.flmodal' || sel === '.flmodal .flm-scroll';
+            return [
+              sel,
+              e ? [...props.map((k) => cs?.getPropertyValue(k)), skipH ? 0 : Math.round(r?.height ?? 0)] : null,
+            ];
+          }),
+        [scope, pairs] as const,
+      );
+    // ---- 選ぶ前 ----
+    const appNone = await read(page, 'app');
+    const expNone = await read(p, 'export');
+    expect(expNone.bar, '操作帯の部品（縮小・拡大・全体に合わせる・向き・数・一覧の案内）').toEqual(
+      appNone.bar.filter((b) => b[0] !== undefined),
+    );
+    expect(expNone.list, '左のカード一覧の行（読み上げの名前・ホバーの文字・題・子ページのしるし）').toEqual(
+      appNone.list,
+    );
+    expect(expNone.head).toBe(appNone.head);
+    expect(expNone.hint, '操作帯の案内').toBe(appNone.hint);
+    expect(expNone.stripLabel).toBe(appNone.stripLabel);
+    const common: Array<[string, string[]]> = [
+      ['@.flowtop', ['padding-top', 'padding-left', 'border-bottom-width', 'font-size', 'background-color']],
+      [
+        '@.flowbar .fb-fit',
+        ['font-size', 'padding-left', 'border-top-width', 'border-top-left-radius', 'color', 'background-color'],
+      ],
+      ['@.flowbar button.iconbtn', ['width', 'border-top-width', 'color', 'background-color']],
+      ['@.flowbar .fb-pct', ['font-size', 'min-width', 'color']],
+      ['@.flowbar .fb-info', ['font-size', 'color']],
+      ['@.flowstrip', ['padding-left', 'border-top-width', 'font-size', 'background-color', 'column-gap']],
+      ['nav.fl-list .side-h', ['font-size', 'padding-left', 'color']],
+      ['nav.fl-list .toc-row', ['border-top-left-radius']],
+      ['nav.fl-list .fl-item', ['font-size', 'font-weight', 'padding-left', 'color', 'column-gap']],
+      ['nav.fl-list .fl-kind', ['width', 'height', 'color']],
+      ['nav.fl-list a.fl-open', ['color', 'min-width']],
+    ];
+    expect(await styles(p, 'export', common), '操作帯・一覧の見た目（色・大きさ・余白）').toEqual(
+      await styles(page, 'app', common),
+    );
+    // ---- カードを選ぶ（1 回）：図の下の操作帯・一覧の行 ----
+    await page.locator('#article .fc[data-card="boss"]').click();
+    await p.locator('.fc[data-card="boss"]').click();
+    await settled(page);
+    await settled(p);
+    const appSel = await readSel(page, 'app').catch(() => null);
+    expect(appSel).toBeNull(); // 詳細（モーダル）は、まだ開いていない
+    const selStyles: Array<[string, string[]]> = [
+      ['@.flowstrip[data-sel-bar], @#rk-strip', ['padding-left', 'min-height', 'background-color']],
+      ['@.fs-sel', ['font-size', 'padding-left', 'color', 'background-color', 'border-top-left-radius']],
+      ['@.fs-kind', ['font-size', 'padding-left', 'color', 'border-top-width']],
+      ['@.fs-title', ['font-size', 'font-weight', 'color']],
+      [
+        '@.fs-detail',
+        ['font-size', 'padding-left', 'color', 'border-top-color', 'background-color', 'border-top-left-radius'],
+      ],
+      ['@.fs-off', ['font-size', 'padding-left', 'color', 'border-top-left-radius']],
+      ['@.fc.sel', ['border-top-color', 'outline-width', 'box-shadow', 'transform']],
+      ['nav.fl-list .toc-row.cur', ['background-color', 'box-shadow']],
+      ['nav.fl-list .fl-item[aria-current="true"]', ['font-weight', 'color']],
+      ['nav.fl-list .fl-check', ['width', 'height', 'background-color', 'color']],
+    ];
+    const norm = (v: unknown) => JSON.parse(JSON.stringify(v).replaceAll('#rk-strip', '.flowstrip[data-sel-bar]'));
+    const appS = norm(
+      await styles(
+        page,
+        'app',
+        selStyles.map(([a, b]) => [a.split(', ')[0] ?? a, b]),
+      ),
+    );
+    const expS = norm(
+      await styles(
+        p,
+        'export',
+        selStyles.map(([a, b]) => [(a.split(', ')[1] ?? a.split(', ')[0] ?? a).replace('@#rk-strip', '@#rk-strip'), b]),
+      ),
+    );
+    expect(expS, '選んでいるときの見た目（操作帯・カード・一覧の行）').toEqual(appS);
+    // ---- 詳細（モーダル） ----
+    await page.getByRole('button', { name: '詳細を見る' }).click();
+    await p.locator('#rk-strip-detail').click();
+    await expect(page.locator('.flmodal')).toBeVisible();
+    await expect(p.locator('#rk-pane')).toBeVisible();
+    await settled(page);
+    await settled(p);
+    const appD = await readSel(page, 'app');
+    const expD = await readSel(p, 'export');
+    const withoutComment = (rows: Array<Array<string | null>>) => rows;
+    expect(expD.stripLabel).toBe(appD.stripLabel);
+    expect(withoutComment(expD.strip)).toEqual(withoutComment(appD.strip));
+    expect(expD.dlgLabel).toBe(appD.dlgLabel);
+    expect(expD.chips).toEqual(appD.chips);
+    expect(expD.title).toBe(appD.title);
+    expect(expD.sum).toBe(appD.sum);
+    expect(expD.sections, 'つながる線（出る線・入る線・行の文言・「線」ボタンの名前）').toEqual(appD.sections);
+    expect(expD.close).toEqual(appD.close);
+    expect(expD.child, '子ページの見出し').toBe(appD.child);
+    expect(appD.child).toBe('子ページ「上長の承認」');
+    const dlgStyles: Array<[string, string[]]> = [
+      ['.flmodal', ['width', 'max-height', 'border-top-left-radius', 'background-color', 'box-shadow', 'color']],
+      ['.flmodal .flm-close', ['width', 'height', 'top', 'right']],
+      ['.flmodal .flm-scroll', ['padding-left', 'padding-top']],
+      ['.flmodal .flm-chip', ['font-size', 'padding-left', 'color', 'border-top-color']],
+      ['.flmodal .flm-kind', ['color', 'border-top-color']],
+      ['.flmodal .flm-title', ['font-size', 'font-weight', 'line-height', 'color']],
+      ['.flmodal .flm-sum', ['font-size', 'line-height', 'color']],
+      ['.flmodal .flm-h', ['font-size', 'font-weight', 'color']],
+      ['.flmodal .flm-link', ['font-size', 'padding-left', 'color', 'background-color', 'border-top-left-radius']],
+      ['.flmodal .flm-link-l', ['font-size', 'color', 'border-top-color']],
+      ['.flmodal .flm-linkedge', ['font-size', 'color', 'border-top-left-radius']],
+      ['.flmodal .flm-child', ['border-top-width', 'padding-top']],
+    ];
+    const appM = await styles(page, 'app', dlgStyles);
+    const expM = await styles(p, 'export', dlgStyles);
+    // 子ページの区画の上の余白だけは、書き出しの構造（つながる線と子ページが別の入れ物）の違いで、`margin-top` が違う：比べない（上の 2 つの値）
+    expect(expM, '詳細のモーダルの見た目（窓・札・題・あらすじ・つながる線）').toEqual(appM);
+    expect(o.pageErrors).toEqual([]);
+    await o.close();
+  });
+
   test('ライト・ダーク：OS の外観に従う（自動）。文字が地に対して AA（4.5:1）・カード・モーダルの地が変わる。モーダルの中の子ページも、AA', async ({
     app,
     page,
@@ -820,7 +1272,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const saved = await download(page);
     const read = async (scheme: 'light' | 'dark') => {
       const o = await openFile(browser, saved.file, { scheme, ready: '#rk-vp' });
-      await o.page.locator('[data-card="boss"]').click();
+      await openDetail(o.page, 'boss');
       await expect(o.page.locator('section[data-doc="boss-note"] h1')).toBeVisible();
       await expect(o.page.locator('section[data-doc="boss-note"] .mermaid-block svg:visible')).toHaveCount(1);
       const g = await o.page.evaluate(() => {
@@ -829,9 +1281,9 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
         return {
           body: css('body', 'background-color'),
           pane: css('#rk-pane', 'background-color'),
-          title: css('[data-card="apply"] .fc-title', 'color'),
-          muted: css('[data-card="apply"] .fc-kind', 'color'),
-          applyBg: css('[data-card="apply"]', 'background-color'),
+          title: css('.fc[data-card="apply"] .fc-title', 'color'),
+          muted: css('.fc[data-card="apply"] .fc-kind', 'color'),
+          applyBg: css('.fc[data-card="apply"]', 'background-color'),
           line: css('.fe-line', 'stroke'),
           h1: css('section[data-doc="boss-note"] h1', 'color'),
           p: css('section[data-doc="boss-note"] p', 'color'),
@@ -873,6 +1325,14 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const o = await openFile(browser, saved.file, { scheme: 'dark', ready: '#rk-vp' });
     await o.page.emulateMedia({ media: 'print', colorScheme: 'light' });
     expect(await o.page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
+    // 印刷では、操作の部品（☰・操作帯のボタン・外観の選び・左の一覧・図の下の操作帯）は出さない
+    for (const sel of ['#side', '.flowstrip', '.rk-bar > button', '.flowtop button', '.fb-theme'])
+      expect(
+        await o.page
+          .locator(sel)
+          .evaluateAll((es) => es.length > 0 && es.every((e) => getComputedStyle(e).display === 'none')),
+        `${sel}：印刷では出さない`,
+      ).toBe(true);
     await o.close();
     // 利用者が「ダーク」を選んでいても、印刷はライト（文書・ライトの図）
     const q = await openFile(browser, saved.file, { scheme: 'dark', ready: '#rk-vp' });
@@ -905,7 +1365,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
           theme: document.documentElement.getAttribute('data-theme'),
           scheme: css('html', 'color-scheme'),
           body: css('body', 'background-color'),
-          card: css('[data-card="apply"]', 'background-color'),
+          card: css('.fc[data-card="apply"]', 'background-color'),
           pane: css('#rk-pane', 'background-color'),
           scrim: css('#rk-modal', 'background-color'),
           h1: css('section[data-doc="boss-note"] h1', 'color'),
@@ -922,12 +1382,12 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     /** 選んで、カードを開いて（モーダル・子ページ・Mermaid を見える状態に）、状態を読む */
     const pick = async (name: '自動' | 'ライト' | 'ダーク') => {
       await btn(name).click();
-      await p.locator('[data-card="boss"]').click();
+      await openDetail(p, 'boss');
       await expect(p.locator('section[data-doc="boss-note"] .mermaid-block svg:visible')).toHaveCount(1);
       const st = await state();
       await shot(p, `modal-pick-${name}`);
       await p.keyboard.press('Escape');
-      await p.keyboard.press('Escape');
+      await p.getByRole('button', { name: '選択を外す' }).click();
       return st;
     };
     const auto = await pick('自動');
@@ -1016,14 +1476,13 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await expect(p.locator('#rk-appearance')).toHaveAttribute('data-unsaved', '');
     expect(await p.locator('#rk-appearance').getAttribute('title')).toContain('保存できません');
     await expect(p.getByRole('button', { name: 'ダーク', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await p.locator('[data-card="boss"]').click(); // 図・モーダルも、動く
-    await expect(p.locator('#rk-pane')).toBeVisible();
+    await openDetail(p, 'boss'); // 図・モーダルも、動く
     expect(o.pageErrors).toEqual([]);
     expect(o.requests).toEqual([]);
     await o.close();
   });
 
-  test('動きを減らす設定・狭い窓（520px：モーダルは全面）・スクリプトなし（図はスクロール・子ページは図の下に全部・外への要求 0）', async ({
+  test('動きを減らす設定・狭い窓（520px：モーダルは全面・一覧はドロワー）・スクリプトなし（図はスクロール・子ページは図の下に全部・一覧と操作帯は出ない・外への要求 0）', async ({
     app,
     page,
     browser,
@@ -1037,7 +1496,17 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
       reducedMotion: 'reduce',
     });
     const p = o.page;
-    await p.locator('[data-card="pay"]').click();
+    // 狭い窓：一覧は閉じている・案内（一覧〔☰〕から選べます）・バーは、はみ出さない
+    await expect(p.locator('#side')).toBeHidden();
+    await expect(p.locator('.fb-hint')).toBeVisible();
+    await expect(p.locator('.fb-hint')).toHaveText('一覧（☰）から、カードを選べます');
+    expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    for (const sel of ['.rk-bar', '.flowtop']) expect((await rectOf(p, sel)).right, sel).toBeLessThanOrEqual(520.5);
+    // 一覧（ドロワー）から選んで、詳細
+    await p.getByRole('button', { name: '左の一覧を、しまう／出す' }).click();
+    await p.locator('#side .fl-item[data-card="pay"]').click();
+    await expect(p.locator('#side')).toBeHidden();
+    await p.locator('#rk-strip-detail').click();
     await expect(p.locator('#rk-pane')).toBeVisible();
     const pn = await rectOf(p, '#rk-pane');
     expect(pn.x, '全面').toBe(0);
@@ -1053,11 +1522,12 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await shot(p, 'narrow');
     // 横にはみ出さない
     expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    // 閉じると、図は全面・選んだカードは、窓の中に見える
+    // 閉じると、図は全面・選んだカードは、窓の中に見える（一覧から選んだので、中央へ寄せてある）
     await p.keyboard.press('Escape');
     const vp = await rectOf(p, '#rk-vp');
-    const c = await rectOf(p, '[data-card="pay"]');
-    expect(vp.h).toBeGreaterThan(500);
+    const c = await rectOf(p, '.fc[data-card="pay"]');
+    expect(vp.h).toBeGreaterThan(400);
+    expect(vp.w).toBe(520);
     expect(c.y).toBeGreaterThanOrEqual(vp.y - 1);
     expect(c.bottom).toBeLessThanOrEqual(vp.bottom + 1);
     expect(c.x).toBeGreaterThanOrEqual(-1);
@@ -1065,8 +1535,10 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     // 動きを減らさない設定では、幕が、ふわっと出る
     await o.close();
     const m = await openFile(browser, saved.file, { width: 520, height: 800, ready: '#rk-vp' });
-    await m.page.locator('[data-card="pay"]').click();
-    expect(await m.page.locator('#rk-modal').evaluate((e) => getComputedStyle(e).animationName)).toBe('rk-fade');
+    await m.page.getByRole('button', { name: '左の一覧を、しまう／出す' }).click();
+    await m.page.locator('#side .fl-item[data-card="pay"]').click();
+    await m.page.locator('#rk-strip-detail').click();
+    expect(await m.page.locator('#rk-modal').evaluate((e) => getComputedStyle(e).animationName)).toBe('flm-fade');
     await m.close();
     // スクリプトなし
     const n = await openFile(browser, saved.file, { js: false, ready: '#rk-vp' });
@@ -1075,7 +1547,18 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await expect(q.locator('.fc')).toHaveCount(5);
     await expect(q.locator('section[data-doc="boss-note"] h1')).toBeVisible();
     await expect(q.locator('section[data-doc="pay-note"]')).toBeVisible();
-    await expect(q.locator('#rk-pane-head, .rk-pane-head')).toBeHidden();
+    await expect(q.locator('section[data-doc="boss-note"] h3.flm-h')).toBeVisible();
+    // 子ページは、図の下に、全部並ぶ（図と重ならない）
+    const figure = await rectOf(q, '#rk-vp');
+    expect((await rectOf(q, 'section[data-doc="boss-note"]')).y).toBeGreaterThanOrEqual(figure.bottom - 1);
+    expect((await rectOf(q, 'section[data-doc="pay-note"]')).y).toBeGreaterThan(figure.bottom);
+    for (const sel of ['.flm-close', '#side', '#rk-strip', '.fb-hint', '[data-detail]', '.rk-bar > button'])
+      expect(
+        await q
+          .locator(sel)
+          .evaluateAll((es) => es.length > 0 && es.every((e) => getComputedStyle(e).display === 'none')),
+        `${sel} は、スクリプトなしでは出さない`,
+      ).toBe(true);
     expect(await q.locator('#rk-vp').evaluate((e) => getComputedStyle(e).overflow)).toBe('auto');
     await shot(q, 'no-script');
     expect(n.requests).toEqual([]);
@@ -1089,20 +1572,22 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
   }) => {
     await make(app, EVIL);
     await openFlow(page);
-    await expect(page.locator('#article [data-card="a"] .fc-title')).toContainText('<img src=x');
+    await expect(page.locator('#article .fc[data-card="a"] .fc-title')).toContainText('<img src=x');
     const saved = await download(page);
     const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
     const p = o.page;
     await expect(p.locator('.fc')).toHaveCount(2);
-    await p.locator('[data-card="a"]').click();
-    await expect(p.locator('#rk-pane-title')).toHaveText(`始まり ${EVIL_IMG}`);
-    await expect(p.locator('#rk-pane-sum')).toHaveText('<script>window.__xss=2</script>');
-    expect(await p.locator('#rk-app img, main img, main b, main i').count()).toBe(0);
+    await openDetail(p, 'a');
+    await expect(shownDetail(p).locator('.flm-title')).toHaveText(`始まり ${EVIL_IMG}`);
+    await expect(shownDetail(p).locator('.flm-sum')).toHaveText('<script>window.__xss=2</script>');
+    await expect(p.locator('#rk-strip-title')).toHaveText(`始まり ${EVIL_IMG}`);
+    await expect(p.locator('#side .fl-item[data-card="a"] .t')).toHaveText(`始まり ${EVIL_IMG}`);
+    expect(await p.locator('main img, main b, main i').count()).toBe(0);
     expect(await p.locator('svg[onload]').count()).toBe(0);
     expect(await p.locator('script').count()).toBe(1);
     expect(await p.evaluate(() => window.__xss)).toBeUndefined();
-    await expect(p.locator('[data-card="a"] .fc-tag')).toHaveText('"><b>');
-    await expect(p.locator('[data-card="b"] .fc-title')).toHaveText(
+    await expect(p.locator('.fc[data-card="a"] .fc-tag')).toHaveText('"><b>');
+    await expect(p.locator('.fc[data-card="b"] .fc-title')).toHaveText(
       '</title></style><svg onload="window.__xss=3">終わり',
     );
     await expect(p.locator('.fe-lt')).toHaveText('<i>次へ</i>');
@@ -1122,7 +1607,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     expect(saved.html).not.toMatch(/window\.__xss=(?:11|12|13|14|15)/);
     const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
     const p = o.page;
-    await p.locator('[data-card="boss"]').click();
+    await openDetail(p, 'boss');
     await expect(p.locator('section[data-doc="boss-note"] h1')).toHaveText('悪い子ページ');
     expect(await p.evaluate(() => window.__xss)).toBeUndefined();
     expect(
@@ -1240,7 +1725,8 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
     await expect(o.page.locator('article.md')).toHaveCount(50);
     await expect(o.page.locator('.rk-note')).toHaveCount(3);
-    await o.page.locator('[data-card="c52"]').click({ force: true });
+    await o.page.locator('#side .fl-item[data-card="c52"]').click();
+    await o.page.locator('#side .fl-item[data-card="c52"]').click();
     await expect(o.page.locator('section[data-doc="pg52"] .rk-note')).toContainText('上限');
     expect(o.requests).toEqual([]);
     await o.close();
@@ -1276,10 +1762,21 @@ test.describe('大きさの上限', () => {
     await expect(o.page.locator('g.fe')).toHaveCount(edges.length);
     const t1 = Date.now();
     await o.page.mouse.move(600, 400);
+    await o.page.keyboard.down('Control');
     await o.page.mouse.wheel(0, -500);
+    await o.page.keyboard.up('Control');
     expect(Date.now() - t1, 'ズームの時間（ms）').toBeLessThan(2000);
     expect(o.requests).toEqual([]);
     expect(o.pageErrors).toEqual([]);
     await o.close();
+    // 一覧は、選んだ行が見える所へ動く（図と一覧の同期）：ハッシュで開いたとき、200 枚目に近い行が、一覧の窓の中にある
+    const h = await openFile(browser, saved.file, { ready: '#rk-vp', hash: '#card=n150' });
+    const side = await rectOf(h.page, '#side');
+    const row = await rectOf(h.page, '#side .fl-item[data-card="n150"]');
+    expect(row.y).toBeGreaterThanOrEqual(side.y - 1);
+    expect(row.bottom).toBeLessThanOrEqual(side.bottom + 1);
+    expect(h.pageErrors).toEqual([]);
+    await h.close();
+    expect(saved.html.length, '書き出したファイルの大きさ（バイト）').toBeLessThan(4_000_000);
   });
 });

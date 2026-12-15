@@ -2,13 +2,14 @@
 // スライドの書き出し（`auditStandaloneExport`）と同じ流儀：**固定の定数との完全一致**で確かめる。AI の文字が、スクリプトとして入る道を、持たない。
 //
 // ## 2 つの領域
-//  1. **フローの領域**（操作帯〔外観の選びを含む〕・図・詳細のモーダルの枠・線の一覧）：書き出し（`exportFlowDom.ts`）と**同じ関数で、要素を作り直して**、文書の要素と、文字（`outerHTML`）で突き合わせる（位置・大きさの数値だけは、文書から読む：数値の形を検査）。
-//     カードの枚数・順序・`id`・種類・色調・題・あらすじ・札・`data-page`・線の本数・`id`・端点・線の札・読み上げの一覧・見出し・説明は、フロー（`flow`）と一致していること。**表にない要素・属性・クラスは、1 つも通らない**。
+//  1. **フローの領域**（上のバー〔☰・題・版〕・左のカード一覧・操作帯〔外観の選びを含む〕・図・図の下の操作帯・詳細のモーダルの枠と、すべてのカード・線の詳細・線の一覧）：書き出し（`exportFlowDom.ts`）と**同じ関数で、要素を作り直して**、文書の要素と、文字（`outerHTML`）で突き合わせる（位置・大きさの数値だけは、文書から読む：数値の形を検査）。
+//     カードの枚数・順序・`id`・種類・色調・題・あらすじ・札・`data-page`・線の本数・`id`・端点・線の札・読み上げの一覧・左の一覧の行・詳細の文言・つながる線の行き先（`data-go`・`data-go-edge`）・説明は、フロー（`flow`）と一致していること。**表にない要素・属性・クラスは、1 つも通らない**。
 //  2. **子ページの領域**（`.rk-docs > .rk-doc > article.md` の中：Markdown を描いた HTML）：要素の中身は、AI の文字から作った HTML なので、**禁止の表**で調べる：スクリプト・フレーム・フォーム・ボタン・`<link>`・`<base>`・`<object>`・イベント属性（`on*`）・外を読む属性
 //     （`src`〔`data:` の画像だけ〕・`srcset`・`poster`・`data`・`action` …）・`href`（`a` は、フローのカードへの `#card=<id>` だけ・SVG の `use`・`image` は `#`・`data:` だけ）・`url(`（`#`・`data:` 以外）・`@import`・`expression(`・`id`・`name`（図・数式の中を除く）・コメント。
 //     **図・数式の外は、`PURIFY`（画面の本文と同じ無害化）をもう一度通して、何も取り除かれないこと**（取り除かれるものがあれば、書き出しの手順の外で、足されたもの）。数式の中は、数式専用の無害化（`sanitizeMath`）をもう一度通して、同じになること。
+// 図・数式の中の `id` は、文書の部品の `id`（`side`・`rk-vp` …）と重ならないこと（`getElementById`・CSS の `#side` が、子ページの図の中の要素に当たらない）。
 // 文書の骨組み：`<head>` の子は、順に、CSP の `<meta>`（`FLOW_CSP` と完全に一致）・文字コード（先頭の 1024 バイト以内）・viewport・generator・`<title>`・スクリプト（属性なし・`STANDALONE_FLOW_SCRIPT` と完全に一致・文書に 1 つだけ）・
-// 画面から取った規則の `<style>`（`url(`〔`#`・`data:` 以外〕・`@import` なし）・定数の `<style>`（`FLOW_STYLE` と完全に一致）の 8 つだけ。`<body>` の子は `<main>` の 1 つ。コメントなし・`<base>`・`<link>`・`<meta http-equiv="refresh">` なし。
+// 画面から取った規則の `<style>`（`url(`〔`#`・`data:` 以外〕・`@import` なし）・定数の `<style>`（`FLOW_STYLE` と完全に一致）の 8 つだけ。`<body>` の子は `<main>` の 1 つ（その子は、順に、上のバー・左の一覧と図の列・モーダル・線の一覧の 4 つ）。コメントなし・`<base>`・`<link>`・`<meta http-equiv="refresh">` なし。
 import DOMPurify from 'dompurify';
 import { edgeIdsOf, FLOW_ID, FLOW_PAGE_ID, type Flow } from '../../../shared/flow';
 import { CARD_H, CARD_W, type Rect } from '../../flow/laid';
@@ -19,13 +20,18 @@ import {
   barEl,
   bodyEl,
   cardEl,
+  colsEl,
   edgeEl,
   edgesSvg,
   html as el,
   type FlowExportInfo,
+  flowtopEl,
   labelEl,
   linksEl,
+  listEl,
   modalEl,
+  stageEl,
+  stripEl,
   viewportEl,
   worldEl,
 } from './exportFlowDom';
@@ -41,7 +47,7 @@ import {
   isDocClass,
   isIslandClass,
 } from './exportFlowParts';
-import { STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
+import { FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
 import { IMAGE_DATA_URL } from './exportZip';
 
 /** 書き出した子ページ 1 つぶんの、検査の材料：ページの ID・題・本文を入れなかった理由（入れたなら null） */
@@ -63,7 +69,7 @@ const CARD_LINK_RE = new RegExp(`^${CARD_HASH_PREFIX}([A-Za-z0-9][A-Za-z0-9_.:-]
 
 /** 外へ読みに行く CSS の記述（`url(` は、`#`・`data:` の先だけ許す）・古い実行の記述 */
 const CSS_BAD =
-  /@import|expression\(|javascript:|behavior\s*:|-moz-binding|url\(\s*(?!["']?(?:data:|#))|(?<![\w-])(?:-webkit-)?(?:image-set|image|src|cross-fade|element|paint)\(/i;
+  /@import|expression\(|javascript:|(?<![\w-])behavior\s*:|-moz-binding|url\(\s*(?!["']?(?:data:|#))|(?<![\w-])(?:-webkit-)?(?:image-set|image|src|cross-fade|element|paint)\(/i;
 /** 子ページの図の CSS（`<style>`・`style` 属性）：上に加えて、`\`（CSS のエスケープ：`u\72l(`・`@\69mport` は、`url(`・`@import` と同じ意味になり、上の文字の検査をすり抜ける）は、持たせない */
 const CSS_BAD_DOC = new RegExp(`${CSS_BAD.source}|\\\\`, 'i');
 
@@ -304,14 +310,15 @@ export function auditFlowExport(
   const stray = [...doc.body.childNodes].some((n) => n.nodeType !== 1 && !(n.nodeType === 3 && !n.textContent?.trim())); // `</html>` のあとの改行は、パーサーが `<body>` の末尾に入れる：空白だけの文字は、許す
   if (doc.body.attributes.length) bad('<body> の属性が、想定と違います');
   const main = doc.body.children.length === 1 && !stray ? doc.body.children[0] : undefined;
-  const [header, body, links] = main ? kidsOf(main) : [];
+  const [header, cols, modal, links] = main ? kidsOf(main) : [];
   if (
     main?.localName !== 'main' ||
     main.getAttributeNames().join() !== 'class' ||
     main.className !== 'rk-app' ||
-    kidsOf(main).length !== 3 ||
+    kidsOf(main).length !== 4 ||
     !header ||
-    !body ||
+    !cols ||
+    !modal ||
     !links
   ) {
     bad('<body> の中の骨組みが、想定と違います');
@@ -323,30 +330,49 @@ export function auditFlowExport(
     return ok;
   };
   const shallow = (e: Element): string => (e.cloneNode(false) as Element).outerHTML;
-  same(header, barEl(doc, flow, info), '操作帯');
+  same(header, barEl(doc, info), '上のバー');
   same(links, linksEl(doc, flow), '線の一覧（読み上げ用）');
-  if (shallow(body) !== shallow(bodyEl(doc))) bad('図とモーダルの入れ物が、想定と違います');
 
-  const [vp, modal] = kidsOf(body);
+  // 左の一覧・図の列（操作帯・図・図の下の操作帯）
   const docPages = docs.map((d) => ({
     page: d.page,
     title: d.title,
     note: d.note,
     body: d.note ? null : el(doc, 'div'),
   }));
-  let modalOk = false;
-  if (kidsOf(body).length !== 2 || !vp || !modal) bad('図とモーダルが、想定の 2 つではありません');
+  let figure: Element | undefined;
+  if (shallow(cols) !== shallow(colsEl(doc)) || kidsOf(cols).length !== 2)
+    bad('左の一覧と図の列の入れ物が、想定と違います');
   else {
-    // モーダル（幕・詳細の枠・子ページの一覧）：子ページの本文（`article.md` の中）を空にして、突き合わせる
-    const emptied = modal.cloneNode(true) as Element;
-    for (const a of emptied.querySelectorAll('.rk-docs > .rk-doc > article')) a.replaceChildren();
-    modalOk = same(emptied, modalEl(doc, docPages), 'モーダル（子ページの一覧）');
-    if (shallow(vp) !== shallow(viewportEl(doc, flow.direction))) bad('図の窓が、想定と違います');
-    auditWorld(vp, flow, docs, doc, bad, same, shallow);
+    const [side, stage] = kidsOf(cols) as [Element, Element];
+    same(side, listEl(doc, flow, docPages), '左のカード一覧');
+    if (shallow(stage) !== shallow(stageEl(doc)) || kidsOf(stage).length !== 2) bad('図の列の入れ物が、想定と違います');
+    else {
+      const [top, body] = kidsOf(stage) as [Element, Element];
+      same(top, flowtopEl(doc, flow), '図の上の操作帯');
+      if (shallow(body) !== shallow(bodyEl(doc)) || kidsOf(body).length !== 2)
+        bad('図と、その下の操作帯の入れ物が、想定と違います');
+      else {
+        const [vp, strip] = kidsOf(body) as [Element, Element];
+        same(strip, stripEl(doc), '図の下の操作帯');
+        if (shallow(vp) !== shallow(viewportEl(doc, flow.direction))) bad('図の窓が、想定と違います');
+        else figure = vp;
+      }
+    }
   }
+  if (figure) auditWorld(figure, flow, docs, doc, bad, same, shallow);
+
+  // モーダル（幕・窓・すべての詳細・子ページの一覧）：子ページの本文（`article.md` の中）を空にして、突き合わせる
+  const emptied = modal.cloneNode(true) as Element;
+  for (const a of emptied.querySelectorAll('.rk-docs > .rk-doc > article')) a.replaceChildren();
+  const modalOk = same(emptied, modalEl(doc, flow, docPages), 'モーダル（詳細・子ページの一覧）');
+  // 図・数式の中の `id`：文書の部品の `id` と、重ならないこと（`getElementById`・CSS の `#…` が、図の中の要素に当たらない）
+  const taken: ReadonlySet<string> = new Set(Object.values(FLOW_IDS));
+  for (const e of modal.querySelectorAll('.rk-docs [id]'))
+    if (taken.has(e.id)) bad('子ページの図・数式の id が、文書の部品の id と重なっています');
 
   // ---- 子ページの領域 ----
-  if (modalOk && modal) {
+  if (modalOk) {
     const linkable = new Set(flow.cards.filter((c) => c.page && docs.some((d) => d.page === c.page)).map((c) => c.id));
     for (const art of modal.querySelectorAll('.rk-docs > .rk-doc > article'))
       auditDocBody(art, linkable, bad, art.parentElement?.getAttribute('data-doc') ?? '');
@@ -397,9 +423,13 @@ function auditWorld(
     if (!g) return;
     const paths = kidsOf(g);
     const d = paths[0]?.getAttribute('d') ?? '';
-    const head = paths[1]?.getAttribute('d') ?? '';
-    if (!PATH_RE.test(d) || !PATH_RE.test(head)) bad('線の経路が、数値だけではありません');
-    else same(g, edgeEl(doc, ids[i] ?? '', edge, d, head, g.classList.contains('fe-back')), `線 ${i + 1} 本目`);
+    // 矢じり：ふつうの大きさ（`.fe-arrow`）・選んだ線の大きさ（`.fe-arrow-sel`）。向きを決められない線には、どちらもない
+    const head = g.querySelector(':scope > .fe-arrow')?.getAttribute('d') ?? '';
+    const headSel = g.querySelector(':scope > .fe-arrow-sel')?.getAttribute('d') ?? '';
+    if (!PATH_RE.test(d) || !PATH_RE.test(head) || !PATH_RE.test(headSel)) bad('線の経路が、数値だけではありません');
+    else if (!head !== !headSel) bad('線の矢じり（ふつう・選んだとき）が、そろっていません');
+    else
+      same(g, edgeEl(doc, ids[i] ?? '', edge, d, head, headSel, g.classList.contains('fe-back')), `線 ${i + 1} 本目`);
   });
 
   // カード：枚数・順序・内容（位置は、文書から読む）

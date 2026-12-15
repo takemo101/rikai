@@ -11,15 +11,22 @@ import { serialize } from '../../../src/web/doc/export/exportCommon';
 import { docMetaOf, flowHtml } from '../../../src/web/doc/export/exportFlow';
 import {
   ARROW_SIZE,
+  ARROW_SIZE_SEL,
   arrowHead,
   buildFlowDocument,
   type FlowExportInfo,
 } from '../../../src/web/doc/export/exportFlowDom';
 import type { FlowDocPage } from '../../../src/web/doc/export/exportFlowPages';
 import { DOC_NOTES, FLOW_CSP, FLOW_STYLE } from '../../../src/web/doc/export/exportFlowParts';
-import { FLOW_SCRIPT_SHA256, STANDALONE_FLOW_SCRIPT } from '../../../src/web/doc/export/exportFlowScript';
+import {
+  FLOW_SCRIPT_SHA256,
+  SIDE_WIDE_MIN,
+  STANDALONE_FLOW_SCRIPT,
+} from '../../../src/web/doc/export/exportFlowScript';
 import { renderBody } from '../../../src/web/doc/export/exportPage';
 import { edgePath, isBackEdge } from '../../../src/web/flow/edgePath';
+import flowCss from '../../../src/web/flow/flow.css?raw';
+import flowModalCss from '../../../src/web/flow/flow-modal.css?raw';
 import { layoutFlow } from '../../../src/web/flow/layout';
 
 const EVIL = '<img src=x onerror=alert(1)>';
@@ -139,8 +146,18 @@ test('骨組み：head の順は CSP・文字コード・viewport・generator・
   expect(doc.querySelector('#rk-flow-style')?.textContent).toBe(FLOW_STYLE);
   expect(doc.querySelectorAll('link, base, iframe, form, foreignObject, object, embed')).toHaveLength(0);
   expect(doc.querySelectorAll('script')).toHaveLength(1);
-  // リンクは、子ページの中の、カードへの `#card=` だけ
-  expect([...doc.querySelectorAll('[href]')].map((e) => e.getAttribute('href'))).toEqual(['#card=pay']);
+  // リンクは、`#card=` だけ：子ページの中の、カードへのリンクと、左の一覧の「子ページを開く」（そのカードの詳細まで開く）
+  expect([...doc.querySelectorAll('.rk-docs [href]')].map((e) => e.getAttribute('href'))).toEqual(['#card=pay']);
+  expect([...doc.querySelectorAll('#side [href]')].map((e) => e.getAttribute('href'))).toEqual([
+    '#card=boss&detail',
+    '#card=pay&detail',
+    '#card=reject&detail',
+  ]);
+  expect(
+    [...doc.querySelectorAll('[href]')].every((e) =>
+      /^#card=[A-Za-z0-9_.:-]+(?:&detail)?$/.test(e.getAttribute('href') ?? ''),
+    ),
+  ).toBe(true);
   expect([...doc.querySelectorAll('*')].flatMap((e) => e.getAttributeNames()).filter((n) => /^on/i.test(n))).toEqual(
     [],
   );
@@ -189,15 +206,16 @@ test('定数のスタイルに、外を読みに行く記述（@import・url(）
   expect(FLOW_STYLE).toContain('prefers-reduced-motion');
 });
 
-test('定数のスタイル：モーダル（幅 min(960px, 92vw)・高さ最大 88vh・中でスクロール・読みやすい幅 72ch・狭い窓は全面）・外観の選び（data-theme が、OS の設定より先）・印刷はライト・動きを減らす', () => {
-  expect(FLOW_STYLE).toContain('width:min(960px,92vw)');
-  expect(FLOW_STYLE).toContain('max-height:88vh');
-  expect(FLOW_STYLE).toContain('max-width:72ch');
-  expect(FLOW_STYLE).toMatch(/\.rk-pane-scroll\{[^}]*overflow:auto/);
-  expect(FLOW_STYLE).toMatch(/@media \(max-width:760px\)\{[^@]*\.rk-pane\{width:100%;height:100%;max-height:none/);
-  // モーダルは、スクリプトが動くときだけ（動かないときは、図の下に並ぶ）：幕・位置の指定は、html.rk-js の下
-  for (const line of FLOW_STYLE.split('\n').filter((l) => /position:fixed;inset:0;z-index:50/.test(l)))
-    expect(line.startsWith('html.rk-js .rk-modal')).toBe(true);
+test('定数のスタイル：画面のモーダル・操作帯の CSS（flow-modal.css）をそのまま含む・開いている間だけ出す・外観の選び（data-theme が、OS の設定より先）・印刷はライト・動きを減らす・左の一覧は広い窓で並べ、狭い窓で重ねる', () => {
+  // 画面のモーダル（幅 min(960px, 92vw)・高さ最大 88vh・中でスクロール・狭い窓は全面）と、図の下の操作帯を、そのまま
+  expect(FLOW_STYLE).toContain(flowModalCss);
+  expect(FLOW_STYLE).toContain(flowCss);
+  expect(FLOW_STYLE).toContain('width: min(960px, 92vw)');
+  expect(FLOW_STYLE).toContain('max-height: 88vh');
+  expect(FLOW_STYLE).toContain('.flowstrip');
+  // モーダルは、スクリプトが動くときだけ出す・開いていない間は見えない（動かないときは、図の下に、ふつうの区画として並ぶ）
+  expect(FLOW_STYLE).toContain('html.rk-js #rk-modal:not([data-open]){display:none}');
+  expect(FLOW_STYLE).toContain('html:not(.rk-js) .flmodal-back{position:static;');
   // 外観：選びがあれば（data-theme）、OS の設定より優先。ライト・ダークの両方で描いた図も
   expect(FLOW_STYLE).toContain(':root[data-theme=light]{color-scheme:light}');
   expect(FLOW_STYLE).toContain(':root[data-theme=dark]{color-scheme:dark}');
@@ -205,17 +223,25 @@ test('定数のスタイル：モーダル（幅 min(960px, 92vw)・高さ最大
     '@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .rk-light{display:none}:root:not([data-theme=light]) .rk-dark{display:block}}',
   );
   expect(FLOW_STYLE).toContain(':root[data-theme=dark] .rk-light{display:none}');
-  // 印刷：選びに関わらず、ライト（`light-dark()` の切り替えの変数も）・ライトの図
+  // 印刷：選びに関わらず、ライト（`light-dark()` の切り替えの変数も）・ライトの図・左の一覧と操作帯は出さない
   expect(FLOW_STYLE).toMatch(
     /@media print\{:root,:root\[data-theme\]\{color-scheme:light;--lightningcss-light:initial;--lightningcss-dark: \}/,
   );
   expect(FLOW_STYLE).toContain('.rk-light{display:block!important}.rk-dark{display:none!important}');
+  expect(FLOW_STYLE).toContain('#side,.flowstrip{display:none!important}');
   expect(FLOW_STYLE).toContain(
-    '@media (prefers-reduced-motion:reduce){.fc,.rk-pane,.rk-modal{transition:none!important;animation:none!important}}',
+    '@media (prefers-reduced-motion:reduce){.fc,.flmodal,.flmodal-back{transition:none!important;animation:none!important}}',
   );
-  expect(FLOW_STYLE).toContain('@media (prefers-reduced-motion:no-preference){html.rk-js .rk-modal{animation:rk-fade');
-  // スクリプトが動かないとき：外観の選び・ボタンは出さない（効かない）
-  expect(FLOW_STYLE).toContain('html:not(.rk-js) .flowbar :is(button,.fb-pct,.fb-theme){display:none}');
+  // 左の一覧：広い窓（1101px 以上）は並べる・狭い窓は重ねて出す（ドロワー：既定は見えない）
+  expect(FLOW_STYLE).toContain(`@media (min-width:${SIDE_WIDE_MIN}px){.rk-app[data-side=closed] #side{display:none}}`);
+  expect(FLOW_STYLE).toContain(
+    `@media (max-width:${SIDE_WIDE_MIN - 1}px){html.rk-js #side{position:absolute;top:0;bottom:0;left:0;z-index:40;visibility:hidden;`,
+  );
+  // スクリプトが動かないとき：外観の選び・ボタン・左の一覧・操作帯は出さない（効かない）
+  expect(FLOW_STYLE).toContain('html:not(.rk-js) .flowtop :is(button,.fb-pct,.fb-theme){display:none}');
+  expect(FLOW_STYLE).toContain(
+    'html:not(.rk-js) :is(#side,.rk-bar>button,.flowstrip,.fb-hint,.flm-close,[data-detail]){display:none}',
+  );
 });
 
 test('外観の選び：自動｜ライト｜ダークの 3 つのボタン（標準の書き出しと同じ文言「ライトとダークを切り替える」）。静的な押した状態はない（スクリプトが付ける）・ボタンは type=button', () => {
@@ -238,17 +264,208 @@ test('外観の選び：自動｜ライト｜ダークの 3 つのボタン（�
   expect(doc.documentElement.hasAttribute('data-theme')).toBe(false); // 保存した選びは、スクリプトが付ける（文書には、埋め込まない）
 });
 
-test('モーダルの骨組み：幕（div.rk-modal）の中に、詳細（section.rk-pane）。role・aria-modal は、静的に持たない（スクリプトが動くときだけ宣言する）・図と並ぶ（body の 2 つめ）', () => {
+test('モーダルの骨組み：幕（div.flmodal-back）の中に、窓（div.flmodal）：画面と同じ作り。role・aria-modal は、静的に持たない（スクリプトが動くときだけ宣言する）・図の列と並ぶ（main の 3 つめ）', () => {
   const doc = parse(build().html);
+  const main = $(doc, 'main.rk-app');
+  expect([...main.children].map((e) => e.className)).toEqual([
+    'rk-bar',
+    'rk-cols',
+    'flmodal-back rk-modal',
+    'rk-links',
+  ]);
   const modal = $(doc, '#rk-modal');
   expect(modal.localName).toBe('div');
-  expect(modal.parentElement?.id).toBe('rk-body');
+  expect(modal.parentElement).toBe(main);
   expect([...modal.children].map((e) => e.id)).toEqual(['rk-pane']);
   const pane = $(doc, '#rk-pane');
-  expect(pane.localName).toBe('section');
-  for (const n of ['role', 'aria-modal', 'tabindex', 'hidden']) expect(pane.hasAttribute(n), n).toBe(false);
+  expect(pane.localName).toBe('div');
+  expect(pane.className).toBe('flmodal');
+  for (const n of ['role', 'aria-modal', 'tabindex', 'hidden', 'aria-label'])
+    expect(pane.hasAttribute(n), n).toBe(false);
   expect(modal.hasAttribute('role')).toBe(false);
-  expect($(doc, '#rk-pane-close').getAttribute('aria-label')).toBe('閉じる');
+  const close = $(doc, '#rk-pane-close');
+  expect(close.getAttribute('aria-label')).toBe('閉じる');
+  expect(close.getAttribute('title')).toBe('閉じる');
+  expect(close.className).toBe('iconbtn flm-close');
+  // 画面の「ページとして開く」「コメント」は、書き出しでは出さない（フッターもない）
+  expect(pane.querySelector('footer, .flm-foot, button.primary, button.ghost')).toBeNull();
+  expect(pane.textContent).not.toContain('ページとして開く');
+  expect(pane.textContent).not.toContain('コメント');
+});
+
+test('詳細は、すべてのカード・線について、書き出すときに作ってある（[data-detail]：画面の CardBody・Links・EdgeBody と同じ文言）。実行部は、見せるものを選ぶだけ', () => {
+  const doc = parse(build().html);
+  const details = [...doc.querySelectorAll('#rk-pane-scroll > [data-detail]')];
+  expect(details).toHaveLength(FLOW.cards.length + FLOW.edges.length);
+  const boss = $(doc, '[data-detail="card:boss"]');
+  expect(boss.getAttribute('data-label')).toBe('カードの詳細：上長が "承認" する & 判断');
+  expect(boss.getAttribute('data-name')).toBe('上長が "承認" する & 判断');
+  expect([...boss.querySelectorAll('.flm-chips .flm-chip')].map((e) => e.textContent)).toEqual([
+    '手順',
+    "上長's",
+    '色：情報',
+  ]);
+  expect($(doc, '[data-detail="card:boss"] h2.flm-title').getAttribute('tabindex')).toBe('-1');
+  expect($(doc, '[data-detail="card:apply"] .flm-sum').textContent).toBe('申請者が、金額を入力する');
+  expect($(doc, '[data-detail="card:pay"] .flm-nosum').textContent).toBe('あらすじは、書かれていません。');
+  // つながる線：出る線・入る線（図の向き LR：右向き・左向きの矢印）。行は、行き先のカードの題・ラベル。押すと、そのカードの詳細へ・「線」で、線の詳細
+  const outs = boss.querySelector('section[aria-label="出る線（このあと）"]');
+  const ins = boss.querySelector('section[aria-label="入る線（このまえ）"]');
+  expect(
+    [...(outs?.querySelectorAll('button.flm-link') ?? [])].map((b) => [b.getAttribute('data-go'), b.textContent]),
+  ).toEqual([
+    ['pay', '支払う'],
+    ['reject', '</title><b>差し戻す</b>却下'],
+  ]);
+  expect(
+    [...(ins?.querySelectorAll('button.flm-link') ?? [])].map((b) => [b.getAttribute('data-go'), b.textContent]),
+  ).toEqual([['check', `金額は？ ${EVIL}はい`]]);
+  expect([...(outs?.querySelectorAll('button.flm-linkedge') ?? [])].map((b) => b.getAttribute('data-go-edge'))).toEqual(
+    ['boss>pay', 'boss>reject'],
+  );
+  expect($(doc, '[data-detail="card:boss"] button.flm-linkedge').getAttribute('aria-label')).toBe(
+    '線の詳細：上長が "承認" する & 判断 から 支払う',
+  );
+  expect(outs?.querySelectorAll('svg.lucide')).toHaveLength(1);
+  // 線の詳細：「線」の札・ラベル（なければ「（ラベルなし）」）・両端のカード・条件（なければ「条件は、書かれていません。」）
+  const e1 = $(doc, '[data-detail="edge:check>boss"]');
+  expect(e1.getAttribute('data-label')).toBe('線の詳細：はい');
+  expect(e1.querySelector('.flm-kind')?.textContent).toBe('線');
+  expect(e1.querySelector('h2.flm-title')?.textContent).toBe('はい');
+  expect([...e1.querySelectorAll('button.flm-end')].map((b) => b.getAttribute('data-go'))).toEqual(['check', 'boss']);
+  expect(e1.querySelector('.flm-cond')?.textContent).toBe(FLOW.edges[1]?.condition);
+  const e0 = $(doc, '[data-detail="edge:apply>check"]');
+  expect(e0.querySelector('h2.flm-title')?.textContent).toBe('（ラベルなし）');
+  expect(e0.querySelector('.flm-nosum')?.textContent).toBe('条件は、書かれていません。');
+  expect(e0.getAttribute('data-name')).toBe(`申請する → 金額は？ ${EVIL}`);
+  expect($(doc, '[data-detail="edge:retry"]').getAttribute('data-name')).toContain('（再申請）');
+});
+
+test('つながる線は、12 本まで並べて、あとは「ほか n 本」（画面と同じ）。向き TB は、下向き・上向きの矢印', () => {
+  const many: Flow = {
+    direction: 'TB',
+    cards: [
+      { id: 'hub', kind: 'step', title: 'ハブ' },
+      ...Array.from({ length: 14 }, (_, i) => ({ id: `n${i}`, kind: 'step' as const, title: `先 ${i}` })),
+    ],
+    edges: Array.from({ length: 14 }, (_, i) => ({ from: 'hub', to: `n${i}` })),
+  };
+  const r = build(many, INFO, []);
+  expect(r.problems).toEqual([]);
+  const sec = $(parse(r.html), '[data-detail="card:hub"] section[aria-label="出る線（このあと）"]');
+  expect(sec.querySelectorAll('button.flm-link')).toHaveLength(12);
+  expect(sec.querySelector('li.flm-more')?.textContent).toBe('ほか 2 本');
+  expect(sec.querySelector('h3 svg path')?.getAttribute('d')).toBe('M12 5v14'); // 下向き（ArrowDown）
+});
+
+test('図の上の操作帯：画面の FlowBar と同じ並び（縮小・倍率・拡大・全体に合わせる・向き・数・一覧の案内）。外観の選びは、右端（画面の変更の見出しと同じ置き場）', () => {
+  const doc = parse(build().html);
+  const top = $(doc, '.flowtop');
+  const bar = $(doc, '.flowtop > .flowbar');
+  expect(bar.getAttribute('role')).toBe('toolbar');
+  expect(bar.getAttribute('aria-label')).toBe('フローの表示');
+  expect([...bar.children].map((e) => e.className)).toEqual([
+    'iconbtn',
+    'fb-pct',
+    'iconbtn',
+    'fb-fit',
+    'fb-info',
+    'fb-info',
+    'fb-hint',
+  ]);
+  expect([...bar.children].map((e) => e.getAttribute('aria-label') ?? e.textContent)).toEqual([
+    '縮小',
+    '100%',
+    '拡大',
+    '全体に合わせる',
+    '向き：左から右',
+    'カード 5・線 6',
+    '一覧（☰）から、カードを選べます',
+  ]);
+  expect($(doc, '#rk-fit').textContent).toBe('全体に合わせる');
+  expect(top.querySelector('.fb-extra > #rk-appearance')).not.toBeNull();
+  expect(bar.querySelector('#rk-appearance')).toBeNull();
+  expect($(doc, 'header.rk-bar #rk-side-btn').getAttribute('aria-label')).toBe('左の一覧を、しまう／出す');
+  expect($(doc, 'header.rk-bar #rk-side-btn').getAttribute('aria-expanded')).toBe('true');
+  expect($(doc, 'header.rk-bar .rk-ver').textContent).toBe('v3');
+});
+
+test('左のカード一覧：画面の CardList と同じ作り（aside#side・nav.toc.fl-list・節の見出し「カード」・1 枚 1 行：種類の絵・題・子ページのしるし）。Tab の止まりは先頭の 1 つ', () => {
+  const doc = parse(build().html);
+  const side = $(doc, 'aside#side');
+  const nav = $(doc, '#side > nav.toc.fl-list');
+  expect(nav.getAttribute('aria-label')).toBe('フローのカードの一覧');
+  expect(side.querySelector('.side-h .side-hb')?.getAttribute('aria-expanded')).toBe('true');
+  expect(side.querySelector('.side-hb')?.getAttribute('title')).toBe('「カード」を畳む');
+  expect(side.querySelector('.side-hn')?.hasAttribute('hidden')).toBe(true);
+  const rows = [...nav.querySelectorAll('ul > li.toc-row')];
+  expect(rows).toHaveLength(FLOW.cards.length);
+  const items = rows.map((r) => r.querySelector('button.toc-item.fl-item') as HTMLElement);
+  expect(items.map((b) => b.getAttribute('data-card'))).toEqual(FLOW.cards.map((c) => c.id));
+  expect(items.map((b) => b.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1']);
+  expect(items.map((b) => b.getAttribute('aria-label'))).toEqual([
+    '開始：申請する',
+    `判断：金額は？ ${EVIL}`,
+    '手順：上長が "承認" する & 判断',
+    '終了：支払う',
+    '終了：</title><b>差し戻す</b>',
+  ]);
+  expect(items[0]?.getAttribute('title')).toBe('申請する\n申請者が、金額を入力する');
+  expect(items.map((b) => b.querySelector('.t')?.textContent)).toEqual(FLOW.cards.map((c) => c.title));
+  expect(
+    items.every((b) => b.getAttribute('data-lv') === '0' && b.querySelectorAll('svg.lucide.fl-kind').length === 1),
+  ).toBe(true);
+  // 子ページのしるし：その詳細を開く（Tab の止まりにしない：矢印キーの ← →）
+  const open = [...nav.querySelectorAll('a.toc-nb.fl-open')];
+  expect(open.map((a) => a.getAttribute('href'))).toEqual([
+    '#card=boss&detail',
+    '#card=pay&detail',
+    '#card=reject&detail',
+  ]);
+  expect(open.map((a) => a.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1']);
+  expect(open[0]?.getAttribute('aria-label')).toBe('子ページ「上長の承認」を開く');
+});
+
+test('図の下の操作帯：画面の FlowStrip と同じ（案内・「✓ 選択中」・種類・題・「詳細を見る」・「外す」）。「コメント」はない。選んでいるものの部品は、最初は隠れている', () => {
+  const doc = parse(build().html);
+  const strip = $(doc, 'section#rk-strip.flowstrip');
+  expect(strip.getAttribute('aria-label')).toBe('選んだカード・線の操作');
+  expect($(doc, '#rk-strip .fs-hint').textContent).toBe(
+    'カード・線を押すと選べます。選んだものをもう一度押す（ダブルクリック）と、詳細を見られます。',
+  );
+  expect($(doc, '#rk-strip .fs-sel').textContent).toBe('選択中');
+  expect($(doc, '#rk-strip-detail').textContent).toBe('詳細を見る');
+  expect($(doc, '#rk-strip-off').textContent).toBe('外す');
+  expect($(doc, '#rk-strip-off').getAttribute('aria-label')).toBe('選択を外す');
+  expect($(doc, '#rk-strip-off').getAttribute('title')).toBe('選択を外す（図の背景を押しても外れます）');
+  expect([...strip.children].filter((e) => e.hasAttribute('hidden')).map((e) => e.getAttribute('data-fs'))).toEqual([
+    'sel',
+    'sel',
+    'sel',
+    'sel',
+    'sel',
+  ]);
+  expect(strip.textContent).not.toContain('コメント');
+  expect(strip.getAttribute('data-l-card')).toBe('選んだカード：');
+  expect(strip.getAttribute('data-l-edge')).toBe('選んだ線：');
+});
+
+test('線は、押せる太い透明の線（fe-hit）と、選んだときの大きい矢じり（fe-arrow-sel：画面の marker の大きさ 15）を持つ。カード・線の札は Tab の止まりにしない（画面と同じ）', () => {
+  const doc = parse(build().html);
+  for (const e of layout.edges) {
+    const g = $(doc, `g[data-edge="${e.id}"]`);
+    expect(g.querySelector('.fe-hit')?.getAttribute('d')).toBe(edgePath(e.points, layout.direction));
+    expect(g.querySelector('.fe-arrow-sel')?.getAttribute('d')).toBe(arrowHead(e.points, ARROW_SIZE_SEL));
+    expect([...g.children].map((c) => c.getAttribute('class'))).toEqual([
+      'fe-line',
+      'fe-arrow',
+      'fe-arrow-sel',
+      'fe-hit',
+    ]);
+  }
+  expect(ARROW_SIZE_SEL).toBe(15);
+  expect([...doc.querySelectorAll('.fc, .fe-label')].every((e) => e.getAttribute('tabindex') === '-1')).toBe(true);
+  expect([...doc.querySelectorAll('.fe-label')].every((e) => e.localName === 'button')).toBe(true);
 });
 
 // ---- 配置：画面と同じ ----
@@ -257,7 +474,7 @@ test('配置は画面と同じ関数：カード・線の札の位置は layoutF
   const doc = parse(build().html);
   const { bounds } = layout;
   for (const c of layout.cards) {
-    const el = $(doc, `[data-card="${c.card.id}"]`) as HTMLElement;
+    const el = $(doc, `.fc[data-card="${c.card.id}"]`) as HTMLElement;
     expect(el.style.left).toBe(`${c.x - bounds.x}px`);
     expect(el.style.top).toBe(`${c.y - bounds.y}px`);
     expect(el.style.width).toBe(`${c.w}px`);
@@ -296,14 +513,16 @@ test('向き TB でも、同じ作り（検査を通る）。カード 1 枚・�
 test('種類は形：判断だけ svg の六角形・カードの種類・色調のクラス・種類の名前の文字（色だけにしない）。カードは button（Tab で届く）', () => {
   const doc = parse(build().html);
   expect(doc.querySelectorAll('.fc svg.fc-shape polygon')).toHaveLength(1);
-  expect($(doc, '[data-card="apply"]').classList.contains('k-start')).toBe(true);
-  expect($(doc, '[data-card="boss"]').className).toBe('fc k-step t-info');
-  expect($(doc, '[data-card="check"] .fc-kind').textContent).toBe('判断');
-  expect($(doc, '[data-card="pay"] .fc-kind').textContent).toBe('終了');
-  expect($(doc, '[data-card="boss"] .fc-tag').textContent).toBe("上長's");
+  expect($(doc, '.fc[data-card="apply"]').classList.contains('k-start')).toBe(true);
+  expect($(doc, '.fc[data-card="boss"]').className).toBe('fc k-step t-info');
+  expect($(doc, '.fc[data-card="check"] .fc-kind').textContent).toBe('判断');
+  expect($(doc, '.fc[data-card="pay"] .fc-kind').textContent).toBe('終了');
+  expect($(doc, '.fc[data-card="boss"] .fc-tag').textContent).toBe("上長's");
   expect(
-    [...doc.querySelectorAll('.fc')].every((e) => e.localName === 'button' && e.getAttribute('type') === 'button'),
-  ).toBe(true);
+    [...doc.querySelectorAll('.fc')].every(
+      (e) => e.localName === 'button' && e.getAttribute('type') === 'button' && e.getAttribute('tabindex') === '-1',
+    ),
+  ).toBe(true); // Tab の止まりにしない（画面と同じ：キーボードは、左のカード一覧）
 });
 
 test('矢じり：画面の marker（10×10 の絵を、大きさ size に拡大：先端は終点の 1 先・底は 9 手前の両側 4）と同じ。向きは最後の線分。重なった点は飛ばす・点が 1 つ・全部重なりなら描かない', () => {
@@ -353,13 +572,13 @@ test('AI の文字（`<img onerror>`・`</style><script>`・`</title><b>`・引�
   const doc = parse(html);
   expect(doc.querySelectorAll('.rk-app b, .rk-app .fc img, .rk-app .fc script')).toHaveLength(0);
   expect(doc.querySelectorAll('script')).toHaveLength(1); // 定数のスクリプトだけ
-  expect($(doc, '[data-card="check"] .fc-title').textContent).toBe(`金額は？ ${EVIL}`);
-  expect($(doc, '[data-card="check"] .fc-sum').textContent).toBe('</style><script>alert(2)</script>');
-  expect($(doc, '[data-card="check"]').getAttribute('title')).toBe(
+  expect($(doc, '.fc[data-card="check"] .fc-title').textContent).toBe(`金額は？ ${EVIL}`);
+  expect($(doc, '.fc[data-card="check"] .fc-sum').textContent).toBe('</style><script>alert(2)</script>');
+  expect($(doc, '.fc[data-card="check"]').getAttribute('title')).toBe(
     `金額は？ ${EVIL}\n</style><script>alert(2)</script>`,
   );
-  expect($(doc, '[data-card="boss"] .fc-title').textContent).toBe('上長が "承認" する & 判断');
-  expect($(doc, '[data-card="reject"] .fc-title').textContent).toBe('</title><b>差し戻す</b>');
+  expect($(doc, '.fc[data-card="boss"] .fc-title').textContent).toBe('上長が "承認" する & 判断');
+  expect($(doc, '.fc[data-card="reject"] .fc-title').textContent).toBe('</title><b>差し戻す</b>');
   expect($(doc, '[data-edge-label="check>boss"] .fe-ct').textContent).toBe(FLOW.edges[1]?.condition);
   expect(doc.title).toBe(INFO.title);
   expect($(doc, 'h1').textContent).toBe(INFO.title);
@@ -378,10 +597,10 @@ test('読み上げ用の線の一覧（見えない）：始点 → 終点（lab
 
 test('子ページ：子ページを持つカードに data-page としるし（`fc-page`）・Markdown が描かれる・`page:` は、フローのカードへのリンク（`#card=`）・外へのリンク・カードのないページは文字だけ', () => {
   const doc = parse(build().html);
-  expect($(doc, '[data-card="boss"]').getAttribute('data-page')).toBe('boss-approval');
-  expect($(doc, '[data-card="pay"]').getAttribute('data-page')).toBe('pay-note');
-  expect($(doc, '[data-card="reject"]').getAttribute('data-page')).toBe('gone-page');
-  expect($(doc, '[data-card="apply"]').hasAttribute('data-page')).toBe(false);
+  expect($(doc, '.fc[data-card="boss"]').getAttribute('data-page')).toBe('boss-approval');
+  expect($(doc, '.fc[data-card="pay"]').getAttribute('data-page')).toBe('pay-note');
+  expect($(doc, '.fc[data-card="reject"]').getAttribute('data-page')).toBe('gone-page');
+  expect($(doc, '.fc[data-card="apply"]').hasAttribute('data-page')).toBe(false);
   expect(doc.querySelectorAll('.fc-page')).toHaveLength(3);
   const art = $(doc, 'section[data-doc="boss-approval"] article.md');
   expect(art.querySelector('h1')?.textContent).toBe('上長の承認');
@@ -404,12 +623,16 @@ test('子ページ：子ページを持つカードに data-page としるし（
   expect(doc.querySelectorAll('section[data-doc="pay-note"] article')).toHaveLength(0);
 });
 
-test('子ページを持たないフローでも、面の枠はある（スクリプトが、「子ページはありません」を出す）。子ページの置き場の `article` は、画面の外の置き場の属性（位置・inert）を持たない', () => {
+test('子ページの区画：そのカードの子ページの見出し（「子ページ「題」」）と本文（article.flm-md.md）。置き場の `article` は、画面の外の置き場の属性（位置・inert）を持たない。子ページのないフローは、区画がない', () => {
   const doc = parse(build().html);
-  expect($(doc, '#rk-nodoc').textContent).toBe('このカードに、子ページはありません');
+  const sec = $(doc, 'section[data-doc="boss-approval"]');
+  expect(sec.className).toBe('flm-child rk-doc');
+  expect(sec.getAttribute('aria-label')).toBe('子ページ「上長の承認」');
+  expect(sec.querySelector('h3.flm-h')?.textContent).toBe('子ページ「上長の承認」');
   const art = $(doc, 'section[data-doc="boss-approval"] article');
   expect(art.getAttributeNames()).toEqual(['class']);
-  expect(art.className).toBe('md');
+  expect(art.className).toBe('flm-md md');
+  expect(parse(build(FLOW, INFO, []).html).querySelectorAll('.rk-docs > *')).toHaveLength(0);
 });
 
 // ---- 検査：壊すと落ちる ----
@@ -565,31 +788,31 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
       docBody(d).append(d.createComment('x'));
     },
   ],
-  ['カードを 1 枚消す', (d) => $(d, '[data-card="pay"]').remove()],
+  ['カードを 1 枚消す', (d) => $(d, '.fc[data-card="pay"]').remove()],
   [
     'カードを 1 枚増やす',
     (d) => {
-      $(d, '[data-card="pay"]').after($(d, '[data-card="pay"]').cloneNode(true));
+      $(d, '.fc[data-card="pay"]').after($(d, '.fc[data-card="pay"]').cloneNode(true));
     },
   ],
-  ['カードの題を変える', (d) => setText(d, '[data-card="apply"] .fc-title', '改ざん')],
-  ['カードの title 属性を変える', (d) => $(d, '[data-card="apply"]').setAttribute('title', '改ざん')],
-  ['カードの種類のクラスを変える', (d) => $(d, '[data-card="apply"]').classList.replace('k-start', 'k-end')],
-  ['カードの色調を変える', (d) => $(d, '[data-card="boss"]').classList.replace('t-info', 't-bad')],
-  ['カードの id を変える', (d) => $(d, '[data-card="apply"]').setAttribute('data-card', 'other')],
-  ['カードの data-page を変える', (d) => $(d, '[data-card="boss"]').setAttribute('data-page', 'pay-note')],
-  ['カードの data-page を消す', (d) => $(d, '[data-card="boss"]').removeAttribute('data-page')],
-  ['カードの data-page を足す', (d) => $(d, '[data-card="apply"]').setAttribute('data-page', 'boss-approval')],
+  ['カードの題を変える', (d) => setText(d, '.fc[data-card="apply"] .fc-title', '改ざん')],
+  ['カードの title 属性を変える', (d) => $(d, '.fc[data-card="apply"]').setAttribute('title', '改ざん')],
+  ['カードの種類のクラスを変える', (d) => $(d, '.fc[data-card="apply"]').classList.replace('k-start', 'k-end')],
+  ['カードの色調を変える', (d) => $(d, '.fc[data-card="boss"]').classList.replace('t-info', 't-bad')],
+  ['カードの id を変える', (d) => $(d, '.fc[data-card="apply"]').setAttribute('data-card', 'other')],
+  ['カードの data-page を変える', (d) => $(d, '.fc[data-card="boss"]').setAttribute('data-page', 'pay-note')],
+  ['カードの data-page を消す', (d) => $(d, '.fc[data-card="boss"]').removeAttribute('data-page')],
+  ['カードの data-page を足す', (d) => $(d, '.fc[data-card="apply"]').setAttribute('data-page', 'boss-approval')],
   [
     'カードの大きさを変える',
-    (d) => $(d, '[data-card="apply"]').setAttribute('style', 'left:0px;top:0px;width:999px;height:108px'),
+    (d) => $(d, '.fc[data-card="apply"]').setAttribute('style', 'left:0px;top:0px;width:999px;height:108px'),
   ],
   ['許可していないクラスを足す', (d) => $(d, '.fc').classList.add('evil')],
   ['選びの印（sel）を足す', (d) => $(d, '.fc').classList.add('sel')],
   [
     'カードを div にする',
     (d) => {
-      const c = $(d, '[data-card="apply"]');
+      const c = $(d, '.fc[data-card="apply"]');
       const div = d.createElement('div');
       for (const n of c.getAttributeNames().filter((x) => x !== 'type')) div.setAttribute(n, c.getAttribute(n) ?? '');
       div.append(...c.childNodes);
@@ -604,7 +827,8 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
   ['線の一覧を変える', (d) => setText(d, '.rk-links li', '改ざん')],
   ['見出しを変える', (d) => setText(d, 'h1', '改ざん')],
   ['<title> を変える', (d) => setText(d, 'title', '改ざん')],
-  ['説明の行を変える', (d) => setText(d, '.rk-meta', 'v99')],
+  ['向きの説明を変える', (d) => setText(d, '.flowbar .fb-info', '向き：改ざん')],
+  ['版の札を変える', (d) => setText(d, '.rk-ver', 'v99')],
   ['d に文字を入れる', (d) => $(d, '.fe-line').setAttribute('d', 'M0 0 <script>')],
   ['要素に未知の属性', (d) => $(d, 'main').setAttribute('data-x', '1')],
   ['操作帯にボタンを足す', (d) => $(d, '.flowbar').append(d.createElement('button'))],
@@ -657,7 +881,7 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
   ],
   ['モーダルの閉じるボタンの文言を変える', (d) => $(d, '#rk-pane-close').setAttribute('aria-label', '改ざん')],
   ['モーダルの閉じるボタンを submit にする', (d) => $(d, '#rk-pane-close').setAttribute('type', 'submit')],
-  ['モーダルの題の見出しを変える', (d) => setText(d, '#rk-pane-title', '改ざん')],
+  ['モーダルの題の見出しを変える', (d) => setText(d, '[data-detail="card:apply"] .flm-title', '改ざん')],
   ['モーダルの詳細を、図の外（body の直下）へ出す', (d) => d.body.append($(d, '#rk-modal'))],
   ['外観の選びのボタンの data-mode を変える', (d) => $(d, '[data-mode="dark"]').setAttribute('data-mode', 'evil')],
   [
@@ -692,7 +916,7 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
     },
   ],
   ['注記の文を変える', (d) => setText(d, 'section[data-doc="pay-note"] .rk-note', '改ざん')],
-  ['子ページの題を変える', (d) => setText(d, 'section[data-doc="boss-approval"] .rk-doc-title', '改ざん')],
+  ['子ページの題を変える', (d) => setText(d, 'section[data-doc="boss-approval"] .flm-h', '改ざん')],
   ['子ページの data-doc を変える', (d) => $(d, 'section[data-doc="boss-approval"]').setAttribute('data-doc', 'other')],
   ['子ページを消す', (d) => $(d, 'section[data-doc="gone-page"]').remove()],
   // ---- 子ページの領域 ----
@@ -1046,6 +1270,126 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
       $(d, 'section[data-doc="pay-note"] .rk-note').append(d.createElement('b'));
     },
   ],
+  // ---- 左の一覧・上のバー・図の下の操作帯・詳細（カード・線）・線の押せる部分：新しい DOM ----
+  ['左の一覧の題を変える', (d) => setText(d, '#side .fl-item[data-card="apply"] .t', '改ざん')],
+  [
+    '左の一覧の読み上げの名前を変える',
+    (d) => $(d, '#side .fl-item[data-card="apply"]').setAttribute('aria-label', '改ざん'),
+  ],
+  ['左の一覧の行を 1 つ消す', (d) => $(d, '#side .toc-row').remove()],
+  [
+    '左の一覧の行を入れ替える',
+    (d) => {
+      const rows = d.querySelectorAll('#side .toc-row');
+      rows[0]?.before(rows[1] as Element);
+    },
+  ],
+  ['左の一覧の、Tab の止まりを増やす', (d) => $(d, '#side .fl-item[data-card="boss"]').setAttribute('tabindex', '0')],
+  ['左の一覧の、選びの印（cur）を足す', (d) => $(d, '#side .toc-row').classList.add('cur')],
+  ['左の一覧の、aria-current を足す', (d) => $(d, '#side .fl-item').setAttribute('aria-current', 'true')],
+  [
+    '左の一覧の、子ページのしるしの行き先を変える',
+    (d) => $(d, '#side a.fl-open').setAttribute('href', 'https://example.com/'),
+  ],
+  [
+    '左の一覧の、子ページのしるしを、別のカードへ向ける',
+    (d) => $(d, '#side a.fl-open').setAttribute('href', '#card=apply&detail'),
+  ],
+  ['左の一覧の、子ページのしるしを消す', (d) => $(d, '#side a.fl-open').remove()],
+  ['左の一覧に onclick', (d) => $(d, '#side').setAttribute('onclick', 'alert(1)')],
+  ['左の一覧の id を変える', (d) => $(d, '#side').setAttribute('id', 'other')],
+  ['左の一覧の見出しの説明を変える', (d) => $(d, '#side .side-hb').setAttribute('title', '改ざん')],
+  ['左の一覧に、要素を足す', (d) => $(d, '#side nav').append(d.createElement('div'))],
+  ['左の一覧を、図の列の外へ出す', (d) => d.body.append($(d, '#side'))],
+  ['上のバーの開閉ボタンの文言を変える', (d) => $(d, '#rk-side-btn').setAttribute('aria-label', '改ざん')],
+  ['上のバーの開閉ボタンの aria-controls を変える', (d) => $(d, '#rk-side-btn').setAttribute('aria-controls', 'other')],
+  ['上のバーの版の札を変える', (d) => setText(d, '.rk-ver', 'v1')],
+  ['図の上の操作帯に、リンクを足す', (d) => $(d, '.flowtop').append(d.createElement('a'))],
+  ['図の上の操作帯の、一覧の案内を変える', (d) => setText(d, '.fb-hint', '改ざん')],
+  ['図の上の操作帯の、数の表示を変える', (d) => setText(d, '.fb-info:nth-of-type(2)', 'カード 999・線 999')],
+  ['図の上の操作帯から、外観の選びを出す', (d) => $(d, '.flowbar').append($(d, '#rk-appearance'))],
+  ['図の下の操作帯の案内を変える', (d) => setText(d, '#rk-strip .fs-hint', '改ざん')],
+  ['図の下の操作帯の、選んだ名前の接頭を変える', (d) => $(d, '#rk-strip').setAttribute('data-l-card', '改ざん')],
+  ['図の下の操作帯に、選びの印（data-sel-bar）を足す', (d) => $(d, '#rk-strip').setAttribute('data-sel-bar', '')],
+  ['図の下の操作帯の、「詳細を見る」の文言を変える', (d) => $(d, '#rk-strip-detail').lastChild?.replaceWith('改ざん')],
+  ['図の下の操作帯の、「外す」を消す', (d) => $(d, '#rk-strip-off').remove()],
+  ['図の下の操作帯の、隠れている部品を、見せる', (d) => $(d, '#rk-strip-kind').removeAttribute('hidden')],
+  ['図の下の操作帯に、「コメント」を足す', (d) => $(d, '#rk-strip').append(d.createElement('button'))],
+  ['詳細：カードの題を変える', (d) => setText(d, '[data-detail="card:boss"] .flm-title', '改ざん')],
+  [
+    '詳細：カードの名前（strip に出る）を変える',
+    (d) => $(d, '[data-detail="card:boss"]').setAttribute('data-name', '改ざん'),
+  ],
+  ['詳細：ダイアログの名前を変える', (d) => $(d, '[data-detail="card:boss"]').setAttribute('data-label', '改ざん')],
+  ['詳細：カードの種類の札を変える', (d) => setText(d, '[data-detail="card:boss"] .flm-kind', '改ざん')],
+  ['詳細：色調の札を消す', (d) => $(d, '[data-detail="card:boss"] .flm-chips').lastElementChild?.remove()],
+  ['詳細：あらすじを変える', (d) => setText(d, '[data-detail="card:apply"] .flm-sum', '改ざん')],
+  [
+    '詳細：「あらすじは、書かれていません。」を変える',
+    (d) => setText(d, '[data-detail="card:pay"] .flm-nosum', '改ざん'),
+  ],
+  [
+    '詳細：つながる線の行き先を変える',
+    (d) => $(d, '[data-detail="card:boss"] button.flm-link').setAttribute('data-go', 'apply'),
+  ],
+  [
+    '詳細：つながる線の「線」の行き先を変える',
+    (d) => $(d, '[data-detail="card:boss"] button.flm-linkedge').setAttribute('data-go-edge', 'check>pay'),
+  ],
+  ['詳細：つながる線の区画を消す', (d) => $(d, '[data-detail="card:boss"] section.flm-links').remove()],
+  ['詳細：つながる線の行に、リンクを足す', (d) => $(d, '[data-detail="card:boss"] li').append(d.createElement('a'))],
+  [
+    '詳細：つながる線のボタンを submit にする',
+    (d) => $(d, '[data-detail="card:boss"] button.flm-link').setAttribute('type', 'submit'),
+  ],
+  ['詳細：線の題を変える', (d) => setText(d, '[data-detail="edge:check>boss"] .flm-title', '改ざん')],
+  ['詳細：線の条件を変える', (d) => setText(d, '[data-detail="edge:check>boss"] .flm-cond', '改ざん')],
+  [
+    '詳細：線の両端のカードの行き先を変える',
+    (d) => $(d, '[data-detail="edge:check>boss"] button.flm-end').setAttribute('data-go', 'pay'),
+  ],
+  ['詳細：線の詳細を 1 つ消す', (d) => $(d, '[data-detail="edge:retry"]').remove()],
+  ['詳細：カードの詳細を 1 つ消す', (d) => $(d, '[data-detail="card:pay"]').remove()],
+  [
+    '詳細：カードの詳細を、別のカードのものと入れ替える',
+    (d) => $(d, '[data-detail="card:pay"]').setAttribute('data-detail', 'card:apply'),
+  ],
+  ['詳細：偽の詳細を足す', (d) => $(d, '#rk-pane-scroll').prepend($(d, '[data-detail="card:pay"]').cloneNode(true))],
+  [
+    '詳細：静的に、隠さない（hidden は、スクリプトが付ける）ことを壊す',
+    (d) => $(d, '[data-detail="card:pay"]').setAttribute('hidden', ''),
+  ],
+  ['子ページの見出しを変える', (d) => $(d, 'section[data-doc="boss-approval"]').setAttribute('aria-label', '改ざん')],
+  [
+    '子ページの本文の外に、画面の「ページとして開く」を足す',
+    (d) => {
+      const b = d.createElement('button');
+      b.className = 'primary';
+      $(d, '#rk-pane').append(b);
+    },
+  ],
+  ['線の押せる太い透明の線の経路を変える', (d) => $(d, 'g.fe .fe-hit').setAttribute('d', 'M0 0L9 9')],
+  ['線の押せる太い透明の線を消す', (d) => $(d, 'g.fe .fe-hit').remove()],
+  ['線の大きい矢じりを消す', (d) => $(d, 'g.fe .fe-arrow-sel').remove()],
+  ['線の矢じりに、文字を入れる', (d) => $(d, 'g.fe .fe-arrow-sel').setAttribute('d', 'M0 0 <b>')],
+  ['線の札の Tab の止まりを増やす', (d) => $(d, '.fe-label').setAttribute('tabindex', '0')],
+  ['カードの Tab の止まりを増やす', (d) => $(d, '.fc').setAttribute('tabindex', '0')],
+  [
+    '線の札を div にする',
+    (d) => {
+      const l = $(d, '.fe-label');
+      const div = d.createElement('div');
+      for (const n of l.getAttributeNames().filter((x) => x !== 'type')) div.setAttribute(n, l.getAttribute(n) ?? '');
+      div.append(...l.childNodes);
+      l.replaceWith(div);
+    },
+  ],
+  ['図の窓に、aria-pressed を足す', (d) => $(d, '#rk-vp').setAttribute('aria-pressed', 'true')],
+  ['図の列の入れ物に、属性を足す', (d) => $(d, '.rk-main').setAttribute('data-x', '1')],
+  ['左の一覧と図の列の入れ物に、属性を足す', (d) => $(d, '.rk-cols').setAttribute('data-side', 'closed')],
+  ['図の列の入れ物の class を変える', (d) => $(d, '.rk-main').setAttribute('class', 'rk-main flowstage evil')],
+  ['図の下の操作帯を、図の列の外へ出す', (d) => $(d, 'main').append($(d, '#rk-strip'))],
+  ['モーダルを、左の一覧と図の列の間に動かす', (d) => $(d, '.rk-cols').before($(d, '#rk-modal'))],
 ];
 
 test.each(BREAKS)('検査：壊すと落ちる：%s', (_name, fn) => {
@@ -1058,6 +1402,42 @@ test.each(BREAKS)('検査：壊すと落ちる：%s', (_name, fn) => {
     expect(p).not.toContain('上長の承認');
     expect(p).not.toContain('alert');
   }
+});
+
+test('検査：子ページの図・数式の要素の id が、文書の部品の id（side・rk-vp …）と重なる文書は、落ちる（getElementById・CSS の #side が、図の中の要素に当たらない）', () => {
+  for (const id of ['side', 'rk-vp', 'rk-world', 'rk-pane', 'rk-strip']) {
+    const html = broken((d) => {
+      const block = d.createElement('div');
+      block.className = 'mermaid-block';
+      const g = d.createElementNS(svgNs, 'svg');
+      const r = d.createElementNS(svgNs, 'rect');
+      r.setAttribute('id', id);
+      g.append(r);
+      block.append(g);
+      docBody(d).append(block);
+    });
+    expect(
+      audit(html).some((p) => p.includes('id')),
+      id,
+    ).toBe(true);
+  }
+  // 重ならない id（Mermaid の通常の id）は通る
+  const ok = broken((d) => {
+    const block = d.createElement('div');
+    block.className = 'mermaid-block';
+    const g = d.createElementNS(svgNs, 'svg');
+    g.setAttribute('id', 'mermaid-1');
+    block.append(g);
+    docBody(d).append(block);
+  });
+  expect(audit(ok)).toEqual([]);
+});
+
+test('検査：画面から取った規則に、overscroll-behavior・scroll-behavior（画面の CSS にある正当な宣言）は通り、behavior:（古い実行の宣言）は落ちる', () => {
+  const css = (text: string): string => broken((d) => setText(d, '#rk-flow-screen', text));
+  expect(audit(css('.a{overscroll-behavior:contain}.b{scroll-behavior:smooth}'))).toEqual([]);
+  expect(audit(css('.a{behavior:url(#x)}')).length).toBeGreaterThan(0);
+  expect(audit(css('.a{width:1px;behavior : url(x)}')).length).toBeGreaterThan(0);
 });
 
 test('検査：<!doctype html> がない文書・フローと違う文書（別のフロー）・版・題の違う説明・子ページの一覧の違いは、落ちる', () => {
