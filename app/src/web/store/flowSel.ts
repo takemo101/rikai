@@ -25,6 +25,9 @@ export interface PageMemory {
   view: FlowViewMemory | null;
 }
 
+/** 右のパネルの絞り込み（フローのページ）：`sel`＝選んでいるカード・線のコメントだけ（選んでいなければ、すべて）・`all`＝すべて。未解決・解決済み・すべて（`tab`）とは、直交する。タブの間だけ覚える（保存しない） */
+export type FlowFilter = 'sel' | 'all';
+
 /** ページごとの覚え（`slug/page`。メモリだけ）。ストアの外：変えても、画面を描き直さない */
 const memory = new Map<string, PageMemory>();
 
@@ -44,8 +47,11 @@ interface FlowStore {
   flow: Flow | null;
   /** 選んでいるカード・線（なければ null） */
   sel: FlowTarget | null;
-  /** 左の一覧から選んだ：キャンバスが、そのカードを中央へ寄せる。`n` は連番（同じカードを続けて選んでも、動く） */
-  reveal: { id: string; n: number } | null;
+  /** 左の一覧・右のコメントから選んだ：キャンバスが、そのカード・線を中央へ寄せる。`n` は連番（同じものを続けて選んでも、動く） */
+  reveal: { kind: FlowTarget['kind']; id: string; n: number } | null;
+  /** 右のパネルの絞り込み（`FlowFilter`）。既定は、選んだもの */
+  filter: FlowFilter;
+  setFilter: (filter: FlowFilter) => void;
   /** フローを描き始めた・版が変わった（ページが同じなら、選びは保つ。違えば、そのページの覚えから） */
   publish: (page: string, key: string, flow: Flow) => void;
   retract: () => void;
@@ -59,18 +65,20 @@ export const useFlowSel = create<FlowStore>()((set, get) => ({
   flow: null,
   sel: null,
   reveal: null,
+  filter: 'sel',
+  setFilter: (filter) => set((s) => (s.filter === filter ? s : { filter })),
   publish: (page, key, flow) =>
     set((s) => ({ page, key, flow, sel: s.page === page ? s.sel : recallFlow(page).sel, reveal: null })),
   retract: () => set({ page: null, key: null, flow: null, sel: null, reveal: null }),
   select: (target, reveal = false) => {
     const { page, reveal: prev } = get();
     if (page) rememberFlow(page, { sel: target });
-    set({ sel: target, reveal: reveal && target?.kind === 'card' ? { id: target.id, n: (prev?.n ?? 0) + 1 } : null });
+    set({ sel: target, reveal: reveal && target ? { kind: target.kind, id: target.id, n: (prev?.n ?? 0) + 1 } : null });
   },
 }));
 
 /** 試験用：ストアを空にする */
 export const resetFlowSel = (): void => {
   forgetFlows();
-  useFlowSel.setState({ page: null, key: null, flow: null, sel: null, reveal: null });
+  useFlowSel.setState({ page: null, key: null, flow: null, sel: null, reveal: null, filter: 'sel' });
 };

@@ -1,5 +1,5 @@
 // 最大表示（F74）の浮かぶカード（入力欄・スレッド）を置く、**対象の箱**（画面の座標）。DOM を読むだけ（書き換えない）。置き方そのものの計算は `geometry.ts` の `popoverPosition`（純粋）。
-// 入力欄の対象：範囲（比率）＝基準の箱 × 比率・文／ブロック＝入力中の強調の行（Markdown の本文は、要素そのもの。枠の中は、枠が測った矩形を、画面の座標へ直したもの）。
+// 入力欄の対象：フローのカード・線＝その要素の箱・範囲（比率）＝基準の箱 × 比率・文／ブロック＝入力中の強調の行（Markdown の本文は、要素そのもの。枠の中は、枠が測った矩形を、画面の座標へ直したもの）。
 // スレッドの対象：位置の見える矩形（`overlay/locs.ts`）・範囲は基準の箱 × 比率。見つからなければ null（呼ぶ側が、窓の中央の上寄りに置く）。
 import type { Rect } from '../../shared/types';
 import { type Box, bottom, right } from '../lib/geom';
@@ -37,7 +37,9 @@ function regionSpot(g: RegionGeom | null): Spot | null {
 export function composerSpot(model: DocModel | null, composer: ComposerState): Spot | null {
   if (!model) return null;
   const ratio: Rect | undefined = composer.anchor.rect;
-  const { pending, pendingFrame } = model;
+  const { pending, pendingFrame, pendingFlow } = model;
+  // フローのカード・線：キャンバスの上の、その要素の箱（同じ文書なので、そのまま測る：`overlay/locs.ts` の `locBoxes` と同じ）
+  if (composer.anchor.flow) return pendingFlow?.isConnected ? hull([pendingFlow.getBoundingClientRect()]) : null;
   if (ratio) {
     // 範囲：Markdown の本文は基準の要素・枠の中は基準のブロックの箱（`place.ts` が、範囲の枠を置くのと同じ値）
     if (pending) return regionSpot(regionGeom(pending, ratio));

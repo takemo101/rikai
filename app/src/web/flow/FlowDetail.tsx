@@ -2,11 +2,32 @@
 // カード：種類・札・題・あらすじ（全文）・色調・「開く」（子ページ：`page` があり、トピックにあるときだけ）・つながる線（押すと、その線を選ぶ）。
 // 線：両端のカード（押すと、そのカードを選んで、中央へ寄せる）・`label`・`condition`（等幅）。カード・線の移り歩きが、キーボードでもできる（詳細の中の、普通のボタン）。
 // **文字は、React の文字として出す**（`innerHTML` を使わない）。選んでいるものがなければ、何も出さない。
-import { FileText } from 'lucide-react';
+import { FileText, MessageSquarePlus } from 'lucide-react';
+import type { Anchor } from '../../shared/types';
+import { openComposer } from '../interact/compose';
 import { KIND_LABEL, TONE_LABEL } from '../lib/flowNames';
 import type { View } from '../lib/view';
 import { useFlowSel } from '../store/flowSel';
+import { useUi } from '../store/ui';
+import { cardAnchor, edgeAnchor } from './flowThreads';
 import type { FlowLayout, LaidCard, LaidEdge } from './laid';
+
+/**
+ * 「コメント」：選んだカード・線に、コメントを付ける（既存の入力欄：`openComposer`。クイックラベルも、そのまま出る）。最新版で、トピックが開いているときだけ（過去の版・終了したトピックには、出さない）。
+ * 入力欄が、この対象で開いている間は、押された状態（`aria-pressed`）。位置は `anchor.flow`（`id`・手がかり）で決まる：文字の索引・範囲は、ない
+ */
+function CommentButton({ view, anchor }: { view: View; anchor: Anchor }) {
+  const on = useUi(
+    (s) => s.composer?.anchor.flow?.kind === anchor.flow?.kind && s.composer?.anchor.flow?.id === anchor.flow?.id,
+  );
+  if (!view.isLatest || view.readOnly) return null;
+  return (
+    <button type="button" className="fd-comment" aria-pressed={on} onClick={() => openComposer(anchor)}>
+      <MessageSquarePlus aria-hidden="true" focusable="false" />
+      コメント
+    </button>
+  );
+}
 
 /** つながる線の、並べる数の上限（多い判断のカードでも、詳細が、図を隠さない） */
 const LINKS_MAX = 12;
@@ -19,7 +40,7 @@ export function FlowDetail({ layout, view, onOpen }: { layout: FlowLayout; view:
     return laid ? <CardDetail laid={laid} layout={layout} view={view} onOpen={onOpen} /> : null;
   }
   const edge = layout.edges.find((e) => e.id === sel.id);
-  return edge ? <EdgeDetail edge={edge} layout={layout} /> : null;
+  return edge ? <EdgeDetail edge={edge} layout={layout} view={view} /> : null;
 }
 
 const titleOf = (layout: FlowLayout, id: string): string =>
@@ -46,6 +67,7 @@ function CardDetail({
         {card.tag ? <span className="fd-chip">{card.tag}</span> : null}
         {card.tone && card.tone !== 'neutral' ? <span className="fd-chip">色：{TONE_LABEL[card.tone]}</span> : null}
         <strong className="fd-title">{card.title}</strong>
+        <CommentButton view={view} anchor={cardAnchor(card)} />
         {child ? (
           <button type="button" className="fd-open" onClick={() => onOpen(card.id)}>
             <FileText aria-hidden="true" focusable="false" />
@@ -71,7 +93,7 @@ function CardDetail({
   );
 }
 
-function EdgeDetail({ edge, layout }: { edge: LaidEdge; layout: FlowLayout }) {
+function EdgeDetail({ edge, layout, view }: { edge: LaidEdge; layout: FlowLayout; view: View }) {
   const { from, to, label, condition } = edge.edge;
   const go = (id: string): void => useFlowSel.getState().select({ kind: 'card', id }, true);
   return (
@@ -86,6 +108,10 @@ function EdgeDetail({ edge, layout }: { edge: LaidEdge; layout: FlowLayout }) {
           {titleOf(layout, to)}
         </button>
         {label ? <strong className="fd-title">{label}</strong> : null}
+        <CommentButton
+          view={view}
+          anchor={edgeAnchor(edge.id, edge.edge, { cards: layout.cards.map((c) => c.card) })}
+        />
       </div>
       {condition ? <p className="fd-cond">{condition}</p> : null}
     </section>

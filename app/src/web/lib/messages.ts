@@ -29,6 +29,11 @@ export const htmlSaved = (size: string, lost: readonly string[]): string =>
   lost.length
     ? `HTML を保存しました（${size}）。読み込めなかったものは、文字に置き換えました：${lost.join('、')}`
     : `HTML を保存しました（${size}）`;
+/** フローの HTML を、ファイルとして保存できない（作る途中の失敗・ブラウザがファイルを作れなかった） */
+export const FLOW_HTML_SAVE_FAILED = 'フローの HTML を保存できませんでした。もう一度、「HTML を保存」を押してください';
+/** フローは、PDF・PowerPoint・Markdown では保存できない（ボタンは出さない。始められたときの案内：書き出した HTML を、ブラウザの印刷から PDF にできる） */
+export const FLOW_NO_OTHER_EXPORT =
+  'フローは、PDF・PowerPoint・Markdown では保存できません。「HTML を保存」で保存した文書を、ブラウザの印刷から PDF にできます';
 /** PowerPoint を、ファイルとして保存できない（作る途中の失敗・ブラウザがファイルを作れなかった） */
 export const PPTX_SAVE_FAILED = 'PowerPoint を保存できませんでした。もう一度、「PowerPoint で保存」を押してください';
 /** スライドの表示が、まだ・もう、ない（保存を始められない） */

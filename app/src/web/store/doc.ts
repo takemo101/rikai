@@ -1,5 +1,5 @@
 // DocModel：本文（命令的な島）を描いたあとの、「どこに何があるか」。
-// **書くのは Article（Markdown の本文）と `htmlpage/pageComments.ts`（完全な HTML のページ：枠の中の位置）。`App.tsx` は、本文がない案内のとき、`setModel(null)` で消すだけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
+// **書くのは Article（Markdown の本文）・`htmlpage/pageComments.ts`（完全な HTML のページ：枠の中の位置）・`flow/useFlowComments.ts`（フローのページ：カード・線の位置）。`App.tsx` は、本文がない案内のとき、`setModel(null)` で消すだけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
 // 本文の DOM は、React が差分更新しない島なので、要素への参照は、ここ経由で受け渡す（古いものは、epoch で見分ける）。枠の中の位置は、DOM を持てないので、枠の座標の矩形で持つ（`'frame'`）。
 import { create } from 'zustand';
 import type { FollowReason } from '../../shared/reanchor';
@@ -62,6 +62,11 @@ export type ThreadLoc =
       rects: Rect[];
       region?: Rect;
     }
+  /**
+   * フローのカード・線（`flow/`：F77）：位置は、`id` で決まる（文字の索引・矩形の測定は、ない）。`el`：キャンバスの上の、そのカード（`button`）・線（札、なければ `g`）。
+   * `order`：フローの中の順（カードは、原本の順・線は、その後ろに、原本の順）。**位置の印は、キャンバスが、カード・線に直接描く**（`#badges` の層は使わない）
+   */
+  | { kind: 'flow'; target: 'card' | 'edge'; id: string; el: BlockEl; order: number }
   /** 見つからない（修正で文が変わった） */
   | { kind: 'none' };
 
@@ -101,6 +106,25 @@ export interface SlideFollowView {
   candidates: { index: number; title: string }[];
 }
 
+/** フローのスレッドの付け先（`locateFlow` が、見つけた：`found`・`moved`）：カードか線の `id` */
+export interface FlowAtView {
+  kind: 'card' | 'edge';
+  id: string;
+}
+
+/**
+ * フローのカード・線を指すスレッド（`anchor.flow`）の、探し直しの結果（`locateFlow`）。見つかった（`id` が一致）ものは、入らない。
+ * `moved`：題・端点が同じものに、自動で付け替えた（`candidates[0]`）・`review`：近いものがある（付け替えない：`candidates`）・`orphan`：見つからない
+ */
+export interface FlowFollowView {
+  state: 'moved' | 'review' | 'orphan';
+  kind: 'card' | 'edge';
+  /** 保存した手がかり（カードの題・線の「端点（ラベル）」。文言に使う） */
+  was: string;
+  /** moved：付け替えた先 / review：近いもの（近い順。最大 3 件）。`title`：カードの題・線の「端点（ラベル）」 */
+  candidates: { kind: 'card' | 'edge'; id: string; title: string }[];
+}
+
 /** 前の版との差分の件数（v2 以降で、「前の版からの変更を表示」が入っているときだけ） */
 export interface DiffSummary {
   changed: number;
@@ -135,6 +159,12 @@ export interface DocModel {
   slideOf?: Map<string, number>;
   /** スライド表示：スライド全体を指すスレッドの、探し直しの結果（`SlideFollowView`）。なければ、なし */
   slideFollow?: Map<string, SlideFollowView>;
+  /** フローのページ（F77）：スレッド ID → 付け先（カード・線）。**`id`、なければ題・端点から導く**（見つからないものは、入らない）。フローのページでなければ、なし */
+  flowAt?: Map<string, FlowAtView>;
+  /** フローのページ：付け先が、そのままは見つからないスレッドの、探し直しの結果（`FlowFollowView`）。なければ、なし */
+  flowFollow?: Map<string, FlowFollowView>;
+  /** フローのページ：入力中の対象（`composer.anchor.flow`）の、キャンバスの上の要素（なければ null）。`pending` は、フローでは使わない：`#badges` の層が、本文の上に「新」を置くため */
+  pendingFlow?: BlockEl | null;
 }
 
 interface DocStore {
@@ -173,6 +203,7 @@ export function locEl(loc: ThreadLoc | undefined): HTMLElement | SVGElement | nu
       return loc.marks[0] ?? null;
     case 'block':
     case 'region':
+    case 'flow':
       return loc.el;
     case 'frame':
     case 'none':
@@ -188,6 +219,7 @@ export function locEls(loc: ThreadLoc | undefined): (HTMLElement | SVGElement)[]
       return loc.marks;
     case 'block':
     case 'region':
+    case 'flow':
       return [loc.el];
     case 'frame':
     case 'none':
@@ -204,6 +236,7 @@ export function locBlockEl(loc: ThreadLoc | undefined): BlockEl | null {
       return loc.el;
     case 'text':
     case 'frame':
+    case 'flow':
     case 'none':
       return null;
   }
@@ -219,19 +252,21 @@ export function locRatio(loc: ThreadLoc | undefined): Rect | null {
       return loc.shape === 'region' ? (loc.region ?? null) : null;
     case 'text':
     case 'block':
+    case 'flow':
     case 'none':
       return null;
   }
 }
 
 /** 位置の形（文・ブロック・範囲・なし）。枠の中の位置は、枠が持つ形（`shape`）。種類（`locKind`）が `frame` でも、線の端点・矩形の読み方は、形で決める */
-export type LocShape = 'text' | 'block' | 'region' | 'slide' | 'none';
+export type LocShape = 'text' | 'block' | 'region' | 'slide' | 'flow' | 'none';
 export function locShape(loc: ThreadLoc | undefined): LocShape {
   if (!loc) return 'none';
   switch (loc.kind) {
     case 'text':
     case 'block':
     case 'region':
+    case 'flow':
     case 'none':
       return loc.kind;
     case 'frame':
@@ -244,6 +279,7 @@ export function locOrder(loc: ThreadLoc | undefined): number | null {
   if (!loc) return null;
   switch (loc.kind) {
     case 'frame':
+    case 'flow':
       return loc.order;
     case 'text':
     case 'block':

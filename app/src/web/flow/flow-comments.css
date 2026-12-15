@@ -1,0 +1,47 @@
+/* フローのコメントの印（F77）と、版の違いの印（「変更を重ねる」）。`flow.css`（表示）の続き。色は、トークン（`light-dark()` で、ライト・ダークとも）。色だけで区別しない：丸は数・「✓」・読み上げ／版の違いは記号・文字・破線。 */
+
+/* 番号の丸：カードの右上の角・線の札の右上。大きさは、拡大縮小に関わらず、画面の上で一定（`--fz`：キャンバスが、倍率の逆数を入れる）。押せる大きさは 24px 以上 */
+.fm { position: absolute; z-index: 3; display: inline-flex; align-items: center; justify-content: center; gap: 1px; box-sizing: border-box; min-width: 24px; height: 24px; padding: 0 6px; font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; background: var(--fill); border: 0; border-radius: 999px; box-shadow: 0 0 0 2px var(--paper); cursor: pointer; transform: translate(-50%, -50%) scale(var(--fz, 1)); }
+.fm svg.lucide { width: 12px; height: 12px; }
+.fm-yours { background: var(--accent-deep); } /* あなたの番 */
+.fm-done { background: var(--done-fill); } /* 解決済みだけ：「✓」つき */
+.fm:hover, .fm.linked { z-index: 4; outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* スレッドのカードと、お互いに光る（`.linked`：`interact/hoverLink.ts`） */
+.fc.linked { outline: 2.5px solid var(--accent); outline-offset: 3px; }
+.fc.k-decision.linked { outline: 0; }
+.fc.k-decision.linked .fc-shape polygon { stroke: var(--accent); stroke-width: 3px; }
+.fe.linked .fe-line { stroke: var(--accent); stroke-width: 3px; }
+.fe-label.linked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* 入力中の対象（いまコメントを書いているカード・線）：点線の枠 */
+.fc.pending { outline: 2.5px dashed var(--accent); outline-offset: 3px; }
+.fc.k-decision.pending { outline: 0; }
+.fc.k-decision.pending .fc-shape polygon { stroke: var(--accent); stroke-width: 2.5px; stroke-dasharray: 6 4; }
+.fe.pending .fe-line { stroke: var(--accent); stroke-width: 3px; stroke-dasharray: 6 4; }
+.fe-label.pending { border: 1px dashed var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* 版の違いの印（FL3 が、`FlowCanvas` の `marks` で渡す）：追加＝緑・変更＝琥珀・削除＝破線の薄い枠。記号と文字（`+ 追加`・`≠ 変更`・`− 削除`）も出す */
+.fc.flow-mark-add { --tn: var(--ok); }
+.fc.flow-mark-chg { --tn: var(--warn); }
+.fc.flow-mark-del { --tn: var(--muted); border-style: dashed; opacity: 0.65; }
+.fc.k-decision.flow-mark-del .fc-shape polygon { stroke-dasharray: 6 4; }
+.fc-diff { flex: none; padding: 0 6px; font-weight: 700; color: var(--tn); border: 1px solid var(--tn); border-radius: 8px; }
+.fe.flow-mark-add .fe-line { stroke: var(--ok); stroke-width: 2.5px; }
+.fe.flow-mark-chg .fe-line { stroke: var(--warn); stroke-width: 2.5px; }
+.fe.flow-mark-del .fe-line { stroke: var(--muted); stroke-dasharray: 6 4; }
+.fe-label.flow-mark-add { border-color: var(--ok); }
+.fe-label.flow-mark-chg { border-color: var(--warn); }
+.fe-label.flow-mark-del { border-style: dashed; opacity: 0.65; }
+.fe-dm { flex: none; font-weight: 700; }
+.fe-diff { position: absolute; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 24px; height: 24px; font-size: 13px; font-weight: 700; line-height: 1; color: var(--ink-2); background: var(--paper); border: 1.5px solid var(--line-strong); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.fe-diff.flow-mark-add { color: var(--ok); border-color: var(--ok); }
+.fe-diff.flow-mark-chg { color: var(--warn); border-color: var(--warn); }
+.fe-diff.flow-mark-del { color: var(--muted); border-style: dashed; }
+
+/* 詳細の帯の「コメント」 */
+.fd-comment { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px; font-size: var(--fs-s); color: var(--accent-ink); background: var(--card); border: 1px solid var(--accent-line); border-radius: var(--r); }
+.fd-comment:hover { background: var(--accent-soft); border-color: var(--accent); }
+.fd-comment svg.lucide { width: 14px; height: 14px; }
+.fd-comment[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.fd-count { margin-left: 4px; color: var(--muted); font-size: var(--fs-s); }

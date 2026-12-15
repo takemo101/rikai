@@ -23,6 +23,7 @@ import type { View } from '../lib/view';
 import { type DocModel, locKind } from '../store/doc';
 import { useUi } from '../store/ui';
 import { caretAtEnd } from './caret';
+import { FlowFollowChip, FlowFollowNote } from './FlowFollowNote';
 import { FollowNote } from './FollowNote';
 import { followKind } from './follow';
 import { AttachButton, ImageBar } from './ImageBar';
@@ -79,7 +80,11 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
   const follow = model?.follow.get(t.id);
   // スライド表示（F73）：スライド全体を指すスレッド（ラベル・確認問題）の「見つからない」は、文の孤児ではなく、スライドの探し直しの結果（`SlideFollowNote`）で言う
   const slideWide = !!model?.slideOf && isSlideWide(t.anchor);
-  const fkind = slideWide ? null : followKind(t, view.version, loc ? locKind(loc) !== 'none' : undefined, follow);
+  // フローのカード・線を指すスレッド（F77）：「見つからない」は、文の孤児ではなく、フローの探し直しの結果（`FlowFollowNote`）で言う
+  const flowFollow = model?.flowFollow?.get(t.id);
+  const flowWide = !!model?.flowAt && !!t.anchor?.flow;
+  const fkind =
+    slideWide || flowWide ? null : followKind(t, view.version, loc ? locKind(loc) !== 'none' : undefined, follow);
   const slideAt = model?.slideOf?.get(t.id); // 0 始まり。スライド表示のときだけ
   const slideFollow = model?.slideFollow?.get(t.id);
   const showSlide = useUi((s) => s.slideFilter === 'all');
@@ -164,6 +169,7 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
             文が少し変わりました
           </span>
         ) : null}
+        {flowFollow ? <FlowFollowChip follow={flowFollow} /> : null}
         {approx ? (
           <span className="chip warn small">
             <TriangleAlert aria-hidden="true" focusable="false" />
@@ -175,6 +181,7 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
       </div>
       <FollowNote view={view} thread={t} kind={fkind} follow={follow} dock={dock} />
       {slideFollow ? <SlideFollowNote follow={slideFollow} /> : null}
+      {flowFollow ? <FlowFollowNote follow={flowFollow} /> : null}
       {nodes}
       {view.readOnly ? null : <ThreadFoot view={view} thread={t} />}
     </div>

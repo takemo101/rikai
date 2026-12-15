@@ -18,17 +18,34 @@ import type { Size } from '../lib/geom';
 import { navigate } from '../lib/route';
 import type { View } from '../lib/view';
 import { type FlowTarget, type PageMemory, recallFlow, rememberFlow, useFlowSel } from '../store/flowSel';
+import { useUi } from '../store/ui';
+import type { FlowDiffMarks } from './diffMarks';
+import { diffMarkOf } from './diffMarks';
 import { FlowBar } from './FlowBar';
 import { FlowCardView } from './FlowCard';
 import { FlowDetail } from './FlowDetail';
 import { FlowEdges } from './FlowEdges';
+import { FlowMarks } from './FlowMarks';
+import type { FlowKey } from './flowThreads';
 import type { FlowLayout } from './laid';
+import { newFlowEls, useFlowComments } from './useFlowComments';
 import { carryPose, centerOn, fitOf, isFitted, isShown, lodOf, natOf, transformOf } from './viewport';
 
 /** 倍率の表示（％） */
 const pctOf = (scale: number): number => Math.round(scale * 100);
 
-export function FlowCanvas({ layout, view, page }: { layout: FlowLayout; view: View; page: string }) {
+export function FlowCanvas({
+  layout,
+  view,
+  page,
+  marks,
+}: {
+  layout: FlowLayout;
+  view: View;
+  page: string;
+  /** 版の違いの印（「変更を重ねる」：FL3 が、和のグラフと一緒に渡す）：カード・線の `id` → `add`（追加）・`del`（削除）・`chg`（変更）。なければ、印なし */
+  marks?: FlowDiffMarks;
+}) {
   const vp = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const pose = useRef<Pose>(fitPose(1));
@@ -38,6 +55,11 @@ export function FlowCanvas({ layout, view, page }: { layout: FlowLayout; view: V
   const dragged = useRef(false);
   const handledReveal = useRef(0);
   const [pct, setPct] = useState(100);
+  const els = useRef(newFlowEls()); // カード・線の要素（`id` → 要素）：コメントの位置を、`id` で引く
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const { marks: commentMarks, pending } = useFlowComments(layout, view, els.current);
+  const showMarks = useUi((s) => s.ui.marks); // コメントの印を隠している間（F56）は、置かない
   const sel = useFlowSel((s) => s.sel);
   const reveal = useFlowSel((s) => s.reveal);
   const { bounds } = layout;
@@ -54,7 +76,10 @@ export function FlowCanvas({ layout, view, page }: { layout: FlowLayout; view: V
       pose.current = next;
       const g = geometry();
       if (world.current) world.current.style.transform = transformOf(next, g.b, g.view);
-      if (vp.current) vp.current.dataset.lod = lodOf(next.scale);
+      if (vp.current) {
+        vp.current.dataset.lod = lodOf(next.scale);
+        vp.current.style.setProperty('--fz', String(Math.min(4, Math.max(0.4, 1 / next.scale)))); // 番号の丸は、画面の上で、一定の大きさ
+      }
       setPct((p) => (p === pctOf(next.scale) ? p : pctOf(next.scale)));
       rememberFlow(page, { view: { ...next, cx: g.b.x + g.b.w / 2, cy: g.b.y + g.b.h / 2 } });
     },
@@ -134,12 +159,19 @@ export function FlowCanvas({ layout, view, page }: { layout: FlowLayout; view: V
   useEffect(() => {
     if (!reveal || reveal.n === handledReveal.current) return;
     handledReveal.current = reveal.n;
-    const card = layout.cards.find((c) => c.card.id === reveal.id);
-    if (!card) return;
     const g = geometry();
-    commit(
-      centerOn(pose.current, g.b, g.view, g.fit, { x: card.x - g.b.x + card.w / 2, y: card.y - g.b.y + card.h / 2 }),
-    );
+    // カード：その中心・線：札（なければ、点列の中ほど）
+    let at: { x: number; y: number } | undefined;
+    if (reveal.kind === 'card') {
+      const card = layout.cards.find((c) => c.card.id === reveal.id);
+      if (card) at = { x: card.x + card.w / 2, y: card.y + card.h / 2 };
+    } else {
+      const edge = layout.edges.find((e) => e.id === reveal.id);
+      const mid = edge?.points[Math.floor(edge.points.length / 2)];
+      if (edge?.label) at = { x: edge.label.x + edge.label.w / 2, y: edge.label.y + edge.label.h / 2 };
+      else if (mid) at = mid;
+    }
+    if (at) commit(centerOn(pose.current, g.b, g.view, g.fit, { x: at.x - g.b.x, y: at.y - g.b.y }));
   }, [reveal, layout, geometry, commit]);
 
   // ホイール：カーソルを中心に拡大縮小（ページのスクロールにしない：`passive: false`）
@@ -171,6 +203,25 @@ export function FlowCanvas({ layout, view, page }: { layout: FlowLayout; view: V
   }, []);
   const pickCard = useCallback((id: string) => pick({ kind: 'card', id }), [pick]);
   const pickEdge = useCallback((id: string) => pick({ kind: 'edge', id }), [pick]);
+  // 番号の丸を押した：そのカード・線を選び、最初のコメントを開く（最大表示では、その場の浮かぶカードで）
+  const pickMark = useCallback((key: FlowKey, first: string): void => {
+    if (dragged.current) return;
+    useFlowSel.getState().select(key);
+    const t = viewRef.current.topic.threads.find((x) => x.id === first);
+    if (!t) return;
+    const ui = useUi.getState();
+    ui.focusThread(t);
+    if (ui.max) ui.openPop(t.id);
+  }, []);
+  const regCard = useCallback((id: string, el: HTMLElement | null): void => {
+    if (el) els.current.card.set(id, el);
+    else els.current.card.delete(id);
+  }, []);
+  const regEdge = useCallback((part: 'g' | 'label', id: string, el: SVGGElement | HTMLButtonElement | null): void => {
+    const map = part === 'g' ? els.current.edge : els.current.edgeLabel;
+    if (el) map.set(id, el);
+    else map.delete(id);
+  }, []);
   const open = useCallback(
     (id: string): void => {
       const card = laidRef.current.cards.find((c) => c.card.id === id)?.card;
@@ -236,7 +287,14 @@ export function FlowCanvas({ layout, view, page }: { layout: FlowLayout; view: V
         }}
       >
         <div ref={world} className="flowworld" style={{ width: bounds.w, height: bounds.h }}>
-          <FlowEdges layout={layout} selected={sel} onPick={pickEdge} />
+          <FlowEdges
+            layout={layout}
+            selected={sel}
+            pendingId={pending?.kind === 'edge' ? pending.id : null}
+            marks={marks}
+            reg={regEdge}
+            onPick={pickEdge}
+          />
           {layout.cards.map((c) => (
             <FlowCardView
               key={c.card.id}
@@ -244,10 +302,14 @@ export function FlowCanvas({ layout, view, page }: { layout: FlowLayout; view: V
               origin={origin}
               selected={selCard === c.card.id}
               hasPage={!!c.card.page && !!view.pages[c.card.page]}
+              pending={pending?.kind === 'card' && pending.id === c.card.id}
+              mark={diffMarkOf(marks, c.card.id)}
+              reg={regCard}
               onPick={pickCard}
               onOpen={open}
             />
           ))}
+          {showMarks ? <FlowMarks layout={layout} marks={commentMarks} origin={origin} onPick={pickMark} /> : null}
         </div>
       </div>
       <FlowDetail layout={layout} view={view} onOpen={open} />

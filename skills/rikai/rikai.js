@@ -30884,7 +30884,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.3.1";
+var VERSION = "0.4.0";
 
 // src/cli/help.ts
 var ROOT_OPT = {

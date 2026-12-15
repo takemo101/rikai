@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // フローのページ（F77）の画面（jsdom）：カードと線が出る・AI の文字は文字として出る（`<img onerror>` が要素にならない）・種類の形・選ぶ（カード・線・背景で外す）・
-// 左のカード一覧（矢印キー・Tab の止まりは 1 つ・子ページのしるし）・カードを開いて子ページへ移る／戻ると選びが残る・「変更を重ねる」「並べて比べる」「保存」を出さない・
+// 左のカード一覧（矢印キー・Tab の止まりは 1 つ・子ページのしるし）・カードを開いて子ページへ移る／戻ると選びが残る・「変更を重ねる」「並べて比べる」・Markdown の保存を出さない・
 // 前の版を取りにいかない・DocModel を残さない。Markdown・HTML のページは、変わらない。
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
@@ -110,7 +110,7 @@ test('isFlowPage：kind が flow のページだけ。Markdown（kind なし）�
   expect(v && isFlowPage(v)).toBe(true);
 });
 
-test('フローのページを開く：カードと線の札が出る。種類は形のクラス（開始・判断・終了）・色調。前の版は取りにいかない・DocModel は残らない', async () => {
+test('フローのページを開く：カードと線の札が出る。種類は形のクラス（開始・判断・終了）・色調。前の版は取りにいかない・DocModel は、フローの位置の表だけ（本文のブロックはない）', async () => {
   const seen: string[] = [];
   serve({ seen });
   await openFlow();
@@ -128,8 +128,11 @@ test('フローのページを開く：カードと線の札が出る。種類�
   expect(edgeLabel('b>c')).toHaveTextContent('amount >= 50000');
   expect(edgeLabel('a>b')).toBeNull(); // 札のない線
   expect(byId('article')).toHaveTextContent('向き：左から右');
-  expect(seen).toEqual(['root@2']); // v1（前の版）は、取りにいかない
-  expect(useDoc.getState().model).toBeNull();
+  expect([...seen].sort()).toEqual(['root@1', 'root@2']); // 前の版（v1）は、変更を重ねるために取る（既定）
+  const model = useDoc.getState().model;
+  expect(model?.key).toBe('demo/root/2');
+  expect(model?.blocks).toEqual([]);
+  expect(model?.locs.size).toBe(0); // コメントはない
 });
 
 test('AI の文字は、文字として出る：<img onerror>・<script> は、要素にならない（カード・一覧・詳細）', async () => {
@@ -259,14 +262,16 @@ test('カードを開く：ダブルクリックで子ページへ（page のあ
   expect(listItem('c')).toHaveAttribute('aria-current', 'true');
 });
 
-test('保存のボタン・コメントの入口・「変更を重ねる」「並べて比べる」は、フローでは出さない。版の選択は、そのまま', async () => {
+test('Markdown の保存・コメントの入口・「変更を重ねる」「並べて比べる」は、フローでは出さない（保存は「フロー（JSON）」「HTML」：`layout/save-flow.test.tsx`）。版の選択は、そのまま', async () => {
   serve();
   await openFlow();
   expect(document.getElementById('btn-save-md')).toBeNull();
-  expect(document.getElementById('btn-save-html')).toBeNull();
-  expect(document.querySelector('#docbar .modeseg')).toBeNull();
+  expect(document.getElementById('btn-save-flow')).toBeTruthy();
+  expect(document.getElementById('btn-save-html')).toBeTruthy();
+  const seg = document.querySelector('#docbar .modeseg') as HTMLElement;
+  expect([...seg.querySelectorAll('button')].map((b) => b.dataset.mode)).toEqual(['normal', 'overlay']);
   expect(document.getElementById('btn-compare')).toBeNull();
-  expect(document.getElementById('btn-changes')).toBeNull();
+  expect(document.getElementById('btn-changes')).toBe(seg.querySelector('[data-mode="overlay"]'));
   expect(byId('actbar')).toHaveAttribute('hidden');
   expect(byId('regbtn')).toHaveAttribute('hidden');
   expect(document.querySelector('#docbar .verpick select')).toBeTruthy();
@@ -307,4 +312,112 @@ test('フローのページから、Markdown のページ（子ページ）へ�
   go('#/demo/plain');
   await waitFor(() => expect(byId('article')).toHaveTextContent('本文です。'));
   expect(byId('btn-save-md')).toBeTruthy();
+});
+
+// ---- 変更を重ねる（FL3） ----
+
+/** 前の版（v1）：今の版（`FLOW`）から、`c` の題を変え・`d` を持たず・消えるカード `old`（`b` から出る線つき）を持つ */
+const OLD: Flow = {
+  direction: 'LR',
+  cards: [
+    { id: 'a', kind: 'start', title: '始まり', tag: '申請者' },
+    FLOW.cards[1] as Flow['cards'][number],
+    { id: 'c', kind: 'step', title: '上長が確認', tone: 'good', page: 'plain' },
+    { id: 'old', kind: 'step', title: '古い手順' },
+  ],
+  edges: [
+    { from: 'a', to: 'b' },
+    { from: 'b', to: 'c', label: 'はい', condition: 'amount >= 50000' },
+    { from: 'b', to: 'old', label: 'いいえ' },
+  ],
+};
+
+function serveRevised(over: { seen?: string[]; prevMissing?: boolean } = {}) {
+  return serveTopic({
+    state: topicState({ meta: meta({ pages }), threads: [] }),
+    pages: {
+      root: (v) => {
+        over.seen?.push(`root@${v}`);
+        if (v === 1) return over.prevMissing ? undefined : flowPage(OLD);
+        return flowPage(FLOW);
+      },
+      plain: () => mdPage('# 平文\n\n本文です。\n'),
+    },
+  });
+}
+const edgeEl = (id: string): Element | null => document.querySelector(`#article g.fe[data-edge="${id}"]`);
+const changeItem = (target: string, id: string): HTMLElement =>
+  document.querySelector(`.flowchg [data-target="${target}"][data-id="${id}"]`) as HTMLElement;
+
+test('変更を重ねる（既定）：和のグラフ。追加・変更・削除の印（クラス）。削除したカードは図に残り、左の一覧には出ない。変えた項目の一覧（数・題）', async () => {
+  serveRevised();
+  await openFlow();
+  await waitFor(() => expect(document.querySelector('.flowchg')).toBeTruthy());
+  expect(cardEl('d')).toHaveClass('flow-mark-add'); // 今の版にだけ
+  expect(cardEl('c')).toHaveClass('flow-mark-chg'); // 題が違う
+  expect(cardEl('old')).toHaveClass('flow-mark-del'); // 前の版にだけ：見えるまま
+  expect(cardEl('old')).toHaveTextContent('古い手順');
+  expect(cardEl('a').className).not.toMatch(/flow-mark/);
+  expect(cardEl('b').className).not.toMatch(/flow-mark/);
+  expect(edgeEl('b>old')).toHaveClass('flow-mark-del');
+  expect(edgeEl('b>d')).toHaveClass('flow-mark-add');
+  expect(edgeEl('c>d')).toHaveClass('flow-mark-add');
+  expect(edgeEl('a>b')?.getAttribute('class')).not.toMatch(/flow-mark/);
+  // 左の一覧は、今の版のカードだけ（削除したカードに、コメントは付けられない）
+  expect(listItem('old')).toBeNull();
+  expect(listItem('d')).toBeTruthy();
+  // 一覧：追加 2（カード d・線 b>d、c>d は追加）… 数は、カード・線の合計
+  const head = document.querySelector('.flowchg .fch-head') as HTMLElement;
+  expect(head).toHaveTextContent('追加 3');
+  expect(head).toHaveTextContent('変更 1');
+  expect(head).toHaveTextContent('削除 2');
+  expect(changeItem('card', 'd')).toHaveTextContent('追加カード終わり');
+  expect(changeItem('card', 'c')).toHaveTextContent('変更カード上長が承認題');
+  expect(changeItem('card', 'old')).toHaveTextContent('削除カード古い手順');
+  expect(changeItem('edge', 'b>old')).toHaveTextContent('削除線判断');
+  // 押すと、そのカードへ移る（選ぶ・中央へ寄せる合図）
+  fireEvent.click(changeItem('card', 'old'));
+  expect(useFlowSel.getState().sel).toEqual({ kind: 'card', id: 'old' });
+  expect(useFlowSel.getState().reveal?.id).toBe('old');
+  expect(document.querySelector('.flowdetail')).toHaveTextContent('古い手順');
+  fireEvent.click(changeItem('edge', 'b>old'));
+  expect(useFlowSel.getState().sel).toEqual({ kind: 'edge', id: 'b>old' });
+  expect(useFlowSel.getState().reveal?.id).toBe('b'); // 線は、元のカードへ寄せる
+});
+
+test('「通常」へ戻すと、今の版だけ（印・一覧・削除したカードが消える）。もう一度「変更を重ねる」で、戻る。切り替えは「通常｜変更を重ねる」の 2 つ', async () => {
+  serveRevised();
+  await openFlow();
+  await waitFor(() => expect(cardEl('old')).toBeTruthy());
+  fireEvent.click(document.querySelector('#docbar [data-mode="normal"]') as HTMLElement);
+  await waitFor(() => expect(cardEl('old')).toBeNull());
+  expect(document.querySelector('.flowchg')).toBeNull();
+  expect(document.querySelectorAll('#article [class*="flow-mark-"]')).toHaveLength(0);
+  expect(document.querySelectorAll('#article [data-card]')).toHaveLength(4);
+  expect(document.querySelector('#docbar [data-mode="normal"]')).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(document.querySelector('#docbar [data-mode="overlay"]') as HTMLElement);
+  await waitFor(() => expect(cardEl('old')).toBeTruthy());
+  expect(document.querySelector('.flowchg')).toBeTruthy();
+});
+
+test('v1 には、前の版がない：一覧も、印も、切り替えも出ない。前の版（v0）を取りにいかない', async () => {
+  const seen: string[] = [];
+  serveRevised({ seen });
+  location.hash = '#/demo/root/v1';
+  renderWithClient(<App />);
+  await waitFor(() => expect(cardEl('old')).toBeTruthy());
+  expect(document.querySelector('.flowchg')).toBeNull();
+  expect(document.querySelectorAll('#article [class*="flow-mark-"]')).toHaveLength(0);
+  expect(document.querySelector('#docbar .modeseg')).toBeNull();
+  expect(seen).toEqual(['root@1']);
+});
+
+test('前の版を読み込めなければ、印は出さず、案内を出す（今の版は、そのまま見える）', async () => {
+  serveRevised({ prevMissing: true });
+  await openFlow();
+  await waitFor(() => expect(document.querySelector('.fch-note')).toBeTruthy());
+  expect(document.querySelector('.fch-note')).toHaveTextContent('前の版を読み込めませんでした');
+  expect(document.querySelector('.flowchg')).toBeNull();
+  expect(cardEl('d')).toBeTruthy();
+  expect(cardEl('old')).toBeNull();
 });

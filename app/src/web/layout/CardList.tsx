@@ -1,10 +1,11 @@
 // 左のカード一覧（F77）：フローのページで、「見出し」（`Outline`）の位置に出る（スライドの `SlideList` と同じ置き場）。1 枚 1 行：種類のアイコン・題・コメントの数（未解決）・子ページを開くリンク。押す＝選んで、キャンバスの中央へ寄せる。
 // **キーボード**：Tab の止まりは 1 つ（`stopIndex`）・↑↓・Home・End でカードの間・←→で、行の中（項目 ↔ 子ページのリンク）。部品の中の移動で、グローバルなショートカットではない（Q8）。
-// 順は、原本（AI が書いた順）。件数は、そのカードに付いた未解決のコメント（`anchor.flow` の `id` が一致するもの：版をまたぐ探し直しは、コメントの段階が足す）。コメントの印を隠すモード（F56）でも、一覧の数は出す。
+// 順は、原本（AI が書いた順）。件数は、そのカードに付いた未解決のコメント（付け先は、`locateFlow` で探し直す：版をまたいで、付いてくる）。コメントの印を隠すモード（F56）でも、一覧の数は出す。
 // 選んでいるもの・描いているフローは、`store/flowSel.ts`（本文の側と、このストアでつなぐ：互いに import しない）。
 import { CircleStop, Diamond, FileText, type LucideIcon, Play, Square } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import type { FlowKind } from '../../shared/flow';
+import { locateThreads, openCountsByCard } from '../flow/flowThreads';
 import { KIND_LABEL } from '../lib/flowNames';
 import { hrefOf } from '../lib/route';
 import type { View } from '../lib/view';
@@ -23,15 +24,12 @@ export function CardList({ view }: { view: View }) {
   const nav = useRef<HTMLElement>(null);
   const [focused, setFocused] = useState<number | null>(null); // 一覧の中で、焦点のある項目（外にあるとき null）
   const threads = view.topic.threads;
-  // カードごとの、未解決のコメントの数
+  // カードごとの、未解決のコメントの数：付け先を、いまの版のフローから探し直した結果（`locateFlow`：`id` が変わっても、題が同じなら付いてくる）。カードに決まらないもの（線・要確認・位置なし）は、数えない
   const open = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const t of threads) {
-      const ref = t.anchor?.flow;
-      if (t.page === view.page && !t.resolved && ref?.kind === 'card') n.set(ref.id, (n.get(ref.id) ?? 0) + 1);
-    }
-    return n;
-  }, [threads, view.page]);
+    if (!flow || !shown) return new Map<string, number>();
+    const here = threads.filter((t) => t.page === view.page);
+    return openCountsByCard(locateThreads(here, view.page, view.version, flow), here);
+  }, [threads, view.page, view.version, flow, shown]);
 
   if (!shown || !flow || flow.cards.length === 0) return null;
   const cards = flow.cards;

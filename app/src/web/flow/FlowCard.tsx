@@ -4,6 +4,7 @@
 import { FileText } from 'lucide-react';
 import { memo } from 'react';
 import { KIND_CLASS, KIND_LABEL, TONE_CLASS } from '../lib/flowNames';
+import { DIFF_MARK, type FlowDiffMark } from './diffMarks';
 import { CARD_H, CARD_W, type LaidCard } from './laid';
 
 export interface FlowCardProps {
@@ -13,6 +14,12 @@ export interface FlowCardProps {
   selected: boolean;
   /** 子ページがある（`page` が、トピックの中にある） */
   hasPage: boolean;
+  /** コメントを書いている対象（`composer.anchor.flow`）：点線の枠 */
+  pending?: boolean;
+  /** 版の違いの印（「変更を重ねる」：FL3 が渡す）。なければ、印なし */
+  mark?: FlowDiffMark;
+  /** キャンバスの上の要素の表（`id` → 要素）へ、登録・外す（コメントの位置を、`id` で引く） */
+  reg: (id: string, el: HTMLElement | null) => void;
   onPick: (id: string) => void;
   onOpen: (id: string) => void;
 }
@@ -25,6 +32,9 @@ export const FlowCardView = memo(function FlowCardView({
   origin,
   selected,
   hasPage,
+  pending,
+  mark,
+  reg,
   onPick,
   onOpen,
 }: FlowCardProps) {
@@ -35,6 +45,8 @@ export const FlowCardView = memo(function FlowCardView({
     TONE_CLASS[card.tone ?? 'neutral'],
     selected ? 'sel' : '',
     hasPage ? 'has-page' : '',
+    pending ? 'pending' : '',
+    mark ? DIFF_MARK[mark].cls : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -43,8 +55,10 @@ export const FlowCardView = memo(function FlowCardView({
       type="button"
       className={cls}
       data-card={card.id}
+      ref={(el) => reg(card.id, el)}
       tabIndex={-1}
       aria-pressed={selected}
+      aria-label={mark ? `${DIFF_MARK[mark].label}されたカード：${card.title}` : undefined}
       title={card.summary ? `${card.title}\n${card.summary}` : card.title}
       style={{ left: laid.x - origin.x, top: laid.y - origin.y, width: laid.w, height: laid.h }}
       onClick={(e) => {
@@ -62,6 +76,11 @@ export const FlowCardView = memo(function FlowCardView({
         </svg>
       ) : null}
       <span className="fc-head">
+        {mark ? (
+          <span className="fc-diff" aria-hidden="true">
+            {DIFF_MARK[mark].sign} {DIFF_MARK[mark].label}
+          </span>
+        ) : null}
         <span className="fc-kind">{KIND_LABEL[card.kind]}</span>
         {card.tag ? <span className="fc-tag">{card.tag}</span> : null}
         {hasPage ? (

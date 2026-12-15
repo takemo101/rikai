@@ -6,6 +6,7 @@ import type { Rect } from '../../shared/types';
 import { frameOf } from '../doc/render/blocks';
 import { type Box, clamp, type Pt } from '../lib/geom';
 import { type BlockEl, locEl, locRatio, type ThreadLoc } from '../store/doc';
+import { useFlowSel } from '../store/flowSel';
 import { clampRegionRect } from './layout';
 import { visible } from './linkFrame';
 
@@ -101,6 +102,7 @@ export function locLines(loc: ThreadLoc | undefined): TextLines | null {
         : null;
     case 'block':
     case 'region':
+    case 'flow':
     case 'none':
       return null;
   }
@@ -122,6 +124,12 @@ export function locBoxes(loc: ThreadLoc | undefined): Box[] {
     }
     case 'frame':
       return loc.shape === 'region' ? [] : frameRects(loc); // 範囲の枠は、基準の箱と比率で決まる（`locRegion`）
+    case 'flow': {
+      // フローのカード・線：キャンバスの上の要素の箱（同じ文書なので、そのまま測る）。窓の外へ動かした・隠れた・大きさのないものは、空
+      if (!loc.el.isConnected) return [];
+      const r = loc.el.getBoundingClientRect();
+      return visible(r) ? [r] : [];
+    }
     case 'region':
     case 'none':
       return [];
@@ -145,6 +153,8 @@ export function locTop(loc: ThreadLoc | undefined): number | null {
     }
     case 'block':
       return blockBox(loc.el)?.top ?? null;
+    case 'flow': // 本文に目盛りがない（キャンバスは、スクロールしない）：密度ストリップは、出さない
+      return null;
     case 'region': {
       const r = blockBox(loc.el);
       if (!r) return null;
@@ -172,6 +182,8 @@ export function badgeTop(loc: ThreadLoc | undefined, regionTop: number | undefin
     }
     case 'block':
       return blockBox(loc.el)?.top ?? null;
+    case 'flow': // 番号の丸は、キャンバスが、カード・線に直接描く（`flow/FlowMarks.tsx`）：この層には、置かない
+      return null;
     case 'region': {
       const r = blockBox(loc.el);
       return r ? (regionTop ?? r.top) : null;
@@ -215,6 +227,7 @@ export function locRegion(loc: ThreadLoc | undefined): RegionGeom | null {
       return regionGeom(loc.el, ratio);
     case 'text':
     case 'block':
+    case 'flow':
     case 'none':
       return null;
   }
@@ -251,6 +264,9 @@ export function scrollToLoc(loc: ThreadLoc | undefined): void {
     case 'block':
     case 'region':
       locEl(loc)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    case 'flow': // フロー：キャンバスは、スクロールしない。カード・線を選んで、画面の中央へ寄せる（`flow/FlowCanvas.tsx`）
+      useFlowSel.getState().select({ kind: loc.target, id: loc.id }, true);
       return;
     case 'none':
       return;

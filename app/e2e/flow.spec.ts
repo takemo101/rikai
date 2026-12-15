@@ -377,7 +377,7 @@ test('カードを開く：ダブルクリックで子ページへ（パンく�
   await expect(page.locator('#side .tree a.cur svg.lucide-workflow')).toHaveCount(1);
 });
 
-test('「変更を重ねる」「並べて比べる」「保存」「前の版との差分」は、フローでは出さない。版の選択は使える（過去の版を開ける）', async ({
+test('「並べて比べる」「Markdown の保存」は、フローでは出さない（切り替えは「通常｜変更を重ねる」だけ：`flow-compare.spec.ts`。保存は「フロー（JSON）」「HTML」：`flow-export.spec.ts`）。版の選択は使える（過去の版を開ける）', async ({
   app,
   page,
 }) => {
@@ -385,9 +385,10 @@ test('「変更を重ねる」「並べて比べる」「保存」「前の版�
   await app.apply({ revisions: [{ page: 'root', flow: EXPENSE({ direction: 'TB' }) }] }, { topic: SLUG });
   await openFlow(page);
   await expect(page.locator('#docbar .verpick select')).toBeVisible();
-  await expect(page.locator('#docbar .modeseg')).toHaveCount(0);
-  await expect(page.locator('#btn-compare, #btn-changes')).toHaveCount(0);
-  await expect(page.locator('#btn-save-md, #btn-save-html')).toHaveCount(0);
+  await expect(page.locator('#docbar .modeseg button')).toHaveCount(2); // 通常｜変更を重ねる
+  await expect(page.locator('#btn-compare')).toHaveCount(0);
+  await expect(page.locator('#btn-save-md')).toHaveCount(0);
+  await expect(page.locator('#btn-save-flow, #btn-save-html')).toHaveCount(2);
   await expect(page.locator('#actbar')).toBeHidden();
   await expect(page.locator('#regbtn')).toBeHidden();
   await page.locator('#docbar .verpick select').selectOption('1');
