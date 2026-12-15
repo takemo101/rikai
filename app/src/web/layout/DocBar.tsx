@@ -8,7 +8,7 @@
 import { ArrowRight, ChevronRight, History } from 'lucide-react';
 import { Fragment, useEffect, useRef } from 'react';
 import { hrefOf, navigate } from '../lib/route';
-import { isHtmlPage, type View } from '../lib/view';
+import { isFlowPage, isHtmlPage, type View } from '../lib/view';
 import { useDocFor } from '../store/doc';
 import { useUi } from '../store/ui';
 
@@ -37,7 +37,9 @@ export function DocBar({ view }: { view: View | null }) {
   const empty = !compare && crumbs.length <= 1 && latest <= 1 && view.isLatest;
   // 完全な HTML のページ：「変更を重ねる」は出さない（前の版の本文を、重ねられない）。「並べて比べる」は、出す（枠 2 つ＋ソースの差分）。版の選択は、そのまま
   const isHtml = isHtmlPage(view);
-  const overlay = !isHtml && showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
+  // フローのページ（F77）：「変更を重ねる」「並べて比べる」は、続く段階まで出さない（切り替え自体を、出さない）
+  const isFlow = isFlowPage(view);
+  const overlay = !isHtml && !isFlow && showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
   const mode: ChangeMode = compare ? 'side' : overlay ? 'overlay' : 'normal';
 
   return (
@@ -94,7 +96,7 @@ export function DocBar({ view }: { view: View | null }) {
           変更 {diff.changed}・追加 {diff.added}・削除 {diff.removed}
         </span>
       ) : null}
-      {latest > 1 ? (
+      {latest > 1 && !isFlow ? (
         <ChangeModeSwitch mode={mode} canOverlay={version > 1 && !isHtml} isPage={isHtml} sideBtn={sideBtn} />
       ) : null}
       {!compare && !view.isLatest ? (

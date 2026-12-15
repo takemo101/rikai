@@ -6,6 +6,7 @@ import { CompareView } from './compare/CompareView';
 import type { ArticleProps } from './contracts';
 import { Article } from './doc/Article';
 import { fillDiagrams } from './doc/render';
+import { FlowView } from './flow/FlowView';
 import { cancelAllPicks } from './htmlapp/framePick';
 import { followPageTheme } from './htmlapp/frameRegistry';
 import { PageFrame } from './htmlpage/PageFrame';
@@ -61,7 +62,7 @@ export function App() {
 
   // 完全な HTML のページ（`kind: 'html'`）：前の版の本文は要らない（変更を重ねる・差分は出さない）。本文の取得（`usePage`）は、HTML のソース（保存が使う）
   const isHtml = !!view && isHtmlPage(view);
-  const isFlow = !!view && isFlowPage(view); // フローのページ（F77）：画面は、FL1 が作る。それまでは、案内だけ（前の版の取得・保存・コメントの入口は、出さない）
+  const isFlow = !!view && isFlowPage(view); // フローのページ（F77）：検査済みのデータを、React が描く（`flow/FlowView.tsx`）。前の版の本文は要らない・保存・コメントの入口は、まだ出さない（続く段階）
   const pageQ = usePage(view?.slug ?? null, view?.page ?? 'root', view?.version ?? 0);
   const prevQ = usePage(view?.slug ?? null, view?.page ?? 'root', isHtml || isFlow ? 0 : (view?.version ?? 0) - 1);
   const ready =
@@ -119,7 +120,7 @@ export function App() {
       prevMarkdown: view.version > 1 && !isHtml && !isFlow ? (prevQ.data ?? null) : null,
     };
 
-  // 本文がないあいだ（案内・フローのページの仮の表示）、DocModel を残さない
+  // 本文（Markdown の DOM）がないあいだ（案内・フローのページ）、DocModel を残さない
   const flowShown = !!held.current && isFlowPage(held.current.view);
   useEffect(() => {
     if (notice !== null || flowShown) useDoc.getState().setModel(null);
@@ -140,7 +141,8 @@ export function App() {
   let body: ReactNode;
   if (notice !== null) body = <Notice text={notice} />;
   else if (compare && view) body = <CompareView view={view} compare={compare} />;
-  else if (flowShown) body = <Notice text={NOTICE.flowPending} />;
+  else if (held.current && flowShown)
+    body = <FlowView key={`${held.current.view.slug}/${held.current.view.page}`} {...held.current} />;
   else if (held.current)
     body = isHtmlPage(held.current.view) ? <PageFrame {...held.current} /> : <Article {...held.current} />;
   else body = <Notice text="" />;

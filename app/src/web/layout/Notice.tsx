@@ -11,8 +11,6 @@ export function Notice({ text }: { text: string }) {
 export const NOTICE = {
   noTopics: 'トピックがありません。/rikai で資料を作ってください。',
   onlyUnsupported: '読めるトピックがありません（新しい形式のトピックだけです）。rikai を更新してください。',
-  /** フローのページの画面は、FL1 が作る（それまでの、壊れない表示） */
-  flowPending: 'フローの画面は、準備中です。',
   unsupported: (title: string): string =>
     `「${title}」は、この rikai が読めない新しい形式です。rikai を更新してください。`,
 } as const;

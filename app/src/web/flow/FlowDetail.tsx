@@ -1,0 +1,93 @@
+// 選んだカード・線の詳細（F77）：キャンバスの下に出る帯（図の外：拡大縮小で動かない）。右のパネルは、コメントだけを持つ（詳細は、ここ）。
+// カード：種類・札・題・あらすじ（全文）・色調・「開く」（子ページ：`page` があり、トピックにあるときだけ）・つながる線（押すと、その線を選ぶ）。
+// 線：両端のカード（押すと、そのカードを選んで、中央へ寄せる）・`label`・`condition`（等幅）。カード・線の移り歩きが、キーボードでもできる（詳細の中の、普通のボタン）。
+// **文字は、React の文字として出す**（`innerHTML` を使わない）。選んでいるものがなければ、何も出さない。
+import { FileText } from 'lucide-react';
+import { KIND_LABEL, TONE_LABEL } from '../lib/flowNames';
+import type { View } from '../lib/view';
+import { useFlowSel } from '../store/flowSel';
+import type { FlowLayout, LaidCard, LaidEdge } from './laid';
+
+/** つながる線の、並べる数の上限（多い判断のカードでも、詳細が、図を隠さない） */
+const LINKS_MAX = 12;
+
+export function FlowDetail({ layout, view, onOpen }: { layout: FlowLayout; view: View; onOpen: (id: string) => void }) {
+  const sel = useFlowSel((s) => s.sel);
+  if (!sel) return null;
+  if (sel.kind === 'card') {
+    const laid = layout.cards.find((c) => c.card.id === sel.id);
+    return laid ? <CardDetail laid={laid} layout={layout} view={view} onOpen={onOpen} /> : null;
+  }
+  const edge = layout.edges.find((e) => e.id === sel.id);
+  return edge ? <EdgeDetail edge={edge} layout={layout} /> : null;
+}
+
+const titleOf = (layout: FlowLayout, id: string): string =>
+  layout.cards.find((c) => c.card.id === id)?.card.title ?? id;
+
+function CardDetail({
+  laid,
+  layout,
+  view,
+  onOpen,
+}: {
+  laid: LaidCard;
+  layout: FlowLayout;
+  view: View;
+  onOpen: (id: string) => void;
+}) {
+  const { card } = laid;
+  const child = card.page ? view.pages[card.page] : undefined;
+  const links = layout.edges.filter((e) => e.edge.from === card.id || e.edge.to === card.id);
+  return (
+    <section className="flowdetail" aria-label={`選んだカード：${card.title}`}>
+      <div className="fd-head">
+        <span className="fd-chip">{KIND_LABEL[card.kind]}</span>
+        {card.tag ? <span className="fd-chip">{card.tag}</span> : null}
+        {card.tone && card.tone !== 'neutral' ? <span className="fd-chip">色：{TONE_LABEL[card.tone]}</span> : null}
+        <strong className="fd-title">{card.title}</strong>
+        {child ? (
+          <button type="button" className="fd-open" onClick={() => onOpen(card.id)}>
+            <FileText aria-hidden="true" focusable="false" />
+            子ページ「{child.title}」を開く
+          </button>
+        ) : null}
+      </div>
+      {card.summary ? <p className="fd-sum">{card.summary}</p> : null}
+      {links.length ? (
+        <ul className="fd-links" aria-label="つながる線">
+          {links.slice(0, LINKS_MAX).map((e) => (
+            <li key={e.id}>
+              <button type="button" onClick={() => useFlowSel.getState().select({ kind: 'edge', id: e.id })}>
+                {e.edge.from === card.id ? `→ ${titleOf(layout, e.edge.to)}` : `${titleOf(layout, e.edge.from)} →`}
+                {e.edge.label ? `（${e.edge.label}）` : ''}
+              </button>
+            </li>
+          ))}
+          {links.length > LINKS_MAX ? <li className="fd-more">ほか {links.length - LINKS_MAX} 本</li> : null}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function EdgeDetail({ edge, layout }: { edge: LaidEdge; layout: FlowLayout }) {
+  const { from, to, label, condition } = edge.edge;
+  const go = (id: string): void => useFlowSel.getState().select({ kind: 'card', id }, true);
+  return (
+    <section className="flowdetail" aria-label="選んだ線">
+      <div className="fd-head">
+        <span className="fd-chip">線</span>
+        <button type="button" className="fd-end" onClick={() => go(from)}>
+          {titleOf(layout, from)}
+        </button>
+        <span aria-hidden="true">→</span>
+        <button type="button" className="fd-end" onClick={() => go(to)}>
+          {titleOf(layout, to)}
+        </button>
+        {label ? <strong className="fd-title">{label}</strong> : null}
+      </div>
+      {condition ? <p className="fd-cond">{condition}</p> : null}
+    </section>
+  );
+}
