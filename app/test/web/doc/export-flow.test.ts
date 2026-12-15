@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, expect, test } from 'vitest';
 import { type Flow, normFlow, serializeFlow } from '../../../src/shared/flow';
 import { auditFlowExport, type FlowDocMeta } from '../../../src/web/doc/export/auditFlowExport';
-import { serialize } from '../../../src/web/doc/export/exportCommon';
+import { serialize, themeButton } from '../../../src/web/doc/export/exportCommon';
 import { docMetaOf, flowHtml } from '../../../src/web/doc/export/exportFlow';
 import {
   ARROW_SIZE,
@@ -184,10 +184,11 @@ test('スクリプトは定数：AI の文字を含まない・ASCII だけ（�
   expect(s).not.toMatch(
     /\beval\b|new Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|fetch\(|XMLHttpRequest|WebSocket|sendBeacon|importScripts|sessionStorage|indexedDB|document\.cookie/,
   );
-  // 保存は、外観の選び 1 つだけ（標準の書き出しと同じキー：読む・書く・消すだけ）
+  // 保存は、外観の切り替え 1 つだけ（標準の書き出しと同じキー：読む・書く・消すだけ）
   const uses = s.match(/localStorage[^(]*\(/g) ?? [];
   expect(uses.length).toBeGreaterThan(0);
-  for (const u of uses) expect(u).toMatch(/^localStorage\.(?:getItem|setItem|removeItem)\($/);
+  for (const u of uses) expect(u).toMatch(/^localStorage\.(?:getItem|setItem)\($/);
+  expect(s).not.toContain('removeItem'); // 選びを消す操作は、ない（標準の書き出しと同じ）
   expect(s.match(/(?:getItem|setItem|removeItem)\(([^)]*)\)/g)?.every((c) => /\((?:KEY|KEY, mode)\)$/.test(c))).toBe(
     true,
   );
@@ -238,30 +239,40 @@ test('定数のスタイル：画面のモーダル・操作帯の CSS（flow-mo
     `@media (max-width:${SIDE_WIDE_MIN - 1}px){html.rk-js #side{position:absolute;top:0;bottom:0;left:0;z-index:40;visibility:hidden;`,
   );
   // スクリプトが動かないとき：外観の選び・ボタン・左の一覧・操作帯は出さない（効かない）
-  expect(FLOW_STYLE).toContain('html:not(.rk-js) .flowtop :is(button,.fb-pct,.fb-theme){display:none}');
+  expect(FLOW_STYLE).toContain('html:not(.rk-js) .flowtop :is(button,.fb-pct){display:none}');
   expect(FLOW_STYLE).toContain(
     'html:not(.rk-js) :is(#side,.rk-bar>button,.flowstrip,.fb-hint,.flm-close,[data-detail]){display:none}',
   );
 });
 
-test('外観の選び：自動｜ライト｜ダークの 3 つのボタン（標準の書き出しと同じ文言「ライトとダークを切り替える」）。静的な押した状態はない（スクリプトが付ける）・ボタンは type=button', () => {
+test('外観の切り替え：アイコンのボタン 1 つ（標準の書き出しの themeButton と同じ：#rk-theme・太陽と月・aria-label・title「ライトとダークを切り替える」）。上のバーの右端・button.iconbtn（画面の上のバーと同じ）。静的な押した状態・data-theme はない', () => {
   const doc = parse(build().html);
-  const group = $(doc, '#rk-appearance');
-  expect(group.getAttribute('role')).toBe('group');
-  expect(group.getAttribute('title')).toBe('ライトとダークを切り替える');
-  expect(
-    [...group.querySelectorAll('button')].map((b) => [
-      b.getAttribute('data-mode'),
-      b.textContent,
-      b.getAttribute('type'),
-    ]),
-  ).toEqual([
-    ['auto', '自動', 'button'],
-    ['light', 'ライト', 'button'],
-    ['dark', 'ダーク', 'button'],
-  ]);
-  expect(group.querySelectorAll('[aria-pressed]')).toHaveLength(0);
+  const btn = $(doc, 'header.rk-bar > #rk-theme');
+  expect(btn.localName).toBe('button');
+  expect(btn.getAttribute('type')).toBe('button');
+  expect(btn.className).toBe('iconbtn rk-theme');
+  expect(btn.getAttribute('aria-label')).toBe('ライトとダークを切り替える');
+  expect(btn.getAttribute('title')).toBe('ライトとダークを切り替える');
+  expect(btn.lastElementChild?.previousElementSibling?.getAttribute('class')).toBe('rk-sun');
+  expect(btn.lastElementChild?.getAttribute('class')).toBe('rk-moon');
+  expect(btn.textContent).toBe(''); // 文字はない（アイコンだけ）
+  expect(btn.nextElementSibling).toBeNull(); // 右端
+  // 標準の書き出し（Markdown・スライド）と、同じ部品から作る
+  const std = themeButton(doc);
+  expect(btn.innerHTML).toBe(std.innerHTML);
+  expect(btn.getAttribute('aria-label')).toBe(std.getAttribute('aria-label'));
+  // 3 つ並びの選び（自動｜ライト｜ダーク）は、もうない
+  expect(doc.querySelectorAll('#rk-appearance, .fb-theme, .fb-th, [data-mode], [aria-pressed]')).toHaveLength(0);
+  expect(doc.querySelector('.flowtop .fb-extra')).toBeNull();
   expect(doc.documentElement.hasAttribute('data-theme')).toBe(false); // 保存した選びは、スクリプトが付ける（文書には、埋め込まない）
+  // アイコンの出し分け：ライト＝太陽・ダーク（選び・OS）＝月
+  expect(FLOW_STYLE).toContain('.rk-moon{display:none}');
+  expect(FLOW_STYLE).toContain(
+    '@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .rk-sun{display:none}:root:not([data-theme=light]) .rk-moon{display:block}}',
+  );
+  expect(FLOW_STYLE).toContain(':root[data-theme=dark] .rk-sun{display:none}');
+  expect(FLOW_STYLE).toContain(':root[data-theme=dark] .rk-moon{display:block}');
+  expect(FLOW_STYLE).not.toMatch(/fb-th\b|fb-theme/);
 });
 
 test('モーダルの骨組み：幕（div.flmodal-back）の中に、窓（div.flmodal）：画面と同じ作り。role・aria-modal は、静的に持たない（スクリプトが動くときだけ宣言する）・図の列と並ぶ（main の 3 つめ）', () => {
@@ -383,8 +394,7 @@ test('図の上の操作帯：画面の FlowBar と同じ並び（縮小・倍�
     '一覧（☰）から、カードを選べます',
   ]);
   expect($(doc, '#rk-fit').textContent).toBe('全体に合わせる');
-  expect(top.querySelector('.fb-extra > #rk-appearance')).not.toBeNull();
-  expect(bar.querySelector('#rk-appearance')).toBeNull();
+  expect(top.querySelector('#rk-theme')).toBeNull(); // 外観の切り替えは、上のバーの右端（操作帯には置かない）
   expect($(doc, 'header.rk-bar #rk-side-btn').getAttribute('aria-label')).toBe('左の一覧を、しまう／出す');
   expect($(doc, 'header.rk-bar #rk-side-btn').getAttribute('aria-expanded')).toBe('true');
   expect($(doc, 'header.rk-bar .rk-ver').textContent).toBe('v3');
@@ -883,29 +893,35 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
   ['モーダルの閉じるボタンを submit にする', (d) => $(d, '#rk-pane-close').setAttribute('type', 'submit')],
   ['モーダルの題の見出しを変える', (d) => setText(d, '[data-detail="card:apply"] .flm-title', '改ざん')],
   ['モーダルの詳細を、図の外（body の直下）へ出す', (d) => d.body.append($(d, '#rk-modal'))],
-  ['外観の選びのボタンの data-mode を変える', (d) => $(d, '[data-mode="dark"]').setAttribute('data-mode', 'evil')],
+  ['外観の切り替えの文言（aria-label）を変える', (d) => $(d, '#rk-theme').setAttribute('aria-label', '改ざん')],
+  ['外観の切り替えの説明（title）を変える', (d) => $(d, '#rk-theme').setAttribute('title', '改ざん')],
+  ['外観の切り替えに onclick', (d) => $(d, '#rk-theme').setAttribute('onclick', 'alert(1)')],
+  ['外観の切り替えを submit にする', (d) => $(d, '#rk-theme').setAttribute('type', 'submit')],
+  ['外観の切り替えに、静的な aria-pressed', (d) => $(d, '#rk-theme').setAttribute('aria-pressed', 'true')],
+  ['外観の切り替えに、data-unsaved', (d) => $(d, '#rk-theme').setAttribute('data-unsaved', '')],
+  ['外観の切り替えの class を変える', (d) => $(d, '#rk-theme').setAttribute('class', 'rk-theme')],
+  ['外観の切り替えの id を変える', (d) => $(d, '#rk-theme').setAttribute('id', 'other')],
+  ['外観の切り替えを消す', (d) => $(d, '#rk-theme').remove()],
+  ['外観の切り替えを、2 つにする', (d) => $(d, '#rk-theme').after($(d, '#rk-theme').cloneNode(true))],
+  ['外観の切り替えを、操作帯へ移す', (d) => $(d, '.flowbar').append($(d, '#rk-theme'))],
   [
-    '外観の選びのボタンを 1 つ増やす',
-    (d) => $(d, '[data-mode="dark"]').after($(d, '[data-mode="dark"]').cloneNode(true)),
+    '外観の切り替えの絵（太陽）を、画像に差し替える',
+    (d) => $(d, '#rk-theme .rk-sun').replaceWith(d.createElement('img')),
   ],
-  ['外観の選びのボタンを 1 つ消す', (d) => $(d, '[data-mode="auto"]').remove()],
-  ['外観の選びのボタンの文言を変える', (d) => $(d, '[data-mode="dark"]').lastChild?.replaceWith('改ざん')],
-  ['外観の選びのボタンに onclick', (d) => $(d, '[data-mode="dark"]').setAttribute('onclick', 'alert(1)')],
-  ['外観の選びのボタンを submit にする', (d) => $(d, '[data-mode="dark"]').setAttribute('type', 'submit')],
-  ['外観の選びのボタンに、静的な aria-pressed', (d) => $(d, '[data-mode="dark"]').setAttribute('aria-pressed', 'true')],
-  ['外観の選びの群に、data-unsaved', (d) => $(d, '#rk-appearance').setAttribute('data-unsaved', '')],
-  ['外観の選びの群の説明を変える', (d) => $(d, '#rk-appearance').setAttribute('title', '改ざん')],
-  ['外観の選びの群を消す', (d) => $(d, '#rk-appearance').remove()],
+  ['外観の切り替えの絵（月）を消す', (d) => $(d, '#rk-theme .rk-moon').remove()],
+  ['外観の切り替えに、文字を足す', (d) => $(d, '#rk-theme').append('ダーク')],
   [
-    '標準の書き出しの外観ボタン（#rk-theme）を、足す（偽装）',
+    '外観の選び（3 つ並び）を、足す（昔の形の偽装）',
     (d) => {
+      const g = d.createElement('div');
+      g.id = 'rk-appearance';
+      g.className = 'fb-theme';
       const b = d.createElement('button');
-      b.id = 'rk-theme';
-      b.className = 'rk-theme';
-      $(d, '.flowbar').append(b);
+      b.setAttribute('data-mode', 'dark');
+      g.append(b);
+      $(d, '.flowtop').append(g);
     },
   ],
-  ['外観の選びの絵を、画像に差し替える', (d) => $(d, '[data-mode="dark"] svg').replaceWith(d.createElement('img'))],
   ['html に、data-theme を埋め込む（保存した選びを装う）', (d) => d.documentElement.setAttribute('data-theme', 'dark')],
   ['<html> に属性', (d) => d.documentElement.setAttribute('onload', 'alert(1)')],
   ['<body> に属性', (d) => d.body.setAttribute('onload', 'alert(1)')],
@@ -1152,30 +1168,35 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
     },
   ],
   [
-    '子ページの要素に、class="fb-theme"（外観の選びの偽装）',
-    (d) => docBody(d).querySelector('p')?.setAttribute('class', 'fb-theme'),
+    '子ページの要素に、class="rk-theme"（外観のボタンの偽装）',
+    (d) => docBody(d).querySelector('p')?.setAttribute('class', 'rk-theme'),
   ],
   [
-    '子ページの要素に、class="fb-th"（外観の選びのボタンの偽装）',
-    (d) => docBody(d).querySelector('p')?.setAttribute('class', 'fb-th'),
+    '子ページの要素に、class="iconbtn"（アイコンのボタンの偽装）',
+    (d) => docBody(d).querySelector('p')?.setAttribute('class', 'iconbtn'),
+  ],
+  [
+    '子ページの要素に、class="rk-sun"（外観のボタンの絵の偽装）',
+    (d) => docBody(d).querySelector('p')?.setAttribute('class', 'rk-sun'),
   ],
   [
     '子ページの要素に、class="rk-pane-scroll"',
     (d) => docBody(d).querySelector('p')?.setAttribute('class', 'rk-pane-scroll'),
   ],
   [
-    '子ページに、外観の選びの id（rk-appearance）を持つ要素',
-    (d) => docBody(d).querySelector('p')?.setAttribute('id', 'rk-appearance'),
+    '子ページに、外観のボタンの id（rk-theme）を持つ要素',
+    (d) => docBody(d).querySelector('p')?.setAttribute('id', 'rk-theme'),
   ],
   [
     '子ページに、モーダルの id（rk-modal）を持つ要素',
     (d) => docBody(d).querySelector('p')?.setAttribute('id', 'rk-modal'),
   ],
   [
-    '子ページに、data-mode を持つ偽のボタン（外観の選びの偽装）',
+    '子ページに、外観のボタンそっくりの偽のボタン（iconbtn・rk-theme）',
     (d) => {
       const b = d.createElement('button');
-      b.setAttribute('data-mode', 'dark');
+      b.setAttribute('class', 'iconbtn rk-theme');
+      b.setAttribute('aria-label', 'ライトとダークを切り替える');
       docBody(d).append(b);
     },
   ],
@@ -1193,13 +1214,39 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
     },
   ],
   [
-    '子ページの図の中に、外観の選びのクラス（fb-theme）',
+    '子ページの図の中に、外観のボタンのクラス（rk-theme）',
     (d) => {
       const b = d.createElement('div');
       b.className = 'mermaid-block';
       const s = d.createElementNS(svgNs, 'svg');
       const g = d.createElementNS(svgNs, 'g');
-      g.setAttribute('class', 'fb-theme');
+      g.setAttribute('class', 'rk-theme');
+      s.append(g);
+      b.append(s);
+      docBody(d).append(b);
+    },
+  ],
+  [
+    '子ページの図の中に、アイコンのボタンのクラス（iconbtn）',
+    (d) => {
+      const b = d.createElement('div');
+      b.className = 'mermaid-block';
+      const s = d.createElementNS(svgNs, 'svg');
+      const g = d.createElementNS(svgNs, 'g');
+      g.setAttribute('class', 'iconbtn');
+      s.append(g);
+      b.append(s);
+      docBody(d).append(b);
+    },
+  ],
+  [
+    '子ページの図の中に、外観のボタンの id（rk-theme）',
+    (d) => {
+      const b = d.createElement('div');
+      b.className = 'mermaid-block';
+      const s = d.createElementNS(svgNs, 'svg');
+      const g = d.createElementNS(svgNs, 'g');
+      g.setAttribute('id', 'rk-theme');
       s.append(g);
       b.append(s);
       docBody(d).append(b);
@@ -1307,7 +1354,6 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
   ['図の上の操作帯に、リンクを足す', (d) => $(d, '.flowtop').append(d.createElement('a'))],
   ['図の上の操作帯の、一覧の案内を変える', (d) => setText(d, '.fb-hint', '改ざん')],
   ['図の上の操作帯の、数の表示を変える', (d) => setText(d, '.fb-info:nth-of-type(2)', 'カード 999・線 999')],
-  ['図の上の操作帯から、外観の選びを出す', (d) => $(d, '.flowbar').append($(d, '#rk-appearance'))],
   ['図の下の操作帯の案内を変える', (d) => setText(d, '#rk-strip .fs-hint', '改ざん')],
   ['図の下の操作帯の、選んだ名前の接頭を変える', (d) => $(d, '#rk-strip').setAttribute('data-l-card', '改ざん')],
   ['図の下の操作帯に、選びの印（data-sel-bar）を足す', (d) => $(d, '#rk-strip').setAttribute('data-sel-bar', '')],

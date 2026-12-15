@@ -3,7 +3,7 @@
 // (1) 計算（`FLOW_MATH_SOURCE`）・左の一覧の矢印キー（`FLOW_NAV_SOURCE`）は、画面の純粋関数（`focus/zoom.ts`・`flow/viewport.ts`・`layout/cardNav.ts`）と、ランダムな入力・すべてのキーで、答えが一致する（食い違えば、落ちる）。
 // (2) 動き（**画面と同じ操作**）：開いたときの倍率・ボタン・ホイール＝移動／Ctrl＋ホイール＝拡大縮小・ダブルクリック・ドラッグ・ピンチ・**1 回押す＝選ぶだけ／もう一度（ダブルクリック・「詳細を見る」）＝詳細のモーダル**・線の選び・
 //     図の下の操作帯（選択中・詳細を見る・外す）・左のカード一覧（選ぶ・もう一度で詳細・矢印キー・Tab の止まり 1 つ・畳む・開閉・ドロワー）・モーダル（つながる線・「線」・子ページ・焦点・Tab の閉じ込め・inert・Esc は、モーダル → ドロワー）・
-//     `#card=<id>`（選ぶ）・`#card=<id>&detail`（詳細まで）・ハッシュの検査・外観の選び（自動｜ライト｜ダーク：data-theme・localStorage・保存できないときの印・描く前に付く）・AI の文字は、文字のまま（要素にならない）。
+//     `#card=<id>`（選ぶ）・`#card=<id>&detail`（詳細まで）・ハッシュの検査・外観の切り替え（アイコン 1 つ：ライト⇄ダーク・data-theme・localStorage・保存できないときの印・描く前に付く・OS がダークなら最初の一押しはライト）・AI の文字は、文字のまま（要素にならない）。
 // jsdom には、レイアウトがない：窓の大きさ（`getBoundingClientRect`）・カードの位置（`offset*`）・`ResizeObserver` は、代用する。実際の Chrome での動きは、e2e（`e2e/flow-export.spec.ts`）。
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Flow } from '../../../src/shared/flow';
@@ -1182,54 +1182,74 @@ test('子ページの本文の中の、偽の [data-detail]（生の HTML）は�
   expect(fake.hidden).toBe(false);
 });
 
-// ---- 外観の選び（自動｜ライト｜ダーク） ----
+// ---- 外観の切り替え（アイコンのボタン 1 つ：ライト⇄ダーク） ----
 
-const modeBtn = (mode: string): HTMLElement =>
-  document.querySelector(`#rk-appearance [data-mode="${mode}"]`) as HTMLElement;
+const themeBtn = (): HTMLElement => document.getElementById('rk-theme') as HTMLElement;
 const theme = (): string | null => document.documentElement.getAttribute('data-theme');
-const pressed = (): string[] =>
-  ['auto', 'light', 'dark'].filter((m) => modeBtn(m).getAttribute('aria-pressed') === 'true');
 const KEY = 'rikai-html-theme';
+/** OS の設定（prefers-color-scheme）を、ダークにする／ライトにする（`matchMedia` の代用：スクリプトが読む `matches` だけ） */
+function osScheme(mode: 'dark' | 'light'): void {
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: mode === 'dark' && q.includes('dark'),
+    media: q,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+}
 
-test('外観の選び：既定は「自動」（data-theme なし：OS に従う）。ライト・ダークを押すと data-theme・保存・押した状態。自動に戻すと、data-theme も保存も消える', () => {
+test('外観の切り替え：既定は OS に従う（data-theme なし）。押すたびに、ライト⇄ダーク（OS がライトなら、最初はダーク）。data-theme・保存。「自動に戻す」操作はない（選びを消さない）', () => {
   window.localStorage.clear();
+  osScheme('light');
   mount();
   expect(theme()).toBeNull();
-  expect(pressed()).toEqual(['auto']);
-  click(modeBtn('dark'));
+  click(themeBtn());
   expect(theme()).toBe('dark');
   expect(window.localStorage.getItem(KEY)).toBe('dark');
-  expect(pressed()).toEqual(['dark']);
-  click(modeBtn('light'));
+  click(themeBtn());
   expect(theme()).toBe('light');
   expect(window.localStorage.getItem(KEY)).toBe('light');
-  expect(pressed()).toEqual(['light']);
-  click(modeBtn('auto'));
-  expect(theme()).toBeNull();
-  expect(window.localStorage.getItem(KEY)).toBeNull();
-  expect(pressed()).toEqual(['auto']);
-  // 子の svg を押しても、ボタンとして働く・ボタンの外（群の余白）は、何もしない
-  click(modeBtn('dark').querySelector('svg') as Element);
+  click(themeBtn());
   expect(theme()).toBe('dark');
-  click($('rk-appearance'));
-  expect(theme()).toBe('dark');
+  // 子の svg を押しても、ボタンとして働く
+  click(themeBtn().querySelector('svg') as Element);
+  expect(theme()).toBe('light');
+  // ボタンは 1 つだけ・押した状態・文字・自動の選択肢はない
+  expect(document.querySelectorAll('#rk-theme')).toHaveLength(1);
+  expect(themeBtn().hasAttribute('aria-pressed')).toBe(false);
+  expect(document.querySelector('[data-mode]')).toBeNull();
+  window.localStorage.clear();
 });
 
-test('外観の選び：保存した選びは、再読み込みで、描く前に付く（標準の書き出しと同じ保存先）。不正な値は、自動のまま', () => {
+test('外観の切り替え：OS がダークのとき、最初の一押しは、反対のライト（いま見えている外観の反対を、明示で選ぶ）。次はダーク', () => {
+  window.localStorage.clear();
+  osScheme('dark');
+  mount();
+  expect(theme()).toBeNull();
+  click(themeBtn());
+  expect(theme()).toBe('light');
+  expect(window.localStorage.getItem(KEY)).toBe('light');
+  click(themeBtn());
+  expect(theme()).toBe('dark');
+  window.localStorage.clear();
+});
+
+test('外観の切り替え：保存した選びは、再読み込みで、描く前に付く（標準の書き出しと同じ保存先）。不正な値は、OS に従う（付けない）', () => {
+  osScheme('light');
   window.localStorage.setItem(KEY, 'dark');
   mount();
   expect(theme()).toBe('dark');
-  expect(pressed()).toEqual(['dark']);
+  click(themeBtn()); // 保存した選び（ダーク）の反対
+  expect(theme()).toBe('light');
   for (const bad of ['auto', 'DARK', '<x>', '']) {
     window.localStorage.setItem(KEY, bad);
     mount();
     expect(theme(), bad).toBeNull();
-    expect(pressed(), bad).toEqual(['auto']);
   }
   window.localStorage.clear();
 });
 
-test('外観の選び：保存できない環境（localStorage が使えない）でも動く。選びは、開いている間だけ有効で、そのことを、印と説明で知らせる（黙って握り潰さない）。保存できれば、印は消える', () => {
+test('外観の切り替え：保存できない環境（localStorage が使えない）でも動く。選びは、開いている間だけ有効で、そのことを、印と説明で知らせる（黙って握り潰さない）。保存できれば、印は消える', () => {
+  osScheme('light');
   const store = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
     throw new DOMException('denied', 'SecurityError');
   });
@@ -1238,32 +1258,39 @@ test('外観の選び：保存できない環境（localStorage が使えない�
   });
   mount();
   expect(theme()).toBeNull();
-  const group = $('rk-appearance');
-  const note = group.getAttribute('title');
-  click(modeBtn('dark'));
+  const note = themeBtn().getAttribute('title');
+  expect(note).toBe('ライトとダークを切り替える');
+  click(themeBtn());
   expect(theme()).toBe('dark'); // 選びは、効く
-  expect(pressed()).toEqual(['dark']);
-  expect(group.hasAttribute('data-unsaved')).toBe(true);
-  expect(group.getAttribute('title')).toContain('保存できません');
-  expect(group.getAttribute('title')?.startsWith(note ?? '?')).toBe(true);
+  expect(themeBtn().hasAttribute('data-unsaved')).toBe(true);
+  expect(themeBtn().getAttribute('title')).toContain('保存できません');
+  expect(
+    themeBtn()
+      .getAttribute('title')
+      ?.startsWith(note ?? '?'),
+  ).toBe(true);
+  expect(themeBtn().getAttribute('aria-label')).toBe(note); // 名前は、変えない
   store.mockRestore();
   read.mockRestore();
-  click(modeBtn('light'));
-  expect(group.hasAttribute('data-unsaved')).toBe(false);
-  expect(group.getAttribute('title')).toBe(note);
+  click(themeBtn());
+  expect(theme()).toBe('light');
+  expect(themeBtn().hasAttribute('data-unsaved')).toBe(false);
+  expect(themeBtn().getAttribute('title')).toBe(note);
   window.localStorage.clear();
 });
 
-test('外観の選びは、図の選び・モーダルと独立：選んでいるカード・開いたモーダルは、そのまま（背景が inert でも、選びの状態は変わらない）', () => {
+test('外観の切り替えは、図の選び・モーダルと独立：選んでいるカード・開いたモーダルは、そのまま', () => {
   window.localStorage.clear();
+  osScheme('light');
   mount();
-  click(modeBtn('dark'));
+  click(themeBtn());
   click(card('boss'));
   click(card('boss'));
   expect(card('boss').classList.contains('sel')).toBe(true);
   expect(theme()).toBe('dark');
   key('Escape');
-  click(modeBtn('auto'));
+  click(themeBtn());
+  expect(theme()).toBe('light');
   expect(card('boss').classList.contains('sel')).toBe(true);
   window.localStorage.clear();
 });

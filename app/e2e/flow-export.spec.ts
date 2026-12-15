@@ -2,7 +2,7 @@
 // 確かめること：ボタンは 2 つだけ（Markdown・HTML のソース・PowerPoint・PDF は出ない。Markdown の子ページは、これまでどおり）／**JSON は、サーバーの `vN.flow.json` と、バイト単位で一致**（最新版・過去の版・名前）／
 // **HTML を `file://` で開く（動く 1 枚の HTML）**：窓いっぱい・ボタン／ホイール／ドラッグ／ピンチ相当／ダブルクリックで拡大縮小・移動・「全体に合わせる」・開いたときの倍率は画面と同じ規則・**カードを押すと、詳細のモーダルが開く（子ページ〔Markdown：見出し・表・コード・数式・Mermaid・画像〕・つながる線）**・
 // モーダルの中で、つながる線・`page:` のリンクで別のカードへ移る・幕を押す／Esc／閉じるで、モーダルだけ閉じる（選びは残る）・Esc の 2 段目で選びを外す・`#card=` で開く（モーダルも開く）・キーボード（Tab の閉じ込め・Enter・Esc・焦点の戻り）・読みやすい幅・狭い窓は全面・開いている間は図が動かない・
-// **外観の選び（自動｜ライト｜ダーク）：文書・図・カード・モーダル・子ページ・Mermaid が追従・再読み込みで残る・保存できない環境でも動く・印刷はライト**・`page` のないカード・**位置・線の形・折り返し・色が、画面と同じ**・スクリプトなし・外への要求 0（JS ありで）・コンソールのエラー 0・
+// **外観の切り替え（アイコン 1 つ：ライト⇄ダーク）：文書・図・カード・モーダル・子ページ・Mermaid が追従・再読み込みで残る・保存できない環境でも動く・印刷はライト**・`page` のないカード・**位置・線の形・折り返し・色が、画面と同じ**・スクリプトなし・外への要求 0（JS ありで）・コンソールのエラー 0・
 // **子ページの `<script>`・`onerror` が動かない**・**書き換えた文書（スクリプト・イベント属性・外の画像）を、CSP が動かさない**・取れない子ページは保存しない・上限（50 ページ）を超えた分は含めずトーストで知らせる・最大の大きさ（カード 200 枚・線 400 本）でも書き出せる。
 // **検査（`auditFlowExport`）を壊して落ちる試験は、Vitest**（`test/web/doc/export-flow.test.ts`）。スクリーンショット：環境変数 `FX_SHOTS`（保存先のディレクトリ）を付けて流すと、保存する。
 import fs from 'node:fs';
@@ -289,19 +289,17 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     }
     await expect(p.getByRole('button', { name: '全体に合わせる' })).toBeVisible();
     await expect(p.getByRole('button', { name: '左の一覧を、しまう／出す' })).toHaveAttribute('aria-expanded', 'true');
-    // 外観の選び：自動（既定）・ライト・ダーク。24px 以上・名前がある・押した状態は「自動」。操作帯の右端・他のボタンと同じ高さ
-    for (const name of ['自動', 'ライト', 'ダーク']) {
-      const b = await p.getByRole('button', { name, exact: true }).boundingBox();
-      expect(Math.min(b?.width ?? 0, b?.height ?? 0), name).toBeGreaterThanOrEqual(24);
-      expect(b?.height, `${name} の高さは、全体に合わせるのボタンと同じ`).toBe(
-        (await p.getByRole('button', { name: '全体に合わせる' }).boundingBox())?.height,
-      );
-    }
-    await expect(p.getByRole('button', { name: '自動', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(p.getByRole('button', { name: 'ライト', exact: true })).toHaveAttribute('aria-pressed', 'false');
-    await expect(p.getByRole('button', { name: 'ダーク', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    // 外観の切り替え：上のバーの右端のアイコン 1 つ（画面の上のバーの外観のボタンと同じ `button.iconbtn`）。24px 以上・名前と説明がある・既定は OS に従う（data-theme なし）
+    const theme = p.getByRole('button', { name: 'ライトとダークを切り替える', exact: true });
+    await expect(theme).toHaveCount(1);
+    await expect(theme).toHaveAttribute('title', 'ライトとダークを切り替える');
+    await expect(theme).toHaveClass(/iconbtn/);
+    const tb = await theme.boundingBox();
+    expect(Math.min(tb?.width ?? 0, tb?.height ?? 0), '外観のアイコン').toBeGreaterThanOrEqual(24);
+    expect((await rectOf(p, '#rk-theme')).right, '上のバーの右端').toBeGreaterThan(1340);
+    expect((await rectOf(p, '#rk-theme')).bottom, '上のバーの中').toBeLessThanOrEqual(44);
     await expect(p.locator('html')).not.toHaveAttribute('data-theme', /.+/);
-    expect((await rectOf(p, '#rk-appearance')).right, '右端').toBeGreaterThan(1340);
+    await expect(p.getByRole('button', { name: /^(自動|ライト|ダーク)$/ })).toHaveCount(0); // 3 つ並びの選びは、ない
     // 図の下の操作帯：選んでいないときは案内
     await expect(p.locator('#rk-strip .fs-hint')).toBeVisible();
     await expect(p.locator('#rk-strip-detail')).toBeHidden();
@@ -1075,7 +1073,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
         ) as Element;
         const text = (e: Element | null) => (e?.textContent ?? '').trim().replace(/\s+/g, ' ');
         const bar = [...(root.querySelector('.flowbar')?.children ?? [])]
-          .filter((e) => !e.classList.contains('fb-pct') && !e.classList.contains('fb-theme'))
+          .filter((e) => !e.classList.contains('fb-pct'))
           .map((e) => [e.getAttribute('aria-label') ?? text(e), e.getAttribute('title')]);
         const list = [...document.querySelectorAll('nav.fl-list .fl-item')].map((e) => [
           e.getAttribute('aria-label'),
@@ -1183,6 +1181,28 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     expect(await styles(p, 'export', common), '操作帯・一覧の見た目（色・大きさ・余白）').toEqual(
       await styles(page, 'app', common),
     );
+    // ---- 外観のアイコン：画面の上のバーの外観のボタン（#btn-theme）と、同じ button.iconbtn・同じ大きさ・同じ色・同じ絵の大きさ ----
+    const iconLook = (q: Page, sel: string) =>
+      q.evaluate((sl) => {
+        const e = document.querySelector(sl) as Element;
+        const c = getComputedStyle(e);
+        const r = e.getBoundingClientRect();
+        const svg = [...e.querySelectorAll('svg')].find((v) => getComputedStyle(v).display !== 'none') as Element;
+        const sr = svg.getBoundingClientRect();
+        return [
+          e.className.includes('iconbtn'),
+          r.width,
+          r.height,
+          c.color,
+          c.backgroundColor,
+          c.borderTopLeftRadius,
+          c.borderTopWidth,
+          sr.width,
+          sr.height,
+        ];
+      }, sel);
+    expect(await iconLook(p, '#rk-theme'), '外観のアイコンの見た目').toEqual(await iconLook(page, '#btn-theme'));
+    expect((await iconLook(p, '#rk-theme'))[2], '押す場所は 24px 以上').toBeGreaterThanOrEqual(24);
     // ---- カードを選ぶ（1 回）：図の下の操作帯・一覧の行 ----
     await page.locator('#article .fc[data-card="boss"]').click();
     await p.locator('.fc[data-card="boss"]').click();
@@ -1326,7 +1346,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await o.page.emulateMedia({ media: 'print', colorScheme: 'light' });
     expect(await o.page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
     // 印刷では、操作の部品（☰・操作帯のボタン・外観の選び・左の一覧・図の下の操作帯）は出さない
-    for (const sel of ['#side', '.flowstrip', '.rk-bar > button', '.flowtop button', '.fb-theme'])
+    for (const sel of ['#side', '.flowstrip', '.rk-bar > button', '.flowtop button'])
       expect(
         await o.page
           .locator(sel)
@@ -1336,14 +1356,16 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await o.close();
     // 利用者が「ダーク」を選んでいても、印刷はライト（文書・ライトの図）
     const q = await openFile(browser, saved.file, { scheme: 'dark', ready: '#rk-vp' });
-    await q.page.getByRole('button', { name: 'ダーク', exact: true }).click();
+    await q.page.locator('#rk-theme').click(); // OS はダーク：押すと、ライトを選ぶ
+    await q.page.locator('#rk-theme').click(); // もう一度：ダーク
+    await expect(q.page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await q.page.emulateMedia({ media: 'print', colorScheme: 'light' });
     expect(await q.page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)');
     expect(await q.page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');
     await q.close();
   });
 
-  test('外観の選び：自動（OS に従う）・ライト・ダーク。文書・図・カード・モーダル・子ページ・Mermaid が、選びに追従する。再読み込みで、選びが残る（標準の書き出しと同じキー）。自動に戻すと、残らない', async ({
+  test('外観の切り替え（アイコン 1 つ）：既定は OS に従う・押すたびにライト⇄ダーク。文書・図・カード・モーダル・子ページ・Mermaid・アイコンの絵が追従する。再読み込みで選びが残る（標準の書き出しと同じキー）。キーボードでも押せる', async ({
     app,
     page,
     browser,
@@ -1352,7 +1374,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const saved = await download(page);
     const o = await openFile(browser, saved.file, { scheme: 'dark', ready: '#rk-vp' }); // OS はダーク
     const p = o.page;
-    const btn = (name: string) => p.getByRole('button', { name, exact: true });
+    const theme = p.locator('#rk-theme');
     const state = () =>
       p.evaluate(() => {
         const css = (sel: string, prop: string) =>
@@ -1372,16 +1394,12 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
           code: css('section[data-doc="boss-note"] pre', 'background-color'),
           lightSvg: shown('.mermaid-block.rk-light svg'),
           darkSvg: shown('.mermaid-block.rk-dark svg'),
-          pressed: ['自動', 'ライト', 'ダーク'].map((n) =>
-            [...document.querySelectorAll('#rk-appearance button')]
-              .find((b) => b.textContent?.trim() === n)
-              ?.getAttribute('aria-pressed'),
-          ),
+          sun: shown('#rk-theme .rk-sun'),
+          moon: shown('#rk-theme .rk-moon'),
         };
       });
-    /** 選んで、カードを開いて（モーダル・子ページ・Mermaid を見える状態に）、状態を読む */
-    const pick = async (name: '自動' | 'ライト' | 'ダーク') => {
-      await btn(name).click();
+    /** カードを開いて（モーダル・子ページ・Mermaid を見える状態に）、状態を読む */
+    const read = async (name: string) => {
       await openDetail(p, 'boss');
       await expect(p.locator('section[data-doc="boss-note"] .mermaid-block svg:visible')).toHaveCount(1);
       const st = await state();
@@ -1390,68 +1408,64 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
       await p.getByRole('button', { name: '選択を外す' }).click();
       return st;
     };
-    const auto = await pick('自動');
+    // 初期：OS に従う（ダーク）。保存も data-theme もない。アイコンは、いま見えている外観（ダーク＝月）
+    const auto = await read('auto');
     expect(auto.theme).toBeNull();
-    expect(auto.pressed).toEqual(['true', 'false', 'false']);
-    expect(auto.body).toBe('rgb(9, 9, 11)'); // OS のダーク
-    expect(auto.darkSvg).toBe(true);
-    expect(auto.lightSvg).toBe(false);
-    const light = await pick('ライト');
+    expect(await p.evaluate(() => localStorage.getItem('rikai-html-theme'))).toBeNull();
+    expect(auto.body).toBe('rgb(9, 9, 11)');
+    expect([auto.darkSvg, auto.lightSvg, auto.moon, auto.sun]).toEqual([true, false, true, false]);
+    // OS を変えると、追従する（選ぶ前）
+    await p.emulateMedia({ colorScheme: 'light' });
+    const autoLight = await state();
+    expect(autoLight.body).toBe('rgb(255, 255, 255)');
+    expect([autoLight.sun, autoLight.moon]).toEqual([true, false]);
+    await p.emulateMedia({ colorScheme: 'dark' });
+    // 1 回目：いま見えている外観（ダーク）の反対＝ライトを、明示で選ぶ
+    await theme.click();
+    const light = await read('light');
     expect(light.theme).toBe('light');
-    expect(light.pressed).toEqual(['false', 'true', 'false']);
     expect(light.scheme).toBe('light');
     expect(light.body).toBe('rgb(255, 255, 255)'); // OS がダークでも、ライト
-    expect(light.lightSvg).toBe(true);
-    expect(light.darkSvg).toBe(false);
-    const dark = await pick('ダーク');
+    expect([light.lightSvg, light.darkSvg, light.sun, light.moon]).toEqual([true, false, true, false]);
+    expect(await p.evaluate(() => localStorage.getItem('rikai-html-theme'))).toBe('light');
+    // 2 回目：ダーク
+    await theme.click();
+    const dark = await read('dark');
     expect(dark.theme).toBe('dark');
-    expect(dark.pressed).toEqual(['false', 'false', 'true']);
     expect(dark.scheme).toBe('dark');
     expect(dark.body).toBe('rgb(9, 9, 11)');
-    expect(dark.darkSvg).toBe(true);
-    expect(dark.lightSvg).toBe(false);
+    expect([dark.darkSvg, dark.lightSvg, dark.moon, dark.sun]).toEqual([true, false, true, false]);
+    expect(await p.evaluate(() => localStorage.getItem('rikai-html-theme'))).toBe('dark');
     // 文書・カード・モーダル・本文・幕が、ライトとダークで、すべて変わる
     for (const k of ['body', 'card', 'pane', 'h1', 'code'] as const) expect(light[k], k).not.toBe(dark[k]);
     expect(light.scrim).not.toBe(dark.scrim);
-    expect(auto.card).toBe(dark.card); // 自動（OS ダーク）＝ダーク
+    expect(auto.card).toBe(dark.card); // OS ダーク＝ダーク
     expect(auto.pane).toBe(dark.pane);
-    // OS を変えると、自動は追従する・選んだ（ダーク）は、追従しない
+    // 選んだ（ダーク）は、OS を変えても、追従しない
     await p.emulateMedia({ colorScheme: 'light' });
     expect((await state()).body).toBe('rgb(9, 9, 11)');
-    const autoLight = await pick('自動');
-    expect(autoLight.body).toBe('rgb(255, 255, 255)');
-    expect(autoLight.lightSvg).toBe(true);
-    expect(autoLight.darkSvg).toBe(false);
-    // 保存：標準の書き出しと同じキー・再読み込みで残る
-    await btn('ダーク').click();
-    expect(await p.evaluate(() => localStorage.getItem('rikai-html-theme'))).toBe('dark');
+    // 保存：再読み込みで残る（OS はライトでも、選びはダーク）
     await p.reload();
     await p.locator('#rk-vp').waitFor({ state: 'attached' });
     expect((await state()).theme).toBe('dark');
-    expect((await state()).pressed).toEqual(['false', 'false', 'true']);
-    expect((await state()).body).toBe('rgb(9, 9, 11)'); // OS はライトでも、選びはダーク
-    await btn('ライト').click();
+    expect((await state()).body).toBe('rgb(9, 9, 11)');
+    await theme.click();
     await p.reload();
     await p.locator('#rk-vp').waitFor({ state: 'attached' });
     expect((await state()).theme).toBe('light');
-    // 自動に戻すと、保存も消える（再読み込みで、OS に従う）
-    await btn('自動').click();
-    expect(await p.evaluate(() => localStorage.getItem('rikai-html-theme'))).toBeNull();
-    await p.reload();
-    await p.locator('#rk-vp').waitFor({ state: 'attached' });
-    expect((await state()).theme).toBeNull();
-    expect((await state()).pressed).toEqual(['true', 'false', 'false']);
-    // キーボード：Tab で届き、Enter で選べる
-    await btn('ダーク').focus();
+    // キーボード：Tab で届き、Enter・Space で押せる
+    await theme.focus();
     await p.keyboard.press('Enter');
     expect((await state()).theme).toBe('dark');
+    await p.keyboard.press('Space');
+    expect((await state()).theme).toBe('light');
     expect(o.requests).toEqual([]);
     expect(o.errors).toEqual([]);
     expect(o.pageErrors).toEqual([]);
     await o.close();
   });
 
-  test('外観の選び：保存できない環境（localStorage が使えない：file:// の一部）でも、動く。選びは、開いている間だけ有効・そのことを、印と説明で知らせる。エラーなし', async ({
+  test('外観の切り替え：保存できない環境（localStorage が使えない：file:// の一部）でも、動く。選びは、開いている間だけ有効・そのことを、印と説明で知らせる。エラーなし', async ({
     app,
     page,
     browser,
@@ -1470,12 +1484,15 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await p.reload();
     await p.locator('#rk-vp').waitFor({ state: 'attached' });
     await expect(p.locator('html')).toHaveClass(/rk-js/); // スクリプトは、動いている
-    await p.getByRole('button', { name: 'ダーク', exact: true }).click();
+    await p.locator('#rk-theme').click(); // OS はライト：押すと、ダーク
     await expect(p.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(await p.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(9, 9, 11)');
-    await expect(p.locator('#rk-appearance')).toHaveAttribute('data-unsaved', '');
-    expect(await p.locator('#rk-appearance').getAttribute('title')).toContain('保存できません');
-    await expect(p.getByRole('button', { name: 'ダーク', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(p.locator('#rk-theme')).toHaveAttribute('data-unsaved', '');
+    expect(await p.locator('#rk-theme').getAttribute('title')).toContain('保存できません');
+    await expect(p.locator('#rk-theme')).toHaveAttribute('aria-label', 'ライトとダークを切り替える');
+    await p.locator('#rk-theme').click();
+    await expect(p.locator('html')).toHaveAttribute('data-theme', 'light'); // 保存できなくても、切り替えは続く
+    await p.locator('#rk-theme').click();
     await openDetail(p, 'boss'); // 図・モーダルも、動く
     expect(o.pageErrors).toEqual([]);
     expect(o.requests).toEqual([]);

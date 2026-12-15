@@ -27,7 +27,7 @@ const ID = (k: keyof typeof FLOW_IDS): string => `#${FLOW_IDS[k]}`;
  * この文書に固有の規則（画面のフローの CSS のあとに置く：同じ強さなら、こちらが勝つ）。
  *  - 全画面：スクリプトが動くとき（`html.rk-js`）は、窓いっぱいに、上のバー（44px：画面の `#top`）＋左の一覧・図の列（操作帯・図・図の下の操作帯）。動かないときは、ふつうの縦の並び（図は、スクロール・子ページは、図の下に全部）。
  *  - 左の一覧（`#side`：画面と同じ id・同じ CSS）：広い窓（`SIDE_WIDE_MIN` 以上）は、図の横に並べる（既定は開く・☰ で閉じる）・狭い窓は、図に重ねて出す（ドロワー：既定は閉じる・☰・Esc・選ぶと閉じる）。
- *  - 外観の選び（`.fb-theme`：操作帯の右端の自動｜ライト｜ダーク：画面の「表示」の選び〔`.viewopts`〕と同じ見た目）・文書の `color-scheme`・ライト／ダークの両方で描いた図（`.rk-light`・`.rk-dark`）は、`html[data-theme]`（なければ OS の設定）に従う。印刷は、いつもライト。
+ *  - 外観の切り替え（`#rk-theme`：上のバーの右端のアイコン 1 つ：太陽・月。画面の上のバーの外観のボタンと同じ `button.iconbtn`）・文書の `color-scheme`・ライト／ダークの両方で描いた図（`.rk-light`・`.rk-dark`）は、`html[data-theme]`（なければ OS の設定）に従う。印刷は、いつもライト。
  *  - 詳細のモーダル：作りは画面と同じ（`flow-modal.css`）。ここは、開いている間だけ出す（`data-open`）・子ページの区画（`.rk-doc`）・動かないときの並びだけ。
  *  - 印の追加：矢じり（`.fe-arrow`）の色は、線と同じ（つながる線・選んだ線は、アクセントの色。選んだ線は、大きい矢じり）。
  *  - 子ページの本文（`.md`）：Markdown の書き出しと同じ見た目（画面の規則は、`<style id="rk-flow-screen">`）。
@@ -49,15 +49,14 @@ export const FLOW_DOC_CSS = [
   '.rk-title{flex:0 1 auto;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:600;line-height:1.4;color:var(--ink)}',
   '.rk-ver{flex:none;display:inline-flex;align-items:center;min-height:20px;padding:0 8px;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-2);border:1px solid var(--line-strong);border-radius:10px}',
   '.flowbar .fb-info{overflow:hidden;text-overflow:ellipsis}',
-  // 外観の選び（自動｜ライト｜ダーク）：画面の「表示」の選び（`.viewopts`）と同じ：つながった 3 つのボタン・選んでいるものは、太字・アクセントの枠・地（色だけにしない：太さ・枠の太さ・`aria-pressed`）
-  '.fb-theme{display:inline-flex;align-items:stretch}',
-  '.fb-theme .fb-th{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:28px;margin-left:-1px;padding:0 10px;font-size:var(--fs-s);line-height:1.4;white-space:nowrap;color:var(--ink-2);background:var(--card);border:1px solid var(--line-strong);border-radius:0}',
-  '.fb-theme .fb-th:first-child{margin-left:0;border-radius:var(--r) 0 0 var(--r)}',
-  '.fb-theme .fb-th:last-child{border-radius:0 var(--r) var(--r) 0}',
-  '.fb-theme .fb-th svg.lucide{width:14px;height:14px}',
-  '.fb-theme .fb-th:hover{background:var(--hover);color:var(--ink)}',
-  '.fb-theme .fb-th[aria-pressed=true]{position:relative;z-index:1;font-weight:600;color:var(--accent-ink);background:var(--accent-soft);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}',
-  '.fb-theme .fb-th:focus-visible{position:relative;z-index:2;outline:2px solid var(--accent);outline-offset:2px}',
+  // 外観の切り替え：上のバーの右端のアイコン 1 つ（画面の `#btn-theme` と同じ `button.iconbtn`：26px）。いま見えている外観の絵だけ出す（ライト＝太陽・ダーク＝月）：`data-theme` があればそれ・なければ OS の設定（標準の書き出しと同じ規則）
+  '.rk-bar>.rk-theme{margin-left:auto}',
+  '.rk-theme svg{width:15px;height:15px}',
+  '.rk-moon{display:none}',
+  '@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .rk-sun{display:none}:root:not([data-theme=light]) .rk-moon{display:block}}',
+  ':root[data-theme=dark] .rk-sun{display:none}',
+  ':root[data-theme=dark] .rk-moon{display:block}',
+  '.rk-theme:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
   // 左の一覧と、図の列
   '.rk-cols{position:relative;flex:1 1 0;min-height:0;display:flex}',
   '.rk-cols>.rk-main{flex:1 1 0;min-width:0}',
@@ -92,7 +91,7 @@ export const FLOW_DOC_CSS = [
   ':root[data-theme=dark] .rk-dark{display:block}',
   // 狭い窓：上のバーの余白を詰める（画面の `#top` と同じ）
   '@media (max-width:900px){.rk-bar{gap:8px;padding:0 8px}}',
-  '@media (max-width:560px){.rk-bar{gap:4px;padding:0 4px}.rk-ver{display:none}.fb-theme .fb-th{padding:0 7px}}',
+  '@media (max-width:560px){.rk-bar{gap:4px;padding:0 4px}.rk-ver{display:none}}',
   // スクリプトが動かないとき：図は、スクロール・子ページは、図の下に、全部（選ぶ操作の部品・左の一覧・操作帯・つながる線は、出さない）
   'html:not(.rk-js) body>.rk-app{min-height:0}',
   'html:not(.rk-js) :is(.rk-cols,.rk-main,.rk-body){display:block;flex:none}',
@@ -103,11 +102,11 @@ export const FLOW_DOC_CSS = [
   'html:not(.rk-js) .flmodal-back{position:static;display:block;padding:0;background:none;animation:none}',
   'html:not(.rk-js) .flmodal{width:auto;max-height:none;overflow:visible;border-top:1px solid var(--line-strong);border-radius:0;background:transparent;box-shadow:none;animation:none}',
   'html:not(.rk-js) .flm-scroll{overflow:visible}',
-  'html:not(.rk-js) .flowtop :is(button,.fb-pct,.fb-theme){display:none}',
+  'html:not(.rk-js) .flowtop :is(button,.fb-pct){display:none}',
   // 動き：動きを減らす設定では、出さない
   '@media (prefers-reduced-motion:reduce){.fc,.flmodal,.flmodal-back{transition:none!important;animation:none!important}}',
   // 印刷：ライトの配色（外観の選びに関わらず：画面の CSS は、`light-dark()` を、`:root` の変数の切り替え〔`--lightningcss-light`・`--lightningcss-dark`〕に変えているので、`color-scheme` に加えて、その切り替えも、ライトに戻す）・ライトの図・色を落とさない・操作帯の部品・左の一覧・図の下の操作帯・詳細の枠は出さない（図は、いま見ている範囲）
-  `@media print{:root,:root[data-theme]{color-scheme:light;--lightningcss-light:initial;--lightningcss-dark: }.rk-light{display:block!important}.rk-dark{display:none!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.flowtop button,.fb-theme,.rk-bar>button,${ID('side')},.flowstrip{display:none!important}}`,
+  `@media print{:root,:root[data-theme]{color-scheme:light;--lightningcss-light:initial;--lightningcss-dark: }.rk-light{display:block!important}.rk-dark{display:none!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.flowtop button,.rk-bar>button,${ID('side')},.flowstrip{display:none!important}}`,
 ].join('\n');
 
 /** 書き出した文書の `<style id="rk-flow-style">`（定数）：画面のフローの CSS（カード・線・一覧）＋ 詳細・操作帯の CSS ＋ この文書の規則 */
@@ -141,9 +140,6 @@ export const FLOW_CLASSES: Readonly<Record<string, true>> = {
   'fb-fit': true,
   'fb-info': true,
   'fb-hint': true,
-  'fb-extra': true,
-  'fb-theme': true,
-  'fb-th': true,
   lucide: true,
   'turn-sr': true,
   fe: true,

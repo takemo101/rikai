@@ -5,7 +5,7 @@
 // カードの詳細（種類・題・あらすじ・つながる線・線の詳細）は、書き出すときに、**すべて、文書の DOM として作ってある**（`exportFlowDom.ts` の `detailEl`）。このスクリプトは、どれを見せるか（`hidden`）を決めるだけ。
 //
 // ## 役目（**画面（`flow/FlowCanvas.tsx`・`FlowStrip.tsx`・`FlowModal.tsx`・`layout/CardList.tsx`）と、同じ操作**）
-//   0. **外観（ライト／ダーク）の選び**（上の操作帯：自動｜ライト｜ダーク）：`<html data-theme="light|dark">` を付ける（自動は、付けない＝OS の設定に従う：CSS が、`data-theme` と `prefers-color-scheme` で、文書・図・カード・モーダルの色と、ライト／ダークの両方で描いた図を、切り替える）。
+//   0. **外観（ライト／ダーク）の切り替え**（上のバーの右端のアイコン 1 つ：標準の書き出しと同じ `#rk-theme`）：押すたびに、いま見えている外観の反対（ライト⇄ダーク）を、`<html data-theme="light|dark">` で明示する（選ぶ前は、付けない＝OS の設定に従う：CSS が、`data-theme` と `prefers-color-scheme` で、文書・図・カード・モーダルの色と、ライト／ダークの両方で描いた図と、アイコンの絵〔太陽・月〕を、切り替える）。「自動に戻す」操作は、ない（標準の書き出し・ほかの書き出しと同じ）。
 //      選びは `localStorage`（キーは、標準の書き出しと同じ：1 度選べば、どの書き出しにも効く）に保存する。保存できなければ（`file://` など）、選びは、この文書を開いている間だけ有効（`data-unsaved`・説明を付ける：黙って握り潰さない）。保存した選びは、**描く前に**（`<head>` の中で）付ける。
 //   1. **図の拡大縮小・移動**（画面の `FlowCanvas` と同じ操作・同じ規則）：**ホイール・2 本指のスクロール＝移動**・**Ctrl／⌘ ＋ ホイール（トラックパッドのピンチ）＝カーソルを中心に拡大縮小**・2 本指のピンチ（タッチ）・ドラッグ＝移動・ダブルクリック（背景：全体 ↔ 等倍）・ボタン（縮小・拡大・全体に合わせる）。
 //      倍率の下限は「全体に合わせる」・上限は 800%。**開いたときの倍率**：全体が収まる倍率が OPEN_FIT_MIN（0.75）以上なら全体・未満なら READ_SCALE（0.9） で、開始カードを左寄り（`TB` は上寄り）・中央に見せる。密度（LOD）：縮小が進むと、あらすじ・題を出さない（`data-lod`）。
@@ -24,7 +24,7 @@
 
 import { FIT_CAP, LOD_SUMMARY, LOD_TITLE, OPEN_FIT_MIN, PAD, READ_SCALE } from '../../flow/viewport';
 import { CLICK_SLOP, FIT_H, FIT_W, ZOOM_MAX, ZOOM_STEP } from '../../focus/zoom';
-import { THEME_KEY } from './exportCommon';
+import { THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
 
 /** 書き出した文書の、要素の `id`（実行部が、`getElementById` で探す）。`side`：左の一覧（画面の `#side` と同じ id：画面の CSS が、そのまま当たる） */
 export const FLOW_IDS = {
@@ -35,7 +35,7 @@ export const FLOW_IDS = {
   fit: 'rk-fit',
   pct: 'rk-pct',
   body: 'rk-body',
-  appearance: 'rk-appearance',
+  theme: THEME_BUTTON_ID,
   sideBtn: 'rk-side-btn',
   side: 'side',
   strip: 'rk-strip',
@@ -243,8 +243,7 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
   }
   function store(mode) {
     try {
-      if (mode) window.localStorage.setItem(KEY, mode);
-      else window.localStorage.removeItem(KEY);
+      window.localStorage.setItem(KEY, mode);
       return true;
     } catch (e) {
       return false;
@@ -252,30 +251,23 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
   }
   var saved = load();
   if (saved) root.setAttribute('data-theme', saved);
-  function wireAppearance(group) {
-    var buttons = group.querySelectorAll('button[data-mode]');
-    var note = group.getAttribute('title');
-    function mark() {
-      var cur = explicit() || 'auto';
-      for (var k = 0; k < buttons.length; k++)
-        buttons[k].setAttribute('aria-pressed', String(buttons[k].getAttribute('data-mode') === cur));
-    }
-    group.addEventListener('click', function (ev) {
-      var b = ev.target && ev.target.closest ? ev.target.closest('button[data-mode]') : null;
-      var mode = b ? b.getAttribute('data-mode') : null;
-      if (mode !== 'auto' && mode !== 'light' && mode !== 'dark') return;
-      if (mode === 'auto') root.removeAttribute('data-theme');
-      else root.setAttribute('data-theme', mode);
-      if (store(mode === 'auto' ? null : mode)) {
-        group.removeAttribute('data-unsaved');
-        group.setAttribute('title', note);
+  var dark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function effective() {
+    return explicit() || (dark && dark.matches ? 'dark' : 'light');
+  }
+  function wireTheme(button) {
+    var note = button.getAttribute('title');
+    button.addEventListener('click', function () {
+      var next = effective() === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      if (store(next)) {
+        button.removeAttribute('data-unsaved');
+        button.setAttribute('title', note);
       } else {
-        group.setAttribute('data-unsaved', '');
-        group.setAttribute('title', note + '\\uff08\\u3053\\u306e\\u74b0\\u5883\\u3067\\u306f\\u3001\\u9078\\u3073\\u3092\\u4fdd\\u5b58\\u3067\\u304d\\u307e\\u305b\\u3093\\uff09');
+        button.setAttribute('data-unsaved', '');
+        button.setAttribute('title', note + '\\uff08\\u3053\\u306e\\u74b0\\u5883\\u3067\\u306f\\u3001\\u9078\\u3073\\u3092\\u4fdd\\u5b58\\u3067\\u304d\\u307e\\u305b\\u3093\\uff09');
       }
-      mark();
     });
-    mark();
   }
   ${FLOW_MATH_SOURCE}
   ${FLOW_NAV_SOURCE}
@@ -292,7 +284,7 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
     var vp = $('${FLOW_IDS.viewport}');
     var world = $('${FLOW_IDS.world}');
     var body = $('${FLOW_IDS.body}');
-    var group = $('${FLOW_IDS.appearance}');
+    var themeBtn = $('${FLOW_IDS.theme}');
     var sideBtn = $('${FLOW_IDS.sideBtn}');
     var side = $('${FLOW_IDS.side}');
     var strip = $('${FLOW_IDS.strip}');
@@ -309,7 +301,7 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
     var paneClose = $('${FLOW_IDS.paneClose}');
     var paneScroll = $('${FLOW_IDS.paneScroll}');
     var links = document.querySelector('.rk-app > .rk-links');
-    if (group) wireAppearance(group);
+    if (themeBtn) wireTheme(themeBtn);
     if (!app || !vp || !world || !body || !modal || !pane || !links || !zoomOut || !zoomIn || !fitBtn || !pct) return;
     if (!sideBtn || !side || !strip || !stripKind || !stripTitle || !stripDetail || !stripOff || !paneClose || !paneScroll) return;
     var header = document.querySelector('.rk-app > .rk-bar');
@@ -993,4 +985,4 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
  * `STANDALONE_FLOW_SCRIPT` の SHA-256（base64）。書き出した文書の CSP が、この値のスクリプトだけを許す（`FLOW_CSP`）。
  * **スクリプトを変えたら、この値も変える**：単体テストが、スクリプトから求めた値と比べ、食い違えば、正しい値を示して落ちる
  */
-export const FLOW_SCRIPT_SHA256 = 'qFPypVb7NrLLKl9XrWMD+JCNgP/N6nqdVTfCoSp+3m8=';
+export const FLOW_SCRIPT_SHA256 = '5zbYa6JY0FnjvQMcr1mQQ3yf8bLjeD5faZ/e3540A0s=';

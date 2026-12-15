@@ -1,4 +1,4 @@
-// フローの HTML の書き出し（F77）の、文書の組み立て（DOM）：上のバー（☰・題・版）・操作帯（拡大縮小・外観の選び）・左のカード一覧・図（カード・線・線の札）・図の下の操作帯（選んだもの）・詳細のモーダル（カード・線・子ページ）。
+// フローの HTML の書き出し（F77）の、文書の組み立て（DOM）：上のバー（☰・題・版）・操作帯（拡大縮小）・左のカード一覧・図（カード・線・線の札）・図の下の操作帯（選んだもの）・詳細のモーダル（カード・線・子ページ）。
 // **画面（`flow/FlowBar.tsx`・`FlowStrip.tsx`・`FlowModal.tsx`・`layout/CardList.tsx`）と、同じ構成・同じクラス名・同じ文言**：画面の CSS（`flow.css`・`flow-modal.css`・アプリの `app.css` の当たる規則）が、そのまま効く。画面にない「ページとして開く」「コメント」は、出さない。
 // **書き出し（`exportFlow.ts`）と、検査（`auditFlowExport.ts`）が、同じ部品を使う**：検査は、同じ関数で作り直した要素と、書き出した文書の要素を、文字で突き合わせる（位置の数値だけは、文書から読む）。
 // 文字は、すべて `textContent`・`setAttribute` で入れる（`innerHTML` を使わない：AI の文字は、エスケープされた文字になる）。クラス名は、列挙の表（`lib/flowNames.ts`）から引く。SVG は、数値と列挙だけから作る
@@ -10,7 +10,7 @@ import { edgePath, isBackEdge, type Pt } from '../../flow/edgePath';
 import { edgeName } from '../../flow/flowThreads';
 import { CARD_H, CARD_W, type FlowLayout, type Rect } from '../../flow/laid';
 import { DIRECTION_LABEL, KIND_CLASS, KIND_LABEL, TONE_CLASS, TONE_LABEL } from '../../lib/flowNames';
-import { icon, MOON_SHAPES, metaTag, type Shape, SUN_SHAPES } from './exportCommon';
+import { icon, metaTag, type Shape, themeButton } from './exportCommon';
 import type { FlowDocPage } from './exportFlowPages';
 import { DOC_NOTES, FLOW_CSP, FLOW_SCREEN_STYLE_ID, FLOW_STYLE, FLOW_STYLE_ID, linkLine } from './exportFlowParts';
 import { DETAIL_HASH_SUFFIX, FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
@@ -59,12 +59,6 @@ export const TEXT = {
   inLinks: '入る線（このまえ）',
   hasDoc: '子ページがあります（詳細で、本文を見られます）',
   hasDocSr: '子ページあり',
-  appearance: '外観',
-  appearanceTitle: 'ライトとダークを切り替える',
-  auto: '自動',
-  autoTitle: 'OS の設定に従う',
-  light: 'ライト',
-  dark: 'ダーク',
   edgeList: '線の一覧',
 } as const;
 
@@ -136,9 +130,6 @@ type IconName =
   | 'maximize2'
   | 'x'
   | 'fileText'
-  | 'monitor'
-  | 'sun'
-  | 'moon'
   | 'check'
   | 'panelLeft'
   | 'chevronDown'
@@ -154,13 +145,6 @@ type IconName =
 
 /** 操作帯・一覧・詳細のボタンの絵（lucide）。画面の `lucide-react` と同じ線 */
 const ICONS: Record<IconName, Shape[]> = {
-  sun: SUN_SHAPES,
-  moon: MOON_SHAPES,
-  monitor: [
-    ['rect', { width: '20', height: '14', x: '2', y: '3', rx: '2' }],
-    ['path', { d: 'M8 21h8' }],
-    ['path', { d: 'M12 17v4' }],
-  ],
   minus: [['path', { d: 'M5 12h14' }]],
   plus: [
     ['path', { d: 'M5 12h14' }],
@@ -327,40 +311,21 @@ export function edgeEl(
   return g;
 }
 
-/** 外観の選び（自動｜ライト｜ダーク）の、ボタンの並び：`data-mode` が、スクリプトへの印。押した状態（`aria-pressed`）は、スクリプトが付ける */
-export const APPEARANCE: ReadonlyArray<{
-  mode: 'auto' | 'light' | 'dark';
-  label: string;
-  title: string;
-  icon: IconName;
-}> = [
-  { mode: 'auto', label: TEXT.auto, title: TEXT.autoTitle, icon: 'monitor' },
-  { mode: 'light', label: TEXT.light, title: TEXT.appearanceTitle, icon: 'sun' },
-  { mode: 'dark', label: TEXT.dark, title: TEXT.appearanceTitle, icon: 'moon' },
-];
-
-/** 外観の選び：既定は「自動」（OS の設定に従う）。標準の書き出し（Markdown・スライド）と同じ保存先（`THEME_KEY`）・同じ文言（「ライトとダークを切り替える」）・同じ絵（太陽・月）。画面の「表示」の選び（`.viewopts`）と同じ見た目 */
-export function appearanceEl(doc: Document): HTMLElement {
-  const group = html(doc, 'div', {
-    id: FLOW_IDS.appearance,
-    class: 'fb-theme',
-    role: 'group',
-    'aria-label': TEXT.appearance,
-    title: TEXT.appearanceTitle,
-  });
-  for (const a of APPEARANCE) {
-    const b = html(doc, 'button', { type: 'button', class: 'fb-th', 'data-mode': a.mode, title: a.title });
-    b.append(lucide(doc, a.icon), doc.createTextNode(a.label));
-    group.append(b);
-  }
-  return group;
+/**
+ * 外観の切り替え（アイコンのボタン 1 つ）：標準の書き出し（Markdown・スライド）の `themeButton`（`exportCommon.ts`）と同じ（同じ絵・太陽と月・`aria-label`・`title`「ライトとダークを切り替える」・保存先 `THEME_KEY`）。
+ * 見た目は、画面の上のバーの外観のボタン（`layout/TopBar.tsx` の `#btn-theme`）と同じ `button.iconbtn`。いま見えている外観の絵を出し（CSS が `data-theme`・OS の設定で決める）、押すたびに、ライト⇄ダークを切り替える（動作は、実行部）
+ */
+export function appearanceEl(doc: Document): HTMLButtonElement {
+  const b = themeButton(doc);
+  b.className = 'iconbtn rk-theme';
+  return b;
 }
 
 /** 操作帯の、向き・数の表示（画面の `FlowBar` と同じ文言） */
 export const directionText = (flow: Flow): string => `向き：${DIRECTION_LABEL[flow.direction]}`;
 export const countText = (flow: Flow): string => `カード ${flow.cards.length}・線 ${flow.edges.length}`;
 
-/** 上のバー（画面の `#top` と同じ並び）：左の一覧の開閉（☰）・題・版（`vN`）。右の端は、空 */
+/** 上のバー（画面の `#top` と同じ並び）：左の一覧の開閉（☰）・題・版（`vN`）。右の端に、外観の切り替え（アイコン 1 つ：画面の上のバーと同じ置き場） */
 export function barEl(doc: Document, info: FlowExportInfo): HTMLElement {
   const bar = html(doc, 'header', { class: 'rk-bar' });
   const side = button(doc, FLOW_IDS.sideBtn, 'iconbtn', TEXT.sideToggle, TEXT.sideToggle);
@@ -371,11 +336,12 @@ export function barEl(doc: Document, info: FlowExportInfo): HTMLElement {
     side,
     html(doc, 'h1', { class: 'rk-title' }, info.title),
     html(doc, 'span', { class: 'rk-ver', title: `v${info.version}` }, `v${info.version}`),
+    appearanceEl(doc),
   );
   return bar;
 }
 
-/** 図の上の操作帯（画面の `FlowBar` と同じ作り）：縮小・倍率・拡大・全体に合わせる・向き・数・（狭い窓の）一覧の案内。右端に、外観の選び（画面の、変更の見出しと同じ置き場） */
+/** 図の上の操作帯（画面の `FlowBar` と同じ作り）：縮小・倍率・拡大・全体に合わせる・向き・数・（狭い窓の）一覧の案内 */
 export function flowtopEl(doc: Document, flow: Flow): HTMLElement {
   const top = html(doc, 'div', { class: 'flowtop' });
   const tools = html(doc, 'div', { class: 'flowbar', role: 'toolbar', 'aria-label': TEXT.toolbar });
@@ -400,9 +366,7 @@ export function flowtopEl(doc: Document, flow: Flow): HTMLElement {
     html(doc, 'span', { class: 'fb-info' }, countText(flow)),
     html(doc, 'span', { class: 'fb-hint' }, TEXT.sideHint),
   );
-  const extra = html(doc, 'div', { class: 'fb-extra' });
-  extra.append(appearanceEl(doc));
-  top.append(tools, extra);
+  top.append(tools);
   return top;
 }
 
