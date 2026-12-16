@@ -8,7 +8,7 @@ export default defineConfig({
     include: ['test/web/**/*.test.{ts,tsx}'],
     environment: 'node',
     setupFiles: ['test/setup/web.ts'],
-    // フローの書き出しが、画面のフローの CSS を `?raw` で読む（`doc/export/exportFlowParts.ts`）：vitest の既定は、CSS を空にするので、この 2 つ（`flow.css`・`flow-modal.css`）だけ、本物を読む
+    // フローの書き出しが、画面のフローの CSS を `?raw` で読む（`doc/export/exportFlowStyle.ts`）：vitest の既定は、CSS を空にするので、この 2 つ（`flow.css`・`flow-modal.css`）だけ、本物を読む
     css: { include: [/flow(?:-modal)?\.css\?raw$/] },
   },
 });
