@@ -15,7 +15,7 @@ import { articleFrame, innerFrame, openHtml } from './page-ui';
 import { near, type Png, readPng } from './png';
 import { RICH_DECK, RICH_N, RICH_NO_NOTES, richNote } from './slide-export-samples';
 import { deckOf, SLIDE_1, SLIDE_2, SLIDE_HEAVY, SLOW_COLORS, SLOW_DECK, SLOW_N } from './slide-fixtures';
-import { card, count, goTo, openDeck, pngDiff, shot } from './slide-ui';
+import { card, count, goTo, openDeck, pngDiff } from './slide-ui';
 
 const rgb = (hex: string): [number, number, number] => [
   Number.parseInt(hex.slice(1, 3), 16),
@@ -23,7 +23,7 @@ const rgb = (hex: string): [number, number, number] => [
   Number.parseInt(hex.slice(5, 7), 16),
 ];
 
-import { stableBox } from './ui';
+import { shot, stableBox } from './ui';
 
 const tmpDirs: string[] = [];
 test.afterAll(() => {

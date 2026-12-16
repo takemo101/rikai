@@ -7,8 +7,9 @@ import type { Locator, Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, openHtmlTopic } from './page-ui';
-import { card, count, nextBtn, openDeck, prevBtn, settleBoxes, shot, stage } from './slide-ui';
+import { card, count, nextBtn, openDeck, prevBtn, settleBoxes, stage } from './slide-ui';
 import { DECK } from './slides-samples';
+import { shot } from './ui';
 
 /** 解説の文（作り物）：1 文が 40 字ほど・全部で、600 字ほど（窓によっては、領域の中でスクロールが要る長さ） */
 const SENTENCES = Array.from(

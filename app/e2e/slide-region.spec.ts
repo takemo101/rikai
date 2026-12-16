@@ -9,8 +9,8 @@ import { deckDoc } from './deck-sample';
 import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, screenRect } from './page-ui';
 import { near, readPng } from './png';
-import { goTo, openDeck, saveShot, shot } from './slide-ui';
-import { box, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
+import { goTo, openDeck } from './slide-ui';
+import { box, dragBox, fillAndAdd, saveShot, settled, shot, stableBox, submitAll, ui } from './ui';
 
 const SLUG = 'dk';
 

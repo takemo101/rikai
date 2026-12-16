@@ -8,8 +8,8 @@ import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame } from './page-ui';
 import { readPng } from './png';
 import { STILL_DECK, STILL_N } from './slide-still-samples';
-import { goTo, openDeck, pngDiff, saveShot } from './slide-ui';
-import { stableBox } from './ui';
+import { goTo, openDeck, pngDiff } from './slide-ui';
+import { saveShot, stableBox } from './ui';
 
 test.afterAll(removeSaved);
 

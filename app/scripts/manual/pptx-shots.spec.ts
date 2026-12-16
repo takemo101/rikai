@@ -3,8 +3,8 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from '../../e2e/fixtures';
 import { articleFrame, openHtml } from '../../e2e/page-ui';
 import { deckOf, SLIDE_1, SLIDE_2, SLIDE_HEAVY, SLOW_DECK, SLOW_N } from '../../e2e/slide-fixtures';
-import { openDeck, SHOTS, shot } from '../../e2e/slide-ui';
-import { stableBox } from '../../e2e/ui';
+import { openDeck } from '../../e2e/slide-ui';
+import { SHOTS, shot, stableBox } from '../../e2e/ui';
 
 const progress = (page: Page): Locator => page.locator('#pptx-progress');
 const toastEl = (page: Page): Locator => page.locator('#toast');
