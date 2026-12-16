@@ -332,9 +332,9 @@ export function createApp(opts: AppOptions) {
       const parts = c.req.path.slice('/api/page/'.length).split('/');
       if (parts.length !== 3 || !/^\d+$/.test(parts[2] as string)) throw new HttpError(404, 'not found'); // 版は、数字だけ
       const [slug, page, v] = [decode(parts[0] as string), decode(parts[1] as string), Number(parts[2])];
-      const meta = store.loadMeta(slug);
-      const pg = store.pageOf(meta, page);
-      if (!pg || v < 1 || v > pg.versions) throw new HttpError(404, 'ページがありません');
+      const found = store.pageVersionOf(slug, page, v);
+      if (!found) throw new HttpError(404, 'ページがありません');
+      const { meta, pg } = found;
       const text = fs.readFileSync(store.pageFileOf(meta, page, v), 'utf8');
       // Markdown のページは、従来のまま（`{ markdown }`）。完全な HTML のページは、`{ kind: 'html', html }`（保存・ソースの差分が使う。枠の表示は、`/appframe/…/page`）。
       // フローのページは、`{ kind: 'flow', flow }`（保存した文字を、`readFlow` で読み直した検査済みの形。座標は持たない：画面が配置する）。**種類の分岐は、網羅（`never`）**：種類を足すと、ここが型エラーになる
@@ -486,9 +486,9 @@ export function createApp(opts: AppOptions) {
     }
     const v = Number(m[3]);
     checkSlug(slug);
-    const meta = store.loadMeta(slug);
-    const pg = store.pageOf(meta, page);
-    if (!pg || v < 1 || v > pg.versions) return notFoundText();
+    const found = store.pageVersionOf(slug, page, v);
+    if (!found) return notFoundText();
+    const { meta, pg } = found;
     const mode = parseMode(c.req.queries('mode'));
     if (m[4] === 'page') {
       if (pg.kind !== 'html') return notFoundText();

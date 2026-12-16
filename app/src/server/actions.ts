@@ -1,4 +1,4 @@
-// 画面（ブラウザ）からの操作：コメント・返信・回答・編集・削除・削除の取り消し・解決・Submit・終了。HTTP の POST /api/<名前> と同じ名前。
+// 画面（ブラウザ）からの操作：画像の添付（attach）・コメント・返信・回答・編集・削除・削除の取り消し・位置の付け直し（reanchor）とその取り消し（unreanchor）・解決・Submit・終了。HTTP の POST /api/<名前> と同じ名前。
 // ストアと、フック（全トピックが閉じたときの動き）は、createActions の引数で渡す（モジュールの状態を持たない）。
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';

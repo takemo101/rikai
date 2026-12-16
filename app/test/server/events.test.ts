@@ -9,9 +9,9 @@ import { createApp, MAX_EVENTS, PING_MS } from '../../src/server/app';
 import { startServer } from '../../src/server/serve';
 import { createStore, type Store } from '../../src/server/store';
 import { createChangeFeed, type FeedOptions } from '../../src/server/watch';
-import { changed, isChanged, openEvents, type SseClient, type SseEvent } from './events';
 import { makeTopic, type Project, removeProject, runCli, tempProject } from './helpers';
 import { PUBLIC_DIR, request } from './http-helpers';
+import { changed, isChanged, openEvents, type SseClient, type SseEvent } from './sse-client';
 
 // 条件を待つ上限（`WAIT_MS`）より、テストの制限時間を長くする（既定の 5 秒だと、負荷の下で fs.watch の通知が遅れたとき、待ちの上限に届く前に、制限時間で落ちる）
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });

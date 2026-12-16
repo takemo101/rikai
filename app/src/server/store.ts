@@ -64,6 +64,8 @@ export interface Store {
   pageFileOf(meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string;
   /** ページの情報（なければ null）。ページ名は、外から来る：`Object.prototype` の名前（`constructor` など）は、ページではない */
   pageOf(meta: Pick<Meta, 'pages'>, page: string): PageInfo | null;
+  /** 「トピック→ページ→版の範囲」の検査（読む経路が共通で使う）：読める版なら `{ meta, pg }`・ページか版がなければ null（見つからないときの見せ方は、呼ぶ側が決める）。トピックがなければ、`loadMeta` が 404 を投げる */
+  pageVersionOf(slug: string, page: string, v: number): { meta: Meta; pg: PageInfo } | null;
   /** 変更の入口：ロックの下で、`fn` と、`threads.json`・`meta.json` の保存が、すべて成功するか、何も書かない。`fn` が、ファイルを書くときは、`written` を通す（失敗したら、戻す） */
   mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile, written: Written) => T): T;
   listTopics(): Meta[];
@@ -93,7 +95,8 @@ export function countUnsent(th: ThreadsFile): number {
 export const nextId = (th: ThreadsFile, prefix: string): string => `${prefix}${++th.seq}`;
 
 /**
- * ページの種類ごとの、版のファイルの拡張子。**種類の分岐は、ここの 1 か所**（`never` の網羅：種類を足すと、ここが型エラーになる）。
+ * ページの種類ごとの、版のファイルの拡張子（`never` の網羅：種類を足すと、ここが型エラーになる）。
+ * 種類の分岐は、ここだけではない：`app.ts` の `/api/page`・`agent.ts` の `withWhere`・`apply.ts` の `KEY_OF`／`NAME_OF`・`schemaFor`・`newTopic` の表も、型で網羅される（種類を足すと、どれも型エラーになる）。
  * 知らない種類（手で書き換えた `meta.json`）は、投げる：黙って Markdown として読まない（別の種類のファイルを、壊して読むのを避ける）
  */
 export function pageExt(kind: PageKind | undefined): string {
@@ -212,6 +215,11 @@ export function createStore(root: string): Store {
   // ページの情報。ページ名は、URL・画面から来る：`constructor`・`__proto__` のような、Object の名前は、ページではない
   const pageOf = (meta: Pick<Meta, 'pages'>, page: string): PageInfo | null =>
     Object.hasOwn(meta.pages, page) ? (meta.pages[page] ?? null) : null;
+  const pageVersionOf = (slug: string, page: string, v: number): { meta: Meta; pg: PageInfo } | null => {
+    const meta = loadMeta(slug);
+    const pg = pageOf(meta, page);
+    return pg && v >= 1 && v <= pg.versions ? { meta, pg } : null;
+  };
   const pageFileOf = (meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string =>
     path.join(tdir(meta.slug), 'pages', page, `v${v}.${pageExt(meta.pages[page]?.kind)}`);
 
@@ -344,6 +352,7 @@ export function createStore(root: string): Store {
     saveThreads,
     pageFileOf,
     pageOf,
+    pageVersionOf,
     mutate,
     listTopics,
     topicState,

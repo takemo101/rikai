@@ -117,7 +117,9 @@ export function createChangeFeed(store: Store, opts: FeedOptions = {}): ChangeFe
           if (watcher === w) watcher = null;
         });
         watcher = w;
-      } catch {}
+      } catch {
+        // 監視を始められない（対象がない・OS の上限）：確認の間隔（下の `poller`）だけで続ける
+      }
     }
     if (pollMs > 0) poller = setInterval(scan, pollMs);
   }

@@ -132,7 +132,9 @@ export function openBrowser(url: string): void {
         : ['xdg-open', url];
   try {
     cp.spawn(cmd[0] as string, cmd.slice(1), { detached: true, stdio: 'ignore' })
-      .on('error', () => {})
+      .on('error', () => {
+        // 起動に失敗した（コマンドがない）：非同期に来る失敗も、下の `catch` と同じ。URL は出力に出すので、手で開ける
+      })
       .unref();
   } catch {
     // 起動できない（コマンドがない・権限）：URL は、出力に出すので、手で開ける
