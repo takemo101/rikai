@@ -1,12 +1,13 @@
 // 左の一覧（`#side`）：理解の対象（トピック：`TopicList.tsx`）と、開いているトピックのページの木・見ているページの見出しの目次（`Outline.tsx`）。
 // **左の一覧全体が、1 つのスクロール**（トピックの一覧の中で、別にスクロールしない）：トピックが多くても、グループ・「ほか n 件を表示」・絞り込みで収める。3 つの節は、見出しを押して、畳める（`SectionHead.tsx`）。
-import { CornerDownRight, FileText, Workflow } from 'lucide-react';
+import { CornerDownRight, FileText, LayoutGrid, Workflow } from 'lucide-react';
 import { VERSION } from '../../shared/version';
 import type { TopicSummary } from '../api/queries';
 import { hrefOf } from '../lib/route';
-import { isFlowPage, type View } from '../lib/view';
+import { isBoardPage, isFlowPage, type View } from '../lib/view';
 import { useUi } from '../store/ui';
 import { CardList } from './CardList';
+import { FrameList } from './FrameList';
 import { Outline } from './Outline';
 import { SectionHead } from './SectionHead';
 import { SlideList } from './SlideList';
@@ -25,6 +26,7 @@ export interface SideNavProps {
 export function SideNav({ topics, currentSlug, view }: SideNavProps) {
   const slideList = useShowSlideList(view?.key ?? ''); // スライド表示のとき：「見出し」の位置に、スライドの一覧（F73）
   const flowList = !!view && isFlowPage(view); // フローのページ：「見出し」の位置に、カードの一覧（F77）
+  const boardList = !!view && isBoardPage(view); // ボードのページ：「見出し」の位置に、フレームの一覧（F78）
   return (
     <aside id="side" aria-label="左の一覧（トピック・ページ・見出し）">
       <TopicList topics={topics} currentSlug={currentSlug} view={view} />
@@ -32,6 +34,8 @@ export function SideNav({ topics, currentSlug, view }: SideNavProps) {
       {view ? (
         flowList ? (
           <CardList view={view} />
+        ) : boardList ? (
+          <FrameList view={view} />
         ) : slideList ? (
           <SlideList view={view} />
         ) : (
@@ -75,6 +79,8 @@ function PageTree({ view }: { view: View }) {
               <a href={hrefOf(view.slug, id)} className={id === view.page ? 'cur' : undefined} title={all[id]?.title}>
                 {all[id]?.kind === 'flow' ? (
                   <Workflow aria-hidden="true" focusable="false" />
+                ) : all[id]?.kind === 'board' ? (
+                  <LayoutGrid aria-hidden="true" focusable="false" />
                 ) : depth ? (
                   <CornerDownRight aria-hidden="true" focusable="false" />
                 ) : (

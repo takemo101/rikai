@@ -1,0 +1,77 @@
+// 比較の計算（F78）：**純粋関数**。画像の版（`Pic`）の一覧・左右の選び・仕切りの位置（0〜1）・並べるときの全体の大きさ。
+// 画像の版は、`asset.hist`（前の画像：新しい順・最大 8）と、いまの画像から導く（ページの前の版は、取らない）。
+import type { BoardFrame } from '../../shared/board';
+import type { Size } from '../lib/geom';
+import { clamp } from '../lib/geom';
+
+/** 画像の 1 つの版：`rev`・`w`・`h` は、`asset` がない（画像がまだない）ときは null。`current`＝いまの画像 */
+export interface Pic {
+  image: string;
+  rev: number | null;
+  w: number | null;
+  h: number | null;
+  current: boolean;
+}
+
+/** そのフレームの、画像の版（新しい順：いまの画像 → `hist`）。比べられるのは、2 つ以上あるとき */
+export function picsOf(frame: BoardFrame): Pic[] {
+  const a = frame.asset;
+  const now: Pic = { image: frame.image, rev: a?.rev ?? null, w: a?.w ?? null, h: a?.h ?? null, current: true };
+  const hist: Pic[] = (a?.hist ?? []).map((h) => ({ image: h.image, rev: h.rev, w: h.w, h: h.h, current: false }));
+  return [now, ...hist];
+}
+
+/** `rev` の版。なければ（null・消えた版）いまの画像 */
+export function picOf(pics: readonly Pic[], rev: number | null | undefined): Pic {
+  const now = pics[0] as Pic; // `picsOf` は、いつも、いまの画像を含む
+  return rev == null ? now : (pics.find((p) => p.rev === rev) ?? now);
+}
+
+/** 比べる 2 つの選び（`rev`。なければ既定） */
+export interface PairSel {
+  left?: number | null;
+  right?: number | null;
+}
+
+/**
+ * 比べる 2 つ：既定は、左＝1 つ前・右＝いまの画像。選びがあれば、それ（消えた版は既定へ）。画像の版が 1 つしかなければ null（比べられない）
+ */
+export function pairOf(pics: readonly Pic[], sel: PairSel = {}): { left: Pic; right: Pic } | null {
+  if (pics.length < 2) return null;
+  const now = pics[0] as Pic;
+  const prev = pics[1] as Pic;
+  const right = sel.right == null ? now : picOf(pics, sel.right);
+  const wantedLeft = sel.left == null ? prev : picOf(pics, sel.left);
+  // 左右が同じ版になったら、左は、右の 1 つ前（なければ、いまの画像）：同じ画像を、2 回見比べない
+  if (wantedLeft.image !== right.image) return { left: wantedLeft, right };
+  const others = pics.filter((p) => p.image !== right.image);
+  const older = others.find((p) => pics.indexOf(p) > pics.indexOf(right));
+  return { left: older ?? others[0] ?? wantedLeft, right };
+}
+
+/** 仕切りの位置の既定（中央） */
+export const DIVIDER_DEFAULT = 0.5;
+/** 仕切りを、キーで動かす 1 回分 */
+export const DIVIDER_STEP = 0.05;
+
+/** 仕切りの位置（0〜1）：画面の x から、画像の箱（`rect`）の中での位置。箱の幅が 0 なら、既定 */
+export function dividerAt(clientX: number, rect: { left: number; width: number }): number {
+  if (!(rect.width > 0) || !Number.isFinite(clientX)) return DIVIDER_DEFAULT;
+  return clamp(Math.round(((clientX - rect.left) / rect.width) * 1000) / 1000, 0, 1);
+}
+
+/** 仕切りを、`dir`（−1・1）に、1 回分動かす（0〜1 に収める） */
+export const stepDivider = (pos: number, dir: -1 | 1, step = DIVIDER_STEP): number =>
+  clamp(Math.round((pos + dir * step) * 1000) / 1000, 0, 1);
+
+/** 左の版（上の層）を、仕切りまで見せる `clip-path`（右側を切る） */
+export const clipOf = (pos: number): string => `inset(0 ${Math.round((1 - clamp(pos, 0, 1)) * 10000) / 100}% 0 0)`;
+
+/** 並べるときの、2 枚の間（世界の px：拡大縮小と一緒に動く） */
+export const SIDE_GAP = 40;
+
+/** 比較の舞台の、全体の大きさ：重ねる＝1 枚ぶん・並べる＝2 枚（広い窓は左右・狭い窓〔`stacked`〕は上下） */
+export function compareNat(one: Size, mode: 'slider' | 'side', stacked: boolean): Size {
+  if (mode === 'slider') return one;
+  return stacked ? { w: one.w, h: one.h * 2 + SIDE_GAP } : { w: one.w * 2 + SIDE_GAP, h: one.h };
+}

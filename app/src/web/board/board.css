@@ -1,0 +1,169 @@
+/* ボード（F78）の見た目：上のバー・グリッド・ストリップ・フォーカス・比較・左のフレーム一覧。`main.tsx` で、`flow.css` の次に読む。
+   色は、アプリのトークン（`styles/app.css` の `:root`：ライト・ダークは `light-dark()`）。**色だけで区別しない**：選びは太い枠＋`aria-current`・状態は文字・数。押す場所は 24px 以上。クラス名は、列挙の表から引く（`lib/boardNames.ts`）。AI の文字から、CSS を作らない。
+   **アニメーション・`transition` を入れない**（書き出し〔BD4〕と、見え方・動きの差を作らないため：書き出しは、このファイルを、そのまま使う）。クラス名・属性（`.bd-*`・`data-zoomed`・`--fz`・`--fr`）を、変えない。
+   印・番号の丸（BD2・BD3）は、画像の上（`.bd-world` の中）に置く：画面の上で一定の大きさにするため、`--fz`（倍率の逆数）・`--fr`（縁の太さ）を使う（`.bd-world` の `--u`＝画面の 1px）。 */
+
+/* 本文（`#docscroll`）は、ボードのあいだ、スクロールしない：余白をなくし、`#article.board` が、縦に積む（上のバー・舞台）。中で、グリッド・フィルムの帯が、それぞれスクロールする。フロー・スライドと同じ作り */
+#docscroll:has(> #article.board) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+#article.board { --bd-ink-on-badge: light-dark(#fff, #18181b); --bd-img-bg: #fbfbf9; flex: 1 1 0; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.bd-msg { margin: auto; padding: 24px; color: var(--muted); }
+
+/* 上のバー：view の切り替え（アイコンのボタン）・フレームの数・（狭い窓だけ）一覧の案内 */
+.bd-top { position: relative; z-index: 4; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 4px 12px; border-bottom: 1px solid var(--line); background: var(--paper); font-size: var(--fs-s); color: var(--muted); }
+.bd-seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); }
+.bd-seg button.iconbtn { width: 28px; height: 28px; }
+.bd-seg button.iconbtn[aria-pressed="true"] { background: var(--accent-a10); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.bd-seg button.iconbtn svg.lucide { width: 16px; height: 16px; }
+.bd-info { white-space: nowrap; }
+.bd-hint { display: none; } /* 狭い窓（760px 以下）だけ：一覧の案内 */
+
+/* ---- 画像（`FrameImage`）：箱いっぱい。箱は、呼ぶ側が決める（縦横比・大きさ） ---- */
+.bd-fimg { position: absolute; inset: 0; display: block; }
+.bd-fimg img { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; user-select: none; }
+.bd-fimg-missing { background: var(--hover); }
+.bd-imgmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8px; text-align: center; font-size: calc(var(--fs-s) * var(--fz, 1)); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; pointer-events: none; }
+.bd-imgwarn { position: absolute; left: 0; bottom: 0; margin: 6px; padding: 0 8px; max-width: calc(100% - 12px); font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--warn); background: var(--card); border: 1px solid var(--warn); border-radius: 10px; transform: scale(var(--fz, 1)); transform-origin: left bottom; pointer-events: none; }
+
+/* 縦横比（`board.aspect`）：グリッド・縮小図・左の一覧の枠。画像は、枠の中に、全体が入るように置く */
+.a-4-3 { aspect-ratio: 4 / 3; }
+.a-16-9 { aspect-ratio: 16 / 9; }
+.a-3-4 { aspect-ratio: 3 / 4; }
+.a-9-16 { aspect-ratio: 9 / 16; }
+.a-1-1 { aspect-ratio: 1 / 1; }
+
+/* 番号の丸（フレームの位置） */
+.bd-no { position: absolute; left: 8px; top: 8px; z-index: 2; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--tip-bg); border: 1px solid var(--tip-edge); color: var(--tip-ink); font-size: 12px; line-height: 22px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
+.bd-no.s { left: 4px; top: 4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; font-size: 11px; line-height: 16px; }
+.bd-chip { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); line-height: 1.4; color: var(--muted); white-space: nowrap; }
+.bd-chip.acc { color: var(--accent-ink); }
+.bd-chip svg.lucide { width: 12px; height: 12px; }
+
+/* ---- グリッド ---- */
+.bd-scroll { flex: 1 1 0; min-height: 0; overflow: auto; padding: 16px; background: var(--surface); }
+.bd-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; align-content: start; grid-auto-rows: max-content; }
+/* 画面の外のカードは、描画を省く（100 フレームでも、軽く：`content-visibility`）。高さの見積もりは、実際の高さに近く（スクロールの長さが、大きく動かない） */
+.bd-card { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-l); overflow: hidden; content-visibility: auto; contain-intrinsic-size: auto 340px; }
+.bd-card:hover { box-shadow: var(--shadow-pop); }
+.bd-card.cur { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-a22); }
+.bd-card:has(.bd-card-main:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 押せる本体は、題・説明・メモ・札の部分。カード全体を、その `::after` が覆う（画像の上の「フォーカスで開く」は、その上） */
+.bd-card-main { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.bd-card-main::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.bd-card-main:focus-visible { outline: 0; }
+.bd-im { order: -1; position: relative; display: block; background: var(--bd-img-bg); border-bottom: 1px solid var(--line); }
+.bd-bd { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 9px; min-width: 0; }
+.bd-tt { font-weight: 600; font-size: var(--fs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bd-cp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-height: 4.5em; font-size: var(--fs-s); line-height: 1.5; color: var(--ink-2); }
+.bd-nt { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 1.5; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.bd-nt > span { overflow: hidden; text-overflow: ellipsis; }
+.bd-nt svg.lucide { flex: none; width: 12px; height: 12px; }
+.bd-nt.none { opacity: 0.65; }
+.bd-chips { display: flex; flex-wrap: wrap; gap: 4px 10px; min-height: 18px; margin-top: 2px; }
+/* 「フォーカスで開く」：画像の右下。マウスを置く・フォーカスが入ると出る（`visibility`：隠れている間は、Tab の止まりにも、ならない）。タッチ端末では、いつも出ている */
+.bd-quick { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; gap: 4px; visibility: hidden; }
+.bd-card:hover .bd-quick, .bd-card:focus-within .bd-quick { visibility: visible; }
+@media (hover: none) { .bd-quick { visibility: visible; } }
+.bd-quick button { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; font-size: var(--fs-s); color: var(--tip-ink); background: var(--tip-bg); border: 1px solid var(--tip-edge); border-radius: var(--r); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer; }
+.bd-quick button:hover { background: light-dark(#3f3f46, #52525b); }
+.bd-quick button svg.lucide { width: 13px; height: 13px; }
+
+/* ---- 舞台（ストリップ・フォーカス・比較で共通） ---- */
+.bd-stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+/* 窓：はみ出しは隠す・ポインター操作（ドラッグで移動）。拡大していれば、つかめる手 */
+.bd-vp { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--surface); }
+.bd-vp[data-zoomed="true"] { cursor: grab; }
+.bd-vp[data-zoomed="true"]:active { cursor: grabbing; }
+/* 中身：`transform` だけで動く（`useStageViewport`）。`will-change` は付けない（拡大したとき、ぼやけない：倍率が変わるたびに、描き直す）。`--u`＝画面の上の 1px（倍率の逆数） */
+.bd-world { --u: calc(1px * var(--fz, 1)); position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--bd-img-bg); outline: calc(1px * var(--fr, 1)) solid var(--line-strong); box-shadow: 0 1px 8px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.5)); }
+
+/* 操作帯 */
+.bd-controls { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 4px 12px; border-top: 1px solid var(--line); background: var(--paper); font-size: var(--fs-s); color: var(--ink-2); }
+.bd-controls button.iconbtn { width: 28px; height: 28px; }
+.bd-controls button.iconbtn svg.lucide { width: 15px; height: 15px; }
+.bd-pos { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+/* 進み具合の線：押せるバー（細い線を見せ、押せる高さは 16px） */
+.bd-bar { position: relative; flex: 1 1 60px; min-width: 40px; height: 16px; padding: 0; background: none; border: 0; cursor: pointer; }
+.bd-bar::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 4px; border-radius: 2px; background: var(--line); }
+.bd-bar i { position: absolute; left: 0; top: 6px; height: 4px; border-radius: 2px; background: var(--accent); }
+.bd-zoom { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+.bd-pct { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.bd-vseg { display: inline-flex; align-items: center; gap: 2px; }
+.bd-vseg button { height: 24px; padding: 0 8px; font-size: var(--fs-s); color: var(--ink-2); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-s); cursor: pointer; }
+.bd-vseg button.iconbtn { width: 28px; padding: 0; }
+.bd-vseg button[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-a10); border-color: var(--accent); font-weight: 600; }
+.bd-sel { height: 24px; padding: 0 4px; font-size: var(--fs-s); }
+.bd-range { width: 120px; max-width: 30vw; accent-color: var(--accent); }
+
+/* 解説欄：番号の丸・題・（画像の版）・説明・変更の説明・メモ */
+/* 高さは固定（フレームによって、説明の長さが違っても、上の画像の窓が、伸び縮みしない：フレームを移したとき、画像が跳ねない・全体表示の倍率が変わらない）。あふれたら、中でスクロール */
+.bd-cap { flex: none; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px 18px; height: 104px; overflow: auto; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--paper); }
+.bd-c1 { flex: 2 1 300px; min-width: 0; }
+.bd-c2 { flex: 1 1 200px; min-width: 0; }
+.bd-cap h5 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs); font-weight: 600; }
+.bd-cap-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-fno { display: inline-grid; place-items: center; flex: none; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--tip-bg); border: 1px solid var(--tip-edge); color: var(--tip-ink); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bd-cap p { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.bd-cap .bd-change b { margin-right: 0.8em; font-weight: 600; color: var(--accent-ink); }
+.bd-memo { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-s); color: var(--muted); overflow-wrap: anywhere; }
+.bd-memo svg.lucide { flex: none; width: 13px; height: 13px; margin-top: 3px; }
+
+/* フィルムの帯（ストリップ）：縮小図が横に並ぶ。上下の穴は飾り */
+.bd-film { flex: none; display: flex; gap: 10px; padding: 16px 12px; overflow-x: auto; border-top: 1px solid var(--line); background-color: var(--surface);
+  background-image: repeating-linear-gradient(90deg, var(--line-strong) 0 7px, transparent 7px 15px), repeating-linear-gradient(90deg, var(--line-strong) 0 7px, transparent 7px 15px);
+  background-size: 100% 4px; background-repeat: no-repeat; background-position: 0 5px, 0 calc(100% - 5px); }
+.bd-si { flex: none; width: 128px; padding: 0; text-align: left; background: none; border: 0; cursor: pointer; color: inherit; font: inherit; }
+.bd-thumb { position: relative; display: block; margin-bottom: 3px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--bd-img-bg); overflow: hidden; }
+.bd-si:hover .bd-thumb { border-color: var(--muted); }
+.bd-si.cur .bd-thumb { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-a22); }
+.bd-lb { display: block; font-size: 11px; line-height: 1.4; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bd-si.cur .bd-lb { color: var(--ink); font-weight: 600; }
+
+/* ---- 比較 ---- */
+.bd-world.bd-cmp[data-cmp="side"] { background: none; outline: 0; box-shadow: none; } /* 並べる：2 枚の間は、地のまま（枠・影は、それぞれの `.bd-pane` が持つ） */
+.bd-cmp .bd-layer { position: absolute; inset: 0; }
+.bd-cmp .bd-pane { position: absolute; left: 0; top: 0; background: var(--bd-img-bg); outline: calc(1px * var(--fr, 1)) solid var(--line-strong); box-shadow: 0 1px 8px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.5)); }
+/* 仕切り：押せる幅 24px（画面の上）・線は 2px・つまみ。画面の上で一定の大きさ（`--u`） */
+.bd-div { position: absolute; top: 0; bottom: 0; z-index: 5; width: calc(24 * var(--u)); margin-left: calc(-12 * var(--u)); cursor: ew-resize; touch-action: none; }
+.bd-div::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: calc(2 * var(--u)); margin-left: calc(-1 * var(--u)); background: var(--fill); box-shadow: 0 0 0 var(--u) rgba(255, 255, 255, 0.55); }
+.bd-div .grip { position: absolute; left: 0; top: 50%; display: grid; place-items: center; width: calc(24 * var(--u)); height: calc(28 * var(--u)); margin-top: calc(-14 * var(--u)); border-radius: calc(14 * var(--u)); color: #fff; background: var(--fill); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+.bd-div .grip svg { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
+.bd-vtag { position: absolute; top: calc(8 * var(--u)); z-index: 6; height: calc(20 * var(--u)); padding: 0 calc(8 * var(--u)); border-radius: calc(10 * var(--u)); font-size: calc(11 * var(--u)); font-weight: 600; line-height: calc(20 * var(--u)); white-space: nowrap; color: var(--tip-ink); background: var(--tip-bg); border: var(--u) solid var(--tip-edge); pointer-events: none; }
+.bd-vtag.l { left: calc(8 * var(--u)); }
+.bd-vtag.r { right: calc(8 * var(--u)); color: #fff; background: var(--fill); border-color: var(--fill); }
+.bd-vtag .x { margin-left: 0.3em; font-weight: 500; }
+.bd-empty { display: flex; }
+.bd-emptymsg { margin: auto; max-width: 360px; padding: 24px; text-align: center; color: var(--muted); }
+.bd-emptymsg p { margin: 0 0 6px; }
+
+/* ---- 左のフレーム一覧（`layout/FrameList.tsx`）：縮小図・題。選んでいる行は、太い枠＋背景（色だけにしない：`aria-current`） ---- */
+.bd-list .toc-item { flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 8px; }
+.bd-list .toc-item .t { flex: none; font-size: var(--fs-s); }
+.bd-list .toc-row.cur { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent), inset 0 0 0 1px var(--accent-line); }
+.bd-item[aria-current="true"] { color: var(--accent-ink); font-weight: 700; }
+.bd-lthumb { position: relative; display: block; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--bd-img-bg, #fbfbf9); overflow: hidden; }
+.toc-row.cur .bd-lthumb { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-a22); }
+.bd-rev { position: absolute; right: 4px; bottom: 3px; z-index: 2; padding: 0 5px; font-size: 10px; line-height: 16px; font-weight: 600; color: var(--accent-ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; pointer-events: none; }
+
+/* ---- 狭い窓 ---- */
+@media (max-width: 760px) {
+  .bd-info { display: none; }
+  .bd-hint { display: inline; }
+}
+@media (max-width: 560px) {
+  .bd-top { padding: 4px 8px; }
+  .bd-scroll { padding: 10px; }
+  .bd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .bd-cp, .bd-nt { display: none; }
+  .bd-quick button span { display: none; }
+  .bd-quick button { padding: 0 6px; }
+  .bd-controls { gap: 4px; padding: 4px 8px; }
+  .bd-bar { display: none; }
+  .bd-range { width: 90px; }
+  .bd-cap { height: 70px; padding: 6px 10px; }
+  .bd-c2 { display: none; }
+  .bd-si { width: 96px; }
+  .bd-film { padding: 14px 8px; }
+}
+@media (max-width: 420px) {
+  .bd-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,98 @@
+// ストリップ・フォーカス（書き込み）の舞台（F78）：窓（`.bd-vp`）に、大きな 1 枚（`.bd-world`：`transform` だけで動く）・その下に操作帯（◀ ▶・進み具合・画像の版・拡大縮小）・解説欄・（ストリップだけ）フィルムの帯。
+// **ストリップとフォーカスは、同じ部品**（同じ場所に描く：切り替えても、拡大縮小・移動の姿勢を保つ）。BD1 では、フォーカスは、読むだけ（道具の帯・印の層は、BD3）。
+// 拡大縮小・移動は、`useStageViewport`（純粋な計算：`viewport.ts`・`lib/zoom.ts`）。フレームを移ると、全体に戻る。画像の版（`v1`・`v2`）は、`asset.hist` から（`compareMath.picsOf`）：ストリップ・フォーカスで、前の画像も見られる。
+// BD2（コメント）・BD3（書き込み）が、画像の上（`.bd-world` の中。`FrameImage` の次）に、印の層（SVG：番号の丸・印・描いている線）を足す。丸・印は、`--fz`・`--fr`（`useStageViewport`）で、画面の上で一定の大きさにする。
+import type { Board, BoardFrame } from '../../shared/board';
+import { assetSrcOfRef } from '../lib/assetUrl';
+import { BOARD_TEXT, revText } from '../lib/boardText';
+import { useBoardSel } from '../store/boardSel';
+import { BoardControls } from './BoardControls';
+import { BoardStrip } from './BoardStrip';
+import { type Pic, picOf, picsOf } from './compareMath';
+import { FrameCaption } from './FrameCaption';
+import { FrameImage } from './FrameImage';
+import { useStageViewport } from './useStageViewport';
+import { natOfFrame } from './viewport';
+
+export function BoardStage({
+  slug,
+  page,
+  board,
+  mode,
+}: {
+  slug: string;
+  /** `slug/page`（姿勢の覚え） */
+  page: string;
+  board: Board;
+  mode: 'strip' | 'draw';
+}) {
+  const cur = useBoardSel((s) => s.cur);
+  const ver = useBoardSel((s) => s.ver);
+  const i = Math.max(
+    0,
+    board.frames.findIndex((f) => f.id === cur),
+  );
+  const frame = board.frames[i] as BoardFrame; // ボードは、1 つ以上のフレームを持つ（検査済み）
+  const pics = picsOf(frame);
+  const pic: Pic = picOf(pics, ver[frame.id]);
+  const nat = pic.w && pic.h ? { w: pic.w, h: pic.h } : natOfFrame(frame, board.aspect);
+  const vpt = useStageViewport({ nat, resetKey: `${frame.id}|${pic.image}`, page });
+  const n = board.frames.length;
+  const step = (dir: 'prev' | 'next'): void => useBoardSel.getState().step(dir);
+
+  return (
+    <div className="bd-stage" data-mode={mode}>
+      {/* biome-ignore lint/a11y/useSemanticElements: 画像の窓（ドラッグで移動・ホイールで拡大縮小・ダブルクリックで全体 ↔ 等倍）。名前を持つ入れ物（`fieldset` は、枠線・余白の、既定の見た目を持つ）。キーボードは、操作帯のボタンと ← → */}
+      <div
+        ref={vpt.vp}
+        className="bd-vp"
+        role="group"
+        aria-label={BOARD_TEXT.stageLabel}
+        data-zoomed="false"
+        {...vpt.handlers}
+      >
+        <div ref={vpt.world} className="bd-world" style={{ width: nat.w, height: nat.h }}>
+          <FrameImage
+            src={assetSrcOfRef(slug, pic.image)}
+            name={pic.image}
+            alt={frame.title}
+            size={pic.w && pic.h ? { w: pic.w, h: pic.h } : null}
+          />
+        </div>
+      </div>
+      <BoardControls
+        i={i}
+        n={n}
+        pct={vpt.pct}
+        onZoomIn={vpt.zoomIn}
+        onZoomOut={vpt.zoomOut}
+        onFit={vpt.fit}
+        onPrev={() => step('prev')}
+        onNext={() => step('next')}
+        onJump={(f) => {
+          const to = board.frames[Math.min(n - 1, Math.max(0, Math.floor(f * n)))];
+          if (to) useBoardSel.getState().select(to.id);
+        }}
+      >
+        {pics.length > 1 ? (
+          // biome-ignore lint/a11y/useSemanticElements: 操作帯の中の、ボタンの組（fieldset は、枠線・余白の、既定の見た目を持つ）
+          <span className="bd-vseg" role="group" aria-label={BOARD_TEXT.versions}>
+            {[...pics].reverse().map((p) => (
+              <button
+                type="button"
+                key={p.image}
+                aria-pressed={p.image === pic.image}
+                title={`画像の版：${revText(p.rev ?? 1)}${p.current ? '（最新）' : ''}`}
+                onClick={() => useBoardSel.getState().setVer(frame.id, p.current ? null : p.rev)}
+              >
+                {revText(p.rev ?? 1)}
+              </button>
+            ))}
+          </span>
+        ) : null}
+      </BoardControls>
+      <FrameCaption frame={frame} n={i + 1} rev={pics.length > 1 ? (pic.rev ?? 1) : null} />
+      {mode === 'strip' ? <BoardStrip slug={slug} board={board} /> : null}
+    </div>
+  );
+}

@@ -2,6 +2,7 @@
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { useServerEvents } from './api/events';
 import { usePage, useTopic, useTopics } from './api/queries';
+import { BoardView } from './board/BoardView';
 import { CompareView } from './compare/CompareView';
 import type { ArticleProps } from './contracts';
 import { Article } from './doc/Article';
@@ -34,7 +35,7 @@ import { isImeKey } from './lib/keys';
 import { navigate, type Route, useRoute } from './lib/route';
 import { useResolvedTheme } from './lib/theme';
 import { docTitle } from './lib/turn';
-import { buildView, isFlowPage, isHtmlPage, type View } from './lib/view';
+import { buildView, isBoardPage, isFlowPage, isHtmlPage, type View } from './lib/view';
 import { Connectors } from './overlay/Connectors';
 import { DensityStrip } from './overlay/DensityStrip';
 import { Overlays } from './overlay/Overlays';
@@ -65,10 +66,17 @@ export function App() {
   // 完全な HTML のページ（`kind: 'html'`）：前の版の本文は要らない（変更を重ねる・差分は出さない）。本文の取得（`usePage`）は、HTML のソース（保存が使う）
   const isHtml = !!view && isHtmlPage(view);
   const isFlow = !!view && isFlowPage(view); // フローのページ（F77）：検査済みのデータを、React が描く（`flow/FlowView.tsx`）。前の版の本文は要らない。保存は、原本の文字（`usePage`）から（`SaveFlow`）
+  const isBoard = !!view && isBoardPage(view); // ボードのページ（F78）：同じく、検査済みのデータを、React が描く（`board/BoardView.tsx`）。前の版の本文は要らない（比較は、画像の版〔`asset.hist`〕から）
   const pageQ = usePage(view?.slug ?? null, view?.page ?? 'root', view?.version ?? 0);
-  const prevQ = usePage(view?.slug ?? null, view?.page ?? 'root', isHtml || isFlow ? 0 : (view?.version ?? 0) - 1);
+  const prevQ = usePage(
+    view?.slug ?? null,
+    view?.page ?? 'root',
+    isHtml || isFlow || isBoard ? 0 : (view?.version ?? 0) - 1,
+  );
   const ready =
-    !!view && pageQ.data !== undefined && (view.version === 1 || isHtml || isFlow || prevQ.data !== undefined);
+    !!view &&
+    pageQ.data !== undefined &&
+    (view.version === 1 || isHtml || isFlow || isBoard || prevQ.data !== undefined);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const { w, side, sideShown, drawer, autoHidden, narrow } = usePanelGeometry();
@@ -119,14 +127,15 @@ export function App() {
     held.current = {
       view,
       markdown: pageQ.data ?? '',
-      prevMarkdown: view.version > 1 && !isHtml && !isFlow ? (prevQ.data ?? null) : null,
+      prevMarkdown: view.version > 1 && !isHtml && !isFlow && !isBoard ? (prevQ.data ?? null) : null,
     };
 
-  // 本文（Markdown の DOM）がないあいだ（案内・フローのページ）、DocModel を残さない
+  // 本文（Markdown の DOM）がないあいだ（案内・フローのページ・ボードのページ）、DocModel を残さない（フローは、自分の書き手〔`useFlowComments`〕が、位置の表を書く。ボードは、BD2 が書き手を足すまで、空）
   const flowShown = !!held.current && isFlowPage(held.current.view);
+  const boardShown = !!held.current && isBoardPage(held.current.view);
   useEffect(() => {
-    if (notice !== null) useDoc.getState().setModel(null);
-  }, [notice]);
+    if (notice !== null || boardShown) useDoc.getState().setModel(null);
+  }, [notice, boardShown]);
 
   // 本文の中のページへのリンクを押したら、入力欄の対象は、閉じる
   useEffect(() => {
@@ -145,6 +154,8 @@ export function App() {
   else if (compare && view) body = <CompareView view={view} compare={compare} />;
   else if (held.current && flowShown)
     body = <FlowView key={`${held.current.view.slug}/${held.current.view.page}`} {...held.current} />;
+  else if (held.current && boardShown)
+    body = <BoardView key={`${held.current.view.slug}/${held.current.view.page}`} {...held.current} />;
   else if (held.current)
     body = isHtmlPage(held.current.view) ? <PageFrame {...held.current} /> : <Article {...held.current} />;
   else body = <Notice text="" />;
@@ -190,7 +201,7 @@ export function App() {
           <DensityStrip view={comparing ? null : view} scrollRef={scrollRef} />
           {/* 見せている本文が、いまのページ・版のものでない間（取得中・取得に失敗）は、コメントの入口を出さない：食い違う本文に、コメントを付けないため */}
           <Interact
-            view={!comparing && !flowShown && held.current?.view.key === view?.key ? view : null}
+            view={!comparing && !flowShown && !boardShown && held.current?.view.key === view?.key ? view : null}
             scrollRef={scrollRef}
           />
         </main>
