@@ -1,7 +1,7 @@
 /* フローのコメントの印（F77）。`flow.css`（表示）の続き（版の違いの印は `flowdiff.css`）。色は、トークン（`light-dark()` で、ライト・ダークとも）。色だけで区別しない：丸は数・「✓」・読み上げ。 */
 
-/* 番号の丸：カードの右上の角・線の札の右上。大きさは、拡大縮小に関わらず、画面の上で一定（`--fz`：キャンバスが、倍率の逆数を入れる）。押せる大きさは 24px 以上（高さは 24.2px：拡大縮小の掛け算の丸めで、24px を切らない） */
-.fm { position: absolute; z-index: 3; display: inline-flex; align-items: center; justify-content: center; gap: 1px; box-sizing: border-box; min-width: 24px; height: 24.2px; padding: 0 6px; font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; background: var(--fill); border: 0; border-radius: 999px; box-shadow: 0 0 0 2px var(--fl-bg); cursor: pointer; transform: translate(-50%, -50%) scale(var(--fz, 1)); }
+/* 番号の丸：カードの右上の角・線の札の右上。大きさは、拡大縮小に関わらず、画面の上で一定（`--fz`：キャンバスが、倍率の逆数を入れる）。押せる大きさは 24px 以上（高さ・最小の幅は 24.2px：拡大縮小の掛け算の丸めで、24px を切らない） */
+.fm { position: absolute; z-index: 3; display: inline-flex; align-items: center; justify-content: center; gap: 1px; box-sizing: border-box; min-width: 24.2px; height: 24.2px; padding: 0 6px; font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; background: var(--fill); border: 0; border-radius: 999px; box-shadow: 0 0 0 2px var(--fl-bg); cursor: pointer; transform: translate(-50%, -50%) scale(var(--fz, 1)); }
 .fm svg.lucide { width: 12px; height: 12px; }
 .fm-yours { background: var(--accent-deep); } /* あなたの番 */
 .fm-done { background: var(--done-fill); } /* 解決済みだけ：「✓」つき */
