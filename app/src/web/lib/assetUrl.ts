@@ -5,14 +5,7 @@
 // そこで、**区切りごとに、いったん戻してから、エンコードし直す**：すでにエンコード済みの参照も、生の文字の参照（資料の生の HTML の `<img src>`）も、同じ URL になる（べき等）。
 // 戻せない符号（`100%.png` の `%` 単独）は、生の文字として扱う。
 
-/** `decodeURIComponent`。壊れた符号（`%` の後が 16 進でない）は、戻さず、そのまま（生の文字として、あとでエンコードされる） */
-function decodePart(part: string): string {
-  try {
-    return decodeURIComponent(part);
-  } catch {
-    return part;
-  }
-}
+import { safeDecode } from './dom';
 
 /**
  * 資料の画像の参照（`assets/…`・`./…`・名前だけ）→ `/asset/<トピック>/<パス>`（区切りごとに、1 度だけエンコードした URL）。
@@ -23,7 +16,7 @@ export function assetSrcOfRef(topic: string, ref: string): string {
     .replace(/^\.\//, '')
     .replace(/^assets\//, '')
     .split('/')
-    .map((part) => encodeURIComponent(decodePart(part)));
+    .map((part) => encodeURIComponent(safeDecode(part)));
   return `/asset/${encodeURIComponent(topic)}/${parts.join('/')}`;
 }
 

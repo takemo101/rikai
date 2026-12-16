@@ -27,7 +27,9 @@ function parseChanged(raw: string): ChangedEvent | null {
     const o = v as Record<string, unknown>;
     if (o.topics === true) return { topics: true };
     if (typeof o.slug === 'string' && typeof o.rev === 'number') return { slug: o.slug, rev: o.rev };
-  } catch {}
+  } catch {
+    // JSON でない通知は、読めない通知として扱う（呼び手が全体を取り直す）
+  }
   return null;
 }
 

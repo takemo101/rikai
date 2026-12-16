@@ -4,13 +4,14 @@
 // - usePage：版は変わらないので、staleTime: Infinity
 import { type QueryClient, type UseQueryResult, useQuery } from '@tanstack/react-query';
 import type { InferResponseType } from 'hono/client';
-import { type Flow, serializeFlow } from '../../shared/flow';
+import { serializeFlow } from '../../shared/flow';
 import type { Meta, Thread } from '../../shared/types';
 import { useUi } from '../store/ui';
 import { api, read } from './client';
 import { POLL_MS } from './queryClient';
 
 type TopicsResponse = InferResponseType<typeof api.api.topics.$get, 200>;
+type PageResponse = InferResponseType<(typeof api.api.page)[':slug'][':page'][':v']['$get'], 200>;
 type TopicResponse = InferResponseType<(typeof api.api.topic)[':slug']['$get'], 200>;
 
 /** 一覧の 1 件：読める形式（unsupported: false）か、読めない新しい形式（unsupported: true） */
@@ -105,7 +106,7 @@ export function usePage(slug: string | null, page: string, version: number): Use
     enabled: slug !== null && version >= 1,
     staleTime: Number.POSITIVE_INFINITY,
     queryFn: async () => {
-      const r = await read<{ markdown: string } | { kind: 'html'; html: string } | { kind: 'flow'; flow: Flow }>(
+      const r = await read<PageResponse>(
         await api.api.page[':slug'][':page'][':v'].$get({
           param: { slug: slug ?? '', page, v: String(version) },
         }),

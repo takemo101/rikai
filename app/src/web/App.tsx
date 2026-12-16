@@ -62,7 +62,7 @@ export function App() {
 
   // 完全な HTML のページ（`kind: 'html'`）：前の版の本文は要らない（変更を重ねる・差分は出さない）。本文の取得（`usePage`）は、HTML のソース（保存が使う）
   const isHtml = !!view && isHtmlPage(view);
-  const isFlow = !!view && isFlowPage(view); // フローのページ（F77）：検査済みのデータを、React が描く（`flow/FlowView.tsx`）。前の版の本文は要らない・コメントの入口は、まだ出さない（続く段階）。保存は、原本の文字（`usePage`）から（`SaveFlow`）
+  const isFlow = !!view && isFlowPage(view); // フローのページ（F77）：検査済みのデータを、React が描く（`flow/FlowView.tsx`）。前の版の本文は要らない。保存は、原本の文字（`usePage`）から（`SaveFlow`）
   const pageQ = usePage(view?.slug ?? null, view?.page ?? 'root', view?.version ?? 0);
   const prevQ = usePage(view?.slug ?? null, view?.page ?? 'root', isHtml || isFlow ? 0 : (view?.version ?? 0) - 1);
   const ready =
@@ -123,8 +123,8 @@ export function App() {
   // 本文（Markdown の DOM）がないあいだ（案内・フローのページ）、DocModel を残さない
   const flowShown = !!held.current && isFlowPage(held.current.view);
   useEffect(() => {
-    if (notice !== null || flowShown) useDoc.getState().setModel(null);
-  }, [notice, flowShown]);
+    if (notice !== null) useDoc.getState().setModel(null);
+  }, [notice]);
 
   // 本文の中のページへのリンクを押したら、入力欄の対象は、閉じる
   useEffect(() => {
