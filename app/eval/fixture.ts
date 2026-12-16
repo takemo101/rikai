@@ -7,7 +7,9 @@ import { createActions } from '../src/server/actions';
 import { type Agent, createAgent, type PeekResult } from '../src/server/agent';
 import { createStore } from '../src/server/store';
 import { HttpError } from '../src/server/util';
+import { type BOARD_LABELS, type Board, boardLabelOfText, readBoard } from '../src/shared/board';
 import { type Flow, readFlow } from '../src/shared/flow';
+import { imageNamesIn, MOCK_IMAGE_NAME, mockImage } from './board-assets';
 import { visibleText } from './html-page';
 import type { Applied, ScoreSpec } from './score';
 import type { CommentSpec, EvalCase } from './types';
@@ -26,7 +28,7 @@ export interface Fixture {
   /** AI が見る、`rikai status` の出力 */
   statusJson: string;
   /** 見せたページの、最新版のファイルと全文（Markdown のページは Markdown・HTML のページは HTML） */
-  files: { id: string; file: string; kind: 'md' | 'html' | 'flow'; body: string }[];
+  files: { id: string; file: string; kind: 'md' | 'html' | 'flow' | 'board'; body: string }[];
   spec: ScoreSpec;
   /** AI の apply の入力を、本物の cmdApply に流す（この fixture では、1 回だけ） */
   apply(payload: unknown): Applied;
@@ -40,8 +42,29 @@ function flowLabel(ref: NonNullable<NonNullable<CommentSpec['anchor']>['flow']>,
   return `線：${titleOf(ref.from)} → ${titleOf(ref.to)}${ref.label ? `（${ref.label}）` : ''}`;
 }
 
+/** ボードのコメントのラベル（`poll` の `anchor.label`：「フレーム n：題」）と、付け先（`frame.id`・付けた時点の画像の名前）。ルートのボードから引く */
+function boardAnchor(
+  ref: NonNullable<NonNullable<CommentSpec['anchor']>['board']>,
+  board: Board | null,
+  caseId: string,
+): { label: string; board: Record<string, unknown> } {
+  const at = board?.frames.findIndex((f) => f.id === ref.frame) ?? -1;
+  const frame = board?.frames[at];
+  if (!frame) throw new Error(`${caseId}: ボードに、フレームがない: ${ref.frame}`);
+  return {
+    label: `フレーム ${at + 1}：${frame.title}`,
+    board: { frame: { id: frame.id, image: frame.image }, ...(ref.marks ? { marks: ref.marks } : {}) },
+  };
+}
+
 /** quote の前後の文脈（画面が付けるものと同じ考え方：資料の本文での、前後 64 字） */
-function anchorOf(root: string, c: CommentSpec, caseId: string, flow: Flow | null): Record<string, unknown> | null {
+function anchorOf(
+  root: string,
+  c: CommentSpec,
+  caseId: string,
+  flow: Flow | null,
+  board: Board | null,
+): Record<string, unknown> | null {
   const a = c.anchor;
   if (!a) return null;
   const quote = a.quote ?? '';
@@ -54,8 +77,10 @@ function anchorOf(root: string, c: CommentSpec, caseId: string, flow: Flow | nul
     suffix = root.slice(at + quote.length, at + quote.length + CONTEXT);
   }
   // スライド全体へのコメント（ワンクリックのラベル）：画面が付けるものと同じ形（`label`＝「スライド n：題」）
+  const onBoard = a.board ? boardAnchor(a.board, board, caseId) : null;
   const label =
     a.label ??
+    onBoard?.label ??
     (a.slide && !quote
       ? `スライド ${a.slide.n ?? ''}：${a.slide.title ?? a.slide.id}`
       : a.flow
@@ -66,10 +91,28 @@ function anchorOf(root: string, c: CommentSpec, caseId: string, flow: Flow | nul
     prefix,
     suffix,
     label,
+    ...(onBoard ? { board: onBoard.board } : {}),
     ...(a.rect ? { rect: a.rect } : {}),
     ...(a.slide ? { slide: a.slide } : {}),
     ...(a.flow ? { flow: a.flow } : {}),
   };
+}
+
+/** ワンクリックのラベル（「わからない」「わかった」）のコメントのフレームの `id`：本文が、ラベルの定数と同じ（`BOARD_LABELS`） */
+const labelled = (items: Feedback['items'], id: (typeof BOARD_LABELS)[number]['id']): string[] =>
+  items.flatMap((i) =>
+    i.anchor?.board && !i.anchor.board.marks && boardLabelOfText(i.new[0]?.text) === id
+      ? [i.anchor.board.frame.id]
+      : [],
+  );
+
+/** 作り物の画像を、`assets/` に置く（まだないものだけ。`apply` が受ける名前の形のものだけ：ほかは、本物の `cmdApply` が断る） */
+function putMockImages(dir: string, names: string[]): void {
+  const assets = path.join(dir, '.rikai', TOPIC, 'assets');
+  fs.mkdirSync(assets, { recursive: true });
+  for (const name of new Set(names))
+    if (MOCK_IMAGE_NAME.test(name) && !fs.existsSync(path.join(assets, name)))
+      fs.writeFileSync(path.join(assets, name), mockImage(name));
 }
 
 export function buildFixture(c: EvalCase): Fixture {
@@ -82,22 +125,48 @@ export function buildFixture(c: EvalCase): Fixture {
     const kind = c.kind ?? 'md';
     const html = kind === 'html';
     const title =
-      kind === 'flow' ? '資料' : ((html ? /<h1[^>]*>([^<]+)<\/h1>/ : /^# (.+)$/m).exec(c.root)?.[1] ?? '資料');
+      kind === 'flow' || kind === 'board'
+        ? '資料'
+        : ((html ? /<h1[^>]*>([^<]+)<\/h1>/ : /^# (.+)$/m).exec(c.root)?.[1] ?? '資料');
     // コメントの quote は、ページに見える文字（HTML のページは、タグを除いた文字。画面が付けるものと同じ考え方）。フローのコメントは、文を指さない（カード・線の `id`）
     const shown = html ? visibleText(c.root) : c.root;
     const rootFlow = kind === 'flow' ? readFlow(c.root) : null;
+    const rootBoard = kind === 'board' ? readBoard(c.root) : null;
     store.newTopic(TOPIC, title, '作り物の資料', c.root, kind);
+    // ボード：`new` の版 1 は、画像がない（枠組み）。AI が置いたことにする作り物の画像を置いて、`apply` で版 2（画像の情報が付く）にしてから、コメントを付ける
+    if (rootBoard) {
+      putMockImages(
+        dir,
+        rootBoard.frames.map((f) => f.image),
+      );
+      agent.cmdApply(TOPIC, { revisions: [{ page: 'root', board: rootBoard }] });
+    }
     for (const round of c.rounds) {
-      for (const cm of round.comments)
-        actions.comment({
+      const composites = new Map<string, string>(); // フレームの `id` → 送る画像（`attach` した名前）
+      for (const cm of round.comments) {
+        const thread = actions.comment({
           topic: TOPIC,
           page: 'root',
-          version: 1,
-          anchor: anchorOf(shown, cm, c.id, rootFlow),
+          version: rootBoard ? 2 : 1,
+          anchor: anchorOf(shown, cm, c.id, rootFlow, rootBoard),
           text: cm.text,
           ...(cm.frameMeta !== undefined ? { frameMeta: cm.frameMeta } : {}),
-        });
-      actions.submit({ topic: TOPIC, note: round.note });
+        }).thread;
+        if (cm.resolved) actions.resolve({ topic: TOPIC, thread, resolved: true });
+        const b = cm.anchor?.board;
+        if (b?.composite && !composites.has(b.frame))
+          composites.set(
+            b.frame,
+            actions.attach({ topic: TOPIC, data: mockImage(`composite-${b.frame}.png`).toString('base64') }).name,
+          );
+      }
+      const boards = [...composites].map(([frame, composite]) => ({
+        page: 'root',
+        frame,
+        image: rootBoard?.frames.find((f) => f.id === frame)?.image ?? '',
+        composite,
+      }));
+      actions.submit({ topic: TOPIC, note: round.note, ...(boards.length ? { boards } : {}) });
     }
     const feedback = agent.peek(TOPIC);
     if (feedback.status !== 'feedback') throw new Error(`${c.id}: 未処理の round がない`);
@@ -105,7 +174,10 @@ export function buildFixture(c: EvalCase): Fixture {
     const files = Object.entries(feedback.pages).map(([id, p]) => ({
       id,
       file: p.file,
-      kind: p.kind === 'html' ? ('html' as const) : p.kind === 'flow' ? ('flow' as const) : ('md' as const),
+      kind:
+        p.kind === 'html' || p.kind === 'flow' || p.kind === 'board'
+          ? (p.kind as 'html' | 'flow' | 'board')
+          : ('md' as const),
       body: fs.readFileSync(p.file, 'utf8'),
     }));
     const spec: ScoreSpec = {
@@ -120,6 +192,11 @@ export function buildFixture(c: EvalCase): Fixture {
         cards: feedback.items.flatMap((i) => (i.anchor?.flow?.kind === 'card' ? [i.anchor.flow.id] : [])),
         edges: feedback.items.flatMap((i) => (i.anchor?.flow?.kind === 'edge' ? [i.anchor.flow.id] : [])),
       },
+      commentedBoard: {
+        frames: feedback.items.flatMap((i) => (i.anchor?.board ? [i.anchor.board.frame.id] : [])),
+        confused: labelled(feedback.items, 'confused'),
+        ok: labelled(feedback.items, 'ok'),
+      },
       pages: Object.fromEntries(files.map((f) => [f.id, f.body])),
     };
     return {
@@ -129,6 +206,7 @@ export function buildFixture(c: EvalCase): Fixture {
       files,
       spec,
       apply(payload) {
+        if (c.expect.board) putMockImages(dir, imageNamesIn(payload)); // AI が `assets/` に置いたことにする（ボードのケース）
         try {
           return { ok: true, result: agent.cmdApply(TOPIC, payload) };
         } catch (e) {

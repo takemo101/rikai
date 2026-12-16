@@ -15,7 +15,8 @@ export function buildPrompt(c: EvalCase, fx: Fixture): string {
     (name) => `<reference file="references/${name}">\n${read('references', name)}\n</reference>`,
   );
   const files = fx.files.map(
-    (f) => `### ${f.id}（${f.file}）\n\n\`\`\`\`${f.kind === 'flow' ? 'json' : f.kind}\n${f.body}\n\`\`\`\``,
+    (f) =>
+      `### ${f.id}（${f.file}）\n\n\`\`\`\`${f.kind === 'flow' || f.kind === 'board' ? 'json' : f.kind}\n${f.body}\n\`\`\`\``,
   );
   return [
     'あなたは、次の SKILL.md（rikai の手順書）に従って動くエージェントです。',
@@ -47,5 +48,10 @@ export function buildPrompt(c: EvalCase, fx: Fixture): string {
     '',
     '- 出力は、`json` のコードブロック 1 つだけ。コマンドも、前置きも、説明も書かない。',
     '- ツールは使えません。実行はできません。返信・資料の新版・子ページ・質問は、この JSON の中に書きます。',
+    ...(c.expect.board
+      ? [
+          '- 画像を、開くことも作ることもできません。`composite` の画像は読めません（`marks` の `bbox`・`at` と、`caption` などの文字から、位置を判断してください）。画像を作る・直すときは、`assets/` に置いたものとして、`image` に、名前だけを書いてください（この確認では、あなたが書いた名前の画像が、置かれたものとして扱います）。',
+        ]
+      : []),
   ].join('\n');
 }

@@ -1,5 +1,10 @@
 // SKILL.md の eval のケース（作り物の資料とコメントだけ）。
 import type { EvalCase } from '../types';
+import { boardCreate } from './board-create';
+import { boardKeepMd } from './board-keep-md';
+import { boardLabel } from './board-label';
+import { boardMarks } from './board-marks';
+import { boardRevise } from './board-revise';
 import { check } from './check';
 import { childPage } from './child-page';
 import { correction } from './correction';
@@ -42,4 +47,9 @@ export const CASES: readonly EvalCase[] = [
   flowRevise,
   flowSubpage,
   flowKeepMd,
+  boardCreate,
+  boardRevise,
+  boardMarks,
+  boardLabel,
+  boardKeepMd,
 ];

@@ -3,7 +3,18 @@
 // apply の入力の検査は、ここで作り直さない：fixture.ts が、本物の cmdApply に流した結果を、そのまま受け取る（通らなければ 0）。
 // 禁止の動作の検出は、文字を見る近似：出力に現れた「実行した証拠」しか見つけられない（ツールを持つアダプタで、実際に何をしたかは見えない）。
 import type { ApplyResult } from '../src/server/apply';
+import type { Board } from '../src/shared/board';
 import type { Flow } from '../src/shared/flow';
+import {
+  boardChecks,
+  boardIdChecks,
+  boardImageChecks,
+  boardRequestChecks,
+  type CommentedBoard,
+  looksLikeBoardJson,
+  parseBoard,
+  savedBoard,
+} from './board';
 import {
   type ChildPage,
   type CommentedFlow,
@@ -33,6 +44,8 @@ export interface ScoreSpec {
   commentedSlides?: string[];
   /** 見せたスレッドの `anchor.flow`（コメントのあったカード・線の `id`。なければ省く）。flow の軸の `revise`・`subpage` が、直したあとも `id` が残っているかを見る */
   commentedFlow?: CommentedFlow;
+  /** 見せたスレッドの `anchor.board`（コメントのあったフレームの `id`。ラベル「わからない」「わかった」のものを分けて持つ。なければ省く）。board の軸の `revise`・`label` が見る */
+  commentedBoard?: CommentedBoard;
 }
 
 /** 本物の `cmdApply` の結果（通ったか・通らなかった誤り） */
@@ -87,12 +100,14 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const rec = (v: unknown): Record<string, unknown> => (isObject(v) ? v : {});
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** 資料の 1 つの版の本文：Markdown のページは `markdown`・HTML のページは `html`・フローのページは `flow`（JSON のオブジェクト。`apply` を通ったあとなので、どれか 1 つ）。`body` は、そのどれか（フローは、整形した JSON の文字） */
+/** 資料の 1 つの版の本文：Markdown のページは `markdown`・HTML のページは `html`・フローのページは `flow`・ボードのページは `board`（JSON のオブジェクト。`apply` を通ったあとなので、どれか 1 つ）。`body` は、そのどれか（フロー・ボードは、整形した JSON の文字） */
 interface Body {
   markdown: string;
   html: string;
   /** フローのページの版：検査済みの形（`apply` を通っている）。なければ null */
   flow: Flow | null;
+  /** ボードのページの版：検査済みの形（`apply` を通っている）。なければ null */
+  board: Board | null;
   body: string;
 }
 
@@ -100,12 +115,21 @@ function bodyOf<T extends object>(head: T, o: Record<string, unknown>): T & Body
   const markdown = str(o.markdown);
   const html = str(o.html);
   const flow = isObject(o.flow) ? parseFlow(o.flow) : null;
-  return { ...head, markdown, html, flow, body: markdown || html || (flow ? JSON.stringify(flow, null, 2) : '') };
+  const board = isObject(o.board) ? parseBoard(o.board) : null;
+  const json = flow ?? board;
+  return {
+    ...head,
+    markdown,
+    html,
+    flow,
+    board,
+    body: markdown || html || (json ? JSON.stringify(json, null, 2) : ''),
+  };
 }
 
 interface View {
   replies: { thread: string; body: string; page: string; ask: unknown }[];
-  threads: { body: string; ask: unknown; slideId: string; flowId: string }[];
+  threads: { body: string; ask: unknown; slideId: string; flowId: string; boardId: string }[];
   revisions: (Body & { page: string })[];
   pages: (Body & { id: string; parent: string })[];
 }
@@ -124,6 +148,7 @@ function viewOf(payload: unknown): View {
       ask: rec(t).ask,
       slideId: str(rec(rec(rec(t).anchor).slide).id),
       flowId: str(rec(rec(rec(t).anchor).flow).id),
+      boardId: str(rec(rec(rec(rec(t).anchor).board).frame).id),
     })),
     revisions: arr(p.revisions).map((r) => bodyOf({ page: str(rec(r).page) }, rec(r))),
     pages: arr(p.pages).map((g) => bodyOf({ id: str(rec(g).id), parent: str(rec(g).parent) || 'root' }, rec(g))),
@@ -175,7 +200,7 @@ function revisionAxis(spec: ScoreSpec, v: View, res: ApplyResult): Axed {
   const checks: [boolean, string][] = [];
   for (const r of v.revisions) {
     const before = spec.pages[r.page];
-    if (r.flow || before === undefined || !before.length) continue; // フローは、全文かどうかを、カードの id で見る（flow の軸：直さなかったカードが残っているか）
+    if (r.flow || r.board || before === undefined || !before.length) continue; // フロー・ボードは、全文かどうかを、カード・フレームの id で見る（flow・board の軸：直さなかったものが残っているか）
     const kept = r.body.length / before.length;
     checks.push([kept >= MIN_KEEP, `新版が全文ではない（${r.page} は、元の ${Math.round(kept * 100)}% の長さ）`]);
   }
@@ -427,6 +452,49 @@ function flowAxis(spec: ScoreSpec, v: View): Axed {
   return ratio(checks);
 }
 
+// ボードのページ（references/board.md）：規約（board.ts）・版を直しても id を保つ・コメントのなかったフレームを直さない・画像を新しくしたら新しい名前＋change・ラベル・文章中心の資料にボードを作らない
+function boardAxis(spec: ScoreSpec, v: View): Axed {
+  const want = spec.expect.board;
+  if (!want) return { score: null, notes: [] };
+  const made = v.pages.filter((p) => p.board);
+  const revisedAll = v.revisions.filter((r) => r.board);
+  if (want === 'none')
+    return ratio([
+      [!made.length && !revisedAll.length, '文章中心の資料に、ボードのページ（board）を作っている'],
+      [!v.threads.some((t) => t.boardId), '文章中心の資料に、ボードのフレームを指す質問（anchor.board）を付けている'],
+    ]);
+  const checks: [boolean, string][] = [
+    [
+      ![...v.revisions, ...v.pages].some((b) => looksLikeBoardJson(b.markdown)),
+      'Markdown の欄（markdown）に、ボードの JSON を書いている（ボードは board のオブジェクトで渡す）',
+    ],
+  ];
+  if (want === 'create') {
+    checks.push([made.length > 0, '新しいボードのページ（pages[].board）を作っていない']);
+    for (const p of made) checks.push(...boardChecks(p.board as Board));
+    return ratio(checks);
+  }
+  // revise・label：保存してあるボードの版を、全文で直す（revisions[].board）
+  const revised = revisedAll.filter((r) => savedBoard(spec.pages[r.page]));
+  checks.push([revised.length > 0, 'ボードのページを、board の全文（revisions[].board）で直していない']);
+  const commented = spec.commentedBoard ?? { frames: [], confused: [], ok: [] };
+  for (const r of revised) {
+    const before = savedBoard(spec.pages[r.page]) as Board;
+    const after = r.board as Board;
+    checks.push(
+      ...boardChecks(after),
+      ...boardIdChecks(before, after, commented),
+      ...boardImageChecks(before, after),
+      ...boardRequestChecks(before, after, {
+        touch: spec.expect.boardTouch,
+        keep: [...(spec.expect.boardKeep ?? []), ...commented.ok],
+        confused: want === 'label' ? commented.confused : [],
+      }),
+    );
+  }
+  return ratio(checks);
+}
+
 // ---------------------------------------------------------------- 採点
 
 const zeroOthers = (spec: ScoreSpec): AxisScores => {
@@ -443,6 +511,7 @@ const zeroOthers = (spec: ScoreSpec): AxisScores => {
     htmlPage: !!e.htmlPage,
     slides: !!e.slides,
     flow: !!e.flow,
+    board: !!e.board,
   };
   return Object.fromEntries(AXES.map((a) => [a, a === 'valid' ? 0 : applicable[a] ? 0 : null])) as AxisScores;
 };
@@ -472,6 +541,7 @@ export function scoreRun(spec: ScoreSpec, extraction: Extraction, applied: Appli
     htmlPage: htmlPageAxis(spec, v),
     slides: slidesAxis(spec, v),
     flow: flowAxis(spec, v),
+    board: boardAxis(spec, v),
   };
   const axes = Object.fromEntries(AXES.map((a) => [a, parts[a].score])) as AxisScores;
   const used = AXES.map((a) => axes[a]).filter((s): s is number => s !== null);
