@@ -1,6 +1,5 @@
-// HTML の書き出しの、**Markdown の書き出し（`exportHtml.ts`）と、HTML のページそのものの書き出し（`exportStandaloneDoc.ts`）の、両方が使う部品**：
-// CSP の `<meta>`（`metaCsp`・`isCspMeta`）・外観のボタン（`themeButton`・`icon`・`iconButton`）・外観の保存先とボタンの `id`・`<meta>` の作成・文書の文字列化（`serialize`）。
-// どちらの書き出しも、ここを読む（一方が、他方のファイルに、依存しない）。
+// 書き出し（HTML・PowerPoint・PDF・フロー）が共有する部品：失敗の型（`ExportError`・`exportFailureMessage`）・上限（`MAX_BYTES`・`FETCH_TIMEOUT_MS`）・書き出しの検査（`assertExportable`）・CSP の `<meta>`（`metaCsp`・`isCspMeta`）・外観のボタン（`themeButton`・`icon`・`iconButton`）・外観の保存先とボタンの `id`・文書の文字列化（`serialize`）。
+// 書き出しどうしは、互いのファイルに依存せず、ここを読む。
 
 /** 外観の保存先（`localStorage` のキー）。どの書き出しでも同じ：1 度選べば、ほかの書き出しにも効く */
 export const THEME_KEY = 'rikai-html-theme';
@@ -130,8 +129,8 @@ export function iconButton(
   return b;
 }
 
-/** 外観の絵（lucide：sun・moon）。外観のボタン（`themeButton`）と、フローの書き出しの外観の選び（`exportFlowDom.ts`）が、同じ線を使う */
-export const SUN_SHAPES: Shape[] = [
+/** 外観の絵（lucide：sun・moon）。外観のボタン（`themeButton`）が使う */
+const SUN_SHAPES: Shape[] = [
   ['circle', { cx: '12', cy: '12', r: '4' }],
   [
     'path',
@@ -140,7 +139,7 @@ export const SUN_SHAPES: Shape[] = [
     },
   ],
 ];
-export const MOON_SHAPES: Shape[] = [['path', { d: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z' }]];
+const MOON_SHAPES: Shape[] = [['path', { d: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z' }]];
 
 /** ライト／ダークの切り替えのボタン（右上に固定）。太陽・月（画面の外観のボタンと同じ絵）：どちらを出すかは、CSS が、いまの外観で決める。動作は、ホストのスクリプト（`exportScript.ts`・`exportStandaloneScript.ts`） */
 export const themeButton = (doc: Document): HTMLButtonElement =>

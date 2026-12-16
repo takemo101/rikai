@@ -43,7 +43,7 @@ export interface PptxOptions {
   now?: () => Date;
 }
 
-type Reason = Extract<CaptureResult, { ok: false }>['reason'];
+type Reason = Exclude<Extract<CaptureResult, { ok: false }>['reason'], 'aborted'>;
 interface Miss {
   n: number;
   title: string;
@@ -57,7 +57,6 @@ const HINT: Record<Reason, string> = {
   invalid: '撮った画像を、受け取れませんでした',
   changed: '撮っている間に、資料の内容が変わりました',
   closed: 'スライドの表示が、閉じられました',
-  aborted: '',
 };
 /** 止めて、利用者に、もう一度を勧める理由（資料・枠の側の変化：続けても、意味がない） */
 const STOP: Record<Reason, boolean> = {
@@ -66,7 +65,6 @@ const STOP: Record<Reason, boolean> = {
   invalid: false,
   changed: true,
   closed: true,
-  aborted: false,
 };
 
 /** 撮れなかったスライドの案内（番号と題。5 つまで：多いときは「ほか n 枚」）。ファイルは、作っていない */
@@ -125,8 +123,8 @@ export async function exportPptx(view: View, src: PptxSource, opts: PptxOptions 
     const item = items[i] as SlideItem;
     opts.onProgress?.(i + 1, total);
     const r = await capture(i, item.id, opts.signal);
-    if (!r.ok && r.reason === 'aborted') throw new ExportCancelled();
     if (!r.ok) {
+      if (r.reason === 'aborted') throw new ExportCancelled();
       misses.push({ n: i + 1, title: item.title || `スライド ${i + 1}`, reason: r.reason });
       if (STOP[r.reason]) break;
       continue;

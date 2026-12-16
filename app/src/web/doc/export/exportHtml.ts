@@ -148,7 +148,8 @@ export interface DocumentParts {
   /** 元の Markdown（F50 と同じ中身）。`name`：Markdown のファイル名（`markdownFileName`。画像がある資料の zip は、同じ名前の `.zip`）・`base64`：UTF-8 の base64（空の Markdown は、空文字） */
   md: {
     name: string;
-    base64: string /** 画像を取得できなかった数（代わりの文字になった：zip には入らない） */;
+    base64: string;
+    /** 画像を取得できなかった数（代わりの文字になった：zip には入らない） */
     missingImages?: number;
   };
   /** 左サイドバーの項目（`prepareToc`）。空なら、サイドバーなし（本文だけ） */

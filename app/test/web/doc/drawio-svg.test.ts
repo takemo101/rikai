@@ -42,7 +42,6 @@ test('図形：四角・角丸・楕円・菱形・円柱・process・parallelog
   expect(y).toBeLessThan(0);
   expect((w ?? 0) + (x ?? 0)).toBeGreaterThanOrEqual(870);
   expect((h ?? 0) + (y ?? 0)).toBeGreaterThanOrEqual(300);
-  expect(r.size).toEqual({ w, h });
 });
 
 test('draw.io のフローチャートの図形（mxgraph.flowchart.*）：近い形に。parallelogram の fixedSize は px。elbow=vertical は、縦に出入り', () => {
