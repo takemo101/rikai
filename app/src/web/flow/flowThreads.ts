@@ -1,15 +1,14 @@
 // フローのコメント（F77）の、純粋な計算（React・ストア・DOM に触れない）：スレッド（`anchor.flow`）の付け先を、いまの版のフローから探し（`locateFlow`：保存しない。表示のたびに求め直す）、
 // ・付け先（カード・線）ごとの印（番号の丸）・右のパネルの絞り込み・左の一覧の件数・版の追従の知らせ（moved／要確認／位置なし）・コメントの対象（`Anchor`）を作る。
-// 画面（`useFlowComments.ts`・`FlowMarks.tsx`・`FlowStrip.tsx`・`FlowModal.tsx`・`CardList.tsx`・`ThreadsPanel.tsx`）は、ここを通す。**スライドの `panel/slideLogic.ts` と同じ位置づけ**。
+// 画面（`useFlowComments.ts`・`FlowMarks.tsx`・`related.ts`〔`FlowStrip`・`FlowModal` が使う〕・`layout/CardList.tsx`・`panel/ThreadsPanel.tsx`）は、ここを通す。**スライドの `panel/slideLogic.ts` と同じ位置づけ**。純粋な計算なので、置き場が `flow/` なだけで、左の一覧・右のパネルも読む（`flow/` は、それらを import しない：向きは 1 方向）。
 import { edgeIdsOf, FLOW_REF_TITLE_MAX, type Flow, type FlowCard, type FlowEdge, locateFlow } from '../../shared/flow';
 import type { Anchor, FlowRef, Thread } from '../../shared/types';
+import { edgeName } from '../lib/flowNames';
 import type { FlowAtView, FlowFollowView } from '../store/doc';
+import type { FlowTarget } from '../store/flowSel';
 
-/** 付け先（カード・線）の指し方 */
-export interface FlowKey {
-  kind: 'card' | 'edge';
-  id: string;
-}
+/** 付け先（カード・線）の指し方（選び：`store/flowSel.ts` の `FlowTarget` と同じ形） */
+export type FlowKey = FlowTarget;
 
 /** 付け先の探し直しの結果（スレッド 1 件） */
 export interface ThreadFlowAt {
@@ -23,12 +22,6 @@ const cut = (s: string, n: number): string => {
   const cs = Array.from(s);
   return cs.length <= n ? s : `${cs.slice(0, n - 1).join('')}…`;
 };
-
-/** 付け先の名前：カードは題・線は「始点の題 → 終点の題（ラベル）」 */
-export function edgeName(flow: Pick<Flow, 'cards'>, e: Pick<FlowEdge, 'from' | 'to' | 'label'>): string {
-  const t = (id: string): string => flow.cards.find((c) => c.id === id)?.title ?? id;
-  return `${t(e.from)} → ${t(e.to)}${e.label ? `（${e.label}）` : ''}`;
-}
 
 /** 保存した手がかり（`anchor.flow`）の文言：カードは題・線は端点（と、ラベル）。手がかりがなければ、`id` */
 function wasOf(ref: FlowRef): string {

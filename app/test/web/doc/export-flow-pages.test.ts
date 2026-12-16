@@ -217,14 +217,14 @@ test('子ページのない・子ページが Markdown でないだけのフロ�
 test('後始末（tidy）：AI が付けたクラスは、許可表の語だけ残る（文書の部品・画面の CSS のクラスは、落ちる）。`rk-app` の偽装は、クラスのない要素（文字）になる', async () => {
   seed(
     'intro',
-    '<div class="rk-app fc turn-sr hidden">偽の面</div>\n\n<p class="rk-pane md">段落</p>\n\n- [x] 完了\n\n```js\nconst a = 1;\n```\n',
+    '<div class="rk-app fc turn-sr hidden">偽の面</div>\n\n<p class="rk-modal md">段落</p>\n\n- [x] 完了\n\n```js\nconst a = 1;\n```\n',
   );
   seed('detail', '# 詳細\n');
   const r = await collectFlowPages(view, FLOW);
   const intro = r.pages[0]?.body as HTMLElement;
   expect(intro.textContent).toContain('偽の面');
-  expect(intro.querySelector('.rk-app, .fc, .turn-sr, .hidden, .rk-pane, .md')).toBeNull();
-  expect(intro.innerHTML).not.toMatch(/rk-app|turn-sr|rk-pane|hidden/);
+  expect(intro.querySelector('.rk-app, .fc, .turn-sr, .hidden, .rk-modal, .md')).toBeNull();
+  expect(intro.innerHTML).not.toMatch(/rk-app|turn-sr|rk-modal|hidden/);
   // 本文が使うクラスは、残る
   expect(intro.querySelector('li.task-item .task-box')).not.toBeNull();
   expect(intro.querySelector('li.task-done')).not.toBeNull();

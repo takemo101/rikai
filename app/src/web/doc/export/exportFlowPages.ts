@@ -19,7 +19,8 @@ import { pageKey } from '../../api/queries';
 import { queryClient } from '../../api/queryClient';
 import type { View } from '../../lib/view';
 import { ExportError } from './exportCommon';
-import { CARD_HASH_PREFIX, DOC_ISLAND, type DocNote, isDocClass, isIslandClass } from './exportFlowParts';
+import { DOC_ISLAND, type DocNote, isDocClass, isIslandClass } from './exportFlowClasses';
+import { CARD_HASH_PREFIX } from './exportFlowScript';
 import type { Failed } from './exportHtml';
 import { imageLoader, renderBody } from './exportPage';
 import { ASSET_ATTR } from './exportScript';
@@ -164,9 +165,10 @@ export async function collectFlowPages(view: Pick<View, 'slug' | 'pages'>, flow:
     let markdown: string;
     try {
       markdown = await fetchMarkdown(view.slug, page, info.versions);
-    } catch {
+    } catch (e) {
       throw new ExportError(
         '子ページを取得できなかったため、HTML を保存できませんでした。通信を確かめて、もう一度、「HTML を保存」を押してください',
+        { cause: e },
       );
     }
     const rendered = await renderBody(

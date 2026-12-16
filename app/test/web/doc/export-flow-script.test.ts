@@ -18,7 +18,8 @@ import { layoutFlow } from '../../../src/web/flow/layout';
 import {
   centerOn,
   fitOf,
-  isShown,
+  frOf,
+  fzOf,
   isZoomWheel,
   lodOf,
   natOf,
@@ -63,7 +64,8 @@ interface Math2 {
   centerOn: typeof centerOn;
   openPose: typeof openPose;
   resizedPose: typeof resizedPose;
-  isShown: typeof isShown;
+  fzOf: typeof fzOf;
+  frOf: typeof frOf;
   natOf: typeof natOf;
   clampScale: typeof clampScale;
   zoomWheelFactor: typeof zoomWheelFactor;
@@ -72,7 +74,7 @@ interface Math2 {
   panByWheel: typeof panByWheel;
 }
 const M = new Function(
-  `${FLOW_MATH_SOURCE}; return { clampPan, fitOf, zoomAt, toggleScale, wheelFactor, isClickGesture, lodOf, readableScale, screenOf, transformOf, centerOn, openPose, resizedPose, isShown, natOf, clampScale, zoomWheelFactor, wheelPx, isZoomWheel, panByWheel };`,
+  `${FLOW_MATH_SOURCE}; return { clampPan, fitOf, zoomAt, toggleScale, wheelFactor, isClickGesture, lodOf, readableScale, screenOf, transformOf, centerOn, openPose, resizedPose, fzOf, frOf, natOf, clampScale, zoomWheelFactor, wheelPx, isZoomWheel, panByWheel };`,
 )() as Math2;
 
 /** 決まった乱数（試験が、毎回同じ入力で走る） */
@@ -113,8 +115,8 @@ test('計算：画面の関数と、答えが一致する（ランダムな 400 
     for (const dir of ['LR', 'TB'] as const)
       expect(M.openPose(bounds, view, dir, start)).toEqual(openPose(bounds, view, dir, start));
     expect(M.resizedPose(pose, nat, prev, view)).toEqual(resizedPose(pose, nat, prev, view));
-    const r = { x: between(0, 900), y: between(0, 900), w: 240, h: 108 };
-    expect(M.isShown(pose, bounds, view, r)).toBe(isShown(pose, bounds, view, r));
+    expect(M.fzOf(pose.scale)).toBe(fzOf(pose.scale));
+    expect(M.frOf(pose.scale)).toBe(frOf(pose.scale));
     const down = R() < 0.1 ? null : { x: between(0, 20), y: between(0, 20) };
     const up = { x: between(0, 20), y: between(0, 20) };
     expect(M.isClickGesture(down, up)).toBe(isClickGesture(down, up));

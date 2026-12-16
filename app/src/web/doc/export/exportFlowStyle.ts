@@ -1,4 +1,4 @@
-// 「フローの HTML を保存」（F77）の、文書の決まりごと：CSP・`<style>` の中身（定数）・クラス名の許可の表・説明の文字・子ページの面の注記。
+// 「フローの HTML を保存」（F77）の、文書の決まりごと：CSP・`<style>` の中身（定数）・`<style>` の `id`。子ページの許可の表（クラス・注記）は `exportFlowClasses.ts`。
 // **書き出し（`exportFlow.ts`）と、検査（`auditFlowExport.ts`）が、同じ定数を読む**（検査は、スクリプト・定数の `<style>` が、定数と完全に一致することを求める）。
 //
 // ## 見た目：画面（`flow/flow.css`・`flow/flow-modal.css`）と、同じ元から作る
@@ -6,10 +6,10 @@
 //   色・書体の変数（トークン）・アプリの共通の部品（ボタン `iconbtn`・左の一覧 `#side`・`.toc-*`・`.side-h`）・本文（Markdown）の規則・数式のフォントは、書き出しのときに、画面に読み込んだ CSS から、**文書の要素に当たる規則だけ**を取る（`exportCss.ts` の `pruneCss`。Markdown の書き出しと同じ）：もう 1 つの `<style id="rk-flow-screen">`。
 //   この文書に固有の規則（全画面の枠・上のバー・左の一覧の開閉・外観の選び・矢じり・印刷・スクリプトなしのとき）だけ、ここ（`FLOW_DOC_CSS`）に、手で書く。外観は、`<html data-theme>`（ライト／ダーク：操作帯の選びが付ける）があればそれ・なければ（自動）`prefers-color-scheme`（OS の設定）に従う。
 // **外への読み込みなし**：`url(`〔`data:`・`#` 以外〕・`@import`・外のフォント・画像を持たない。矢じりも、`marker`（`url(#…)` の参照）でなく、数値から作った `<path>`。
-import type { FlowEdge } from '../../../shared/flow';
 import flowScreenCss from '../../flow/flow.css?raw';
 import flowModalCss from '../../flow/flow-modal.css?raw';
-import { FLOW_IDS, FLOW_SCRIPT_SHA256, SIDE_WIDE_MIN } from './exportFlowScript';
+import { SIDE_WIDE_MIN } from '../../lib/breakpoints';
+import { FLOW_IDS, FLOW_SCRIPT_SHA256 } from './exportFlowScript';
 
 /**
  * 書き出した文書の最初の子の CSP：すべてを止め、**スクリプトは、定数のスクリプトの SHA-256 だけ**（`script-src 'sha256-…'`：ほかのスクリプト・イベント属性は、動かない）・`style-src` は `<style>` と `style` 属性（KaTeX の組版）・
@@ -32,7 +32,7 @@ const ID = (k: keyof typeof FLOW_IDS): string => `#${FLOW_IDS[k]}`;
  *  - 印の追加：矢じり（`.fe-arrow`）の色は、線と同じ（つながる線・選んだ線は、アクセントの色。選んだ線は、大きい矢じり）。
  *  - 子ページの本文（`.md`）：Markdown の書き出しと同じ見た目（画面の規則は、`<style id="rk-flow-screen">`）。
  */
-export const FLOW_DOC_CSS = [
+const FLOW_DOC_CSS = [
   // 外観：`<html data-theme>`（ライト／ダーク：ボタンで選ぶ）がなければ、OS の設定（自動）。画面の CSS（`<style id="rk-flow-screen">`）と同じ規則を、ここにも置く（画面の CSS を取れないとき〔試験〕も、選びが効く）
   ':root{color-scheme:light dark}',
   ':root[data-theme=light]{color-scheme:light}',
@@ -111,156 +111,3 @@ export const FLOW_DOC_CSS = [
 
 /** 書き出した文書の `<style id="rk-flow-style">`（定数）：画面のフローの CSS（カード・線・一覧）＋ 詳細・操作帯の CSS ＋ この文書の規則 */
 export const FLOW_STYLE = `${flowScreenCss}\n${flowModalCss}\n${FLOW_DOC_CSS}`;
-
-/** 書き出した文書の、フローの部分（`.rk-app`）の `class` に使ってよい語（検査の許可の表）。ここにない語は、許さない。子ページの本文（`article.md` の中）は、別の検査 */
-export const FLOW_CLASSES: Readonly<Record<string, true>> = {
-  'rk-app': true,
-  'rk-bar': true,
-  'rk-title': true,
-  'rk-ver': true,
-  'rk-cols': true,
-  'rk-main': true,
-  'rk-body': true,
-  'rk-links': true,
-  'rk-modal': true,
-  'rk-side': true,
-  'rk-docs': true,
-  'rk-doc': true,
-  'rk-note': true,
-  flowtop: true,
-  flowbar: true,
-  flowvp: true,
-  flowworld: true,
-  flowedges: true,
-  flowstage: true,
-  flowbody: true,
-  flowstrip: true,
-  iconbtn: true,
-  'fb-pct': true,
-  'fb-fit': true,
-  'fb-info': true,
-  'fb-hint': true,
-  lucide: true,
-  'turn-sr': true,
-  fe: true,
-  'fe-plain': true,
-  'fe-back': true,
-  'fe-line': true,
-  'fe-arrow': true,
-  'fe-arrow-sel': true,
-  'fe-hit': true,
-  'fe-halo': true,
-  'fe-label': true,
-  'fe-label-plain': true,
-  'has-lt': true,
-  'fe-lt': true,
-  'fe-ct': true,
-  fc: true,
-  'fc-shape': true,
-  'fc-head': true,
-  'fc-kind': true,
-  'fc-tag': true,
-  'fc-title': true,
-  'fc-sum': true,
-  'fc-page': true,
-  'k-start': true,
-  'k-step': true,
-  'k-decision': true,
-  'k-end': true,
-  't-neutral': true,
-  't-info': true,
-  't-good': true,
-  't-warn': true,
-  't-bad': true,
-  toc: true,
-  'fl-list': true,
-  'side-h': true,
-  'side-hb': true,
-  'side-hn': true,
-  'toc-row': true,
-  'toc-item': true,
-  'fl-item': true,
-  'fl-kind': true,
-  'toc-ns': true,
-  'toc-nb': true,
-  'fl-open': true,
-  'fs-hint': true,
-  'fs-sel': true,
-  'fs-kind': true,
-  'fs-title': true,
-  'fs-btn': true,
-  'fs-detail': true,
-  'fs-off': true,
-  'flmodal-back': true,
-  flmodal: true,
-  'flm-close': true,
-  'flm-scroll': true,
-  'flm-body': true,
-  'flm-chips': true,
-  'flm-chip': true,
-  'flm-kind': true,
-  'flm-title': true,
-  'flm-sum': true,
-  'flm-nosum': true,
-  'flm-cond': true,
-  'flm-ends': true,
-  'flm-end': true,
-  'flm-linkwrap': true,
-  'flm-links': true,
-  'flm-h': true,
-  'flm-link': true,
-  'flm-link-t': true,
-  'flm-link-l': true,
-  'flm-linkedge': true,
-  'flm-more': true,
-  'flm-child': true,
-  'flm-md': true,
-  md: true,
-};
-
-/** 子ページの面に出す注記（定数。検査は、この表にある文だけを許す）。`omitted`：上限を超えた・`notmd`：Markdown でないページ（HTML・フロー） */
-export const DOC_NOTES = {
-  omitted: 'この子ページは、書き出しの上限（ページ数・大きさ）を超えたため、含めていません。アプリで開いてください。',
-  notmd: 'この子ページは、Markdown ではない（HTML・フロー）ため、書き出しには含めていません。アプリで開いてください。',
-} as const;
-export type DocNote = keyof typeof DOC_NOTES;
-
-/** 読み上げ用の、線の 1 行：`始点 → 終点（label）`。端点のカードがなければ、`id` */
-export const linkLine = (e: FlowEdge, titleOf: ReadonlyMap<string, string>): string =>
-  `${titleOf.get(e.from) ?? e.from} → ${titleOf.get(e.to) ?? e.to}${e.label ? `（${e.label}）` : ''}`;
-
-/** `href` に付ける、カードへのリンク（子ページの中の `page:` のリンク）：`#card=<id>` */
-export { CARD_HASH_PREFIX } from './exportFlowScript';
-
-// ---- 子ページの本文の `class`（許可表） ----
-// 子ページの本文は、AI が書いた Markdown（生の HTML を含む）から作る。`class` は、無害化（`PURIFY`）を通っても残るので、**文書の部品の名前（`rk-app`・`fc`・`rk-pane` …）や、画面の CSS のクラス**（`turn-sr`・`viewpop` …）を付けて、
-// 文書全体を覆う偽の面・見えない文字を作れてしまう。そこで、**本文が、実際に使うクラスだけ**を許す（書き出し `tidy()` が、ほかを落とす・検査 `auditDocBody` が、表にないものを拒む）。
-
-/** 本文のどこにでも付いてよいクラス：本文の描画が付けるもの（`md`・コードの言語・タスク・アラート・図・数式・代わりの文字・`page:` のカードへのリンク・ライト／ダークの対） */
-const DOC_CLASS_ANY =
-  /^(?:rk-cardlink|rk-light|rk-dark|img-blocked|mm-err|dx-note|mermaid-block|mermaid-error|drawio-block|math-(?:block|inline|src|out|done|error)|task-(?:item|box|done)|language-[A-Za-z0-9_+#.-]{1,40})$/;
-/** 整形ブロック（`.fmt`：diff・json・terminal・trace）の中だけのクラス：`fmt.ts` が付けるもの */
-const DOC_CLASS_FMT =
-  /^(?:fmt|fmt-(?:diff|json|term|trace)|dl|meta|hunk|add|del|a-[fg]\d{1,3}|a-[bdiu]|j[bcklnps]|t[bdmnrstz])$/;
-/** 図・数式の中身（Mermaid・draw.io・KaTeX が作る要素）に付いてはいけないクラス：文書の部品・画面のフローの部品の名前（`FLOW_CLASSES`）と、その選びの印。図の中のクラス名は、AI が、図の定義（`classDef` など）で、決められる */
-const FLOW_STATE_CLASSES: Readonly<Record<string, true>> = {
-  sel: true,
-  rel: true,
-  cur: true,
-  'fl-check': true,
-  'fe-rel': true,
-  'fe-sel': true,
-  'fe-label-rel': true,
-  'fe-label-sel': true,
-  'fc-check': true,
-  'fc-halo': true,
-  pending: true,
-};
-/** 図・数式の外：`class` の 1 語が、許されるか。`fmt` の語は、`.fmt` の中（`inFmt`）だけ */
-export const isDocClass = (token: string, inFmt: boolean): boolean =>
-  DOC_CLASS_ANY.test(token) || ((inFmt || token === 'fmt' || token.startsWith('fmt-')) && DOC_CLASS_FMT.test(token));
-/** 図・数式の中身：`class` の 1 語が、許されるか（文書の部品・画面のフローの部品の名前だけを、拒む） */
-export const isIslandClass = (token: string): boolean =>
-  !(Object.hasOwn(FLOW_CLASSES, token) || Object.hasOwn(FLOW_STATE_CLASSES, token) || token.startsWith('rk-'));
-/** 図・数式の置き場（中は、Mermaid・draw.io・KaTeX の出力）：`tidy`・検査が、同じ範囲を見る */
-export const DOC_ISLAND = '.mermaid-block, .drawio-block, .math-block, .math-inline';

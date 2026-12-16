@@ -1,6 +1,6 @@
 // フローのページ（F77）の、画面の状態の置き場（Zustand）：描いているフロー（検査済み）・選んでいるカード／線・左の一覧から「中央へ寄せて」と頼まれたカード・ページごとの覚え（メモリ：保存しない）。
-// 置き場の理由（`docs/architecture.md`〔状態の所有〕）：**書くのは `flow/FlowView.tsx`・`flow/FlowCanvas.tsx`（選ぶ）と `layout/CardList.tsx`（一覧から選ぶ）**・読むのは、キャンバス・一覧・詳細。
-// 左の一覧（`layout/`）と、本文（`flow/`）は、互いに import しない：このストアが、2 つをつなぐ（`slides.ts` と同じ）。
+// 置き場の理由（`docs/architecture.md`〔状態の所有〕）：**書き込みは、このファイルの関数（`select`・`press`・`revealCard`・`openDetail`・`publish`…）だけ**（外から `setState` で書かない：`reveal` の連番を、1 か所で保つ）。読むのは、キャンバス・左の一覧・詳細・右のパネル（`filter`）。
+// 左の一覧（`layout/CardList`）・右のパネル（`panel/ThreadsPanel`）は、本文（`flow/`）の純粋な計算（`flow/flowThreads`）を読む：向きは 1 方向（`flow/` は `layout/`・`panel/` を import しない）。このストアが、状態をつなぐ（`slides.ts` と同じ）。
 // **詳細（`detail`）**：選んだカード・線の詳細を、モーダルで見ているか（`flow/FlowModal.tsx`）。選ぶ（1 回押す）だけでは開かない：選んでいるものを、もう一度押す・「詳細を見る」・ダブルクリックで開く。Esc は `lib/escape.ts` の 1 段（`closeDetail`）。
 // **覚え**（`slug/page` ごと・メモリ）：子ページを開いて、戻ったとき、選んでいたカードと、拡大縮小・移動の姿勢を、戻す（設計書 §2.6・§7.2）。保存しない（リロードで消える）。
 import { create } from 'zustand';
@@ -36,10 +36,6 @@ export const recallFlow = (page: string): PageMemory => memory.get(page) ?? { se
 export function rememberFlow(page: string, patch: Partial<PageMemory>): void {
   memory.set(page, { ...recallFlow(page), ...patch });
 }
-/** 試験用：覚えを空にする */
-export function forgetFlows(): void {
-  memory.clear();
-}
 
 interface FlowStore {
   /** 描いているフローの、ページ（`slug/page`）と版（`View.key`）・検査済みのフロー。描いている間だけ値がある（アンマウントで空に） */
@@ -63,7 +59,17 @@ interface FlowStore {
   retract: (page: string) => void;
   /** 選ぶ（null で外す）。`reveal`：左の一覧から（キャンバスが、中央へ寄せる）。覚えにも入れる */
   select: (target: FlowTarget | null, reveal?: boolean) => void;
+  /** 押した：選んでいるものなら、詳細（モーダル）を開く。そうでなければ、選ぶ（`reveal`：中央へ寄せる） */
+  press: (target: FlowTarget, opts?: { reveal?: boolean }) => void;
+  /** 選びは変えずに、そのカードを中央へ寄せる（変更の一覧の、線の項目：選ぶのは線・寄せるのは、元のカード） */
+  revealCard: (id: string) => void;
 }
+
+const revealOf = (prev: FlowStore['reveal'], target: FlowTarget): NonNullable<FlowStore['reveal']> => ({
+  kind: target.kind,
+  id: target.id,
+  n: (prev?.n ?? 0) + 1,
+});
 
 export const useFlowSel = create<FlowStore>()((set, get) => ({
   page: null,
@@ -92,14 +98,20 @@ export const useFlowSel = create<FlowStore>()((set, get) => ({
     if (page) rememberFlow(page, { sel: target });
     set((s) => ({
       sel: target,
-      reveal: reveal && target ? { kind: target.kind, id: target.id, n: (prev?.n ?? 0) + 1 } : null,
+      reveal: reveal && target ? revealOf(prev, target) : null,
       detail: target ? s.detail : false,
     }));
   },
+  press: (target, { reveal = false } = {}) => {
+    const { sel, openDetail, select } = get();
+    if (sel?.kind === target.kind && sel.id === target.id) openDetail();
+    else select(target, reveal);
+  },
+  revealCard: (id) => set((s) => ({ reveal: revealOf(s.reveal, { kind: 'card', id }) })),
 }));
 
 /** 試験用：ストアを空にする */
 export const resetFlowSel = (): void => {
-  forgetFlows();
+  memory.clear();
   useFlowSel.setState({ page: null, key: null, flow: null, sel: null, reveal: null, detail: false, filter: 'sel' });
 };

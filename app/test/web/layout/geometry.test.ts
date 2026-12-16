@@ -11,7 +11,6 @@ import {
   panelMax,
   panelMin,
   panelWidth,
-  SIDE_AUTO_HIDE_BELOW,
   SIDE_W,
   SIDE_W_NARROW,
   sideAutoHidden,
@@ -20,6 +19,7 @@ import {
   sideShown,
   sideWidth,
 } from '../../../src/web/layout/geometry';
+import { SIDE_WIDE_MIN } from '../../../src/web/lib/breakpoints';
 
 test('右の幅の上限：窓の 70%・左の一覧が開いていれば、本文の最小の幅を残す・下限 280', () => {
   expect(panelMax(true, 1600)).toBe(1600 - SIDE_W - DOC_MIN); // 1010（70% は 1120）
@@ -64,7 +64,7 @@ test('狭い窓の実際の幅：覚えている幅は、下限 220・上限で�
 // 意図した変更（0.28.0。UX の分析 P9）：自動で隠す境界を、788px 未満から、1100px 以下に上げた。半画面（720〜1100px）で、左の一覧（230）と右のコメント（380）を並べると、
 // 本文が 490px（1100px）・400px（900px）しか残らなかった。旧：788px（左の一覧 168 + 右の下限 220 + 本文の最小 400）未満（RIK-040 の再レビュー）
 test('左の一覧：1100px 以下では、自動で隠す。1101px からは、保存した開閉。隠している間は、☰ で、重ねて（ドロワー）出す', () => {
-  expect(SIDE_AUTO_HIDE_BELOW).toBe(1101);
+  expect(SIDE_WIDE_MIN).toBe(1101);
   expect(sideAutoHidden(1100)).toBe(true);
   expect(sideAutoHidden(1101)).toBe(false);
   expect(sideAutoHidden(788)).toBe(true); // 旧は、ここから並べていた

@@ -1,4 +1,4 @@
-/* 「変更を重ねる」の、変えた項目（F77・FL3）：上のバーの右端の見出し（追加 n・変更 n・削除 n）と、押して広げる一覧。一覧は、バーの下に、**図に重ねて**出す（図の領域を縮めない・最大で画面の 40%・中でスクロール）。
+/* 「変更を重ねる」の、変えた項目（F77）：上のバーの右端の見出し（追加 n・変更 n・削除 n）と、押して広げる一覧。一覧は、バーの下に、**図に重ねて**出す（図の領域を縮めない・最大で画面の 40%・中でスクロール）。
    色は、トークン（ライト・ダークとも）。**色だけで区別しない**：印の名前（追加・変更・削除）を、文字で出す。押す場所は 24px 以上。図の印（カード・線の枠）は、`flow.css`（`flow-mark-*`）。 */
 .flowchg { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; font-size: var(--fs-s); color: var(--ink-2); }
 .fch-head { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 28px; padding: 2px 8px; font: inherit; font-size: var(--fs-s); color: var(--ink-2); text-align: left; }

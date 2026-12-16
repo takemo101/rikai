@@ -58,7 +58,7 @@ async function pickCard(page: Page, id: string): Promise<void> {
   if ((await cardOf(page, id).getAttribute('aria-pressed')) !== 'true') await cardOf(page, id).click();
   await expect(cardOf(page, id)).toHaveAttribute('aria-pressed', 'true');
 }
-const commentBtn = (page: Page): Locator => page.locator('.flowstrip .fd-comment');
+const commentBtn = (page: Page): Locator => page.locator('.flowstrip .fs-comment');
 
 /** 線（札のない線も）の、中ほどの画面の座標：押せる太い線の上 */
 async function edgePoint(page: Page, id: string): Promise<{ x: number; y: number }> {

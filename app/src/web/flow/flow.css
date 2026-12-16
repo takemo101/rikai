@@ -1,17 +1,17 @@
 /* フロー（F77）の見た目：キャンバス・カード・線・線の札・上のバー・左のカード一覧。`main.tsx` で、`compare.css` の次に読む。詳細（操作帯・モーダル）は `flow-modal.css`・コメントの印・版の違いの印は `flow-comments.css`。
    色は、トークン（`styles/app.css` の `:root` と、ここの `.flowvp` の `--fl-*`：ライト・ダークを、`light-dark()` で、別々に設計して持つ）。**色だけで区別しない**：カードの種類は形・記号・名前・線の選びは太さ。押す場所は 24px 以上。
    クラス名は、列挙の表から引く（`lib/flowNames.ts`）。AI の文字から、CSS を作らない。
-   **書き出し（HTML）も、このファイルを、そのまま使う**（`doc/export/exportFlowParts.ts` が `?raw`）：クラス名・属性（`.fc`・`.fe-*`・`.fe-label-*`・`data-lod`・`data-sel`・`--fz`・`--fr`）を、変えない。 */
+   **書き出し（HTML）も、このファイルを、そのまま使う**（`doc/export/exportFlowStyle.ts` が `?raw`）：クラス名・属性（`.fc`・`.fe-*`・`.fe-label-*`・`data-lod`・`data-sel`・`--fz`・`--fr`）を、変えない。 */
 
 /* 本文（`#docscroll`）は、フローのあいだ、スクロールしない：余白をなくし、`#article.flow` が、縦に積む（上のバー・キャンバス）。スライド表示（`#article.htmlpage.deck`）と同じ作り */
 #docscroll:has(> #article.flow) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 #article.flow { flex: 1 1 0; min-height: 0; width: 100%; max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .flow-msg { margin: auto; padding: 24px; color: var(--muted); }
 .flowstage { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-/* 図の窓と、重ねる詳細の置き場：詳細は、図に重ねる（選ぶたびに、図の窓の大きさが変わらない：図が、ずれない） */
+/* 図の窓：上のバーの下で、残りの高さを取る。操作帯（`.flowstrip`）は、この下に、いつも同じ高さで置く（選んでも、図の窓の大きさが変わらない：図が、ずれない） */
 .flowbody { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 
-/* 上のバー：`.flowtop`（バーと、右端の変更の見出し。広げた一覧が、このバーの下に重なる：位置の基準）。図の領域を取るのは、このバーだけ（変更の一覧・詳細は、図に重なる） */
+/* 上のバー：`.flowtop`（バーと、右端の変更の見出し。広げた一覧が、このバーの下に重なる：位置の基準）。図の領域を取るのは、このバーと、図の下の操作帯だけ（変更の一覧は、図に重なる。詳細は、モーダル） */
 .flowtop { position: relative; z-index: 4; flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 4px 12px; border-bottom: 1px solid var(--line); background: var(--paper); font-size: var(--fs-s); color: var(--muted); }
 .flowbar { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
 .fb-extra { flex: none; margin-left: auto; max-width: 100%; }
@@ -113,7 +113,7 @@
 .flowvp[data-lod="box"] :is(.fc-sum, .fc-head, .fc-title, .fe-label) { display: none; }
 .flowvp[data-lod="box"] .fc { --tn-bg: color-mix(in srgb, var(--tn) 35%, var(--fl-card)); }
 
-/* 左のカード一覧：`Outline`（`.toc`）と同じ作り・見た目（行・件数の札）。種類のアイコンと、子ページのリンク。
+/* 左のカード一覧：`Outline`（`.toc`）と同じ作り・見た目（行・件数の札）。種類のアイコンと、子ページのリンク。**書き出しも、この規則を `?raw` で使う**（`exportFlowDom.ts` が、`toc-item fl-item`・`toc-nb fl-open` を作る：クラスを変えるときは、書き出しも）。
    選んでいる行：図のカードと同じ印（accent の太い縁・薄く染めた地・太字・「✓」） */
 .fl-item .fl-kind { flex: none; width: 13px; height: 13px; color: var(--muted); }
 .fl-list .toc-row.cur { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent), inset 0 0 0 1px var(--accent-line); }

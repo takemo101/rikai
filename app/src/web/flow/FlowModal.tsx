@@ -8,25 +8,24 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileText, type LucideIcon, X } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import type { Anchor } from '../../shared/types';
 import { usePage } from '../api/queries';
 import { fillDiagrams, mdToFragment } from '../doc/render';
 import { escapeStep } from '../lib/escape';
-import { KIND_LABEL, TONE_LABEL } from '../lib/flowNames';
+import { FLOW_TEXT, KIND_LABEL, LINKS_MAX, TONE_LABEL } from '../lib/flowNames';
 import { isImeKey } from '../lib/keys';
 import { navigate } from '../lib/route';
 import type { View } from '../lib/view';
 import { useFlowSel } from '../store/flowSel';
 import { FlowCommentButton } from './FlowCommentButton';
-import { cardAnchor, edgeAnchor } from './flowThreads';
 import './flow-modal.css';
 import type { FlowLayout, LaidCard, LaidEdge } from './laid';
+import { targetOf } from './related';
 
 /** Tab で届く要素（窓の中。隠れている・使えないものは除く） */
 const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
-/** つながる線を、並べる数の上限（出る・入る、それぞれ） */
-const LINKS_MAX = 12;
 
-const targetOf = (laid: LaidCard | undefined, edge: LaidEdge | undefined): string => laid?.card.id ?? edge?.id ?? '';
+const idOf = (laid: LaidCard | undefined, edge: LaidEdge | undefined): string => laid?.card.id ?? edge?.id ?? '';
 const titleOf = (layout: FlowLayout, id: string): string =>
   layout.cards.find((c) => c.card.id === id)?.card.title ?? id;
 
@@ -42,10 +41,13 @@ export function FlowModal({
 }) {
   const open = useFlowSel((s) => s.detail);
   const sel = useFlowSel((s) => s.sel);
-  const laid = sel?.kind === 'card' ? layout.cards.find((c) => c.card.id === sel.id) : undefined;
-  const edge = sel?.kind === 'edge' ? layout.edges.find((e) => e.id === sel.id) : undefined;
-  if (!open || (!laid && !edge)) return null;
-  return createPortal(<Dialog layout={layout} view={view} laid={laid} edge={edge} cardEl={cardEl} />, document.body);
+  if (!open) return null;
+  const { card: laid, edge, anchor } = targetOf(layout, sel);
+  if (!anchor) return null;
+  return createPortal(
+    <Dialog layout={layout} view={view} laid={laid} edge={edge} anchor={anchor} cardEl={cardEl} />,
+    document.body,
+  );
 }
 
 function Dialog({
@@ -53,12 +55,15 @@ function Dialog({
   view,
   laid,
   edge,
+  anchor,
   cardEl,
 }: {
   layout: FlowLayout;
   view: View;
   laid: LaidCard | undefined;
   edge: LaidEdge | undefined;
+  /** コメントの対象（選んでいるカード・線） */
+  anchor: Anchor;
   cardEl: (id: string) => HTMLElement | SVGElement | null | undefined;
 }) {
   const backdrop = useRef<HTMLDivElement>(null); // 背景の枠（`document.body` の子）：窓の後ろ＝これの兄弟
@@ -66,9 +71,9 @@ function Dialog({
   const head = useRef<HTMLHeadingElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const skipRestore = useRef(false); // 「コメント」で、入力欄へ移るとき：フォーカスを、入力欄に任せる
-  const first = useRef(targetOf(laid, edge)); // 開いたときの対象
+  const first = useRef(idOf(laid, edge)); // 開いたときの対象
   const picked = useRef<string | null>(null); // 開いたあとに選びが移った（つながる線）とき、戻す先は、いまのカード
-  const targetId = targetOf(laid, edge);
+  const targetId = idOf(laid, edge);
   const cardId = laid?.card.id ?? null;
 
   const close = (): void => useFlowSel.getState().closeDetail();
@@ -170,7 +175,13 @@ function Dialog({
         data-flow-modal={laid ? 'card' : 'edge'}
         onKeyDown={onKeyDown}
       >
-        <button type="button" className="iconbtn flm-close" aria-label="閉じる" title="閉じる" onClick={close}>
+        <button
+          type="button"
+          className="iconbtn flm-close"
+          aria-label={FLOW_TEXT.close}
+          title={FLOW_TEXT.close}
+          onClick={close}
+        >
           <X aria-hidden="true" focusable="false" />
         </button>
         <div className="flm-scroll" ref={scroller}>
@@ -184,18 +195,7 @@ function Dialog({
           ) : null}
         </div>
         <footer className="flm-foot">
-          <FlowCommentButton
-            view={view}
-            anchor={
-              laid
-                ? cardAnchor(laid.card)
-                : edgeAnchor(edge?.id ?? '', edge?.edge ?? { from: '', to: '' }, {
-                    cards: layout.cards.map((c) => c.card),
-                  })
-            }
-            onBefore={beforeComment}
-            className="ghost"
-          />
+          <FlowCommentButton view={view} anchor={anchor} onBefore={beforeComment} className="ghost" />
           {laid && child && laid.card.page ? (
             <button
               type="button"
@@ -237,11 +237,7 @@ function CardBody({
       <h2 className="flm-title" ref={head} tabIndex={-1}>
         {card.title}
       </h2>
-      {card.summary ? (
-        <p className="flm-sum">{card.summary}</p>
-      ) : (
-        <p className="flm-nosum">あらすじは、書かれていません。</p>
-      )}
+      {card.summary ? <p className="flm-sum">{card.summary}</p> : <p className="flm-nosum">{FLOW_TEXT.noSum}</p>}
       {children}
     </div>
   );
@@ -262,10 +258,10 @@ function EdgeBody({
   return (
     <div className="flm-body">
       <div className="flm-chips">
-        <span className="flm-chip flm-kind">線</span>
+        <span className="flm-chip flm-kind">{FLOW_TEXT.edge}</span>
       </div>
       <h2 className="flm-title" ref={head} tabIndex={-1}>
-        {label || '（ラベルなし）'}
+        {label || FLOW_TEXT.noLabel}
       </h2>
       <p className="flm-ends">
         <button type="button" className="flm-end" onClick={() => onGo(from)}>
@@ -276,7 +272,7 @@ function EdgeBody({
           {titleOf(layout, to)}
         </button>
       </p>
-      {condition ? <p className="flm-cond">{condition}</p> : <p className="flm-nosum">条件は、書かれていません。</p>}
+      {condition ? <p className="flm-cond">{condition}</p> : <p className="flm-nosum">{FLOW_TEXT.noCond}</p>}
     </div>
   );
 }
@@ -322,7 +318,7 @@ function Links({
                   aria-label={`線の詳細：${titleOf(layout, e.edge.from)} から ${titleOf(layout, e.edge.to)}`}
                   onClick={() => onEdge(e.id)}
                 >
-                  線
+                  {FLOW_TEXT.edge}
                 </button>
               </li>
             );
@@ -333,8 +329,8 @@ function Links({
     ) : null;
   return (
     <div className="flm-linkwrap">
-      {list(outs, 'out', tb ? ArrowDown : ArrowRight, '出る線（このあと）')}
-      {list(ins, 'in', tb ? ArrowUp : ArrowLeft, '入る線（このまえ）')}
+      {list(outs, 'out', tb ? ArrowDown : ArrowRight, FLOW_TEXT.outLinks)}
+      {list(ins, 'in', tb ? ArrowUp : ArrowLeft, FLOW_TEXT.inLinks)}
     </div>
   );
 }

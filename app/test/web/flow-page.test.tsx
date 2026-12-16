@@ -83,6 +83,12 @@ const cardAnchor = (id: string): Anchor => ({
   flow: { kind: 'card', id },
 });
 const cardEl = (id: string): HTMLElement => document.querySelector(`#article [data-card="${id}"]`) as HTMLElement;
+/** ブラウザのダブルクリック：`click`・`click`・`dblclick` の順に届く（カードは、2 回目の `click` で詳細を開く） */
+const dbl = (el: HTMLElement): void => {
+  fireEvent.click(el);
+  fireEvent.click(el);
+  fireEvent.doubleClick(el);
+};
 const listItem = (id: string): HTMLElement => document.querySelector(`nav.fl-list [data-card="${id}"]`) as HTMLElement;
 const edgeLabel = (id: string): HTMLElement =>
   document.querySelector(`#article [data-edge-label="${id}"]`) as HTMLElement;
@@ -161,7 +167,6 @@ test('AI の文字は、文字として出る：<img onerror>・<script> は、�
 test('選ぶ：カードを押すと選ぶ（操作帯・一覧の現在。詳細は開かない）・もう一度押すと詳細・線の札で線を選ぶ・背景を押すと外す・ドラッグのあとは外さない', async () => {
   serve();
   await openFlow();
-  expect(document.querySelector('.flowdetail')).toBeNull(); // 図の下の詳細の帯は、ない
   expect(document.querySelector('.flowstrip[data-sel-bar]')).toBeNull(); // 選んでいない：案内だけ
   expect(document.querySelector('.flowstrip')).toHaveTextContent('カード・線を押すと選べます');
   fireEvent.click(cardEl('c'));
@@ -314,13 +319,13 @@ test('左のカード一覧：1 枚 1 行（原本の順）・Tab の止まり�
 test('カードの詳細：ダブルクリックでモーダル（page のないカードも）。「ページとして開く」で子ページへ（page のあるカードだけ）。戻ると、選んでいたカードが残る。左のページの木に、フローのアイコン', async () => {
   serve();
   await openFlow();
-  fireEvent.doubleClick(cardEl('a')); // page がない：詳細は開くが、「ページとして開く」はない
+  dbl(cardEl('a')); // page がない：詳細は開くが、「ページとして開く」はない
   expect(location.hash).toBe('#/demo/root');
   expect(modalEl()).toBeTruthy();
   expect(modalEl()).not.toHaveTextContent('ページとして開く');
   fireEvent.click(modalEl()?.querySelector('.flm-close') as HTMLElement);
   fireEvent.click(cardEl('c'));
-  fireEvent.doubleClick(cardEl('c'));
+  dbl(cardEl('c'));
   expect(location.hash).toBe('#/demo/root'); // 詳細を開くだけ：移らない
   const open = [...(modalEl()?.querySelectorAll('button') ?? [])].find((b) =>
     b.textContent?.includes('ページとして開く'),

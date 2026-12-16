@@ -21,7 +21,7 @@
 .fe.pending .fe-line { stroke: var(--accent); stroke-width: 3px; stroke-dasharray: 6 4; }
 .fe-label.pending { border: 1px dashed var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
-/* 版の違いの印（FL3 が、`FlowCanvas` の `marks` で渡す）：追加＝緑の実線・変更＝琥珀の実線・削除＝赤の破線＋題の取り消し線（薄めすぎない：ダークでも、読める）。記号と文字（`+ 追加`・`≠ 変更`・`− 削除`）も出す。色だけで区別しない（破線・取り消し線・記号・文字） */
+/* 版の違いの印（`FlowCanvas` の `marks` で渡す）：追加＝緑の実線・変更＝琥珀の実線・削除＝赤の破線＋題の取り消し線（薄めすぎない：ダークでも、読める）。記号と文字（`+ 追加`・`≠ 変更`・`− 削除`）も出す。色だけで区別しない（破線・取り消し線・記号・文字） */
 .fc.flow-mark-add { --tn: var(--ok); }
 .fc.flow-mark-chg { --tn: var(--warn); }
 .fc.flow-mark-del { --tn: var(--err); border-style: dashed; opacity: 0.8; }
@@ -39,9 +39,3 @@
 .fe-diff.flow-mark-add { color: var(--ok); border-color: var(--ok); }
 .fe-diff.flow-mark-chg { color: var(--warn); border-color: var(--warn); }
 .fe-diff.flow-mark-del { color: var(--err); border-color: var(--err); border-style: dashed; }
-
-/* 「コメント」（図の下の操作帯・詳細：`FlowCommentButton`） */
-.fd-comment { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px; font-size: var(--fs-s); color: var(--accent-ink); background: var(--card); border: 1px solid var(--accent-line); border-radius: var(--r); white-space: nowrap; }
-.fd-comment:hover { background: var(--accent-soft); border-color: var(--accent); }
-.fd-comment svg.lucide { width: 14px; height: 14px; }
-.fd-comment[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }

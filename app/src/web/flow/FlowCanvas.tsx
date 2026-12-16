@@ -1,13 +1,14 @@
 // フローのキャンバス（F77）：窓（`.flowvp`：はみ出しは隠す・ポインター操作）→ 中身（`.flowworld`：`transform` だけで動く）→ 線（SVG）＋ カード（HTML）＋ 線の札（HTML）。
 // 拡大縮小・移動：`focus/zoom.ts` の純粋な関数（拡大表示と同じ）を、そのまま使う。**姿勢（`Pose`）は ref に持ち、`transform` を直接書く**（拡大縮小のたびに、カード 200 枚を、描き直さない）。React の状態は、倍率の表示（％）だけ。
 //   ホイール・2 本指のスクロール＝移動（縦に長いフローを、下へ読み進める）・Ctrl／⌘ ＋ ホイール（つまむ動き）＝カーソルを中心に拡大縮小・ドラッグ＝移動（4px を超えたら：`isClickGesture`）・ダブルクリック（背景）＝全体表示 ↔ 等倍・下限は「全体に合わせる」。
-// **開いたときの倍率**（`viewport.ts` の `openPose`）：全体が 0.75 以上で収まるなら全体に合わせ、未満なら 0.9 で、開始カードを左寄り（TB は上寄り）・中央に見せる。「全体に合わせる」は、純粋な全体。
+// **開いたときの倍率**（`viewport.ts` の `openPose`）：全体が 0.75 以上で収まるなら全体に合わせ、未満なら 0.9 で、開始カードを上寄り（LR は左寄り）・中央に見せる。「全体に合わせる」は、純粋な全体。
 // 選ぶ：カード・線・線の札を押す（背景を押すと、外す）。ドラッグのあとの `click` は、選びにしない。**図の上のクリックでは、図は動かない**（拡大も移動もしない：続けてダブルクリックしても、同じカードに当たる）。
 //   中央へ寄せるのは、左の一覧・右のコメント・変更の項目から選んだとき（`flowSel` の `reveal`）だけ。図の下の操作帯（`FlowStrip`）は、図の窓の外に、いつも同じ高さで置く（選んでも、図の窓は縮まない）。選んでいるものを、もう一度押す・ダブルクリック・「詳細を見る」で、詳細（`FlowModal`：モーダル）。
 //   **詳細**：選んでいるカード・線をもう一度押す・ダブルクリック・「詳細を見る」（新しいキーボードのショートカットは、足さない）。子ページへは、詳細の「ページとして開く」。
 // 密度（LOD：`lodOf`）：縮小が進むと、あらすじ・題を出さない（`data-lod`）。**子ページへ移っても、戻ったとき、選びと姿勢を戻す**（`store/flowSel.ts` の覚え）。
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clampPan, fitPose, isClickGesture, type Pose, toggleScale, ZOOM_STEP, zoomAt } from '../focus/zoom';
+import { FLOW_TEXT } from '../lib/flowNames';
 import type { Size } from '../lib/geom';
 import type { View } from '../lib/view';
 import { type FlowTarget, type PageMemory, recallFlow, rememberFlow, useFlowSel } from '../store/flowSel';
@@ -28,6 +29,8 @@ import {
   carryPose,
   centerOn,
   fitOf,
+  frOf,
+  fzOf,
   isFitted,
   isShown,
   isZoomWheel,
@@ -56,7 +59,7 @@ export function FlowCanvas({
   layout: FlowLayout;
   view: View;
   page: string;
-  /** 版の違いの印（「変更を重ねる」：FL3 が、和のグラフと一緒に渡す）：カード・線の `id` → `add`（追加）・`del`（削除）・`chg`（変更）。なければ、印なし */
+  /** 版の違いの印（「変更を重ねる」：和のグラフと一緒に渡す）：カード・線の `id` → `add`（追加）・`del`（削除）・`chg`（変更）。なければ、印なし */
   marks?: FlowDiffMarks;
   /** 上のバーの右端に出す、変更の見出し（`FlowChanges`：押すと、一覧が、図に重なって開く）。なければ、出さない */
   changes?: ReactNode;
@@ -99,8 +102,8 @@ export function FlowCanvas({
         vp.current.style.setProperty('--gx', `${Math.round(at.x * 10) / 10}px`);
         vp.current.style.setProperty('--gy', `${Math.round(at.y * 10) / 10}px`);
         vp.current.dataset.lod = lodOf(next.scale);
-        vp.current.style.setProperty('--fz', String(Math.min(4, Math.max(0.4, 1 / next.scale)))); // 番号の丸は、画面の上で、一定の大きさ
-        vp.current.style.setProperty('--fr', String(Math.min(10, Math.max(0.6, 1 / next.scale)))); // 選びの枠・光は、縮小しても、画面の上で 3px 前後（縮小が深いほど、太く）
+        vp.current.style.setProperty('--fz', String(fzOf(next.scale))); // 番号の丸は、画面の上で、一定の大きさ
+        vp.current.style.setProperty('--fr', String(frOf(next.scale))); // 選びの枠・光は、縮小しても、画面の上で 3px 前後（縮小が深いほど、太く）
       }
       setPct((p) => (p === pctOf(next.scale) ? p : pctOf(next.scale)));
       rememberFlow(page, { view: { ...next, cx: g.b.x + g.b.w / 2, cy: g.b.y + g.b.h / 2 } });
@@ -249,9 +252,7 @@ export function FlowCanvas({
   // 押す：選ぶ（1 回目）。**選んでいるものを、もう一度押す**と、詳細（モーダル）を開く
   const pick = useCallback((target: FlowTarget): void => {
     if (dragged.current) return;
-    const st = useFlowSel.getState();
-    if (st.sel?.kind === target.kind && st.sel.id === target.id) st.openDetail();
-    else st.select(target);
+    useFlowSel.getState().press(target);
   }, []);
   const pickCard = useCallback((id: string) => pick({ kind: 'card', id }), [pick]);
   const pickEdge = useCallback((id: string) => pick({ kind: 'edge', id }), [pick]);
@@ -273,12 +274,6 @@ export function FlowCanvas({
     const map = part === 'g' ? els.current.edge : els.current.edgeLabel;
     if (el) map.set(id, el);
     else map.delete(id);
-  }, []);
-  // ダブルクリック：選んで、詳細を開く（1 回目の押しで選び、2 回目の押しで、もう開いている：どちらでも同じ）
-  const openDetail = useCallback((id: string): void => {
-    const st = useFlowSel.getState();
-    if (st.sel?.kind !== 'card' || st.sel.id !== id) st.select({ kind: 'card', id });
-    st.openDetail();
   }, []);
   const cardEl = useCallback((id: string) => els.current.card.get(id), []);
 
@@ -324,7 +319,7 @@ export function FlowCanvas({
           ref={vp}
           className="flowvp"
           role="application"
-          aria-label="フローの図"
+          aria-label={FLOW_TEXT.flowLabel}
           data-lod="full"
           data-sel={sel?.kind}
           onPointerDown={onPointerDown}
@@ -364,7 +359,6 @@ export function FlowCanvas({
                 mark={diffMarkOf(marks, c.card.id)}
                 reg={regCard}
                 onPick={pickCard}
-                onOpen={openDetail}
               />
             ))}
             {showMarks ? <FlowMarks layout={layout} marks={commentMarks} origin={origin} onPick={pickMark} /> : null}

@@ -16,6 +16,7 @@ import { CARD_H, CARD_W, type Rect } from '../../flow/laid';
 import { PURIFY } from '../render/markdown';
 import { sanitizeMath } from '../render/math';
 import { isCspMeta } from './exportCommon';
+import { DOC_ISLAND, DOC_NOTES, type DocNote, isDocClass, isIslandClass } from './exportFlowClasses';
 import {
   barEl,
   bodyEl,
@@ -35,19 +36,8 @@ import {
   viewportEl,
   worldEl,
 } from './exportFlowDom';
-import {
-  CARD_HASH_PREFIX,
-  DOC_ISLAND,
-  DOC_NOTES,
-  type DocNote,
-  FLOW_CSP,
-  FLOW_SCREEN_STYLE_ID,
-  FLOW_STYLE,
-  FLOW_STYLE_ID,
-  isDocClass,
-  isIslandClass,
-} from './exportFlowParts';
-import { FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
+import { CARD_HASH_PREFIX, FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
+import { FLOW_CSP, FLOW_SCREEN_STYLE_ID, FLOW_STYLE, FLOW_STYLE_ID } from './exportFlowStyle';
 import { IMAGE_DATA_URL } from './exportZip';
 
 /** 書き出した子ページ 1 つぶんの、検査の材料：ページの ID・題・本文を入れなかった理由（入れたなら null） */
@@ -65,7 +55,7 @@ const NUM = '-?\\d+(?:\\.\\d+)?';
 const BOX_RE = new RegExp(`^left:(${NUM})px;top:(${NUM})px;width:(${NUM})px;height:(${NUM})px$`);
 const VB_RE = new RegExp(`^(${NUM}) (${NUM}) (${NUM}) (${NUM})$`);
 const PATH_RE = /^[MLCz0-9 .,-]*$/;
-const CARD_LINK_RE = new RegExp(`^${CARD_HASH_PREFIX}([A-Za-z0-9][A-Za-z0-9_.:-]{0,63})$`);
+const CARD_LINK_RE = new RegExp(`^${CARD_HASH_PREFIX}(${FLOW_ID.source.slice(1, -1)})$`); // `FLOW_ID` の `^`・`$` を除いた本体
 
 /** 外へ読みに行く CSS の記述（`url(` は、`#`・`data:` の先だけ許す）・古い実行の記述 */
 const CSS_BAD =
@@ -74,8 +64,7 @@ const CSS_BAD =
 const CSS_BAD_DOC = new RegExp(`${CSS_BAD.source}|\\\\`, 'i');
 
 /** 子ページの検査の説明に付ける、ページの印（`（子ページ <ID>）`：ページの ID は、`FLOW_PAGE_ID` の形〔小文字・数字・ハイフン〕で、資料の中身ではない）。書き出しが、これを読んで、どの子ページかを利用者に知らせる */
-export const DOC_PAGE_MARK = (page: string): string =>
-  FLOW_PAGE_ID.test(page) ? `（子ページ ${page}）` : '（子ページ）';
+const DOC_PAGE_MARK = (page: string): string => (FLOW_PAGE_ID.test(page) ? `（子ページ ${page}）` : '（子ページ）');
 /** 説明（`problems`）から、子ページの ID を集める */
 export function docPagesOf(problems: readonly string[]): string[] {
   const ids = new Set<string>();

@@ -17,7 +17,7 @@ const SEP: Record<FlowDirection, { rank: number; node: number }> = {
   TB: { rank: 56, node: 32 },
 };
 
-const EMPTY: FlowLayout = { direction: 'LR', cards: [], edges: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
+const EMPTY: Omit<FlowLayout, 'direction'> = { cards: [], edges: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
 
 /** 文字列の順（ロケールに依らない・決定的） */
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

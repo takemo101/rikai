@@ -87,6 +87,11 @@ export function openPose(bounds: Rect, view: Size, direction: FlowDirection, sta
   return clampPan(pose, nat, view);
 }
 
+/** 番号の丸の大きさの係数（`--fz`）：画面の上で一定に見えるよう、倍率の逆数（0.4〜4）。画面（`FlowCanvas`）と、書き出しのスクリプト（`FLOW_MATH_SOURCE`）が、同じ式を使う */
+export const fzOf = (scale: number): number => Math.min(4, Math.max(0.4, 1 / scale));
+/** 選びの枠・光の太さの係数（`--fr`）：縮小しても、画面の上で 3px 前後（縮小が深いほど、太く：0.6〜10） */
+export const frOf = (scale: number): number => Math.min(10, Math.max(0.6, 1 / scale));
+
 /** 矩形（`q` の座標）が、窓に、すっかり見えているか */
 export function isShown(pose: Pose, bounds: Rect, view: Size, r: Rect): boolean {
   const a = screenOf(pose, bounds, view, { x: r.x, y: r.y });

@@ -1,4 +1,4 @@
-// 「変更を重ねる」（F77・FL3）：前の版と今の版の、**和のグラフ**を作る（純粋関数。DOM・ストア・時刻に触れない）。
+// 「変更を重ねる」（F77）：前の版と今の版の、**和のグラフ**を作る（純粋関数。DOM・ストア・時刻に触れない）。
 // 追加＝今の版にだけ・削除＝前の版にだけ（図に残す）・変更＝対応する（同じ `id`）が、項目が違う。突き合わせは、`diffFlows`（`shared/flow.ts`）。
 // 和のグラフは、`layout.ts` の `layoutFlow` で配置する：**同じカードは、重ねる前後で動いても、`id` が同じ**（`id` で対応づけたまま、和に入れる）。
 // 線は、全部に `id` を書き込む（導いた ID のまま）：和に、前の版だけの線が混ざると、同じ組の線の「何本目か」が、前後でずれて、導いた ID が変わるのを避ける。
@@ -13,16 +13,14 @@ import {
   type FlowEdge,
   type FlowEdgeField,
 } from '../../shared/flow';
-
-/** 印：追加（`add`）・削除（`del`）・変更（`chg`）。`FlowCanvas.marks` の値 */
-export type FlowMark = 'add' | 'del' | 'chg';
+import type { FlowDiffMark } from './diffMarks';
 
 /** 変えた項目の一覧の 1 行 */
 export interface FlowChange {
   /** カードか線か */
   target: 'card' | 'edge';
   id: string;
-  mark: FlowMark;
+  mark: FlowDiffMark;
   /** カードの題・線は「元 → 先」（`label` があれば、続けて括弧）。削除は、前の版の文字 */
   text: string;
   /** 変えた項目の名前（`chg` のとき） */
@@ -34,7 +32,7 @@ export interface FlowChange {
 export interface FlowOverlay {
   /** 和のグラフ（前の版のカードと線を、残したまま） */
   flow: Flow;
-  marks: Readonly<Record<string, FlowMark>>;
+  marks: Readonly<Record<string, FlowDiffMark>>;
   /** 変えた項目：カード→線の順。それぞれ、追加→変更→削除 */
   changes: FlowChange[];
   /** 追加・変更・削除の数（カード・線の合計）と、内訳 */
@@ -60,7 +58,7 @@ const EDGE_FIELD_LABEL: Record<FlowEdgeField, string> = {
 };
 
 const MARK_OF = { added: 'add', removed: 'del', changed: 'chg' } as const;
-const ORDER: Record<FlowMark, number> = { add: 0, chg: 1, del: 2 };
+const ORDER: Record<FlowDiffMark, number> = { add: 0, chg: 1, del: 2 };
 
 const sum = (c: FlowDiffCounts): { add: number; chg: number; del: number } => ({
   add: c.added,
@@ -82,7 +80,7 @@ export function overlayFlows(prev: Flow, next: Flow): FlowOverlay {
   const diff = diffFlows(prev, next);
   const cards: FlowCard[] = [];
   const edges: FlowEdge[] = [];
-  const marks: Record<string, FlowMark> = Object.create(null);
+  const marks: Record<string, FlowDiffMark> = Object.create(null);
   const changes: FlowChange[] = [];
 
   for (const row of diff.cards) {
