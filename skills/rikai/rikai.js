@@ -55,6 +55,9 @@ var flat = (s) => s.replace(/\s+/g, " ").trim();
 var byteLength = (s) => new TextEncoder().encode(s).length;
 
 // src/shared/anchor.ts
+var ANCHOR_QUOTE_MAX = 2e3;
+var ANCHOR_CONTEXT_MAX = 64;
+var ANCHOR_LABEL_MAX = 120;
 function lastAtOrBefore(len, keyAt, x2) {
   let lo = 0;
   let hi = len - 1;
@@ -274,6 +277,9 @@ function normSel(v2) {
   return shownLength(sel) <= SELECTOR_MAX ? sel : "";
 }
 
+// src/shared/types.ts
+var PAGE_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
+
 // src/shared/flow.ts
 var FLOW_CARDS_MAX = 200;
 var FLOW_EDGES_MAX = 400;
@@ -284,9 +290,9 @@ var FLOW_LABEL_MAX = 60;
 var FLOW_CONDITION_MAX = 120;
 var FLOW_REF_TITLE_MAX = 120;
 var FLOW_JSON_MAX = 512 * 1024;
-var FLOW_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
-var FLOW_DERIVED_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}>[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}(?:#(?:[2-9]|[1-9][0-9]{1,2}))?$/;
-var FLOW_PAGE_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
+var ID_BODY = "[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}";
+var FLOW_ID = new RegExp(`^${ID_BODY}$`);
+var FLOW_DERIVED_ID = new RegExp(`^${ID_BODY}>${ID_BODY}(?:#(?:[2-9]|[1-9][0-9]{1,2}))?$`);
 var FLOW_KINDS = ["start", "step", "decision", "end"];
 var FLOW_TONES = ["neutral", "info", "good", "warn", "bad"];
 var FLOW_DIRECTIONS = ["LR", "TB"];
@@ -411,7 +417,7 @@ function normFlow(raw2, w2, errs, opts = {}) {
     const rawPage = own(c, "page");
     let page;
     if (rawPage != null) {
-      if (typeof rawPage === "string" && FLOW_PAGE_ID.test(rawPage)) page = rawPage;
+      if (typeof rawPage === "string" && PAGE_ID.test(rawPage)) page = rawPage;
       else errs.push(`${cw}.page \u306F\u3001\u30DA\u30FC\u30B8\u306E ID\uFF08\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u3067 48 \u5B57\u307E\u3067\uFF09`);
     }
     cards.push({
@@ -551,6 +557,74 @@ function diffFlows(prev, next) {
     directionChanged: prev.direction !== next.direction
   };
 }
+
+// src/shared/slide-stage.ts
+var SLIDE_W = 1920;
+var SLIDE_H = 1080;
+var SLIDE_BASE_CSS = `html[data-rk-deck]{overflow:hidden!important}
+html[data-rk-deck] body{margin:0!important;padding:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;overflow:hidden!important}
+html[data-rk-deck] section.slide:not([data-rk-cur]){display:none!important}
+html[data-rk-deck] section.slide[data-rk-cur]{position:absolute!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
+html[data-rk-deck] aside.notes{display:none!important}`;
+
+// src/shared/slides.ts
+var SLIDES_MAX = 200;
+var SLIDE_NOTE_MAX = 2e3;
+var SLIDE_TITLE_MAX = 120;
+var SLIDE_THUMB_CHARS = 12e4;
+var SLIDE_FULL_CHARS = 6 * 1024 * 1024;
+var SLIDE_STATE_RATE = 16;
+var SLIDE_NAV_RATE = 4;
+var SLIDE_KEY_RATE = 20;
+var SLIDE_KEY_REPEAT_MS = 200;
+var SLIDE_KEY_TAGS = ["input", "textarea", "select", "video", "audio"];
+var SLIDE_KEY_ROLES = [
+  "slider",
+  "tab",
+  "tablist",
+  "radio",
+  "radiogroup",
+  "menu",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "listbox",
+  "option",
+  "combobox",
+  "spinbutton",
+  "textbox",
+  "searchbox",
+  "scrollbar",
+  "separator",
+  "tree",
+  "treeitem",
+  "grid",
+  "gridcell"
+];
+var SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
+var SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+var SLIDE_THUMB_W = 480;
+var SLIDE_THUMB_H = 270;
+var SLIDE_RUNS_MAX = 800;
+var SLIDE_RUN_CHARS = 300;
+var SLIDE_RUNS_CHARS = 6e4;
+var SLIDE_THUMB_NODES = 1500;
+
+// src/shared/deck-scan.ts
+var RAW_TEXT_ELEMENTS = [
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "noscript",
+  "iframe",
+  "noembed",
+  "noframes",
+  "xmp"
+];
+var RAW_END = Object.fromEntries(
+  RAW_TEXT_ELEMENTS.map((name) => [name, new RegExp(`</${name}[\\s/>]`, "gi")])
+);
 
 // src/shared/image.ts
 var IMG_MAX_MB = 5;
@@ -695,92 +769,20 @@ var REQ_ID = /^s[0-9]{1,9}$/;
 var FROM_FRAME = "\u3010\u67A0\u304B\u3089\u3011";
 var PICK_HEAD = `${FROM_FRAME}\u8981\u7D20\u3092\u9078\u3073\u307E\u3057\u305F\uFF08\u67A0\u306E\u81EA\u5DF1\u7533\u544A\u3002\u4E0B\u306E JSON\uFF09\uFF1A`;
 
-// src/shared/slide-stage.ts
-var SLIDE_W = 1920;
-var SLIDE_H = 1080;
-var SLIDE_BASE_CSS = `html[data-rk-deck]{overflow:hidden!important}
-html[data-rk-deck] body{margin:0!important;padding:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;overflow:hidden!important}
-html[data-rk-deck] section.slide:not([data-rk-cur]){display:none!important}
-html[data-rk-deck] section.slide[data-rk-cur]{position:absolute!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
-html[data-rk-deck] aside.notes{display:none!important}`;
-
 // src/shared/htmlpage-bridge.ts
 var PAGE_TEXT_MAX = 512 * 1024;
 var PAGE_BLOCKS_MAX = 4e3;
 var PAGE_HEADINGS_MAX = 300;
 var PAGE_HTML_MAX = 2 * 1024 * 1024;
 var PAGE_MAX_HEIGHT = 3e4;
-var PAGE_QUOTE_MAX = 2e3;
-var PAGE_CONTEXT_MAX = 64;
-var PAGE_LABEL_MAX = 120;
+var PAGE_QUOTE_MAX = ANCHOR_QUOTE_MAX;
+var PAGE_CONTEXT_MAX = ANCHOR_CONTEXT_MAX;
+var PAGE_LABEL_MAX = ANCHOR_LABEL_MAX;
 var PAGE_HEADING_TEXT_MAX = 200;
 var PAGE_RECTS_MAX = 8;
 var PAGE_LOCATE_MAX = 2e3;
 var BLOCK_KEYS = ["id", "hash", "tag", "label", "s", "e"];
 var DECK_BLOCK_KEYS = [...BLOCK_KEYS, "slide"];
-var THUMB_KEYS = ["__rikai", "type", "id", "slide", "png"];
-var THUMB_TEXT_KEYS = [...THUMB_KEYS, "runs"];
-var RUN_TEXT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
-var RUN_FONT_BAD = new RegExp(RUN_TEXT_BAD.source);
-
-// src/shared/slides.ts
-var SLIDES_MAX = 200;
-var SLIDE_NOTE_MAX = 2e3;
-var SLIDE_TITLE_MAX = 120;
-var SLIDE_THUMB_CHARS = 12e4;
-var SLIDE_FULL_CHARS = 6 * 1024 * 1024;
-var SLIDE_STATE_RATE = 16;
-var SLIDE_NAV_RATE = 4;
-var SLIDE_KEY_RATE = 20;
-var SLIDE_KEY_REPEAT_MS = 200;
-var SLIDE_KEY_TAGS = ["input", "textarea", "select", "video", "audio"];
-var SLIDE_KEY_ROLES = [
-  "slider",
-  "tab",
-  "tablist",
-  "radio",
-  "radiogroup",
-  "menu",
-  "menuitem",
-  "menuitemcheckbox",
-  "menuitemradio",
-  "listbox",
-  "option",
-  "combobox",
-  "spinbutton",
-  "textbox",
-  "searchbox",
-  "scrollbar",
-  "separator",
-  "tree",
-  "treeitem",
-  "grid",
-  "gridcell"
-];
-var SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
-var SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
-var SLIDE_THUMB_W = 480;
-var SLIDE_THUMB_H = 270;
-var SLIDE_RUNS_MAX = 800;
-var SLIDE_RUN_CHARS = 300;
-var SLIDE_RUNS_CHARS = 6e4;
-var SLIDE_THUMB_NODES = 1500;
-
-// src/shared/deck-scan.ts
-var RAW_TEXT_ELEMENTS = [
-  "script",
-  "style",
-  "textarea",
-  "title",
-  "noscript",
-  "iframe",
-  "noembed",
-  "noframes",
-  "xmp"
-];
-var RAW_END = Object.fromEntries(
-  RAW_TEXT_ELEMENTS.map((name) => [name, new RegExp(`</${name}[\\s/>]`, "gi")])
-);
 
 // src/shared/html-index.ts
 var WHERE_HTML_MAX_CHARS = PAGE_HTML_MAX;
@@ -3755,10 +3757,10 @@ function normAnchor(a) {
     blockHash: str(o.blockHash, 40),
     blockTag: str(o.blockTag, 16),
     blockText: str(o.blockText, 200),
-    quote: str(o.quote, 2e3),
-    prefix: str(o.prefix, 64),
-    suffix: str(o.suffix, 64),
-    label: str(o.label, 120),
+    quote: str(o.quote, ANCHOR_QUOTE_MAX),
+    prefix: str(o.prefix, ANCHOR_CONTEXT_MAX),
+    suffix: str(o.suffix, ANCHOR_CONTEXT_MAX),
+    label: str(o.label, ANCHOR_LABEL_MAX),
     ...rect ? { rect } : {},
     ...sel ? { sel } : {},
     ...slide ? { slide } : {},
@@ -4036,9 +4038,8 @@ function trackWrites() {
 }
 
 // src/server/store.ts
-var SLUG_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 function checkSlug(s, what = "\u30C8\u30D4\u30C3\u30AF\u540D") {
-  if (!SLUG_RE.test(String(s || "")))
+  if (!PAGE_ID.test(String(s || "")))
     throw new HttpError(400, `${what}\u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u306748\u5B57\u4EE5\u5185\u306B\u3057\u3066\u304F\u3060\u3055\u3044: ${s}`);
   return s;
 }
@@ -4186,7 +4187,7 @@ function createStore(root) {
     if (!import_node_fs3.default.existsSync(base)) return [];
     const topics = [];
     for (const d of import_node_fs3.default.readdirSync(base, { withFileTypes: true })) {
-      if (!(d.isDirectory() && SLUG_RE.test(d.name) && import_node_fs3.default.existsSync(import_node_path.default.join(base, d.name, "meta.json")))) continue;
+      if (!(d.isDirectory() && PAGE_ID.test(d.name) && import_node_fs3.default.existsSync(import_node_path.default.join(base, d.name, "meta.json")))) continue;
       const m = readJSON(import_node_path.default.join(base, d.name, "meta.json"), null);
       if (m) topics.push({ ...m, slug: d.name });
     }
@@ -4442,16 +4443,16 @@ function validate({ pageFileOf, listRounds }, slug, payload, meta3, th) {
     if (!p) return;
     const w2 = `pages[${i}]`;
     const id = typeof p.id === "string" ? p.id : "";
-    if (!SLUG_RE.test(id)) errs.push(`${w2}.id \u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3`);
+    if (!PAGE_ID.test(id)) errs.push(`${w2}.id \u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3`);
     else if (hasPage(id)) errs.push(`${w2}.id \u304C\u65E2\u5B58: ${id}`);
     const title = textOf2(p, "title", w2, errs);
     if (title !== void 0 && !title.trim()) errs.push(`${w2}.title \u304C\u7A7A`);
     const { kind, body, flow } = bodyOf(p, w2, null, errs);
-    if (flow && SLUG_RE.test(id)) flows.push({ w: `${w2}.flow`, flow, self: id });
+    if (flow && PAGE_ID.test(id)) flows.push({ w: `${w2}.flow`, flow, self: id });
     const rawParent = p.parent || "root";
     const parent = typeof rawParent === "string" ? rawParent : null;
     if (parent === null || !hasPage(parent)) errs.push(`${w2}.parent \u304C\u5B58\u5728\u3057\u306A\u3044: ${rawParent}`);
-    if (SLUG_RE.test(id)) created.add(id);
+    if (PAGE_ID.test(id)) created.add(id);
     newPages.push({ id, title: (title ?? "").trim(), kind, body, flow, parent: parent ?? "root" });
   });
   const revised = /* @__PURE__ */ new Map();
@@ -30294,7 +30295,7 @@ function createChangeFeed(store, opts = {}) {
     } catch {
     }
     for (const d of dirs) {
-      if (!(d.isDirectory() && SLUG_RE.test(d.name))) continue;
+      if (!(d.isDirectory() && PAGE_ID.test(d.name))) continue;
       const file2 = import_node_path6.default.join(store.base, d.name, "meta.json");
       const prev = known?.get(d.name);
       try {
