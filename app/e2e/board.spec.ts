@@ -652,15 +652,14 @@ test('100 フレーム：読み込む画像は、見える範囲＋余白だけ�
   expect(urls.size).toBeLessThan(100);
 });
 
-test('Markdown のページへ移って戻る：ボードの一覧は外れ、Markdown のページには保存のボタンが出る。ボードでは出ない。戻ると、view・フレームが戻る', async ({
+test('Markdown のページへ移って戻る：ボードの一覧は外れ、Markdown のページには保存のボタンが出る。ボードでは、ボード専用の 2 つだけ。戻ると、view・フレームが戻る', async ({
   app,
   page,
 }) => {
   await makeWithV2(app);
   await openBoard(page);
-  await expect(page.locator('#btn-save-md, #btn-save-html, #btn-save-pdf, #btn-save-pptx, #btn-save-flow')).toHaveCount(
-    0,
-  );
+  await expect(page.locator('#btn-save-md, #btn-save-pdf, #btn-save-pptx, #btn-save-flow')).toHaveCount(0);
+  await expect(page.locator('#btn-save-board, #btn-save-html')).toHaveCount(2); // ボードの保存は、ボード専用の 2 つ（F80）
   await expect(page.locator('#docbar .modeseg')).toHaveCount(0); // 版が複数でも、変更の見せ方の切り替えは出さない
   await viewBtn(page, 'strip').click();
   await page.keyboard.press('ArrowRight');

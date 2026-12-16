@@ -133,9 +133,10 @@ test('ボードのページを開く：グリッドに、カードと番号・�
   // DocModel：ボードの書き手（`useBoardComments`）が、コメントの位置の表を書く（コメントがなくても：key と空の表）
   expect(useDoc.getState().model).toMatchObject({ key: 'demo/root/2', pending: null });
   expect(useDoc.getState().model?.locs.size).toBe(0);
-  // 保存のボタン：Markdown・HTML のソース・PDF・PowerPoint・HTML のどれも、出さない（BD4 が、ボード専用を足す）
-  for (const id of ['btn-save-md', 'btn-save-html', 'btn-save-pdf', 'btn-save-pptx', 'btn-save-flow'])
-    expect(byId(id), id).toBeNull();
+  // 保存のボタン：「ボード（JSON）を保存」「HTML を保存」だけ（BD4：`SaveBoard`）。Markdown・HTML のソース・PDF・PowerPoint・フローは、出さない
+  for (const id of ['btn-save-md', 'btn-save-pdf', 'btn-save-pptx', 'btn-save-flow']) expect(byId(id), id).toBeNull();
+  expect(byId('btn-save-board')).not.toBeNull();
+  expect(byId('btn-save-html')).not.toBeNull();
   // 版が 2 つあっても、「通常｜変更を重ねる｜並べて比べる」は出さない（ボードには、重ねる前の版の本文がない）。版の選択は、そのまま
   expect(document.querySelector('#docbar .modeseg')).toBeNull();
   expect(document.querySelector('#docbar .verpick select')).toBeTruthy();

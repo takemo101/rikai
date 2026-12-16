@@ -1,5 +1,6 @@
 // 上のバー（`#top`）：左の一覧の開閉・題・「Markdown を保存」（HTML のページは「HTML のソースを保存」。**スライドのあるページでは、その場所が「PowerPoint で保存」**）・「HTML を保存」・「PDF で保存」（スライドのあるページだけ）・通知・「表示」・最大表示・外観・状態の札（接続・あなたの番・AI の返信待ち…）・「AI に送る」（未送信の数つき）・終了。
 // フローのページ（F77）では、保存は「フロー（JSON）を保存」と「HTML を保存」だけ（`SaveFlow.tsx`）：Markdown・HTML のソース・PowerPoint・PDF は出さない。
+// ボードのページ（F78・F80）では、保存は「ボード（JSON）を保存」と「HTML を保存」だけ（`SaveBoard.tsx`）：同じく、ほかは出さない。
 // 進み具合（解決 N/M・回答 K/L）は、ここには出さない（左のトピック行だけ）。未送信の数も、札ではなく、「AI に送る」のボタンが持つ。
 import { Copy, LogOut, Maximize2, Monitor, Moon, PanelLeft, Send, Sun, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -15,6 +16,7 @@ import { AiProgress } from './AiProgress';
 import { type SaveSource, usePdfButton, usePptxButton } from './exportButton';
 import { sideAutoHidden, usePanelGeometry } from './geometry';
 import { NotifyBell } from './NotifyBell';
+import { SaveBoard } from './SaveBoard';
 import { SaveFlow } from './SaveFlow';
 import { SaveHtml } from './SaveHtml';
 import { SaveMarkdown } from './SaveMarkdown';
@@ -52,7 +54,7 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
   // 枠が届く前から、ソースの字句の検査（枠が deck になる条件と同じ）で決める：枠が届くまで、崩れるソースのボタンを、出さない（出して、消さない）
   const deckPage = useDeckPage(view, save?.text);
   const flowPage = !!view && isFlowPage(view); // フローのページ（F77）：保存は「フロー（JSON）」と「HTML」の 2 つだけ（`SaveFlow`）。Markdown・HTML のソース・PowerPoint・PDF は、出さない
-  const boardPage = !!view && isBoardPage(view); // ボードのページ（F78）：BD1 では、保存のボタンを、どれも出さない（Markdown・HTML のソース・PowerPoint・PDF・HTML）。「ボード（JSON）を保存」「HTML を保存」は、BD4（`SaveBoard`）
+  const boardPage = !!view && isBoardPage(view); // ボードのページ（F78・F80）：保存は「ボード（JSON）を保存」と「HTML を保存」の 2 つだけ（`SaveBoard`）。Markdown・HTML のソース・PowerPoint・PDF は、出さない
   const pptx = usePptxButton(view); // 狭い窓では、「表示」のメニューの中に出す（上のバーの `SavePptx` は、CSS で隠れる）
   const pdf = usePdfButton(view, save?.text, deckPage); // 「PDF で保存」：スライドのあるページだけ。狭い窓では、「表示」のメニューの中に出す（上のバーの `SavePdf` は、CSS で隠れる）
   const topic = view?.topic;
@@ -99,6 +101,7 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
       <div id="top-title">{topic ? topic.meta.title : ''}</div>
       <div className="spacer" />
       {view && save && flowPage ? <SaveFlow view={view} source={save} /> : null}
+      {view && save && boardPage ? <SaveBoard view={view} source={save} /> : null}
       {view && save && !deckPage && !flowPage && !boardPage ? <SaveMarkdown view={view} source={save} /> : null}
       <SavePptx pptx={pptx} />
       {view && save && !flowPage && !boardPage ? <SaveHtml view={view} source={save} /> : null}
