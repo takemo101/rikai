@@ -34,7 +34,49 @@ var import_node_path11 = __toESM(require("node:path"), 1);
 var import_node_fs5 = __toESM(require("node:fs"), 1);
 var import_node_path3 = __toESM(require("node:path"), 1);
 
+// src/shared/frame-check.ts
+var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var has = Object.prototype.hasOwnProperty;
+var exactKeys = (o, keys) => {
+  const own4 = Object.keys(o);
+  return own4.length === keys.length && keys.every((k) => has.call(o, k));
+};
+var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
+var int = (v2, min, max) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
+function rectOf(v2, max) {
+  if (!isObj(v2) || !exactKeys(v2, ["x", "y", "w", "h"])) return null;
+  const x2 = int(v2.x, -max, max);
+  const y2 = int(v2.y, -max, max);
+  const w2 = int(v2.w, 0, max);
+  const h = int(v2.h, 0, max);
+  return x2 === null || y2 === null || w2 === null || h === null ? null : { x: x2, y: y2, w: w2, h };
+}
+var flat = (s) => s.replace(/\s+/g, " ").trim();
+var byteLength = (s) => new TextEncoder().encode(s).length;
+
 // src/shared/anchor.ts
+function lastAtOrBefore(len, keyAt, x2) {
+  let lo = 0;
+  let hi = len - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = lo + hi >> 1;
+    if (keyAt(mid) <= x2) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return found;
+}
+function lineStartsOf(text) {
+  const out2 = [0];
+  for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) out2.push(i + 1);
+  return out2;
+}
+var lineAt = (lineStarts, offset) => Math.max(
+  0,
+  lastAtOrBefore(lineStarts.length, (i) => lineStarts[i], offset)
+) + 1;
 function occurrences(text, quote) {
   const found = [];
   let at2 = text.indexOf(quote);
@@ -81,7 +123,7 @@ function bestHit(text, hits, quote, prefix, suffix, prefer) {
   return pick2;
 }
 function collapseWithMap(text) {
-  let flat2 = "";
+  let out2 = "";
   let pending = -1;
   const map2 = [];
   for (let i = 0; i < text.length; i++) {
@@ -89,15 +131,15 @@ function collapseWithMap(text) {
       if (pending === -1) pending = i;
       continue;
     }
-    if (pending !== -1 && flat2) {
-      flat2 += " ";
+    if (pending !== -1 && out2) {
+      out2 += " ";
       map2.push(pending);
     }
     pending = -1;
-    flat2 += text[i];
+    out2 += text[i];
     map2.push(i);
   }
-  return { flat: flat2, map: map2 };
+  return { text: out2, map: map2 };
 }
 function findQuote(text, a, prefer) {
   const quote = a?.quote;
@@ -107,13 +149,13 @@ function findQuote(text, a, prefer) {
     const at3 = bestHit(text, hits, quote, a.prefix || "", a.suffix || "", prefer);
     return at3 === null ? null : { start: at3, end: at3 + quote.length };
   }
-  const { flat: flat2, map: map2 } = collapseWithMap(text);
-  const fq = quote.replace(/\s+/g, " ").trim();
+  const { text: collapsed, map: map2 } = collapseWithMap(text);
+  const fq = flat(quote);
   if (!fq || !map2.length) return null;
-  const fh = occurrences(flat2, fq);
+  const fh = occurrences(collapsed, fq);
   if (!fh.length) return null;
   const at2 = bestHit(
-    flat2,
+    collapsed,
     fh,
     fq,
     (a.prefix || "").replace(/\s+/g, " "),
@@ -149,29 +191,47 @@ var SIMILAR = 0.5;
 var HEADING_MAX = 100;
 var EXCERPT = 200;
 
-// src/shared/frame-check.ts
-var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
-var has = Object.prototype.hasOwnProperty;
-var exactKeys = (o, keys) => {
-  const own4 = Object.keys(o);
-  return own4.length === keys.length && keys.every((k) => has.call(o, k));
-};
-var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
-var int = (v2, min, max) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
-function rectOf(v2, max) {
-  if (!isObj(v2) || !exactKeys(v2, ["x", "y", "w", "h"])) return null;
-  const x2 = int(v2.x, -max, max);
-  const y2 = int(v2.y, -max, max);
-  const w2 = int(v2.w, 0, max);
-  const h = int(v2.h, 0, max);
-  return x2 === null || y2 === null || w2 === null || h === null ? null : { x: x2, y: y2, w: w2, h };
+// src/shared/diff.ts
+function alignById(prevIds, nextIds) {
+  const firstAt = (ids) => {
+    const at2 = /* @__PURE__ */ new Map();
+    ids.forEach((id, i) => {
+      if (!at2.has(id)) at2.set(id, i);
+    });
+    return at2;
+  };
+  const prevAt = firstAt(prevIds);
+  const nextAt = firstAt(nextIds);
+  const removedAfter = /* @__PURE__ */ new Map();
+  const lead = [];
+  let last = null;
+  prevIds.forEach((id, i) => {
+    if (prevAt.get(id) !== i) return;
+    if (nextAt.has(id)) {
+      last = id;
+      return;
+    }
+    if (last === null) lead.push(i);
+    else removedAfter.set(last, [...removedAfter.get(last) ?? [], i]);
+  });
+  const rows = [];
+  const pushRemoved = (i) => {
+    rows.push({ id: prevIds[i], prev: i, next: null });
+  };
+  for (const i of lead) pushRemoved(i);
+  nextIds.forEach((id, ni) => {
+    if (nextAt.get(id) !== ni) return;
+    rows.push({ id, prev: prevAt.get(id) ?? null, next: ni });
+    for (const r of removedAfter.get(id) ?? []) pushRemoved(r);
+  });
+  return rows;
 }
-var flat = (s) => s.replace(/\s+/g, " ").trim();
 
 // src/shared/reveal.ts
 var SELECTOR_MAX = 200;
 var HIDDEN = new RegExp("\\p{M}{3,}|(?!(?<=\\p{Extended_Pictographic})[\\uFE0E\\uFE0F])[\\p{Cc}\\p{Cf}\\p{Co}\\p{Cn}\\p{Cs}\\p{Default_Ignorable_Code_Point}\\u2800\\u2028\\u2029]", "gu");
 var ORDINARY_WS = /* @__PURE__ */ new Set(["	", "\n", "\r"]);
+var SHOWN_ESCAPE = /\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g;
 var escapeChar = (ch) => {
   const cp3 = ch.codePointAt(0);
   const hex3 = cp3.toString(16).toUpperCase();
@@ -207,7 +267,7 @@ var reveal = (s) => {
   }
   return out2 + s.slice(from);
 };
-var shownLength = (s) => s.replace(/\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g, ".").length;
+var shownLength = (s) => s.replace(SHOWN_ESCAPE, ".").length;
 function normSel(v2) {
   if (typeof v2 !== "string" || v2.length > SELECTOR_MAX * 10) return "";
   const sel = flat(reveal(v2));
@@ -232,8 +292,7 @@ var FLOW_TONES = ["neutral", "info", "good", "warn", "bad"];
 var FLOW_DIRECTIONS = ["LR", "TB"];
 var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var own = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
-var SHOWN = /\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g;
-var cpLength = (s) => Array.from(s.replace(SHOWN, ".")).length;
+var cpLength = (s) => Array.from(s.replace(SHOWN_ESCAPE, ".")).length;
 var RAW_FACTOR = 12;
 var CARD_KEYS = ["id", "kind", "title", "summary", "tag", "tone", "page"];
 var EDGE_KEYS = ["id", "from", "to", "label", "condition"];
@@ -404,7 +463,6 @@ function normFlow(raw2, w2, errs, opts = {}) {
   }
   return flow;
 }
-var byteLength = (s) => new TextEncoder().encode(s).length;
 function flowPageErrors(flow, w2, hasPage, self) {
   const errs = [];
   flow.cards.forEach((c, i) => {
@@ -460,46 +518,20 @@ function changedFields(a, b, fields) {
   return out2;
 }
 function diffRows(prev, prevIds, next, nextIds, fields) {
-  const prevAt = /* @__PURE__ */ new Map();
-  prevIds.forEach((id, i) => {
-    if (!prevAt.has(id)) prevAt.set(id, i);
-  });
-  const nextAt = /* @__PURE__ */ new Map();
-  nextIds.forEach((id, i) => {
-    if (!nextAt.has(id)) nextAt.set(id, i);
-  });
   const counts = { same: 0, changed: 0, added: 0, removed: 0 };
-  const removedAfter = /* @__PURE__ */ new Map();
-  const lead = [];
-  let last = null;
-  prevIds.forEach((id, i) => {
-    if (prevAt.get(id) !== i) return;
-    if (nextAt.has(id)) {
-      last = id;
-      return;
+  const rows = alignById(prevIds, nextIds).map(({ id, prev: pi, next: ni }) => {
+    if (ni === null) {
+      counts.removed++;
+      return { id, kind: "removed", fields: [], prev: pi, next: null };
     }
-    if (last === null) lead.push(i);
-    else removedAfter.set(last, [...removedAfter.get(last) ?? [], i]);
-  });
-  const rows = [];
-  const pushRemoved = (i) => {
-    rows.push({ id: prevIds[i], kind: "removed", fields: [], prev: i, next: null });
-    counts.removed++;
-  };
-  for (const i of lead) pushRemoved(i);
-  nextIds.forEach((id, ni) => {
-    if (nextAt.get(id) !== ni) return;
-    const pi = prevAt.get(id);
-    if (pi === void 0) {
-      rows.push({ id, kind: "added", fields: [], prev: null, next: ni });
+    if (pi === null) {
       counts.added++;
-    } else {
-      const changed = changedFields(prev[pi], next[ni], fields);
-      const kind = changed.length ? "changed" : "same";
-      rows.push({ id, kind, fields: changed, prev: pi, next: ni });
-      counts[kind]++;
+      return { id, kind: "added", fields: [], prev: null, next: ni };
     }
-    for (const r of removedAfter.get(id) ?? []) pushRemoved(r);
+    const changed = changedFields(prev[pi], next[ni], fields);
+    const kind = changed.length ? "changed" : "same";
+    counts[kind]++;
+    return { id, kind, fields: changed, prev: pi, next: ni };
   });
   return { rows, counts };
 }
@@ -599,7 +631,6 @@ function pickFields(data, len) {
     frame: { w: fw, h: fh }
   };
 }
-var byteLength2 = (s) => new TextEncoder().encode(s).length;
 function withinLimits(v2, len) {
   let nodes = 0;
   const walk = (x2, depth) => {
@@ -614,10 +645,10 @@ function withinLimits(v2, len) {
 function checkState(v2, len) {
   if (v2 === null || typeof v2 !== "object" || !withinLimits(v2, len)) return null;
   const out2 = JSON.stringify(revealDeep(v2));
-  return byteLength2(out2) <= STATE_MAX_BYTES ? out2 : null;
+  return byteLength(out2) <= STATE_MAX_BYTES ? out2 : null;
 }
 function stateText(json3, len) {
-  if (typeof json3 !== "string" || !json3 || byteLength2(json3) > STATE_MAX_BYTES) return null;
+  if (typeof json3 !== "string" || !json3 || byteLength(json3) > STATE_MAX_BYTES) return null;
   let v2;
   try {
     v2 = JSON.parse(json3);
@@ -654,7 +685,7 @@ function parseFrameMeta(data) {
   }
   if (meta3.pick === void 0 && meta3.state === void 0 && !meta3.imageFromFrame)
     return rejected("frameMeta \u304C\u7A7A\u3067\u3059");
-  if (byteLength2(JSON.stringify(meta3)) > FRAME_META_MAX_BYTES)
+  if (byteLength(JSON.stringify(meta3)) > FRAME_META_MAX_BYTES)
     return { ok: false, reason: `frameMeta \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${FRAME_META_MAX_BYTES / 1024}KB \u307E\u3067\uFF09`, tooBig: true };
   return { ok: true, meta: meta3 };
 }
@@ -663,6 +694,15 @@ var SNAPSHOT_MAX_SIDE = IMG_OUT_MAX_SIDE;
 var REQ_ID = /^s[0-9]{1,9}$/;
 var FROM_FRAME = "\u3010\u67A0\u304B\u3089\u3011";
 var PICK_HEAD = `${FROM_FRAME}\u8981\u7D20\u3092\u9078\u3073\u307E\u3057\u305F\uFF08\u67A0\u306E\u81EA\u5DF1\u7533\u544A\u3002\u4E0B\u306E JSON\uFF09\uFF1A`;
+
+// src/shared/slide-stage.ts
+var SLIDE_W = 1920;
+var SLIDE_H = 1080;
+var SLIDE_BASE_CSS = `html[data-rk-deck]{overflow:hidden!important}
+html[data-rk-deck] body{margin:0!important;padding:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;overflow:hidden!important}
+html[data-rk-deck] section.slide:not([data-rk-cur]){display:none!important}
+html[data-rk-deck] section.slide[data-rk-cur]{position:absolute!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
+html[data-rk-deck] aside.notes{display:none!important}`;
 
 // src/shared/htmlpage-bridge.ts
 var PAGE_TEXT_MAX = 512 * 1024;
@@ -682,15 +722,6 @@ var THUMB_KEYS = ["__rikai", "type", "id", "slide", "png"];
 var THUMB_TEXT_KEYS = [...THUMB_KEYS, "runs"];
 var RUN_TEXT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
 var RUN_FONT_BAD = new RegExp(RUN_TEXT_BAD.source);
-
-// src/shared/slide-stage.ts
-var SLIDE_W = 1920;
-var SLIDE_H = 1080;
-var SLIDE_BASE_CSS = `html[data-rk-deck]{overflow:hidden!important}
-html[data-rk-deck] body{margin:0!important;padding:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;overflow:hidden!important}
-html[data-rk-deck] section.slide:not([data-rk-cur]){display:none!important}
-html[data-rk-deck] section.slide[data-rk-cur]{position:absolute!important;left:0!important;top:0!important;width:${SLIDE_W}px!important;height:${SLIDE_H}px!important;margin:0!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important}
-html[data-rk-deck] aside.notes{display:none!important}`;
 
 // src/shared/slides.ts
 var SLIDES_MAX = 200;
@@ -794,11 +825,6 @@ var SPECIAL = words(
 );
 var TABLE_PARTS = words("tbody thead tfoot");
 var END_STOP = words("html table td th caption");
-function lineStartsOf(text) {
-  const out2 = [0];
-  for (let at2 = text.indexOf("\n"); at2 !== -1; at2 = text.indexOf("\n", at2 + 1)) out2.push(at2 + 1);
-  return out2;
-}
 function indexHtml(html) {
   const n = html.length;
   if (n > WHERE_HTML_MAX_CHARS) return null;
@@ -3220,7 +3246,9 @@ function plainInline(tokens) {
 }
 var ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
 function headingText(lexer, t) {
-  const text = plainInline(lexer.inlineTokens(t.text)).replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m).replace(/\s+/g, " ").trim();
+  const text = flat(
+    plainInline(lexer.inlineTokens(t.text)).replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m)
+  );
   const chars = [...text];
   return chars.length > HEADING_MAX ? `${chars.slice(0, HEADING_MAX - 1).join("")}\u2026` : text;
 }
@@ -3249,11 +3277,6 @@ function memo(fn) {
     return v2;
   };
 }
-function lineStartsOf2(text) {
-  const out2 = [0];
-  for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) out2.push(i + 1);
-  return out2;
-}
 function parseDoc(markdown) {
   if (markdown.length > WHERE_MAX_CHARS) return null;
   const text = markdown.replace(/\r\n|\r/g, "\n");
@@ -3271,7 +3294,7 @@ function index(text, lexer, tokens) {
   const frontEnd = frontMatterEnd(text);
   const doc = {
     text,
-    lineStarts: lineStartsOf2(text),
+    lineStarts: lineStartsOf(text),
     frontEnd,
     starts: [],
     tops: [],
@@ -3330,37 +3353,18 @@ function index(text, lexer, tokens) {
 function plainTextOf(doc) {
   return doc.dom.filter((b) => b.top).map((b) => b.plain()).join("\n");
 }
-function lineAt(doc, offset) {
-  let lo = 0;
-  let hi = doc.lineStarts.length - 1;
-  while (lo < hi) {
-    const mid = lo + hi + 1 >> 1;
-    if (doc.lineStarts[mid] <= offset) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo + 1;
-}
 function topAt(doc, offset) {
-  let lo = 0;
-  let hi = doc.starts.length - 1;
-  let found = -1;
-  while (lo <= hi) {
-    const mid = lo + hi >> 1;
-    if (doc.starts[mid] <= offset) {
-      found = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
+  const found = lastAtOrBefore(doc.starts.length, (i) => doc.starts[i], offset);
   return found < 0 ? null : doc.tops[found];
 }
 function candidates(doc, quote) {
   const exact = occurrences(doc.text, quote).map((at2) => ({ start: at2, end: at2 + quote.length }));
   let hits = exact;
   if (!hits.length) {
-    const fq = quote.replace(/\s+/g, " ").trim();
+    const fq = flat(quote);
     if (fq) {
-      const { flat: flat2, map: map2 } = collapseWithMap(doc.text);
-      hits = occurrences(flat2, fq).map((at2) => ({
+      const { text, map: map2 } = collapseWithMap(doc.text);
+      hits = occurrences(text, fq).map((at2) => ({
         start: map2[at2],
         end: map2[at2 + fq.length - 1] + 1
       }));
@@ -3404,7 +3408,7 @@ function whereOf(doc, a, version2) {
   const make = (top2, start, end, approx) => ({
     headings: [...top2.section.headings],
     block: top2.section.block,
-    lines: [lineAt(doc, start), lineAt(doc, Math.max(start, end - 1))],
+    lines: [lineAt(doc.lineStarts, start), lineAt(doc.lineStarts, Math.max(start, end - 1))],
     version: version2,
     ...approx ? { approx: true } : {}
   });
@@ -3570,27 +3574,8 @@ function slideSectionOf(idx, id) {
   return found.length === 1 ? found[0] : null;
 }
 var hasSlideSection = (idx, id) => (idx.byTag.get("section") ?? []).some((nd) => nd.slideId === id);
-function lineAt2(idx, offset) {
-  let lo = 0;
-  let hi = idx.lineStarts.length - 1;
-  while (lo < hi) {
-    const mid = lo + hi + 1 >> 1;
-    if (idx.lineStarts[mid] <= offset) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo + 1;
-}
 function headingsAt(idx, at2) {
-  let lo = 0;
-  let hi = idx.headings.length - 1;
-  let found = -1;
-  while (lo <= hi) {
-    const mid = lo + hi >> 1;
-    if (idx.headings[mid].at <= at2) {
-      found = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
+  const found = lastAtOrBefore(idx.headings.length, (i) => idx.headings[i].at, at2);
   if (found < 0) return [];
   const chain = [];
   let level = Number.POSITIVE_INFINITY;
@@ -3606,7 +3591,7 @@ function headingsAt(idx, at2) {
 function whereAt(idx, version2, start, end, approx) {
   return {
     headings: headingsAt(idx, start),
-    lines: [lineAt2(idx, start), lineAt2(idx, Math.max(start, end - 1))],
+    lines: [lineAt(idx.lineStarts, start), lineAt(idx.lineStarts, Math.max(start, end - 1))],
     version: version2,
     ...approx ? { approx: true } : {}
   };
@@ -4171,7 +4156,12 @@ function createStore(root) {
   const threadsFile = (slug) => import_node_path.default.join(tdir(slug), "threads.json");
   const loadThreads = (slug) => readJSON(threadsFile(slug), { seq: 0, threads: [] });
   const saveThreads = (slug, t) => writeJSON(threadsFile(slug), t);
-  const pageOf = (meta3, page) => Object.hasOwn(meta3.pages, page) ? meta3.pages[page] ?? null : null;
+  const pageOf = (meta3, page) => typeof page === "string" && Object.hasOwn(meta3.pages, page) ? meta3.pages[page] ?? null : null;
+  const pageVersionOf = (slug, page, v2) => {
+    const meta3 = loadMeta(slug);
+    const pg = pageOf(meta3, page);
+    return pg && v2 >= 1 && v2 <= pg.versions ? { meta: meta3, pg } : null;
+  };
   const pageFileOf = (meta3, page, v2) => import_node_path.default.join(tdir(meta3.slug), "pages", page, `v${v2}.${pageExt(meta3.pages[page]?.kind)}`);
   function mutate(slug, fn) {
     loadMeta(slug);
@@ -4288,6 +4278,7 @@ function createStore(root) {
     saveThreads,
     pageFileOf,
     pageOf,
+    pageVersionOf,
     mutate,
     listTopics,
     topicState,
@@ -4364,7 +4355,81 @@ function flowSummaryOf(next, page, version2, prev, th) {
   }
   return { page, version: version2, cards: part(d.counts.cards), edges: part(d.counts.edges), commented };
 }
-function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th, written) {
+function anchorTargets(env) {
+  const { meta: meta3, pageFileOf, newPages, revisions, hasPage, errs } = env;
+  const pageKind = (page) => newPages.find((x2) => x2.id === page)?.kind ?? meta3.pages[page]?.kind ?? "md";
+  const latestSource = (page) => {
+    const rev = revisions.find((x2) => x2.page === page);
+    if (rev) return rev.body;
+    const created = newPages.find((x2) => x2.id === page);
+    if (created) return created.body;
+    try {
+      return import_node_fs4.default.readFileSync(pageFileOf(meta3, page, meta3.pages[page]?.versions ?? 1), "utf8");
+    } catch (e) {
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    }
+  };
+  const slideIndex = /* @__PURE__ */ new Map();
+  const slideErrors = (raw2, page, w2) => {
+    if (!isObj3(raw2)) {
+      errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      return;
+    }
+    const slide = normSlide(raw2);
+    if (!slide) {
+      errs.push(`${w2}.id \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u82F1\u6570\u5B57\u3067\u59CB\u307E\u308B\u300164 \u5B57\u307E\u3067\u306E\u8B58\u5225\u5B50\u3002\u30B9\u30E9\u30A4\u30C9\u306E data-slide-id \u304B id\uFF09`);
+      return;
+    }
+    if (!hasPage(page)) return;
+    if (pageKind(page) !== "html") {
+      errs.push(`${w2} \u306F\u3001HTML \u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF08${page} \u306F Markdown \u306E\u30DA\u30FC\u30B8\u3067\u3059\uFF09`);
+      return;
+    }
+    if (slide.id.startsWith("a-")) return;
+    if (!slideIndex.has(page)) {
+      const src = latestSource(page);
+      slideIndex.set(page, src === null ? null : indexHtml(src));
+    }
+    const idx = slideIndex.get(page);
+    if (idx && !hasSlideSection(idx, slide.id))
+      errs.push(`${w2}.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${slide.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E section.slide \u306E data-slide-id \u304B id\uFF09`);
+  };
+  const latestFlows = /* @__PURE__ */ new Map();
+  const latestFlow = (page) => {
+    if (!latestFlows.has(page)) {
+      const next = revisions.find((x2) => x2.page === page)?.flow ?? newPages.find((x2) => x2.id === page)?.flow;
+      const src = next ? null : latestSource(page);
+      latestFlows.set(page, next ?? (src === null ? null : readFlow(src)));
+    }
+    return latestFlows.get(page) ?? null;
+  };
+  const flowErrors = (raw2, page, w2) => {
+    if (!isObj3(raw2)) {
+      errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      return;
+    }
+    const ref = normFlowRef(raw2);
+    if (!ref) {
+      errs.push(
+        `${w2} \u304C\u4E0D\u6B63\u3067\u3059\uFF08{ "kind": "card" \u304B "edge", "id" }\u3002id \u306F\u3001\u30AB\u30FC\u30C9\u306E id\u30FB\u7DDA\u306E id \u304B\u3001\u5C0E\u3044\u305F ID \u306E \`from>to\`\u30FB\`from>to#2\`\uFF09`
+      );
+      return;
+    }
+    if (!hasPage(page)) return;
+    if (pageKind(page) !== "flow") {
+      errs.push(`${w2} \u306F\u3001\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF08${page} \u306F ${NAME_OF[pageKind(page)]} \u306E\u30DA\u30FC\u30B8\u3067\u3059\uFF09`);
+      return;
+    }
+    const flow = latestFlow(page);
+    if (flow && !flowHas(flow, ref))
+      errs.push(
+        `${w2}.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${ref.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E\u6700\u65B0\u7248\u306E ${ref.kind === "card" ? "cards[].id" : "edges[].id \u304B\u3001\u5C0E\u3044\u305F ID"}\uFF09`
+      );
+  };
+  return { slideErrors, flowErrors, latestFlow };
+}
+function validate({ pageFileOf, listRounds }, slug, payload, meta3, th) {
   if (payload != null && !isObj3(payload)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
   const P2 = payload ?? {};
   const errs = [];
@@ -4421,77 +4486,14 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
       ask: normAsk(r.ask, w2, errs)
     });
   });
-  const slideIndex = /* @__PURE__ */ new Map();
-  const slideSource = (page) => {
-    const rev = revisions.find((x2) => x2.page === page);
-    if (rev) return rev.body;
-    const created2 = newPages.find((x2) => x2.id === page);
-    if (created2) return created2.body;
-    try {
-      return import_node_fs4.default.readFileSync(pageFileOf(meta3, page, meta3.pages[page]?.versions ?? 1), "utf8");
-    } catch (e) {
-      if (e.code !== "ENOENT") throw e;
-      return null;
-    }
-  };
-  const slideErrors = (raw2, page, w2) => {
-    if (!isObj3(raw2)) {
-      errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-      return;
-    }
-    const slide = normSlide(raw2);
-    if (!slide) {
-      errs.push(`${w2}.id \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u82F1\u6570\u5B57\u3067\u59CB\u307E\u308B\u300164 \u5B57\u307E\u3067\u306E\u8B58\u5225\u5B50\u3002\u30B9\u30E9\u30A4\u30C9\u306E data-slide-id \u304B id\uFF09`);
-      return;
-    }
-    const kind = newPages.find((x2) => x2.id === page)?.kind ?? meta3.pages[page]?.kind ?? "md";
-    if (!hasPage(page)) return;
-    if (kind !== "html") {
-      errs.push(`${w2} \u306F\u3001HTML \u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF08${page} \u306F Markdown \u306E\u30DA\u30FC\u30B8\u3067\u3059\uFF09`);
-      return;
-    }
-    if (slide.id.startsWith("a-")) return;
-    if (!slideIndex.has(page)) {
-      const src = slideSource(page);
-      slideIndex.set(page, src === null ? null : indexHtml(src));
-    }
-    const idx = slideIndex.get(page);
-    if (idx && !hasSlideSection(idx, slide.id))
-      errs.push(`${w2}.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${slide.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E section.slide \u306E data-slide-id \u304B id\uFF09`);
-  };
-  const pageKind = (page) => newPages.find((x2) => x2.id === page)?.kind ?? meta3.pages[page]?.kind ?? "md";
-  const latestFlows = /* @__PURE__ */ new Map();
-  const latestFlow = (page) => {
-    if (!latestFlows.has(page)) {
-      const next = revisions.find((x2) => x2.page === page)?.flow ?? newPages.find((x2) => x2.id === page)?.flow;
-      const src = next ? null : slideSource(page);
-      latestFlows.set(page, next ?? (src === null ? null : readFlow(src)));
-    }
-    return latestFlows.get(page) ?? null;
-  };
-  const flowErrors = (raw2, page, w2) => {
-    if (!isObj3(raw2)) {
-      errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-      return;
-    }
-    const ref = normFlowRef(raw2);
-    if (!ref) {
-      errs.push(
-        `${w2} \u304C\u4E0D\u6B63\u3067\u3059\uFF08{ "kind": "card" \u304B "edge", "id" }\u3002id \u306F\u3001\u30AB\u30FC\u30C9\u306E id\u30FB\u7DDA\u306E id \u304B\u3001\u5C0E\u3044\u305F ID \u306E \`from>to\`\u30FB\`from>to#2\`\uFF09`
-      );
-      return;
-    }
-    if (!hasPage(page)) return;
-    if (pageKind(page) !== "flow") {
-      errs.push(`${w2} \u306F\u3001\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF08${page} \u306F ${NAME_OF[pageKind(page)]} \u306E\u30DA\u30FC\u30B8\u3067\u3059\uFF09`);
-      return;
-    }
-    const flow = latestFlow(page);
-    if (flow && !flowHas(flow, ref))
-      errs.push(
-        `${w2}.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${ref.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E\u6700\u65B0\u7248\u306E ${ref.kind === "card" ? "cards[].id" : "edges[].id \u304B\u3001\u5C0E\u3044\u305F ID"}\uFF09`
-      );
-  };
+  const { slideErrors, flowErrors, latestFlow } = anchorTargets({
+    meta: meta3,
+    pageFileOf,
+    newPages,
+    revisions,
+    hasPage,
+    errs
+  });
   const newThreads = [];
   itemsOf(P2.threads, "threads", errs).forEach((r, i) => {
     if (!r) return;
@@ -4508,7 +4510,7 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
       if (r.anchor?.flow != null) flowErrors(r.anchor.flow, page, `${w2}.anchor.flow`);
     }
     const anchor2 = normAnchor(r.anchor);
-    const flow = anchor2?.flow && latestFlow(page);
+    const flow = anchor2?.flow && hasPage(page) && latestFlow(page);
     if (anchor2?.flow && flow) anchor2.flow = flowRefOf(flow, anchor2.flow);
     newThreads.push({
       page,
@@ -4529,6 +4531,9 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
     );
   }
   if (errs.length) throw new HttpError(400, errs.join("\n"));
+  return { newPages, revisions, revised, replies, newThreads, handle };
+}
+function commit({ tdir, pageFileOf }, slug, { newPages, revisions, revised, replies, newThreads, handle }, meta3, th, written) {
   for (const p of newPages) {
     written.makeDir(import_node_path2.default.join(tdir(slug), "pages", p.id));
     meta3.pages[p.id] = {
@@ -4631,7 +4636,7 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
   return {
     ok: true,
     handledRounds: handledNos,
-    newPages: [...created],
+    newPages: newPages.map((p) => p.id),
     revised: Object.fromEntries(revised),
     repliedThreads: replied,
     newThreads: started,
@@ -4640,8 +4645,19 @@ function applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th
     ...unanswered.length ? { unansweredThreads: unanswered, warning: "\u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308A\u307E\u3059" } : {}
   };
 }
+function applyChanges(deps, slug, payload, meta3, th, written) {
+  return commit(deps, slug, validate(deps, slug, payload, meta3, th), meta3, th, written);
+}
 
 // src/server/agent.ts
+function memo2(compute) {
+  const cache = /* @__PURE__ */ new Map();
+  return (page, version2) => {
+    const key = `${page}@${version2}`;
+    if (!cache.has(key)) cache.set(key, compute(page, version2));
+    return cache.get(key);
+  };
+}
 var POLL_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\u3002Claude Code \u306F\u3001\u305D\u306E\u3042\u3068\u3001\u3082\u3046\u4E00\u5EA6 rikai poll \u3092\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u3067\u8D77\u52D5\u3059\u308B";
 var WATCH_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\uFF08\u5165\u529B\u306E round \u306B\u3001\u3053\u306E round \u306E\u756A\u53F7\u3092\u6307\u5B9A\u3059\u308B\uFF09\u3002rikai watch \u306F\u52D5\u3044\u305F\u307E\u307E\u6B21\u3092\u5F85\u3064\u306E\u3067\u3001\u8D77\u52D5\u3057\u76F4\u3055\u306A\u3044";
 function createAgent(store) {
@@ -4655,48 +4671,27 @@ function createAgent(store) {
     const meta3 = loadMeta(slug);
     const threadById = /* @__PURE__ */ new Map();
     for (const t of loadThreads(slug).threads) if (!threadById.has(t.id)) threadById.set(t.id, t);
-    const sources = /* @__PURE__ */ new Map();
-    const sourceOf = (page, version2) => {
-      const key = `${page}@${version2}`;
-      if (!sources.has(key)) {
-        let text = null;
-        try {
-          text = import_node_fs5.default.readFileSync(pageFileOf(meta3, page, version2), "utf8");
-        } catch (e) {
-          if (e.code !== "ENOENT") throw e;
-        }
-        sources.set(key, text);
+    const sourceOf = memo2((page, version2) => {
+      try {
+        return import_node_fs5.default.readFileSync(pageFileOf(meta3, page, version2), "utf8");
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+        return null;
       }
-      return sources.get(key) ?? null;
-    };
-    const docs = /* @__PURE__ */ new Map();
-    const docOf = (page, version2) => {
-      const key = `${page}@${version2}`;
-      if (!docs.has(key)) {
-        const md = sourceOf(page, version2);
-        docs.set(key, md === null ? null : parseDoc(md));
-      }
-      return docs.get(key) ?? null;
-    };
-    const htmls = /* @__PURE__ */ new Map();
-    const htmlOf = (page, version2) => {
-      const key = `${page}@${version2}`;
-      if (!htmls.has(key)) {
-        const src = sourceOf(page, version2);
-        htmls.set(key, src === null ? null : indexHtml(src));
-      }
-      return htmls.get(key) ?? null;
-    };
-    const flows = /* @__PURE__ */ new Map();
-    const flowOf = (page, version2) => {
-      const key = `${page}@${version2}`;
-      if (!flows.has(key)) {
-        const text = sourceOf(page, version2);
-        const flow = text === null ? null : readFlow(text);
-        flows.set(key, text !== null && flow ? { text, flow } : null);
-      }
-      return flows.get(key) ?? null;
-    };
+    });
+    const docOf = memo2((page, version2) => {
+      const md = sourceOf(page, version2);
+      return md === null ? null : parseDoc(md);
+    });
+    const htmlOf = memo2((page, version2) => {
+      const src = sourceOf(page, version2);
+      return src === null ? null : indexHtml(src);
+    });
+    const flowOf = memo2((page, version2) => {
+      const text = sourceOf(page, version2);
+      const flow = text === null ? null : readFlow(text);
+      return text !== null && flow ? { text, flow } : null;
+    });
     const plains = /* @__PURE__ */ new Map();
     const budget = newBudget();
     return items2.map((it2) => {
@@ -8906,7 +8901,7 @@ __export(external_exports, {
   uuidv4: () => uuidv4,
   uuidv6: () => uuidv6,
   uuidv7: () => uuidv7,
-  validate: () => validate,
+  validate: () => validate2,
   validateAsync: () => validateAsync,
   void: () => _void2,
   withParser: () => withParser,
@@ -9224,7 +9219,7 @@ __export(core_exports2, {
   urlHostnameOk: () => urlHostnameOk,
   urlProtocolOk: () => urlProtocolOk,
   util: () => util_exports,
-  validate: () => validate,
+  validate: () => validate2,
   validateAsync: () => validateAsync,
   validateURL: () => validateURL,
   version: () => version,
@@ -10476,7 +10471,7 @@ var _safeParseAsync = (_Err) => async (schema, value, _ctx) => {
 var safeParseAsync = /* @__PURE__ */ _safeParseAsync($ZodRealError);
 var COMPILE_INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
 var COMPILE_FALLBACK = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
-var validate = ((schema, value, _ctx) => {
+var validate2 = ((schema, value, _ctx) => {
   const validator2 = schema._zod.bag.validator;
   if (validator2 !== void 0) {
     if (validator2(value) !== COMPILE_INVALID)
@@ -12043,8 +12038,8 @@ function handleArrayResult(result, final, index2) {
 }
 var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
   $ZodType.init(inst, def);
-  const memo3 = globalConfig.memoizer;
-  memo3?.attach(inst);
+  const memo4 = globalConfig.memoizer;
+  memo4?.attach(inst);
   inst._zod.parse = (payload, ctx) => {
     const input2 = payload.value;
     if (!Array.isArray(input2)) {
@@ -12056,7 +12051,7 @@ var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
       });
       return payload;
     }
-    payload.value = memo3 ? memo3.alloc(inst, payload, Array(input2.length), ctx) : Array(input2.length);
+    payload.value = memo4 ? memo4.alloc(inst, payload, Array(input2.length), ctx) : Array(input2.length);
     const proms = [];
     const abortEarly = ctx?.abortEarly;
     for (let i = 0; i < input2.length; i++) {
@@ -12216,8 +12211,8 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   const isObject2 = isObject;
   const catchall = def.catchall;
   let value;
-  const memo3 = globalConfig.memoizer;
-  memo3?.attach(inst);
+  const memo4 = globalConfig.memoizer;
+  memo4?.attach(inst);
   inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
     const input2 = payload.value;
@@ -12230,7 +12225,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
       });
       return payload;
     }
-    payload.value = memo3 ? memo3.alloc(inst, payload, {}, ctx) : {};
+    payload.value = memo4 ? memo4.alloc(inst, payload, {}, ctx) : {};
     const proms = [];
     const shape = value.shape;
     const abortEarly = ctx?.abortEarly;
@@ -12263,11 +12258,11 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
   $ZodObject.init(inst, def);
   const superParse = inst._zod.parse;
   const _normalized = cached(() => normalizeDef(def));
-  const memo3 = globalConfig.memoizer;
+  const memo4 = globalConfig.memoizer;
   const generateFastpass = (shape) => {
     const normalized = _normalized.value;
     const syms = normalized.symbolKeys;
-    const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo3, syms });
+    const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo4, syms });
     const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
     const prefixStr = (id, k) => `
           let ${id}_ab = false;
@@ -12287,7 +12282,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     for (const key of normalized.allKeys) {
       ids[key] = `key_${counter++}`;
     }
-    doc.write(memo3 ? `const newResult = memo.alloc(inst, payload, {}, ctx);` : `const newResult = {};`);
+    doc.write(memo4 ? `const newResult = memo.alloc(inst, payload, {}, ctx);` : `const newResult = {};`);
     for (const key of normalized.allKeys) {
       if (key === "__proto__")
         continue;
@@ -12721,8 +12716,8 @@ function handleIntersectionResults(result, left, right) {
 var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
   $ZodType.init(inst, def);
   const items2 = def.items;
-  const memo3 = globalConfig.memoizer;
-  memo3?.attach(inst);
+  const memo4 = globalConfig.memoizer;
+  memo4?.attach(inst);
   inst._zod.parse = (payload, ctx) => {
     const input2 = payload.value;
     if (!Array.isArray(input2)) {
@@ -12734,7 +12729,7 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
       });
       return payload;
     }
-    payload.value = memo3 ? memo3.alloc(inst, payload, [], ctx) : [];
+    payload.value = memo4 ? memo4.alloc(inst, payload, [], ctx) : [];
     const proms = [];
     const optinStart = getTupleOptStart(items2, "optin");
     const optoutStart = getTupleOptStart(items2, "optout");
@@ -12843,8 +12838,8 @@ function handleTupleResults(itemResults, final, items2, input2, optoutStart) {
 }
 var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
   $ZodType.init(inst, def);
-  const memo3 = globalConfig.memoizer;
-  memo3?.attach(inst);
+  const memo4 = globalConfig.memoizer;
+  memo4?.attach(inst);
   inst._zod.parse = (payload, ctx) => {
     const input2 = payload.value;
     if (!isPlainObject(input2)) {
@@ -12859,7 +12854,7 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
     const proms = [];
     const values = def.keyType._zod.values;
     if (values && !def.partial) {
-      payload.value = memo3 ? memo3.alloc(inst, payload, {}, ctx) : {};
+      payload.value = memo4 ? memo4.alloc(inst, payload, {}, ctx) : {};
       const recordKeys = /* @__PURE__ */ new Set();
       for (const key of values) {
         if (typeof key === "string" || typeof key === "number" || typeof key === "symbol") {
@@ -12923,7 +12918,7 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         });
       }
     } else {
-      payload.value = memo3 ? memo3.alloc(inst, payload, {}, ctx) : {};
+      payload.value = memo4 ? memo4.alloc(inst, payload, {}, ctx) : {};
       let unrecognized;
       for (const key of Reflect.ownKeys(input2)) {
         if (key === "__proto__")
@@ -12998,8 +12993,8 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
 });
 var $ZodMap = /* @__PURE__ */ $constructor("$ZodMap", (inst, def) => {
   $ZodType.init(inst, def);
-  const memo3 = globalConfig.memoizer;
-  memo3?.attach(inst);
+  const memo4 = globalConfig.memoizer;
+  memo4?.attach(inst);
   inst._zod.parse = (payload, ctx) => {
     const input2 = payload.value;
     if (!(input2 instanceof Map)) {
@@ -13012,7 +13007,7 @@ var $ZodMap = /* @__PURE__ */ $constructor("$ZodMap", (inst, def) => {
       return payload;
     }
     const proms = [];
-    payload.value = memo3 ? memo3.alloc(inst, payload, /* @__PURE__ */ new Map(), ctx) : /* @__PURE__ */ new Map();
+    payload.value = memo4 ? memo4.alloc(inst, payload, /* @__PURE__ */ new Map(), ctx) : /* @__PURE__ */ new Map();
     const abortEarly = ctx?.abortEarly;
     let seen = payload.issues.length;
     for (const [key, value] of input2) {
@@ -13069,8 +13064,8 @@ function handleMapResult(keyResult, valueResult, final, key, input2, inst, ctx) 
 }
 var $ZodSet = /* @__PURE__ */ $constructor("$ZodSet", (inst, def) => {
   $ZodType.init(inst, def);
-  const memo3 = globalConfig.memoizer;
-  memo3?.attach(inst);
+  const memo4 = globalConfig.memoizer;
+  memo4?.attach(inst);
   inst._zod.parse = (payload, ctx) => {
     const input2 = payload.value;
     if (!(input2 instanceof Set)) {
@@ -13083,7 +13078,7 @@ var $ZodSet = /* @__PURE__ */ $constructor("$ZodSet", (inst, def) => {
       return payload;
     }
     const proms = [];
-    payload.value = memo3 ? memo3.alloc(inst, payload, /* @__PURE__ */ new Set(), ctx) : /* @__PURE__ */ new Set();
+    payload.value = memo4 ? memo4.alloc(inst, payload, /* @__PURE__ */ new Set(), ctx) : /* @__PURE__ */ new Set();
     const abortEarly = ctx?.abortEarly;
     let seen = payload.issues.length;
     for (const item of input2) {
@@ -13868,7 +13863,7 @@ function bucketFor(state, inst) {
 }
 var handoff;
 var open = [];
-var memo2 = {
+var memo3 = {
   alloc(_inst, payload, empty) {
     const bucket = handoff;
     if (!bucket)
@@ -13969,7 +13964,7 @@ var memo2 = {
   }
 };
 function memoizer() {
-  return memo2;
+  return memo3;
 }
 function isBackEdge(ctx, value) {
   const backEdges = ctx[STATE]?.backEdges;
@@ -26040,7 +26035,7 @@ var ZodType = /* @__PURE__ */ $constructor("ZodType", (inst, def) => {
     util_exports.own(this, "spa", value);
   },
   validate(data, params) {
-    return validate(this, data, params);
+    return validate2(this, data, params);
   },
   validateAsync(data, params) {
     return validateAsync(this, data, params);
@@ -30591,9 +30586,9 @@ function createApp(opts) {
     const parts = c.req.path.slice("/api/page/".length).split("/");
     if (parts.length !== 3 || !/^\d+$/.test(parts[2])) throw new HttpError(404, "not found");
     const [slug, page, v2] = [decode3(parts[0]), decode3(parts[1]), Number(parts[2])];
-    const meta3 = store.loadMeta(slug);
-    const pg = store.pageOf(meta3, page);
-    if (!pg || v2 < 1 || v2 > pg.versions) throw new HttpError(404, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
+    const found = store.pageVersionOf(slug, page, v2);
+    if (!found) throw new HttpError(404, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
+    const { meta: meta3, pg } = found;
     const text = import_node_fs9.default.readFileSync(store.pageFileOf(meta3, page, v2), "utf8");
     const kind = pg.kind ?? "md";
     switch (kind) {
@@ -30704,9 +30699,9 @@ function createApp(opts) {
     }
     const v2 = Number(m[3]);
     checkSlug(slug);
-    const meta3 = store.loadMeta(slug);
-    const pg = store.pageOf(meta3, page);
-    if (!pg || v2 < 1 || v2 > pg.versions) return notFoundText();
+    const found = store.pageVersionOf(slug, page, v2);
+    if (!found) return notFoundText();
+    const { meta: meta3, pg } = found;
     const mode = parseMode(c.req.queries("mode"));
     if (m[4] === "page") {
       if (pg.kind !== "html") return notFoundText();
