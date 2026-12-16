@@ -2,15 +2,8 @@
 // 枠は、文字の索引（`PageDoc`：`text`・`blocks`。`shared/htmlpage-bridge.ts` が検査したもの）を送る。位置づけ（`findQuote`・`locateQuote`・`locateBlock`）は、Markdown の本文（`doc/render/highlights.ts` の `applyHighlights`）と
 // **同じ関数・同じ規則**で、ここで行う：文＝引用・前後の文脈（同じ引用が複数あるときは、付けたときと同じブロックを決め手に〔`prefer`〕）／ブロック＝`blockHash`・近い内容・同じ位置。
 // オフセットは、**見える形**（`PageDoc.text`。`reveal` 済み）。枠へ送る（`hl`・`locate`）ときだけ、生のオフセットに直す（`PageDoc.map.toRaw`）。
-import { type BlockInfo, findQuote } from '../../shared/anchor';
-import {
-  blockIndexAt,
-  type HlMark,
-  type HlState,
-  type LocateTarget,
-  type PageDoc,
-  type PageZone,
-} from '../../shared/htmlpage-bridge';
+import { type BlockInfo, blockIndexAt, findQuote } from '../../shared/anchor';
+import type { HlMark, HlState, LocateTarget, PageDoc, PageZone } from '../../shared/htmlpage-bridge';
 import { type Budget, locateQuote, newBudget, type Prepared, prepare } from '../../shared/reanchor';
 import { locateSlide, type SlideItem, slideOfOffset } from '../../shared/slides';
 import type { Anchor, Rect, Thread } from '../../shared/types';

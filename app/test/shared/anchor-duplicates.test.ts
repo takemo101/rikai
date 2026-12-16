@@ -1,8 +1,7 @@
 // 同じ語句・同じ文が、資料に複数あるときの、コメントの位置の探し直し（F12）：`findQuote` が、付けた箇所を保ち、別の箇所を奪わない。
 // 本文の文字は、画面と同じに、ブロックの文字を改行でつないだもの（`textIndex`。ブロックの間の、改行の文字）。アンカーは、画面と同じ長さの前後の文脈（`CONTEXT`）で作る。
 import { describe, expect, test } from 'vitest';
-import { findQuote, occurrences } from '../../src/shared/anchor';
-import { CONTEXT } from '../../src/web/interact/selection';
+import { CONTEXT, findQuote, occurrences } from '../../src/shared/anchor';
 
 /** 本文（段落をつないだもの）の、n 番目（0 始まり）の quote を選んだときのアンカー（画面の `anchorFromSelection` と同じ形） */
 function pick(text: string, quote: string, n: number) {

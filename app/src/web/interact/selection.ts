@@ -1,16 +1,12 @@
 // 文の選択 → コメントの対象（アンカー）。範囲の名前（`regionLabel`）。
 // 本文の文字の数え方は、位置づけ（`doc/render/highlights.ts` の `applyHighlights`）と同じ：`textIndex` が、`.diffbox`・Mermaid・html-app の中の文字を除く。
+import { quoteAnchorOf } from '../../shared/anchor';
 import type { Anchor } from '../../shared/types';
 import { blockAnchor, contentText, DIAGRAM_SEL, diagramLabel, isDiagram } from '../doc/render/blocks';
 import { boundaryOffset, type TextIndex, textIndex } from '../doc/render/textIndex';
 import { trunc } from '../lib/dom';
 
 const elOf = (n: Node): Element | null => (n.nodeType === 1 ? (n as Element) : n.parentElement);
-
-/** 引用の長さの上限（これを超える選択は、先頭からここまで） */
-export const QUOTE_MAX = 2000;
-/** 引用の前後の文脈の長さ */
-export const CONTEXT = 32;
 
 /**
  * いまの選択から、アンカー（文：quote・prefix・suffix。Mermaid の図の中：その図のブロック）を作る。作れなければ null。
@@ -34,25 +30,10 @@ export function anchorFromSelection(article: HTMLElement, sel: Selection | null)
 }
 
 /** 本文の文字（`textIndex`）の [s, e) から、文のアンカーを作る。前後の空白は、除く。空なら null。`blk`：始まりのブロック（`data-bid`・`data-bhash` の元） */
-function quoteAnchor(idx: TextIndex, start: number, end: number, blk: HTMLElement | null): Anchor | null {
-  let s = start;
-  let e = end;
-  while (s < e && /\s/.test(idx.text.charAt(s))) s++;
-  while (e > s && /\s/.test(idx.text.charAt(e - 1))) e--;
-  if (e - s > QUOTE_MAX) e = s + QUOTE_MAX;
-  if (e <= s) return null;
-  return {
-    blockId: blk?.dataset.bid ?? '',
-    blockHash: blk?.dataset.bhash ?? '',
-    // blockTag・blockText は、文の選択では持たない（探し直しは、quote と前後の文脈）
-    blockTag: '',
-    blockText: '',
-    quote: idx.text.slice(s, e),
-    prefix: idx.text.slice(Math.max(0, s - CONTEXT), s),
-    suffix: idx.text.slice(e, e + CONTEXT),
-    label: '',
-  };
-}
+const quoteAnchor = (idx: TextIndex, start: number, end: number, blk: HTMLElement | null): Anchor | null =>
+  quoteAnchorOf(idx.text, start, end, () =>
+    blk ? { id: blk.dataset.bid ?? '', hash: blk.dataset.bhash ?? '' } : null,
+  );
 
 /**
  * 本文の文字（`textIndex`）の [start, end) を、文のアンカーにする（手動の付け直しで、近い文の候補を選んだとき。F70）。選択から作る `anchorFromSelection` と、同じ形。

@@ -1,4 +1,5 @@
 // アンカー（コメントの範囲）の整形：外から来た値を、境界で一度だけ、型のある形にする（文字数を切る・範囲を丸める）。
+import { ANCHOR_CONTEXT_MAX, ANCHOR_LABEL_MAX, ANCHOR_QUOTE_MAX } from '../shared/anchor';
 import { FLOW_ID, FLOW_LABEL_MAX, FLOW_REF_TITLE_MAX, isEdgeRefId } from '../shared/flow';
 import { flat } from '../shared/frame-check';
 import { normSel, reveal, shownLength } from '../shared/reveal';
@@ -87,10 +88,10 @@ export function normAnchor(a: unknown): Anchor | null {
     blockHash: str(o.blockHash, 40),
     blockTag: str(o.blockTag, 16),
     blockText: str(o.blockText, 200),
-    quote: str(o.quote, 2000),
-    prefix: str(o.prefix, 64),
-    suffix: str(o.suffix, 64),
-    label: str(o.label, 120),
+    quote: str(o.quote, ANCHOR_QUOTE_MAX),
+    prefix: str(o.prefix, ANCHOR_CONTEXT_MAX),
+    suffix: str(o.suffix, ANCHOR_CONTEXT_MAX),
+    label: str(o.label, ANCHOR_LABEL_MAX),
     ...(rect ? { rect } : {}),
     ...(sel ? { sel } : {}),
     ...(slide ? { slide } : {}),

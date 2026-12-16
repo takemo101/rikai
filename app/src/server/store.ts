@@ -6,14 +6,12 @@ import { flowPageErrors, normFlow, serializeFlow } from '../shared/flow'; // フ
 import { FRESH_MAX, type Fresh, freshOf } from '../shared/fresh'; // 新着の判定に使う ID（F46）
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページの、1 版の大きさの上限（UTF-8 のバイト数）
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
-import type { Meta, PageInfo, PageKind, Thread, ThreadsFile } from '../shared/types';
+import { type Meta, PAGE_ID, type PageInfo, type PageKind, type Thread, type ThreadsFile } from '../shared/types';
 import { HttpError, now, readJSON, sleepSync, writeJSON } from './util';
 import { trackWrites, type Written } from './written';
 
-export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
-
 export function checkSlug(s: unknown, what = 'トピック名'): string {
-  if (!SLUG_RE.test(String(s || '')))
+  if (!PAGE_ID.test(String(s || '')))
     throw new HttpError(400, `${what}は英小文字・数字・ハイフンで48字以内にしてください: ${s}`);
   return s as string;
 }
@@ -249,7 +247,7 @@ export function createStore(root: string): Store {
     if (!fs.existsSync(base)) return [];
     const topics: Meta[] = [];
     for (const d of fs.readdirSync(base, { withFileTypes: true })) {
-      if (!(d.isDirectory() && SLUG_RE.test(d.name) && fs.existsSync(path.join(base, d.name, 'meta.json')))) continue;
+      if (!(d.isDirectory() && PAGE_ID.test(d.name) && fs.existsSync(path.join(base, d.name, 'meta.json')))) continue;
       const m = readJSON<Meta | null>(path.join(base, d.name, 'meta.json'), null);
       // 名前はディレクトリのものを使う（読めない形のメタの中身は、信用しない）
       if (m) topics.push({ ...m, slug: d.name });

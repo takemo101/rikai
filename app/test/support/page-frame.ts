@@ -1,7 +1,8 @@
 // 完全な HTML のページ（`shared/htmlpage-bridge.ts`）の試験の道具：擬似の枠（画面の側の試験用）と、正しい形のメッセージの作り手。
 // 本物の `window.postMessage`・`iframe` は使わない：**メッセージの受け口を、テストが、関数として直接呼ぶ**（枠 → 画面）。画面 → 枠のメッセージは、記録するだけ。
 // DOM に触れない（node でも jsdom でも使える）。橋のスクリプト（枠の側。`server/appframe-page-bridge.ts`）を、疑似の窓で動かす道具は、その試験が持つ。
-import { type PageDoc, parsePageDoc, parseSlides } from '../../src/shared/htmlpage-bridge';
+import { parseSlides } from '../../src/shared/deck-bridge';
+import { type PageDoc, parsePageDoc } from '../../src/shared/htmlpage-bridge';
 import type { SlideItem, SlidesInfo } from '../../src/shared/slides';
 
 /** 画面 → 枠へ送ったメッセージ（`contentWindow.postMessage` の記録） */

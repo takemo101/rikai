@@ -1,13 +1,12 @@
 // スライドモード（F73）の契約：型・上限・位置の計算・コメントの結び付け・版の比較・理解の状態（スライドの規約の検出は `deck-scan.ts`）。**純粋・依存なし**（DOM・ストア・Node の API に触れない。画面・サーバー・橋の試験が共有する）。
 // 枠の中の橋（`server/appframe-deck-bridge.ts`）が使う規則（`SLIDE_RULE`・上限）も、ここが正本：橋の文字列と、`deck-scan.ts` の `hasDeck`（ソースの字句の検査）が、同じ数・同じ順を数える。
-// 枠から来た値の検査（`parseSlides`・`parseSlideState`・`parseSlideThumb`・`parseSlideRuns`・`parseNav`・`parseKey`）は `htmlpage-bridge.ts`（S0 と同じ流儀）。ここは、検査済みの値だけを受ける。
+// 枠から来た値の検査（`parseSlides`・`parseSlideState`・`parseSlideThumb`・`parseSlideRuns`・`parseNav`・`parseKey`）は `deck-bridge.ts`（`htmlpage-bridge.ts` と同じ流儀）。ここは、検査済みの値だけを受ける。
 //
 // **位置**：現在のスライドの番号（0 始まり）だけ。スライドは、静止した 1 枚の絵：段階表示・動きはない。親が計算し（`nextSlide`・`prevSlide`）、`goto`（絶対の番号）で枠へ頼む。橋は、位置を計算しない。
 
-import { CANDIDATES_MAX, LOCATE_NEAR, normTitle, titleNear } from './anchor';
+import { blockIndexAt, CANDIDATES_MAX, LOCATE_NEAR, normTitle, titleNear } from './anchor';
 import { alignById } from './diff';
 import { flat } from './frame-check';
-import { blockIndexAt } from './htmlpage-bridge';
 import { SLIDE_H, SLIDE_W } from './slide-stage';
 import type { SlideRef } from './types';
 
@@ -60,7 +59,7 @@ export const SLIDE_GOTO_WAIT_MS = 800;
 /** ブロックの `slide`（スライドの外は −1）の範囲 */
 export const SLIDE_OF_BLOCK_MIN = -1;
 export const SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
-/** スライドの安定した ID の形（`data-slide-id`・`id`・自動の `a-…`）。`Anchor.slide.id` も同じ */
+/** スライドの安定した ID の形（`data-slide-id`・`id`・自動の `a-…`）。`Anchor.slide.id` も同じ。`flow.ts` の `FLOW_ID` と同じ形（別の機能の規約なので、別々に持つ） */
 export const SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 /** スライドの数え方（橋の文字列と、`hasDeck` が使う）：セレクター・入れ子は外側だけ・上限 */
 export const SLIDE_RULE = { selector: 'section.slide', nested: 'outer', max: SLIDES_MAX } as const;
@@ -143,7 +142,7 @@ export function slideBodyTexts(
 
 /**
  * 文字の位置（見える形）が属するスライド（0 始まり）。スライドの外・ブロックのない位置・deck でない文書は −1。
- * ブロックの探し方は `htmlpage-bridge.ts` の `blockIndexAt`（始まりが `offset` 以下で最後のもののうち、`offset` を含むもの＝入れ子は、いちばん内側）
+ * ブロックの探し方は `anchor.ts` の `blockIndexAt`（始まりが `offset` 以下で最後のもののうち、`offset` を含むもの＝入れ子は、いちばん内側）
  */
 export function slideOfOffset(doc: SlideBlocks, offset: number): number {
   const k = blockIndexAt(doc, offset);

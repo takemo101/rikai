@@ -15,12 +15,23 @@ import {
 } from '../shared/flow';
 import { type HtmlIndex, indexHtml } from '../shared/html-index';
 import { newBudget } from '../shared/reanchor';
-import type { Anchor, Ask, FollowOut, Message, Meta, PageKind, Round, Thread, ThreadsFile } from '../shared/types';
+import {
+  type Anchor,
+  type Ask,
+  type FollowOut,
+  type Message,
+  type Meta,
+  PAGE_ID,
+  type PageKind,
+  type Round,
+  type Thread,
+  type ThreadsFile,
+} from '../shared/types';
 import { hasSlideSection } from '../shared/where-html';
 import { normAnchor, normFlowRef, normSlide } from './anchor';
 import { normAsk } from './ask';
 import { followOut, plainDocOf } from './follow';
-import { htmlTooBigMessage, kindEntry, nextId, SLUG_RE, type Store } from './store';
+import { htmlTooBigMessage, kindEntry, nextId, type Store } from './store';
 import { HttpError, now } from './util';
 import type { Written } from './written';
 
@@ -302,16 +313,16 @@ function validate(
     if (!p) return;
     const w = `pages[${i}]`;
     const id = typeof p.id === 'string' ? p.id : '';
-    if (!SLUG_RE.test(id)) errs.push(`${w}.id は英小文字・数字・ハイフン`);
+    if (!PAGE_ID.test(id)) errs.push(`${w}.id は英小文字・数字・ハイフン`);
     else if (hasPage(id)) errs.push(`${w}.id が既存: ${id}`);
     const title = textOf(p, 'title', w, errs);
     if (title !== undefined && !title.trim()) errs.push(`${w}.title が空`);
     const { kind, body, flow } = bodyOf(p, w, null, errs);
-    if (flow && SLUG_RE.test(id)) flows.push({ w: `${w}.flow`, flow, self: id });
+    if (flow && PAGE_ID.test(id)) flows.push({ w: `${w}.flow`, flow, self: id });
     const rawParent = p.parent || 'root';
     const parent = typeof rawParent === 'string' ? rawParent : null;
     if (parent === null || !hasPage(parent)) errs.push(`${w}.parent が存在しない: ${rawParent}`);
-    if (SLUG_RE.test(id)) created.add(id);
+    if (PAGE_ID.test(id)) created.add(id);
     newPages.push({ id, title: (title ?? '').trim(), kind, body, flow, parent: parent ?? 'root' });
   });
 

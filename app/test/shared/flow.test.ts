@@ -1,6 +1,5 @@
 // フロー（F77）の契約（`shared/flow.ts`）：検査（`normFlow`：敵意のある入力）・保存の形・線の ID・位置の探し直し（`locateFlow`）・版の突き合わせ（`diffFlows`）・理解の状態。題・文は、すべて作り物。
 import { expect, test } from 'vitest';
-import { SLUG_RE } from '../../src/server/store';
 import {
   diffFlows,
   edgeIdOf,
@@ -8,7 +7,6 @@ import {
   FLOW_CARDS_MAX,
   FLOW_EDGES_MAX,
   FLOW_JSON_MAX,
-  FLOW_PAGE_ID,
   type Flow,
   flowHas,
   flowRefOf,
@@ -357,10 +355,6 @@ test('保存する形の大きさ：512KB（UTF-8）を超えたら断る（上�
   const half = norm({ cards, edges: edges.slice(0, 100) });
   expect(half.errs).toEqual([]);
   expect(new TextEncoder().encode(serializeFlow(half.flow as Flow)).length).toBeLessThanOrEqual(FLOW_JSON_MAX);
-});
-
-test('FLOW_PAGE_ID は、ページ ID の形（SLUG_RE）と同じ', () => {
-  expect(FLOW_PAGE_ID.source).toBe(SLUG_RE.source);
 });
 
 // ---- 線の ID ----

@@ -6,16 +6,9 @@
 // 枠の再読み込み（`rev` が、前より大きくならない）：スライドの一覧・位置を捨てる（古いスライドを、残さない）。
 
 import type { StoreApi } from 'zustand';
+import { parseKey, parseNav, parseSlideState, parseSlides, peekRev } from '../../shared/deck-bridge';
 import { isObj } from '../../shared/frame-check';
-import {
-  PAGE_DOC_RATE,
-  type PageDoc,
-  parseKey,
-  parseNav,
-  parseSlideState,
-  parseSlides,
-  peekRev,
-} from '../../shared/htmlpage-bridge';
+import { PAGE_DOC_RATE, type PageDoc } from '../../shared/htmlpage-bridge';
 import {
   nextSlide,
   prevSlide,

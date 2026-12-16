@@ -12,7 +12,7 @@ import { CANDIDATES_MAX, LOCATE_NEAR, normTitle, similarity, titleNear } from '.
 import { alignById } from './diff';
 import { byteLength, flat } from './frame-check';
 import { reveal, SHOWN_ESCAPE } from './reveal';
-import type { FlowRef } from './types';
+import { type FlowRef, PAGE_ID } from './types';
 
 // ---- 上限・定数 ----
 
@@ -29,13 +29,12 @@ export const FLOW_CONDITION_MAX = 120;
 export const FLOW_REF_TITLE_MAX = 120;
 /** 保存する 1 つの版（`serializeFlow` の文字）の大きさの上限（UTF-8 のバイト数） */
 export const FLOW_JSON_MAX = 512 * 1024;
-/** カード・線の ID の形（スライドの `SLIDE_ID` と同じ）。`>`・`#` を含まない：導いた線の ID（`a>b`・`a>b#2`）と、曖昧にならない */
-export const FLOW_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+/** カード・線の ID の本体（スライドの `SLIDE_ID` と同じ形）。`>`・`#` を含まない：導いた線の ID（`a>b`・`a>b#2`）と、曖昧にならない */
+const ID_BODY = '[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}';
+/** カード・線の ID の形。書き出しのスクリプトへ `.source` が入る：変えると `FLOW_SCRIPT_SHA256` が動く */
+export const FLOW_ID = new RegExp(`^${ID_BODY}$`);
 /** 導いた線の ID（`from>to`・同じ組の 2 本目以降は `from>to#2`…） */
-const FLOW_DERIVED_ID =
-  /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}>[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}(?:#(?:[2-9]|[1-9][0-9]{1,2}))?$/;
-/** ページの ID の形（`server/store.ts` の `SLUG_RE` と同じ：試験で、食い違いを見張る） */
-export const FLOW_PAGE_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
+const FLOW_DERIVED_ID = new RegExp(`^${ID_BODY}>${ID_BODY}(?:#(?:[2-9]|[1-9][0-9]{1,2}))?$`);
 
 export const FLOW_KINDS = ['start', 'step', 'decision', 'end'] as const;
 export const FLOW_TONES = ['neutral', 'info', 'good', 'warn', 'bad'] as const;
@@ -243,7 +242,7 @@ export function normFlow(raw: unknown, w: string, errs: string[], opts: NormFlow
     const rawPage = own(c, 'page');
     let page: string | undefined;
     if (rawPage != null) {
-      if (typeof rawPage === 'string' && FLOW_PAGE_ID.test(rawPage)) page = rawPage;
+      if (typeof rawPage === 'string' && PAGE_ID.test(rawPage)) page = rawPage;
       else errs.push(`${cw}.page は、ページの ID（英小文字・数字・ハイフンで 48 字まで）`);
     }
     cards.push({
