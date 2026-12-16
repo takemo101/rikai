@@ -14,6 +14,9 @@ import {
   commonSuffix,
   EXCERPT,
   HEADING_MAX,
+  lastAtOrBefore,
+  lineAt,
+  lineStartsOf,
   occurrences,
   type QuoteAnchor,
   SIMILAR,
@@ -108,10 +111,9 @@ function plainInline(tokens: Token[] | undefined): string {
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 
 function headingText(lexer: Lexer, t: Tokens.Heading): string {
-  const text = plainInline(lexer.inlineTokens(t.text))
-    .replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m)
-    .replace(/\s+/g, ' ')
-    .trim();
+  const text = flat(
+    plainInline(lexer.inlineTokens(t.text)).replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m),
+  );
   const chars = [...text];
   return chars.length > HEADING_MAX ? `${chars.slice(0, HEADING_MAX - 1).join('')}…` : text;
 }
@@ -144,13 +146,6 @@ function memo(fn: () => string): () => string {
     v ??= fn();
     return v;
   };
-}
-
-/** 行の始まりの位置の一覧 */
-function lineStartsOf(text: string): number[] {
-  const out = [0];
-  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) out.push(i + 1);
-  return out;
 }
 
 /**
@@ -245,29 +240,9 @@ export function plainTextOf(doc: DocIndex): string {
     .join('\n');
 }
 
-function lineAt(doc: DocIndex, offset: number): number {
-  let lo = 0;
-  let hi = doc.lineStarts.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if ((doc.lineStarts[mid] as number) <= offset) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo + 1;
-}
-
 /** offset を含む（なければ、直前の）最上位ブロック。前付け・先頭より前は null */
 function topAt(doc: DocIndex, offset: number): Top | null {
-  let lo = 0;
-  let hi = doc.starts.length - 1;
-  let found = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if ((doc.starts[mid] as number) <= offset) {
-      found = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
+  const found = lastAtOrBefore(doc.starts.length, (i) => doc.starts[i] as number, offset);
   return found < 0 ? null : (doc.tops[found] as Top);
 }
 
@@ -286,10 +261,10 @@ function candidates(doc: DocIndex, quote: string): Hit[] {
   const exact = occurrences(doc.text, quote).map((at) => ({ start: at, end: at + quote.length }));
   let hits = exact;
   if (!hits.length) {
-    const fq = quote.replace(/\s+/g, ' ').trim();
+    const fq = flat(quote);
     if (fq) {
-      const { flat, map } = collapseWithMap(doc.text);
-      hits = occurrences(flat, fq).map((at) => ({
+      const { text, map } = collapseWithMap(doc.text);
+      hits = occurrences(text, fq).map((at) => ({
         start: map[at] as number,
         end: (map[at + fq.length - 1] as number) + 1,
       }));
@@ -347,7 +322,7 @@ export function whereOf(doc: DocIndex, a: WhereAnchor | null | undefined, versio
   const make = (top: Top, start: number, end: number, approx: boolean): Where => ({
     headings: [...top.section.headings],
     block: top.section.block,
-    lines: [lineAt(doc, start), lineAt(doc, Math.max(start, end - 1))],
+    lines: [lineAt(doc.lineStarts, start), lineAt(doc.lineStarts, Math.max(start, end - 1))],
     version,
     ...(approx ? { approx: true as const } : {}),
   });

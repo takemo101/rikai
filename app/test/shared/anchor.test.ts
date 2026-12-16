@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { type BlockInfo, findQuote, locateBlock, type QuoteHit, similarity } from '../../src/shared/anchor';
+import {
+  type BlockInfo,
+  findQuote,
+  lastAtOrBefore,
+  lineAt,
+  lineStartsOf,
+  locateBlock,
+  type QuoteHit,
+  similarity,
+  titleNear,
+} from '../../src/shared/anchor';
 
 const slice = (text: string, hit: QuoteHit | null) => {
   assert.ok(hit);
@@ -79,4 +89,36 @@ test('similarity：空白の違いは無視し、同じなら 1、重ならな�
   assert.equal(similarity('あいうえお', 'かきくけこ'), 0);
   assert.ok(similarity('項目 値 有効期限 15分', '項目 値（単位） 有効期限 15（分）') > 0.5);
   assert.equal(similarity('', 'a'), 0);
+});
+
+test('titleNear：同じ=1・空=0・1 文字は同じときだけ・大文字小文字と空白の違いは無視', () => {
+  assert.equal(titleNear('abc', 'abc'), 1);
+  assert.equal(titleNear('', 'abc'), 0);
+  assert.equal(titleNear('a', 'b'), 0);
+  assert.equal(titleNear('a', 'a'), 1);
+  assert.ok(Math.abs(titleNear('abcd', 'abxd') - 1 / 3) < 1e-9);
+  assert.equal(titleNear('ABC', 'abc'), 1);
+  assert.equal(titleNear('  Hello \n World ', 'hello world'), 1);
+});
+
+test('lastAtOrBefore：x 以下の最後の添字。すべて x より大きい・空は −1。同じ値が続けば最後', () => {
+  const at = (pos: number[], x: number) => lastAtOrBefore(pos.length, (i) => pos[i] as number, x);
+  assert.equal(at([], 5), -1);
+  assert.equal(at([3, 7], 2), -1);
+  assert.equal(at([3, 7], 3), 0);
+  assert.equal(at([3, 7], 6), 0);
+  assert.equal(at([3, 7], 7), 1);
+  assert.equal(at([3, 7], 100), 1);
+  assert.equal(at([1, 4, 4, 4, 9], 4), 3);
+});
+
+test('lineAt：offset を含む行（1 始まり）。末尾の改行のあとは次の行・範囲外は先頭／最終行', () => {
+  const starts = lineStartsOf('ab\ncd\n\nef\n');
+  assert.deepEqual(starts, [0, 3, 6, 7, 10]);
+  assert.deepEqual(
+    [0, 2, 3, 5, 6, 7, 9, 10, 99].map((o) => lineAt(starts, o)),
+    [1, 1, 2, 2, 3, 4, 4, 5, 5],
+  );
+  assert.equal(lineAt(starts, -1), 1);
+  assert.equal(lineAt(lineStartsOf(''), 0), 1);
 });

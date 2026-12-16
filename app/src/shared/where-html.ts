@@ -9,7 +9,7 @@
 // 要素（`sel`）：橋の `selectorOf`（`tag#id`・`tag.class.class2:nth-of-type(n)` を、` > ` でつないだもの）を、ソースから作った木で探す。木は、省略できる終了タグ・`tbody` などの
 // 暗黙の要素・`html`/`head`/`body` を、簡易に補う（ブラウザの木と、細部は違いうる）。だから、**1 つに決まり、かつ、要素の文字が、枠が申告した文字と合うときだけ**使う。
 
-import { commonPrefix, commonSuffix, EXCERPT, SIMILAR, similarity } from './anchor';
+import { commonPrefix, commonSuffix, EXCERPT, lastAtOrBefore, lineAt, SIMILAR, similarity } from './anchor';
 import { type HHeading, type HNode, type HtmlIndex, isAlpha, isHex } from './html-index';
 import type { Where } from './types';
 
@@ -176,29 +176,9 @@ export const hasSlideSection = (idx: HtmlIndex, id: string): boolean =>
 
 // ---- 位置 ----
 
-function lineAt(idx: HtmlIndex, offset: number): number {
-  let lo = 0;
-  let hi = idx.lineStarts.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if ((idx.lineStarts[mid] as number) <= offset) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo + 1;
-}
-
 /** ソースの位置 `at` より前にある、いちばん近い見出しと、その上位の見出し（h1〜h3 の階層） */
 function headingsAt(idx: HtmlIndex, at: number): string[] {
-  let lo = 0;
-  let hi = idx.headings.length - 1;
-  let found = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if ((idx.headings[mid] as HHeading).at <= at) {
-      found = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
+  const found = lastAtOrBefore(idx.headings.length, (i) => (idx.headings[i] as HHeading).at, at);
   if (found < 0) return [];
   const chain: string[] = [];
   let level = Number.POSITIVE_INFINITY;
@@ -215,7 +195,7 @@ function headingsAt(idx: HtmlIndex, at: number): string[] {
 function whereAt(idx: HtmlIndex, version: number, start: number, end: number, approx: boolean): Where {
   return {
     headings: headingsAt(idx, start),
-    lines: [lineAt(idx, start), lineAt(idx, Math.max(start, end - 1))],
+    lines: [lineAt(idx.lineStarts, start), lineAt(idx.lineStarts, Math.max(start, end - 1))],
     version,
     ...(approx ? { approx: true as const } : {}),
   };

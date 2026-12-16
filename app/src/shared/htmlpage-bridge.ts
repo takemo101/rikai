@@ -20,6 +20,7 @@
 //
 // 頻度の上限（受ける側が数える。1 秒あたり）は、ここの定数（`PAGE_DOC_RATE`・`PAGE_SELECTION_RATE`・`PAGE_HIT_RATE`）。`located`・`probed` は、**親が出した id の、その枠からの、1 回だけ**（受ける側が管理）。
 // `rev`（文字の索引の版）が前より新しいかは、検査しない（呼ぶ側が見る）：`selection`・`located` は、親が持つ `PageDoc.rev` と違えば、捨てる。
+import { lastAtOrBefore } from './anchor';
 import { exactKeys, fin, flat, has, int, isObj, rectOf } from './frame-check';
 import {
   COORD_MAX,
@@ -32,6 +33,7 @@ import {
   TEXT_MAX,
 } from './htmlapp-bridge';
 import { type RevealEdit, reveal, revealEdits, SELECTOR_MAX } from './reveal';
+import { SLIDE_H, SLIDE_W } from './slide-stage';
 import {
   SLIDE_ID,
   SLIDE_NOTE_MAX,
@@ -144,16 +146,7 @@ export interface PageDoc {
  */
 export function blockIndexAt(doc: { blocks: ReadonlyArray<{ s: number; e: number }> }, c: number): number {
   const bs = doc.blocks;
-  let lo = 0;
-  let hi = bs.length - 1;
-  let k = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if ((bs[mid]?.s ?? 0) <= c) {
-      k = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
+  let k = lastAtOrBefore(bs.length, (i) => bs[i]?.s ?? 0, c);
   for (; k >= 0; k--) if ((bs[k]?.e ?? 0) > c) return k;
   return -1;
 }
@@ -243,21 +236,6 @@ const arrayOf = (v: unknown, max: number): unknown[] | null => (Array.isArray(v)
 
 // ---- 見えない文字の対応表 ----
 
-/** `edits` の中で、`pos[k] <= x` を満たす最後の k（なければ -1）。`pos` は昇順 */
-function lastAtOrBefore(pos: readonly number[], x: number): number {
-  let lo = 0;
-  let hi = pos.length - 1;
-  let found = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if ((pos[mid] as number) <= x) {
-      found = mid;
-      lo = mid + 1;
-    } else hi = mid - 1;
-  }
-  return found;
-}
-
 const clampOffset = (v: number, max: number): number => (v > 0 ? (v > max ? max : Math.trunc(v)) : 0);
 
 /**
@@ -277,6 +255,8 @@ export function revealWithMap(raw: string): { shown: string } & RevealMap {
   const rawEnd: number[] = [];
   const shownStart: number[] = [];
   const shownEnd: number[] = [];
+  const rawStartAt = (i: number): number => rawStart[i] as number;
+  const shownStartAt = (i: number): number => shownStart[i] as number;
   let shown = '';
   let from = 0;
   let delta = 0;
@@ -296,7 +276,7 @@ export function revealWithMap(raw: string): { shown: string } & RevealMap {
     shown,
     toShown(i) {
       const x = clampOffset(i, rawLength);
-      const k = lastAtOrBefore(rawStart, x);
+      const k = lastAtOrBefore(rawStart.length, rawStartAt, x);
       if (k < 0) return x;
       return x >= (rawEnd[k] as number)
         ? (shownEnd[k] as number) + (x - (rawEnd[k] as number))
@@ -304,7 +284,7 @@ export function revealWithMap(raw: string): { shown: string } & RevealMap {
     },
     toRaw(j) {
       const x = clampOffset(j, shownLength);
-      const k = lastAtOrBefore(shownStart, x);
+      const k = lastAtOrBefore(shownStart.length, shownStartAt, x);
       if (k < 0) return x;
       return x >= (shownEnd[k] as number)
         ? (rawEnd[k] as number) + (x - (shownEnd[k] as number))
@@ -605,6 +585,8 @@ const RUN_TEXT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066
 // `test` に使うので、`g` を付けない（`g` つきの `test` は `lastIndex` を持ち、呼ぶたびに結果が変わる）。文字クラスは `RUN_TEXT_BAD` と同じ
 const RUN_FONT_BAD = new RegExp(RUN_TEXT_BAD.source);
 const RUN_FONT_MAX = 64;
+/** 文字の実行の `x`・`y` が、舞台（`SLIDE_W`×`SLIDE_H`）の外へはみ出してよい幅 */
+const RUN_MARGIN = 200;
 
 /**
  * 枠のメッセージの `rev`（整数・0 以上）だけを読む（自分の持つキーだけ。ほかは見ない。検査ではない）。**`slides`・`slide-state` が、`page-doc` より先に届いた**とき（`rev` が、親の持つ `PageDoc.rev` より大きい）に、
@@ -703,8 +685,8 @@ export function parseSlideRuns(data: unknown): SlideRun[] | null {
     if (typeof t !== 'string' || t.length > SLIDE_RUN_CHARS) return null;
     chars += t.length;
     if (chars > SLIDE_RUNS_CHARS) return null;
-    const nx = fin(x, -200, 2120);
-    const ny = fin(y, -200, 1280);
+    const nx = fin(x, -RUN_MARGIN, SLIDE_W + RUN_MARGIN);
+    const ny = fin(y, -RUN_MARGIN, SLIDE_H + RUN_MARGIN);
     const nw = fin(w, 0, 2200);
     const nh = fin(h, 0, 2200);
     const nfs = fin(fs, 4, 400);

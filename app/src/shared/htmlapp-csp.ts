@@ -1,5 +1,5 @@
 // 実行できる枠（html-app）・完全な HTML のページの枠の、CSP（`sandbox`・通信の遮断など）。**1 か所だけで持つ**：サーバー（`server/app.ts`：`/appframe/…` の応答の `Content-Security-Policy` ヘッダー）と、
-// 書き出し（`web/doc/export/`：HTML の書き出しの `<meta http-equiv="Content-Security-Policy">`。`<meta>` で効かない指示〔`sandbox`・`frame-ancestors`・報告先〕を除いて使う：`exportFrames.ts` の `metaCsp`）が、同じ文字を使う。
+// 書き出し（`web/doc/export/`：HTML の書き出しの `<meta http-equiv="Content-Security-Policy">`。`<meta>` で効かない指示〔`sandbox`・`frame-ancestors`・報告先〕を除いて使う：`exportCommon.ts` の `metaCsp`）が、同じ文字を使う。
 
 /**
  * 枠の `sandbox` の値（枠の `iframe` の属性〔`web/htmlapp/apps.ts`・書き出しの `exportFrames.ts`〕と、下の `APP_CSP` の `sandbox` が、同じ値を使う）。**`allow-scripts` だけ**：

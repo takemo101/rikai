@@ -17,6 +17,8 @@ export const SELECTOR_MAX = 200;
 const HIDDEN =
   /\p{M}{3,}|(?!(?<=\p{Extended_Pictographic})[\uFE0E\uFE0F])[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800\u2028\u2029]/gu;
 const ORDINARY_WS = new Set(['\t', '\n', '\r']);
+/** `reveal` が作った見える形（`\uXXXX`・`\u{XXXXX}`）。`shownLength`（と、コードポイントで数える `flow.ts`）が、これを 1 字と数える */
+export const SHOWN_ESCAPE = /\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g;
 const escapeChar = (ch: string): string => {
   const cp = ch.codePointAt(0) as number;
   const hex = cp.toString(16).toUpperCase();
@@ -76,7 +78,7 @@ export const reveal = (s: string): string => {
  * 文字列の長さの数え方（保存した形）。`reveal` が作った `\uXXXX`・`\u{XXXXX}` を 1 文字と数える
  * （見える形にしたあとでも、元の上限〔selector 200・text 80・state の文字列 1000 など〕で測る。全体の 8KB・16KB の上限が、実際の大きさを抑える）
  */
-export const shownLength = (s: string): number => s.replace(/\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g, '.').length;
+export const shownLength = (s: string): number => s.replace(SHOWN_ESCAPE, '.').length;
 
 /**
  * コメントの位置の `sel`（枠の中の要素の selector。`Anchor.sel`）の整形：文字列で、見える形（`reveal`）にして、空白を 1 つに整え、`SELECTOR_MAX` 字（`\uXXXX` は 1 字と数える）までのものだけを残す。

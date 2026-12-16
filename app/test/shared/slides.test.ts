@@ -1,5 +1,6 @@
 // スライドモード（F73）の契約（`shared/slides.ts`）：位置の計算（前／次のスライド・端）・`locateSlide`・`slideStatus`・ラベル・`slideOfOffset`。敵意のある入力を含む。
 import { describe, expect, test } from 'vitest';
+import { titleNear } from '../../src/shared/anchor';
 import {
   LABELS,
   labelOfText,
@@ -11,7 +12,6 @@ import {
   slideBodyTexts,
   slideOfOffset,
   slideStatus,
-  titleNear,
 } from '../../src/shared/slides';
 import { QUICK_LABELS } from '../../src/web/panel/logic';
 
@@ -191,15 +191,6 @@ describe('locateSlide：版を進めたあとの、スライド全体のコメ�
     expect(locateSlide({ id: 'gone', title: 5, n: 1.5 } as never, v2).state).toBe('orphan');
     expect(locateSlide({ id: 'gone', title: '認可の流れ', n: Number.NaN }, v2).state).toBe('moved');
     expect(locateSlide({ id: '__proto__' }, v2).state).toBe('orphan');
-  });
-  test('titleNear：同じ=1・空=0・1 文字は同じときだけ・大文字小文字と空白の違いは無視', () => {
-    expect(titleNear('abc', 'abc')).toBe(1);
-    expect(titleNear('', 'abc')).toBe(0);
-    expect(titleNear('a', 'b')).toBe(0);
-    expect(titleNear('a', 'a')).toBe(1);
-    expect(titleNear('abcd', 'abxd')).toBeCloseTo(1 / 3);
-    expect(titleNear('ABC', 'abc')).toBe(1);
-    expect(titleNear('  Hello \n World ', 'hello world')).toBe(1);
   });
 });
 

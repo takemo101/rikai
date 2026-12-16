@@ -12,7 +12,6 @@ import {
   type Flow,
   flowHas,
   flowRefOf,
-  flowStatus,
   isEdgeRefId,
   locateFlow,
   normFlow,
@@ -588,12 +587,4 @@ test('diffFlows：先頭にあったカードの削除は先頭へ。端点を�
     ['a>c', 'added', []],
     ['keep', 'changed', ['to']],
   ]);
-});
-
-// ---- 理解の状態 ----
-
-test('flowStatus：コメントなし none・未解決があれば open・すべて解決なら done', () => {
-  expect(flowStatus([])).toBe('none');
-  expect(flowStatus([{ resolved: true }])).toBe('done');
-  expect(flowStatus([{ resolved: true }, { resolved: false }])).toBe('open');
 });

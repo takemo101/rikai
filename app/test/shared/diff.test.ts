@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import {
+  alignById,
   type BlockSig,
   type DiffOp,
   diffText,
@@ -122,6 +123,20 @@ test('matchBlocks：「同じ」ブロックの間の区間の中でだけ、変
     '区切りをまたいだ対応づけ（変更）にならない',
   );
   assert.deepEqual(r.removed, [0, 2]);
+});
+
+test('alignById：次の版の順・前にだけある項目は前の版で直前にあった共通の行のあと（先頭にあったものは先頭）・重なる ID は最初の出現だけ', () => {
+  const rows = alignById(['x', 'a', 'y', 'b', 'z', 'a'], ['b', 'n', 'a', 'b']);
+  assert.deepEqual(rows, [
+    { id: 'x', prev: 0, next: null },
+    { id: 'b', prev: 3, next: 0 },
+    { id: 'z', prev: 4, next: null },
+    { id: 'n', prev: null, next: 1 },
+    { id: 'a', prev: 1, next: 2 },
+    { id: 'y', prev: 2, next: null },
+  ]);
+  assert.deepEqual(alignById([], []), []);
+  assert.deepEqual(alignById(['a'], []), [{ id: 'a', prev: 0, next: null }]);
 });
 
 test('matchBlocks：空の版・同じ版', () => {

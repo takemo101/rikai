@@ -1,4 +1,4 @@
-// フローモード（F77）の契約：型・上限・検査（`normFlow`）・線の ID（`edgeIdOf`）・版をまたぐ位置の探し直し（`locateFlow`）・版の突き合わせ（`diffFlows`）・理解の状態（`flowStatus`）。
+// フローモード（F77）の契約：型・上限・検査（`normFlow`）・線の ID（`edgeIdOf`）・版をまたぐ位置の探し直し（`locateFlow`）・版の突き合わせ（`diffFlows`）。
 // **純粋・依存なし**（DOM・ストア・Node の API に触れない。サーバー・画面・試験が共有する）。
 //
 // **フロー**＝種別 `flow` のページの 1 つの版（`pages/<page>/vN.flow.json`。書いたあと変えない）。カード（`cards[]`）と線（`edges[]`）でできた 1 つの図で、**座標は持たない**（rikai が自動で配置する）。
@@ -8,9 +8,10 @@
 // **ID**：カードの `id` と、線の `id`（省略時は、端点から導く：`edgeIdOf`）が、コメントの付け先。AI が、版をまたいで保つ（変えない・使い回さない）。
 // **用語**：ここの「カード」は、フローのカード（`FlowCard`）。右のパネルのスレッドのカードではない（docs は、必ず、書き分ける）。
 
-import { similarity } from './anchor';
-import { flat } from './frame-check';
-import { reveal } from './reveal';
+import { CANDIDATES_MAX, LOCATE_NEAR, normTitle, similarity, titleNear } from './anchor';
+import { alignById } from './diff';
+import { byteLength, flat } from './frame-check';
+import { reveal, SHOWN_ESCAPE } from './reveal';
 import type { FlowRef } from './types';
 
 // ---- 上限・定数 ----
@@ -35,9 +36,6 @@ const FLOW_DERIVED_ID =
   /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}>[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}(?:#(?:[2-9]|[1-9][0-9]{1,2}))?$/;
 /** ページの ID の形（`server/store.ts` の `SLUG_RE` と同じ：試験で、食い違いを見張る） */
 export const FLOW_PAGE_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
-/** `review` にする、題・`label` の近さ（0〜1）の下限（`SLIDE_NEAR` と同じ） */
-export const FLOW_NEAR = 0.6;
-const CANDIDATES_MAX = 3;
 
 export const FLOW_KINDS = ['start', 'step', 'decision', 'end'] as const;
 export const FLOW_TONES = ['neutral', 'info', 'good', 'warn', 'bad'] as const;
@@ -86,9 +84,8 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 /** 自分の持つキーだけを読む（継承したキー・`__proto__` を、値として拾わない） */
 const own = (o: Obj, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
 
-const SHOWN = /\\u(?:\{[0-9A-F]{5,6}\}|[0-9A-F]{4})/g;
 /** 文字数（コードポイント）。見える化した `\uXXXX`・`\u{XXXXX}` は 1 字 */
-const cpLength = (s: string): number => Array.from(s.replace(SHOWN, '.')).length;
+const cpLength = (s: string): number => Array.from(s.replace(SHOWN_ESCAPE, '.')).length;
 /** 検査の前の、長さの下限の見積もり：見える化は、1 字を最大 10 字にする。これを超えるものは、見える化の前に断る（巨大な文字列を処理しない） */
 const RAW_FACTOR = 12;
 
@@ -302,9 +299,6 @@ export function normFlow(raw: unknown, w: string, errs: string[], opts: NormFlow
   return flow;
 }
 
-/** UTF-8 のバイト数（`TextEncoder` は、ブラウザ・Node のどちらにもある） */
-const byteLength = (s: string): number => new TextEncoder().encode(s).length;
-
 /**
  * 子ページ（`cards[].page`）の検査：`hasPage` は、**そのあとに存在するページ**（既存・同じ `apply` で作るもの）。`self`：このフロー自身のページ（自分を指せない）。
  * `new` は、ページが `root` だけ：`hasPage` がすべて偽で、`page` を持つカードは、すべて誤りになる
@@ -383,8 +377,6 @@ export interface FlowLoc {
   candidates: number[];
 }
 
-const norm = (s: string): string => flat(s).toLowerCase();
-const near = (a: string, b: string): number => similarity(a.toLowerCase(), b.toLowerCase());
 const orphan: FlowLoc = { state: 'orphan', index: -1, candidates: [] };
 
 /** 近い順（同じ近さは、添字の小さい順）に、3 つまで */
@@ -404,9 +396,9 @@ function endsOfDerived(id: string): { from: string; to: string } | null {
 
 /**
  * コメントの付け先（カード・線）の位置を、いまの版の `flow` から探す（保存しない。表示のたびに計算：F70・`locateSlide` と同じ）。
- * **カード**：①`id` が一致 → `found` ②なければ、題が一致（1 つだけ）→ `moved` ③なければ、題の近さが `FLOW_NEAR` 以上のものがあれば `review`（候補は、近い順に 3 つまで）④なければ `orphan`。
+ * **カード**：①`id` が一致 → `found` ②なければ、題が一致（1 つだけ）→ `moved` ③なければ、題の近さが `LOCATE_NEAR` 以上のものがあれば `review`（候補は、近い順に 3 つまで）④なければ `orphan`。
  * **線**：①`id`（導いた ID を含む）が一致 → `found` ②なければ、端点（`from`・`to`）が一致する線が 1 本だけ → `moved`（同じ組が複数なら、`label` が一致する 1 本）
- * ③なければ、同じ組の線（複数）・端点を共有する線のうち `label` の近さが `FLOW_NEAR` 以上のものがあれば `review` ④なければ `orphan`
+ * ③なければ、同じ組の線（複数）・端点を共有する線のうち `label` の近さが `LOCATE_NEAR` 以上のものがあれば `review` ④なければ `orphan`
  */
 export function locateFlow(ref: FlowRef, flow: Flow): FlowLoc {
   return ref.kind === 'card' ? locateCard(ref, flow.cards) : locateEdge(ref, flow.edges);
@@ -415,14 +407,14 @@ export function locateFlow(ref: FlowRef, flow: Flow): FlowLoc {
 function locateCard(ref: FlowRef, cards: readonly FlowCard[]): FlowLoc {
   const at = cards.findIndex((c) => c.id === ref.id);
   if (at >= 0) return { state: 'found', index: at, candidates: [] };
-  const title = typeof ref.title === 'string' ? norm(ref.title) : '';
+  const title = typeof ref.title === 'string' ? normTitle(ref.title) : '';
   if (!title) return orphan;
   const same: number[] = [];
   const scored: Array<{ i: number; score: number }> = [];
   cards.forEach((c, i) => {
-    if (norm(c.title) === title) same.push(i);
-    const score = near(title, c.title);
-    if (score >= FLOW_NEAR) scored.push({ i, score });
+    if (normTitle(c.title) === title) same.push(i);
+    const score = titleNear(title, c.title);
+    if (score >= LOCATE_NEAR) scored.push({ i, score });
   });
   if (same.length === 1) return { state: 'moved', index: same[0] as number, candidates: [] };
   const candidates = nearest(scored);
@@ -437,14 +429,14 @@ function locateEdge(ref: FlowRef, edges: readonly FlowEdge[]): FlowLoc {
   const from = ref.from ?? derived?.from;
   const to = ref.to ?? derived?.to;
   if (from === undefined || to === undefined) return orphan;
-  const label = typeof ref.label === 'string' ? norm(ref.label) : '';
+  const label = typeof ref.label === 'string' ? normTitle(ref.label) : '';
   const pair: number[] = [];
   edges.forEach((e, i) => {
     if (e.from === from && e.to === to) pair.push(i);
   });
   if (pair.length === 1) return { state: 'moved', index: pair[0] as number, candidates: [] };
   if (pair.length > 1) {
-    const sameLabel = label ? pair.filter((i) => norm((edges[i] as FlowEdge).label ?? '') === label) : [];
+    const sameLabel = label ? pair.filter((i) => normTitle((edges[i] as FlowEdge).label ?? '') === label) : [];
     if (sameLabel.length === 1) return { state: 'moved', index: sameLabel[0] as number, candidates: [] };
     const candidates = pair.slice(0, CANDIDATES_MAX);
     return { state: 'review', index: candidates[0] as number, candidates };
@@ -453,8 +445,8 @@ function locateEdge(ref: FlowRef, edges: readonly FlowEdge[]): FlowLoc {
   const scored: Array<{ i: number; score: number }> = [];
   edges.forEach((e, i) => {
     if (e.from !== from && e.to !== to) return;
-    const score = e.label ? near(label, e.label) : 0;
-    if (score >= FLOW_NEAR) scored.push({ i, score });
+    const score = e.label ? titleNear(label, e.label) : 0;
+    if (score >= LOCATE_NEAR) scored.push({ i, score });
   });
   const candidates = nearest(scored);
   return candidates.length ? { state: 'review', index: candidates[0] as number, candidates } : orphan;
@@ -512,47 +504,20 @@ function diffRows<T extends object, F extends keyof T & string>(
   nextIds: readonly string[],
   fields: readonly F[],
 ): { rows: FlowDiffRow<F>[]; counts: FlowDiffCounts } {
-  const prevAt = new Map<string, number>();
-  prevIds.forEach((id, i) => {
-    if (!prevAt.has(id)) prevAt.set(id, i);
-  });
-  const nextAt = new Map<string, number>();
-  nextIds.forEach((id, i) => {
-    if (!nextAt.has(id)) nextAt.set(id, i);
-  });
   const counts: FlowDiffCounts = { same: 0, changed: 0, added: 0, removed: 0 };
-  // 前にだけある項目を、前の版で直前にあった「共通」の行のあとへ
-  const removedAfter = new Map<string, number[]>();
-  const lead: number[] = [];
-  let last: string | null = null;
-  prevIds.forEach((id, i) => {
-    if (prevAt.get(id) !== i) return;
-    if (nextAt.has(id)) {
-      last = id;
-      return;
+  const rows = alignById(prevIds, nextIds).map(({ id, prev: pi, next: ni }): FlowDiffRow<F> => {
+    if (ni === null) {
+      counts.removed++;
+      return { id, kind: 'removed', fields: [], prev: pi, next: null };
     }
-    if (last === null) lead.push(i);
-    else removedAfter.set(last, [...(removedAfter.get(last) ?? []), i]);
-  });
-  const rows: FlowDiffRow<F>[] = [];
-  const pushRemoved = (i: number): void => {
-    rows.push({ id: prevIds[i] as string, kind: 'removed', fields: [], prev: i, next: null });
-    counts.removed++;
-  };
-  for (const i of lead) pushRemoved(i);
-  nextIds.forEach((id, ni) => {
-    if (nextAt.get(id) !== ni) return;
-    const pi = prevAt.get(id);
-    if (pi === undefined) {
-      rows.push({ id, kind: 'added', fields: [], prev: null, next: ni });
+    if (pi === null) {
       counts.added++;
-    } else {
-      const changed = changedFields(prev[pi] as T, next[ni] as T, fields);
-      const kind = changed.length ? 'changed' : 'same';
-      rows.push({ id, kind, fields: changed, prev: pi, next: ni });
-      counts[kind]++;
+      return { id, kind: 'added', fields: [], prev: null, next: ni };
     }
-    for (const r of removedAfter.get(id) ?? []) pushRemoved(r);
+    const changed = changedFields(prev[pi] as T, next[ni] as T, fields);
+    const kind = changed.length ? 'changed' : 'same';
+    counts[kind]++;
+    return { id, kind, fields: changed, prev: pi, next: ni };
   });
   return { rows, counts };
 }
@@ -576,20 +541,4 @@ export function diffFlows(prev: Flow, next: Flow): FlowDiff {
     counts: { cards: c.counts, edges: e.counts },
     directionChanged: prev.direction !== next.direction,
   };
-}
-
-// ---- 理解の状態 ----
-
-/** スレッドの、`flowStatus` が読む部分（`Thread` が、そのまま渡せる） */
-export interface FlowThreadLike {
-  resolved: boolean;
-}
-
-/** 理解の状態：`open`（未解決のコメントがある）＞ `done`（コメントがあり、すべて解決）＞ `none`（コメントなし）。スライドの「わからない」に当たるラベルは、フローにはない（`SlideStatus` の `confused` は、ない） */
-export type FlowStatus = 'open' | 'done' | 'none';
-
-/** そのカード・線のスレッド（呼ぶ側が、同じものだけを渡す）から、理解の状態を求める。**あなたの番**は、別の印で、ここでは扱わない */
-export function flowStatus(threads: readonly FlowThreadLike[]): FlowStatus {
-  if (threads.length === 0) return 'none';
-  return threads.some((t) => !t.resolved) ? 'open' : 'done';
 }

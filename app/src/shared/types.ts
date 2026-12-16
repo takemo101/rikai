@@ -112,7 +112,7 @@ export interface FramePick {
   selector: string;
   tag: string;
   text: string;
-  rect: { x: number; y: number; w: number; h: number };
+  rect: Rect;
   styles: Record<string, string>;
   frame: { w: number; h: number };
 }
