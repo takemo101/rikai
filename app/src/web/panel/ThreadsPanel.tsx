@@ -37,11 +37,12 @@ import { deckReady, useSlides } from '../store/slides';
 import { type Tab, useUi } from '../store/ui';
 import { Composer } from './Composer';
 import { LinksToggle } from './LinksToggle';
-import { composerSlot, composerSlotAt, lastSpeech, quoteOf, scopeToSlide } from './logic';
+import { composerSlot, composerSlotAt, lastSpeech, quoteOf } from './logic';
 import { MarksToggle } from './MarksToggle';
 import { type PanelActions, PanelContext, usePanel } from './panelContext';
+import { ScopeTabs } from './ScopeTabs';
 import { SlideLabels } from './SlideLabels';
-import { isQuizThread } from './slideLogic';
+import { isQuizThread, scopeToSlide } from './slideLogic';
 import { ThreadCard } from './ThreadCard';
 import { UndoStrip, useStripFor } from './UndoStrip';
 import { preventFileDropOutside } from './useImageAttach';
@@ -246,44 +247,36 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   if (deck && !view.readOnly) top.push(<SlideLabels key="slabels" view={view} />);
   if (deck && everyThread.length)
     top.push(
-      <div className="tabs slfilter" role="tablist" aria-label="コメントの範囲" key="slfilter">
-        {(['this', 'all'] as const).map((k) => (
-          <button
-            type="button"
-            role="tab"
-            className={`tab${slideFilter === k ? ' on' : ''}`}
-            aria-selected={slideFilter === k}
-            data-slfilter={k}
-            key={k}
-            onClick={() => setSlideFilter(k)}
-          >
-            {k === 'this' ? 'このスライド' : 'すべて'}
-            <span className="n">
-              {(k === 'this' ? scopeToSlide(everyThread, slideOf, curSlide) : everyThread).length}
-            </span>
-          </button>
-        ))}
-      </div>,
+      <ScopeTabs
+        key="slfilter"
+        label="コメントの範囲"
+        dataAttr="data-slfilter"
+        current={slideFilter}
+        onPick={setSlideFilter}
+        tabs={[
+          { key: 'this', label: 'このスライド', count: scopeToSlide(everyThread, slideOf, curSlide).length },
+          { key: 'all', label: 'すべて', count: everyThread.length },
+        ]}
+      />,
     );
   if (isFlow && everyThread.length)
     top.push(
-      <div className="tabs slfilter" role="tablist" aria-label="コメントの範囲" key="flfilter">
-        {(['sel', 'all'] as const).map((k) => (
-          <button
-            type="button"
-            role="tab"
-            className={`tab${flowFilter === k ? ' on' : ''}`}
-            aria-selected={flowFilter === k}
-            data-flfilter={k}
-            key={k}
-            title={k === 'sel' ? '選んでいるカード・線のコメントだけ（選んでいなければ、すべて）' : undefined}
-            onClick={() => setFlowFilter(k)}
-          >
-            {k === 'sel' ? '選んだもの' : 'すべて'}
-            <span className="n">{(k === 'sel' ? scopeToFlow(everyThread, flowAt, flowSel) : everyThread).length}</span>
-          </button>
-        ))}
-      </div>,
+      <ScopeTabs
+        key="flfilter"
+        label="コメントの範囲"
+        dataAttr="data-flfilter"
+        current={flowFilter}
+        onPick={setFlowFilter}
+        tabs={[
+          {
+            key: 'sel',
+            label: '選んだもの',
+            count: scopeToFlow(everyThread, flowAt, flowSel).length,
+            title: '選んでいるカード・線のコメントだけ（選んでいなければ、すべて）',
+          },
+          { key: 'all', label: 'すべて', count: everyThread.length },
+        ]}
+      />,
     );
   const body: ReactNode[] = [];
 

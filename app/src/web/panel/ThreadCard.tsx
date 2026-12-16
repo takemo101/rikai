@@ -7,10 +7,8 @@ import {
   Clock,
   Hourglass,
   MessageCircleQuestion,
-  PencilLine,
   Plus,
   RotateCcw,
-  ScanSearch,
   Sparkles,
   TriangleAlert,
 } from 'lucide-react';
@@ -24,6 +22,7 @@ import { type DocModel, locKind } from '../store/doc';
 import { useUi } from '../store/ui';
 import { caretAtEnd } from './caret';
 import { FlowFollowChip, FlowFollowNote } from './FlowFollowNote';
+import { FollowChip } from './FollowChip';
 import { FollowNote } from './FollowNote';
 import { followKind } from './follow';
 import { AttachButton, ImageBar } from './ImageBar';
@@ -151,24 +150,9 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
           </span>
         )}
         {t.version === view.version ? null : <span className="chip small">v{t.version}</span>}
-        {fkind === 'orphan' ? (
-          <span className="chip warn small">
-            <TriangleAlert aria-hidden="true" focusable="false" />
-            修正で文が変わりました
-          </span>
-        ) : null}
-        {fkind === 'review' ? (
-          <span className="chip warn small">
-            <ScanSearch aria-hidden="true" focusable="false" />
-            要確認
-          </span>
-        ) : null}
-        {fkind === 'moved' ? (
-          <span className="chip moved small">
-            <PencilLine aria-hidden="true" focusable="false" />
-            文が少し変わりました
-          </span>
-        ) : null}
+        {fkind === 'orphan' ? <FollowChip state="orphan">修正で文が変わりました</FollowChip> : null}
+        {fkind === 'review' ? <FollowChip state="review">要確認</FollowChip> : null}
+        {fkind === 'moved' ? <FollowChip state="moved">文が少し変わりました</FollowChip> : null}
         {flowFollow ? <FlowFollowChip follow={flowFollow} /> : null}
         {approx ? (
           <span className="chip warn small">

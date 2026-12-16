@@ -2,7 +2,13 @@
 import { describe, expect, test } from 'vitest';
 import { LABELS } from '../../../src/shared/slides';
 import type { Anchor } from '../../../src/shared/types';
-import { isQuizThread, labelThreadOf, labelUndoable, slideLabelAnchor } from '../../../src/web/panel/slideLogic';
+import {
+  isQuizThread,
+  labelThreadOf,
+  labelUndoable,
+  scopeToSlide,
+  slideLabelAnchor,
+} from '../../../src/web/panel/slideLogic';
 import { msg, thread } from '../helpers';
 
 const confused = LABELS[0].text;
@@ -86,4 +92,16 @@ describe('isQuizThread：確認問題の印', () => {
     expect(isQuizThread(quiz({ resolved: true }))).toBe(false);
     expect(isQuizThread(quiz({ origin: 'user' }))).toBe(false);
   });
+});
+
+test('scopeToSlide：位置から導いたスライドが、いまのものだけ。位置の決まらないものは入らない。位置づけが済む前（slideOf なし）は、絞らない', () => {
+  const ts = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'floating' }];
+  const slideOf = new Map([
+    ['a', 0],
+    ['b', 1],
+    ['c', 1],
+  ]);
+  expect(scopeToSlide(ts, slideOf, 1).map((t) => t.id)).toEqual(['b', 'c']);
+  expect(scopeToSlide(ts, slideOf, 2)).toEqual([]);
+  expect(scopeToSlide(ts, undefined, 1)).toBe(ts);
 });

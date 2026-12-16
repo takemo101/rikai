@@ -8,12 +8,7 @@ import { type Flow, serializeFlow } from '../../../src/shared/flow';
 import { App } from '../../../src/web/App';
 import { ExportError } from '../../../src/web/doc/export/exportCommon';
 import { exportFlowHtml, type FlowExportResult } from '../../../src/web/doc/export/exportFlow';
-import { startPdfSave } from '../../../src/web/layout/pdfSave';
-import { startPptxSave } from '../../../src/web/layout/pptxSave';
 import { saveBlob } from '../../../src/web/lib/download';
-import { FLOW_NO_OTHER_EXPORT } from '../../../src/web/lib/messages';
-import { buildView } from '../../../src/web/lib/view';
-import { usePdfSave } from '../../../src/web/store/pdfSave';
 import {
   byId,
   flowPage,
@@ -201,20 +196,4 @@ test('Markdown のページ（子ページ）は、これまでどおり：「Ma
   expect(byId('btn-save-md')).toHaveAttribute('aria-label', 'Markdown を保存');
   expect(htmlBtn()).toBeTruthy();
   expect(document.getElementById('btn-save-flow')).toBeNull();
-});
-
-test('PDF・PowerPoint は、フローでは始められない：案内のエラー（印刷の枠を作らない・成功に見せない）', async () => {
-  await openFlow();
-  const view = buildView(
-    { slug: 'demo', page: 'root', version: null },
-    { rev: 1, meta: meta(pagesMeta), threads: [], unsent: 0 },
-  );
-  if (!view) throw new Error('view');
-  startPdfSave(view, serializeFlow(flowOf(3)));
-  await waitFor(() => expect(byId('toast')).toHaveTextContent(FLOW_NO_OTHER_EXPORT));
-  expect(byId('toast')).toHaveClass('err');
-  expect(usePdfSave.getState().run).toBeNull();
-  expect(document.querySelector('iframe')).toBeNull();
-  startPptxSave(view);
-  await waitFor(() => expect(byId('toast')).toHaveTextContent(FLOW_NO_OTHER_EXPORT));
 });

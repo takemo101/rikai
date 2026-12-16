@@ -1,0 +1,43 @@
+// コメントの範囲のタブ（スライドの「このスライド／すべて」・フローの「選んだもの／すべて」）。`dataAttr`：e2e が選ぶ印（`data-slfilter`・`data-flfilter`）。
+import type { ReactNode } from 'react';
+
+export interface ScopeTab<K extends string> {
+  key: K;
+  label: string;
+  count: number;
+  title?: string;
+}
+
+export function ScopeTabs<K extends string>({
+  label,
+  tabs,
+  current,
+  onPick,
+  dataAttr,
+}: {
+  label: string;
+  tabs: readonly ScopeTab<K>[];
+  current: K;
+  onPick: (key: K) => void;
+  dataAttr: 'data-slfilter' | 'data-flfilter';
+}): ReactNode {
+  return (
+    <div className="tabs slfilter" role="tablist" aria-label={label}>
+      {tabs.map((t) => (
+        <button
+          type="button"
+          role="tab"
+          className={`tab${current === t.key ? ' on' : ''}`}
+          aria-selected={current === t.key}
+          {...{ [dataAttr]: t.key }}
+          key={t.key}
+          title={t.title}
+          onClick={() => onPick(t.key)}
+        >
+          {t.label}
+          <span className="n">{t.count}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

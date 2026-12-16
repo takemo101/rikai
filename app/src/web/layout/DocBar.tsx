@@ -40,6 +40,9 @@ export function DocBar({ view }: { view: View | null }) {
   const isHtml = isHtmlPage(view);
   // フローのページ（F77）：「通常｜変更を重ねる」だけ（「並べて比べる」は出さない）。v1 は、重ねる相手（前の版）がないので、切り替え自体を出さない
   const isFlow = isFlowPage(view);
+  const kind: DocKind = isFlow ? 'flow' : isHtml ? 'html' : 'md';
+  const canOverlay = version > 1 && !isHtml;
+  const canSide = !isFlow;
   const overlay = !isHtml && showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
   const mode: ChangeMode = compare ? 'side' : overlay ? 'overlay' : 'normal';
 
@@ -97,15 +100,8 @@ export function DocBar({ view }: { view: View | null }) {
           変更 {diff.changed}・追加 {diff.added}・削除 {diff.removed}
         </span>
       ) : null}
-      {latest > 1 && !(isFlow && version <= 1) ? (
-        <ChangeModeSwitch
-          mode={mode}
-          canOverlay={version > 1 && !isHtml}
-          canSide={!isFlow}
-          isPage={isHtml}
-          isFlow={isFlow}
-          sideBtn={sideBtn}
-        />
+      {latest > 1 && (canOverlay || canSide) ? (
+        <ChangeModeSwitch mode={mode} kind={kind} canOverlay={canOverlay} canSide={canSide} sideBtn={sideBtn} />
       ) : null}
       {!compare && !view.isLatest ? (
         <>
@@ -125,6 +121,8 @@ export function DocBar({ view }: { view: View | null }) {
   );
 }
 
+type DocKind = 'md' | 'html' | 'flow';
+
 /**
  * 変更の見せ方：通常｜変更を重ねる（F11）｜並べて比べる（F44）。どれも 1 クリック。
  * 「通常」：並べて比べるを閉じて、重ねるを止める。「変更を重ねる」：並べて比べるを閉じて、重ねる（重ねているときに押すと、止める）。
@@ -134,16 +132,15 @@ function ChangeModeSwitch({
   mode,
   canOverlay,
   canSide,
-  isPage,
-  isFlow,
+  kind,
   sideBtn,
 }: {
   mode: ChangeMode;
   canOverlay: boolean;
   /** 「並べて比べる」を出す（フローでは出さない） */
   canSide: boolean;
-  isPage: boolean;
-  isFlow: boolean;
+  /** ページの種類：「変更を重ねる」「並べて比べる」の説明（`title`）だけが変わる */
+  kind: DocKind;
   sideBtn: React.RefObject<HTMLButtonElement | null>;
 }) {
   const choose = (next: ChangeMode): void => {
@@ -175,7 +172,9 @@ function ChangeModeSwitch({
           id="btn-changes"
           data-mode="overlay"
           aria-pressed={mode === 'overlay'}
-          title={isFlow ? '前の版からの変更を、図に重ねて表示します' : '前の版からの変更を、本文に重ねて表示します'}
+          title={
+            kind === 'flow' ? '前の版からの変更を、図に重ねて表示します' : '前の版からの変更を、本文に重ねて表示します'
+          }
           onClick={() => choose('overlay')}
         >
           変更を重ねる
@@ -191,7 +190,7 @@ function ChangeModeSwitch({
           title={
             mode === 'side'
               ? '並べて比べるを閉じます（Esc）'
-              : isPage
+              : kind === 'html'
                 ? '版を左右に並べて、見た目とソースの差分を見ます（読み取り専用）'
                 : '版を左右に並べて、違いを見ます（読み取り専用）'
           }

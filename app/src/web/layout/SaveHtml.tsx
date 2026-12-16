@@ -1,28 +1,27 @@
 // 「HTML を保存」（上のバー `#top`。「Markdown を保存」の隣）：いま見ているページ・版を、1 つで完結する HTML ファイルとして保存する（rikai がなくても、ブラウザで開くだけで読める）。
 // ブラウザの中で作る（`doc/export/`：新しい経路・API・`.rikai/` の変更はない）。含めないもの：コメント・番号・範囲の枠・強調・差分の印。
 // 見た目・置き場は、`SaveMarkdown.tsx` と同じ（アイコンだけの `iconbtn`・並べて比べる画面では出さない）。押せない間は、`disabled`（理由は `title`）：本文が届くまで・本文の描画（図・数式）が終わるまで・作っている間。
+// フローのページの「HTML を保存」は、別の部品（`SaveFlow.tsx`：動く 1 枚の HTML）。ここは、Markdown のページと、完全な HTML のページ。
 // 成功のトーストは、出す（大きなファイルになりうる：大きさを知らせる）。画像・枠を書き出せなかったときは、同じトーストで、名前を知らせる（文書では、代わりの文字）。失敗は、エラーのトースト（成功に見せない）。
 // - Markdown のページ：本文・画像（`data:`）・図・数式・実行できる枠（隔離したまま）を入れた文書（`exportHtml`）。ファイル名は `…-v<版>.html`。
 // - **完全な HTML のページ**（`pages[page].kind` が `html`）：**ページそのもの**（枠なしの、ふつうのウェブページ：`exportStandaloneHtml`）。押すと、すぐ、保存する（書き出しかたの選択はない）。ファイル名は `…-page.html`
 //   （元のソースの保存〔`SaveMarkdown.tsx` の「HTML のソースを保存」：`vN.html`・加工なし〕と、名前が重ならない）。本文の描画（図・数式）はないので、すぐ押せる。
 import { FileCode } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { exportFailureMessage, formatSize } from '../doc/export/exportCommon';
+import { formatSize } from '../doc/export/exportCommon';
 import { exportHtml, exportStandaloneHtml } from '../doc/export/exportPage';
 import { htmlFileName, saveBlob, standaloneFileName } from '../lib/download';
 import { HTML_SAVE_FAILED, htmlSaved, saveSourceWait } from '../lib/messages';
 import { isHtmlPage, type View } from '../lib/view';
 import { useDoc } from '../store/doc';
 import { toast, useUi } from '../store/ui';
-import type { SaveSource } from './exportButton';
+import { type SaveSource, useSaveRun } from './exportButton';
 
 export function SaveHtml({ view, source }: { view: View; source: SaveSource }) {
   const comparing = useUi((s) => s.compare !== null);
   // 本文の描画（図・数式）が終わった：描き終えた DocModel が、いまのページ・版のもの（完全な HTML のページは、描く図・数式がない：いつも true）
   const isPage = isHtmlPage(view);
   const rendered = useDoc((s) => isPage || s.model?.key === view.key);
-  const [busy, setBusy] = useState(false);
-  const running = useRef(false);
+  const { busy, run } = useSaveRun();
   if (comparing) return null;
   const { slug, page, version } = view;
   const { text, failed } = source;
@@ -41,21 +40,13 @@ export function SaveHtml({ view, source }: { view: View; source: SaveSource }) {
       ? `HTML を保存：ページそのものを、ふつうのウェブページとして保存します。資料のスクリプトは、その文書の中で動きます（外への通信・外部の読み込みは止めますが、ページの移動・ポップアップ・ブラウザの保存領域は、止められません）。いま見ている版（v${version}）を保存します（コメントは含みません）`
       : `HTML を保存：このページの、いま見ている版（v${version}）を、${name} として保存します（1 つで完結する HTML。コメントは含みません）`);
 
-  const save = async (md: string): Promise<void> => {
-    running.current = true;
-    setBusy(true);
-    try {
+  const save = (md: string): Promise<void> =>
+    run(async () => {
       const { blob, failed: lost } = isPage ? exportStandaloneHtml(view, md) : await exportHtml(view, md);
       saveBlob(name, blob);
       const lostAny = [...lost.images, ...lost.frames];
       toast(htmlSaved(formatSize(blob.size), lostAny), lostAny.length > 0);
-    } catch (e) {
-      toast(exportFailureMessage(e, HTML_SAVE_FAILED), true);
-    } finally {
-      running.current = false;
-      setBusy(false);
-    }
-  };
+    }, HTML_SAVE_FAILED);
 
   return (
     <button
@@ -67,7 +58,7 @@ export function SaveHtml({ view, source }: { view: View; source: SaveSource }) {
       aria-busy={busy || undefined}
       disabled={disabled}
       onClick={() => {
-        if (text === undefined || running.current) return;
+        if (text === undefined) return;
         void save(text);
       }}
     >

@@ -4,23 +4,21 @@
 //   配置は画面と同じ・スクリプトは定数 1 つ・検査を通ったものだけ。`<トピック>-<ページ>-v<版>.html`。コメントは含まない。子ページが取れなければ、保存しない（エラーのトースト）。上限（ページ数・大きさ）を超えた子ページは、含めず、トーストで知らせる。
 // 見た目・置き場は、`SaveMarkdown.tsx`・`SaveHtml.tsx` と同じ（アイコンだけの `iconbtn`・並べて比べる画面では出さない）。本文が届くまで・作っている間は、押せない（理由は `title`）。成功のトーストは、HTML だけ（大きさを知らせる）。失敗は、エラーのトースト。
 import { Download, FileCode } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { exportFailureMessage, formatSize } from '../doc/export/exportCommon';
+import { formatSize } from '../doc/export/exportCommon';
 import { exportFlowHtml } from '../doc/export/exportFlow';
 import { DOC_BYTES_MAX, DOC_PAGES_MAX } from '../doc/export/exportFlowPages';
 import { flowFileName, htmlFileName, saveBlob } from '../lib/download';
 import { FLOW_HTML_SAVE_FAILED, flowHtmlSaved, saveFailed, saveSourceWait } from '../lib/messages';
 import type { View } from '../lib/view';
 import { toast, useUi } from '../store/ui';
-import type { SaveSource } from './exportButton';
+import { type SaveSource, useSaveRun } from './exportButton';
 
 const JSON_LABEL = 'フロー（JSON）を保存';
 const HTML_LABEL = 'HTML を保存';
 
 export function SaveFlow({ view, source }: { view: View; source: SaveSource }) {
   const comparing = useUi((s) => s.compare !== null);
-  const [busy, setBusy] = useState(false);
-  const running = useRef(false);
+  const { busy, run } = useSaveRun();
   if (comparing) return null;
   const { slug, page, version } = view;
   const { text, failed } = source;
@@ -28,30 +26,17 @@ export function SaveFlow({ view, source }: { view: View; source: SaveSource }) {
   const htmlName = htmlFileName(slug, page, version);
   const wait = text === undefined ? saveSourceWait(failed) : null;
 
-  const saveHtml = async (src: string): Promise<void> => {
-    running.current = true;
-    setBusy(true);
-    try {
+  const saveHtml = (src: string): Promise<void> =>
+    run(async () => {
       const {
         blob,
         docs,
         failed: lost,
       } = await exportFlowHtml(src, { title: view.pages[page]?.title ?? slug, version }, view);
       saveBlob(htmlName, blob);
-      const saved = flowHtmlSaved(
-        formatSize(blob.size),
-        docs,
-        lost,
-        `${DOC_PAGES_MAX} ページ・${DOC_BYTES_MAX / 1024 / 1024} MB`,
-      );
+      const saved = flowHtmlSaved(formatSize(blob.size), docs, lost, { pages: DOC_PAGES_MAX, bytes: DOC_BYTES_MAX });
       toast(saved.text, saved.warn);
-    } catch (e) {
-      toast(exportFailureMessage(e, FLOW_HTML_SAVE_FAILED), true);
-    } finally {
-      running.current = false;
-      setBusy(false);
-    }
-  };
+    }, FLOW_HTML_SAVE_FAILED);
 
   return (
     <>
@@ -90,7 +75,7 @@ export function SaveFlow({ view, source }: { view: View; source: SaveSource }) {
         aria-busy={busy || undefined}
         disabled={text === undefined || busy}
         onClick={() => {
-          if (text === undefined || running.current) return;
+          if (text === undefined) return;
           void saveHtml(text);
         }}
       >

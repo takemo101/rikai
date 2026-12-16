@@ -1,18 +1,11 @@
 // @vitest-environment jsdom
-// 画面の小さな直し（RIK-055。UX の分析 P8・P10）：トーストの読み上げ・AI に送る が押せない理由・送信後の案内（初回だけ）・空の説明・関連の線の名前・位置の名前の 1 行表示・範囲と要素の排他。
-import { act, fireEvent, render, screen } from '@testing-library/react';
+// 右のパネルの小さな表示（RIK-055。UX の分析 P8・P10）：空の説明・関連の線・コメントの印・位置の名前・「まだ AI には送られません」の手がかり・状態の言葉。
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { AppToolbar } from '../../../src/web/htmlapp/AppToolbar';
-import type { AppFrame } from '../../../src/web/htmlapp/frameRegistry';
-import type { FrameState } from '../../../src/web/htmlapp/frameState';
-import { Toast } from '../../../src/web/layout/Toast';
-import { TopBar } from '../../../src/web/layout/TopBar';
-import { parseHash } from '../../../src/web/lib/route';
-import { buildView } from '../../../src/web/lib/view';
-import { toast, useUi } from '../../../src/web/store/ui';
-import { meta, resetAll, topicState } from '../helpers';
-import { ai, anchor, renderPanel, stubScroll, thread, user } from '../panel/fixtures';
+import { useUi } from '../../../src/web/store/ui';
+import { resetAll } from '../helpers';
+import { ai, anchor, renderPanel, stubScroll, thread, user } from './fixtures';
 
 beforeEach(() => {
   resetAll();
@@ -23,81 +16,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-const OK = { offline: false, error: null };
-const viewOf = (over: Parameters<typeof topicState>[0] = {}) => {
-  const v = buildView(parseHash('#/demo/root'), topicState(over));
-  if (!v) throw new Error('view');
-  return v;
-};
-const $id = (id: string) => document.getElementById(id) as HTMLElement;
-
 // ---- トースト ----
-test('トースト：読み上げの入れ物（#toast-region）は、トーストが出る前から、画面にある。通常は polite・エラーは、#toast 自身が role="alert"（入れ物は off）', () => {
-  render(<Toast />);
-  const region = $id('toast-region');
-  expect(region).toBeInTheDocument();
-  expect(region).toHaveAttribute('aria-live', 'polite');
-  expect($id('toast')).toHaveAttribute('hidden');
-  expect($id('toast')).not.toHaveAttribute('role');
 
-  act(() => toast('コピーしました'));
-  expect($id('toast')).not.toHaveAttribute('hidden');
-  expect($id('toast')).not.toHaveAttribute('role'); // 通常は、入れ物の polite が読み上げる
-  expect($id('toast')).not.toHaveClass('err');
-  expect(region).toHaveAttribute('aria-live', 'polite');
-  expect(region).toContainElement($id('toast')); // 窓口の中に出る：後から出ても、読み上げられる
-
-  act(() => toast('画像は 4 枚までです', true));
-  expect($id('toast')).toHaveAttribute('role', 'alert');
-  expect($id('toast')).toHaveClass('err');
-  expect(region).toHaveAttribute('aria-live', 'off'); // 同じ文を、2 度、読み上げない
-  expect(screen.getByRole('alert')).toHaveTextContent('画像は 4 枚までです');
-});
-
-// ---- AI に送る が押せない理由 ----
-test('AI に送る が押せないとき：理由を title（無効のボタンを包む span にも）と、読み上げの説明（aria-describedby）で言う。コメントがなければ「コメントを書くと、送れます」', () => {
-  render(<TopBar view={viewOf()} status={OK} />);
-  const b = $id('btn-submit');
-  expect(b).toBeDisabled();
-  expect(b).toHaveAttribute('title', expect.stringContaining('コメントを書くと、送れます'));
-  expect($id('submit-wrap')).toHaveAttribute('title', b.getAttribute('title') as string);
-  expect(b).toHaveAccessibleDescription(expect.stringContaining('コメントを書くと、送れます'));
-  expect(b).toHaveTextContent('AI に送る'); // 名前（見える文字）。0 件のときは、数を出さない
-});
-
-test('AI に送る：状態ごとに理由が違う（AI の返信待ち・あなたの番）。未送信があれば、押せて、理由も説明もない', () => {
-  const t = thread({ id: 't1', messages: [] });
-  const { rerender } = render(<TopBar view={viewOf({ threads: [t], meta: meta({ pending: [1] }) })} status={OK} />);
-  expect($id('btn-submit')).toHaveAttribute('title', expect.stringContaining('AI の返信を待っています'));
-  rerender(<TopBar view={viewOf({ threads: [t] })} status={OK} />);
-  expect($id('btn-submit')).toHaveAttribute('title', expect.stringContaining('未送信のものがありません'));
-  rerender(<TopBar view={viewOf({ threads: [t], unsent: 2 })} status={OK} />);
-  expect($id('btn-submit')).toBeEnabled();
-  expect($id('btn-submit')).not.toHaveAttribute('title');
-  expect($id('btn-submit')).not.toHaveAttribute('aria-describedby');
-  expect($id('submit-why')).toBeNull();
-  expect($id('submit-wrap')).not.toHaveAttribute('title');
-});
-
-// ---- 送信後の案内（Claude Code 以外）：初回だけ ----
-test('「Claude Code 以外は…」：初めての「AI の返信待ち」だけ、見える文字。次からは、出さない（コピーのボタンの title に、同じ案内）', () => {
-  const waiting = viewOf({ threads: [thread({ id: 't1', messages: [] })], meta: meta({ pending: [1] }) });
-  const first = render(<TopBar view={waiting} status={OK} />);
-  expect($id('top-status')).toHaveTextContent('Claude Code 以外は「rikai に送りました」と伝えてください');
-  expect(localStorage.getItem('rikai-send-hint')).toBe('1');
-  first.unmount();
-
-  // 2 回目（新しく開いた画面）：見える文字はなし。ボタンの title に、案内
-  render(<TopBar view={waiting} status={OK} />);
-  expect($id('top-status')).not.toHaveTextContent('Claude Code 以外は');
-  const copy = screen.getByRole('button', { name: 'コピー' });
-  expect(copy).toHaveAttribute(
-    'title',
-    expect.stringContaining('Claude Code 以外は「rikai に送りました」と伝えてください'),
-  );
-});
-
-// ---- 空の説明 ----
 test('コメントがない最初の状態の説明：要点は 2 行。ほかの付け方（範囲）は、畳んである', () => {
   renderPanel([]);
   const empty = document.querySelector('#threads .empty') as HTMLElement;
@@ -157,41 +77,7 @@ test('対象の行：位置の名前（label）は、1 行に収め（qlabel）�
 });
 
 // ---- 範囲を選ぶ と 要素を選ぶ は、同時に ON にしない ----
-test('要素を選ぶボタン：範囲を選んでいる間に押すと、範囲の選択を止めてから、要素の選択を始める。押している間に、もう一度押すと、やめる', async () => {
-  let st: FrameState = { width: 'auto', mode: 'light', forced: false, avail: 600, picking: false };
-  const subs = new Set<() => void>();
-  const frame = {
-    get: () => st,
-    subscribe: (cb: () => void) => {
-      subs.add(cb);
-      return () => subs.delete(cb);
-    },
-    setWidth: () => {},
-    setMode: () => {},
-    startPick: vi.fn(() => {
-      st = { ...st, picking: true };
-      for (const cb of subs) cb();
-    }),
-    cancelPick: vi.fn(() => {
-      st = { ...st, picking: false };
-      for (const cb of subs) cb();
-    }),
-  } as unknown as AppFrame;
-  render(<AppToolbar frame={frame} />);
-  const pick = document.querySelector('button[data-pick]') as HTMLButtonElement;
 
-  act(() => useUi.getState().setRegMode('selecting'));
-  fireEvent.click(pick);
-  expect(useUi.getState().regMode).toBe('idle'); // 範囲の選択は、止まる
-  expect(frame.startPick).toHaveBeenCalledTimes(1);
-  expect(pick).toHaveAttribute('aria-pressed', 'true');
-
-  fireEvent.click(pick); // もう一度：やめる（範囲には、触らない）
-  expect(frame.cancelPick).toHaveBeenCalledTimes(1);
-  expect(useUi.getState().regMode).toBe('idle');
-});
-
-// ---- 下書きの操作の近くに、「まだ AI には送られません」の手がかり（0.28.0。「AI に送る」を名前にそろえたあと、「追加」「保存」が、送ると取り違えられないように） ----
 test('「まだ AI には送られません」の手がかり：新しいコメントの入力欄（見える 1 行）・追加ボタンの title・カードの返信の追加ボタンの title。保存した回答は「保存済み（未送信）」', async () => {
   renderPanel([thread({ id: 't1', anchor: anchor('文'), messages: [user('先のコメント', { sent: true })] })]);
   await userEvent.click(document.querySelector('.thread[data-tid="t1"] .th-head') as HTMLElement); // 選ぶと、返信欄が開く（P5）
