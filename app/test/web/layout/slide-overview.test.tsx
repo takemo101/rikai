@@ -156,6 +156,22 @@ describe('概観', () => {
     btn.remove();
   });
 
+  test('開いている間、窓の後ろ（`document.body` の、ほかの要素）は inert。閉じたら外れる。閉じたあと、開いたボタンへフォーカスが戻る（`inert` を外してから）', () => {
+    const behind = document.createElement('div');
+    const btn = document.createElement('button');
+    behind.append(btn);
+    document.body.append(behind);
+    btn.focus();
+    render(<SlideOverview />);
+    open();
+    expect(behind).toHaveAttribute('inert');
+    expect(document.getElementById('slide-overview')).not.toHaveAttribute('inert');
+    act(() => useUi.getState().closeOverview());
+    expect(behind).not.toHaveAttribute('inert');
+    expect(document.activeElement).toBe(btn);
+    behind.remove();
+  });
+
   test('スライド表示を離れる（`SlideOverview` が外れる）と、ポータルの層も消える', () => {
     const { unmount } = render(<SlideOverview />);
     open();
