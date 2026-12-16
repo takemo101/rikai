@@ -213,8 +213,9 @@ export function createStore(root: string): Store {
   const loadThreads = (slug: string): ThreadsFile => readJSON<ThreadsFile>(threadsFile(slug), { seq: 0, threads: [] });
   const saveThreads = (slug: string, t: ThreadsFile): void => writeJSON(threadsFile(slug), t);
   // ページの情報。ページ名は、URL・画面から来る：`constructor`・`__proto__` のような、Object の名前は、ページではない
+  // `typeof` の検査：外から来る値は、型どおりとは限らない（配列・数値は、`hasOwn` が文字に直して、存在するページに当たってしまう）
   const pageOf = (meta: Pick<Meta, 'pages'>, page: string): PageInfo | null =>
-    Object.hasOwn(meta.pages, page) ? (meta.pages[page] ?? null) : null;
+    typeof page === 'string' && Object.hasOwn(meta.pages, page) ? (meta.pages[page] ?? null) : null;
   const pageVersionOf = (slug: string, page: string, v: number): { meta: Meta; pg: PageInfo } | null => {
     const meta = loadMeta(slug);
     const pg = pageOf(meta, page);

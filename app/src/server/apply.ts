@@ -374,7 +374,7 @@ function validate(
       if (r.anchor?.flow != null) flowErrors(r.anchor.flow, page, `${w}.anchor.flow`);
     }
     const anchor = normAnchor(r.anchor);
-    const flow = anchor?.flow && latestFlow(page); // 手がかり（題・端点）を、最新の版から付ける：版が進んで `id` が変わっても、探し直せる
+    const flow = anchor?.flow && hasPage(page) && latestFlow(page); // 手がかり（題・端点）を、最新の版から付ける：版が進んで `id` が変わっても、探し直せる。検査していない `page`（外から来る文字）では、版のファイルを開かない
     if (anchor?.flow && flow) anchor.flow = flowRefOf(flow, anchor.flow);
     newThreads.push({
       page,
