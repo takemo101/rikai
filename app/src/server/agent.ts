@@ -51,6 +51,16 @@ export type TopicStatus =
       >;
     };
 
+/** `(page, version)` ごとに 1 度だけ計算する（`null`＝なし、も覚える）。鍵の組み立ては、ここだけ */
+function memo<T>(compute: (page: string, version: number) => T): (page: string, version: number) => T {
+  const cache = new Map<string, T>();
+  return (page, version) => {
+    const key = `${page}@${version}`;
+    if (!cache.has(key)) cache.set(key, compute(page, version));
+    return cache.get(key) as T;
+  };
+}
+
 const POLL_NEXT_STEP =
   'コメントごとに返信し、rikai apply で反映する。Claude Code は、そのあと、もう一度 rikai poll をバックグラウンドで起動する';
 // watch は、動いたまま、次の「AI に送る」を待つ。起動し直さない。未処理の round が複数あるときは、1 つずつ、round を指定して処理する
@@ -103,48 +113,27 @@ export function createAgent(store: Store): Agent {
     // ID → スレッド（1 度だけ作る）。壊れたデータで ID が重複していれば、先頭を使う
     const threadById = new Map<string, Thread>();
     for (const t of loadThreads(slug).threads) if (!threadById.has(t.id)) threadById.set(t.id, t);
-    const sources = new Map<string, string | null>();
-    const sourceOf = (page: string, version: number): string | null => {
-      const key = `${page}@${version}`;
-      if (!sources.has(key)) {
-        let text: string | null = null;
-        try {
-          text = fs.readFileSync(pageFileOf(meta, page, version), 'utf8');
-        } catch (e) {
-          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // 版のファイルがない：where を出さない（ほかの失敗は、握り潰さない）
-        }
-        sources.set(key, text);
+    const sourceOf = memo((page, version): string | null => {
+      try {
+        return fs.readFileSync(pageFileOf(meta, page, version), 'utf8');
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // 版のファイルがない：where を出さない（ほかの失敗は、握り潰さない）
+        return null;
       }
-      return sources.get(key) ?? null;
-    };
-    const docs = new Map<string, DocIndex | null>();
-    const docOf = (page: string, version: number): DocIndex | null => {
-      const key = `${page}@${version}`;
-      if (!docs.has(key)) {
-        const md = sourceOf(page, version);
-        docs.set(key, md === null ? null : parseDoc(md));
-      }
-      return docs.get(key) ?? null;
-    };
-    const htmls = new Map<string, HtmlIndex | null>();
-    const htmlOf = (page: string, version: number): HtmlIndex | null => {
-      const key = `${page}@${version}`;
-      if (!htmls.has(key)) {
-        const src = sourceOf(page, version);
-        htmls.set(key, src === null ? null : indexHtml(src));
-      }
-      return htmls.get(key) ?? null;
-    };
-    const flows = new Map<string, { text: string; flow: Flow } | null>();
-    const flowOf = (page: string, version: number): { text: string; flow: Flow } | null => {
-      const key = `${page}@${version}`;
-      if (!flows.has(key)) {
-        const text = sourceOf(page, version);
-        const flow = text === null ? null : readFlow(text);
-        flows.set(key, text !== null && flow ? { text, flow } : null);
-      }
-      return flows.get(key) ?? null;
-    };
+    });
+    const docOf = memo((page, version): DocIndex | null => {
+      const md = sourceOf(page, version);
+      return md === null ? null : parseDoc(md);
+    });
+    const htmlOf = memo((page, version): HtmlIndex | null => {
+      const src = sourceOf(page, version);
+      return src === null ? null : indexHtml(src);
+    });
+    const flowOf = memo((page, version): { text: string; flow: Flow } | null => {
+      const text = sourceOf(page, version);
+      const flow = text === null ? null : readFlow(text);
+      return text !== null && flow ? { text, flow } : null;
+    });
     const plains = new Map<DocIndex, PlainDoc>();
     const budget = newBudget();
     return items.map((it): FeedbackItem => {

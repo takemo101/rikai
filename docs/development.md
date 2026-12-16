@@ -164,12 +164,12 @@ pnpm run test:e2e   # 実際の Chrome（Playwright。先に pnpm run build。�
 `SKILL.md`（と `references/`）が、実際の AI に、正しい入力で `rikai apply` を打たせられているかを、固定のケースで採点する（`app/eval/`。**配布物には入らない**。[ADR-0070](decisions/0070-skill-eval.md)）。
 
 ```bash
-pnpm --dir app eval:dry          # AI を呼ばない：16 ケースのよい出力が満点・悪い出力が狙った軸で落ちることを確かめる
+pnpm --dir app eval:dry          # AI を呼ばない：`app/eval/cases/` の全ケースのよい出力が満点・悪い出力が狙った軸で落ちることを確かめる
 pnpm --dir app eval              # アダプタ経由で、実際の AI を呼ぶ（既定は claude -p）。--runs（既定 3）・--case・--model・--timeout・--out・--cmd（または RIKAI_EVAL_CMD）
 pnpm --dir app eval -- --print-prompt <id>   # AI に渡すプロンプトを出す
 ```
 
-- **実行は手動だけ**：費用がかかる（`eval` は `claude -p` を 60 回〔20 ケース × 3 回〕呼ぶ）。CI・自動テストに載せない。**流す前に、利用者の許可を取る**。結果は `app/eval/out/`（git 対象外）。
+- **実行は手動だけ**：費用がかかる（`eval` は `claude -p` を、`app/eval/cases/` のケース数 × 回数（既定 3）だけ呼ぶ）。CI・自動テストに載せない。**流す前に、利用者の許可を取る**。結果は `app/eval/out/`（git 対象外）。
 - **採点**：`apply` の入力を、**本物の `cmdApply`**（`/tmp/rikai-eval-*` の使い捨てのプロジェクト）に流し、通らなければ総合点 0。14 軸：`valid`・`replied`・`revision`・`ask`・`page`・`round`・`safe`・`quotes`・`htmlApp`・`visual`・`brief`・`htmlPage`・`slides`・`flow`（`brief` は、コードブロックを除いた文章が、返信 300 字・資料 400 字以内。`htmlPage` は、HTML のページを作る・直すケースで、`apply` の `html` の規則〔骨組み・外への読み込みなし・`100vh` なしなど〕を見る：`app/eval/html-page.ts`。**規則は、実行される面にだけ当てる**：`<script>`（`src` なし）の中身・開始タグの `on*=` 属性値・`javascript:` の URL。`100vh`・`height:100%` は `<style>`・`style=` の中だけ。`prefers-color-scheme` は、`<style>`・`style=` に加えて、`<script>` の中（`matchMedia`）にも当てる。**本文・`<code>` に、説明として書いた `fetch` などの語では、落とさない**。`<form>`・パスワード欄は、文書全体を見る。規則の表は `html-page.ts` の `SANDBOX_RULES` の 1 つで、`html-app` 用の `APP_RULES`〔`score.ts`〕は、それから作る。`new --html` の標準入力は、`apply` の JSON ではないので、採点できない。**`slides` は、スライドのケースだけ**〔`app/eval/slides.ts`：純粋関数。規約〔`section.slide` が 2 枚以上・`data-title`・一意の `data-slide-id`〕・px で書く・**`data-step`・`data-anim` を使っていない**〔動きの削除〔2026-12-12〕で足した：スライドは静止した 1 枚の絵〕・版を直しても `id` を保つ・確認問題〔`threads[].anchor.slide.id` ＋ `ask`〕・文章中心の資料にスライドを作らない。上限は、本物の定数〔`shared/slides.ts`〕を使う〕）。**ケースを足す・採点を変えるときは、`eval:dry` で、よい出力が満点・悪い出力が狙った軸で落ちることを確かめ、採点の基準を別に書き写さず、本物の検査を使う**。`SKILL.md`・`references/` の `apply` の例は、`app/test/eval/skill-examples.test.ts` が、本物の `cmdApply` に流す（AI を呼ばない。`pnpm test` で動く）。
 - **SKILL.md の変更と、実 AI の eval の結果**（2026-12-03。0.2.3）：実 AI の eval（`claude -p`）で落ちた 5 ケースの応答を読み、`SKILL.md` を 2 つ直した：**質問・確認のコメントには、返信だけで答え、資料は直さない**（直すのは、利用者が直すことを頼んだときと、資料の誤り・不足を AI 自身が見つけたときだけ。「資料に書いていないことを聞かれた」だけでは、直す理由にならない）・**資料を直すときは、コメントが付いた文（`anchor.quote`）を、そのまま残す**（説明は、前後に足す）。`frame-range` の採点は、`docMust` を、固定の色（`37, 99, 235`）から、**「青系」**（赤が小さく青が大きい rgb、または青の強い `#rrggbb`）に直した：依頼が「青系に変えたい」なので、AI の `rgb(40, 90, 200)` などを落とさない。製品の意図（質問は返信だけ・誤りの指摘は返信と新しい版）は変えていない（[ADR-0070](decisions/0070-skill-eval.md)）。**結果**（各ケース 3 回のうちの満点の数。実 AI の eval は、直す前が 36 回〔12 ケース × 3〕・直した後が 15 回〔5 ケース × 3〕で、**直した後は 1 回だけ流した**）：
 

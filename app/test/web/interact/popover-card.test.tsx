@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-// 最大表示（F74）の浮かぶカード（入力欄・スレッド）が同じに使うフック（`usePopoverCard.ts`）：
+// 最大表示（F74）の浮かぶカード（入力欄・スレッド）が同じに使うフック（`PopoverCard.ts`）：
 // `useCardActions`＝カードを押しても本文を動かさず選ぶだけ（`focusThread`）・追加したあとの処理は右のパネルのもの（`afterComment`）。
 import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { useCardActions } from '../../../src/web/interact/usePopoverCard';
+import { useCardActions } from '../../../src/web/interact/PopoverCard';
 import { PanelContext } from '../../../src/web/panel/panelContext';
 import { useUi } from '../../../src/web/store/ui';
 

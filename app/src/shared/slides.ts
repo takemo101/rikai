@@ -1,12 +1,12 @@
-// スライドモード（F73）の契約：型・上限・位置の計算・規約の検出・コメントの結び付け・理解の状態。**純粋・依存なし**（DOM・ストア・Node の API に触れない。画面・サーバー・橋の試験が共有する）。
+// スライドモード（F73）の契約：型・上限・位置の計算・コメントの結び付け・版の比較・理解の状態（スライドの規約の検出は `deck-scan.ts`）。**純粋・依存なし**（DOM・ストア・Node の API に触れない。画面・サーバー・橋の試験が共有する）。
 // 枠の中の橋（`server/appframe-deck-bridge.ts`）が使う規則（`SLIDE_RULE`・上限）も、ここが正本：橋の文字列と、`deck-scan.ts` の `hasDeck`（ソースの字句の検査）が、同じ数・同じ順を数える。
-// 枠から来た値の検査（`parseSlides`・`parseSlideState`・`parseSlideThumb`・`parseSlideRuns`・`parseNav`・`parseKey`）は `htmlpage-bridge.ts`（S0 と同じ流儀）。ここは、検査済みの値だけを受ける。
+// 枠から来た値の検査（`parseSlides`・`parseSlideState`・`parseSlideThumb`・`parseSlideRuns`・`parseNav`・`parseKey`）は `deck-bridge.ts`（`htmlpage-bridge.ts` と同じ流儀）。ここは、検査済みの値だけを受ける。
 //
 // **位置**：現在のスライドの番号（0 始まり）だけ。スライドは、静止した 1 枚の絵：段階表示・動きはない。親が計算し（`nextSlide`・`prevSlide`）、`goto`（絶対の番号）で枠へ頼む。橋は、位置を計算しない。
 
-import { similarity } from './anchor';
+import { blockIndexAt, CANDIDATES_MAX, LOCATE_NEAR, normTitle, titleNear } from './anchor';
+import { alignById } from './diff';
 import { flat } from './frame-check';
-import { blockIndexAt } from './htmlpage-bridge';
 import { SLIDE_H, SLIDE_W } from './slide-stage';
 import type { SlideRef } from './types';
 
@@ -59,7 +59,7 @@ export const SLIDE_GOTO_WAIT_MS = 800;
 /** ブロックの `slide`（スライドの外は −1）の範囲 */
 export const SLIDE_OF_BLOCK_MIN = -1;
 export const SLIDE_OF_BLOCK_MAX = SLIDES_MAX - 1;
-/** スライドの安定した ID の形（`data-slide-id`・`id`・自動の `a-…`）。`Anchor.slide.id` も同じ */
+/** スライドの安定した ID の形（`data-slide-id`・`id`・自動の `a-…`）。`Anchor.slide.id` も同じ。`flow.ts` の `FLOW_ID` と同じ形（別の機能の規約なので、別々に持つ） */
 export const SLIDE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 /** スライドの数え方（橋の文字列と、`hasDeck` が使う）：セレクター・入れ子は外側だけ・上限 */
 export const SLIDE_RULE = { selector: 'section.slide', nested: 'outer', max: SLIDES_MAX } as const;
@@ -142,7 +142,7 @@ export function slideBodyTexts(
 
 /**
  * 文字の位置（見える形）が属するスライド（0 始まり）。スライドの外・ブロックのない位置・deck でない文書は −1。
- * ブロックの探し方は `htmlpage-bridge.ts` の `blockIndexAt`（始まりが `offset` 以下で最後のもののうち、`offset` を含むもの＝入れ子は、いちばん内側）
+ * ブロックの探し方は `anchor.ts` の `blockIndexAt`（始まりが `offset` 以下で最後のもののうち、`offset` を含むもの＝入れ子は、いちばん内側）
  */
 export function slideOfOffset(doc: SlideBlocks, offset: number): number {
   const k = blockIndexAt(doc, offset);
@@ -156,19 +156,9 @@ export interface SlideLoc {
   candidates: number[];
 }
 
-/** `review` にする、題の近さ（0〜1）の下限 */
-export const SLIDE_NEAR = 0.6;
-const CANDIDATES_MAX = 3;
-
-/** 題の比べ方：空白を整え、大文字・小文字を区別しない */
-const norm = (s: string): string => flat(s).toLowerCase();
-
-/** 題の近さ：2 文字の連なりの Dice 係数（0〜1）。`similarity`（`anchor.ts`）に「大文字・小文字を区別しない」を足しただけ：どちらかが空なら 0・同じなら 1・1 文字だけのものは、同じときだけ 1 */
-export const titleNear = (a: string, b: string): number => similarity(a.toLowerCase(), b.toLowerCase());
-
 /**
  * スライド全体を指すコメント（ラベル・確認問題）の位置を、いまの版の `slides` から探す（保存しない。表示のたびに計算：F70 と同じ）。
- * ①`id` が一致（1 つ）→ `found` ②なければ、題が一致（1 つだけ）→ `moved`（`id` を変えた・自動の ID が変わった）③なければ、`n` の位置のスライドの題が近い（`SLIDE_NEAR` 以上）、
+ * ①`id` が一致（1 つ）→ `found` ②なければ、題が一致（1 つだけ）→ `moved`（`id` を変えた・自動の ID が変わった）③なければ、`n` の位置のスライドの題が近い（`LOCATE_NEAR` 以上）、
  * または、題が近いスライドがあれば `review`（候補は、近い順に 3 つまで。`index` は最も近いもの）④なければ `orphan`。
  * 設計は、③を「`n` が一致し、`hash` の近さが 0.6 以上」としたが、保存した `slide` は `hash` を持たない（`{id, n, title}`）ので、題の近さで代える
  */
@@ -178,11 +168,11 @@ export function locateSlide(ref: SlideRef, items: ReadonlyArray<Pick<SlideItem, 
     if (it.id === ref.id) ids.push(i);
   });
   if (ids.length === 1) return { state: 'found', index: ids[0] as number, candidates: [] };
-  const title = typeof ref.title === 'string' ? norm(ref.title) : '';
+  const title = typeof ref.title === 'string' ? normTitle(ref.title) : '';
   if (title) {
     const same: number[] = [];
     items.forEach((it, i) => {
-      if (norm(it.title) === title) same.push(i);
+      if (normTitle(it.title) === title) same.push(i);
     });
     if (same.length === 1) return { state: 'moved', index: same[0] as number, candidates: [] };
   }
@@ -190,7 +180,7 @@ export function locateSlide(ref: SlideRef, items: ReadonlyArray<Pick<SlideItem, 
   if (title) {
     items.forEach((it, i) => {
       const score = titleNear(title, it.title);
-      if (score >= SLIDE_NEAR) near.push({ i, score });
+      if (score >= LOCATE_NEAR) near.push({ i, score });
     });
   }
   near.sort((a, b) => b.score - a.score || a.i - b.i);
@@ -358,56 +348,35 @@ export function diffSlides(
   left: ReadonlyArray<Pick<SlideItem, 'id' | 'hash'>>,
   right: ReadonlyArray<Pick<SlideItem, 'id' | 'hash'>>,
 ): SlideDiff {
-  const lIdx = new Map<string, number>();
-  left.forEach((it, i) => {
-    if (!lIdx.has(it.id)) lIdx.set(it.id, i);
-  });
-  const rIdx = new Map<string, number>();
-  right.forEach((it, i) => {
-    if (!rIdx.has(it.id)) rIdx.set(it.id, i);
-  });
+  const aligned = alignById(
+    left.map((it) => it.id),
+    right.map((it) => it.id),
+  );
   // 共通のスライドを、左の並びの順に並べ、右での位置の列にする：増加している部分が、動いていない
-  const common = left.filter((it, i) => lIdx.get(it.id) === i && rIdx.has(it.id));
-  const stable = stableSet(common.map((it) => rIdx.get(it.id) as number));
+  const common = aligned
+    .filter((a) => a.prev !== null && a.next !== null)
+    .sort((a, b) => (a.prev as number) - (b.prev as number));
+  const stable = stableSet(common.map((a) => a.next as number));
   const movedIds = new Set<string>();
-  common.forEach((it, i) => {
-    if (!stable.has(i)) movedIds.add(it.id);
+  common.forEach((a, i) => {
+    if (!stable.has(i)) movedIds.add(a.id);
   });
-  const rows: SlideDiffRow[] = [];
   const counts = { same: 0, changed: 0, moved: 0, added: 0, removed: 0 };
-  const pushRemoved = (li: number): void => {
-    const it = left[li] as Pick<SlideItem, 'id' | 'hash'>;
-    rows.push({ id: it.id, l: li, r: null, kind: 'removed', moved: false });
-    counts.removed++;
-  };
-  // 左にだけあるスライド（削除）を、左で直前にあった「共通」の行の後ろへ：共通の行 → 続く削除の列
-  const removedAfter = new Map<string, number[]>();
-  const lead: number[] = [];
-  let last: string | null = null;
-  left.forEach((it, i) => {
-    if (lIdx.get(it.id) !== i) return;
-    if (rIdx.has(it.id)) {
-      last = it.id;
-      return;
+  const rows = aligned.map(({ id, prev: li, next: ri }): SlideDiffRow => {
+    if (ri === null) {
+      counts.removed++;
+      return { id, l: li, r: null, kind: 'removed', moved: false };
     }
-    if (last === null) lead.push(i);
-    else removedAfter.set(last, [...(removedAfter.get(last) ?? []), i]);
-  });
-  for (const li of lead) pushRemoved(li);
-  right.forEach((it, ri) => {
-    if (rIdx.get(it.id) !== ri) return;
-    const li = lIdx.get(it.id);
-    if (li === undefined) {
-      rows.push({ id: it.id, l: null, r: ri, kind: 'added', moved: false });
+    if (li === null) {
       counts.added++;
-    } else {
-      const hashSame = (left[li] as Pick<SlideItem, 'id' | 'hash'>).hash === it.hash;
-      const moved = movedIds.has(it.id);
-      const kind = !hashSame ? 'changed' : moved ? 'moved' : 'same';
-      rows.push({ id: it.id, l: li, r: ri, kind, moved });
-      counts[kind]++;
+      return { id, l: null, r: ri, kind: 'added', moved: false };
     }
-    for (const rem of removedAfter.get(it.id) ?? []) pushRemoved(rem);
+    const hashSame =
+      (left[li] as Pick<SlideItem, 'id' | 'hash'>).hash === (right[ri] as Pick<SlideItem, 'id' | 'hash'>).hash;
+    const moved = movedIds.has(id);
+    const kind = !hashSame ? 'changed' : moved ? 'moved' : 'same';
+    counts[kind]++;
+    return { id, l: li, r: ri, kind, moved };
   });
   return { rows, counts };
 }

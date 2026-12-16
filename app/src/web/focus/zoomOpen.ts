@@ -5,10 +5,10 @@
 
 import { appSpecOf } from '../htmlapp/apps';
 import { cancelAllPicks } from '../htmlapp/framePick';
+import { isClickGesture } from '../lib/zoom';
 import type { BlockEl } from '../store/doc';
 import { ATTACHED_ALT, useUi } from '../store/ui';
 import { focusRefOf } from './focusBlock';
-import { isClickGesture } from './zoom';
 import { cloneMathForZoom } from './zoomMath';
 import { cloneSvgForZoom } from './zoomSvg';
 

@@ -1,13 +1,18 @@
 // 完全な HTML のページの、コメントの土台を、React の部品（`PageFrame`）につなぐ薄い部品：枠を作ったとき `attach`（枠 1 つぶんの `createPageComments`）・このページのスレッド・版を、毎回、最新で渡す。
 // 状態・位づけ・枠とのやり取りは `pageComments.ts`（React の外）。
 import { useEffect, useRef } from 'react';
+import type { PageDoc } from '../../shared/htmlpage-bridge';
 import type { Thread } from '../../shared/types';
 import type { View } from '../lib/view';
 import { createPageComments, type PageComments, type PageCommentsView } from './pageComments';
 
 export interface PageCommentsHandle {
-  /** 枠（`iframe`）と、本文の島（`#article`）に、コメントの土台をつなぐ。返す値の `dispose` で外す（枠を消すとき）。`deck`：スライド表示の枠（`?deck=1`） */
-  attach(iframe: HTMLIFrameElement, art: HTMLElement, opts?: { deck?: boolean }): PageComments;
+  /** 枠（`iframe`）と、本文の島（`#article`）に、コメントの土台をつなぐ。返す値の `dispose` で外す（枠を消すとき）。`deck`：スライド表示の枠（`?deck=1`）・`onDoc`：検査済みの `page-doc` の受け手 */
+  attach(
+    iframe: HTMLIFrameElement,
+    art: HTMLElement,
+    opts?: { deck?: boolean; onDoc?: (next: PageDoc) => void },
+  ): PageComments;
 }
 
 const viewOf = (view: View): PageCommentsView => ({

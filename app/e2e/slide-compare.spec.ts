@@ -3,7 +3,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { innerFrame, openHtmlTopic } from './page-ui';
-import { shot } from './slide-ui';
+import { shot } from './ui';
 
 const HEAD = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>比較の見本</title><style>
   body{margin:0;background:var(--color-bg);color:var(--color-ink);font:44px/1.6 var(--font-sans)}

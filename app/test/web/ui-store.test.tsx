@@ -102,10 +102,10 @@ test('画像：足す（同じ名前は足さない）・外す・空にする�
   ui().addDraftImg('composer', 'b.png');
   ui().removeDraftImg('composer', 'a.png');
   expect(ui().drafts.imgs.composer).toEqual(['b.png']);
-  ui().resetImgs('composer');
+  ui().closeComposer();
   expect(ui().drafts.imgs.composer).toEqual([]);
   expect(ui().imgGen.composer).toBe(1);
-  ui().resetImgs('composer');
+  ui().closeComposer();
   expect(ui().imgGen.composer).toBe(2);
   ui().addDraftImg('reply-t1', 'c.png');
   ui().leaveTopic();

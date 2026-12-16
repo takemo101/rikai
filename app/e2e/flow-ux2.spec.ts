@@ -3,9 +3,23 @@
 // 配色：ライト・ダークで、線 3:1・カードの枠 3:1（カードの面にも図の地にも）・文字 4.5:1・種類は形と記号・色調の枠・選びが目立つ・点の格子は控えめ／
 // 詳細：開く 4 つの入口・role／aria-modal・題へフォーカス・Tab は窓の中・Esc（変換中は閉じない）・閉じたらフォーカスが戻る・つながる線で移る・子ページのプレビュー（読み取り専用・無害化）・「ページとして開く」・「コメント」・狭い窓は全面・ダーク・最大表示の中でも開く・
 // 図の下は細い 1 行の操作帯だけ（覆い・影なし）。
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { contrast, rgbOf } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
+import {
+  card,
+  cardOf,
+  css,
+  EXPENSE as expense,
+  labelOf,
+  listOf,
+  make as makeFlow,
+  openFlow as openFlowPage,
+  pct,
+  SLUG,
+  worldTransform,
+} from './flow-ui';
+import { box } from './ui';
 
 declare global {
   interface Window {
@@ -13,39 +27,16 @@ declare global {
   }
 }
 
-const SLUG = 'fx';
-const TITLE = '経費の申請';
-
-const card = (id: string, title: string, over: Record<string, unknown> = {}) => ({ id, kind: 'step', title, ...over });
-/** 経費の申請：開始・判断・手順・終了（分岐が、横に広がる）。`direction` は、渡したときだけ書く */
-const EXPENSE = (direction?: 'LR' | 'TB') => ({
-  ...(direction ? { direction } : {}),
-  cards: [
-    card('apply', '申請する', {
-      kind: 'start',
-      summary: '申請者が、金額と理由を入力する',
-      tag: '申請者',
-      tone: 'info',
-    }),
-    card('check', '金額は 5 万円以上？', { kind: 'decision' }),
-    card('boss', '上長が承認する', {
-      summary: '3 営業日以内に判断する',
-      tag: '上長',
-      tone: 'warn',
-      page: 'boss-approval',
-    }),
-    card('pay', '支払う', { kind: 'end', tone: 'good', summary: '経理が振り込む' }),
-    card('reject', '差し戻す', { kind: 'end', tone: 'bad' }),
-  ],
-  edges: [
-    { from: 'apply', to: 'check' },
-    { from: 'check', to: 'boss', label: 'はい', condition: 'amount >= 50000' },
-    { from: 'check', to: 'pay', label: 'いいえ' },
-    { from: 'boss', to: 'pay', label: '承認' },
-    { from: 'boss', to: 'reject', label: '却下' },
-    { id: 'retry', from: 'reject', to: 'apply', label: '再申請' },
-  ],
-});
+/** 経費の申請：開始・判断・手順・終了（分岐が、横に広がる）。`direction` は、渡したときだけ書く。開始は情報・上長は注意の色調（子ページつき）・支払いにあらすじ */
+const EXPENSE = (direction?: 'LR' | 'TB') =>
+  expense({
+    direction,
+    tweak: {
+      apply: { tone: 'info' },
+      boss: { tone: 'warn', page: 'boss-approval' },
+      pay: { summary: '経理が振り込む' },
+    },
+  });
 
 const IDS = Array.from({ length: 17 }, (_, i) => `w${String(i).padStart(2, '0')}`);
 /** 縦に長い鎖（17 枚）：開いた直後は、読める倍率。下へ読み進める */
@@ -85,8 +76,7 @@ const bare = (flow: unknown): unknown => {
 };
 
 async function make(app: RikaiApp, flow: unknown, withPage = false): Promise<void> {
-  const made = await app.cli(['new', SLUG, '--flow', '--title', TITLE], JSON.stringify(bare(flow)));
-  expect(made.code, made.stdout.slice(0, 300)).toBe(0);
+  await makeFlow(app, bare(flow));
   if (withPage)
     await app.apply(
       {
@@ -96,30 +86,8 @@ async function make(app: RikaiApp, flow: unknown, withPage = false): Promise<voi
       { topic: SLUG },
     );
 }
-async function openFlow(page: Page): Promise<void> {
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${SLUG}/root`);
-  await expect(page.locator('#top-title')).toHaveText(TITLE);
-  await expect(page.locator('#article.flow .fc').first()).toBeVisible();
-  // 版が 2 つ以上あるとき：「変更を重ねる」が既定。印なしで見る
-  const normal = page.locator('#docbar .modeseg [data-mode="normal"]');
-  if (await normal.isVisible()) await normal.click();
-}
-const cardOf = (page: Page, id: string) => page.locator(`#article [data-card="${id}"]`);
-const listOf = (page: Page, id: string) => page.locator(`nav.fl-list [data-card="${id}"]`);
-const labelOf = (page: Page, id: string) => page.locator(`#article [data-edge-label="${id}"]`);
-const box = async (loc: Locator) => {
-  const b = await loc.boundingBox();
-  if (!b) throw new Error('見えません');
-  return b;
-};
-const css = (loc: Locator, prop: string): Promise<string> =>
-  loc.evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);
-const pct = async (page: Page): Promise<number> =>
-  Number.parseInt((await page.locator('.fb-pct').textContent()) ?? '0', 10);
-const worldTransform = (page: Page): Promise<string> =>
-  page.locator('.flowworld').evaluate((e) => (e as HTMLElement).style.transform);
+/** 版が 2 つ以上あるとき：「変更を重ねる」が既定。印なしの「通常」で見る */
+const openFlow = (page: Page): Promise<void> => openFlowPage(page, { normal: true });
 const translateOf = (t: string): { x: number; y: number } => {
   const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(t);
   return { x: Number(m?.[1] ?? Number.NaN), y: Number(m?.[2] ?? Number.NaN) };
@@ -167,13 +135,13 @@ test('direction: LR を書いたときだけ、左から右。横に長い', asy
   expect(w[0]).toBeGreaterThan(w[1] ?? 0);
 });
 
-test('縦に長いフロー：開いた直後は、開始カードが上寄り・横は中央・読める倍率（90%）。ホイール＝下へ移動（拡大縮小しない）・Ctrl＋ホイール＝拡大縮小。最後のカードまで読み進められる', async ({
+test('縦に長いフロー：開いた直後は、開始カードが上寄り・横は中央。ホイール＝下へ移動（拡大縮小しない）・Ctrl＋ホイール＝拡大縮小。最後のカードまで読み進められる', async ({
   app,
   page,
 }) => {
   await make(app, CHAIN());
   await openFlow(page);
-  expect(await pct(page)).toBe(90);
+  const open = await pct(page); // 開いたときの倍率（その規則は、`flow.spec.ts`）
   const vp = await box(page.locator('.flowvp'));
   const start = await box(cardOf(page, 'w00'));
   expect(start.y - vp.y).toBeLessThan(120); // 上寄り
@@ -184,10 +152,10 @@ test('縦に長いフロー：開いた直後は、開始カードが上寄り�
   const t0 = translateOf(await worldTransform(page));
   await page.mouse.wheel(0, 300);
   await expect.poll(async () => translateOf(await worldTransform(page)).y).toBeLessThan(t0.y - 100);
-  expect(await pct(page)).toBe(90);
+  await expect.poll(() => pct(page)).toBe(open);
   for (let i = 0; i < 60; i++) await page.mouse.wheel(0, 300);
   await expect(cardOf(page, 'w16')).toBeInViewport({ ratio: 0.99 });
-  expect(await pct(page)).toBe(90);
+  await expect.poll(() => pct(page)).toBe(open);
   expect(await page.evaluate(() => document.documentElement.scrollTop + document.body.scrollTop)).toBe(0);
   // 上へ戻る
   for (let i = 0; i < 60; i++) await page.mouse.wheel(0, -300);
@@ -196,11 +164,11 @@ test('縦に長いフロー：開いた直後は、開始カードが上寄り�
   await page.keyboard.down('Control');
   await page.mouse.wheel(0, -300);
   await page.keyboard.up('Control');
-  await expect.poll(() => pct(page)).toBeGreaterThan(90);
+  await expect.poll(() => pct(page)).toBeGreaterThan(open);
   await page.keyboard.down('Meta');
   for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 300);
   await page.keyboard.up('Meta');
-  await expect.poll(() => pct(page)).toBeLessThan(90);
+  await expect.poll(() => pct(page)).toBeLessThan(open);
 });
 
 // ---- 配色 ----
@@ -227,8 +195,6 @@ for (const scheme of ['light', 'dark'] as const) {
     ).toBeGreaterThanOrEqual(3);
     // カード：標準の枠は、面にも地にも 3:1。文字は 4.5:1
     const boss = cardOf(page, 'boss');
-    const base = cardOf(page, 'apply'); // info
-    void base;
     const check = cardOf(page, 'check'); // 判断（標準）：面は SVG
     const polygon = check.locator('.fc-shape polygon');
     expect(
@@ -241,8 +207,6 @@ for (const scheme of ['light', 'dark'] as const) {
       const c = cardOf(page, id);
       const b = await css(c, 'border-top-color');
       const face = await css(c, 'background-color');
-      const tinted = id === 'pay' || id === 'reject' ? await css(c, '--tn') : b;
-      void tinted;
       expect(
         contrast(b === 'rgba(0, 0, 0, 0)' ? await css(c, '--tn') : b, face),
         `${scheme} ${id} 枠 / 面`,
@@ -373,7 +337,6 @@ test('操作帯：図の下の細い 1 行（「✓ 選択中」・題・「詳�
   for (const name of ['詳細を見る', 'コメント', '外す'])
     expect((await box(strip.getByRole('button', { name }))).height).toBeGreaterThanOrEqual(24);
   await expect(page.locator('.flmodal')).toHaveCount(0);
-  await expect(page.locator('.flowdetail')).toHaveCount(0);
 });
 
 test('詳細を開く 4 つの入口：選んでいるカードをもう一度押す・ダブルクリック・「詳細を見る」・一覧で選んでいる行の Enter。サイズは min(960px, 92vw)・高さ 88vh 以内。Esc で閉じて、フォーカスが戻る', async ({
@@ -519,7 +482,7 @@ test('長い子ページは、窓の中でスクロールする（窓は伸び�
 }) => {
   const long = Array.from({ length: 80 }, (_, i) => `## 見出し ${i}\n\n段落 ${i} です。`).join('\n\n');
   const flow = EXPENSE();
-  await app.cli(['new', SLUG, '--flow', '--title', TITLE], JSON.stringify(bare(flow)));
+  await makeFlow(app, bare(flow));
   await app.apply(
     {
       pages: [{ id: 'boss-approval', title: '長いページ', markdown: long, parent: 'root' }],
@@ -605,7 +568,7 @@ test('部品はアプリの共通（`button.primary`・`ghost`・`iconbtn`）：
   await expect(modal(page)).toHaveCount(0);
 });
 
-test('最大表示（F74）の中でも開ける。Esc は 1 段：詳細だけを閉じ、最大表示は残る（もう一度で解ける）', async ({
+test('最大表示（F74）：図が窓いっぱい・選びが残る・印を隠しても図は変わらない。詳細も、中で開ける。Esc は 1 段：詳細だけを閉じ、最大表示は残る（もう一度で解ける）', async ({
   app,
   page,
 }) => {
@@ -614,6 +577,17 @@ test('最大表示（F74）の中でも開ける。Esc は 1 段：詳細だけ�
   await cardOf(page, 'boss').click();
   await page.locator('#btn-max').click();
   await expect(page.locator('#app')).toHaveClass(/\bmax\b/);
+  const win = page.viewportSize() ?? { width: 1360, height: 900 };
+  await expect.poll(async () => (await box(page.locator('.flowvp'))).width).toBeGreaterThan(win.width - 4);
+  await expect(page.locator('#docbar')).toBeHidden();
+  await expect(cardOf(page, 'boss')).toHaveAttribute('aria-pressed', 'true');
+  // 印を隠す（最大表示の帯）：図は、そのまま
+  await page.locator('.max-marks').click();
+  await expect(page.locator('body')).toHaveClass(/hide-marks/);
+  await expect(page.locator('#article .fc')).toHaveCount(5);
+  await expect(cardOf(page, 'boss')).toBeVisible();
+  await page.locator('.max-marks').click();
+  await expect(page.locator('body')).not.toHaveClass(/hide-marks/);
   await page.getByRole('button', { name: '詳細を見る' }).click();
   await expect(modal(page)).toBeVisible();
   await expect(modal(page).locator('.flm-md')).toContainText('承認する人が見る画面です。');
@@ -622,6 +596,7 @@ test('最大表示（F74）の中でも開ける。Esc は 1 段：詳細だけ�
   await expect(page.locator('#app')).toHaveClass(/\bmax\b/);
   await page.keyboard.press('Escape');
   await expect(page.locator('#app')).not.toHaveClass(/\bmax\b/);
+  await expect(cardOf(page, 'boss')).toHaveAttribute('aria-pressed', 'true'); // 最大表示を解いても、選びは残る
 });
 
 test('コメントの印を隠す（F56）・過去の版では、「コメント」を出さない（詳細は見られる）', async ({ app, page }) => {

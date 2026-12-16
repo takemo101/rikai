@@ -421,7 +421,7 @@ test('null・省略は、いままでどおり「なし」として受ける', (
   expect(p.agent.cmdApply('demo', null).handledRounds).toEqual([]);
 });
 
-// ページ ID は、`Object.prototype` の名前（`constructor`）でもよい（`SLUG_RE` を通る）。継承の名前を、「すでに直した」「直したページがある」と見ない
+// ページ ID は、`Object.prototype` の名前（`constructor`）でもよい（`PAGE_ID` を通る）。継承の名前を、「すでに直した」「直したページがある」と見ない
 test('ページ ID が `constructor` でも、新しいページ・新しい版・返信が、ほかの ID と同じに扱われる', () => {
   p.agent.cmdApply('demo', { pages: [{ id: 'constructor', title: '構築', markdown: '# 構築\n\n本文です。' }] });
   const id = p.actions.comment({

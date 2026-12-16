@@ -15,13 +15,12 @@ import {
   innerFrame,
   locateSettled,
   openHtml,
-  shot,
   textRects,
   toc,
   wheelFrame,
 } from './page-ui';
 import { readPng } from './png';
-import { fillAndAdd, selectCard, stableBox, submitAll, ui } from './ui';
+import { fillAndAdd, selectCard, shot, stableBox, submitAll, ui } from './ui';
 
 /** 4 つの節（それぞれ `height: 100vh`）。各節：見出し `#h<n>`・文 `#p<n>`。`snap`：`scroll-snap`（資料が書く：AI がよく書く）。`minOnly`：`min-height: 100vh` だけ */
 const slidesVh = (snap: boolean, minOnly = false): string =>

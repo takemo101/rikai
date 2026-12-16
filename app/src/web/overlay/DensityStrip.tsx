@@ -18,6 +18,7 @@ import {
 } from 'react';
 import type { OverlaysProps } from '../contracts';
 import { $, trunc } from '../lib/dom';
+import { stepIndex } from '../lib/keys';
 import { quoteOf } from '../panel/logic';
 import { type DocModel, useDoc } from '../store/doc';
 import { useUi } from '../store/ui';
@@ -31,7 +32,6 @@ import {
   STRIP_INSET_BOTTOM,
   STRIP_INSET_TOP,
   STRIP_W,
-  stepIndex,
   stripShown,
   TICK_LABEL,
   TICK_SIZE,

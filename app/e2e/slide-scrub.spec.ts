@@ -7,7 +7,8 @@ import type { CDPSession, Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, innerFrame } from './page-ui';
 import { SCRUB_COLORS, SCRUB_TITLES, scrubDeck } from './slide-scrub-samples';
-import { count, flushRender, nextBtn, openDeck, prevBtn, SHOTS, shot, stage } from './slide-ui';
+import { count, flushRender, nextBtn, openDeck, prevBtn, stage } from './slide-ui';
+import { SHOTS, shot } from './ui';
 
 /** 操作帯と、その上の浮かぶプレビューを含む、舞台の下の部分（見た目の確認用：`RIKAI_SHOTS` があるときだけ） */
 const bandShot = async (page: Page, name: string): Promise<void> => {
@@ -68,9 +69,6 @@ const go = async (page: Page, n: number): Promise<void> => {
   await page.mouse.click(p.x, p.y);
   await expect(count(page)).toHaveText(`${n} / ${N}`);
 };
-
-// 1 件の所要は、実測（`--workers=2`）で最長でも十数秒：既定の 60 秒のままで足りる（数値は変えない：ここに明示する）。
-test.describe.configure({ timeout: 60_000 });
 
 test.use({ reducedMotion: 'reduce' }); // プレビューの出入り・操作帯のフェードを待たない（位置の確認を、安定させる）
 

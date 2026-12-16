@@ -11,11 +11,13 @@
 // 文書の骨組み：`<head>` の子は、順に、CSP の `<meta>`（`FLOW_CSP` と完全に一致）・文字コード（先頭の 1024 バイト以内）・viewport・generator・`<title>`・スクリプト（属性なし・`STANDALONE_FLOW_SCRIPT` と完全に一致・文書に 1 つだけ）・
 // 画面から取った規則の `<style>`（`url(`〔`#`・`data:` 以外〕・`@import` なし）・定数の `<style>`（`FLOW_STYLE` と完全に一致）の 8 つだけ。`<body>` の子は `<main>` の 1 つ（その子は、順に、上のバー・左の一覧と図の列・モーダル・線の一覧の 4 つ）。コメントなし・`<base>`・`<link>`・`<meta http-equiv="refresh">` なし。
 import DOMPurify from 'dompurify';
-import { edgeIdsOf, FLOW_ID, FLOW_PAGE_ID, type Flow } from '../../../shared/flow';
+import { edgeIdsOf, FLOW_ID, type Flow } from '../../../shared/flow';
+import { PAGE_ID } from '../../../shared/types';
 import { CARD_H, CARD_W, type Rect } from '../../flow/laid';
 import { PURIFY } from '../render/markdown';
 import { sanitizeMath } from '../render/math';
 import { isCspMeta } from './exportCommon';
+import { DOC_ISLAND, DOC_NOTES, type DocNote, isDocClass, isIslandClass } from './exportFlowClasses';
 import {
   barEl,
   bodyEl,
@@ -35,19 +37,8 @@ import {
   viewportEl,
   worldEl,
 } from './exportFlowDom';
-import {
-  CARD_HASH_PREFIX,
-  DOC_ISLAND,
-  DOC_NOTES,
-  type DocNote,
-  FLOW_CSP,
-  FLOW_SCREEN_STYLE_ID,
-  FLOW_STYLE,
-  FLOW_STYLE_ID,
-  isDocClass,
-  isIslandClass,
-} from './exportFlowParts';
-import { FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
+import { CARD_HASH_PREFIX, FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
+import { FLOW_CSP, FLOW_SCREEN_STYLE_ID, FLOW_STYLE, FLOW_STYLE_ID } from './exportFlowStyle';
 import { IMAGE_DATA_URL } from './exportZip';
 
 /** 書き出した子ページ 1 つぶんの、検査の材料：ページの ID・題・本文を入れなかった理由（入れたなら null） */
@@ -65,7 +56,7 @@ const NUM = '-?\\d+(?:\\.\\d+)?';
 const BOX_RE = new RegExp(`^left:(${NUM})px;top:(${NUM})px;width:(${NUM})px;height:(${NUM})px$`);
 const VB_RE = new RegExp(`^(${NUM}) (${NUM}) (${NUM}) (${NUM})$`);
 const PATH_RE = /^[MLCz0-9 .,-]*$/;
-const CARD_LINK_RE = new RegExp(`^${CARD_HASH_PREFIX}([A-Za-z0-9][A-Za-z0-9_.:-]{0,63})$`);
+const CARD_LINK_RE = new RegExp(`^${CARD_HASH_PREFIX}(${FLOW_ID.source.slice(1, -1)})$`); // `FLOW_ID` の `^`・`$` を除いた本体
 
 /** 外へ読みに行く CSS の記述（`url(` は、`#`・`data:` の先だけ許す）・古い実行の記述 */
 const CSS_BAD =
@@ -73,14 +64,14 @@ const CSS_BAD =
 /** 子ページの図の CSS（`<style>`・`style` 属性）：上に加えて、`\`（CSS のエスケープ：`u\72l(`・`@\69mport` は、`url(`・`@import` と同じ意味になり、上の文字の検査をすり抜ける）は、持たせない */
 const CSS_BAD_DOC = new RegExp(`${CSS_BAD.source}|\\\\`, 'i');
 
-/** 子ページの検査の説明に付ける、ページの印（`（子ページ <ID>）`：ページの ID は、`FLOW_PAGE_ID` の形〔小文字・数字・ハイフン〕で、資料の中身ではない）。書き出しが、これを読んで、どの子ページかを利用者に知らせる */
-export const DOC_PAGE_MARK = (page: string): string =>
-  FLOW_PAGE_ID.test(page) ? `（子ページ ${page}）` : '（子ページ）';
+/** 子ページの検査の説明に付ける、ページの印（`（子ページ <ID>）`：ページの ID は、`PAGE_ID` の形〔小文字・数字・ハイフン〕で、資料の中身ではない）。書き出しが、これを読んで、どの子ページかを利用者に知らせる */
+const DOC_PAGE_MARK = (page: string): string => (PAGE_ID.test(page) ? `（子ページ ${page}）` : '（子ページ）');
+const DOC_PAGE_RE = new RegExp(`（子ページ (${PAGE_ID.source.slice(1, -1)})）$`); // `PAGE_ID` の `^`・`$` を除いた本体
 /** 説明（`problems`）から、子ページの ID を集める */
 export function docPagesOf(problems: readonly string[]): string[] {
   const ids = new Set<string>();
   for (const p of problems) {
-    const m = /（子ページ ([a-z0-9][a-z0-9-]{0,47})）$/.exec(p);
+    const m = DOC_PAGE_RE.exec(p);
     if (m?.[1]) ids.add(m[1]);
   }
   return [...ids];
@@ -466,5 +457,5 @@ function auditWorld(
       );
   });
   for (const id of flow.cards.map((c) => c.id)) if (!FLOW_ID.test(id)) bad('カードの id が、想定と違います');
-  for (const d of docs) if (!FLOW_PAGE_ID.test(d.page)) bad('子ページの id が、想定と違います');
+  for (const d of docs) if (!PAGE_ID.test(d.page)) bad('子ページの id が、想定と違います');
 }

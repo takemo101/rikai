@@ -8,16 +8,17 @@ import { IMG_MAX_N } from '../../shared/image';
 import type { Anchor, FrameMeta, Rect } from '../../shared/types';
 import { blockAnchor, diagramLabel, frameOf, isDiagram } from '../doc/render/blocks';
 import { appName } from '../htmlapp/appName';
-import { $, $$, trunc } from '../lib/dom';
+import { $, $$ } from '../lib/dom';
 import type { Box, Size } from '../lib/geom';
 import { checkImage, readBase64 } from '../lib/image';
 import { RANGE_TOO_SMALL, REGION_NO_BASE } from '../lib/messages';
 import { getView } from '../lib/view';
+import { COMPOSER_IMG_KEY } from '../store/slices/composer';
 import { toast, useUi } from '../store/ui';
 import { openComposer } from './compose';
 import { isInsideFrame, overlaps, pickBase, ratioRect } from './geometry';
 import { cropMedia, type RasterHooks, rasterRegion, UserError } from './regionImage';
-import { regionLabel } from './selection';
+import { regionLabel, regionTitle } from './selection';
 
 /** 範囲の画像を作る部品（テストで、差し替える） */
 export interface RegionDeps {
@@ -69,8 +70,7 @@ export function finishRegion(vr: Box, deps: RegionDeps): void {
   const inside = media !== null && isInsideFrame(vr, fr, ready);
   const text = isDiagram(blk) ? diagramLabel(blk) : textOfBlock(blk);
   // 画像・図の外へ出る範囲は、画像の一部ではない
-  const label =
-    inside && media ? `${regionLabel(blk, media)}の一部` : `範囲：${trunc(text, 30) || blk.tagName.toLowerCase()}`;
+  const label = inside && media ? `${regionLabel(blk, media)}の一部` : regionTitle(text, blk.tagName.toLowerCase());
   // 画像にする作業は、入力欄を開く前に始める（入力中の強調が、画像に写らないように。スタイルを写す所までは、同期で終わる）
   const raster = deps.raster ?? rasterRegion;
   const crop = deps.crop ?? cropMedia;
@@ -102,7 +102,7 @@ export function commentOnRegion(
   }
   // 画像にする（写真は 2 秒ほど、長い範囲はそれ以上かかる）間も、「アップロード中」にして、その間の送信を断る（画像が、送られずに消えないように）
   const ui = useUi.getState();
-  ui.beginUpload('composer');
+  ui.beginUpload(COMPOSER_IMG_KEY);
   job
     .then(async (file) => {
       // 画像にしている間に、入力欄をやめた・別の対象へ移ったなら、付けない
@@ -117,12 +117,12 @@ export function commentOnRegion(
         true,
       ),
     )
-    .finally(() => useUi.getState().endUpload('composer'));
+    .finally(() => useUi.getState().endUpload(COMPOSER_IMG_KEY));
 }
 
 /** 切り出した画像を、入力欄（composerId）に付ける。付ける直前に、まだ同じ入力欄・同じトピックかを確かめる */
 async function attachRegionImage(file: File, composerId: number, deps: RegionDeps): Promise<void> {
-  const imgs = () => useUi.getState().drafts.imgs.composer ?? [];
+  const imgs = () => useUi.getState().drafts.imgs[COMPOSER_IMG_KEY] ?? [];
   const bad = checkImage(file, imgs().length);
   if (bad) {
     toast(bad.message, true);
@@ -130,11 +130,12 @@ async function attachRegionImage(file: File, composerId: number, deps: RegionDep
   }
   const slug = getView()?.slug;
   if (!slug) return;
-  const gen = useUi.getState().imgGen.composer ?? 0;
+  const gen = useUi.getState().imgGen[COMPOSER_IMG_KEY] ?? 0;
   const r = await deps.attach(slug, await readBase64(file));
   const s = useUi.getState();
   // 終わるまでに、入力欄をやめた・送った・別のトピックへ移った、なら、この画像は、付けない（別の入力欄に、出ないように）
-  if (!r || getView()?.slug !== slug || (s.imgGen.composer ?? 0) !== gen || s.composer?.id !== composerId) return;
-  if (imgs().length >= IMG_MAX_N || !s.addDraftImg('composer', r.name)) return;
+  if (!r || getView()?.slug !== slug || (s.imgGen[COMPOSER_IMG_KEY] ?? 0) !== gen || s.composer?.id !== composerId)
+    return;
+  if (imgs().length >= IMG_MAX_N || !s.addDraftImg(COMPOSER_IMG_KEY, r.name)) return;
   s.setComposerRegionImg(composerId, r.name); // 対象を選び直したとき、この画像だけを外すため
 }

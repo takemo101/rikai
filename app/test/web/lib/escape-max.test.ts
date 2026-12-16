@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // Esc の順序（`lib/escape.ts`）のうち、最大表示（F74）の段：①浮かぶ入力カード（下書きは残す）→ ②浮かぶスレッド → 解説のシート → 重ねて開いた欄 → ③最大表示を解く。
-// 拡大表示（最大表示の上に開く）が先・ダイアログが開いている間は閉じない・変換中（IME）の Esc は処理しない・同じ押下を 2 度処理しない。
+// 拡大表示（最大表示の上に開く）が先・ダイアログが開いている間は閉じない・変換中（IME）の Esc は処理しない・1 回の押下は、1 段だけ（受け口〔`useEscapeKey`〕は 1 つ）。
+import { fireEvent, renderHook } from '@testing-library/react';
 import { beforeEach, expect, test } from 'vitest';
 import type { Anchor } from '../../../src/shared/types';
-import { escapeStep } from '../../../src/web/lib/escape';
+import { escapeStep, useEscapeKey } from '../../../src/web/lib/escape';
 import { bindView, initialUi, useUi } from '../../../src/web/store/ui';
 
 const anchor: Anchor = {
@@ -24,8 +25,7 @@ beforeEach(() => {
 });
 
 const s = () => useUi.getState();
-const esc = (init: KeyboardEventInit & { keyCode?: number } = {}) =>
-  escapeStep(new KeyboardEvent('keydown', { key: 'Escape', ...init }));
+const esc = () => escapeStep();
 
 test('最大表示の Esc：浮かぶ入力カード → 重ねて開いた欄 → 最大表示。1 回の押下で、1 段（下書きは、残る）', () => {
   s().enterMax();
@@ -90,16 +90,19 @@ test('ダイアログが開いている間は、最大表示を閉じない（�
   expect(s().max).toBe(false);
 });
 
-test('変換中（IME）の Esc は、処理しない。同じ押下を 2 度は、処理しない', () => {
+test('useEscapeKey：変換中（IME）の Esc は、処理しない。Esc 以外のキーも。1 回の押下で、1 段だけ。外したら、受けない', () => {
   s().enterMax();
   s().toggleDrawer('side');
-  expect(esc({ isComposing: true })).toBe(false);
-  expect(esc({ keyCode: 229 })).toBe(false);
+  const hook = renderHook(() => useEscapeKey());
+  fireEvent.keyDown(document, { key: 'Escape', isComposing: true });
+  fireEvent.keyDown(document, { key: 'Escape', keyCode: 229 });
+  fireEvent.keyDown(document, { key: 'Enter' });
   expect(s()).toMatchObject({ max: true, drawer: 'side' });
-  const e = new KeyboardEvent('keydown', { key: 'Escape' });
-  expect(escapeStep(e)).toBe(true);
-  expect(escapeStep(e)).toBe(false); // 同じ押下の 2 度目（リスナーが 2 つある）
-  expect(s()).toMatchObject({ max: true, drawer: null });
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(s()).toMatchObject({ max: true, drawer: null }); // 欄だけ（最大表示は、残る）
+  hook.unmount();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(s().max).toBe(true);
 });
 
 test('最大表示でなければ、最大表示の段は、何もしない', () => {

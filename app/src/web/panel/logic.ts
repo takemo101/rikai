@@ -243,10 +243,3 @@ export const toggleQuickLabel = (draft: string, text: string): string =>
         .filter((line) => line !== text)
         .join('\n')
     : addQuickLabel(draft, text);
-
-/** 「このスライド」のコメント：位置から導いたスライド（`DocModel.slideOf`）が `cur` のもの（位置が決まらないものは、入らない）。位置づけが済む前（`slideOf` なし）は、絞らない。一覧と、タブの件数が、同じものを使う */
-export const scopeToSlide = <T extends Pick<Thread, 'id'>>(
-  threads: readonly T[],
-  slideOf: ReadonlyMap<string, number> | undefined,
-  cur: number,
-): readonly T[] => (slideOf ? threads.filter((t) => slideOf.get(t.id) === cur) : threads);

@@ -6,16 +6,9 @@
 // 枠の再読み込み（`rev` が、前より大きくならない）：スライドの一覧・位置を捨てる（古いスライドを、残さない）。
 
 import type { StoreApi } from 'zustand';
-import {
-  PAGE_DOC_RATE,
-  type PageDoc,
-  parseKey,
-  parseNav,
-  parsePageDoc,
-  parseSlideState,
-  parseSlides,
-  peekRev,
-} from '../../shared/htmlpage-bridge';
+import { parseKey, parseNav, parseSlideState, parseSlides, peekRev } from '../../shared/deck-bridge';
+import { isObj } from '../../shared/frame-check';
+import { PAGE_DOC_RATE, type PageDoc } from '../../shared/htmlpage-bridge';
 import {
   nextSlide,
   prevSlide,
@@ -44,12 +37,12 @@ export interface PageSlidesOptions {
 }
 
 export interface PageSlides {
-  /** 枠から届いたメッセージ（`registerFrame` の `onOther`。送り元の窓が、この枠のものであることは、受け口が確かめ済み）。知らない `type` は、捨てる */
+  /** 枠から届いたメッセージ（`registerFrame` の `onOther`。送り元の窓が、この枠のものであることは、受け口が確かめ済み）。知らない `type` は、捨てる。**`page-doc` は受けない**（`onDoc` へ：下記） */
   onMessage(data: object): void;
+  /** 検査済みの `page-doc`（`deck: true`）：検査・頻度の上限は、受け口（通常は `pageComments.ts`・比べる画面は `comparePage.ts`）が済ませている。再読み込み（`rev` が前より大きくならない）なら、スライドの一覧・位置を捨てる */
+  onDoc(next: PageDoc): void;
   dispose(): void;
 }
-
-const isObj = (d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null;
 
 export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOptions): PageSlides {
   const { key } = opts;
@@ -136,9 +129,7 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
     }
   };
 
-  const onDoc = (data: object): void => {
-    const next = parsePageDoc(data, { deck: true });
-    if (!next) return;
+  const onDoc = (next: PageDoc): void => {
     // 再読み込み（`rev` が、前より大きくならない）：古い文書の一覧・位置は、残さない
     const reloaded = !!doc && next.rev <= doc.rev;
     if (doc && reloaded) {
@@ -170,7 +161,6 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
   modeWatch?.observe(iframe, { attributes: true, attributeFilter: ['data-mode'] });
 
   // 1 秒に上限の回数まで、すぐ処理する。超えた分は、最後の 1 つだけ覚えて、窓が空いたあとで処理する（捨てると、親が古い位置のまま止まる）
-  const docGate = holdLast(PAGE_DOC_RATE, onDoc);
   const slidesGate = holdLast(PAGE_DOC_RATE, onSlides); // `slides` は、`page-doc` と同じ契機でしか送られない
   const stateGate = holdLast(SLIDE_STATE_RATE, onState);
   const navGate = holdLast(SLIDE_NAV_RATE, (d: object) => {
@@ -194,19 +184,20 @@ export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOpti
     onMessage(data) {
       if (disposed || !isObj(data)) return;
       const type = data.type;
-      if (type === 'page-doc') docGate.push(data);
-      else if (type === 'slides') slidesGate.push(data);
+      if (type === 'slides') slidesGate.push(data);
       else if (type === 'slide-state') stateGate.push(data);
       else if (type === 'nav') navGate.push(data);
       else if (type === 'key') onKey(data);
       else if (type === 'slide-thumb') thumbs.onMessage(data);
+    },
+    onDoc(next) {
+      if (!disposed) onDoc(next);
     },
     dispose() {
       disposed = true;
       window.clearTimeout(wantedTimer);
       modeWatch?.disconnect();
       thumbs.dispose();
-      docGate.dispose();
       slidesGate.dispose();
       stateGate.dispose();
       navGate.dispose();

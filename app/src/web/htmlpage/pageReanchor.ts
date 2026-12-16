@@ -7,11 +7,9 @@
 //   ③ ②でブロックが見つからなくても、`sel` の最後の要素が、**`id` を持つ**（`section#flow`・`figure#diagram`。AI が、節・図・カードに付ける、安定した名前）なら、枠に探させる（`probe`）：
 //      親は、枠の要素の文字を知らないので、「文字が近い」は確かめられない。`id` は、要素の名前なので、それで同じ要素と見なす。`id` を持たない `sel`（`div.card:nth-of-type(2)`）は、別の要素にも当たりうるので、使わない。
 //   ④ どれも見つからなければ、位置なし（カードは、「見つからない」）。
-import type { BlockInfo } from '../../shared/anchor';
-import { locateBlock } from '../../shared/anchor';
+import { type BlockInfo, locateBlock, quoteAnchorOf } from '../../shared/anchor';
 import type { PageBlock, PageDoc } from '../../shared/htmlpage-bridge';
 import type { Anchor } from '../../shared/types';
-import { CONTEXT, QUOTE_MAX } from '../interact/selection';
 import type { Approx } from '../store/doc';
 import type { FrameSpot } from './pageModel';
 
@@ -46,7 +44,7 @@ export function elementSpot(doc: PageDoc, infos: BlockInfo[], a: Anchor): Elemen
 
 /**
  * 文字の索引（見える形）の [start, end) を、文のアンカーにする（要確認の候補を選んだとき：「ここに付ける」）。選択から作る `anchorFromSelection`・`anchorFromOffsets` と、同じ形：
- * 前後の空白は除く・引用は `QUOTE_MAX` まで・前後の文脈は `CONTEXT` 字・始まりのブロックの `id`・`hash`。空なら null。`blockAt`：文字の位置を含む、いちばん内側のブロック
+ * `quoteAnchorOf`（前後の空白は除く・引用の上限・前後の文脈）に、始まりのブロックの `id`・`hash` を渡す。空なら null。`blockAt`：文字の位置を含む、いちばん内側のブロック
  */
 export function anchorOfRange(
   doc: PageDoc,
@@ -54,22 +52,5 @@ export function anchorOfRange(
   end: number,
   blockAt: (doc: PageDoc, c: number) => PageBlock | undefined,
 ): Anchor | null {
-  const text = doc.text;
-  let s = Math.max(0, start);
-  let e = Math.min(text.length, end);
-  while (s < e && /\s/.test(text.charAt(s))) s++;
-  while (e > s && /\s/.test(text.charAt(e - 1))) e--;
-  if (e - s > QUOTE_MAX) e = s + QUOTE_MAX;
-  if (e <= s) return null;
-  const b = blockAt(doc, s);
-  return {
-    blockId: b?.id ?? '',
-    blockHash: b?.hash ?? '',
-    blockTag: '',
-    blockText: '',
-    quote: text.slice(s, e),
-    prefix: text.slice(Math.max(0, s - CONTEXT), s),
-    suffix: text.slice(e, e + CONTEXT),
-    label: '',
-  };
+  return quoteAnchorOf(doc.text, start, end, (s) => blockAt(doc, s));
 }

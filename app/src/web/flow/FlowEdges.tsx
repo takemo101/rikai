@@ -5,14 +5,14 @@ import { memo, useMemo } from 'react';
 import type { FlowTarget } from '../store/flowSel';
 import { DIFF_MARK, diffMarkOf, type FlowDiffMark, type FlowDiffMarks } from './diffMarks';
 import { edgePath, isBackEdge } from './edgePath';
-import type { FlowLayout, LaidEdge, Rect } from './laid';
+import { ARROW, type FlowLayout, type LaidEdge, MARKER_SIZE, type Rect } from './laid';
 
 export interface FlowEdgesProps {
   layout: FlowLayout;
   selected: FlowTarget | null;
   /** コメントを書いている線の `id`（点線の枠）。なければ null */
   pendingId: string | null;
-  /** 版の違いの印（「変更を重ねる」：FL3 が渡す）：線の `id` → 印。なければ、印なし */
+  /** 版の違いの印（「変更を重ねる」）：線の `id` → 印。なければ、印なし */
   marks?: FlowDiffMarks;
   /** キャンバスの上の要素の表（`id` → 要素）へ、登録・外す：`g`＝線・`label`＝線の札（コメントの位置を、`id` で引く） */
   reg: (part: 'g' | 'label', id: string, el: SVGGElement | HTMLButtonElement | null) => void;
@@ -20,8 +20,8 @@ export interface FlowEdgesProps {
 }
 
 const MARKERS = { plain: 'fl-arrow', rel: 'fl-arrow-rel', sel: 'fl-arrow-sel' } as const;
-/** 矢じりの大きさ（世界の座標：線の太さに依らず、読める大きさ）。選んだ線は、少し大きい */
-const MARKER_SIZE = { plain: 12, rel: 12, sel: 15 } as const;
+/** 矢じりの絵（`marker` の中：`ARROW` の形） */
+const ARROW_PATH = `M${ARROW.refX + ARROW.back} ${ARROW.refY - ARROW.half}L${ARROW.refX + ARROW.tip} ${ARROW.refY}L${ARROW.refX + ARROW.back} ${ARROW.refY + ARROW.half}z`;
 
 /** その線が、選んだカードにつながっているか・選んだ線か */
 function stateOf(e: LaidEdge, sel: FlowTarget | null): 'sel' | 'rel' | 'plain' {
@@ -52,15 +52,15 @@ export const FlowEdges = memo(function FlowEdges({ layout, selected, pendingId, 
               key={k}
               id={MARKERS[k]}
               className={`fl-mk fl-mk-${k}`}
-              viewBox="0 0 10 10"
-              refX="9"
-              refY="5"
+              viewBox={`0 0 ${ARROW.box} ${ARROW.box}`}
+              refX={ARROW.refX}
+              refY={ARROW.refY}
               markerWidth={MARKER_SIZE[k]}
               markerHeight={MARKER_SIZE[k]}
               markerUnits="userSpaceOnUse"
               orient="auto"
             >
-              <path d="M0 1L10 5L0 9z" />
+              <path d={ARROW_PATH} />
             </marker>
           ))}
         </defs>

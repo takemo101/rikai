@@ -1,7 +1,9 @@
 // 版どうしの差分。DOM に触れない純粋な関数だけ（サーバー・画面・テストが共有する）。
 //  - diffText: 2 つの文字列の、トークン単位の差分（同じ・追加・削除）
 //  - matchBlocks: 前の版と今の版のブロックの対応づけ（同じ・変更・追加・削除）。順序を保つ。内容が同じでも、種類（tag）が違えば「変更」
+//  - alignById: `id` を持つ項目の列（フローのカード・線、スライド）の、前の版と次の版の行の並べ方（種類の決め方は、呼ぶ側）
 import { SIMILAR, similarity } from './anchor';
+import { flat } from './frame-check';
 
 /** 半角の英数字の連続・空白の連続は 1 つ、それ以外（日本語など）は 1 文字ずつ */
 export function tokenize(s: unknown): string[] {
@@ -95,6 +97,53 @@ export function diffText(a: unknown, b: unknown): DiffOp[] {
   return ops;
 }
 
+/** `alignById` の 1 行：`prev`・`next`＝それぞれの版での添字（なければ null） */
+export interface AlignedRow {
+  id: string;
+  prev: number | null;
+  next: number | null;
+}
+
+/**
+ * 前の版・次の版の `id` の列を、`id` で突き合わせ、行の並びを作る（種類〔同じ・変更・移動…〕の決め方は、呼ぶ側）。
+ * 並び：次の版の順。前の版にだけある項目は、前の版で直前にあった「共通」の行のあとに入れる（先頭にあったものは、先頭）。
+ * 同じ `id` が重なるときは、最初の出現だけを使う（あとの出現は、行にしない）
+ */
+export function alignById(prevIds: readonly string[], nextIds: readonly string[]): AlignedRow[] {
+  const firstAt = (ids: readonly string[]): Map<string, number> => {
+    const at = new Map<string, number>();
+    ids.forEach((id, i) => {
+      if (!at.has(id)) at.set(id, i);
+    });
+    return at;
+  };
+  const prevAt = firstAt(prevIds);
+  const nextAt = firstAt(nextIds);
+  const removedAfter = new Map<string, number[]>();
+  const lead: number[] = [];
+  let last: string | null = null;
+  prevIds.forEach((id, i) => {
+    if (prevAt.get(id) !== i) return;
+    if (nextAt.has(id)) {
+      last = id;
+      return;
+    }
+    if (last === null) lead.push(i);
+    else removedAfter.set(last, [...(removedAfter.get(last) ?? []), i]);
+  });
+  const rows: AlignedRow[] = [];
+  const pushRemoved = (i: number): void => {
+    rows.push({ id: prevIds[i] as string, prev: i, next: null });
+  };
+  for (const i of lead) pushRemoved(i);
+  nextIds.forEach((id, ni) => {
+    if (nextAt.get(id) !== ni) return;
+    rows.push({ id, prev: prevAt.get(id) ?? null, next: ni });
+    for (const r of removedAfter.get(id) ?? []) pushRemoved(r);
+  });
+  return rows;
+}
+
 /** 順序を保つ対応づけの表（ブロック数の積）の上限。超えたら、同じ内容を先頭から対応づける */
 export const MAX_BLOCK_CELLS = 4_000_000;
 /** 近いブロックを探すとき、比べる組の数の、全体の上限。使い切ったら、残りの区間は、追加と削除にする（時間の保護） */
@@ -167,7 +216,7 @@ export function matchBlocks(prev: BlockSig[], cur: BlockSig[]): BlockMatches {
   }
 
   // 内容が近いかを見るのは、先頭の MATCH_EXCERPT 文字だけ。一度だけ整えて、何度も整えない
-  const norm = (t: string): string => String(t).replace(/\s+/g, ' ').trim().slice(0, MATCH_EXCERPT);
+  const norm = (t: string): string => flat(String(t)).slice(0, MATCH_EXCERPT);
   const pex = prev.map((p) => norm(p.text));
   const cex = cur.map((c) => norm(c.text));
   const bounds: [number, number][] = [[-1, -1], ...anchors, [n, m]];

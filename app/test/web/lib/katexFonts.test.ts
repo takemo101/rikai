@@ -9,7 +9,7 @@ const FACES = `
 @font-face{font-family:Other;src:url(/assets/other.woff2) format("woff2")}`;
 
 const katexFontCss = async (sources: Element[]): Promise<string> =>
-  (await import('../../../src/web/interact/katexFonts')).katexFontCss(sources);
+  (await import('../../../src/web/lib/katexFonts')).katexFontCss(sources);
 
 const used = (css: string): HTMLElement => {
   const el = document.createElement('span');

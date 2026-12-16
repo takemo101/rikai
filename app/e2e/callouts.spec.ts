@@ -5,10 +5,10 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
+import { lines } from './samples';
 import { addTextComment, fillAndAdd, hoverBlock, submitAll, ui } from './ui';
 
 const BT = '```';
-const lines = (...l: string[]) => `${l.join('\n')}\n`;
 
 const DOC_V1 = lines(
   '# アラートの見本',

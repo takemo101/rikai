@@ -18,8 +18,7 @@ import {
   loadImage,
   placeholderColors,
 } from '../interact/regionImage';
-import { regionLabel } from '../interact/selection';
-import { trunc } from '../lib/dom';
+import { regionLabel, regionTitle } from '../interact/selection';
 import { type Box, fromRatio, ratioOf, type Size } from '../lib/geom';
 import { RANGE_UNMEASURABLE } from '../lib/messages';
 import type { BlockEl } from '../store/doc';
@@ -100,7 +99,7 @@ export function finishFocusApp(
     // 範囲は、枠の置き場に対する割合：枠の幅（レイアウト）が違うと、本文の枠では、別の要素を指す。選んだときの、個別表示の枠の幅を、ラベルに書く（画像は、選んだ見た目のまま）
     {
       ...blockAnchor(block),
-      label: `範囲：${trunc(textOfBlock(block), 30) || block.tagName.toLowerCase()}（枠の幅 ${Math.round(iframe.offsetWidth)}px で選択）`,
+      label: `${regionTitle(textOfBlock(block), block.tagName.toLowerCase())}（枠の幅 ${Math.round(iframe.offsetWidth)}px で選択）`,
       rect,
     },
     async (hooks) => {

@@ -395,6 +395,15 @@ test('threads[].anchor.flow の検査：存在しない id・種類の取り違�
   expect(ok.newThreads).toHaveLength(1);
 });
 
+test('threads[].page が、ページ名でない文字（版のファイルの下の道・上へ抜ける道・ないページ）でも、anchor.flow があっても 400（ファイルを開こうとして 500 にならない）', () => {
+  apply({ pages: [{ id: 'flow', title: 'フロー', flow: FLOW }, RULES] });
+  for (const page of ['flow/v1.flow.json/x', '../../..', 'nope']) {
+    expect(errorsOf({ threads: [{ page, body: 'x', anchor: { flow: { kind: 'card', id: 'check' } } }] }), page).toEqual(
+      [`threads[0].page が存在しない: ${page}`],
+    );
+  }
+});
+
 test('Markdown・HTML のページへの anchor.slide・anchor.flow の検査は、取り違えを断る（slide はフローのページに付けられない）', () => {
   apply({ pages: [{ id: 'flow', title: 'フロー', flow: FLOW }, RULES] });
   expect(errorsOf({ threads: [{ page: 'flow', body: 'x', anchor: { slide: { id: 's1' } } }] })).toEqual([

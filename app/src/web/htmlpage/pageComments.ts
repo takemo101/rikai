@@ -83,12 +83,13 @@ const sameRects = (a: readonly Rect[] | undefined, b: readonly Rect[] | undefine
 
 /**
  * `opts.deck`：スライド表示（F73：`?deck=1` の枠）。`page-doc` を、`slide` つきのブロックで検査する・スライドの一覧（`store/slides.ts`）が届いてから位置づける・
- * スライドを切り替えたら矩形を測り直す（隠れたスライドの文字は、矩形が空：現在のスライドのコメントだけが、舞台に印として出る）
+ * スライドを切り替えたら矩形を測り直す（隠れたスライドの文字は、矩形が空：現在のスライドのコメントだけが、舞台に印として出る）。
+ * `opts.onDoc`：検査・頻度の上限を通った `page-doc` を、スライドの側（`pageSlides.ts`）へも渡す（同じ `page-doc` を、2 か所で検査しない）
  */
 export function createPageComments(
   iframe: HTMLIFrameElement,
   art: HTMLElement,
-  opts: { deck?: boolean } = {},
+  opts: { deck?: boolean; onDoc?: (next: PageDoc) => void } = {},
 ): PageComments {
   const deck = !!opts.deck;
   const frame = makeFrameRef(iframe); // 枠の座標 ⇄ 画面の座標・固定中か・スクロール（`pageFrameRef.ts`）
@@ -289,6 +290,7 @@ export function createPageComments(
   const onDoc = (data: object): void => {
     const next = parsePageDoc(data, { deck });
     if (!next) return;
+    opts.onDoc?.(next); // スライドの一覧・位置を先に処理する（`relayout` が、届いた一覧を使う）
     // 再読み込み（`rev` が、前より大きくならない）：測った矩形・待っている応答は、古い文書のもの
     if (doc && next.rev <= doc.rev) {
       rects = new Map();

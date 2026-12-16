@@ -29,6 +29,11 @@ export interface ComposerState {
   verify?: boolean;
 }
 
+/** 画像の鍵（`drafts.imgs`・`imgGen`・`uploadingBy` を結ぶ入力欄の名前）：新規コメントの入力欄 */
+export const COMPOSER_IMG_KEY = 'composer';
+/** 画像の鍵：スレッド `tid` の返信の入力欄 */
+export const replyImgKey = (tid: string): string => `reply-${tid}`;
+
 /** 対象を失った下書き：書きかけの文・添付の画像の名前。**次に開く入力欄には、自動で入れない**（別の対象のコメントに付いてしまうため）。パネルの上に出して、利用者が、コピー・破棄を選ぶ */
 export interface LostDraft {
   text: string;
@@ -61,7 +66,7 @@ export interface Drafts {
   edit: Record<string, string>;
   /** 質問のメッセージ ID → 回答の下書き。キーがない＝まだ保存した回答から、作っていない・null＝回答なし */
   ask: Record<string, AskDraft | null>;
-  /** 入力欄ごとの、添付した画像の名前（キー：`composer`・`reply-<スレッド ID>`）。送るまで、画面だけが持つ */
+  /** 入力欄ごとの、添付した画像の名前（キー：`COMPOSER_IMG_KEY`・`replyImgKey`）。送るまで、画面だけが持つ */
   imgs: Record<string, string[]>;
 }
 
@@ -124,8 +129,6 @@ export interface DraftActions {
   /** 付けた画像を足す（同じ名前は、足さない）。足したら true */
   addDraftImg: (key: string, name: string) => boolean;
   removeDraftImg: (key: string, name: string) => void;
-  /** 入力欄の画像を、空にして、世代を進める（やめる・送る・別の対象へ移る） */
-  resetImgs: (key: string) => void;
   /** `key`：付けている入力欄（なければ、全体の数だけ） */
   beginUpload: (key?: string) => void;
   endUpload: (key?: string) => void;
@@ -273,13 +276,13 @@ export const createDraftSlice =
         set({ composer: rest });
         get().showToast('枠から取った情報を外しました（元には戻せません）。コメントの対象と本文は、そのままです');
       },
-      closeComposer: () => set((s) => ({ composer: null, ...imgsReset(s, 'composer', { composer: '' }) })),
+      closeComposer: () => set((s) => ({ composer: null, ...imgsReset(s, COMPOSER_IMG_KEY, { composer: '' }) })),
       dropComposerTarget: () => set({ composer: null }),
       closeDrainedComposer: () =>
         set((s) => {
           const drained =
             !s.drafts.composer.trim() && !(s.drafts.imgs.composer ?? []).length && !s.uploadingBy.composer;
-          return drained ? { composer: null, ...imgsReset(s, 'composer', { composer: '' }) } : s;
+          return drained ? { composer: null, ...imgsReset(s, COMPOSER_IMG_KEY, { composer: '' }) } : s;
         }),
       setComposerRegionImg: (composerId, name) =>
         set((s) => (s.composer?.id === composerId ? { composer: { ...s.composer, regionImg: name } } : s)),
@@ -293,11 +296,11 @@ export const createDraftSlice =
           const left = addedSince(s.drafts.composer, s.drafts.imgs.composer ?? [], !!s.uploadingBy.composer, sent);
           return left
             ? { drafts: { ...s.drafts, composer: left.text, imgs: { ...s.drafts.imgs, composer: left.imgs } } }
-            : imgsReset(s, 'composer', { composer: '' });
+            : imgsReset(s, COMPOSER_IMG_KEY, { composer: '' });
         }),
       settleReplySend: (tid, sent) =>
         set((s) => {
-          const key = `reply-${tid}`;
+          const key = replyImgKey(tid);
           const left = addedSince(s.drafts.reply[tid] ?? '', s.drafts.imgs[key] ?? [], !!s.uploadingBy[key], sent);
           const reply = (text: string): Record<string, string> => ({ ...s.drafts.reply, [tid]: text });
           return left
@@ -323,7 +326,6 @@ export const createDraftSlice =
             imgs: { ...s.drafts.imgs, [key]: (s.drafts.imgs[key] ?? []).filter((n) => n !== name) },
           },
         })),
-      resetImgs: (key) => set((s) => imgsReset(s, key)),
       beginUpload: (key) =>
         set((s) => ({
           uploading: s.uploading + 1,
@@ -355,7 +357,7 @@ export const createDraftSlice =
         set((s) => {
           const text = s.drafts.composer;
           const imgs = s.drafts.imgs.composer ?? [];
-          const closed = { composer: null, ...imgsReset(s, 'composer', { composer: '' }) }; // 文・画像は、ここで空になる（次の入力欄に、残らない）
+          const closed = { composer: null, ...imgsReset(s, COMPOSER_IMG_KEY, { composer: '' }) }; // 文・画像は、ここで空になる（次の入力欄に、残らない）
           if (!text.trim() && !imgs.length) return closed;
           const prev = s.lostDraft;
           return {

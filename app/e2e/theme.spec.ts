@@ -213,10 +213,7 @@ test.describe('外観のモード（F36）', () => {
     expect(await stored(page)).toBe('system');
   });
 
-  test('保存が壊れている・知らない値のとき：system に戻る（OS に従う）。ほかの設定は、そのまま', async ({
-    page,
-    app,
-  }) => {
+  test('保存が壊れている・知らない値のとき：system に戻る（OS に従う）。ほかの設定は、そのまま', async ({ page }) => {
     await page.evaluate(() => localStorage.setItem('rikai-ui', JSON.stringify({ sideOpen: false, theme: 'neon' })));
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.reload();
@@ -228,7 +225,6 @@ test.describe('外観のモード（F36）', () => {
     await page.reload();
     await ui(page).article.locator('.blk').first().waitFor();
     await expectDark(page);
-    void app;
   });
 
   test('Mermaid の図：ダークで、描き直される（ライトの図を、使い回さない）。OS の外観の変化にも追従する。ライトに戻すと、ライトの図', async ({

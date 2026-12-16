@@ -6,14 +6,12 @@ import { flowPageErrors, normFlow, serializeFlow } from '../shared/flow'; // フ
 import { FRESH_MAX, type Fresh, freshOf } from '../shared/fresh'; // 新着の判定に使う ID（F46）
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページの、1 版の大きさの上限（UTF-8 のバイト数）
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
-import type { Meta, PageInfo, PageKind, Thread, ThreadsFile } from '../shared/types';
+import { type Meta, PAGE_ID, type PageInfo, type PageKind, type Thread, type ThreadsFile } from '../shared/types';
 import { HttpError, now, readJSON, sleepSync, writeJSON } from './util';
 import { trackWrites, type Written } from './written';
 
-export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
-
 export function checkSlug(s: unknown, what = 'トピック名'): string {
-  if (!SLUG_RE.test(String(s || '')))
+  if (!PAGE_ID.test(String(s || '')))
     throw new HttpError(400, `${what}は英小文字・数字・ハイフンで48字以内にしてください: ${s}`);
   return s as string;
 }
@@ -64,6 +62,8 @@ export interface Store {
   pageFileOf(meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string;
   /** ページの情報（なければ null）。ページ名は、外から来る：`Object.prototype` の名前（`constructor` など）は、ページではない */
   pageOf(meta: Pick<Meta, 'pages'>, page: string): PageInfo | null;
+  /** 「トピック→ページ→版の範囲」の検査（読む経路が共通で使う）：読める版なら `{ meta, pg }`・ページか版がなければ null（見つからないときの見せ方は、呼ぶ側が決める）。トピックがなければ、`loadMeta` が 404 を投げる */
+  pageVersionOf(slug: string, page: string, v: number): { meta: Meta; pg: PageInfo } | null;
   /** 変更の入口：ロックの下で、`fn` と、`threads.json`・`meta.json` の保存が、すべて成功するか、何も書かない。`fn` が、ファイルを書くときは、`written` を通す（失敗したら、戻す） */
   mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile, written: Written) => T): T;
   listTopics(): Meta[];
@@ -93,7 +93,8 @@ export function countUnsent(th: ThreadsFile): number {
 export const nextId = (th: ThreadsFile, prefix: string): string => `${prefix}${++th.seq}`;
 
 /**
- * ページの種類ごとの、版のファイルの拡張子。**種類の分岐は、ここの 1 か所**（`never` の網羅：種類を足すと、ここが型エラーになる）。
+ * ページの種類ごとの、版のファイルの拡張子（`never` の網羅：種類を足すと、ここが型エラーになる）。
+ * 種類の分岐は、ここだけではない：`app.ts` の `/api/page`・`agent.ts` の `withWhere`・`apply.ts` の `KEY_OF`／`NAME_OF`・`schemaFor`・`newTopic` の表も、型で網羅される（種類を足すと、どれも型エラーになる）。
  * 知らない種類（手で書き換えた `meta.json`）は、投げる：黙って Markdown として読まない（別の種類のファイルを、壊して読むのを避ける）
  */
 export function pageExt(kind: PageKind | undefined): string {
@@ -210,8 +211,14 @@ export function createStore(root: string): Store {
   const loadThreads = (slug: string): ThreadsFile => readJSON<ThreadsFile>(threadsFile(slug), { seq: 0, threads: [] });
   const saveThreads = (slug: string, t: ThreadsFile): void => writeJSON(threadsFile(slug), t);
   // ページの情報。ページ名は、URL・画面から来る：`constructor`・`__proto__` のような、Object の名前は、ページではない
+  // `typeof` の検査：外から来る値は、型どおりとは限らない（配列・数値は、`hasOwn` が文字に直して、存在するページに当たってしまう）
   const pageOf = (meta: Pick<Meta, 'pages'>, page: string): PageInfo | null =>
-    Object.hasOwn(meta.pages, page) ? (meta.pages[page] ?? null) : null;
+    typeof page === 'string' && Object.hasOwn(meta.pages, page) ? (meta.pages[page] ?? null) : null;
+  const pageVersionOf = (slug: string, page: string, v: number): { meta: Meta; pg: PageInfo } | null => {
+    const meta = loadMeta(slug);
+    const pg = pageOf(meta, page);
+    return pg && v >= 1 && v <= pg.versions ? { meta, pg } : null;
+  };
   const pageFileOf = (meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string =>
     path.join(tdir(meta.slug), 'pages', page, `v${v}.${pageExt(meta.pages[page]?.kind)}`);
 
@@ -240,7 +247,7 @@ export function createStore(root: string): Store {
     if (!fs.existsSync(base)) return [];
     const topics: Meta[] = [];
     for (const d of fs.readdirSync(base, { withFileTypes: true })) {
-      if (!(d.isDirectory() && SLUG_RE.test(d.name) && fs.existsSync(path.join(base, d.name, 'meta.json')))) continue;
+      if (!(d.isDirectory() && PAGE_ID.test(d.name) && fs.existsSync(path.join(base, d.name, 'meta.json')))) continue;
       const m = readJSON<Meta | null>(path.join(base, d.name, 'meta.json'), null);
       // 名前はディレクトリのものを使う（読めない形のメタの中身は、信用しない）
       if (m) topics.push({ ...m, slug: d.name });
@@ -344,6 +351,7 @@ export function createStore(root: string): Store {
     saveThreads,
     pageFileOf,
     pageOf,
+    pageVersionOf,
     mutate,
     listTopics,
     topicState,

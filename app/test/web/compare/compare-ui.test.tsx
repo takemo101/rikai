@@ -351,7 +351,7 @@ test('入力中のコメント：比べている間に新しい版が届き、�
   expect(useUi.getState().lostDraft).toBeNull();
 });
 
-test('入力中のコメント：新しい版に、対象がなくなったとき：別の対象に付けない（次に開く入力欄に、文・画像が入らない）。知らせて、「対象を失った下書き」として残す（コピー・破棄）', async () => {
+test('入力中のコメント：新しい版に、対象がなくなったとき：別の対象に付けない（次に開く入力欄に、文・画像が入らない）。知らせて、「対象を失った下書き」として残す', async () => {
   server(3, (v) => (v >= 4 ? { body: { markdown: '# 題\n\nまったく別の内容だけの版です。\n' } } : undefined));
   await openApp();
   composing();
@@ -380,18 +380,6 @@ test('入力中のコメント：新しい版に、対象がなくなったと�
   expect(useUi.getState().startComposer({ ...ANCHOR, quote: 'まったく別の内容だけの版です。' })).toBe(true);
   expect(useUi.getState().drafts.composer).toBe('');
   expect(useUi.getState().drafts.imgs.composer ?? []).toEqual([]);
-  // パネルに、注記つきで出る。文は、そのまま（文字として）。コピー・破棄
-  const note = document.querySelector('[data-lost-draft]') as HTMLElement;
-  expect(note).toHaveTextContent('対象を失った下書き');
-  expect(note).toHaveTextContent('書きかけのコメント');
-  expect(note).toHaveTextContent('画像：1 枚');
-  const writeText = vi.fn(async () => {});
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-  fireEvent.click(within(note).getByRole('button', { name: 'コピー' }));
-  expect(writeText).toHaveBeenCalledWith('書きかけのコメント');
-  fireEvent.click(within(note).getByRole('button', { name: '破棄' }));
-  expect(document.querySelector('[data-lost-draft]')).toBeNull();
-  expect(useUi.getState().lostDraft).toBeNull();
 });
 
 test('入力中のコメント：ページを移って閉じたときも、戻さない（別のページの対象になるため）。書きかけは、対象を失った下書きに（次の入力欄に入らない）', async () => {

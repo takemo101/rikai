@@ -6,7 +6,6 @@ import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Flow } from '../../src/shared/flow';
 import { App } from '../../src/web/App';
-import { escapeStep } from '../../src/web/lib/escape';
 import { resetFlowSel, useFlowSel } from '../../src/web/store/flowSel';
 import { useUi } from '../../src/web/store/ui';
 import {
@@ -77,17 +76,19 @@ function serve() {
   });
 }
 const cardEl = (id: string): HTMLElement => document.querySelector(`#article [data-card="${id}"]`) as HTMLElement;
+/** ブラウザのダブルクリック：`click`・`click`・`dblclick` の順に届く（カードは、2 回目の `click` で詳細を開く） */
+const dbl = (el: HTMLElement): void => {
+  fireEvent.click(el);
+  fireEvent.click(el);
+  fireEvent.doubleClick(el);
+};
 const listItem = (id: string): HTMLElement => document.querySelector(`nav.fl-list [data-card="${id}"]`) as HTMLElement;
 const modal = (): HTMLElement | null => document.querySelector('.flmodal');
 const strip = (): HTMLElement => document.querySelector('.flowstrip') as HTMLElement;
 const stripBtn = (name: string): HTMLElement =>
   [...strip().querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.includes(name)) as HTMLElement;
-const esc = (init: KeyboardEventInit & { keyCode?: number } = {}): boolean => {
-  let r = false;
-  act(() => {
-    r = escapeStep(new KeyboardEvent('keydown', { key: 'Escape', ...init }));
-  });
-  return r;
+const esc = (init: KeyboardEventInit & { keyCode?: number } = {}): void => {
+  act(() => void fireEvent.keyDown(document, { key: 'Escape', ...init }));
 };
 /** 描画の根（`renderWithClient` の入れ物）：ポータルの兄弟。モーダルが開いている間、`inert` になる */
 const appRoot = (): HTMLElement => byId('app').closest('body > *') as HTMLElement;
@@ -97,7 +98,7 @@ async function openFlow(): Promise<void> {
   await waitFor(() => expect(cardEl('a')).toBeTruthy());
 }
 
-test('図の下は、1 行の操作帯だけ：選ぶと「✓ 選択中」・題・「詳細を見る」・「コメント」・「外す」。詳細の帯（.flowdetail）は出ない。選んでも、詳細は開かない', async () => {
+test('図の下は、1 行の操作帯だけ：選ぶと「✓ 選択中」・題・「詳細を見る」・「コメント」・「外す」。選んでも、詳細は開かない', async () => {
   serve();
   await openFlow();
   expect(strip()).toHaveTextContent('カード・線を押すと選べます');
@@ -107,7 +108,6 @@ test('図の下は、1 行の操作帯だけ：選ぶと「✓ 選択中」・�
   expect(stripBtn('詳細を見る')).toBeTruthy();
   expect(stripBtn('コメント')).toBeTruthy();
   expect(stripBtn('外す')).toBeTruthy();
-  expect(document.querySelector('.flowdetail')).toBeNull();
   expect(modal()).toBeNull();
   expect(useFlowSel.getState().detail).toBe(false);
   // 帯は、図の窓の外に、いつも同じ場所にある（図を覆わない：重ねる位置指定を持たない）
@@ -128,7 +128,7 @@ test('詳細を開く 4 つの入口：選んでいるカードをもう一度�
   fireEvent.click(cardEl('a')); // ① もう一度
   expect(modal()).toBeTruthy();
   close();
-  fireEvent.doubleClick(cardEl('b')); // ② ダブルクリック（選んでいなくても）
+  dbl(cardEl('b')); // ② ダブルクリック（選んでいなくても）
   expect(useFlowSel.getState().sel).toEqual({ kind: 'card', id: 'b' });
   expect(modal()).toBeTruthy();
   close();
@@ -183,20 +183,20 @@ test('Esc は 1 段：変換中（IME）は閉じない。ほかに閉じるも�
   fireEvent.click(cardEl('a'));
   fireEvent.click(cardEl('a'));
   expect(modal()).toBeTruthy(); // 最大表示の中でも開ける
-  expect(esc({ isComposing: true })).toBe(false);
-  expect(esc({ keyCode: 229 })).toBe(false);
+  esc({ isComposing: true });
+  esc({ keyCode: 229 });
   expect(modal()).toBeTruthy();
-  expect(esc()).toBe(true);
+  esc();
   expect(modal()).toBeNull();
   expect(useUi.getState().max).toBe(true); // 最大表示は、残る
-  expect(esc()).toBe(true);
+  esc();
   expect(useUi.getState().max).toBe(false);
 });
 
 test('背景を押すと閉じる（窓の中を押しても閉じない）。閉じたあと、選びは残る', async () => {
   serve();
   await openFlow();
-  fireEvent.doubleClick(cardEl('a'));
+  dbl(cardEl('a'));
   fireEvent.click(modal()?.querySelector('.flm-sum') as HTMLElement);
   expect(modal()).toBeTruthy();
   fireEvent.click(document.querySelector('.flmodal-back') as HTMLElement, { detail: 2 }); // ダブルクリックの 2 回目：開いた直後に、窓の外へ当たっても、閉じない
@@ -210,7 +210,7 @@ test('背景を押すと閉じる（窓の中を押しても閉じない）。�
 test('カードの詳細の中身：種類・担当・題・あらすじ・つながる線（出る線・入る線）。子ページのないカードは、プレビューもない', async () => {
   serve();
   await openFlow();
-  fireEvent.doubleClick(cardEl('a'));
+  dbl(cardEl('a'));
   const m = modal() as HTMLElement;
   expect(m.querySelector('.flm-kind')).toHaveTextContent('開始');
   expect(m).toHaveTextContent('申請者');
@@ -225,7 +225,7 @@ test('カードの詳細の中身：種類・担当・題・あらすじ・つ�
 test('子ページのプレビュー：読み取り専用の Markdown。<script>・<img onerror> は要素にならない・外部の画像は出さない・html のページはプレビューしない', async () => {
   serve();
   await openFlow();
-  fireEvent.doubleClick(cardEl('c'));
+  dbl(cardEl('c'));
   await waitFor(() => expect(modal()?.querySelector('.flm-md')).toHaveTextContent('本文です。'));
   const md = modal()?.querySelector('.flm-md') as HTMLElement;
   expect(md.querySelector('h1')).toHaveTextContent('上長の画面');
@@ -238,7 +238,7 @@ test('子ページのプレビュー：読み取り専用の Markdown。<script>
   expect(modal()?.querySelector('.flm-ro')).toHaveTextContent('読み取り専用');
   // html のページ：プレビューしない・案内
   fireEvent.click(modal()?.querySelector('.flm-close') as HTMLElement);
-  fireEvent.doubleClick(cardEl('d'));
+  dbl(cardEl('d'));
   expect(modal()?.querySelector('.flm-md')).toBeNull();
   expect(modal()?.querySelector('.flm-child')).toHaveTextContent('HTML のページです');
 });
@@ -246,7 +246,7 @@ test('子ページのプレビュー：読み取り専用の Markdown。<script>
 test('「ページとして開く」：詳細を閉じて、子ページへ移る。コメントできるのは、そちら', async () => {
   serve();
   await openFlow();
-  fireEvent.doubleClick(cardEl('c'));
+  dbl(cardEl('c'));
   const open = [...(modal()?.querySelectorAll('button') ?? [])].find((b) =>
     b.textContent?.includes('ページとして開く'),
   );
@@ -260,7 +260,7 @@ test('「ページとして開く」：詳細を閉じて、子ページへ移�
 test('「コメント」：詳細を閉じて、既存の入力欄を、そのカードで開く（フォーカスを、閉じる処理が奪わない）。過去の版・終了したトピックには、出さない', async () => {
   serve();
   await openFlow();
-  fireEvent.doubleClick(cardEl('c'));
+  dbl(cardEl('c'));
   const comment = [...(modal()?.querySelectorAll('.flm-foot button') ?? [])].find((b) => b.textContent === 'コメント');
   fireEvent.click(comment as HTMLElement);
   expect(modal()).toBeNull();
@@ -270,7 +270,7 @@ test('「コメント」：詳細を閉じて、既存の入力欄を、その�
 test('選んでいるカードが、版の更新でなくなったら、詳細は閉じる（選びが外れる）', async () => {
   serve();
   await openFlow();
-  fireEvent.doubleClick(cardEl('a'));
+  dbl(cardEl('a'));
   expect(modal()).toBeTruthy();
   act(() => useFlowSel.getState().select(null));
   expect(modal()).toBeNull();

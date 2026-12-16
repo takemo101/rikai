@@ -32,13 +32,17 @@ const heightAttr = async (p: Page, i: number): Promise<number> => Number(await h
 /** 枠の高さが、中身の下端に合う（余白・枠の中のスクロールがない）まで待つ。許す差は、数 px */
 async function expectFits(p: Page, i: number, where: string): Promise<void> {
   const f = framesOf(p)[i] as Frame;
+  // 高さの差と枠の中のスクロールを同じ poll で見る（高さが合った直後の再レイアウトで、枠の中のスクロールが残る間も待つ）。落ちたときは、両方の値を出す
   await expect
-    .poll(async () => Math.abs((await heightAttr(p, i)) - (await contentBottom(f))), {
-      message: where,
-      timeout: 10_000,
-    })
-    .toBeLessThanOrEqual(6);
-  expect(await innerScroll(f), `${where}：枠の中のスクロール`).toBeLessThanOrEqual(1);
+    .poll(
+      async () => {
+        const gap = Math.abs((await heightAttr(p, i)) - (await contentBottom(f)));
+        const scroll = await innerScroll(f);
+        return gap <= 6 && scroll <= 1 ? 'fits' : `高さの差 ${gap}px・枠の中のスクロール ${scroll}px`;
+      },
+      { message: where, timeout: 10_000 },
+    )
+    .toBe('fits');
 }
 
 async function exported(

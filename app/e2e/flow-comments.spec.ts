@@ -5,13 +5,10 @@
 import fs from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { contrast } from './color';
-import { expect, type Json, type RikaiApp, test } from './fixtures';
-import { addTextComment, fillAndAdd, submitAll, ui } from './ui';
+import { expect, type Json, test } from './fixtures';
+import { card, cardOf, labelOf, make, openFlow, SLUG } from './flow-ui';
+import { addTextComment, box, fillAndAdd, submitAll, ui } from './ui';
 
-const SLUG = 'fc';
-const TITLE = '経費の申請';
-
-const card = (id: string, title: string, over: Record<string, unknown> = {}) => ({ id, kind: 'step', title, ...over });
 const EXPENSE = (over: { renameCheck?: boolean; drop?: string[]; retitleBoss?: boolean; extra?: boolean } = {}) => {
   const checkId = over.renameCheck ? 'amount' : 'check';
   const cards = [
@@ -33,24 +30,9 @@ const EXPENSE = (over: { renameCheck?: boolean; drop?: string[]; retitleBoss?: b
     { from: bossId, to: 'reject', label: '却下' },
     { id: 'retry', from: 'reject', to: 'apply', label: '再申請' },
   ].filter((e) => !over.drop?.includes(e.from) && !over.drop?.includes(e.to));
-  return { direction: 'LR', cards, edges };
+  return { cards, edges };
 };
 
-async function make(app: RikaiApp, flow: unknown = EXPENSE()): Promise<void> {
-  const made = await app.cli(['new', SLUG, '--flow', '--title', TITLE], JSON.stringify(flow));
-  expect(made.code, made.stdout.slice(0, 300)).toBe(0);
-}
-
-async function openFlow(page: Page): Promise<void> {
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${SLUG}/root`);
-  await expect(page.locator('#top-title')).toHaveText(TITLE);
-  await expect(page.locator('#article.flow .fc').first()).toBeVisible();
-}
-
-const cardOf = (page: Page, id: string): Locator => page.locator(`#article [data-card="${id}"]`);
-const labelOf = (page: Page, id: string): Locator => page.locator(`#article [data-edge-label="${id}"]`);
 const markOf = (page: Page, key: string): Locator => page.locator(`#article .fm[data-fmark="${key}"]`);
 const threads = (page: Page): Locator => page.locator('#threads .thread:not(.composer)');
 /** カードを選ぶ（もう選んでいるなら、押さない：もう一度押すと、詳細〔モーダル〕が開く） */
@@ -58,7 +40,7 @@ async function pickCard(page: Page, id: string): Promise<void> {
   if ((await cardOf(page, id).getAttribute('aria-pressed')) !== 'true') await cardOf(page, id).click();
   await expect(cardOf(page, id)).toHaveAttribute('aria-pressed', 'true');
 }
-const commentBtn = (page: Page): Locator => page.locator('.flowstrip .fd-comment');
+const commentBtn = (page: Page): Locator => page.locator('.flowstrip .fs-comment');
 
 /** 線（札のない線も）の、中ほどの画面の座標：押せる太い線の上 */
 async function edgePoint(page: Page, id: string): Promise<{ x: number; y: number }> {
@@ -88,12 +70,6 @@ function linesOf(file: string, lines: [number, number]): string {
     .join('\n');
 }
 
-const box = async (loc: Locator) => {
-  const b = await loc.boundingBox();
-  if (!b) throw new Error('見えません');
-  return b;
-};
-
 test.describe.configure({ timeout: 90_000 });
 test.use({ reducedMotion: 'reduce' });
 
@@ -101,7 +77,7 @@ test('カードにコメント：詳細の「コメント」→入力欄（対�
   page,
   app,
 }) => {
-  await make(app);
+  await make(app, EXPENSE());
   await openFlow(page);
   const u = ui(page);
   await cardOf(page, 'check').click();
@@ -145,7 +121,7 @@ test('線にコメント：札のある線（札を押す）も、札のない�
   page,
   app,
 }) => {
-  await make(app);
+  await make(app, EXPENSE());
   await openFlow(page);
   const u = ui(page);
   // 札のある線
@@ -190,7 +166,7 @@ test('右のパネル：選んだもの｜すべて（選んでいなければ�
   page,
   app,
 }) => {
-  await make(app);
+  await make(app, EXPENSE());
   await openFlow(page);
   const u = ui(page);
   await commentOnCard(page, 'check', '条件の入口について');
@@ -242,7 +218,7 @@ test('版 2：id が変わった（題は同じ）→付いてくる（moved）�
   page,
   app,
 }) => {
-  await make(app);
+  await make(app, EXPENSE());
   await openFlow(page);
   await commentOnCard(page, 'check', '条件は？');
   await commentOnCard(page, 'boss', '承認の期限は？');
@@ -295,7 +271,7 @@ test('AI が threads[].anchor.flow で作るスレッドも、同じ丸で出る
   page,
   app,
 }) => {
-  await make(app);
+  await make(app, EXPENSE());
   await openFlow(page);
   const ASK = {
     type: 'single_choice',
@@ -347,7 +323,7 @@ test('印を隠す（F56）：丸は消える（入力中の対象の点線の�
   page,
   app,
 }) => {
-  await make(app);
+  await make(app, EXPENSE());
   await openFlow(page);
   await commentOnCard(page, 'check', '条件は？');
   await expect(markOf(page, 'card:check')).toBeVisible();
@@ -366,7 +342,7 @@ test('最大表示（F74）：丸を押すと、その場の浮かぶカード�
   page,
   app,
 }) => {
-  await make(app);
+  await make(app, EXPENSE());
   await openFlow(page);
   await commentOnCard(page, 'check', '条件は？');
   await page.locator('#btn-max').click();
@@ -400,7 +376,7 @@ test('入口が出ない：過去の版（最新版でない）・終了した�
   page,
   app,
 }) => {
-  await make(app);
+  await make(app, EXPENSE());
   await openFlow(page);
   await commentOnCard(page, 'check', '条件は？');
   await app.apply({ revisions: [{ page: 'root', flow: EXPENSE({ extra: true }) }] }, { topic: SLUG });
@@ -432,7 +408,7 @@ test('ダーク・狭い窓：丸の文字は、背景と 4.5:1 以上・押せ�
   page,
   app,
 }) => {
-  await make(app);
+  await make(app, EXPENSE());
   await openFlow(page);
   await commentOnCard(page, 'check', '条件は？');
   await app.apply(

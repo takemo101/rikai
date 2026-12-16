@@ -1,10 +1,9 @@
 // 画面の小さな直し（RIK-055。UX の分析 P8・P10）：最初の 5 分・トースト・名前（aria）・排他のモード。実際の Chrome・本物のマウス・キー。資料は作り物。
 import { expect, test } from './fixtures';
-import { DOC_BASIC } from './samples';
+import { DOC_BASIC, lines } from './samples';
 import { addTextComment, appFramesReady, box, dragBox, settled, submitAll, ui } from './ui';
 
 const BT = '```';
-const lines = (...l: string[]) => `${l.join('\n')}\n`;
 const APP = lines(
   `${BT}html-app height=200`,
   '<button id="go">ログイン</button>',

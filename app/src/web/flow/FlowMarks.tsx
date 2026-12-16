@@ -4,7 +4,6 @@
 // コメントの印を隠している間（F56：`ui.marks`）は、置かない。ホバー：スレッドのカードと、お互いに光る（`data-tid`：`interact/hoverLink.ts` が `.linked` を付ける）。
 import { Check } from 'lucide-react';
 import { memo } from 'react';
-import './flow-comments.css';
 import { type FlowKey, type FlowMark, markKey } from './flowThreads';
 import type { FlowLayout, Rect } from './laid';
 

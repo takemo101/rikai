@@ -7,17 +7,17 @@
 .grp { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 1px; } /* 枠の見出し・拡大表示のツールバーの、ひとまとまり（幅・外観）。先頭の小さな文字は、見出し */
 .grp-l { margin-right: 2px; }
 .htmlapp .apppick { color: var(--accent-ink); font-size: var(--fs-s); margin-left: 6px; }
-/* 見出しが狭いとき：道具が 1 行に収まる作りに（広い窓の幅・パネルを広げた窓でも、見出しが 3 段以上にならない）。文字は、DOM に残す（font-size 0：名前は aria-label・title、`textContent`・Tab の順は変わらない）。幅・外観の押す数は、同じ（1 回）
+/* 見出しが狭いとき（HTML ページの上のバー `.pagebar` も同じ：自分がコンテナなので、`.pagebar` 自身の `gap` には効かず、中の部品にだけ効く）：道具が 1 行に収まる作りに（広い窓の幅・パネルを広げた窓でも、見出しが 3 段以上にならない）。文字は、DOM に残す（font-size 0：名前は aria-label・title、`textContent`・Tab の順は変わらない）。幅・外観の押す数は、同じ（1 回）
    〜640px：「幅」「外観」の小さな見出しを省き、「要素を選ぶ」「拡大表示」は、アイコンだけに。〜460px：外観も、アイコンだけ（太陽・月で、状態が分かる）・幅の数字の余白を詰める */
 @container (max-width: 640px) {
   .htmlapp .apptools { gap: 2px 4px; }
-  .htmlapp .apptools .grp-l { display: none; }
-  .htmlapp .apptools button.tbtn[data-pick], .htmlapp .apptools button.tbtn[data-focus-open] { font-size: 0; gap: 0; padding: 0 6px; }
-  .htmlapp .apptools button.tbtn svg.lucide { width: 14px; height: 14px; }
+  :is(.htmlapp .apptools, .htmlpage .pagebar) .grp-l { display: none; }
+  :is(.htmlapp .apptools, .htmlpage .pagebar) button.tbtn[data-pick], .htmlapp .apptools button.tbtn[data-focus-open] { font-size: 0; gap: 0; padding: 0 6px; }
+  :is(.htmlapp .apptools, .htmlpage .pagebar) button.tbtn svg.lucide { width: 14px; height: 14px; }
 }
 @container (max-width: 460px) {
-  .htmlapp .apptools button.tbtn[data-frame-mode] { font-size: 0; gap: 0; padding: 0 6px; }
-  .htmlapp .apptools button.tbtn[data-width] { padding: 0 4px; }
+  :is(.htmlapp .apptools, .htmlpage .pagebar) button.tbtn[data-frame-mode] { font-size: 0; gap: 0; padding: 0 6px; }
+  :is(.htmlapp .apptools, .htmlpage .pagebar) button.tbtn[data-width] { padding: 0 4px; }
 }
 :is(.htmlapp, .fv-app, .htmlpage) .appframe { display: block; width: 100%; margin-inline: auto; border: 0; box-shadow: 0 0 0 1px var(--line-strong); border-radius: var(--r); } /* 枠の線は、box-shadow（border は、border-box の枠の見える高さを削り、中身が、2px 隠れて、スクロールバーが出る）。枠の中は、別の文書（AI が書いたもの）。橋が、画面の外観（?mode=）と配色の土台を渡す。幅の切り替え（375/768/1280/1920px）は、style.width（frameBridge.ts）。`.htmlpage`：完全な HTML のページ（`htmlpage/PageFrame.tsx`）の本文 */
 :is(.htmlapp, .fv-app, .htmlpage) .appframe[data-mode="light"] { background: #fff; color-scheme: light; } /* 枠の地：ライトは白（従来どおり）・ダークは黒。中の文書が、地を描かない従来の資料でも、文字が読める（data-mode は、frameBridge.ts が付ける：画面の外観に従う枠は画面の外観・従来の枠は、利用者が選ぶまでライト） */

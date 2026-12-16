@@ -2,6 +2,7 @@
 // **画像として読み込まれる SVG の中では、外のファイル（`@font-face` の URL）を読めない**：数式の文字が、代わりのフォントになってしまう。
 // そこで、使う面（family・weight・style）の woff2 を、同じオリジンから読み、`data:` として、`@font-face` に入れる（外へ通信しない。N1）。使っている面だけ（全部は、入れない）。
 // フォントの面は、画面に読み込んだ KaTeX の CSS（`@font-face` の規則）から探す（フォントの一覧を、二重に持たない）。
+import { readDataUrl } from './image';
 
 const dataUrls = new Map<string, Promise<string>>();
 
@@ -11,14 +12,7 @@ function fontDataUrl(url: string): Promise<string> {
   if (!p) {
     p = fetch(url)
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`フォントを読めません（${r.status}）`))))
-      .then((blob) => {
-        const { promise, resolve, reject } = Promise.withResolvers<string>();
-        const fr = new FileReader();
-        fr.onload = () => resolve(String(fr.result));
-        fr.onerror = () => reject(new Error('フォントを読めません'));
-        fr.readAsDataURL(blob);
-        return promise;
-      });
+      .then(readDataUrl);
     p.catch(() => dataUrls.delete(url)); // 失敗は、覚えない（次に、もう一度試す）
     dataUrls.set(url, p);
   }

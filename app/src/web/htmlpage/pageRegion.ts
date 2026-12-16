@@ -15,8 +15,9 @@ import { latestStateOf, requestFrameSnapshot } from '../htmlapp/frameRegistry';
 import { ratioRect } from '../interact/geometry';
 import { commentOnRegion, type RegionDeps } from '../interact/region';
 import { UserError } from '../interact/regionImage';
-import { trunc } from '../lib/dom';
+import { regionTitle } from '../interact/selection';
 import type { Box } from '../lib/geom';
+import { base64Bytes } from '../lib/image';
 import { RANGE_TOO_SMALL, REGION_NO_BASE } from '../lib/messages';
 import type { PageFrameRef } from '../store/doc';
 import { toast } from '../store/ui';
@@ -123,8 +124,7 @@ const boxOfRect = (r: Rect): Box => ({ left: r.x, top: r.y, width: r.w, height: 
 
 /** 検査済みの PNG の data URL（`parseSnapshot`）を、添付するファイルにする */
 function pngFile(dataUrl: string): File {
-  const bin = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
-  return new File([Uint8Array.from(bin, (c) => c.charCodeAt(0))], 'region.png', { type: 'image/png' });
+  return new File([base64Bytes(dataUrl.slice(dataUrl.indexOf(',') + 1))], 'region.png', { type: 'image/png' });
 }
 
 /**
@@ -167,7 +167,7 @@ export async function finishPageRegion(vr: Box, deps: RegionDeps): Promise<void>
     quote: '',
     prefix: '',
     suffix: '',
-    label: `範囲：${trunc(base.label, 30) || base.tag}`,
+    label: regionTitle(base.label, base.tag),
     rect,
     ...(base.sel ? { sel: base.sel } : {}),
   };

@@ -275,26 +275,20 @@ test.describe('画像・図の拡大（F37）', () => {
     for (const id of ids.clone) expect(id.startsWith('zoom-')).toBe(true);
     // 元の図（display: none の svg の defs は、参照できない）を隠して、複製だけの描画を確かめる
     await page.addStyleTag({ content: '#article svg#ink { display: none !important; }' });
-    const sb = await box(stage(page));
     const shot = (await stage(page).screenshot()).toString('base64');
-    const px = await page.evaluate(
-      async ([b64, w, h]) => {
-        const im = new Image();
-        im.src = `data:image/png;base64,${b64}`;
-        await im.decode();
-        const c = document.createElement('canvas');
-        c.width = im.width;
-        c.height = im.height;
-        const g = c.getContext('2d') as CanvasRenderingContext2D;
-        g.drawImage(im, 0, 0);
-        const at = (fx: number, fy: number) =>
-          [...g.getImageData(Math.round(im.width * fx), Math.round(im.height * fy), 1, 1).data].slice(0, 3);
-        void w;
-        void h;
-        return { left: at(0.12, 0.35), right: at(0.6, 0.35), arrow: at(0.89, 0.9) };
-      },
-      [shot, sb.width, sb.height] as const,
-    );
+    const px = await page.evaluate(async (b64) => {
+      const im = new Image();
+      im.src = `data:image/png;base64,${b64}`;
+      await im.decode();
+      const c = document.createElement('canvas');
+      c.width = im.width;
+      c.height = im.height;
+      const g = c.getContext('2d') as CanvasRenderingContext2D;
+      g.drawImage(im, 0, 0);
+      const at = (fx: number, fy: number) =>
+        [...g.getImageData(Math.round(im.width * fx), Math.round(im.height * fy), 1, 1).data].slice(0, 3);
+      return { left: at(0.12, 0.35), right: at(0.6, 0.35), arrow: at(0.89, 0.9) };
+    }, shot);
     // 矩形：左は青・右は緑（グラデーション。塗りが、効いている）
     expect(px.left[2]).toBeGreaterThan(px.left[1]);
     expect(px.right[1]).toBeGreaterThan(px.right[2]);

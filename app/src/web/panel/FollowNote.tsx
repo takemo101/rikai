@@ -59,7 +59,7 @@ export function FollowNote({ view, thread: t, kind, follow, dock }: Props) {
   ) : (
     <button
       type="button"
-      className="ghost small fn-reanchor"
+      className="ghost small"
       onClick={() => {
         if (useUi.getState().startReanchor(t.id)) useUi.getState().setActive(t.id);
       }}

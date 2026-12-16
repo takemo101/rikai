@@ -1,4 +1,5 @@
 // 上のバー（`#top`）：左の一覧の開閉・題・「Markdown を保存」（HTML のページは「HTML のソースを保存」。**スライドのあるページでは、その場所が「PowerPoint で保存」**）・「HTML を保存」・「PDF で保存」（スライドのあるページだけ）・通知・「表示」・最大表示・外観・状態の札（接続・あなたの番・AI の返信待ち…）・「AI に送る」（未送信の数つき）・終了。
+// フローのページ（F77）では、保存は「フロー（JSON）を保存」と「HTML を保存」だけ（`SaveFlow.tsx`）：Markdown・HTML のソース・PowerPoint・PDF は出さない。
 // 進み具合（解決 N/M・回答 K/L）は、ここには出さない（左のトピック行だけ）。未送信の数も、札ではなく、「AI に送る」のボタンが持つ。
 import { Copy, LogOut, Maximize2, Monitor, Moon, PanelLeft, Send, Sun, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';

@@ -9,7 +9,7 @@
 //      選びは `localStorage`（キーは、標準の書き出しと同じ：1 度選べば、どの書き出しにも効く）に保存する。保存できなければ（`file://` など）、選びは、この文書を開いている間だけ有効（`data-unsaved`・説明を付ける：黙って握り潰さない）。保存した選びは、**描く前に**（`<head>` の中で）付ける。
 //   1. **図の拡大縮小・移動**（画面の `FlowCanvas` と同じ操作・同じ規則）：**ホイール・2 本指のスクロール＝移動**・**Ctrl／⌘ ＋ ホイール（トラックパッドのピンチ）＝カーソルを中心に拡大縮小**・2 本指のピンチ（タッチ）・ドラッグ＝移動・ダブルクリック（背景：全体 ↔ 等倍）・ボタン（縮小・拡大・全体に合わせる）。
 //      倍率の下限は「全体に合わせる」・上限は 800%。**開いたときの倍率**：全体が収まる倍率が OPEN_FIT_MIN（0.75）以上なら全体・未満なら READ_SCALE（0.9） で、開始カードを左寄り（`TB` は上寄り）・中央に見せる。密度（LOD）：縮小が進むと、あらすじ・題を出さない（`data-lod`）。
-//      計算（`FLOW_MATH_SOURCE`）は、画面の純粋関数（`focus/zoom.ts`・`flow/viewport.ts`）と同じ式：**単体テストが、同じ文字列を実行して、画面の関数と、答えを突き合わせる**（食い違えば、落ちる）。
+//      計算（`FLOW_MATH_SOURCE`）は、画面の純粋関数（`lib/zoom.ts`・`flow/viewport.ts`）と同じ式：**単体テストが、同じ文字列を実行して、画面の関数と、答えを突き合わせる**（食い違えば、落ちる）。
 //   2. **選ぶ（1 回押す）／詳細を開く（もう一度押す・ダブルクリック・「詳細を見る」）**：カード・線・線の札を押すと、**選ぶだけ**（図は動かない）：カードに `sel`・つながる線に `fe-rel`（線の札に `fe-label-rel`）・つながるカードに `rel`（線を選べば、線に `fe-sel`・両端のカードに `rel`）・選んだカードに「✓」（`.fc-check`）。
 //      図の下の操作帯（`.flowstrip`）が、「✓ 選択中・種類・題・詳細を見る・外す」に変わる。選んでいるものを**もう一度押す**（ダブルクリック・「詳細を見る」）と、**詳細のモーダル**（`role="dialog"`・`aria-modal="true"`：このスクリプトが付ける）が開く：
 //      種類・題・あらすじ・つながる線（押すと、そのカードの詳細へ移る＝モーダルの中で前後に移れる。「線」で、線の詳細）・子ページ（書き出した文書に、描いて入れてある `section.rk-doc`）。子ページ内の `a[href="#card=<id>"]`（`page:` のリンク）を押すと、そのカードの詳細へ移る。
@@ -18,12 +18,14 @@
 //      **選んだカードは、URL のハッシュに残す**（`history.replaceState`：履歴を積まない）：選んでいるだけ＝`#card=<id>`・詳細まで開いている＝`#card=<id>&detail`（線は残さない）。開いたとき・ハッシュが変わったとき、ハッシュのとおりにする。
 //   3. **左のカード一覧**（画面の `CardList` と同じ：`aside#side` の `nav.fl-list`）：押す＝選んで、図の中央へ寄せる・選んでいるものをもう一度押す＝詳細。**キーボード**：Tab の止まりは 1 つ・↑↓・Home・End でカードの間・←→で、行の中（項目 ↔ 子ページのリンク）：部品の中の移動で、グローバルなショートカットではない（`FLOW_NAV_SOURCE`：画面の `cardNav.ts` と同じ式）。
 //      見出し「カード」を押すと、一覧を畳む・開く。図で選ぶと、その行が一覧の見える所へ動く。開閉は、上の操作帯の「☰」（広い窓＝並べて出す・狭い窓＝重ねて出す〔ドロワー〕。既定は、広い窓だけ開く）。
-//   4. スクリプトが動かない（`rk-js` が付かない）とき：図は、スクロールで見られ、子ページは、図の下に、全部並ぶ（CSS：`exportFlowParts.ts`）。
+//   4. スクリプトが動かない（`rk-js` が付かない）とき：図は、スクロールで見られ、子ページは、図の下に、全部並ぶ（CSS：`exportFlowStyle.ts`）。
 // 付けるのは、`<html>` の class（`rk-js`・`fl-modal-open`）・`data-theme`・要素の class（`sel`・`rel`・`cur`・`fe-plain`／`fe-rel`／`fe-sel`・`fe-label-plain`／`fe-label-rel`／`fe-label-sel`）・`aria-pressed`・`aria-current`・`aria-expanded`・`aria-label`・`tabindex`・`hidden`・`inert`・`role`・`aria-modal`・`transform`・
 // `data-lod`・`data-sel`・`data-open`・`data-side`・`data-drawer`・`--fz`・`--fr`・`--gs`・`--gx`・`--gy`・選んだカードの「✓」（`.fc-check`）・一覧の「✓」（`.fl-check`）・線の光（`.fe-halo`）だけ。
 
+import { FLOW_ID } from '../../../shared/flow';
 import { FIT_CAP, LOD_SUMMARY, LOD_TITLE, OPEN_FIT_MIN, PAD, READ_SCALE } from '../../flow/viewport';
-import { CLICK_SLOP, FIT_H, FIT_W, ZOOM_MAX, ZOOM_STEP } from '../../focus/zoom';
+import { SIDE_WIDE_MIN } from '../../lib/breakpoints';
+import { CLICK_SLOP, FIT_H, FIT_W, ZOOM_MAX, ZOOM_STEP } from '../../lib/zoom';
 import { THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
 
 /** 書き出した文書の、要素の `id`（実行部が、`getElementById` で探す）。`side`：左の一覧（画面の `#side` と同じ id：画面の CSS が、そのまま当たる） */
@@ -53,11 +55,8 @@ export const FLOW_IDS = {
 export const CARD_HASH_PREFIX = '#card=';
 export const DETAIL_HASH_SUFFIX = '&detail';
 
-/** 左の一覧を、本文の横に並べる窓の幅（px）：これ以上は並べる・未満は重ねて出す（ドロワー）。画面の `SIDE_AUTO_HIDE_BELOW`（`layout/geometry.ts`）と同じ。CSS（`exportFlowParts.ts`）も同じ値を読む */
-export const SIDE_WIDE_MIN = 1101;
-
 /**
- * 拡大縮小・移動の計算：`focus/zoom.ts`・`flow/viewport.ts` の純粋関数と、**同じ式**（定数は、画面の値を、そのまま埋める）。引数の形も同じ：姿勢 `{scale, x, y}`・外接 `{x, y, w, h}`・窓 `{w, h}`。
+ * 拡大縮小・移動の計算：`lib/zoom.ts`・`flow/viewport.ts` の純粋関数と、**同じ式**（定数は、画面の値を、そのまま埋める）。引数の形も同じ：姿勢 `{scale, x, y}`・外接 `{x, y, w, h}`・窓 `{w, h}`。
  * 単体テストが、同じ文字列を実行して、画面の関数と、ランダムな入力で突き合わせる。
  */
 export const FLOW_MATH_SOURCE = `
@@ -173,15 +172,16 @@ export const FLOW_MATH_SOURCE = `
     if (known && isFitted(pose, fitOf(nat, prev))) return fitPose(fit);
     return clampPan({ scale: Math.max(pose.scale, fit), x: pose.x, y: pose.y }, nat, view);
   }
-  function isShown(pose, bounds, view, r) {
-    var a = screenOf(pose, bounds, view, { x: r.x, y: r.y });
-    var b = screenOf(pose, bounds, view, { x: r.x + r.w, y: r.y + r.h });
-    return a.x >= 0 && a.y >= 0 && b.x <= view.w && b.y <= view.h;
+  function fzOf(scale) {
+    return Math.min(4, Math.max(0.4, 1 / scale));
+  }
+  function frOf(scale) {
+    return Math.min(10, Math.max(0.6, 1 / scale));
   }
 `;
 
 /**
- * 左のカード一覧のキーボードの移動：`layout/cardNav.ts`（`isNavKey`・`nextRow`・`nextInRow`・`stopIndex`）と `overlay/strip.ts` の `stepIndex` と、**同じ式**。
+ * 左のカード一覧のキーボードの移動：`layout/cardNav.ts`（`isNavKey`・`nextRow`・`nextInRow`・`stopIndex`）と `lib/keys.ts` の `stepIndex` と、**同じ式**。
  * 単体テストが、同じ文字列を実行して、画面の関数と、すべてのキーの組み合わせで突き合わせる。
  */
 export const FLOW_NAV_SOURCE = `
@@ -221,9 +221,7 @@ export const FLOW_NAV_SOURCE = `
   }
 `;
 
-/** 文書の中で、カードの `id` を、ハッシュ（`#card=<id>`）から読む正規表現の元（`FLOW_ID` と同じ形：`shared/flow.ts`）。実行部が、これで、ハッシュを検査する */
-const ID_SOURCE = '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$';
-
+// `ID`：カードの `id` の形（`shared/flow.ts` の `FLOW_ID`）。ハッシュ（`#card=<id>`）を、これで検査する
 export const STANDALONE_FLOW_SCRIPT = `(function () {
   'use strict';
   var KEY = '${THEME_KEY}';
@@ -271,7 +269,7 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
   }
   ${FLOW_MATH_SOURCE}
   ${FLOW_NAV_SOURCE}
-  var ID = /${ID_SOURCE}/;
+  var ID = /${FLOW_ID.source}/;
   var PREFIX = '${CARD_HASH_PREFIX}';
   var DETAIL = '${DETAIL_HASH_SUFFIX}';
   var SIDE_WIDE_MIN = ${SIDE_WIDE_MIN};
@@ -393,8 +391,8 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
       vp.style.setProperty('--gx', Math.round(at.x * 10) / 10 + 'px');
       vp.style.setProperty('--gy', Math.round(at.y * 10) / 10 + 'px');
       vp.setAttribute('data-lod', lodOf(next.scale));
-      vp.style.setProperty('--fz', String(Math.min(4, Math.max(0.4, 1 / next.scale))));
-      vp.style.setProperty('--fr', String(Math.min(10, Math.max(0.6, 1 / next.scale))));
+      vp.style.setProperty('--fz', String(fzOf(next.scale)));
+      vp.style.setProperty('--fr', String(frOf(next.scale)));
       pct.textContent = Math.round(next.scale * 100) + '%';
     }
     function measure() {
@@ -985,4 +983,4 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
  * `STANDALONE_FLOW_SCRIPT` の SHA-256（base64）。書き出した文書の CSP が、この値のスクリプトだけを許す（`FLOW_CSP`）。
  * **スクリプトを変えたら、この値も変える**：単体テストが、スクリプトから求めた値と比べ、食い違えば、正しい値を示して落ちる
  */
-export const FLOW_SCRIPT_SHA256 = '5zbYa6JY0FnjvQMcr1mQQ3yf8bLjeD5faZ/e3540A0s=';
+export const FLOW_SCRIPT_SHA256 = 'NqwdxcOpFKG8i0IMO+dUYj6flvF2vDbue8j06UFgvfk=';

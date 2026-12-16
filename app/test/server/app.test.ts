@@ -287,6 +287,10 @@ test('POST：形（Zod）に合わない本文も、旧と同じ道（checkSlug 
     status: 400,
     body: '{"ok":false,"error":"ページがありません"}',
   });
+  assert.deepEqual(await text(await post({ topic: 'demo', page: ['root'], version: 1, text: 'a' })), {
+    status: 400,
+    body: '{"ok":false,"error":"ページがありません"}',
+  });
   assert.deepEqual(await text(await post({ topic: 'demo', page: 'root', version: null, text: 'a' })), {
     status: 400,
     body: '{"ok":false,"error":"最新版にだけコメントできます"}',

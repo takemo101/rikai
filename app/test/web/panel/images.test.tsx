@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // 画像の添付（F24）：貼り付け・ドラッグ・ファイル選択／形式・大きさ・枚数／アップロードの世代／×で外す／送る。添付の画像の拡大表示（F31）
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { useEscapeKey } from '../../../src/web/lib/escape';
 import { useUi } from '../../../src/web/store/ui';
 import { resetAll } from '../helpers';
 import { ai, anchor, renderPanel, stubScroll, thread, user } from './fixtures';
@@ -10,6 +11,7 @@ import { ai, anchor, renderPanel, stubScroll, thread, user } from './fixtures';
 beforeEach(() => {
   resetAll();
   stubScroll();
+  renderHook(() => useEscapeKey()); // アプリの Esc の受け口（`App.tsx`）
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -129,7 +131,9 @@ test('続けて何枚も貼っても（完了を待たない）、付けるの�
   await new Promise((r) => setTimeout(r, 30));
   expect(thumbs()).toHaveLength(4);
   // 同じ中身（同じ名前）は、増えない
-  act(() => useUi.getState().resetImgs('composer'));
+  act(() => {
+    for (const n of [...useUi.getState().drafts.imgs.composer]) useUi.getState().removeDraftImg('composer', n);
+  });
   paste(ta, [png('x.png', 'same')], ['Files']);
   await waitFor(() => expect(thumbs()).toHaveLength(1));
   paste(ta, [png('y.png', 'same')], ['Files']);

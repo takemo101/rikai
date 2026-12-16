@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // 拡大表示（フォーカスビュー。F43）：右のドック（入力欄は、本文のパネルと同じ下書き）・Esc の順序・入口の出し分け（キーボード）・フォーカスの戻り・html-app の拡大表示の枠（同じ隔離・橋の検査・破棄）・
 // 本文の更新への追従（対象が消えたら閉じる）・窓の後ろの inert・Tab の輪・範囲の枠の重ね。実際の測定・ドラッグ・画素は、e2e（`app/e2e/focus.spec.ts`）。
-import { act, fireEvent } from '@testing-library/react';
+import { act, fireEvent, renderHook } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { type TopicState, topicKey, useTopic } from '../../../src/web/api/queries';
@@ -9,7 +9,7 @@ import { queryClient } from '../../../src/web/api/queryClient';
 import { Article } from '../../../src/web/doc/Article';
 import { blockAnchor } from '../../../src/web/doc/render/blocks';
 import { registeredFrames } from '../../../src/web/htmlapp/frameRegistry';
-import { escapeStep } from '../../../src/web/lib/escape';
+import { escapeStep, useEscapeKey } from '../../../src/web/lib/escape';
 import { useRoute } from '../../../src/web/lib/route';
 import { buildView } from '../../../src/web/lib/view';
 import { ThreadsPanel } from '../../../src/web/panel/ThreadsPanel';
@@ -26,6 +26,7 @@ vi.mock('mermaid', () => ({
 beforeAll(installPointerCapture);
 beforeEach(() => {
   resetAll();
+  renderHook(() => useEscapeKey()); // アプリの Esc の受け口（`App.tsx`）
   stubScroll();
   Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true });
   Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });
@@ -188,7 +189,7 @@ test('Esc の順序：道具（範囲選択）の中止 → 入力欄の下書�
   expect(ui().composer).not.toBeNull();
 });
 
-test('Esc：本文の範囲選択 → ドラッグ中（任せる）→ 道具 → 要素選択 → 閉じる（1 回の押下で、1 段だけ。2 つのリスナーが、二重に処理しない）', () => {
+test('Esc：本文の範囲選択 → ドラッグ中（任せる）→ 道具 → 要素選択 → 閉じる（1 回の押下で、1 段だけ）', () => {
   ui().openZoom({
     kind: 'img',
     src: '/asset/demo/a.png',
@@ -197,22 +198,20 @@ test('Esc：本文の範囲選択 → ドラッグ中（任せる）→ 道具 �
   });
   ui().setFocusTool('region');
   ui().setRegMode('selecting');
-  const e1 = new KeyboardEvent('keydown', { key: 'Escape' });
-  expect(escapeStep(e1)).toBe(true);
+  expect(escapeStep()).toBe(true);
   expect(ui().regMode).toBe('idle');
   expect(ui().focusTool).toBe('region');
-  expect(escapeStep(e1)).toBe(false); // 同じ押下は、2 度、処理しない
   expect(ui().lightbox).not.toBeNull();
   ui().setRegDrag(true);
-  expect(escapeStep(new KeyboardEvent('keydown', { key: 'Escape' }))).toBe(true); // ドラッグ中は、任せる
+  expect(escapeStep()).toBe(true); // ドラッグ中は、任せる
   expect(ui().focusTool).toBe('region');
   ui().setRegDrag(false);
-  expect(escapeStep(new KeyboardEvent('keydown', { key: 'Escape' }))).toBe(true);
+  expect(escapeStep()).toBe(true);
   expect(ui().focusTool).toBe('idle');
   expect(ui().lightbox).not.toBeNull();
-  expect(escapeStep(new KeyboardEvent('keydown', { key: 'Escape' }))).toBe(true);
+  expect(escapeStep()).toBe(true);
   expect(ui().lightbox).toBeNull();
-  expect(escapeStep(new KeyboardEvent('keydown', { key: 'Escape' }))).toBe(false);
+  expect(escapeStep()).toBe(false);
 });
 
 // ============================================================================

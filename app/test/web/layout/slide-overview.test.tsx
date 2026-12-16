@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // スライドの概観（`layout/SlideOverview.tsx`）：開閉（「閉じる」・Esc〔`escapeStep`〕・外・IME の Esc は閉じない）・押すと移って閉じる・理解の状態（色の語＋aria-label）・フォーカスの戻し・Tab が概観の中で回る。
 // 縮小図の画素は、実際の Chrome（`e2e/slide-overview.spec.ts`）。ここでは、縮小図の要求（`want`）が、見えている行から出ることまで。
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Thread } from '../../../src/shared/types';
 import { SlideOverview } from '../../../src/web/layout/SlideOverview';
-import { escapeStep } from '../../../src/web/lib/escape';
+import { escapeStep, useEscapeKey } from '../../../src/web/lib/escape';
 import { useDoc } from '../../../src/web/store/doc';
 import { useSlides } from '../../../src/web/store/slides';
 import { useUi } from '../../../src/web/store/ui';
@@ -122,21 +122,20 @@ describe('概観', () => {
     expect(useUi.getState().overview).toBe(false);
   });
 
-  test('Esc の順序：概観が最上段（最大表示・拡大表示・比べる画面より先に閉じる）。変換中（IME）の Esc は、閉じない。同じ押下は、2 度は処理しない', () => {
+  test('Esc の順序：概観が最上段（最大表示・拡大表示・比べる画面より先に閉じる）。変換中（IME）の Esc は、閉じない。1 回の押下で、1 段だけ', () => {
     useUi.setState({ max: true, compare: null });
+    renderHook(() => useEscapeKey()); // アプリの Esc の受け口（`App.tsx`）
     render(<SlideOverview />);
     open();
-    const ime = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true });
-    expect(escapeStep(ime)).toBe(false);
+    fireEvent.keyDown(document, { key: 'Escape', isComposing: true });
     expect(useUi.getState().overview).toBe(true);
-    const ime2 = new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229 });
-    expect(escapeStep(ime2)).toBe(false);
-    const esc = new KeyboardEvent('keydown', { key: 'Escape' });
-    expect(escapeStep(esc)).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape', keyCode: 229 });
+    expect(useUi.getState().overview).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(useUi.getState().overview).toBe(false);
     expect(useUi.getState().max).toBe(true); // 最大表示は、残る
-    expect(escapeStep(esc)).toBe(false); // 同じ押下
-    useUi.setState({ max: false });
+    expect(escapeStep()).toBe(true); // 次の 1 段（最大表示を解く）
+    expect(useUi.getState().max).toBe(false);
   });
 
   test('開いたら、いまのスライドへフォーカス。閉じたら、開く前にフォーカスのあったボタンへ戻す。Tab は、概観の中で回る', async () => {
@@ -155,6 +154,22 @@ describe('概観', () => {
     act(() => useUi.getState().closeOverview());
     expect(document.activeElement).toBe(btn);
     btn.remove();
+  });
+
+  test('開いている間、窓の後ろ（`document.body` の、ほかの要素）は inert。閉じたら外れる。閉じたあと、開いたボタンへフォーカスが戻る（`inert` を外してから）', () => {
+    const behind = document.createElement('div');
+    const btn = document.createElement('button');
+    behind.append(btn);
+    document.body.append(behind);
+    btn.focus();
+    render(<SlideOverview />);
+    open();
+    expect(behind).toHaveAttribute('inert');
+    expect(document.getElementById('slide-overview')).not.toHaveAttribute('inert');
+    act(() => useUi.getState().closeOverview());
+    expect(behind).not.toHaveAttribute('inert');
+    expect(document.activeElement).toBe(btn);
+    behind.remove();
   });
 
   test('スライド表示を離れる（`SlideOverview` が外れる）と、ポータルの層も消える', () => {

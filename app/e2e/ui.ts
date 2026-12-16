@@ -1,6 +1,25 @@
 // 画面の操作の補助。本物のマウス（page.mouse）・キーで操作する。
 // 旧・新どちらの画面にもあるセレクター（ID・クラス・表示される文言）だけを使い、画面の内部（window の変数・関数）には触れない。
+import fs from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
+
+/** 撮影の置き場（`RIKAI_SHOTS`：目で確かめる用。通常の実行では、何も書かない）。未設定は空 */
+export const SHOTS = process.env.RIKAI_SHOTS ?? '';
+
+/** 置き場があるときだけ、そこに `name` で書く（置き場がなければ、何もしない） */
+export function saveShot(name: string, write: (path: string) => void): void {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  write(`${SHOTS}/${name}`);
+}
+
+/** 窓全体の撮影（置き場があるときだけ）。動き（幕の出入り）が終わってから撮る */
+export async function shot(page: Page, name: string): Promise<void> {
+  if (!SHOTS) return;
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+}
 
 export const ui = (page: Page) => ({
   top: page.locator('#top'),

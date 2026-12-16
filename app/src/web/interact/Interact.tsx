@@ -1,10 +1,9 @@
 // 本文の選択・ブロックのホバー・範囲選択（契約：contracts.ts の InteractProps）。
 // 出すもの：`#actbar`（入口のバー）・`#regbtn`（右下に浮かぶ「範囲を選ぶ」）・`#regsel`（範囲選択の枠。`#docscroll` の中）。
-// ほかに：Esc の扱い・カードと本文の、お互いの光り（hoverLink）・範囲の枠の調整（F31）の購読。
+// ほかに：カードと本文の、お互いの光り（hoverLink）・範囲の枠の調整（F31）の購読。
 import { useEffect, useState } from 'react';
 import type { InteractProps } from '../contracts';
 import { finishPageRegion } from '../htmlpage/pageRegion';
-import { escapeStep } from '../lib/escape';
 import type { Box } from '../lib/geom';
 import { isHtmlPage } from '../lib/view';
 import { regionAdjustTarget } from '../overlay/regionAdjust';
@@ -30,14 +29,6 @@ export function Interact({ view, scrollRef }: InteractProps) {
   useEffect(() => subscribeRegionAdjust(regionAdjustTarget, finish), [deps, isPage]);
 
   useEffect(() => installHoverLink(), []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') escapeStep(e);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
 
   return (
     <>

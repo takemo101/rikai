@@ -15,12 +15,23 @@ import {
 } from '../shared/flow';
 import { type HtmlIndex, indexHtml } from '../shared/html-index';
 import { newBudget } from '../shared/reanchor';
-import type { Anchor, Ask, FollowOut, Message, Meta, PageKind, Round, Thread, ThreadsFile } from '../shared/types';
+import {
+  type Anchor,
+  type Ask,
+  type FollowOut,
+  type Message,
+  type Meta,
+  PAGE_ID,
+  type PageKind,
+  type Round,
+  type Thread,
+  type ThreadsFile,
+} from '../shared/types';
 import { hasSlideSection } from '../shared/where-html';
 import { normAnchor, normFlowRef, normSlide } from './anchor';
 import { normAsk } from './ask';
 import { followOut, plainDocOf } from './follow';
-import { htmlTooBigMessage, kindEntry, nextId, SLUG_RE, type Store } from './store';
+import { htmlTooBigMessage, kindEntry, nextId, type Store } from './store';
 import { HttpError, now } from './util';
 import type { Written } from './written';
 
@@ -53,7 +64,7 @@ type Loose = Record<string, unknown>;
 interface NewPage {
   id: string;
   title: string;
-  /** ページの種類（`html` を渡したときだけ `html`。`markdown` と排他） */
+  /** ページの種類：`html` を渡せば `html`・`flow` を渡せば `flow`・`markdown`（または、どれもなし）なら `md`。本文の項目は、どれか 1 つ（`bodyOf`） */
   kind: PageKind;
   /** 資料の本文：`kind` が `md` なら Markdown・`html` なら HTML・`flow` なら、保存する形（`serializeFlow`）の JSON の文字 */
   body: string;
@@ -179,15 +190,116 @@ function flowSummaryOf(
 /** applyChanges が、ストアから使うもの。`listRounds` は、agent が peek・watch と共有する */
 export type ApplyDeps = Pick<Store, 'tdir' | 'pageFileOf'> & { listRounds(slug: string): Round[] };
 
-/** 検査（すべての誤りを集めて、あれば、何も書かずに 400）→ 書き込み。書き込みは、written を通す。ロックの下（mutate の中）で呼ぶ */
-export function applyChanges(
-  { tdir, pageFileOf, listRounds }: ApplyDeps,
+/** 検査を終えた入力：`commit` が書き込むものだけ（検査のあとに、入力の元の形には戻らない） */
+interface Plan {
+  newPages: NewPage[];
+  revisions: Revision[];
+  /** 直すページ → 新しい版の番号 */
+  revised: Map<string, number>;
+  replies: Reply[];
+  newThreads: NewThread[];
+  /** 処理済みにする round */
+  handle: Round[];
+}
+
+/**
+ * アンカーの付け先（`anchor.slide`・`anchor.flow`）の検査。相手は、**この apply のあとの最新の版**（`revisions`・`newPages` の本文。なければ、保存した最新版）なので、`pages`・`revisions` を集めたあとに作る。
+ * 誤りは `errs` に積む。`page` の存在（`hasPage`）は、呼ぶ側が別に見る：ここは、存在しないページには何も言わない
+ */
+function anchorTargets(env: {
+  meta: Meta;
+  pageFileOf: ApplyDeps['pageFileOf'];
+  newPages: NewPage[];
+  revisions: Revision[];
+  hasPage: (id: string) => boolean;
+  errs: string[];
+}) {
+  const { meta, pageFileOf, newPages, revisions, hasPage, errs } = env;
+  const pageKind = (page: string): PageKind =>
+    newPages.find((x) => x.id === page)?.kind ?? meta.pages[page]?.kind ?? 'md';
+  /** ページの、この apply のあとの最新の版の本文（読めなければ null） */
+  const latestSource = (page: string): string | null => {
+    const rev = revisions.find((x) => x.page === page);
+    if (rev) return rev.body;
+    const created = newPages.find((x) => x.id === page);
+    if (created) return created.body;
+    try {
+      return fs.readFileSync(pageFileOf(meta, page, meta.pages[page]?.versions ?? 1), 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      return null;
+    }
+  };
+  // スライド全体を指す位置（確認問題：F73）：`{ id }`。HTML のページの、この apply のあとの最新の版にある `section.slide` の `id` だけ（自動の ID `a-…` は、ソースにないので、確かめられない：通す）
+  const slideIndex = new Map<string, HtmlIndex | null>();
+  const slideErrors = (raw: unknown, page: string, w: string): void => {
+    if (!isObj(raw)) {
+      errs.push(`${w} はオブジェクトで指定してください`);
+      return;
+    }
+    const slide = normSlide(raw);
+    if (!slide) {
+      errs.push(`${w}.id が不正です（英数字で始まる、64 字までの識別子。スライドの data-slide-id か id）`);
+      return;
+    }
+    if (!hasPage(page)) return; // page の誤りは、別に出す
+    if (pageKind(page) !== 'html') {
+      errs.push(`${w} は、HTML のページにだけ付けられます（${page} は Markdown のページです）`);
+      return;
+    }
+    if (slide.id.startsWith('a-')) return;
+    if (!slideIndex.has(page)) {
+      const src = latestSource(page);
+      slideIndex.set(page, src === null ? null : indexHtml(src));
+    }
+    const idx = slideIndex.get(page);
+    if (idx && !hasSlideSection(idx, slide.id))
+      errs.push(`${w}.id が存在しない: ${slide.id}（このページの section.slide の data-slide-id か id）`);
+  };
+  // フローのカード・線を指す位置（確認問題：F77）：`{ kind, id }`。フローのページの、この apply のあとの最新の版にある `id` だけ（導いた線の ID `a>b`・`a>b#2` を含む）。手がかり（題・端点）は、その版から付ける
+  const latestFlows = new Map<string, Flow | null>();
+  const latestFlow = (page: string): Flow | null => {
+    if (!latestFlows.has(page)) {
+      const next = revisions.find((x) => x.page === page)?.flow ?? newPages.find((x) => x.id === page)?.flow;
+      const src = next ? null : latestSource(page); // この apply で作る・直すフローは、検査済みのもの。なければ、保存した最新版
+      latestFlows.set(page, next ?? (src === null ? null : readFlow(src)));
+    }
+    return latestFlows.get(page) ?? null;
+  };
+  const flowErrors = (raw: unknown, page: string, w: string): void => {
+    if (!isObj(raw)) {
+      errs.push(`${w} はオブジェクトで指定してください`);
+      return;
+    }
+    const ref = normFlowRef(raw);
+    if (!ref) {
+      errs.push(
+        `${w} が不正です（{ "kind": "card" か "edge", "id" }。id は、カードの id・線の id か、導いた ID の \`from>to\`・\`from>to#2\`）`,
+      );
+      return;
+    }
+    if (!hasPage(page)) return; // page の誤りは、別に出す
+    if (pageKind(page) !== 'flow') {
+      errs.push(`${w} は、フローのページにだけ付けられます（${page} は ${NAME_OF[pageKind(page)]} のページです）`);
+      return;
+    }
+    const flow = latestFlow(page);
+    if (flow && !flowHas(flow, ref))
+      errs.push(
+        `${w}.id が存在しない: ${ref.id}（このページの最新版の ${ref.kind === 'card' ? 'cards[].id' : 'edges[].id か、導いた ID'}）`,
+      );
+  };
+  return { slideErrors, flowErrors, latestFlow };
+}
+
+/** 入力を検査して、書き込む内容（`Plan`）にする。誤りは、すべて集めて、あれば 400（何も書かない：書くのは `commit`）。誤りの並びは、入力の節の順（pages・revisions・replies・threads・round） */
+function validate(
+  { pageFileOf, listRounds }: ApplyDeps,
   slug: string,
   payload: unknown,
   meta: Meta,
   th: ThreadsFile,
-  written: Written,
-): ApplyResult {
+): Plan {
   if (payload != null && !isObj(payload)) throw new HttpError(400, '入力は JSON のオブジェクトで指定してください');
   const P: Loose = payload ?? {};
   const errs: string[] = [];
@@ -201,16 +313,16 @@ export function applyChanges(
     if (!p) return;
     const w = `pages[${i}]`;
     const id = typeof p.id === 'string' ? p.id : '';
-    if (!SLUG_RE.test(id)) errs.push(`${w}.id は英小文字・数字・ハイフン`);
+    if (!PAGE_ID.test(id)) errs.push(`${w}.id は英小文字・数字・ハイフン`);
     else if (hasPage(id)) errs.push(`${w}.id が既存: ${id}`);
     const title = textOf(p, 'title', w, errs);
     if (title !== undefined && !title.trim()) errs.push(`${w}.title が空`);
     const { kind, body, flow } = bodyOf(p, w, null, errs);
-    if (flow && SLUG_RE.test(id)) flows.push({ w: `${w}.flow`, flow, self: id });
+    if (flow && PAGE_ID.test(id)) flows.push({ w: `${w}.flow`, flow, self: id });
     const rawParent = p.parent || 'root';
     const parent = typeof rawParent === 'string' ? rawParent : null;
     if (parent === null || !hasPage(parent)) errs.push(`${w}.parent が存在しない: ${rawParent}`);
-    if (SLUG_RE.test(id)) created.add(id);
+    if (PAGE_ID.test(id)) created.add(id);
     newPages.push({ id, title: (title ?? '').trim(), kind, body, flow, parent: parent ?? 'root' });
   });
 
@@ -248,80 +360,15 @@ export function applyChanges(
       ask: normAsk(r.ask, w, errs),
     });
   });
-  // スライド全体を指す位置（確認問題：F73）：`{ id }`。HTML のページの、この apply のあとの最新の版にある `section.slide` の `id` だけ（自動の ID `a-…` は、ソースにないので、確かめられない：通す）
-  const slideIndex = new Map<string, HtmlIndex | null>();
-  const slideSource = (page: string): string | null => {
-    const rev = revisions.find((x) => x.page === page);
-    if (rev) return rev.body;
-    const created = newPages.find((x) => x.id === page);
-    if (created) return created.body;
-    try {
-      return fs.readFileSync(pageFileOf(meta, page, meta.pages[page]?.versions ?? 1), 'utf8');
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-      return null;
-    }
-  };
-  const slideErrors = (raw: unknown, page: string, w: string): void => {
-    if (!isObj(raw)) {
-      errs.push(`${w} はオブジェクトで指定してください`);
-      return;
-    }
-    const slide = normSlide(raw);
-    if (!slide) {
-      errs.push(`${w}.id が不正です（英数字で始まる、64 字までの識別子。スライドの data-slide-id か id）`);
-      return;
-    }
-    const kind = newPages.find((x) => x.id === page)?.kind ?? meta.pages[page]?.kind ?? 'md';
-    if (!hasPage(page)) return; // page の誤りは、別に出す
-    if (kind !== 'html') {
-      errs.push(`${w} は、HTML のページにだけ付けられます（${page} は Markdown のページです）`);
-      return;
-    }
-    if (slide.id.startsWith('a-')) return;
-    if (!slideIndex.has(page)) {
-      const src = slideSource(page);
-      slideIndex.set(page, src === null ? null : indexHtml(src));
-    }
-    const idx = slideIndex.get(page);
-    if (idx && !hasSlideSection(idx, slide.id))
-      errs.push(`${w}.id が存在しない: ${slide.id}（このページの section.slide の data-slide-id か id）`);
-  };
-  // フローのカード・線を指す位置（確認問題：F77）：`{ kind, id }`。フローのページの、この apply のあとの最新の版にある `id` だけ（導いた線の ID `a>b`・`a>b#2` を含む）。手がかり（題・端点）は、その版から付ける
-  const pageKind = (page: string): PageKind =>
-    newPages.find((x) => x.id === page)?.kind ?? meta.pages[page]?.kind ?? 'md';
-  const latestFlows = new Map<string, Flow | null>();
-  const latestFlow = (page: string): Flow | null => {
-    if (!latestFlows.has(page)) {
-      const next = revisions.find((x) => x.page === page)?.flow ?? newPages.find((x) => x.id === page)?.flow;
-      const src = next ? null : slideSource(page); // この apply で作る・直すフローは、検査済みのもの。なければ、保存した最新版
-      latestFlows.set(page, next ?? (src === null ? null : readFlow(src)));
-    }
-    return latestFlows.get(page) ?? null;
-  };
-  const flowErrors = (raw: unknown, page: string, w: string): void => {
-    if (!isObj(raw)) {
-      errs.push(`${w} はオブジェクトで指定してください`);
-      return;
-    }
-    const ref = normFlowRef(raw);
-    if (!ref) {
-      errs.push(
-        `${w} が不正です（{ "kind": "card" か "edge", "id" }。id は、カードの id・線の id か、導いた ID の \`from>to\`・\`from>to#2\`）`,
-      );
-      return;
-    }
-    if (!hasPage(page)) return; // page の誤りは、別に出す
-    if (pageKind(page) !== 'flow') {
-      errs.push(`${w} は、フローのページにだけ付けられます（${page} は ${NAME_OF[pageKind(page)]} のページです）`);
-      return;
-    }
-    const flow = latestFlow(page);
-    if (flow && !flowHas(flow, ref))
-      errs.push(
-        `${w}.id が存在しない: ${ref.id}（このページの最新版の ${ref.kind === 'card' ? 'cards[].id' : 'edges[].id か、導いた ID'}）`,
-      );
-  };
+
+  const { slideErrors, flowErrors, latestFlow } = anchorTargets({
+    meta,
+    pageFileOf,
+    newPages,
+    revisions,
+    hasPage,
+    errs,
+  });
   const newThreads: NewThread[] = [];
   itemsOf(P.threads, 'threads', errs).forEach((r, i) => {
     if (!r) return;
@@ -338,7 +385,7 @@ export function applyChanges(
       if (r.anchor?.flow != null) flowErrors(r.anchor.flow, page, `${w}.anchor.flow`);
     }
     const anchor = normAnchor(r.anchor);
-    const flow = anchor?.flow && latestFlow(page); // 手がかり（題・端点）を、最新の版から付ける：版が進んで `id` が変わっても、探し直せる
+    const flow = anchor?.flow && hasPage(page) && latestFlow(page); // 手がかり（題・端点）を、最新の版から付ける：版が進んで `id` が変わっても、探し直せる。検査していない `page`（外から来る文字）では、版のファイルを開かない
     if (anchor?.flow && flow) anchor.flow = flowRefOf(flow, anchor.flow);
     newThreads.push({
       page,
@@ -361,8 +408,18 @@ export function applyChanges(
     );
   }
   if (errs.length) throw new HttpError(400, errs.join('\n'));
+  return { newPages, revisions, revised, replies, newThreads, handle };
+}
 
-  // ここから書き込み
+/** 検査済みの `Plan` を書き込む（書き込みは、written を通す）。ここでは、もう誤りで止まらない。最後に、資料を直したページの `follow` を計算して、結果を返す */
+function commit(
+  { tdir, pageFileOf }: ApplyDeps,
+  slug: string,
+  { newPages, revisions, revised, replies, newThreads, handle }: Plan,
+  meta: Meta,
+  th: ThreadsFile,
+  written: Written,
+): ApplyResult {
   for (const p of newPages) {
     written.makeDir(path.join(tdir(slug), 'pages', p.id));
     meta.pages[p.id] = {
@@ -468,7 +525,7 @@ export function applyChanges(
   return {
     ok: true,
     handledRounds: handledNos,
-    newPages: [...created],
+    newPages: newPages.map((p) => p.id),
     revised: Object.fromEntries(revised),
     repliedThreads: replied,
     newThreads: started,
@@ -476,4 +533,16 @@ export function applyChanges(
     ...(flowSummaries.length ? { flow: flowSummaries } : {}),
     ...(unanswered.length ? { unansweredThreads: unanswered, warning: '返信していないスレッドがあります' } : {}),
   };
+}
+
+/** 検査（すべての誤りを集めて、あれば、何も書かずに 400）→ 書き込み。書き込みは、written を通す。ロックの下（mutate の中）で呼ぶ */
+export function applyChanges(
+  deps: ApplyDeps,
+  slug: string,
+  payload: unknown,
+  meta: Meta,
+  th: ThreadsFile,
+  written: Written,
+): ApplyResult {
+  return commit(deps, slug, validate(deps, slug, payload, meta, th), meta, th, written);
 }

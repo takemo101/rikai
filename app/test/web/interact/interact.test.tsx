@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen } from '@testing-library/react';
 import { type RefObject, useRef } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { topicKey } from '../../../src/web/api/queries';
@@ -8,7 +8,7 @@ import { queryClient } from '../../../src/web/api/queryClient';
 import { markBlocks } from '../../../src/web/doc/render/blocks';
 import { Interact } from '../../../src/web/interact/Interact';
 import * as region from '../../../src/web/interact/region';
-import { escapeStep } from '../../../src/web/lib/escape';
+import { escapeStep, useEscapeKey } from '../../../src/web/lib/escape';
 import { parseHash } from '../../../src/web/lib/route';
 import { buildView, type View } from '../../../src/web/lib/view';
 import { dispatchAdjust } from '../../../src/web/overlay/regionAdjust';
@@ -57,6 +57,7 @@ function Harness({ view }: { view: View | null }) {
 
 beforeEach(() => {
   resetAll();
+  renderHook(() => useEscapeKey()); // アプリの Esc の受け口（`App.tsx`）
   rects.clear();
   installPointerCapture();
   vi.mocked(region.finishRegion).mockClear();

@@ -444,7 +444,6 @@ test.describe('インライン SVG の伸縮', () => {
     page,
     app,
   }) => {
-    test.setTimeout(60_000);
     await setup(page, app);
     // 返信の中の svg（右パネルの幅は、約 380px）
     await addTextComment(page, '導入の段落です', 'この図を直してください');

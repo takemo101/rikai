@@ -7,13 +7,23 @@
 import { edgeIdsOf, type Flow, type FlowCard, type FlowEdge } from '../../../shared/flow';
 import { VERSION } from '../../../shared/version';
 import { edgePath, isBackEdge, type Pt } from '../../flow/edgePath';
-import { edgeName } from '../../flow/flowThreads';
-import { CARD_H, CARD_W, type FlowLayout, type Rect } from '../../flow/laid';
-import { DIRECTION_LABEL, KIND_CLASS, KIND_LABEL, TONE_CLASS, TONE_LABEL } from '../../lib/flowNames';
+import { ARROW, CARD_H, CARD_W, DECISION_POINTS, type FlowLayout, MARKER_SIZE, type Rect } from '../../flow/laid';
+import {
+  countText,
+  directionText,
+  edgeName,
+  FLOW_TEXT,
+  KIND_CLASS,
+  KIND_LABEL,
+  LINKS_MAX,
+  TONE_CLASS,
+  TONE_LABEL,
+} from '../../lib/flowNames';
 import { icon, metaTag, type Shape, themeButton } from './exportCommon';
+import { DOC_NOTES } from './exportFlowClasses';
 import type { FlowDocPage } from './exportFlowPages';
-import { DOC_NOTES, FLOW_CSP, FLOW_SCREEN_STYLE_ID, FLOW_STYLE, FLOW_STYLE_ID, linkLine } from './exportFlowParts';
 import { DETAIL_HASH_SUFFIX, FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
+import { FLOW_CSP, FLOW_SCREEN_STYLE_ID, FLOW_STYLE, FLOW_STYLE_ID } from './exportFlowStyle';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -25,60 +35,24 @@ export interface FlowExportInfo {
   version: number;
 }
 
-/** 文書の中の、固定の文言（検査が、同じ定数と比べる）。画面（`FlowBar`・`FlowStrip`・`FlowModal`・`CardList`）と同じ言葉 */
+/** 文書の中の、固定の文言（検査が、同じ定数と比べる）。画面と両方出す文は、`lib/flowNames.ts` の `FLOW_TEXT`。ここに足すのは、書き出しだけの文・画面と文が違うもの */
 export const TEXT = {
-  flowLabel: 'フローの図',
-  toolbar: 'フローの表示',
-  zoomOut: '縮小',
-  zoomIn: '拡大',
-  zoomLevel: '拡大率',
-  fit: '全体に合わせる',
-  fitTitle: '全体が見えるように合わせます',
+  ...FLOW_TEXT,
   sideToggle: '左の一覧を、しまう／出す',
-  sideHint: '一覧（☰）から、カードを選べます',
-  directionTitle: '向きは、AI が、フローの JSON で決めます',
-  listLabel: 'フローのカードの一覧',
-  listHead: 'カード',
   listFold: '「カード」を畳む',
   listOpen: '「カード」を開く',
-  selected: '選択中',
-  stripNone: '選んだカード・線の操作',
-  stripHint: 'カード・線を押すと選べます。選んだものをもう一度押す（ダブルクリック）と、詳細を見られます。',
-  stripCard: '選んだカード：',
-  stripEdge: '選んだ線：',
-  detail: '詳細を見る',
-  off: '外す',
-  offLabel: '選択を外す',
-  offTitle: '選択を外す（図の背景を押しても外れます）',
-  close: '閉じる',
-  edge: '線',
-  noSum: 'あらすじは、書かれていません。',
-  noCond: '条件は、書かれていません。',
-  noLabel: '（ラベルなし）',
-  outLinks: '出る線（このあと）',
-  inLinks: '入る線（このまえ）',
   hasDoc: '子ページがあります（詳細で、本文を見られます）',
-  hasDocSr: '子ページあり',
   edgeList: '線の一覧',
 } as const;
-
-/** つながる線を、並べる数の上限（出る・入る、それぞれ）：画面の `LINKS_MAX`（`FlowModal.tsx`）と同じ */
-export const LINKS_MAX = 12;
-
-/** 矢じりの大きさ（px）：画面の `marker`（`FlowEdges.tsx` の `MARKER_SIZE.plain`）と同じ。画面の値を変えたら、ここも変える */
-export const ARROW_SIZE = 12;
 
 /** 数値 → 文字（小数 1 桁まで。画面の経路と同じ丸め） */
 export const num = (v: number): string => String(Math.round(v * 10) / 10);
 
-/** 判断の形：左右の角を切った六角形（画面の `FlowCard.tsx` と同じ） */
-const DECISION_POINTS = `${CARD_H / 2.4},0 ${CARD_W - CARD_H / 2.4},0 ${CARD_W},${CARD_H / 2} ${CARD_W - CARD_H / 2.4},${CARD_H} ${CARD_H / 2.4},${CARD_H} 0,${CARD_H / 2}`;
-
 /**
- * 線の終わりの矢じり（`d`）：画面の `marker`（`M0 1L10 5L0 9z`・基準点 9,5・`orient=auto`）と同じ大きさ・向き：先端は、終点の 1 先・底は、9 手前の両側 4。
+ * 線の終わりの矢じり（`d`）：画面の `marker`（`flow/laid.ts` の `ARROW`：10×10 の絵・基準点 9,5・`orient=auto`）と同じ大きさ・向き：先端は、終点の 1 先・底は、9 手前の両側 4。
  * 向きは、終点に着く最後の線分（曲線の終点の接線と同じ）。重なった点は、飛ばす。向きを決められなければ、空（描かない）
  */
-export function arrowHead(points: readonly Pt[], size = 10): string {
+export function arrowHead(points: readonly Pt[], size: number = ARROW.box): string {
   const end = points[points.length - 1];
   if (!end) return '';
   let prev: Pt | undefined;
@@ -93,10 +67,10 @@ export function arrowHead(points: readonly Pt[], size = 10): string {
   const len = Math.hypot(end.x - prev.x, end.y - prev.y);
   const ux = (end.x - prev.x) / len;
   const uy = (end.y - prev.y) / len;
-  const k = size / 10; // 画面の `marker` は、10×10 の絵を `size` の大きさに拡大する
+  const k = size / ARROW.box; // 画面の `marker` は、10×10 の絵を `size` の大きさに拡大する
   const at = (along: number, across: number): string =>
     `${num(end.x + (ux * along - uy * across) * k)} ${num(end.y + (uy * along + ux * across) * k)}`;
-  return `M${at(1, 0)}L${at(-9, -4)}L${at(-9, 4)}z`;
+  return `M${at(ARROW.tip, 0)}L${at(ARROW.back, -ARROW.half)}L${at(ARROW.back, ARROW.half)}z`;
 }
 
 export type Attrs = Record<string, string>;
@@ -119,9 +93,6 @@ export function svg(doc: Document, tag: string, attrs: Attrs = {}): SVGElement {
 /** 位置・大きさの `style`（数値だけ。検査が、この形だけを許す） */
 export const box = (x: number, y: number, w: number, h: number): string =>
   `left:${num(x)}px;top:${num(y)}px;width:${num(w)}px;height:${num(h)}px`;
-
-/** 矢じりの大きさ（px）：画面の `marker`（`FlowEdges.tsx` の `MARKER_SIZE`：ふつう・つながる線＝12・選んだ線＝15）と同じ。画面の値を変えたら、ここも変える */
-export const ARROW_SIZE_SEL = 15;
 
 type IconName =
   | 'minus'
@@ -315,15 +286,11 @@ export function edgeEl(
  * 外観の切り替え（アイコンのボタン 1 つ）：標準の書き出し（Markdown・スライド）の `themeButton`（`exportCommon.ts`）と同じ（同じ絵・太陽と月・`aria-label`・`title`「ライトとダークを切り替える」・保存先 `THEME_KEY`）。
  * 見た目は、画面の上のバーの外観のボタン（`layout/TopBar.tsx` の `#btn-theme`）と同じ `button.iconbtn`。いま見えている外観の絵を出し（CSS が `data-theme`・OS の設定で決める）、押すたびに、ライト⇄ダークを切り替える（動作は、実行部）
  */
-export function appearanceEl(doc: Document): HTMLButtonElement {
+function appearanceEl(doc: Document): HTMLButtonElement {
   const b = themeButton(doc);
   b.className = 'iconbtn rk-theme';
   return b;
 }
-
-/** 操作帯の、向き・数の表示（画面の `FlowBar` と同じ文言） */
-export const directionText = (flow: Flow): string => `向き：${DIRECTION_LABEL[flow.direction]}`;
-export const countText = (flow: Flow): string => `カード ${flow.cards.length}・線 ${flow.edges.length}`;
 
 /** 上のバー（画面の `#top` と同じ並び）：左の一覧の開閉（☰）・題・版（`vN`）。右の端に、外観の切り替え（アイコン 1 つ：画面の上のバーと同じ置き場） */
 export function barEl(doc: Document, info: FlowExportInfo): HTMLElement {
@@ -362,8 +329,8 @@ export function flowtopEl(doc: Document, flow: Flow): HTMLElement {
     pct,
     zin,
     fit,
-    html(doc, 'span', { class: 'fb-info', title: TEXT.directionTitle }, directionText(flow)),
-    html(doc, 'span', { class: 'fb-info' }, countText(flow)),
+    html(doc, 'span', { class: 'fb-info', title: TEXT.directionTitle }, directionText(flow.direction)),
+    html(doc, 'span', { class: 'fb-info' }, countText(flow.cards.length, flow.edges.length)),
     html(doc, 'span', { class: 'fb-hint' }, TEXT.sideHint),
   );
   top.append(tools);
@@ -472,8 +439,11 @@ export function stripEl(doc: Document): HTMLElement {
   return sec;
 }
 
-/** カードの題（`id` → 題）。端点のカードがなければ、`id` */
-const titleMap = (flow: Flow): Map<string, string> => new Map(flow.cards.map((c) => [c.id, c.title]));
+/** カードの題を引く関数（`id` → 題）。端点のカードがなければ、`id` */
+function titleOf(flow: Flow): (id: string) => string {
+  const titles = new Map(flow.cards.map((c) => [c.id, c.title]));
+  return (id) => titles.get(id) ?? id;
+}
 
 /** つながる線の 1 区画（出る線・入る線：画面の `FlowModal.tsx` の `Links` の `list`）。`dir`：出る線は、行き先＝`to`・入る線は、行き元＝`from` */
 function linkSection(
@@ -482,9 +452,8 @@ function linkSection(
   iconName: IconName,
   items: ReadonlyArray<{ id: string; edge: FlowEdge }>,
   dir: 'out' | 'in',
-  titles: ReadonlyMap<string, string>,
+  t: (id: string) => string,
 ): HTMLElement {
-  const t = (id: string): string => titles.get(id) ?? id;
   const sec = html(doc, 'section', { class: 'flm-links', 'aria-label': name });
   const h = html(doc, 'h3', { class: 'flm-h' });
   h.append(lucide(doc, iconName), doc.createTextNode(name));
@@ -523,7 +492,7 @@ function cardDetailEl(
   card: FlowCard,
   edges: ReadonlyArray<{ id: string; edge: FlowEdge }>,
   direction: Flow['direction'],
-  titles: ReadonlyMap<string, string>,
+  t: (id: string) => string,
 ): HTMLElement {
   const block = html(doc, 'div', {
     class: 'flm-body',
@@ -549,22 +518,15 @@ function cardDetailEl(
     const wrap = html(doc, 'div', { class: 'flm-linkwrap' });
     // 矢印は、図の向きに合わせる（上から下なら、出る線は下向き・入る線は上向き）
     const tb = direction === 'TB';
-    if (outs.length) wrap.append(linkSection(doc, TEXT.outLinks, tb ? 'arrowDown' : 'arrowRight', outs, 'out', titles));
-    if (ins.length) wrap.append(linkSection(doc, TEXT.inLinks, tb ? 'arrowUp' : 'arrowLeft', ins, 'in', titles));
+    if (outs.length) wrap.append(linkSection(doc, TEXT.outLinks, tb ? 'arrowDown' : 'arrowRight', outs, 'out', t));
+    if (ins.length) wrap.append(linkSection(doc, TEXT.inLinks, tb ? 'arrowUp' : 'arrowLeft', ins, 'in', t));
     block.append(wrap);
   }
   return block;
 }
 
 /** 線の詳細（画面の `EdgeBody`）：「線」の札／ラベル／両端のカード（押すと、そのカードの詳細へ）／条件 */
-function edgeDetailEl(
-  doc: Document,
-  id: string,
-  edge: FlowEdge,
-  flow: Flow,
-  titles: ReadonlyMap<string, string>,
-): HTMLElement {
-  const t = (cardId: string): string => titles.get(cardId) ?? cardId;
+function edgeDetailEl(doc: Document, id: string, edge: FlowEdge, flow: Flow, t: (id: string) => string): HTMLElement {
   const block = html(doc, 'div', {
     class: 'flm-body',
     'data-detail': `edge:${id}`,
@@ -597,7 +559,7 @@ function edgeDetailEl(
  * 画面の「コメント」「ページとして開く」は、書き出しでは意味がない：出さない（子ページの本文は、ここに、そのまま入っている）。動かないときは、子ページが、図の下に、全部並ぶ。
  */
 export function modalEl(doc: Document, flow: Flow, pages: readonly FlowDocPage[]): HTMLElement {
-  const titles = titleMap(flow);
+  const t = titleOf(flow);
   const ids = edgeIdsOf(flow.edges);
   const edges = flow.edges.map((edge, i) => ({ id: ids[i] ?? '', edge }));
   const back = html(doc, 'div', { id: FLOW_IDS.modal, class: 'flmodal-back rk-modal' });
@@ -605,8 +567,8 @@ export function modalEl(doc: Document, flow: Flow, pages: readonly FlowDocPage[]
   const close = button(doc, FLOW_IDS.paneClose, 'iconbtn flm-close', TEXT.close, TEXT.close);
   close.append(lucide(doc, 'x'));
   const scroll = html(doc, 'div', { id: FLOW_IDS.paneScroll, class: 'flm-scroll', tabindex: '-1' });
-  for (const card of flow.cards) scroll.append(cardDetailEl(doc, card, edges, flow.direction, titles));
-  for (const { id, edge } of edges) scroll.append(edgeDetailEl(doc, id, edge, flow, titles));
+  for (const card of flow.cards) scroll.append(cardDetailEl(doc, card, edges, flow.direction, t));
+  for (const { id, edge } of edges) scroll.append(edgeDetailEl(doc, id, edge, flow, t));
   const docs = html(doc, 'div', { class: 'rk-docs' });
   for (const p of pages) {
     const sec = html(doc, 'section', {
@@ -669,22 +631,20 @@ export const stageEl = (doc: Document): HTMLElement => html(doc, 'div', { class:
 
 /** 読み上げ用：線の一覧（図の線は、`aria-hidden`）。見えない */
 export function linksEl(doc: Document, flow: Flow): HTMLElement {
-  const titles = new Map(flow.cards.map((c) => [c.id, c.title]));
   const links = html(doc, 'ul', { class: 'rk-links', 'aria-label': TEXT.edgeList });
-  for (const e of flow.edges) links.append(html(doc, 'li', {}, linkLine(e, titles)));
+  for (const e of flow.edges) links.append(html(doc, 'li', {}, edgeName(flow, e)));
   return links;
 }
 
 /**
  * 書き出す文書（`Document`）を作る：配置したフローから。`serialize` する前の形。`pages`：カードの子ページ（本文を入れるもの・入れない注記のもの）。
- * `screenCss`：画面に読み込んだ CSS から取った規則（トークン・本文・フォント：書き出すとき〔`exportFlowHtml`〕に、この文書の要素に当たるものを、取る）
+ * 画面から取る規則（`<style id="rk-flow-screen">`：トークン・本文・フォント）は、空で置く：書き出すとき（`exportFlow.ts` の `assembleFlowDoc`）に、この文書の要素に当たるものを、入れる
  */
 export function buildFlowDocument(
   flow: Flow,
   layout: FlowLayout,
   info: FlowExportInfo,
   pages: readonly FlowDocPage[] = [],
-  screenCss = '',
 ): Document {
   const doc = new DOMParser().parseFromString(
     '<!doctype html><html lang="ja"><head></head><body></body></html>',
@@ -699,7 +659,7 @@ export function buildFlowDocument(
     metaTag(doc, { name: 'generator', content: `rikai ${VERSION}` }),
     html(doc, 'title', {}, info.title),
     script,
-    html(doc, 'style', { id: FLOW_SCREEN_STYLE_ID }, screenCss),
+    html(doc, 'style', { id: FLOW_SCREEN_STYLE_ID }),
     html(doc, 'style', { id: FLOW_STYLE_ID }, FLOW_STYLE),
   );
 
@@ -714,8 +674,8 @@ export function buildFlowDocument(
         e.id,
         e.edge,
         edgePath(e.points, layout.direction),
-        arrowHead(e.points, ARROW_SIZE),
-        arrowHead(e.points, ARROW_SIZE_SEL),
+        arrowHead(e.points, MARKER_SIZE.plain),
+        arrowHead(e.points, MARKER_SIZE.sel),
         isBackEdge(e.points, layout.direction),
       ),
     );

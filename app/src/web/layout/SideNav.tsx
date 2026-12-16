@@ -99,7 +99,7 @@ function PageTree({ view }: { view: View }) {
       {!folded && (hidden > 0 || (more && order.length > PAGES_LIMIT + 1)) ? (
         <button
           type="button"
-          className="more tree-more"
+          className="more"
           aria-expanded={more}
           onClick={() => useUi.getState().toggleFold('pagesMore')}
         >

@@ -10,7 +10,7 @@
 //   ・どの文字がソースのどこから来たかを、文字ごとに覚える（`starts`）：タグ・実体参照をまたぐ引用も、最初の文字と最後の文字のソースの位置から、行が決まる。
 // 要素の木：省略できる終了タグ・`tbody` などの暗黙の要素・`html`/`head`/`body` を、簡易に補う（ブラウザの木と、細部は違いうる）。
 
-import { HEADING_MAX } from './anchor';
+import { HEADING_MAX, lineStartsOf } from './anchor';
 import { RAW_TEXT_ELEMENTS } from './deck-scan';
 import { PAGE_HTML_MAX } from './htmlpage-bridge';
 import { SLIDE_ID } from './slides';
@@ -132,12 +132,6 @@ const TABLE_PARTS = words('tbody thead tfoot');
 const END_STOP = words('html table td th caption');
 
 // ---- 解析 ----
-
-function lineStartsOf(text: string): number[] {
-  const out = [0];
-  for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) out.push(at + 1);
-  return out;
-}
 
 /**
  * HTML のソースを解析する。大きすぎるときは null（`where` は手がかり。出せないときは、出さない）。

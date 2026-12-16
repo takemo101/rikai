@@ -13,7 +13,8 @@ import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, openHtml, openHtmlTopic } from './page-ui';
 import { type Png, readPng } from './png';
 import { RICH_DECK, RICH_N } from './slide-export-samples';
-import { openDeck, SHOTS, saveShot, shot } from './slide-ui';
+import { openDeck } from './slide-ui';
+import { SHOTS, saveShot, shot } from './ui';
 
 const tmpDirs: string[] = [];
 test.afterAll(() => {

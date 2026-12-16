@@ -7,9 +7,9 @@ import { lum, rgbOf } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 import { EXPLAINER, noDeck, SLIDES } from './page-samples';
 import { articleFrame, innerFrame, openHtmlTopic } from './page-ui';
-import { count, nextBtn, openDeck, prevBtn, settleBoxes, shot, stage } from './slide-ui';
+import { count, nextBtn, openDeck, prevBtn, settleBoxes, stage } from './slide-ui';
 import { DECK, DECK_NOTES, DECK_TITLES } from './slides-samples';
-import { stableBox } from './ui';
+import { shot, stableBox } from './ui';
 
 const cards = (page: Page): Locator => page.locator('.slide-list .sl-card');
 
@@ -65,9 +65,6 @@ const motion = (page: Page) =>
       rootMarks: ['data-rk-motion', 'data-rk-tr-kind'].filter((a) => document.documentElement.hasAttribute(a)),
     };
   });
-
-// 1 件の所要は、実測（`--workers=2`）で最長でも十数秒：既定の 60 秒のままで足りる（数値は変えない：ここに明示する）。
-test.describe.configure({ timeout: 60_000 });
 
 test.describe('スライド表示', () => {
   test('規約のページ：「通常｜スライド」の切り替えは出ず、いつもスライドで開く（上のバーも、空なら出ない）。規約のないページ・`data-no-deck` のページは、通常の枠', async ({

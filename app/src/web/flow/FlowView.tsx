@@ -1,13 +1,13 @@
 // フローのページの本文（F77）：`<article id="article" class="flow">`。保存した原本の文字（`usePage` が返す：`serializeFlow` と同じ）から、検査済みの `Flow` を読み（`readFlow`）、配置し（`useFlowLayout`）、キャンバスに描く。
 // **隔離の枠は使わない**：フローは、検査済みの**データ**で、HTML・CSS・JS ではない。カードの文字は、React の文字として出す（`innerHTML`・`dangerouslySetInnerHTML` を使わない）。AI の文字から、CSS・属性・セレクターを作らない。
 // 描いているフロー（検査済み）は、`store/flowSel.ts` へ渡す（左のカード一覧が読む）。ページごとに、作り直す（`App.tsx` が `key` で）：版が進むときは、作り直さず、前の姿勢を保つ。
-// **変更を重ねる**（FL3）：`ui.showChanges` で、前の版（`vN-1`）の `Flow` も取り、**和のグラフ**（`diff.ts`）を配置して、`FlowCanvas` へ、`marks`（カード・線の `id` → 追加・削除・変更）を渡す。v1 には、前の版がない（出さない）。
+// **変更を重ねる**：`ui.showChanges` で、前の版（`vN-1`）の `Flow` も取り、**和のグラフ**（`diff.ts`）を配置して、`FlowCanvas` へ、`marks`（カード・線の `id` → 追加・削除・変更）を渡す。v1 には、前の版がない（出さない）。
 // 左の一覧へ渡すのは、いつも**今の版のフロー**（削除したカードは、一覧に出さない：コメントの付け先は、今の版にある）。変えた項目の見出し・一覧（`FlowChanges`）は、上のバーの右端（`FlowCanvas` へ渡す：図の領域を取らない）。
 // 描いているフロー（`store/flowSel.ts`）を外すのは、アンマウントのとき、**自分のページが、まだ入っているときだけ**（フローからフローへ移るとき、新しい方の登録が先で、古い方の片づけが後に走る）。
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { readFlow } from '../../shared/flow';
 import { usePage } from '../api/queries';
-import type { View } from '../lib/view';
+import type { ArticleProps } from '../contracts';
 import { useFlowSel } from '../store/flowSel';
 import { useUi } from '../store/ui';
 import { overlayFlows } from './diff';
@@ -15,7 +15,7 @@ import { FlowCanvas } from './FlowCanvas';
 import { FlowChanges } from './FlowChanges';
 import { useFlowLayout } from './useFlowLayout';
 
-export function FlowView({ view, markdown }: { view: View; markdown: string }) {
+export function FlowView({ view, markdown }: Pick<ArticleProps, 'view' | 'markdown'>) {
   const flow = useMemo(() => readFlow(markdown), [markdown]);
   const page = `${view.slug}/${view.page}`;
 

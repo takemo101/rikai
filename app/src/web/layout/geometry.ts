@@ -1,5 +1,6 @@
 // 画面の広さ：左の一覧・右のコメントの幅の、上限・既定と、窓の幅の購読。
 import { useSyncExternalStore } from 'react';
+import { SIDE_WIDE_MIN } from '../lib/breakpoints';
 import { PANEL_DEFAULT, PANEL_MIN, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN } from '../lib/storage';
 import { useUi } from '../store/ui';
 
@@ -11,12 +12,6 @@ export const DOC_MIN = 360;
 export const NARROW_MAX = 900;
 export const PANEL_MIN_NARROW = 220;
 export const DOC_MIN_NARROW = 400;
-/**
- * 1100px 以下の窓では、左の一覧を、自動で隠す（保存した sideOpen は、書き換えない）：半画面（720〜1100px）で、本文が読める幅を残すため
- * （左の一覧 230 と右のコメント 380 を並べると、1100px で本文が 490px・900px で 400px しかなかった。0.28.0 で、隠す境界を、788px 未満から、1100px 以下に上げた）。
- * 隠している間は、☰ で、本文の上に重ねて出せる（ドロワー）。1101px からは、保存した開閉
- */
-export const SIDE_AUTO_HIDE_BELOW = 1101;
 /** この幅以下の窓では、右のコメントの既定の幅を、細くする（本文を広く残す）。利用者が取っ手で決めた幅は、そのまま（`effectiveSavedWidth`） */
 export const PANEL_NARROW_BELOW = 1101;
 export const PANEL_DEFAULT_NARROW = 280;
@@ -24,7 +19,8 @@ export const PANEL_DEFAULT_NARROW = 280;
 export const KEY_STEP = 24;
 
 export const isNarrow = (innerWidth: number): boolean => innerWidth <= NARROW_MAX;
-export const sideAutoHidden = (innerWidth: number): boolean => innerWidth < SIDE_AUTO_HIDE_BELOW;
+/** 1100px 以下の窓では、左の一覧を、自動で隠す（保存した sideOpen は、書き換えない：`lib/breakpoints.ts`）。隠している間は、☰ で、本文の上に重ねて出せる（ドロワー）。1101px からは、保存した開閉 */
+export const sideAutoHidden = (innerWidth: number): boolean => innerWidth < SIDE_WIDE_MIN;
 
 /** 左の一覧を、本文の列の横に並べているか：保存した開閉。ただし、自動で隠す窓（1100px 以下）では、並べない */
 export function sideShown(sideOpen: boolean, innerWidth: number): boolean {

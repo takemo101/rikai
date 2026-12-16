@@ -1,6 +1,6 @@
 // 左のカード一覧（`CardList.tsx`）の、キーボードの移動（F77・Q8）：**部品の中の矢印キー**（`Outline`・進み具合の線と同じ。グローバルなショートカットではない）。純粋関数（DOM に触れない）。
 // 一覧は、Tab の止まりが 1 つ（`stopIndex`）。↑↓・Home・End で、カードの間を動く。行の中（カードの項目 → 子ページを開くリンク）は、←→。**修飾キー（Alt・Ctrl・⌘・Shift）つきと、変換中（IME）は、処理しない**。
-import { stepIndex } from '../overlay/strip';
+import { stepIndex } from '../lib/keys';
 
 export interface NavKey {
   key: string;

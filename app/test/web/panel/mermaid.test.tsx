@@ -2,8 +2,7 @@
 // 返信の中の Mermaid：図の置き場を、描く（同じソースは、使い回す）。描けなければ、説明とソース
 import { waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { fillMermaid } from '../../../src/web/doc/render';
-import { svgCacheKey } from '../../../src/web/doc/render/mermaid';
+import { fillMermaid, svgCacheKey } from '../../../src/web/doc/render/mermaid';
 import { applyTheme } from '../../../src/web/lib/theme';
 import { resetAll } from '../helpers';
 import { ai, renderPanel, stubScroll, thread } from './fixtures';

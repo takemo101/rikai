@@ -243,7 +243,7 @@
 枠の中の文を、本物のマウスで選ぶと「コメント」が選択の近くに出る。書いて追加すると、枠の中の強調・番号の丸・右のカード・関連の線・密度ストリップに出て、「AI に送る」で `poll` に `quote`・`prefix`・`suffix`・`where` が届く。**カード・強調の操作**：カードを押すと枠の中の文へスクロールし、カードに触れると文が光る。枠の中の強調を押すと、そのカードが選ばれる。F56（印を隠す）で枠の中の強調が消え、戻すと戻る。**隠れた文字**（タブの切り替え）は、丸も強調も出さず、「見つからない」とは区別する（タブを切り替えると、丸が出入りする）。
 
 - **設計の判断**（ADR：[0081](../decisions/0081-html-page-comments-on-text-model.md)・[0082](../decisions/0082-page-selection-trust.md)）：
-  1. **状態の置き場**：枠 1 つぶんの状態は、ストアに置かず、`htmlpage/pageComments.ts`（React の外のクロージャ）の中に持つ（枠の寿命と同じで、作り直しのたびに古い値の始末が要るため）。画面の部品が読むのは 2 か所だけ：**位置**は `useDoc` の `DocModel` に、`ThreadLoc` の `'frame'` として書く。**選んだ文**は、新しい `htmlpage/pageSel.ts`（Zustand）に書き、`ActionBar` が購読する。
+  1. **状態の置き場**：枠 1 つぶんの状態は、ストアに置かず、`htmlpage/pageComments.ts`（React の外のクロージャ）の中に持つ（枠の寿命と同じで、作り直しのたびに古い値の始末が要るため）。画面の部品が読むのは 2 か所だけ：**位置**は `useDoc` の `DocModel` に、`ThreadLoc` の `'frame'` として書く。**選んだ文**は、新しい `store/pageSel.ts`（Zustand）に書き、`ActionBar` が購読する。
   2. **窓口の `'frame'`**（S0b の窓口に足した）：`store/doc.ts` に `PageFrameRef`（`toScreen`：枠の左上＋座標×縮小率）・`locShape`・`locOrder` を足した。`locEl` 系は `'frame'` で空を返す。`overlay/locs.ts` の `locBoxes`・`locLines`・`locTop`・`badgeTop`・`scrollToLoc` に `'frame'` を足した（矩形は枠の座標のまま持ち、読むときに画面の座標へ直す）。`Connectors.tsx` は `locShape` で端点を決める。番号は、矩形のある位置にだけ付ける。
   3. **`rev` の競合**：古い `located` と `selection` は捨てる。`located` は出した `id` の 1 回だけ受ける。再読み込み（`rev` が戻る）では、矩形と選択を捨てる。
 - **利用者の操作の信頼の 3 段**（設計書にない追加。ADR 0082）：

@@ -8,10 +8,8 @@ import type { Locator, Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, openHtmlTopic } from './page-ui';
-import { count, nextBtn, openDeck, settleBoxes, shot, stage } from './slide-ui';
-
-// 1 件の所要は、実測（`--workers=2`）で最長でも十数秒：既定の 60 秒のままで足りる（数値は変えない：ここに明示する）。
-test.describe.configure({ timeout: 60_000 });
+import { count, nextBtn, openDeck, settleBoxes, stage } from './slide-ui';
+import { shot } from './ui';
 
 const N = 18;
 const NONE = '';

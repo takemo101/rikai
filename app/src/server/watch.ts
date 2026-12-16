@@ -7,7 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ChangedEvent } from '../shared/api';
-import { SLUG_RE, type Store } from './store';
+import { PAGE_ID } from '../shared/types';
+import type { Store } from './store';
 import { readJSON } from './util';
 
 export interface FeedOptions {
@@ -58,7 +59,7 @@ export function createChangeFeed(store: Store, opts: FeedOptions = {}): ChangeFe
       // `.rikai/` がまだない（最初の `new` の前）・読めない：トピックなし。出来たら、次の走査が拾う
     }
     for (const d of dirs) {
-      if (!(d.isDirectory() && SLUG_RE.test(d.name))) continue;
+      if (!(d.isDirectory() && PAGE_ID.test(d.name))) continue;
       const file = path.join(store.base, d.name, 'meta.json');
       const prev = known?.get(d.name);
       try {
@@ -117,7 +118,9 @@ export function createChangeFeed(store: Store, opts: FeedOptions = {}): ChangeFe
           if (watcher === w) watcher = null;
         });
         watcher = w;
-      } catch {}
+      } catch {
+        // 監視を始められない（対象がない・OS の上限）：確認の間隔（下の `poller`）だけで続ける
+      }
     }
     if (pollMs > 0) poller = setInterval(scan, pollMs);
   }

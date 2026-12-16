@@ -4,15 +4,11 @@
 import type { Locator, Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
-
-const SLUG = 'fc';
-const TITLE = '経費の申請';
-
-const card = (id: string, title: string, over: Record<string, unknown> = {}) => ({ id, kind: 'step', title, ...over });
+import { card, cardOf, edgeOf, make, openFlow, SLUG } from './flow-ui';
+import { box } from './ui';
 
 /** 版 1：申請 → 判断 →（はい）上長 →（承認）支払い／（いいえ・`skip`）支払い／（却下）差し戻し →（再申請・`retry`）申請 */
 const V1 = {
-  direction: 'LR',
   cards: [
     card('apply', '申請する', { kind: 'start' }),
     card('check', '金額は 5 万円以上？', { kind: 'decision' }),
@@ -32,7 +28,6 @@ const V1 = {
 
 /** 版 2：`boss` の題を変える（変更）・`audit` を足す（追加）・`reject` を消す（削除）・`skip` の先を `audit` へ（つなぎ替え：`id` つき＝変更）・`boss>pay` を `boss>audit`＋`audit>pay` へ */
 const V2 = {
-  direction: 'LR',
   cards: [
     card('apply', '申請する', { kind: 'start' }),
     card('check', '金額は 5 万円以上？', { kind: 'decision' }),
@@ -52,22 +47,8 @@ const V2 = {
 /** 版 3：`audit` の題だけを変える（`reject` は、版 2 にもない：版 3 では、削除として出ない） */
 const V3 = { ...V2, cards: V2.cards.map((c) => (c.id === 'audit' ? { ...c, title: '抜き取りで監査する' } : c)) };
 
-async function make(app: RikaiApp, flow: unknown = V1): Promise<void> {
-  const made = await app.cli(['new', SLUG, '--flow', '--title', TITLE], JSON.stringify(flow));
-  expect(made.code, made.stdout.slice(0, 300)).toBe(0);
-}
 const revise = (app: RikaiApp, flow: unknown) => app.apply({ revisions: [{ page: 'root', flow }] }, { topic: SLUG });
 
-async function openFlow(page: Page, hash = `#/${SLUG}/root`): Promise<void> {
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, hash);
-  await expect(page.locator('#top-title')).toHaveText(TITLE);
-  await expect(page.locator('#article.flow .fc').first()).toBeVisible();
-}
-
-const cardOf = (page: Page, id: string) => page.locator(`#article [data-card="${id}"]`);
-const edgeOf = (page: Page, id: string) => page.locator(`#article g.fe[data-edge="${id}"]`);
 const item = (page: Page, target: 'card' | 'edge', id: string) =>
   page.locator(`.flowchg [data-target="${target}"][data-id="${id}"]`);
 const toggle = (page: Page) => page.locator('.flowchg button.fch-head');
@@ -76,12 +57,6 @@ async function openChanges(page: Page): Promise<void> {
   if ((await toggle(page).getAttribute('aria-expanded')) !== 'true') await toggle(page).click();
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
 }
-const box = async (loc: Locator) => {
-  const b = await loc.boundingBox();
-  if (!b) throw new Error('見えません');
-  return b;
-};
-
 type Mark = 'add' | 'del' | 'chg';
 /** 要素（その外・中を含む）に付いた印のクラス（`flow-mark-add|del|chg`）。なければ null */
 const markOf = (loc: Locator): Promise<Mark | null> =>
@@ -103,13 +78,11 @@ const idsOf = async (page: Page) => ({
   ).sort(),
 });
 
-test.describe.configure({ timeout: 60_000 });
-
 test('版 2：追加・変更・削除の印（削除したカード・線は、図に残る）。印のないものは、印なし。切り替えは「通常｜変更を重ねる」だけ', async ({
   app,
   page,
 }) => {
-  await make(app);
+  await make(app, V1);
   await revise(app, V2);
   await openFlow(page);
   await expect(page.locator('.flowchg')).toBeVisible();
@@ -161,9 +134,9 @@ test('版 2：追加・変更・削除の印（削除したカード・線は、
 });
 
 test('v1 には、前の版がない：一覧も、印も、切り替えも出ない', async ({ app, page }) => {
-  await make(app);
+  await make(app, V1);
   await revise(app, V2);
-  await openFlow(page, `#/${SLUG}/root/v1`);
+  await openFlow(page, { hash: `#/${SLUG}/root/v1` });
   await expect(page.locator('#docbar .pastver')).toBeVisible();
   await expect(page.locator('.flowchg')).toHaveCount(0);
   await expect(page.locator('#article [class*="flow-mark-"]')).toHaveCount(0);
@@ -173,7 +146,7 @@ test('v1 には、前の版がない：一覧も、印も、切り替えも出�
 });
 
 test('同じカード・線は、重ねる前後で、`id` が同じ。重ねると、削除したカード・線だけが増える', async ({ app, page }) => {
-  await make(app);
+  await make(app, V1);
   await revise(app, V2);
   await openFlow(page);
   await expect(cardOf(page, 'reject')).toBeVisible();
@@ -211,7 +184,7 @@ test('一覧の項目を押すと、そのカードへ移る（選ぶ・拡大�
   app,
   page,
 }) => {
-  await make(app);
+  await make(app, V1);
   await revise(app, V2);
   await openFlow(page);
   await expect(cardOf(page, 'reject')).toBeVisible();
@@ -249,7 +222,7 @@ test('3 版目は、2 版目との差（`reject` は、版 2 で消えている�
   app,
   page,
 }) => {
-  await make(app);
+  await make(app, V1);
   await revise(app, V2);
   await revise(app, V3);
   await openFlow(page);
@@ -260,7 +233,7 @@ test('3 版目は、2 版目との差（`reject` は、版 2 で消えている�
   await expect(cardOf(page, 'reject')).toHaveCount(0);
   await expect(page.locator('#article [class*="flow-mark-"]')).not.toHaveCount(0);
   // 過去の版 v2：v1 との差（`reject` は削除）
-  await openFlow(page, `#/${SLUG}/root/v2`);
+  await openFlow(page, { hash: `#/${SLUG}/root/v2` });
   await expect(page.locator('#docbar .pastver')).toBeVisible();
   await expect(cardOf(page, 'reject')).toBeVisible();
   expect(await markOf(cardOf(page, 'reject'))).toBe('del');
@@ -269,22 +242,22 @@ test('3 版目は、2 版目との差（`reject` は、版 2 で消えている�
 });
 
 test('変わりがない版：一覧に「変わった所はありません」。向きが変わったときは、その旨', async ({ app, page }) => {
-  await make(app);
+  await make(app, V1);
   await revise(app, V1);
   await openFlow(page);
   await expect(page.locator('.flowchg')).toContainText('変わった所はありません');
   await expect(page.locator('.flowchg .fch-list')).toHaveCount(0);
   await expect(page.locator('#article [class*="flow-mark-"]')).toHaveCount(0);
-  await revise(app, { ...V1, direction: 'TB' });
+  await revise(app, { ...V1, direction: 'LR' });
   await expect(page.locator('.flowchg')).toContainText('向きが変わりました');
-  await expect(page.locator('.fb-info').first()).toHaveText('向き：上から下');
+  await expect(page.locator('.fb-info').first()).toHaveText('向き：左から右');
 });
 
 test('ダーク：一覧の印の文字・枠が読める（コントラスト）。ライトとダークで、一覧の地が変わる。見出しの数も読める', async ({
   app,
   page,
 }) => {
-  await make(app);
+  await make(app, V1);
   await revise(app, V2);
   await openFlow(page);
   await expect(page.locator('.flowchg')).toBeVisible();
@@ -323,7 +296,7 @@ test('狭い窓（520px）：一覧は、窓からはみ出さず、図を潰さ
   app,
   page,
 }) => {
-  await make(app);
+  await make(app, V1);
   await revise(app, V2);
   await page.setViewportSize({ width: 520, height: 800 });
   await openFlow(page);
@@ -356,7 +329,7 @@ const chainOf = (n: number, prefix: string, extra: boolean) => {
       cards.push(card(`x${String(i).padStart(2, '0')}`, `追加 ${i} の手順`));
       edges.push({ from: id, to: `x${String(i).padStart(2, '0')}`, label: `分岐 ${i}` });
     }
-  return { direction: 'LR', cards, edges };
+  return { cards, edges };
 };
 
 test('変更の一覧：既定はたたむ（常時表示の帯は、図を押さえない）。見出し（追加・変更・削除）を押すと、広げる／たたむ（aria-expanded・24px 以上）。広げても、図に重なる（図の領域は縮まない）・最大で画面の 40%・中でスクロール', async ({

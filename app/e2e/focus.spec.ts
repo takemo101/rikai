@@ -5,11 +5,10 @@ import type { Locator, Page } from '@playwright/test';
 import { contrast as contrastOf, lum, rgbOf } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 import { type ReadPng, readPng } from './png';
-import { makeSquarePng } from './samples';
+import { lines, makeSquarePng } from './samples';
 import { appFramesReady, blockRef, box, clickUntilPicked, dragBox, postComment, stableBox, submitAll, ui } from './ui';
 
 const BT = '```';
-const lines = (...l: string[]) => `${l.join('\n')}\n`;
 
 // ---- 作り物の資料 ----
 const SQ = { x: 1200, y: 300, w: 40, h: 30 }; // 緑の四角（画像の画素）
@@ -850,7 +849,6 @@ test.describe('拡大表示：生の <img>（ブロックそのものが画像�
     page,
     app,
   }) => {
-    const u = ui(page);
     await page.setViewportSize({ width: 1360, height: 900 });
     await app.switchTopic(page, 'fv-raw', '生の画像', RAW, ASSETS);
     await expect(rawImg(page)).toHaveCount(1);
@@ -898,7 +896,6 @@ test.describe('拡大表示：生の <img>（ブロックそのものが画像�
     expect(item.anchor.label).toBe('画像: 生の緑の一部');
     const png = readPng(fs.readFileSync(item.new[0].images[0] as string));
     expect(greenShare(png)).toBeGreaterThan(0.97);
-    void u;
   });
 });
 

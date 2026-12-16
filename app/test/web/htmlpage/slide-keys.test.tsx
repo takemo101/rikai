@@ -4,6 +4,7 @@
 // 枠の中の実際のキー（橋）は `test/server/appframe-deck-bridge.test.ts`、実際の Chrome は `e2e/slide-keys.spec.ts`。
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { type PageDoc, parsePageDoc } from '../../../src/shared/htmlpage-bridge';
 import { App } from '../../../src/web/App';
 import { createPageSlides } from '../../../src/web/htmlpage/pageSlides';
 import { createKeyGate, keyTargetBlocked, slideKeyDir, slideKeysBlocked } from '../../../src/web/htmlpage/slideKeys';
@@ -479,7 +480,7 @@ describe('版を並べて比べる画面の枠（`compare: true`）：`key` で�
     const store = createSlidesStore();
     const ps = createPageSlides(iframe, { key: 'cmp', store, compare });
     const fx = deckFixture(SPECS);
-    ps.onMessage(fx.docMessage);
+    ps.onDoc(parsePageDoc(fx.docMessage, { deck: true }) as PageDoc);
     ps.onMessage(fx.slidesMsg);
     ps.onMessage(slideStateMessage(1, 0));
     // 画面の本文の置き場も「動かしてよい」状態にして、比べる枠の判定だけを見る

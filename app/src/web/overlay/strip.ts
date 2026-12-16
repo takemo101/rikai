@@ -92,24 +92,6 @@ export function tabStop(
   return ids.find(mine) ?? ids[0] ?? null;
 }
 
-/** 矢印キー・Home・End での、次の位置（範囲の外へは出ない。他のキーは null） */
-export function stepIndex(key: string, i: number, count: number): number | null {
-  switch (key) {
-    case 'ArrowDown':
-    case 'ArrowRight':
-      return Math.min(count - 1, i + 1);
-    case 'ArrowUp':
-    case 'ArrowLeft':
-      return Math.max(0, i - 1);
-    case 'Home':
-      return 0;
-    case 'End':
-      return count - 1;
-    default:
-      return null;
-  }
-}
-
 /** 目盛り 1 つの押せる範囲の、上下の半分の長さの上限（px）。見える線（3〜5px）の高さより、ずっと大きく取る（離れた目盛りの押せる高さは 24px） */
 export const HIT_HALF = 12;
 

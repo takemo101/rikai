@@ -6,8 +6,8 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { articleFrame, type Box, dragInFrame, highlightTexts, pickBtn, screenRect, textRects } from './page-ui';
 import { CDECK, deckOf, S_EXPIRED, S_INTRO, S_TOKEN, withId } from './slide-comments-samples';
-import { card, count, nextBtn, openDeck, shot } from './slide-ui';
-import { clickAtUntilPicked, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
+import { card, count, nextBtn, openDeck } from './slide-ui';
+import { clickAtUntilPicked, dragBox, fillAndAdd, settled, shot, stableBox, submitAll, ui } from './ui';
 
 const SLUG = 'dk';
 const LABEL = { confused: 'このスライドが、わかりません', example: '具体例で説明してください' };
@@ -97,7 +97,7 @@ test.describe('スライド表示：コメント', () => {
     await u.threads.nth(1).locator('.th-head').click();
     await expect(count(page)).toHaveText('3 / 4');
     await expect(u.bno).toHaveCount(1);
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(1200); // 起きないこと（否定）の確認
     await expect(count(page)).toHaveText('3 / 4'); // 前のカードの待ちが、あとから戻さない
   });
 
@@ -242,7 +242,6 @@ test.describe('スライド表示：ワンクリックのラベル', () => {
     const post = (): Promise<{ thread: string }> =>
       page2.evaluate(
         async ({ a, slug }) => {
-          const t = new URLSearchParams(location.search).get('t');
           const r = await fetch('/api/comment', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -255,7 +254,6 @@ test.describe('スライド表示：ワンクリックのラベル', () => {
               images: [],
             }),
           });
-          void t;
           return r.json();
         },
         { a: anchor, slug: SLUG },

@@ -1,4 +1,4 @@
-// 「変更を重ねる」の、変えた項目（F77・FL3）：図の上のバーの右端に、見出し「追加 n・変更 n・削除 n」（カード・線の合計）。**見出しを押すと、一覧を【広げる｜たたむ】**（既定：たたむ。`aria-expanded`）。
+// 「変更を重ねる」の、変えた項目（F77）：図の上のバーの右端に、見出し「追加 n・変更 n・削除 n」（カード・線の合計）。**見出しを押すと、一覧を【広げる｜たたむ】**（既定：たたむ。`aria-expanded`）。
 // 広げた一覧は、**図に重ねて**出す（図の領域を縮めない・最大で画面の 40%・中でスクロール）。常時出す帯は、図を上から圧迫するので、置かない。外を押す・Esc・項目を押す、で、たたむ（焦点は、見出しへ戻る）。
 // 項目を押すと、そのカードへ移る（線は、線を選んで、元のカードへ寄せる）。**色だけにしない**：印の名前（追加・変更・削除）と、変えた項目の名前（題・色…）を、文字で出す。文字は、React の文字として出す（`innerHTML` を使わない）。
 // 図に重ねる印は、`FlowCanvas` が、`marks`（`diff.ts` が作る）で描く。ここは、見出しと一覧だけ。
@@ -6,10 +6,9 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
 import { useFlowSel } from '../store/flowSel';
-import type { FlowChange, FlowMark, FlowOverlay } from './diff';
-import './flowdiff.css';
+import type { FlowChange, FlowOverlay } from './diff';
+import { DIFF_MARK } from './diffMarks';
 
-const MARK_LABEL: Record<FlowMark, string> = { add: '追加', chg: '変更', del: '削除' };
 const TARGET_LABEL = { card: 'カード', edge: '線' } as const;
 
 /** 項目を押した：カードは、選んで中央へ。線は、線を選び、元のカードを中央へ（`reveal` は、カードのためのもの） */
@@ -20,7 +19,7 @@ function go(c: FlowChange): void {
     return;
   }
   flowSel.select({ kind: 'edge', id: c.id });
-  useFlowSel.setState((s) => ({ reveal: { kind: 'card' as const, id: c.go, n: (s.reveal?.n ?? 0) + 1 } }));
+  flowSel.revealCard(c.go);
 }
 
 export function FlowChanges({ overlay }: { overlay: FlowOverlay }) {
@@ -111,13 +110,13 @@ export function FlowChanges({ overlay }: { overlay: FlowOverlay }) {
                   data-change={c.mark}
                   data-target={c.target}
                   data-id={c.id}
-                  title={`${MARK_LABEL[c.mark]}：${TARGET_LABEL[c.target]}「${c.text}」${c.fields.length ? `（${c.fields.join('・')}）` : ''}`}
+                  title={`${DIFF_MARK[c.mark].label}：${TARGET_LABEL[c.target]}「${c.text}」${c.fields.length ? `（${c.fields.join('・')}）` : ''}`}
                   onClick={() => {
                     go(c);
                     close(true); // 選んだら、たたむ（一覧が、選んだカードを覆わない）
                   }}
                 >
-                  <span className="fch-mark">{MARK_LABEL[c.mark]}</span>
+                  <span className="fch-mark">{DIFF_MARK[c.mark].label}</span>
                   <span className="fch-kind">{TARGET_LABEL[c.target]}</span>
                   <span className="fch-text">{c.text}</span>
                   {c.fields.length ? <span className="fch-fields">{c.fields.join('・')}</span> : null}

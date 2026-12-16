@@ -8,11 +8,19 @@ import { expect, type RikaiApp, test } from './fixtures';
 import { EXPLAINER } from './page-samples';
 import { articleFrame, dragInFrame, innerLocator, openHtml, textRects } from './page-ui';
 import { makePng } from './samples';
-import { flushRender, shot } from './slide-ui';
-import { addTextComment, box, clickUntilPicked, dragBox, dragSelect, fillAndAdd, settled, stableBox, ui } from './ui';
-
-// 1 件の所要は、実測（`--workers=2`）で最長でも十数秒：既定の 60 秒のままで足りる（数値は変えない：ここに明示する）。
-test.describe.configure({ timeout: 60_000 });
+import { flushRender } from './slide-ui';
+import {
+  addTextComment,
+  box,
+  clickUntilPicked,
+  dragBox,
+  dragSelect,
+  fillAndAdd,
+  settled,
+  shot,
+  stableBox,
+  ui,
+} from './ui';
 
 declare global {
   interface Window {

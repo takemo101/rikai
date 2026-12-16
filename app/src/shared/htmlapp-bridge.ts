@@ -6,7 +6,7 @@
 
 // **見えない・紛らわしい文字は、見える形にする**（`reveal`：`shared/reveal.ts`）。ここでは、検査の段階（`parsePick`・`parseState`）で、**枠から来た文字列（selector・text・styles の値・state の文字列とキー）に、一度だけ**かける。
 // 保存・送信の形の検査（`parseFrameMeta`）も、同じ関数を通す（すでに見える形のものは、そのまま：何度かけても同じ。サーバーは、画面を信用せず、もう一度かける）。長さの上限は、置き換えの前の長さで測り（`shownLength`）、置き換えのあとの `state` が 8KB を超えたら捨てる（置き換えで、上限を迂回できない）。
-import { exactKeys, flat, int, isObj, type Obj, onlyKeys, parseBare, rectOf } from './frame-check';
+import { byteLength, exactKeys, flat, int, isObj, type Obj, onlyKeys, parseBare, rectOf } from './frame-check';
 import { IMG_OUT_MAX_SIDE } from './image';
 import { reveal, SELECTOR_MAX, shownLength } from './reveal';
 import type { Anchor, FrameMeta, FramePick } from './types';
@@ -125,8 +125,6 @@ export function parsePick(data: unknown): PickInfo | null {
   if (!exactKeys(data, ['__rikai', 'type', ...PICK_FIELDS])) return null;
   return pickFields(data, rawLength);
 }
-
-const byteLength = (s: string): number => new TextEncoder().encode(s).length;
 
 /** JSON の値が、深さ・要素数・文字列の長さの上限の中か（循環は、JSON.parse の結果にはない） */
 function withinLimits(v: unknown, len: Len): boolean {

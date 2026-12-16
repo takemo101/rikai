@@ -9,7 +9,7 @@ import { imgUrl } from './logic';
 import { useDraftImgs, useImageAttach } from './useImageAttach';
 
 interface Props {
-  /** 入力欄のキー（`composer`・`reply-<スレッド ID>`） */
+  /** 入力欄のキー（`COMPOSER_IMG_KEY`・`replyImgKey(スレッド ID)`：`store/slices/composer.ts`） */
   imgKey: string;
   slug: string;
 }

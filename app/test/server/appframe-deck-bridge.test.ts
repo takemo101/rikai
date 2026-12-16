@@ -5,14 +5,8 @@ import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, test } from 'vitest';
 import { deckFragments, THUMB_FRAGMENT } from '../../src/server/appframe-deck-bridge';
 import { PAGE_BRIDGE_SOURCE, pageBridgeSource } from '../../src/server/appframe-page-bridge';
-import {
-  parseKey,
-  parseNav,
-  parsePageDoc,
-  parseSlideState,
-  parseSlides,
-  parseSlideThumb,
-} from '../../src/shared/htmlpage-bridge';
+import { parseKey, parseNav, parseSlideState, parseSlides, parseSlideThumb } from '../../src/shared/deck-bridge';
+import { parsePageDoc } from '../../src/shared/htmlpage-bridge';
 import { SLIDES_MAX } from '../../src/shared/slides';
 import { dispatchTrusted, dispatchTrustedKey } from '../support/trusted-event';
 
@@ -601,7 +595,7 @@ describe('縮小図（`thumb-req` → `slide-thumb`）：生きている DOM に
     f.advance(2000);
     const { doc, slides } = f.parsed();
     expect(doc && slides).toBeTruthy();
-    const { parseSlideThumb } = await import('../../src/shared/htmlpage-bridge');
+    const { parseSlideThumb } = await import('../../src/shared/deck-bridge');
     expect(parseSlideThumb(f.of('slide-thumb')[0], 's7', slides as NonNullable<typeof slides>, 'thumb')).toEqual({
       id: 's7',
       slide: 0,

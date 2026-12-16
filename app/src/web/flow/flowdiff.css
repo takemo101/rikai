@@ -1,5 +1,5 @@
-/* 「変更を重ねる」の、変えた項目（F77・FL3）：上のバーの右端の見出し（追加 n・変更 n・削除 n）と、押して広げる一覧。一覧は、バーの下に、**図に重ねて**出す（図の領域を縮めない・最大で画面の 40%・中でスクロール）。
-   色は、トークン（ライト・ダークとも）。**色だけで区別しない**：印の名前（追加・変更・削除）を、文字で出す。押す場所は 24px 以上。図の印（カード・線の枠）は、`flow.css`（`flow-mark-*`）。 */
+/* 「変更を重ねる」の、変えた項目（F77）：上のバーの右端の見出し（追加 n・変更 n・削除 n）と、押して広げる一覧。一覧は、バーの下に、**図に重ねて**出す（図の領域を縮めない・最大で画面の 40%・中でスクロール）。
+   色は、トークン（ライト・ダークとも）。**色だけで区別しない**：印の名前（追加・変更・削除）を、文字で出す。押す場所は 24px 以上。図の印（カード・線の枠：`flow-mark-*`）は、この下。 */
 .flowchg { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 4px 8px; font-size: var(--fs-s); color: var(--ink-2); }
 .fch-head { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 28px; padding: 2px 8px; font: inherit; font-size: var(--fs-s); color: var(--ink-2); text-align: left; }
 button.fch-head { background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r); cursor: pointer; }
@@ -35,3 +35,22 @@ button.fch-head[aria-expanded="true"] { border-color: var(--accent); }
   .fch-panel { left: 8px; width: auto; }
   .fch-text { max-width: 22ch; }
 }
+
+/* 版の違いの印（`FlowCanvas` の `marks` で渡す）：追加＝緑の実線・変更＝琥珀の実線・削除＝赤の破線＋題の取り消し線（薄めすぎない：ダークでも、読める）。記号と文字（`+ 追加`・`≠ 変更`・`− 削除`）も出す。色だけで区別しない（破線・取り消し線・記号・文字） */
+.fc.flow-mark-add { --tn: var(--ok); }
+.fc.flow-mark-chg { --tn: var(--warn); }
+.fc.flow-mark-del { --tn: var(--err); border-style: dashed; opacity: 0.8; }
+.fc.flow-mark-del .fc-title { text-decoration: line-through; text-decoration-thickness: 1.5px; text-decoration-color: var(--err); }
+.fc.k-decision.flow-mark-del .fc-shape polygon { stroke-dasharray: 6 4; }
+.fc-diff { flex: none; padding: 0 6px; font-weight: 700; color: var(--tn); border: 1px solid var(--tn); border-radius: 8px; }
+.fe.flow-mark-add .fe-line { stroke: var(--ok); stroke-width: 2.5px; }
+.fe.flow-mark-chg .fe-line { stroke: var(--warn); stroke-width: 2.5px; }
+.fe.flow-mark-del .fe-line { stroke: var(--err); stroke-dasharray: 6 4; }
+.fe-label.flow-mark-add { border-color: var(--ok); }
+.fe-label.flow-mark-chg { border-color: var(--warn); }
+.fe-label.flow-mark-del { border-color: var(--err); border-style: dashed; opacity: 0.8; }
+.fe-dm { flex: none; font-weight: 700; }
+.fe-diff { position: absolute; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 24px; height: 24px; font-size: 13px; font-weight: 700; line-height: 1; color: var(--ink-2); background: var(--fl-card); border: 1.5px solid var(--fl-line); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.fe-diff.flow-mark-add { color: var(--ok); border-color: var(--ok); }
+.fe-diff.flow-mark-chg { color: var(--warn); border-color: var(--warn); }
+.fe-diff.flow-mark-del { color: var(--err); border-color: var(--err); border-style: dashed; }

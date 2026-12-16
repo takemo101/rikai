@@ -12,6 +12,7 @@ import {
   type SlideItem,
 } from '../../../shared/slides';
 import { pptxFileName } from '../../lib/download';
+import { base64Bytes } from '../../lib/image';
 import type { View } from '../../lib/view';
 import { ExportError, formatSize, MAX_BYTES } from './exportCommon';
 import { buildPptx, PPTX_MIME, type PptxSlide } from './pptx';
@@ -43,7 +44,7 @@ export interface PptxOptions {
   now?: () => Date;
 }
 
-type Reason = Extract<CaptureResult, { ok: false }>['reason'];
+type Reason = Exclude<Extract<CaptureResult, { ok: false }>['reason'], 'aborted'>;
 interface Miss {
   n: number;
   title: string;
@@ -57,7 +58,6 @@ const HINT: Record<Reason, string> = {
   invalid: '撮った画像を、受け取れませんでした',
   changed: '撮っている間に、資料の内容が変わりました',
   closed: 'スライドの表示が、閉じられました',
-  aborted: '',
 };
 /** 止めて、利用者に、もう一度を勧める理由（資料・枠の側の変化：続けても、意味がない） */
 const STOP: Record<Reason, boolean> = {
@@ -66,7 +66,6 @@ const STOP: Record<Reason, boolean> = {
   invalid: false,
   changed: true,
   closed: true,
-  aborted: false,
 };
 
 /** 撮れなかったスライドの案内（番号と題。5 つまで：多いときは「ほか n 枚」）。ファイルは、作っていない */
@@ -83,12 +82,7 @@ function missMessage(misses: readonly Miss[]): string {
 }
 
 /** `data:image/png;base64,…` の本体を、バイト列にする（`capture` が、形を検査済み） */
-function pngBytes(dataUrl: string): Uint8Array {
-  const bin = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
+const pngBytes = (dataUrl: string): Uint8Array => base64Bytes(dataUrl.slice(dataUrl.indexOf(',') + 1));
 
 /** 資料の題：トピックの題（Markdown でないページは、ページの題を足す）。`docProps/core.xml` の `dc:title` */
 export function deckTitle(view: Pick<View, 'topic' | 'page' | 'pages' | 'slug'>): string {
@@ -125,8 +119,8 @@ export async function exportPptx(view: View, src: PptxSource, opts: PptxOptions 
     const item = items[i] as SlideItem;
     opts.onProgress?.(i + 1, total);
     const r = await capture(i, item.id, opts.signal);
-    if (!r.ok && r.reason === 'aborted') throw new ExportCancelled();
     if (!r.ok) {
+      if (r.reason === 'aborted') throw new ExportCancelled();
       misses.push({ n: i + 1, title: item.title || `スライド ${i + 1}`, reason: r.reason });
       if (STOP[r.reason]) break;
       continue;

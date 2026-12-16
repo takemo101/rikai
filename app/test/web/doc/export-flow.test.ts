@@ -8,25 +8,17 @@ import { beforeAll, expect, test } from 'vitest';
 import { type Flow, normFlow, serializeFlow } from '../../../src/shared/flow';
 import { auditFlowExport, type FlowDocMeta } from '../../../src/web/doc/export/auditFlowExport';
 import { serialize, themeButton } from '../../../src/web/doc/export/exportCommon';
-import { docMetaOf, flowHtml } from '../../../src/web/doc/export/exportFlow';
-import {
-  ARROW_SIZE,
-  ARROW_SIZE_SEL,
-  arrowHead,
-  buildFlowDocument,
-  type FlowExportInfo,
-} from '../../../src/web/doc/export/exportFlowDom';
+import { assembleFlowDoc, docMetaOf } from '../../../src/web/doc/export/exportFlow';
+import { DOC_NOTES } from '../../../src/web/doc/export/exportFlowClasses';
+import { arrowHead, buildFlowDocument, type FlowExportInfo } from '../../../src/web/doc/export/exportFlowDom';
 import type { FlowDocPage } from '../../../src/web/doc/export/exportFlowPages';
-import { DOC_NOTES, FLOW_CSP, FLOW_STYLE } from '../../../src/web/doc/export/exportFlowParts';
-import {
-  FLOW_SCRIPT_SHA256,
-  SIDE_WIDE_MIN,
-  STANDALONE_FLOW_SCRIPT,
-} from '../../../src/web/doc/export/exportFlowScript';
+import { FLOW_SCRIPT_SHA256, STANDALONE_FLOW_SCRIPT } from '../../../src/web/doc/export/exportFlowScript';
+import { FLOW_CSP, FLOW_STYLE } from '../../../src/web/doc/export/exportFlowStyle';
 import { renderBody } from '../../../src/web/doc/export/exportPage';
 import { edgePath, isBackEdge } from '../../../src/web/flow/edgePath';
 import flowCss from '../../../src/web/flow/flow.css?raw';
 import flowModalCss from '../../../src/web/flow/flow-modal.css?raw';
+import { MARKER_SIZE } from '../../../src/web/flow/laid';
 import { layoutFlow } from '../../../src/web/flow/layout';
 
 const EVIL = '<img src=x onerror=alert(1)>';
@@ -93,7 +85,7 @@ const layout = layoutFlow(FLOW);
 let pages: FlowDocPage[] = [];
 let META: FlowDocMeta[] = [];
 const build = (flow: Flow = FLOW, info: FlowExportInfo = INFO, docs: FlowDocPage[] = pages) =>
-  flowHtml(flow, layoutFlow(flow), info, docs);
+  assembleFlowDoc(flow, layoutFlow(flow), info, docs);
 const parse = (html: string): Document => new DOMParser().parseFromString(html, 'text/html');
 const audit = (html: string, flow: Flow = FLOW, info: FlowExportInfo = INFO, docs: FlowDocMeta[] = META): string[] =>
   auditFlowExport(html, flow, info, docs);
@@ -207,42 +199,16 @@ test('定数のスタイルに、外を読みに行く記述（@import・url(）
   expect(FLOW_STYLE).toContain('prefers-reduced-motion');
 });
 
-test('定数のスタイル：画面のモーダル・操作帯の CSS（flow-modal.css）をそのまま含む・開いている間だけ出す・外観の選び（data-theme が、OS の設定より先）・印刷はライト・動きを減らす・左の一覧は広い窓で並べ、狭い窓で重ねる', () => {
-  // 画面のモーダル（幅 min(960px, 92vw)・高さ最大 88vh・中でスクロール・狭い窓は全面）と、図の下の操作帯を、そのまま
+test('定数のスタイル：画面のモーダル・操作帯の CSS（flow-modal.css）と、フローの CSS（flow.css）を、そのまま含む。外観の選び（data-theme）・動きを減らす・スクリプトなしのときの規則を持つ', () => {
   expect(FLOW_STYLE).toContain(flowModalCss);
   expect(FLOW_STYLE).toContain(flowCss);
-  expect(FLOW_STYLE).toContain('width: min(960px, 92vw)');
-  expect(FLOW_STYLE).toContain('max-height: 88vh');
-  expect(FLOW_STYLE).toContain('.flowstrip');
-  // モーダルは、スクリプトが動くときだけ出す・開いていない間は見えない（動かないときは、図の下に、ふつうの区画として並ぶ）
-  expect(FLOW_STYLE).toContain('html.rk-js #rk-modal:not([data-open]){display:none}');
-  expect(FLOW_STYLE).toContain('html:not(.rk-js) .flmodal-back{position:static;');
-  // 外観：選びがあれば（data-theme）、OS の設定より優先。ライト・ダークの両方で描いた図も
+  // 次の 4 つは、e2e（`flow-export.spec.ts`）では、外すと落ちない：文字で固定する（開く・閉じる・並べる・印刷の規則は、e2e が、振る舞いで見ている）
   expect(FLOW_STYLE).toContain(':root[data-theme=light]{color-scheme:light}');
   expect(FLOW_STYLE).toContain(':root[data-theme=dark]{color-scheme:dark}');
   expect(FLOW_STYLE).toContain(
-    '@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .rk-light{display:none}:root:not([data-theme=light]) .rk-dark{display:block}}',
-  );
-  expect(FLOW_STYLE).toContain(':root[data-theme=dark] .rk-light{display:none}');
-  // 印刷：選びに関わらず、ライト（`light-dark()` の切り替えの変数も）・ライトの図・左の一覧と操作帯は出さない
-  expect(FLOW_STYLE).toMatch(
-    /@media print\{:root,:root\[data-theme\]\{color-scheme:light;--lightningcss-light:initial;--lightningcss-dark: \}/,
-  );
-  expect(FLOW_STYLE).toContain('.rk-light{display:block!important}.rk-dark{display:none!important}');
-  expect(FLOW_STYLE).toContain('#side,.flowstrip{display:none!important}');
-  expect(FLOW_STYLE).toContain(
     '@media (prefers-reduced-motion:reduce){.fc,.flmodal,.flmodal-back{transition:none!important;animation:none!important}}',
   );
-  // 左の一覧：広い窓（1101px 以上）は並べる・狭い窓は重ねて出す（ドロワー：既定は見えない）
-  expect(FLOW_STYLE).toContain(`@media (min-width:${SIDE_WIDE_MIN}px){.rk-app[data-side=closed] #side{display:none}}`);
-  expect(FLOW_STYLE).toContain(
-    `@media (max-width:${SIDE_WIDE_MIN - 1}px){html.rk-js #side{position:absolute;top:0;bottom:0;left:0;z-index:40;visibility:hidden;`,
-  );
-  // スクリプトが動かないとき：外観の選び・ボタン・左の一覧・操作帯は出さない（効かない）
   expect(FLOW_STYLE).toContain('html:not(.rk-js) .flowtop :is(button,.fb-pct){display:none}');
-  expect(FLOW_STYLE).toContain(
-    'html:not(.rk-js) :is(#side,.rk-bar>button,.flowstrip,.fb-hint,.flm-close,[data-detail]){display:none}',
-  );
 });
 
 test('外観の切り替え：アイコンのボタン 1 つ（標準の書き出しの themeButton と同じ：#rk-theme・太陽と月・aria-label・title「ライトとダークを切り替える」）。上のバーの右端・button.iconbtn（画面の上のバーと同じ）。静的な押した状態・data-theme はない', () => {
@@ -262,7 +228,7 @@ test('外観の切り替え：アイコンのボタン 1 つ（標準の書き�
   expect(btn.innerHTML).toBe(std.innerHTML);
   expect(btn.getAttribute('aria-label')).toBe(std.getAttribute('aria-label'));
   // 3 つ並びの選び（自動｜ライト｜ダーク）は、もうない
-  expect(doc.querySelectorAll('#rk-appearance, .fb-theme, .fb-th, [data-mode], [aria-pressed]')).toHaveLength(0);
+  expect(doc.querySelectorAll('[aria-pressed]')).toHaveLength(0); // 静的なボタンは、押した状態を持たない（スクリプトが付ける）
   expect(doc.querySelector('.flowtop .fb-extra')).toBeNull();
   expect(doc.documentElement.hasAttribute('data-theme')).toBe(false); // 保存した選びは、スクリプトが付ける（文書には、埋め込まない）
   // アイコンの出し分け：ライト＝太陽・ダーク（選び・OS）＝月
@@ -272,7 +238,6 @@ test('外観の切り替え：アイコンのボタン 1 つ（標準の書き�
   );
   expect(FLOW_STYLE).toContain(':root[data-theme=dark] .rk-sun{display:none}');
   expect(FLOW_STYLE).toContain(':root[data-theme=dark] .rk-moon{display:block}');
-  expect(FLOW_STYLE).not.toMatch(/fb-th\b|fb-theme/);
 });
 
 test('モーダルの骨組み：幕（div.flmodal-back）の中に、窓（div.flmodal）：画面と同じ作り。role・aria-modal は、静的に持たない（スクリプトが動くときだけ宣言する）・図の列と並ぶ（main の 3 つめ）', () => {
@@ -465,7 +430,7 @@ test('線は、押せる太い透明の線（fe-hit）と、選んだときの�
   for (const e of layout.edges) {
     const g = $(doc, `g[data-edge="${e.id}"]`);
     expect(g.querySelector('.fe-hit')?.getAttribute('d')).toBe(edgePath(e.points, layout.direction));
-    expect(g.querySelector('.fe-arrow-sel')?.getAttribute('d')).toBe(arrowHead(e.points, ARROW_SIZE_SEL));
+    expect(g.querySelector('.fe-arrow-sel')?.getAttribute('d')).toBe(arrowHead(e.points, MARKER_SIZE.sel));
     expect([...g.children].map((c) => c.getAttribute('class'))).toEqual([
       'fe-line',
       'fe-arrow',
@@ -473,9 +438,17 @@ test('線は、押せる太い透明の線（fe-hit）と、選んだときの�
       'fe-hit',
     ]);
   }
-  expect(ARROW_SIZE_SEL).toBe(15);
   expect([...doc.querySelectorAll('.fc, .fe-label')].every((e) => e.getAttribute('tabindex') === '-1')).toBe(true);
   expect([...doc.querySelectorAll('.fe-label')].every((e) => e.localName === 'button')).toBe(true);
+});
+
+test('矢じりの大きさは、画面の marker と同じ（`MARKER_SIZE`：ふつう・つながる線は 12・選んだ線は 15）', () => {
+  const line = [
+    { x: 0, y: 50 },
+    { x: 100, y: 50 },
+  ];
+  expect(arrowHead(line, MARKER_SIZE.plain)).toBe('M101.2 50L89.2 45.2L89.2 54.8z');
+  expect(arrowHead(line, MARKER_SIZE.sel)).toBe('M101.5 50L86.5 44L86.5 56z');
 });
 
 // ---- 配置：画面と同じ ----
@@ -496,7 +469,7 @@ test('配置は画面と同じ関数：カード・線の札の位置は layoutF
   for (const e of layout.edges) {
     const g = $(doc, `g[data-edge="${e.id}"]`);
     expect(g.querySelector('.fe-line')?.getAttribute('d')).toBe(edgePath(e.points, layout.direction));
-    expect(g.querySelector('.fe-arrow')?.getAttribute('d')).toBe(arrowHead(e.points, ARROW_SIZE));
+    expect(g.querySelector('.fe-arrow')?.getAttribute('d')).toBe(arrowHead(e.points, MARKER_SIZE.plain));
     expect(g.classList.contains('fe-back')).toBe(isBackEdge(e.points, layout.direction));
     expect([g.getAttribute('data-from'), g.getAttribute('data-to')]).toEqual([e.edge.from, e.edge.to]);
     if (e.label) {

@@ -1,10 +1,10 @@
 // 資料の形式と無害化（F9・F26・F28・N3）：diff・json・terminal・trace・Mermaid・html-app（枠の中のスクリプトが動く・親に触れない・「ソースを見る」）・
 // 無害化（<script>・onerror・javascript: が出ない）
 import { expect, test } from './fixtures';
+import { lines } from './samples';
 import { addTextComment, clickToCount, hoverBlock, stableBox, ui } from './ui';
 
 const BT = '```';
-const lines = (...l: string[]) => `${l.join('\n')}\n`;
 
 const DOC_FORMATS = lines(
   '# 形式の資料',

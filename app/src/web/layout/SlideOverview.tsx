@@ -1,19 +1,18 @@
 // スライドの概観（F73・SL5）：窓いっぱいのレイヤー（`z-index` 80）に、すべてのスライドを縮小図の格子で並べる。操作帯の「一覧」で開く。
 // 1 枚ごとに：縮小図（枠に撮らせた PNG：撮れなければ番号のカード）・番号・題・コメントの丸・**理解の状態**（`slideStatus`：わからない＝琥珀・コメントあり＝青・解決済み＝緑。**色だけにせず、文字でも出す**：`aria-label` にも状態の語）。
 // 押すと、そのスライドへ移って閉じる（`goto`）。閉じる手段：「閉じる」ボタン・Esc（`lib/escape.ts`）・外（格子の外の余白）を押す。開いている間、枠は動かさない：位置は変えない。
-// 枠を覆う要素なので、隠す手段を持つ（F56：閉じる）。ダイアログ（`aria-modal`）：開いたら、いまのスライドへフォーカス・閉じたら、開いたボタンへ戻す・Tab は、レイヤーの中で回る。
+// 枠を覆う要素なので、隠す手段を持つ（F56：閉じる）。ダイアログ（`aria-modal`）：開いたら、いまのスライドへフォーカス・開いている間、窓の後ろは `inert`・閉じたら、開いたボタンへ戻す・Tab は、レイヤーの中で回る。
 // 本文は命令的な島（`PageFrame.tsx`）：操作帯（`DeckBar.tsx`）の中から `document.body` へ、ポータルで出す（枠・本文の `transform`・`overflow` の影響を受けない）。
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { isImeKey } from '../lib/keys';
+import { inertSiblings, trapTab } from '../lib/modal';
 import { useView } from '../lib/view';
 import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';
 import { SlideThumb } from './SlideThumb';
 import { STATUS_TEXT, summaryNote, useSlideSummaries } from './slideSummary';
-
-const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 export function SlideOverview() {
   const open = useUi((s) => s.overview);
@@ -29,32 +28,23 @@ function Layer() {
   const sums = useSlideSummaries(view);
   const root = useRef<HTMLDivElement>(null);
 
-  // 開いたら、いまのスライドへフォーカス。閉じたら、開いたボタンへ戻す
+  // 開いたら、窓の後ろを `inert` に（窓の中の押せない所を押して、フォーカスが `body` に落ちても、Tab が背景へ届かない）して、いまのスライドへフォーカス。閉じたら、`inert` を外して、開いたボタンへ戻す
   useEffect(() => {
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const undim = root.current ? inertSiblings(root.current) : null;
     const here =
       root.current?.querySelector<HTMLElement>('[aria-current="true"]') ??
       root.current?.querySelector<HTMLElement>('.ov-close');
     here?.focus({ preventScroll: false });
     return () => {
+      undim?.();
       if (back?.isConnected) back.focus({ preventScroll: true });
     };
   }, []);
 
   const close = (): void => useUi.getState().closeOverview();
   const onKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key !== 'Tab' || isImeKey(e.nativeEvent)) return;
-    const els = Array.from(root.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    const first = els[0];
-    const last = els[els.length - 1];
-    if (!first || !last) return;
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    if (root.current && !isImeKey(e.nativeEvent)) trapTab(e, root.current, 'ends');
   };
 
   return (

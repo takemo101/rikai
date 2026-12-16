@@ -23,7 +23,7 @@ export function postToFrame(iframe: HTMLIFrameElement, msg: FrameMessage): void 
  * 枠の縮小率：`getBoundingClientRect` の幅 ÷ `offsetWidth`（幅の切り替えの縮小・ブラウザのズームを吸収）。測れない（幅 0・枠が隠れている）ときは 1。
  * 枠の座標の長さ × 縮小率 ＝ 画面の長さ
  */
-export function frameScale(iframe: HTMLIFrameElement, box: DOMRect = iframe.getBoundingClientRect()): number {
+export function measuredFrameScale(iframe: HTMLIFrameElement, box: DOMRect = iframe.getBoundingClientRect()): number {
   return (iframe.offsetWidth ? box.width / iframe.offsetWidth : 1) || 1;
 }
 
@@ -31,19 +31,19 @@ export function makeFrameRef(iframe: HTMLIFrameElement): PageFrameRef {
   const fitted = (): boolean => iframe.hasAttribute(FIT_ATTR);
   const scrollBy = (dy: number, smooth: boolean): boolean => {
     if (!fitted() || !Number.isFinite(dy)) return false;
-    postToFrame(iframe, { type: 'scroll', dy: dy / frameScale(iframe), smooth }); // 枠の中の座標は、画面の座標の 1 / 縮小率
+    postToFrame(iframe, { type: 'scroll', dy: dy / measuredFrameScale(iframe), smooth }); // 枠の中の座標は、画面の座標の 1 / 縮小率
     return true;
   };
   return {
     iframe,
     toScreen(r) {
       const b = iframe.getBoundingClientRect();
-      const k = frameScale(iframe, b);
+      const k = measuredFrameScale(iframe, b);
       return new DOMRect(b.left + r.x * k, b.top + r.y * k, r.w * k, r.h * k);
     },
     toFrame(b) {
       const ib = iframe.getBoundingClientRect();
-      const k = frameScale(iframe, ib);
+      const k = measuredFrameScale(iframe, ib);
       return { x: (b.left - ib.left) / k, y: (b.top - ib.top) / k, w: b.width / k, h: b.height / k };
     },
     fitted,

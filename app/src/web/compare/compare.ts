@@ -3,9 +3,8 @@
 // 読み取り専用：コメントの入口（`data-bid` を頼りにするもの・`#article` を見るもの）は、ここに付かない。枠（html-app）は、**読み取り専用の枠**（`fillApps` の `compare`）。
 // 描き直しのたびに、いまの枠を、橋から外す（`releaseApps`）。
 import { type BlockSig, diffText, matchBlocks } from '../../shared/diff';
+import { fillDiagrams, mdToFragment } from '../doc/render';
 import { blockEls, markBlocks, plainText, sigTag, tagLabel } from '../doc/render/blocks';
-import { fillDiagrams } from '../doc/render/diagrams';
-import { mdToFragment } from '../doc/render/markdown';
 import { fillApps } from '../htmlapp/apps';
 import { type AppFrame, framesIn, releaseApps } from '../htmlapp/frameRegistry';
 import { alignRows, groupSame, type Row, type RowStatus, type RowSummary, summarize } from '../lib/compare';

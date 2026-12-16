@@ -5,8 +5,8 @@ import { SLIDES_MAX } from '../../shared/slides';
 import { exportFailureMessage, formatSize } from '../doc/export/exportCommon';
 import { ExportCancelled, exportPptx } from '../doc/export/exportPptx';
 import { saveBlob } from '../lib/download';
-import { FLOW_NO_OTHER_EXPORT, PPTX_CANCELLED, PPTX_NOT_READY, PPTX_SAVE_FAILED, pptxSaved } from '../lib/messages';
-import { isFlowPage, type View } from '../lib/view';
+import { PPTX_CANCELLED, PPTX_NOT_READY, PPTX_SAVE_FAILED, pptxSaved } from '../lib/messages';
+import type { View } from '../lib/view';
 import { usePptxSave } from '../store/pptxSave';
 import { useSlides } from '../store/slides';
 import { toast } from '../store/ui';
@@ -21,10 +21,6 @@ export const canSavePptx = (view: Pick<View, 'key'>): boolean => {
 export function startPptxSave(view: View): void {
   const store = usePptxSave.getState();
   if (store.run) return;
-  if (isFlowPage(view)) {
-    toast(FLOW_NO_OTHER_EXPORT, true); // フロー（F77）は、スライドではない：ボタンは出さない。始められたときの案内
-    return;
-  }
   const s = useSlides.getState();
   if (!canSavePptx(view) || !s.capture) {
     toast(PPTX_NOT_READY, true);

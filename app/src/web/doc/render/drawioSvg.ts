@@ -24,8 +24,6 @@ interface SvgOptions {
 
 export interface DrawioSvg {
   svg: SVGSVGElement;
-  /** 自然な大きさ */
-  size: { w: number; h: number };
   /** 描けなかったこと・代用したこと（図の下に、小さく出す） */
   notes: string[];
 }
@@ -673,5 +671,5 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
   const bad = new Set<string>();
   for (const it of model.items) for (const k of it.style.badColors) bad.add(k);
   if (bad.size) notes.push('使えない色の指定は、無視しました（#rrggbb・色名・none だけ使えます）');
-  return { svg, size: { w, h }, notes };
+  return { svg, notes };
 }

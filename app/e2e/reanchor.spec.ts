@@ -5,8 +5,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
-import { shot } from './page-ui';
-import { addTextComment, dragSelect, selectCard, submitAll, ui } from './ui';
+import { addTextComment, dragSelect, selectCard, shot, submitAll, ui } from './ui';
 
 const V1 = `# 認証の仕組み（見本）
 

@@ -61,7 +61,7 @@ describe('戻り線（isBackEdge）', () => {
   });
 });
 
-describe('edgePath（向きつき）：段の方向に接線をそろえる', () => {
+describe('edgePath：段の方向に接線をそろえる', () => {
   test('LR：どの制御点も、隣の点と同じ高さ（水平に出入りする）。TB は、同じ幅（垂直）', () => {
     const pts = [
       { x: 0, y: 0 },
@@ -91,15 +91,6 @@ describe('edgePath（向きつき）：段の方向に接線をそろえる', ()
     );
     expect(d).toBe('M300 0C150 0 150 40 0 40');
     expect(d).toMatch(/^[MC0-9. -]+$/);
-  });
-
-  test('向きなしは、いままでどおり（2 点は直線）', () => {
-    expect(
-      edgePath([
-        { x: 0, y: 0 },
-        { x: 10, y: 5 },
-      ]),
-    ).toBe('M0 0L10 5');
   });
 });
 

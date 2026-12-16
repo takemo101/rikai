@@ -1,6 +1,9 @@
 // .rikai/ の JSON の形（meta.json・threads.json・rounds/NNN.json）。サーバー・CLI・画面が共有する。DOM・Node の API に触れない。
 // サーバーの lib（store・actions・agent）が実際に書く形だけを書く。
 
+/** ページ（トピックのディレクトリ名）の ID の形。サーバー（`store`・`apply`・`watch`）・フロー（`flow.ts`）・書き出しの検査（`auditFlowExport.ts`）が、この 1 つを読む */
+export const PAGE_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
+
 /** コメントの対象（本文の範囲）。画像・図の中の範囲は rect（基準ブロックに対する比率） */
 export interface Rect {
   x: number;
@@ -112,7 +115,7 @@ export interface FramePick {
   selector: string;
   tag: string;
   text: string;
-  rect: { x: number; y: number; w: number; h: number };
+  rect: Rect;
   styles: Record<string, string>;
   frame: { w: number; h: number };
 }

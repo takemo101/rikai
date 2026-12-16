@@ -336,6 +336,18 @@ test('Submit：AI に渡すメッセージの形（キーの順・空文字と 0
   assert.deepEqual(item.new[0], { id: 'n1', author: 'user', kind: 'followup', text: '', to: '', revision: 0 });
 });
 
+test('comment：page が文字列でない（配列・数値）なら、ページがない（文字に直されて、存在するページに当たらない。threads.json に、配列を保存しない）', () => {
+  p.agent.cmdApply('demo', { pages: [{ id: '7', title: '七', markdown: '# 七' }] });
+  for (const page of [['root'], ['7'], 7]) {
+    assert.throws(
+      () => p.actions.comment({ topic: 'demo', page: page as never, version: 1, anchor: null, text: 'x' }),
+      httpError(400, /^ページがありません$/),
+      JSON.stringify(page),
+    );
+  }
+  assert.deepEqual(readThreads(p).threads, []);
+});
+
 test('comment：ページ名が `Object.prototype` の名前（constructor・__proto__・toString）でも、「ページがありません」（誤った文言にならない）', () => {
   for (const page of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
     assert.throws(

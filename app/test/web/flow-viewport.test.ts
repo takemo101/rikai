@@ -27,8 +27,8 @@ import {
   wheelPx,
   zoomWheelFactor,
 } from '../../src/web/flow/viewport';
-import { clampPan, fitPose, type Pose } from '../../src/web/focus/zoom';
 import { isNavKey, type NavKey, nextInRow, nextRow, stopIndex } from '../../src/web/layout/cardNav';
+import { clampPan, fitPose, type Pose } from '../../src/web/lib/zoom';
 
 const BOUNDS: Rect = { x: 100, y: -40, w: 2000, h: 1200 };
 const VIEW = { w: 800, h: 600 };
@@ -243,24 +243,30 @@ describe('carryPose（版が変わって、外接が動いた）', () => {
 });
 
 describe('edgePath（点列 → SVG の d）', () => {
-  test('2 点は直線・3 点以上は、すべての点を通る曲線・2 点未満は空', () => {
-    expect(edgePath([])).toBe('');
-    expect(edgePath([{ x: 1, y: 2 }])).toBe('');
+  test('2 点は 1 本の曲線・3 点以上は、すべての点を通る曲線・2 点未満は空', () => {
+    expect(edgePath([], 'LR')).toBe('');
+    expect(edgePath([{ x: 1, y: 2 }], 'TB')).toBe('');
     expect(
-      edgePath([
+      edgePath(
+        [
+          { x: 0, y: 0 },
+          { x: 10, y: 5 },
+        ],
+        'LR',
+      ),
+    ).toBe('M0 0C5 0 5 5 10 5');
+    const d = edgePath(
+      [
         { x: 0, y: 0 },
-        { x: 10, y: 5 },
-      ]),
-    ).toBe('M0 0L10 5');
-    const d = edgePath([
-      { x: 0, y: 0 },
-      { x: 50, y: 20 },
-      { x: 100, y: 0 },
-    ]);
+        { x: 50, y: 20 },
+        { x: 100, y: 0 },
+      ],
+      'LR',
+    );
     expect(d.startsWith('M0 0C')).toBe(true);
     expect(d.match(/C/g)).toHaveLength(2);
     expect(d.endsWith('100 0')).toBe(true);
-    expect(d).toMatch(/^[MLC0-9. -]+$/); // 数値と命令だけ
+    expect(d).toMatch(/^[MC0-9. -]+$/); // 数値と命令だけ
   });
 });
 

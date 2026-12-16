@@ -18,7 +18,8 @@ import { layoutFlow } from '../../../src/web/flow/layout';
 import {
   centerOn,
   fitOf,
-  isShown,
+  frOf,
+  fzOf,
   isZoomWheel,
   lodOf,
   natOf,
@@ -32,6 +33,8 @@ import {
   wheelPx,
   zoomWheelFactor,
 } from '../../../src/web/flow/viewport';
+import { isNavKey, nextInRow, nextRow, stopIndex } from '../../../src/web/layout/cardNav';
+import { stepIndex } from '../../../src/web/lib/keys';
 import {
   clampPan,
   clampScale,
@@ -43,9 +46,7 @@ import {
   wheelFactor,
   ZOOM_STEP,
   zoomAt,
-} from '../../../src/web/focus/zoom';
-import { isNavKey, nextInRow, nextRow, stopIndex } from '../../../src/web/layout/cardNav';
-import { stepIndex } from '../../../src/web/overlay/strip';
+} from '../../../src/web/lib/zoom';
 
 // ---- (1) 計算：画面の関数と突き合わせる ----
 
@@ -63,7 +64,8 @@ interface Math2 {
   centerOn: typeof centerOn;
   openPose: typeof openPose;
   resizedPose: typeof resizedPose;
-  isShown: typeof isShown;
+  fzOf: typeof fzOf;
+  frOf: typeof frOf;
   natOf: typeof natOf;
   clampScale: typeof clampScale;
   zoomWheelFactor: typeof zoomWheelFactor;
@@ -72,7 +74,7 @@ interface Math2 {
   panByWheel: typeof panByWheel;
 }
 const M = new Function(
-  `${FLOW_MATH_SOURCE}; return { clampPan, fitOf, zoomAt, toggleScale, wheelFactor, isClickGesture, lodOf, readableScale, screenOf, transformOf, centerOn, openPose, resizedPose, isShown, natOf, clampScale, zoomWheelFactor, wheelPx, isZoomWheel, panByWheel };`,
+  `${FLOW_MATH_SOURCE}; return { clampPan, fitOf, zoomAt, toggleScale, wheelFactor, isClickGesture, lodOf, readableScale, screenOf, transformOf, centerOn, openPose, resizedPose, fzOf, frOf, natOf, clampScale, zoomWheelFactor, wheelPx, isZoomWheel, panByWheel };`,
 )() as Math2;
 
 /** 決まった乱数（試験が、毎回同じ入力で走る） */
@@ -113,8 +115,8 @@ test('計算：画面の関数と、答えが一致する（ランダムな 400 
     for (const dir of ['LR', 'TB'] as const)
       expect(M.openPose(bounds, view, dir, start)).toEqual(openPose(bounds, view, dir, start));
     expect(M.resizedPose(pose, nat, prev, view)).toEqual(resizedPose(pose, nat, prev, view));
-    const r = { x: between(0, 900), y: between(0, 900), w: 240, h: 108 };
-    expect(M.isShown(pose, bounds, view, r)).toBe(isShown(pose, bounds, view, r));
+    expect(M.fzOf(pose.scale)).toBe(fzOf(pose.scale));
+    expect(M.frOf(pose.scale)).toBe(frOf(pose.scale));
     const down = R() < 0.1 ? null : { x: between(0, 20), y: between(0, 20) };
     const up = { x: between(0, 20), y: between(0, 20) };
     expect(M.isClickGesture(down, up)).toBe(isClickGesture(down, up));
@@ -134,7 +136,7 @@ test('計算：画面の関数と、答えが一致する（ランダムな 400 
       expect(M.isZoomWheel({ ctrlKey, metaKey })).toBe(isZoomWheel({ ctrlKey, metaKey }));
   }
   expect(M.fitOf({ w: 0, h: 0 }, { w: 100, h: 100 })).toBe(fitOf({ w: 0, h: 0 }, { w: 100, h: 100 }));
-  expect(fitScale({ w: 1, h: 1 }, { w: 1, h: 1 }, 'svg')).toBeGreaterThan(0); // 画面側の全体表示の規則（FIT_W・FIT_H）を、参照している
+  expect(fitScale({ w: 1, h: 1 }, { w: 1, h: 1 })).toBeGreaterThan(0); // 画面側の全体表示の規則（FIT_W・FIT_H）を、参照している
 });
 
 const N = new Function(`${FLOW_NAV_SOURCE}; return { stepIndex, isNavKey, nextRow, nextInRow, stopIndex };`)() as {

@@ -1,29 +1,9 @@
-// スライド表示の e2e 共通の道具：スライドの spec が、それぞれ持っていた `openDeck`・`count`・`goTo`・`shot` などを 1 か所に集めた。
-// 撮影（目で確かめる用）は、環境変数 `RIKAI_SHOTS=<dir>` を付けたときだけ書く（未設定なら何も書かない：`/tmp` に跡を残さない）。
-import fs from 'node:fs';
+// スライド表示の e2e 共通の道具：スライドの spec が、それぞれ持っていた `openDeck`・`count`・`goTo` などを 1 か所に集めた。
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp } from './fixtures';
 import { articleFrame, innerFrame, openHtml } from './page-ui';
 import type { Png } from './png';
 import { stableBox } from './ui';
-
-/** 撮影の置き場（`RIKAI_SHOTS`）。未設定は空：何も書かない */
-export const SHOTS = process.env.RIKAI_SHOTS ?? '';
-
-/** 置き場があるときだけ、そこに `name` で書く（置き場がなければ、何もしない） */
-export function saveShot(name: string, write: (path: string) => void): void {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  write(`${SHOTS}/${name}`);
-}
-
-/** 窓全体の撮影（`RIKAI_SHOTS` があるときだけ） */
-export const shot = async (page: Page, name: string): Promise<void> => {
-  if (SHOTS) {
-    fs.mkdirSync(SHOTS, { recursive: true });
-    await page.screenshot({ path: `${SHOTS}/${name}.png` });
-  }
-};
 
 /** 操作帯の「n / N」 */
 export const count = (page: Page): Locator => page.locator('.deckbar .dk-count');

@@ -11,8 +11,8 @@ import { expect, test } from './fixtures';
 import { EXPLAINER } from './page-samples';
 import { openHtmlTopic } from './page-ui';
 import { RICH_DECK, RICH_N, RICH_NO_NOTES, richNote } from './slide-export-samples';
-import { saveShot, shot } from './slide-ui';
 import { probe, readRes, startEvil } from './standalone-probe';
+import { saveShot, shot } from './ui';
 
 test.afterAll(removeSaved);
 

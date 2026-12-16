@@ -1,11 +1,11 @@
 // フローのカード 1 枚（F77）：種類（`start`・`step`・`decision`・`end`）は、**形**で区別する（開始＝丸みの強い箱・手順＝箱・判断＝切り欠きのある形・終了＝二重の枠）。色だけにしない：種類の名前（「開始」「判断」…）を、文字でも出す。
 // 色調（`tone`）・札（`tag`）・あらすじ（`summary`）。**文字は、React の文字として出す**（`innerHTML` を使わない）。クラス名は、列挙の表から引く（`lib/flowNames.ts`）。
-// 子ページ（`page`）のあるカードは、しるしを出す。ダブルクリック（と、選んでいるカードをもう一度押す）で、詳細（モーダル：`FlowModal.tsx`）を開く（開く処理は、キャンバスが持つ）。**Tab の止まりにしない**（`tabIndex=-1`：200 枚を Tab で通らせない。キーボードは、左のカード一覧）。
+// 子ページ（`page`）のあるカードは、しるしを出す。選んでいるカードをもう一度押すと、詳細（モーダル：`FlowModal.tsx`）を開く（押す処理は、キャンバスが持つ。ダブルクリックは、専用の処理を持たない：1 回目の押しで選び、2 回目の押しで開く）。**Tab の止まりにしない**（`tabIndex=-1`：200 枚を Tab で通らせない。キーボードは、左のカード一覧）。
 import { Check, FileText } from 'lucide-react';
 import { memo } from 'react';
-import { KIND_CLASS, KIND_LABEL, TONE_CLASS } from '../lib/flowNames';
+import { FLOW_TEXT, KIND_CLASS, KIND_LABEL, TONE_CLASS } from '../lib/flowNames';
 import { DIFF_MARK, type FlowDiffMark } from './diffMarks';
-import { CARD_H, CARD_W, type LaidCard } from './laid';
+import { CARD_H, CARD_W, DECISION_POINTS, type LaidCard } from './laid';
 
 export interface FlowCardProps {
   laid: LaidCard;
@@ -18,16 +18,12 @@ export interface FlowCardProps {
   hasPage: boolean;
   /** コメントを書いている対象（`composer.anchor.flow`）：点線の枠 */
   pending?: boolean;
-  /** 版の違いの印（「変更を重ねる」：FL3 が渡す）。なければ、印なし */
+  /** 版の違いの印（「変更を重ねる」）。なければ、印なし */
   mark?: FlowDiffMark;
   /** キャンバスの上の要素の表（`id` → 要素）へ、登録・外す（コメントの位置を、`id` で引く） */
   reg: (id: string, el: HTMLElement | null) => void;
   onPick: (id: string) => void;
-  onOpen: (id: string) => void;
 }
-
-/** 判断の形：左右の角を切った六角形（外枠は、SVG で、線の太さを一定に描く） */
-const DECISION_POINTS = `${CARD_H / 2.4},0 ${CARD_W - CARD_H / 2.4},0 ${CARD_W},${CARD_H / 2} ${CARD_W - CARD_H / 2.4},${CARD_H} ${CARD_H / 2.4},${CARD_H} 0,${CARD_H / 2}`;
 
 export const FlowCardView = memo(function FlowCardView({
   laid,
@@ -39,7 +35,6 @@ export const FlowCardView = memo(function FlowCardView({
   mark,
   reg,
   onPick,
-  onOpen,
 }: FlowCardProps) {
   const { card } = laid;
   const cls = [
@@ -68,10 +63,6 @@ export const FlowCardView = memo(function FlowCardView({
         e.stopPropagation(); // 背景の「選びを外す」へ、届かせない
         onPick(card.id);
       }}
-      onDoubleClick={(e) => {
-        e.stopPropagation();
-        onOpen(card.id);
-      }}
     >
       {card.kind === 'decision' ? (
         <svg className="fc-shape" viewBox={`0 0 ${CARD_W} ${CARD_H}`} preserveAspectRatio="none" aria-hidden="true">
@@ -95,7 +86,7 @@ export const FlowCardView = memo(function FlowCardView({
         {hasPage ? (
           <span className="fc-page" title="子ページがあります（詳細で、プレビューを見られます）">
             <FileText aria-hidden="true" focusable="false" />
-            <span className="turn-sr">子ページあり</span>
+            <span className="turn-sr">{FLOW_TEXT.hasDocSr}</span>
           </span>
         ) : null}
       </span>

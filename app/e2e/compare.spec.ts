@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
-import { addTextComment, box, clickToCount, hoverBlock, openComposerOnText, ui } from './ui';
+import { lines } from './samples';
+import { addTextComment, appFramesReady, box, clickToCount, hoverBlock, openComposerOnText, ui } from './ui';
 
 const BT = '```';
-const lines = (...l: string[]) => `${l.join('\n')}\n`;
 
 const V1 = lines(
   '# 比較の資料',
@@ -81,6 +81,8 @@ async function openCompare(page: Page) {
   await page.locator('#btn-compare').click();
   await expect(compare(page)).toBeVisible();
   await expect(compare(page).locator('.cmprow').first()).toBeVisible();
+  // html-app の枠がある版は、枠の文書の読み込み・位置と大きさが落ち着くまで待つ（枠のない資料では、待つものがない）
+  if ((await compare(page).locator('iframe.appframe').count()) > 0) await appFramesReady(page, '#compare');
 }
 
 test.describe('版を並べて比べる', () => {

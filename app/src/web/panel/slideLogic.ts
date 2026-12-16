@@ -46,3 +46,10 @@ export const labelUndoable = (t: Pick<Thread, 'messages'>): boolean =>
 /** 確認問題（AI が、スライドに付けた、答えを求める質問）か：AI 起点・未解決・未回答の質問がある（どのスライドかは、呼ぶ側が決める：`DocModel.slideOf`）。回答したら、外れる */
 export const isQuizThread = (t: Pick<Thread, 'origin' | 'resolved' | 'messages'>): boolean =>
   t.origin === 'ai' && !t.resolved && t.messages.some((m) => awaitsAnswer(t, m));
+
+/** 「このスライド」のコメント：位置から導いたスライド（`DocModel.slideOf`）が `cur` のもの（位置が決まらないものは、入らない）。位置づけが済む前（`slideOf` なし）は、絞らない。一覧と、タブの件数が、同じものを使う */
+export const scopeToSlide = <T extends Pick<Thread, 'id'>>(
+  threads: readonly T[],
+  slideOf: ReadonlyMap<string, number> | undefined,
+  cur: number,
+): readonly T[] => (slideOf ? threads.filter((t) => slideOf.get(t.id) === cur) : threads);

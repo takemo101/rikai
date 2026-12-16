@@ -1,11 +1,13 @@
 // 保存系のボタンの、共有の型とフック。「PowerPoint で保存」（`SavePptx.tsx`）・「PDF で保存」（`SavePdf.tsx`）は、上のバーと、狭い窓の「表示」のメニュー（`ViewMenu.tsx`）の 2 か所に出る：
 // どちらも、ここで作った 1 つの `ExportButton` を、`TopBar.tsx` が 1 回だけ作って渡す（購読を 2 重にしない）。始め方・成功・失敗は `pptxSave.ts`・`pdfSave.ts`。
 
+import { useRef, useState } from 'react';
+import { exportFailureMessage } from '../doc/export/exportCommon';
 import type { View } from '../lib/view';
 import { usePdfSave } from '../store/pdfSave';
 import { usePptxSave } from '../store/pptxSave';
 import { useSlides } from '../store/slides';
-import { useUi } from '../store/ui';
+import { toast, useUi } from '../store/ui';
 import { startPdfSave } from './pdfSave';
 import { canSavePptx, startPptxSave } from './pptxSave';
 
@@ -27,6 +29,32 @@ export interface ExportButton {
   building?: boolean;
   title: string;
   start: () => void;
+}
+
+/**
+ * 「HTML を保存」の実行（`SaveHtml`・`SaveFlow`）：`busy`（描画に使う）と、押し直しを止める `running`（同じ描画の中で 2 度押されても、1 回だけ）。
+ * `run`：`task` を作って保存し、失敗は `failedMessage` つきのエラーのトーストにする（成功のトーストは `task` が出す）。
+ */
+export function useSaveRun(): {
+  busy: boolean;
+  run: (task: () => Promise<void>, failedMessage: string) => Promise<void>;
+} {
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const run = async (task: () => Promise<void>, failedMessage: string): Promise<void> => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      await task();
+    } catch (e) {
+      toast(exportFailureMessage(e, failedMessage), true);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+  return { busy, run };
 }
 
 /** `aria-busy` の値：待ち（`building`）を別に持つボタンはそれ・持たないボタンは `running` */

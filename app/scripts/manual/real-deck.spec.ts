@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../e2e/fixtures';
 import { openHtmlTopic } from '../../e2e/page-ui';
-import { count, nextBtn, openDeck, SHOTS, stage } from '../../e2e/slide-ui';
-import { box, stableBox } from '../../e2e/ui';
+import { count, nextBtn, openDeck, stage } from '../../e2e/slide-ui';
+import { box, SHOTS, stableBox } from '../../e2e/ui';
 
 const FILE = process.env.RICH_DECK ?? '';
 const html = FILE && fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8') : '';

@@ -7,10 +7,8 @@ import {
   Clock,
   Hourglass,
   MessageCircleQuestion,
-  PencilLine,
   Plus,
   RotateCcw,
-  ScanSearch,
   Sparkles,
   TriangleAlert,
 } from 'lucide-react';
@@ -21,9 +19,11 @@ import { useMutations } from '../api/mutations';
 import { isModEnter } from '../lib/keys';
 import type { View } from '../lib/view';
 import { type DocModel, locKind } from '../store/doc';
+import { replyImgKey } from '../store/slices/composer';
 import { useUi } from '../store/ui';
 import { caretAtEnd } from './caret';
 import { FlowFollowChip, FlowFollowNote } from './FlowFollowNote';
+import { FollowChip } from './FollowChip';
 import { FollowNote } from './FollowNote';
 import { followKind } from './follow';
 import { AttachButton, ImageBar } from './ImageBar';
@@ -151,24 +151,9 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
           </span>
         )}
         {t.version === view.version ? null : <span className="chip small">v{t.version}</span>}
-        {fkind === 'orphan' ? (
-          <span className="chip warn small">
-            <TriangleAlert aria-hidden="true" focusable="false" />
-            修正で文が変わりました
-          </span>
-        ) : null}
-        {fkind === 'review' ? (
-          <span className="chip warn small">
-            <ScanSearch aria-hidden="true" focusable="false" />
-            要確認
-          </span>
-        ) : null}
-        {fkind === 'moved' ? (
-          <span className="chip moved small">
-            <PencilLine aria-hidden="true" focusable="false" />
-            文が少し変わりました
-          </span>
-        ) : null}
+        {fkind === 'orphan' ? <FollowChip state="orphan">修正で文が変わりました</FollowChip> : null}
+        {fkind === 'review' ? <FollowChip state="review">要確認</FollowChip> : null}
+        {fkind === 'moved' ? <FollowChip state="moved">文が少し変わりました</FollowChip> : null}
         {flowFollow ? <FlowFollowChip follow={flowFollow} /> : null}
         {approx ? (
           <span className="chip warn small">
@@ -206,7 +191,7 @@ function Older({ id, count, children }: { id: string; count: number; children: R
 /** 返信の入力と、解決・再開 */
 function ThreadFoot({ view, thread: t }: { view: View; thread: Thread }) {
   const slug = view.slug;
-  const key = `reply-${t.id}`;
+  const key = replyImgKey(t.id);
   const draft = useUi((s) => s.drafts.reply[t.id] ?? '');
   const active = useUi((s) => s.active === t.id);
   const uploading = useUi((s) => (s.uploadingBy[key] ?? 0) > 0);

@@ -1,5 +1,15 @@
 // コメントの位置を、版が変わった本文から探し直す。DOM に触れない純粋な関数だけ（サーバー・画面・テストが共有する）。
 // 選んだ文は、W3C の TextQuoteSelector と同じ考え方（human-review の anchor-text）：quote を探し、前後の文脈で同じ文を区別する。
+// 位置の計算の小さな道具（`lineStartsOf`・`lineAt`・`lastAtOrBefore`）と、版をまたぐ題の近さ（`titleNear`）も、ここに 1 つだけ持つ（`where*.ts`・`html-index.ts`・`flow.ts`・`slides.ts`・`htmlpage-bridge.ts` が使う）。
+import { flat } from './frame-check';
+import type { Anchor } from './types';
+
+/** アンカーの `quote`・`prefix`/`suffix`・`label` の文字数の上限。サーバーの整形（`server/anchor.ts`）・橋の検査（`htmlpage-bridge.ts` の `PAGE_*_MAX`）・画面の選択（`quoteAnchorOf`）が、この値を読む */
+export const ANCHOR_QUOTE_MAX = 2000;
+export const ANCHOR_CONTEXT_MAX = 64;
+export const ANCHOR_LABEL_MAX = 120;
+/** 画面が作る引用の前後の文脈の長さ（`ANCHOR_CONTEXT_MAX` の半分。橋のスクリプトの `CONTEXT` も同じ 32 だが、橋の文字列は凍結：別に持つ） */
+export const CONTEXT = 32;
 
 /** 選んだ文のアンカー（前後の文脈つき） */
 export interface QuoteAnchor {
@@ -36,6 +46,35 @@ export interface BlockHit {
   index: number;
   approx: Approx | null;
 }
+
+/** 昇順の列（`len` 個。`keyAt(i)`）のうち、`keyAt(k) <= x` を満たす最後の `k`（なければ −1）。二分探索 */
+export function lastAtOrBefore(len: number, keyAt: (i: number) => number, x: number): number {
+  let lo = 0;
+  let hi = len - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (keyAt(mid) <= x) {
+      found = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return found;
+}
+
+/** 行の始まりの位置の一覧（`\n` の次）。先頭の `0` を含む */
+export function lineStartsOf(text: string): number[] {
+  const out = [0];
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) out.push(i + 1);
+  return out;
+}
+
+/** `offset` を含む行の番号（1 始まり）。`lineStarts` は `lineStartsOf` の結果 */
+export const lineAt = (lineStarts: readonly number[], offset: number): number =>
+  Math.max(
+    0,
+    lastAtOrBefore(lineStarts.length, (i) => lineStarts[i] as number, offset),
+  ) + 1;
 
 export function occurrences(text: string, quote: string): number[] {
   const found: number[] = [];
@@ -106,8 +145,8 @@ function bestHit(
 }
 
 // 空白の連続を 1 つにまとめ、まとめたあとの各文字が、元の何文字目かを覚える
-export function collapseWithMap(text: string): { flat: string; map: number[] } {
-  let flat = '';
+export function collapseWithMap(text: string): { text: string; map: number[] } {
+  let out = '';
   let pending = -1;
   const map: number[] = [];
   for (let i = 0; i < text.length; i++) {
@@ -115,15 +154,15 @@ export function collapseWithMap(text: string): { flat: string; map: number[] } {
       if (pending === -1) pending = i;
       continue;
     }
-    if (pending !== -1 && flat) {
-      flat += ' ';
+    if (pending !== -1 && out) {
+      out += ' ';
       map.push(pending);
     }
     pending = -1;
-    flat += text[i];
+    out += text[i];
     map.push(i);
   }
-  return { flat, map };
+  return { text: out, map };
 }
 
 /**
@@ -142,13 +181,13 @@ export function findQuote(
     const at = bestHit(text, hits, quote, a.prefix || '', a.suffix || '', prefer);
     return at === null ? null : { start: at, end: at + quote.length };
   }
-  const { flat, map } = collapseWithMap(text);
-  const fq = quote.replace(/\s+/g, ' ').trim();
+  const { text: collapsed, map } = collapseWithMap(text);
+  const fq = flat(quote);
   if (!fq || !map.length) return null;
-  const fh = occurrences(flat, fq);
+  const fh = occurrences(collapsed, fq);
   if (!fh.length) return null;
   const at = bestHit(
-    flat,
+    collapsed,
     fh,
     fq,
     (a.prefix || '').replace(/\s+/g, ' '),
@@ -187,6 +226,17 @@ export function similarity(a: unknown, b: unknown): number {
   return (2 * hit) / (x.length - 1 + y.length - 1);
 }
 
+/** 題の比べ方（`locateFlow`・`locateSlide`）：空白を整え、大文字・小文字を区別しない */
+export const normTitle = (s: string): string => flat(s).toLowerCase();
+
+/** 題の近さ：2 文字の連なりの Dice 係数（0〜1）。`similarity` に「大文字・小文字を区別しない」を足しただけ：どちらかが空なら 0・同じなら 1・1 文字だけのものは、同じときだけ 1 */
+export const titleNear = (a: string, b: string): number => similarity(a.toLowerCase(), b.toLowerCase());
+
+/** `locateFlow`・`locateSlide` が `review`（確かめる）にする、題・`label` の近さ（0〜1）の下限 */
+export const LOCATE_NEAR = 0.6;
+/** `review`・`orphan` のときの候補の数の上限 */
+export const CANDIDATES_MAX = 3;
+
 /** 「同じブロック・同じ要素」と見なす、文字の近さ（`similarity`）の下限。ブロックの探し直し（`locateBlock`）・ブロックの対応づけ（`diff.ts`）・位置の計算（`where.ts`・`where-html.ts`）が、同じ値を使う */
 export const SIMILAR = 0.5;
 /** 見出しの題の長さの上限（文字数。`where.ts`・`html-index.ts` が、同じ値で切る。`marked` を引かない場所に置くため、ここ） */
@@ -223,4 +273,43 @@ export function locateBlock(blocks: BlockInfo[], a: BlockAnchor | null | undefin
   const here = kind.find((x) => x.b.id === a.blockId);
   if (here) return { index: here.index, approx: 'position' };
   return null;
+}
+
+/**
+ * 文字の位置（見える形）を含むブロックの番号（`doc.blocks` の添字：`htmlpage-bridge.ts` の `PageDoc`・`slides.ts` の `slideOfOffset` の `SlideBlocks` が読む）。入れ子のブロックは、いちばん内側（橋の `blockIdxAt` と同じ規則：始まりが `c` 以下で最後のもののうち、`c` を含むもの）。なければ -1
+ */
+export function blockIndexAt(doc: { blocks: ReadonlyArray<{ s: number; e: number }> }, c: number): number {
+  const bs = doc.blocks;
+  let k = lastAtOrBefore(bs.length, (i) => bs[i]?.s ?? 0, c);
+  for (; k >= 0; k--) if ((bs[k]?.e ?? 0) > c) return k;
+  return -1;
+}
+
+/**
+ * 本文の文字 `text` の [s, e) から、文のアンカーを作る：前後の空白は除く・引用は `ANCHOR_QUOTE_MAX` まで・前後の文脈は `CONTEXT` 字。空なら null。
+ * `blockAt(start)`：整えたあとの始まりを含むブロック（`id`・`hash`。なければ空の文字列）。`blockTag`・`blockText`・`label` は、文の選択では持たない（探し直しは、引用と前後の文脈）
+ */
+export function quoteAnchorOf(
+  text: string,
+  start: number,
+  end: number,
+  blockAt: (start: number) => { id: string; hash: string } | null | undefined,
+): Anchor | null {
+  let s = Math.max(0, start);
+  let e = Math.min(text.length, end);
+  while (s < e && /\s/.test(text.charAt(s))) s++;
+  while (e > s && /\s/.test(text.charAt(e - 1))) e--;
+  if (e - s > ANCHOR_QUOTE_MAX) e = s + ANCHOR_QUOTE_MAX;
+  if (e <= s) return null;
+  const b = blockAt(s);
+  return {
+    blockId: b?.id ?? '',
+    blockHash: b?.hash ?? '',
+    blockTag: '',
+    blockText: '',
+    quote: text.slice(s, e),
+    prefix: text.slice(Math.max(0, s - CONTEXT), s),
+    suffix: text.slice(e, e + CONTEXT),
+    label: '',
+  };
 }

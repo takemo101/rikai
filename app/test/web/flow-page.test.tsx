@@ -83,6 +83,12 @@ const cardAnchor = (id: string): Anchor => ({
   flow: { kind: 'card', id },
 });
 const cardEl = (id: string): HTMLElement => document.querySelector(`#article [data-card="${id}"]`) as HTMLElement;
+/** ブラウザのダブルクリック：`click`・`click`・`dblclick` の順に届く（カードは、2 回目の `click` で詳細を開く） */
+const dbl = (el: HTMLElement): void => {
+  fireEvent.click(el);
+  fireEvent.click(el);
+  fireEvent.doubleClick(el);
+};
 const listItem = (id: string): HTMLElement => document.querySelector(`nav.fl-list [data-card="${id}"]`) as HTMLElement;
 const edgeLabel = (id: string): HTMLElement =>
   document.querySelector(`#article [data-edge-label="${id}"]`) as HTMLElement;
@@ -161,7 +167,6 @@ test('AI の文字は、文字として出る：<img onerror>・<script> は、�
 test('選ぶ：カードを押すと選ぶ（操作帯・一覧の現在。詳細は開かない）・もう一度押すと詳細・線の札で線を選ぶ・背景を押すと外す・ドラッグのあとは外さない', async () => {
   serve();
   await openFlow();
-  expect(document.querySelector('.flowdetail')).toBeNull(); // 図の下の詳細の帯は、ない
   expect(document.querySelector('.flowstrip[data-sel-bar]')).toBeNull(); // 選んでいない：案内だけ
   expect(document.querySelector('.flowstrip')).toHaveTextContent('カード・線を押すと選べます');
   fireEvent.click(cardEl('c'));
@@ -314,13 +319,13 @@ test('左のカード一覧：1 枚 1 行（原本の順）・Tab の止まり�
 test('カードの詳細：ダブルクリックでモーダル（page のないカードも）。「ページとして開く」で子ページへ（page のあるカードだけ）。戻ると、選んでいたカードが残る。左のページの木に、フローのアイコン', async () => {
   serve();
   await openFlow();
-  fireEvent.doubleClick(cardEl('a')); // page がない：詳細は開くが、「ページとして開く」はない
+  dbl(cardEl('a')); // page がない：詳細は開くが、「ページとして開く」はない
   expect(location.hash).toBe('#/demo/root');
   expect(modalEl()).toBeTruthy();
   expect(modalEl()).not.toHaveTextContent('ページとして開く');
   fireEvent.click(modalEl()?.querySelector('.flm-close') as HTMLElement);
   fireEvent.click(cardEl('c'));
-  fireEvent.doubleClick(cardEl('c'));
+  dbl(cardEl('c'));
   expect(location.hash).toBe('#/demo/root'); // 詳細を開くだけ：移らない
   const open = [...(modalEl()?.querySelectorAll('button') ?? [])].find((b) =>
     b.textContent?.includes('ページとして開く'),
@@ -561,6 +566,35 @@ test('図の上のカードを押しても、「中央へ寄せる」の合図�
   expect(useFlowSel.getState().reveal).toBeNull();
   fireEvent.click(listItem('d'));
   expect(useFlowSel.getState().reveal?.id).toBe('d');
+});
+
+/** 図の窓（`.flowvp`）だけ、300×200 の大きさにする（jsdom は、レイアウトをしない）：全体は、窓より大きいので、開いた倍率（0.9）で、開始カードの辺りを見せる */
+function sizeViewport(): void {
+  const real = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (!this.classList.contains('flowvp')) return real.call(this);
+    return { x: 0, y: 0, left: 0, top: 0, right: 300, bottom: 200, width: 300, height: 200, toJSON: () => ({}) };
+  });
+}
+const worldTransform = (): string => (document.querySelector('.flowworld') as HTMLElement).style.transform;
+
+test('図を押したあとでも、一覧から選んだカードを、図は中央へ寄せる（寄せの連番は、図の上の選びで 1 に戻らない）。変更の一覧の、線の項目も同じ', async () => {
+  sizeViewport();
+  serve();
+  await openFlow();
+  await waitFor(() => expect(worldTransform()).not.toBe(''));
+  fireEvent.click(listItem('a')); // ① 一覧から：寄せる
+  await waitFor(() => expect(useFlowSel.getState().reveal?.id).toBe('a'));
+  const atA = worldTransform();
+  fireEvent.click(cardEl('b')); // ② 図の上：寄せない（`reveal` は null に戻る）
+  expect(useFlowSel.getState().reveal).toBeNull();
+  expect(worldTransform()).toBe(atA);
+  fireEvent.click(listItem('d')); // ③ 一覧から、窓の外のカード：また、寄せる
+  await waitFor(() => expect(worldTransform()).not.toBe(atA));
+  const atD = worldTransform();
+  fireEvent.click(cardEl('b')); // ④ 図の上
+  act(() => useFlowSel.getState().revealCard('a')); // ⑤ 変更の一覧の、線の項目（選びは線・寄せるのは元のカード）
+  await waitFor(() => expect(worldTransform()).not.toBe(atD));
 });
 
 test('描くのをやめた（retract）のは、自分のページが入っているときだけ。ほかのページが入っていれば、何もしない', () => {

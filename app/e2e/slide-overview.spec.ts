@@ -5,8 +5,8 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { innerFrame } from './page-ui';
 import { deckOf, SLIDE_1, SLIDE_2, SLIDE_3, THUMB_DECK } from './slide-fixtures';
-import { card, count, goTo, openDeck, shot } from './slide-ui';
-import { ui } from './ui';
+import { card, count, goTo, openDeck } from './slide-ui';
+import { shot, ui } from './ui';
 
 const rowThumb = (page: Page, n: number): Locator => card(page, n).locator('.slthumb');
 const cell = (page: Page, n: number): Locator => page.locator('#slide-overview .ov-cell').nth(n - 1);

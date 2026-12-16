@@ -1,17 +1,20 @@
 // フローのページの書き出し（F77）：上のバーの「フロー（JSON）を保存」「HTML を保存」。実際の Chrome・本物のサーバー・本物のダウンロード。資料は、作り物。
 // 確かめること：ボタンは 2 つだけ（Markdown・HTML のソース・PowerPoint・PDF は出ない。Markdown の子ページは、これまでどおり）／**JSON は、サーバーの `vN.flow.json` と、バイト単位で一致**（最新版・過去の版・名前）／
 // **HTML を `file://` で開く（動く 1 枚の HTML）**：窓いっぱい・ボタン／ホイール／ドラッグ／ピンチ相当／ダブルクリックで拡大縮小・移動・「全体に合わせる」・開いたときの倍率は画面と同じ規則・**カードを押すと、詳細のモーダルが開く（子ページ〔Markdown：見出し・表・コード・数式・Mermaid・画像〕・つながる線）**・
-// モーダルの中で、つながる線・`page:` のリンクで別のカードへ移る・幕を押す／Esc／閉じるで、モーダルだけ閉じる（選びは残る）・Esc の 2 段目で選びを外す・`#card=` で開く（モーダルも開く）・キーボード（Tab の閉じ込め・Enter・Esc・焦点の戻り）・読みやすい幅・狭い窓は全面・開いている間は図が動かない・
+// モーダルの中で、つながる線・`page:` のリンクで別のカードへ移る・キーボード（実際の Chrome の Tab の閉じ込め・Enter・Space・Esc・焦点の戻り）・読みやすい幅・狭い窓は全面・開いている間は図が動かない・
+// **状態の遷移だけ（閉じる順・Esc の段・幕・`#card=` の検査・ハッシュ・一覧のキー）は、同じスクリプトを jsdom で動かす Vitest**（`test/web/doc/export-flow-script.test.ts`）。ここには、実機でしか見えないものだけを置く・
 // **外観の切り替え（アイコン 1 つ：ライト⇄ダーク）：文書・図・カード・モーダル・子ページ・Mermaid が追従・再読み込みで残る・保存できない環境でも動く・印刷はライト**・`page` のないカード・**位置・線の形・折り返し・色が、画面と同じ**・スクリプトなし・外への要求 0（JS ありで）・コンソールのエラー 0・
 // **子ページの `<script>`・`onerror` が動かない**・**書き換えた文書（スクリプト・イベント属性・外の画像）を、CSP が動かさない**・取れない子ページは保存しない・上限（50 ページ）を超えた分は含めずトーストで知らせる・最大の大きさ（カード 200 枚・線 400 本）でも書き出せる。
-// **検査（`auditFlowExport`）を壊して落ちる試験は、Vitest**（`test/web/doc/export-flow.test.ts`）。スクリーンショット：環境変数 `FX_SHOTS`（保存先のディレクトリ）を付けて流すと、保存する。
+// **検査（`auditFlowExport`）を壊して落ちる試験は、Vitest**（`test/web/doc/export-flow.test.ts`）。スクリーンショット：環境変数 `RIKAI_SHOTS`（保存先のディレクトリ）を付けて流すと、保存する。
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Download, Page } from '@playwright/test';
 import { contrast } from './color';
 import { download, openFile, removeSaved } from './export-helpers';
 import { expect, type RikaiApp, test } from './fixtures';
+import { card, make, openFlow, SLUG } from './flow-ui';
 import { makePng } from './samples';
+import { shot } from './ui';
 
 declare global {
   interface Window {
@@ -24,14 +27,13 @@ declare global {
 test.afterAll(removeSaved);
 test.describe.configure({ timeout: 90_000 });
 
-const SLUG = 'fx';
 const TITLE = 'フローの書き出し';
 const EVIL_IMG = '<img src=x onerror="window.__xss=1">';
 const LONG_TITLE =
   '長い題の手順：折り返しと省略が、画面と書き出した文書で同じになるかを確かめるための、八十字に近い長い題です。長い長い長い長い';
 const LONG_SUM = '長いあらすじ：二行を超える説明は、省略されます。'.repeat(4);
 
-const card = (id: string, title: string, over: Record<string, unknown> = {}) => ({ id, kind: 'step', title, ...over });
+/** 向きは LR：全体が収まる倍率が 0.75 未満になり、画面でも書き出しでも、同じ読める倍率（0.9）で開く（画面と書き出しの寸法を、同じ倍率で比べられる。移動の範囲にも余裕がある） */
 const FLOW = (v: 1 | 2 = 1) => ({
   direction: 'LR',
   cards: [
@@ -51,7 +53,6 @@ const FLOW = (v: 1 | 2 = 1) => ({
   ],
 });
 const EVIL = {
-  direction: 'LR',
   cards: [
     card('a', `始まり ${EVIL_IMG}`, { kind: 'start', summary: '<script>window.__xss=2</script>', tag: '"><b>' }),
     card('b', '</title></style><svg onload="window.__xss=3">終わり', { kind: 'end' }),
@@ -59,17 +60,6 @@ const EVIL = {
   edges: [{ from: 'a', to: 'b', label: '<i>次へ</i>', condition: 'url(https://example.com/x)' }],
 };
 
-async function make(app: RikaiApp, flow: unknown, slug = SLUG, title = TITLE): Promise<void> {
-  const made = await app.cli(['new', slug, '--flow', '--title', title], JSON.stringify(flow));
-  expect(made.code, made.stdout.slice(0, 300)).toBe(0);
-}
-async function openFlow(page: Page, slug = SLUG, title = TITLE, hash = `#/${slug}/root`): Promise<void> {
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, hash);
-  await expect(page.locator('#top-title')).toHaveText(title);
-  await expect(page.locator('#article.flow .fc').first()).toBeVisible();
-}
 const flowFile = (app: RikaiApp, v: number, slug = SLUG): Buffer =>
   fs.readFileSync(path.join(app.root, '.rikai', slug, 'pages', 'root', `v${v}.flow.json`));
 
@@ -87,8 +77,8 @@ test.describe('ボタン・JSON', () => {
     app,
     page,
   }) => {
-    await make(app, FLOW());
-    await openFlow(page);
+    await make(app, FLOW(), { title: TITLE });
+    await openFlow(page, { title: TITLE });
     await expect(page.locator('#top .iconbtn[aria-label*="保存"]')).toHaveCount(2);
     await expect(page.locator('#btn-save-flow')).toBeVisible();
     await expect(page.locator('#btn-save-html')).toBeVisible();
@@ -109,16 +99,16 @@ test.describe('ボタン・JSON', () => {
     app,
     page,
   }) => {
-    await make(app, FLOW(1));
+    await make(app, FLOW(1), { title: TITLE });
     await app.apply({ revisions: [{ page: 'root', flow: FLOW(2) }] }, { topic: SLUG });
-    await openFlow(page);
+    await openFlow(page, { title: TITLE });
     await expect(page.locator('#docbar .verpick select')).toBeVisible();
     let r = await downloadJson(page);
     expect(r.name).toBe('fx-v2.flow.json');
     expect(r.bytes.equals(flowFile(app, 2))).toBe(true);
     expect(r.bytes.toString('utf8')).toContain('10 万円');
     // 過去の版
-    await openFlow(page, SLUG, TITLE, `#/${SLUG}/root/v1`);
+    await openFlow(page, { title: TITLE, hash: `#/${SLUG}/root/v1` });
     await expect(page.locator('#docbar .pastver')).toContainText('v1');
     r = await downloadJson(page);
     expect(r.name).toBe('fx-v1.flow.json');
@@ -138,12 +128,12 @@ test.describe('ボタン・JSON', () => {
     app,
     page,
   }) => {
-    await make(app, FLOW());
+    await make(app, FLOW(), { title: TITLE });
     await app.apply(
       { pages: [{ id: 'sub', title: '子ページ', markdown: '# 子ページ\n\n本文です。\n', parent: 'root' }] },
       { topic: SLUG },
     );
-    await openFlow(page);
+    await openFlow(page, { title: TITLE });
     await page.evaluate(() => {
       location.hash = '#/fx/sub';
     });
@@ -158,15 +148,6 @@ test.describe('ボタン・JSON', () => {
 });
 
 import { LOD_SUMMARY, OPEN_FIT_MIN, READ_SCALE } from '../src/web/flow/viewport';
-
-const SHOTS = process.env.FX_SHOTS ?? '';
-/** スクリーンショット（環境変数 `FX_SHOTS` があるときだけ） */
-async function shot(p: Page, name: string): Promise<void> {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)))); // 幕の動きが終わってから撮る
-  await p.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-}
 
 const BT = '```';
 const BOSS_MD = `# 上長の承認\n\n金額が大きいときは、上長が承認します。[支払いの注意](page:pay-note) と [外のページ](https://example.com/a) と [無いページ](page:nowhere)。\n\n## 条件\n\n| 金額 | 承認者 |\n| --- | --- |\n| 5 万円以上 | 上長 |\n| 50 万円以上 | 部長 |\n\n${BT}js\nconst limit = 50000;\n${BT}\n\n数式 $x^2 + y^2$ と\n\n$$\\frac{a}{b}$$\n\n${BT}mermaid\ngraph TD; A[申請]-->B[承認]\n${BT}\n\n![縞](assets/pic.png)\n\n> [!NOTE]\n> 注意書きです。\n`;
@@ -184,7 +165,7 @@ const FLOWP = () => {
 
 /** 子ページつきのフローを作って、開く */
 async function makeWithPages(app: RikaiApp, page: Page, flow: unknown = FLOWP(), evil = false): Promise<void> {
-  await make(app, FLOW(1));
+  await make(app, FLOW(1), { title: TITLE });
   app.writeAsset('pic.png', makePng(64, 32), SLUG);
   await app.apply(
     {
@@ -196,7 +177,7 @@ async function makeWithPages(app: RikaiApp, page: Page, flow: unknown = FLOWP(),
     { topic: SLUG },
   );
   await app.apply({ revisions: [{ page: 'root', flow }] }, { topic: SLUG });
-  await openFlow(page);
+  await openFlow(page, { title: TITLE });
   await expect(page.locator('#article.flow .fc[data-card="boss"] .fc-page')).toBeAttached();
 }
 
@@ -331,8 +312,8 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
       card(`n${String(i).padStart(2, '0')}`, `手順 ${i}`, { kind: i === 0 ? 'start' : 'step' }),
     );
     const edges = cards.slice(1).map((c, i) => ({ from: cards[i]?.id, to: c.id }));
-    await make(app, { direction: 'LR', cards, edges }, 'fx-wide', '横長のフロー');
-    await openFlow(page, 'fx-wide', '横長のフロー');
+    await make(app, { direction: 'LR', cards, edges }, { slug: 'fx-wide', title: '横長のフロー' });
+    await openFlow(page, { slug: 'fx-wide', title: '横長のフロー' });
     const wide = await download(page);
     const o = await openFile(browser, wide.file, { ready: '#rk-vp' });
     const pose = await poseOf(o.page);
@@ -609,7 +590,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     await o.close();
   });
 
-  test('閉じる：幕を押す・「×」・Esc は、モーダルだけ閉じる（選びは残る）。Esc は、選びを外さない（画面と同じ）。選びを外すのは、図の背景・「外す」。page のないカードは、題・あらすじ・つながる線だけ', async ({
+  test('キーボード（実際の Chrome）：一覧の行で Enter＝選んで図の中央へ（窓に収まる）・もう一度 Enter／Space＝詳細（焦点は題）。モーダルの中で Tab・Shift+Tab を回しても、焦点は外へ出ない。Esc で、一覧の行へ戻る', async ({
     app,
     page,
     browser,
@@ -618,121 +599,8 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     const saved = await download(page);
     const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
     const p = o.page;
-    await openDetail(p, 'pay');
-    await p.mouse.click(20, 20); // 幕（モーダルの外）
-    await expect(p.locator('#rk-pane')).toBeHidden();
-    await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'pay'); // 選びは残る
-    expect(await p.evaluate(() => location.hash)).toBe('#card=pay');
-    await expect(p.locator('.fc[data-card="pay"]')).toBeFocused();
-    const spot = await emptySpot(p); // 図の背景：選びを外す
-    await p.mouse.click(spot.x, spot.y);
-    await expect(p.locator('.fc.sel, .fc.rel, g.fe-rel')).toHaveCount(0);
-    await expect(p.locator('#rk-strip .fs-hint')).toBeVisible();
-    expect(await p.evaluate(() => location.hash)).toBe('');
-    // 詳細の中を押しても、閉じない・「×」
-    await openDetail(p, 'boss');
-    await shownDetail(p).locator('.flm-title').click();
-    await shownDetail(p).locator('.flm-sum').click();
-    await expect(p.locator('#rk-pane')).toBeVisible();
-    await p.getByRole('button', { name: '閉じる' }).click();
-    await expect(p.locator('#rk-pane')).toBeHidden();
-    await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
-    // もう一度、同じカードを押すと、開き直す
-    await p.locator('.fc[data-card="boss"]').click();
-    await expect(p.locator('#rk-pane')).toBeVisible();
-    // Esc：モーダルを閉じる。2 回目は、何もしない（選びは残る）
-    await p.keyboard.press('Escape');
-    await expect(p.locator('#rk-pane')).toBeHidden();
-    await expect(p.locator('.fc.sel')).toHaveCount(1);
-    await p.keyboard.press('Escape');
-    await expect(p.locator('.fc.sel')).toHaveCount(1);
-    expect(await p.evaluate(() => location.hash)).toBe('#card=boss');
-    // 「外す」：選びを外す（図の下の操作帯）
-    await p.getByRole('button', { name: '選択を外す' }).click();
-    await expect(p.locator('.fc.sel')).toHaveCount(0);
-    await expect(p.locator('#rk-vp')).not.toHaveAttribute('data-sel', /.+/);
-    expect(await p.evaluate(() => location.hash)).toBe('');
-    // page のないカード
-    await openDetail(p, 'apply');
-    await expect(shownDetail(p).locator('.flm-title')).toHaveText('申請する');
-    await expect(shownDetail(p).locator('.flm-sum')).toHaveText('申請者が、金額と理由を入力する');
-    await expect(p.locator('section.rk-doc:visible')).toHaveCount(0);
-    await expect(shownDetail(p).locator('button.flm-link')).toHaveCount(2); // check へ・差し戻し（reject）から
-    await p.keyboard.press('Escape');
-    // 判断のカード（あらすじなし）：「あらすじは、書かれていません。」
-    await openDetail(p, 'check');
-    await expect(shownDetail(p).locator('.flm-sum')).toHaveCount(0);
-    await expect(shownDetail(p).locator('.flm-nosum')).toHaveText('あらすじは、書かれていません。');
-    await expect(shownDetail(p).locator('button.flm-link')).toHaveCount(3);
-    await o.close();
-  });
-
-  test('#card=<id>：そのカードを選ぶだけ・#card=<id>&detail：詳細まで開いて、子ページを出す（焦点は題）。不正・存在しない id は、何も選ばない・開かない', async ({
-    app,
-    page,
-    browser,
-  }) => {
-    await makeWithPages(app, page);
-    const saved = await download(page);
-    const s1 = await openFile(browser, saved.file, { ready: '#rk-vp', hash: '#card=boss' });
-    await expect(s1.page.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
-    await expect(s1.page.locator('#rk-pane')).toBeHidden();
-    await expect(s1.page.locator('#rk-strip-kind')).toHaveText('手順');
-    await expect(s1.page.locator('#side .fl-item[data-card="boss"]')).toHaveAttribute('aria-current', 'true');
-    await s1.close();
-    const o = await openFile(browser, saved.file, { ready: '#rk-vp', hash: '#card=boss&detail' });
-    await expect(o.page.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
-    await expect(o.page.locator('#rk-pane')).toBeVisible();
-    await expect(shownDetail(o.page).locator('.flm-title')).toBeFocused();
-    await expect(o.page.locator('section[data-doc="boss-note"] h1')).toBeVisible();
-    expect(await o.page.evaluate(() => location.hash)).toBe('#card=boss&detail');
-    await o.page.keyboard.press('Escape');
-    await expect(o.page.locator('#rk-pane')).toBeHidden();
-    await expect(o.page.locator('.fc[data-card="boss"]')).toBeFocused();
-    expect(await o.page.evaluate(() => location.hash)).toBe('#card=boss');
-    await o.close();
-    for (const hash of ['#card=nope', '#card=nope&detail', '#card=__proto__', '#card=%3Cimg%20src=x%3E', '#boss']) {
-      const q = await openFile(browser, saved.file, { ready: '#rk-vp', hash });
-      await expect(q.page.locator('.fc.sel'), hash).toHaveCount(0);
-      await expect(q.page.locator('#rk-pane'), hash).toBeHidden();
-      expect(q.pageErrors).toEqual([]);
-      await q.close();
-    }
-  });
-
-  test('キーボード：Tab で一覧に届き（止まりは 1 つ）、↑↓・Home・End でカードの間・Enter で選ぶ・もう一度 Enter／Space で詳細。焦点は題へ移り、Tab は中を回る（閉じ込め）。Esc で、一覧の行へ戻る。グローバルなショートカットは、ない', async ({
-    app,
-    page,
-    browser,
-  }) => {
-    await makeWithPages(app, page);
-    const saved = await download(page);
-    const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
-    const p = o.page;
-    const before = await poseOf(p);
-    for (const k of ['ArrowLeft', 'ArrowUp', '+', '-', '0', 'f']) await p.keyboard.press(k);
-    expect(await poseOf(p)).toEqual(before);
-    // Tab の止まりは、一覧の 1 つだけ（カード・線の札は、止まりにしない）
-    await expect(p.locator('#side .fl-item[tabindex="0"]')).toHaveCount(1);
-    await expect(p.locator('.fc[tabindex="0"], .fe-label[tabindex="0"]')).toHaveCount(0);
-    const first = p.locator('#side .fl-item').first();
-    await first.focus();
-    await p.keyboard.press('ArrowDown');
-    await expect(p.locator('#side .fl-item[data-card="check"]')).toBeFocused();
-    await p.keyboard.press('End');
-    await expect(p.locator('#side .fl-item[data-card="reject"]')).toBeFocused();
-    await p.keyboard.press('Home');
-    await expect(p.locator('#side .fl-item[data-card="apply"]')).toBeFocused();
-    await p.keyboard.press('ArrowDown');
-    await p.keyboard.press('ArrowDown');
     const bossItem = p.locator('#side .fl-item[data-card="boss"]');
-    await expect(bossItem).toBeFocused();
-    await expect(p.locator('#side .fl-item[tabindex="0"]')).toHaveAttribute('data-card', 'boss'); // 止まりは、焦点のある行
-    // 行の中：項目 ↔ 子ページのしるし
-    await p.keyboard.press('ArrowRight');
-    await expect(p.locator('#side li:has(.fl-item[data-card="boss"]) a.fl-open')).toBeFocused();
-    await p.keyboard.press('ArrowLeft');
-    await expect(bossItem).toBeFocused();
+    await bossItem.focus();
     // Enter：選んで、図の中央へ寄せる（モーダルは開かない）。もう一度 Enter：詳細
     await p.keyboard.press('Enter');
     await expect(p.locator('.fc.sel')).toHaveAttribute('data-card', 'boss');
@@ -760,23 +628,14 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
       await p.keyboard.press('Shift+Tab');
       expect(await inside(), `Shift+Tab ${i + 1} 回目`).toBe(true);
     }
-    // 背景は、読み上げ・操作の対象外（inert）
-    await expect(p.locator('.rk-bar')).toHaveAttribute('inert', '');
-    await expect(p.locator('.rk-cols')).toHaveAttribute('inert', '');
     await p.keyboard.press('Escape');
     await expect(p.locator('#rk-pane')).toBeHidden();
     await expect(bossItem).toBeFocused(); // 開いた要素（一覧の行）へ戻る
-    await expect(p.locator('.rk-cols')).not.toHaveAttribute('inert', /.*/);
     // Space でも（一覧の行は button）
     await p.keyboard.press('Space');
     await expect(p.locator('#rk-pane')).toBeVisible();
     await p.keyboard.press('Escape');
-    await p.keyboard.press('Escape'); // 2 回目：何もしない
-    await expect(p.locator('.fc.sel')).toHaveCount(1);
-    // Tab で、操作帯のボタンにも届く（閉じたあと）
-    await p.locator('#rk-out').focus();
-    await p.keyboard.press('Enter');
-    expect((await poseOf(p)).s).toBeLessThanOrEqual(before.s + 0.9);
+    await expect(p.locator('#rk-pane')).toBeHidden();
     expect(o.pageErrors).toEqual([]);
     await o.close();
   });
@@ -1062,6 +921,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     browser,
   }) => {
     await makeWithPages(app, page);
+    await page.emulateMedia({ reducedMotion: 'no-preference' }); // 書き出した文書と同じ（浮きの `transform` も、比べる）
     const saved = await download(page);
     const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
     const p = o.page;
@@ -1587,8 +1447,8 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     page,
     browser,
   }) => {
-    await make(app, EVIL);
-    await openFlow(page);
+    await make(app, EVIL, { title: TITLE });
+    await openFlow(page, { title: TITLE });
     await expect(page.locator('#article .fc[data-card="a"] .fc-title')).toContainText('<img src=x');
     const saved = await download(page);
     const o = await openFile(browser, saved.file, { ready: '#rk-vp' });
@@ -1716,7 +1576,7 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
     test.setTimeout(150_000);
     const N = 53;
     const ids = Array.from({ length: N }, (_, i) => `pg${String(i).padStart(2, '0')}`);
-    await make(app, FLOW(1));
+    await make(app, FLOW(1), { title: TITLE });
     await app.apply(
       {
         pages: ids.map((id, i) => ({
@@ -1732,8 +1592,8 @@ test.describe('HTML：file:// で開く（動く 1 枚の HTML）', () => {
       card(`c${String(i).padStart(2, '0')}`, `手順 ${i}`, { page: id, kind: i === 0 ? 'start' : 'step' }),
     );
     const edges = cards.slice(1).map((c, i) => ({ from: cards[i]?.id, to: c.id }));
-    await app.apply({ revisions: [{ page: 'root', flow: { direction: 'LR', cards, edges } }] }, { topic: SLUG });
-    await openFlow(page);
+    await app.apply({ revisions: [{ page: 'root', flow: { cards, edges } }] }, { topic: SLUG });
+    await openFlow(page, { title: TITLE });
     const saved = await download(page);
     await expect(page.locator('#toast')).toContainText(
       '上限（50 ページ・5 MB）を超えた子ページ 3 件は、含めていません',
@@ -1769,8 +1629,8 @@ test.describe('大きさの上限', () => {
     for (let i = 0; edges.length < 400 && i + 5 < 200; i++)
       edges.push({ from: cards[i]?.id, to: cards[i + 5]?.id, label: `飛ぶ ${i}` });
     expect(edges.length).toBeLessThanOrEqual(400);
-    await make(app, { direction: 'LR', cards, edges }, 'fx-big', '大きなフロー');
-    await openFlow(page, 'fx-big', '大きなフロー');
+    await make(app, { cards, edges }, { slug: 'fx-big', title: '大きなフロー' });
+    await openFlow(page, { slug: 'fx-big', title: '大きなフロー' });
     const t0 = Date.now();
     const saved = await download(page);
     expect(Date.now() - t0, '書き出しの時間（ms）').toBeLessThan(10_000);
