@@ -9,7 +9,6 @@ import {
   STRIP_ROOM,
   STRIP_TEXT_GAP,
   STRIP_W,
-  stepIndex,
   stripShown,
   TICK_SIZE,
   tabStop,
@@ -79,17 +78,6 @@ test('Tab の止まる 1 つ：直前にフォーカスしたもの → 選ん�
   expect(tabStop(ids, null, 'x', mine)).toBe('c');
   expect(tabStop(ids, null, null, () => false)).toBe('a');
   expect(tabStop([], null, null, mine)).toBeNull();
-});
-
-test('矢印・Home・End：端で止まる。ほかのキーは、扱わない', () => {
-  expect(stepIndex('ArrowDown', 0, 3)).toBe(1);
-  expect(stepIndex('ArrowDown', 2, 3)).toBe(2);
-  expect(stepIndex('ArrowUp', 0, 3)).toBe(0);
-  expect(stepIndex('ArrowUp', 2, 3)).toBe(1);
-  expect(stepIndex('Home', 2, 3)).toBe(0);
-  expect(stepIndex('End', 0, 3)).toBe(2);
-  expect(stepIndex('Enter', 0, 3)).toBeNull();
-  expect(stepIndex('Tab', 0, 3)).toBeNull();
 });
 
 test('押せる範囲：離れた目盛りは上下に HIT_HALF まで・近い目盛りは、真ん中で区切る（重ならない）・帯の端の外へは出ない', () => {

@@ -9,6 +9,7 @@ import { effectiveFrameMeta } from '../htmlapp/frameMeta';
 import { isModEnter } from '../lib/keys';
 import type { View } from '../lib/view';
 import type { BlockEl } from '../store/doc';
+import { COMPOSER_IMG_KEY } from '../store/slices/composer';
 import { type ComposerState, toast, useUi } from '../store/ui';
 import { caretAtEnd } from './caret';
 import { AttachButton, ImageBar } from './ImageBar';
@@ -32,10 +33,10 @@ export function Composer({ view, composer, pending, dock = false }: Props) {
   const a = composer.anchor;
   const slug = view.slug;
   const draft = useUi((s) => s.drafts.composer);
-  const imgs = useDraftImgs('composer');
+  const imgs = useDraftImgs(COMPOSER_IMG_KEY);
   const { comment } = useMutations();
   const { afterComment } = usePanel();
-  const { handlers } = useImageAttach('composer', slug);
+  const { handlers } = useImageAttach(COMPOSER_IMG_KEY, slug);
   const card = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const guard = useSendGuard();
@@ -128,9 +129,9 @@ export function Composer({ view, composer, pending, dock = false }: Props) {
         {...handlers}
       />
       <QuickLabels draft={draft} onPick={pickLabel} />
-      <ImageBar imgKey="composer" slug={slug} />
+      <ImageBar imgKey={COMPOSER_IMG_KEY} slug={slug} />
       <div className="row">
-        <AttachButton imgKey="composer" slug={slug} />
+        <AttachButton imgKey={COMPOSER_IMG_KEY} slug={slug} />
         <button
           type="button"
           className="primary small"

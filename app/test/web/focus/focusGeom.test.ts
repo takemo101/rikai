@@ -1,14 +1,14 @@
 // 拡大表示（F43）の座標の計算：ステージの座標 ↔ 元の画像の座標（ズーム・移動・フィット・窓の大きさ）。画面で選んだ範囲が、画像・図の同じ場所に、なること。
 import { expect, test } from 'vitest';
 import { dragSelection, stageBox } from '../../../src/web/focus/focusGeom';
-import { clampPan, fitPose, fitScale, zoomAt } from '../../../src/web/focus/zoom';
 import { boxAt, fromRatio, ratioOf } from '../../../src/web/lib/geom';
+import { clampPan, fitPose, fitScale, zoomAt } from '../../../src/web/lib/zoom';
 
 const NAT = { w: 1600, h: 600 }; // 元の画像の大きさ（画素）
 const VIEW = { w: 1020, h: 800 }; // ステージの領域
 
 test('全体に合わせる：中身は、窓の中心に、フィットの倍率で置かれる', () => {
-  const fit = fitScale(NAT, VIEW, 'img');
+  const fit = fitScale(NAT, VIEW);
   const b = stageBox(fitPose(fit), NAT, VIEW);
   expect(b).not.toBeNull();
   expect(b?.width).toBeCloseTo(NAT.w * fit);
@@ -36,10 +36,10 @@ test('400% で選んだ小さな範囲が、元の画像の、正しい位置・
 test('同じ画像の同じ場所は、ズーム・移動・窓の大きさが変わっても、同じ比率になる', () => {
   const target = { x: 0.31, y: 0.62 }; // 画像の、左から 31%・上から 62% の点
   const sizes = [
-    { pose: fitPose(fitScale(NAT, VIEW, 'img')), view: VIEW },
+    { pose: fitPose(fitScale(NAT, VIEW)), view: VIEW },
     { pose: { scale: 2, x: 150, y: -90 }, view: VIEW },
     { pose: { scale: 8, x: -1000, y: 300 }, view: VIEW },
-    { pose: fitPose(fitScale(NAT, { w: 420, h: 300 }, 'img')), view: { w: 420, h: 300 } }, // 狭い窓（下のシート）
+    { pose: fitPose(fitScale(NAT, { w: 420, h: 300 })), view: { w: 420, h: 300 } }, // 狭い窓（下のシート）
   ];
   for (const { pose, view } of sizes) {
     const box = stageBox(pose, NAT, view);
@@ -60,7 +60,7 @@ test('同じ画像の同じ場所は、ズーム・移動・窓の大きさが�
 });
 
 test('ズーム（カーソルの下の点が動かない）の前後で、同じ画面の点は、同じ画像の点を指す', () => {
-  const fit = fitScale(NAT, VIEW, 'img');
+  const fit = fitScale(NAT, VIEW);
   const p0 = fitPose(fit);
   const cursor = { x: 120, y: -40 }; // 窓の中心からの位置
   const p1 = zoomAt(p0, NAT, VIEW, fit, 4, cursor);

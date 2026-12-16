@@ -33,6 +33,8 @@ import {
   wheelPx,
   zoomWheelFactor,
 } from '../../../src/web/flow/viewport';
+import { isNavKey, nextInRow, nextRow, stopIndex } from '../../../src/web/layout/cardNav';
+import { stepIndex } from '../../../src/web/lib/keys';
 import {
   clampPan,
   clampScale,
@@ -44,9 +46,7 @@ import {
   wheelFactor,
   ZOOM_STEP,
   zoomAt,
-} from '../../../src/web/focus/zoom';
-import { isNavKey, nextInRow, nextRow, stopIndex } from '../../../src/web/layout/cardNav';
-import { stepIndex } from '../../../src/web/overlay/strip';
+} from '../../../src/web/lib/zoom';
 
 // ---- (1) 計算：画面の関数と突き合わせる ----
 
@@ -136,7 +136,7 @@ test('計算：画面の関数と、答えが一致する（ランダムな 400 
       expect(M.isZoomWheel({ ctrlKey, metaKey })).toBe(isZoomWheel({ ctrlKey, metaKey }));
   }
   expect(M.fitOf({ w: 0, h: 0 }, { w: 100, h: 100 })).toBe(fitOf({ w: 0, h: 0 }, { w: 100, h: 100 }));
-  expect(fitScale({ w: 1, h: 1 }, { w: 1, h: 1 }, 'svg')).toBeGreaterThan(0); // 画面側の全体表示の規則（FIT_W・FIT_H）を、参照している
+  expect(fitScale({ w: 1, h: 1 }, { w: 1, h: 1 })).toBeGreaterThan(0); // 画面側の全体表示の規則（FIT_W・FIT_H）を、参照している
 });
 
 const N = new Function(`${FLOW_NAV_SOURCE}; return { stepIndex, isNavKey, nextRow, nextInRow, stopIndex };`)() as {

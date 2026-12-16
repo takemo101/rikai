@@ -27,8 +27,8 @@ import {
   wheelPx,
   zoomWheelFactor,
 } from '../../src/web/flow/viewport';
-import { clampPan, fitPose, type Pose } from '../../src/web/focus/zoom';
 import { isNavKey, type NavKey, nextInRow, nextRow, stopIndex } from '../../src/web/layout/cardNav';
+import { clampPan, fitPose, type Pose } from '../../src/web/lib/zoom';
 
 const BOUNDS: Rect = { x: 100, y: -40, w: 2000, h: 1200 };
 const VIEW = { w: 800, h: 600 };

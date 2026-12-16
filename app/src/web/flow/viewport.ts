@@ -1,10 +1,10 @@
-// フローのキャンバスの、拡大縮小・移動の計算（F77）：**純粋関数**。`focus/zoom.ts`（拡大表示と同じ計算：`Pose`・`zoomAt`・`clampPan`・`fitScale`）を、そのまま使う。
+// フローのキャンバスの、拡大縮小・移動の計算（F77）：**純粋関数**。`lib/zoom.ts`（拡大表示と同じ計算：`Pose`・`zoomAt`・`clampPan`・`fitScale`）を、そのまま使う。
 // 座標：「世界」＝配置の座標（`FlowLayout`）。`q`＝世界の点から、外接の左上を引いたもの（キャンバスの中身の、左上が原点）。`Pose` の x・y は、**外接の中心**が、窓の中心から、どれだけ離れているか（px）。
 // 外接には、余白（`PAD`）を足した大きさ（`nat`）で、移動の範囲を決める。
 
 import type { FlowDirection } from '../../shared/flow';
-import { clampPan, clampScale, fitPose, fitScale, type Pose, wheelFactor } from '../focus/zoom';
 import type { Size } from '../lib/geom';
+import { clampPan, clampScale, fitPose, fitScale, type Pose, wheelFactor } from '../lib/zoom';
 import type { Rect } from './laid';
 
 /** 全体の外に取る余白（px。世界の座標） */
@@ -13,7 +13,7 @@ export const PAD = 56;
 export const FIT_CAP = 1;
 
 // 倍率の規則（1 か所）：
-//   下限（縮小の限界）＝**全体に合わせる**（`fitOf`。`focus/zoom.ts` の `clampScale`）。上限＝800%（`ZOOM_MAX`）。「全体に合わせる」ボタンは、いつも、この純粋な全体。
+//   下限（縮小の限界）＝**全体に合わせる**（`fitOf`。`lib/zoom.ts` の `clampScale`）。上限＝800%（`ZOOM_MAX`）。「全体に合わせる」ボタンは、いつも、この純粋な全体。
 //   **読める倍率**（`readableScale`）：全体が収まる倍率（`fit`）が `OPEN_FIT_MIN`（0.75）以上なら、全体のまま（読める）。未満なら `READ_SCALE`（0.9）。
 //     ・フローを開いたとき（`openPose`）・一覧／コメント／変更の項目から、カードを中央へ寄せるとき（`centerOn`）は、この倍率を下限にする（それ以上に寄せていれば、倍率は変えない）。
 //     ・図の上のクリックでは、寄せない（`flowSel` の `reveal` を出さない）：ダブルクリックが、動かない図の上で、続けて同じカードに当たる。
@@ -35,7 +35,7 @@ export const readableScale = (fit: number): number => (fit >= OPEN_FIT_MIN ? fit
 export const natOf = (bounds: Rect): Size => ({ w: bounds.w + PAD * 2, h: bounds.h + PAD * 2 });
 
 /** 全体表示の倍率（窓に収まる最大。等倍まで） */
-export const fitOf = (nat: Size, view: Size): number => Math.min(fitScale(nat, view, 'svg'), FIT_CAP);
+export const fitOf = (nat: Size, view: Size): number => Math.min(fitScale(nat, view), FIT_CAP);
 
 /** `q`（外接の左上が原点の、世界の点）の、窓の中での位置（窓の左上から） */
 export function screenOf(pose: Pose, bounds: Rect, view: Size, q: { x: number; y: number }): { x: number; y: number } {

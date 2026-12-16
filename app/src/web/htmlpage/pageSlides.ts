@@ -6,6 +6,7 @@
 // 枠の再読み込み（`rev` が、前より大きくならない）：スライドの一覧・位置を捨てる（古いスライドを、残さない）。
 
 import type { StoreApi } from 'zustand';
+import { isObj } from '../../shared/frame-check';
 import {
   PAGE_DOC_RATE,
   type PageDoc,
@@ -49,8 +50,6 @@ export interface PageSlides {
   onDoc(next: PageDoc): void;
   dispose(): void;
 }
-
-const isObj = (d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null;
 
 export function createPageSlides(iframe: HTMLIFrameElement, opts: PageSlidesOptions): PageSlides {
   const { key } = opts;

@@ -7,21 +7,19 @@ import {
   fitPose,
   fitScale,
   isClickGesture,
-  RASTER_FIT_CAP,
   toggleScale,
   wheelFactor,
   ZOOM_MAX,
   zoomAt,
-} from '../../../src/web/focus/zoom';
+} from '../../../src/web/lib/zoom';
 
 const view = { w: 1000, h: 800 }; // 全体に合わせるの枠：920 × 720
 
-test('全体に合わせる：窓の 92%・90% に収まる最大。大きい画像は縮める・小さいラスタ画像は 2 倍まで・SVG は、窓いっぱいまで', () => {
-  expect(fitScale({ w: 2000, h: 1000 }, view, 'img')).toBeCloseTo(0.46); // 920 / 2000
-  expect(fitScale({ w: 1000, h: 2000 }, view, 'img')).toBeCloseTo(0.36); // 720 / 2000
-  expect(fitScale({ w: 100, h: 50 }, view, 'img')).toBe(RASTER_FIT_CAP); // 9.2 倍まで入るが、2 倍まで
-  expect(fitScale({ w: 100, h: 50 }, view, 'svg')).toBeCloseTo(9.2); // SVG は、窓いっぱい
-  expect(fitScale({ w: 0, h: 50 }, view, 'svg')).toBe(1); // 大きさが分からないときは、1
+test('全体に合わせる：窓の 92%・90% に収まる最大。大きい画像は縮める・小さい中身は、窓いっぱいまで', () => {
+  expect(fitScale({ w: 2000, h: 1000 }, view)).toBeCloseTo(0.46); // 920 / 2000
+  expect(fitScale({ w: 1000, h: 2000 }, view)).toBeCloseTo(0.36); // 720 / 2000
+  expect(fitScale({ w: 100, h: 50 }, view)).toBeCloseTo(9.2); // 窓いっぱい（ラスタの 2 倍の上限は、呼び手：ZoomView）
+  expect(fitScale({ w: 0, h: 50 }, view)).toBe(1); // 大きさが分からないときは、1
 });
 
 test('ズームの範囲：全体に合わせる〜800%。全体に合わせるが 800% を超える（小さい SVG）ときは、全体に合わせるが上限', () => {

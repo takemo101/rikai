@@ -4,6 +4,7 @@
 // セル（`mxCell`）：頂点（`vertex`）・線（`edge`）・レイヤー（親が `0` の、頂点でも線でもないセル）。頂点の座標は、親の左上からの相対（`absRect` で、絶対にする）。
 
 import { safeDecode } from '../../lib/dom';
+import { base64Bytes } from '../../lib/image';
 import { parseStyle, type Style } from './drawioStyle';
 import { htmlToText } from './drawioText';
 
@@ -282,8 +283,7 @@ export async function inflateDiagram(b64: string): Promise<string> {
     );
   let bytes: Uint8Array<ArrayBuffer>;
   try {
-    const bin = atob(b64.replace(/\s+/g, ''));
-    bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    bytes = base64Bytes(b64.replace(/\s+/g, ''));
   } catch {
     throw new DrawioError('圧縮された図を読めません（base64 ではありません）');
   }

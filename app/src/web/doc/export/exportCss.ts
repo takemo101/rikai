@@ -6,7 +6,7 @@ import { WIDE_MIN } from './exportScript';
 /** 書き出す本文の幅（px）：生成する CSS の `#article`・`.rk-toc` の `max-width`、および html-app の枠の高さを測る幅（`exportPage.ts`）。画面側の列幅（`#article` の幅）とは、別の値 */
 export const ARTICLE_WIDTH = 720;
 
-// 取らないもの：`@media print`（印刷は、ブラウザに任せる）・`@font-face`（KaTeX のフォントは、`data:` にして、別に入れる：`interact/katexFonts.ts`）・`cursor`（押しても何も起きない：`zoom-in` を出さない）。
+// 取らないもの：`@media print`（印刷は、ブラウザに任せる）・`@font-face`（KaTeX のフォントは、`data:` にして、別に入れる：`lib/katexFonts.ts`）・`cursor`（押しても何も起きない：`zoom-in` を出さない）。
 // 画面にだけ要る規則は、当たる要素が書き出した文書にないので、自然に外れる（コメントの強調・番号・差分の印・上のバー …）。
 
 /** 括弧・引用符の外の `sep` で切る（`a, :is(b, c)` や `url("data:…;…")` の中で、切らない） */

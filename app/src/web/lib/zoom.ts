@@ -1,13 +1,12 @@
 // 拡大表示（ライトボックス）の計算：全体表示の大きさ・ズームの範囲・カーソルを中心にしたズーム・移動の範囲・ドラッグと押すの区別。DOM に触れない（純粋関数）。
 // 座標：`Pose` の x・y は、中身の中心が、窓の中心から、どれだけ離れているか（px）。scale は、中身の大きさ（自然な大きさ＝等倍 1）に対する倍率。
-import { clamp, type Size } from '../lib/geom';
+import { clamp, type Size } from './geom';
 
 export interface Pose {
   scale: number;
   x: number;
   y: number;
 }
-export type ZoomKind = 'img' | 'svg';
 
 /** 全体表示で、窓に残す余白：窓の 92%・90% に収める */
 export const FIT_W = 0.92;
@@ -21,11 +20,10 @@ export const ZOOM_STEP = 1.25;
 /** 押す・ドラッグの境（px）：押した位置と離した位置の差が、これ以下なら「押す」 */
 export const CLICK_SLOP = 4;
 
-/** 全体表示の倍率：窓（view）に収まる最大。ラスタは、2 倍まで。SVG は、窓いっぱいまで */
-export function fitScale(nat: Size, view: Size, kind: ZoomKind): number {
+/** 全体表示の倍率：窓（view）に収まる最大（窓いっぱいまで）。ラスタ画像は、呼び手が `RASTER_FIT_CAP` で抑える */
+export function fitScale(nat: Size, view: Size): number {
   if (nat.w <= 0 || nat.h <= 0 || view.w <= 0 || view.h <= 0) return 1;
-  const fit = Math.min((view.w * FIT_W) / nat.w, (view.h * FIT_H) / nat.h);
-  return kind === 'img' ? Math.min(fit, RASTER_FIT_CAP) : fit;
+  return Math.min((view.w * FIT_W) / nat.w, (view.h * FIT_H) / nat.h);
 }
 
 /** ズームの範囲：全体表示（fit）〜 800%（fit が、それより大きければ fit） */

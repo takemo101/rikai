@@ -8,6 +8,7 @@
 // 1 枚の時間切れは `SLIDE_FULL_MS`・結果は、キャッシュしない（1 度だけ撮る）。**「同じスライドか」は、`id` と外観で見る**（縮小図の鍵に入る `hash` は、見ない：読み込みの直後に、1 度、変わる〔最初の 1 枚が現在のスライドになると、文字の「見える」状態が変わる〕：それで、書き出しを失敗させない。資料の中身の更新は、版が変わる＝枠が作り直される〔`closed`〕）。中止（`AbortSignal`）：すぐ解く。枠は、撮り終えるまで、次の要求に答えられないので、撮っている最中の要求は、応答か時間切れまで、枠を「使用中」のままにする。
 // 命令的（React の外）：1 つの枠につき 1 つ。書き込み先（`setThumb`）・送り先（`post`）は、呼ぶ側が渡す（本文は `store/slides.ts`・比べる画面は左右それぞれの置き場）。
 
+import { isObj } from '../../shared/frame-check';
 import { snapshotId } from '../../shared/htmlapp-bridge';
 import { parseSlideThumb } from '../../shared/htmlpage-bridge';
 import {
@@ -107,8 +108,6 @@ interface Pending {
   /** 応答を受けて、画像として読めるか確かめている間：この id の、次の応答は、受けない（1 回だけ） */
   answered: boolean;
 }
-
-const isObj = (d: unknown): d is Record<string, unknown> => typeof d === 'object' && d !== null;
 
 export function createSlideThumbs(opts: ThumbsOptions): SlideThumbs {
   const decode = opts.decode ?? decodesThumb;

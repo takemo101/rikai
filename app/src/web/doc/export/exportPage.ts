@@ -10,10 +10,10 @@
 import { hasDeck } from '../../../shared/deck-scan';
 import { followsTheme } from '../../../shared/htmlapp-theme';
 import { VERSION } from '../../../shared/version';
-import { katexFontCss } from '../../interact/katexFonts';
 import { $$, h } from '../../lib/dom';
 import { markdownFileName } from '../../lib/download';
 import { readBase64 } from '../../lib/image';
+import { katexFontCss } from '../../lib/katexFonts';
 import type { View } from '../../lib/view';
 import { contentText } from '../render/blocks';
 import { fillDrawio } from '../render/drawio';

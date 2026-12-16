@@ -8,7 +8,7 @@
 import type { Rect } from '../../shared/types';
 import { dragTooSmall, MIN_RATIO } from '../interact/geometry';
 import { type Box, boxAt, clampToBox, finite, type Pt, ratioOf, roundRect, type Size } from '../lib/geom';
-import type { Pose } from './zoom';
+import type { Pose } from '../lib/zoom';
 
 /**
  * 中身（自然な大きさ nat）を、姿勢（pose）で、窓（view）に置いたときの箱（窓の座標）。

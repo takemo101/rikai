@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // キー判定：変換中（IME。`isComposing` か `keyCode 229`）は、Esc も ⌘/Ctrl+Enter も、処理しない。
 import { expect, test } from 'vitest';
-import { isImeKey, isModEnter } from '../../../src/web/lib/keys';
+import { isImeKey, isModEnter, stepIndex } from '../../../src/web/lib/keys';
 
 const key = (init: KeyboardEventInit & { keyCode?: number }): KeyboardEvent => new KeyboardEvent('keydown', init);
 
@@ -22,4 +22,15 @@ test('isModEnter：⌘ か Ctrl + Enter。ほかのキー・修飾なし・Shift
   expect(isModEnter(key({ key: 'a', metaKey: true }))).toBe(false);
   expect(isModEnter(key({ key: 'Enter', metaKey: true, isComposing: true }))).toBe(false);
   expect(isModEnter(key({ key: 'Enter', ctrlKey: true, keyCode: 229 }))).toBe(false);
+});
+
+test('矢印・Home・End：端で止まる。ほかのキーは、扱わない', () => {
+  expect(stepIndex('ArrowDown', 0, 3)).toBe(1);
+  expect(stepIndex('ArrowDown', 2, 3)).toBe(2);
+  expect(stepIndex('ArrowUp', 0, 3)).toBe(0);
+  expect(stepIndex('ArrowUp', 2, 3)).toBe(1);
+  expect(stepIndex('Home', 2, 3)).toBe(0);
+  expect(stepIndex('End', 0, 3)).toBe(2);
+  expect(stepIndex('Enter', 0, 3)).toBeNull();
+  expect(stepIndex('Tab', 0, 3)).toBeNull();
 });

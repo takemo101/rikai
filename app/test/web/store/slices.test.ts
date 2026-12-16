@@ -143,8 +143,10 @@ test('A 入力欄・下書き：版が変わったとき、最新版へなら確
 
 test('A 入力欄・下書き：画像の世代は、やめる・送るで進む（遅れて終わるアップロードを捨てるため）', () => {
   const s = store();
-  s.getState().resetImgs('composer');
-  s.getState().resetImgs('composer');
+  s.getState().startComposer(anchor);
+  s.getState().closeComposer();
+  s.getState().startComposer(anchor);
+  s.getState().closeComposer();
   expect(s.getState().imgGen.composer).toBe(2);
 });
 

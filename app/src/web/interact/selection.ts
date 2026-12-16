@@ -70,6 +70,9 @@ export function anchorFromOffsets(article: HTMLElement, start: number, end: numb
   return quoteAnchor(idx, s, end, hit?.parentElement?.closest<HTMLElement>('[data-bid]') ?? null);
 }
 
+/** 範囲を選んだときの名前（カードの見出し・AI に届く label）：本文の先頭 30 字。文字がなければ、タグ名 */
+export const regionTitle = (text: string, tag: string): string => `範囲：${trunc(text, 30) || tag}`;
+
 /** 範囲の名前（カードの見出し・AI に届く label）。画像の alt・図（Mermaid・draw.io）・数式・インラインの svg の文字 */
 export function regionLabel(blk: Element, media: Element): string {
   if (media instanceof HTMLImageElement) return `画像${media.alt ? `: ${media.alt}` : ''}`;

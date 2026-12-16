@@ -9,7 +9,7 @@
 //      選びは `localStorage`（キーは、標準の書き出しと同じ：1 度選べば、どの書き出しにも効く）に保存する。保存できなければ（`file://` など）、選びは、この文書を開いている間だけ有効（`data-unsaved`・説明を付ける：黙って握り潰さない）。保存した選びは、**描く前に**（`<head>` の中で）付ける。
 //   1. **図の拡大縮小・移動**（画面の `FlowCanvas` と同じ操作・同じ規則）：**ホイール・2 本指のスクロール＝移動**・**Ctrl／⌘ ＋ ホイール（トラックパッドのピンチ）＝カーソルを中心に拡大縮小**・2 本指のピンチ（タッチ）・ドラッグ＝移動・ダブルクリック（背景：全体 ↔ 等倍）・ボタン（縮小・拡大・全体に合わせる）。
 //      倍率の下限は「全体に合わせる」・上限は 800%。**開いたときの倍率**：全体が収まる倍率が OPEN_FIT_MIN（0.75）以上なら全体・未満なら READ_SCALE（0.9） で、開始カードを左寄り（`TB` は上寄り）・中央に見せる。密度（LOD）：縮小が進むと、あらすじ・題を出さない（`data-lod`）。
-//      計算（`FLOW_MATH_SOURCE`）は、画面の純粋関数（`focus/zoom.ts`・`flow/viewport.ts`）と同じ式：**単体テストが、同じ文字列を実行して、画面の関数と、答えを突き合わせる**（食い違えば、落ちる）。
+//      計算（`FLOW_MATH_SOURCE`）は、画面の純粋関数（`lib/zoom.ts`・`flow/viewport.ts`）と同じ式：**単体テストが、同じ文字列を実行して、画面の関数と、答えを突き合わせる**（食い違えば、落ちる）。
 //   2. **選ぶ（1 回押す）／詳細を開く（もう一度押す・ダブルクリック・「詳細を見る」）**：カード・線・線の札を押すと、**選ぶだけ**（図は動かない）：カードに `sel`・つながる線に `fe-rel`（線の札に `fe-label-rel`）・つながるカードに `rel`（線を選べば、線に `fe-sel`・両端のカードに `rel`）・選んだカードに「✓」（`.fc-check`）。
 //      図の下の操作帯（`.flowstrip`）が、「✓ 選択中・種類・題・詳細を見る・外す」に変わる。選んでいるものを**もう一度押す**（ダブルクリック・「詳細を見る」）と、**詳細のモーダル**（`role="dialog"`・`aria-modal="true"`：このスクリプトが付ける）が開く：
 //      種類・題・あらすじ・つながる線（押すと、そのカードの詳細へ移る＝モーダルの中で前後に移れる。「線」で、線の詳細）・子ページ（書き出した文書に、描いて入れてある `section.rk-doc`）。子ページ内の `a[href="#card=<id>"]`（`page:` のリンク）を押すと、そのカードの詳細へ移る。
@@ -24,8 +24,8 @@
 
 import { FLOW_ID } from '../../../shared/flow';
 import { FIT_CAP, LOD_SUMMARY, LOD_TITLE, OPEN_FIT_MIN, PAD, READ_SCALE } from '../../flow/viewport';
-import { CLICK_SLOP, FIT_H, FIT_W, ZOOM_MAX, ZOOM_STEP } from '../../focus/zoom';
 import { SIDE_WIDE_MIN } from '../../lib/breakpoints';
+import { CLICK_SLOP, FIT_H, FIT_W, ZOOM_MAX, ZOOM_STEP } from '../../lib/zoom';
 import { THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
 
 /** 書き出した文書の、要素の `id`（実行部が、`getElementById` で探す）。`side`：左の一覧（画面の `#side` と同じ id：画面の CSS が、そのまま当たる） */
@@ -56,7 +56,7 @@ export const CARD_HASH_PREFIX = '#card=';
 export const DETAIL_HASH_SUFFIX = '&detail';
 
 /**
- * 拡大縮小・移動の計算：`focus/zoom.ts`・`flow/viewport.ts` の純粋関数と、**同じ式**（定数は、画面の値を、そのまま埋める）。引数の形も同じ：姿勢 `{scale, x, y}`・外接 `{x, y, w, h}`・窓 `{w, h}`。
+ * 拡大縮小・移動の計算：`lib/zoom.ts`・`flow/viewport.ts` の純粋関数と、**同じ式**（定数は、画面の値を、そのまま埋める）。引数の形も同じ：姿勢 `{scale, x, y}`・外接 `{x, y, w, h}`・窓 `{w, h}`。
  * 単体テストが、同じ文字列を実行して、画面の関数と、ランダムな入力で突き合わせる。
  */
 export const FLOW_MATH_SOURCE = `
@@ -181,7 +181,7 @@ export const FLOW_MATH_SOURCE = `
 `;
 
 /**
- * 左のカード一覧のキーボードの移動：`layout/cardNav.ts`（`isNavKey`・`nextRow`・`nextInRow`・`stopIndex`）と `overlay/strip.ts` の `stepIndex` と、**同じ式**。
+ * 左のカード一覧のキーボードの移動：`layout/cardNav.ts`（`isNavKey`・`nextRow`・`nextInRow`・`stopIndex`）と `lib/keys.ts` の `stepIndex` と、**同じ式**。
  * 単体テストが、同じ文字列を実行して、画面の関数と、すべてのキーの組み合わせで突き合わせる。
  */
 export const FLOW_NAV_SOURCE = `

@@ -6,8 +6,8 @@ import { IMG_MAX_BYTES, IMG_OUT_MAX_SIDE } from '../../shared/image';
 import type { Rect } from '../../shared/types';
 import { requestFrameSnapshot } from '../htmlapp/frameRegistry';
 import type { Box, Size } from '../lib/geom';
+import { katexFontCss } from '../lib/katexFonts';
 import { overlaps, RASTER_MAX_ELEMENTS, rasterTooBig } from './geometry';
-import { katexFontCss } from './katexFonts';
 
 /** 利用者に見せる失敗（原因が分かるもの） */
 export class UserError extends Error {

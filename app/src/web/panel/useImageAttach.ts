@@ -27,7 +27,7 @@ export interface ImageAttach {
   };
 }
 
-/** `key`：入力欄のキー（`composer`・`reply-<スレッド ID>`）。`slug`：付ける画像の保存先のトピック */
+/** `key`：入力欄のキー（`COMPOSER_IMG_KEY`・`replyImgKey(スレッド ID)`：`store/slices/composer.ts`）。`slug`：付ける画像の保存先のトピック */
 export function useImageAttach(key: string, slug: string): ImageAttach {
   const { attach } = useMutations();
 

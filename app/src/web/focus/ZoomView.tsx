@@ -14,6 +14,19 @@ import {
 import type { RegionDeps } from '../interact/region';
 import { boxAt, fromRatio, type Size } from '../lib/geom';
 import { COMMENT_LATEST_ONLY_REASON } from '../lib/messages';
+import {
+  clampPan,
+  fitPose,
+  fitScale,
+  isClickGesture,
+  type Pose,
+  RASTER_FIT_CAP,
+  toggleScale,
+  wheelFactor,
+  ZOOM_MAX,
+  ZOOM_STEP,
+  zoomAt,
+} from '../lib/zoom';
 import { type FocusRef, type LightboxTarget, useUi } from '../store/ui';
 import { DragOverlay } from './DragOverlay';
 import { hoverBox } from './FocusLinks';
@@ -21,18 +34,6 @@ import { RangeTool } from './FocusTools';
 import { type DragSelection, stageBox } from './focusGeom';
 import { finishFocusMedia } from './focusRegion';
 import type { FocusCtx } from './useFocusCtx';
-import {
-  clampPan,
-  fitPose,
-  fitScale,
-  isClickGesture,
-  type Pose,
-  toggleScale,
-  wheelFactor,
-  ZOOM_MAX,
-  ZOOM_STEP,
-  zoomAt,
-} from './zoom';
 import { svgNaturalSize } from './zoomSvg';
 
 type MediaTarget = Exclude<LightboxTarget, { kind: 'app' }>;
@@ -80,7 +81,9 @@ export function ZoomView({
   // 画像は、読み込んだ大きさ。図（svg）は、自然な大きさ。数式（HTML）は、本文の式の箱の大きさ（`zoomMath.ts`）
   const nat: Size | null =
     target.kind === 'svg' ? svgNaturalSize(target.node, target.size) : target.kind === 'math' ? target.size : imgNat;
-  const fit = nat ? fitScale(nat, view, target.kind === 'img' ? 'img' : 'svg') : 1; // 図・数式は、ベクター：窓いっぱいまで
+  // 図・数式は、ベクター：窓いっぱいまで。ラスタ画像は、2 倍まで
+  const fitAll = nat ? fitScale(nat, view) : 1;
+  const fit = target.kind === 'img' ? Math.min(fitAll, RASTER_FIT_CAP) : fitAll;
   const pose: Pose = custom ?? fitPose(fit);
   const atFit = pose.scale <= fit + 1e-6;
   const atMax = pose.scale >= Math.max(ZOOM_MAX, fit) - 1e-6;

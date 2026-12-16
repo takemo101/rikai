@@ -1,5 +1,5 @@
 // フローのキャンバス（F77）：窓（`.flowvp`：はみ出しは隠す・ポインター操作）→ 中身（`.flowworld`：`transform` だけで動く）→ 線（SVG）＋ カード（HTML）＋ 線の札（HTML）。
-// 拡大縮小・移動：`focus/zoom.ts` の純粋な関数（拡大表示と同じ）を、そのまま使う。**姿勢（`Pose`）は ref に持ち、`transform` を直接書く**（拡大縮小のたびに、カード 200 枚を、描き直さない）。React の状態は、倍率の表示（％）だけ。
+// 拡大縮小・移動：`lib/zoom.ts` の純粋な関数（拡大表示と同じ）を、そのまま使う。**姿勢（`Pose`）は ref に持ち、`transform` を直接書く**（拡大縮小のたびに、カード 200 枚を、描き直さない）。React の状態は、倍率の表示（％）だけ。
 //   ホイール・2 本指のスクロール＝移動（縦に長いフローを、下へ読み進める）・Ctrl／⌘ ＋ ホイール（つまむ動き）＝カーソルを中心に拡大縮小・ドラッグ＝移動（4px を超えたら：`isClickGesture`）・ダブルクリック（背景）＝全体表示 ↔ 等倍・下限は「全体に合わせる」。
 // **開いたときの倍率**（`viewport.ts` の `openPose`）：全体が 0.75 以上で収まるなら全体に合わせ、未満なら 0.9 で、開始カードを上寄り（LR は左寄り）・中央に見せる。「全体に合わせる」は、純粋な全体。
 // 選ぶ：カード・線・線の札を押す（背景を押すと、外す）。ドラッグのあとの `click` は、選びにしない。**図の上のクリックでは、図は動かない**（拡大も移動もしない：続けてダブルクリックしても、同じカードに当たる）。
@@ -7,10 +7,10 @@
 //   **詳細**：選んでいるカード・線をもう一度押す・ダブルクリック・「詳細を見る」（新しいキーボードのショートカットは、足さない）。子ページへは、詳細の「ページとして開く」。
 // 密度（LOD：`lodOf`）：縮小が進むと、あらすじ・題を出さない（`data-lod`）。**子ページへ移っても、戻ったとき、選びと姿勢を戻す**（`store/flowSel.ts` の覚え）。
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { clampPan, fitPose, isClickGesture, type Pose, toggleScale, ZOOM_STEP, zoomAt } from '../focus/zoom';
 import { FLOW_TEXT } from '../lib/flowNames';
 import type { Size } from '../lib/geom';
 import type { View } from '../lib/view';
+import { clampPan, fitPose, isClickGesture, type Pose, toggleScale, ZOOM_STEP, zoomAt } from '../lib/zoom';
 import { type FlowTarget, type PageMemory, recallFlow, rememberFlow, useFlowSel } from '../store/flowSel';
 import { useUi } from '../store/ui';
 import type { FlowDiffMarks } from './diffMarks';

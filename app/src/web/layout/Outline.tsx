@@ -10,10 +10,10 @@ import { alignDelta, COVER_GAP, coverTop } from '../lib/docCover';
 import { isYourTurn } from '../lib/turn';
 import { isHtmlPage, type View } from '../lib/view';
 import { chooseThread } from '../overlay/chooseThread';
-import { stepIndex } from '../overlay/strip';
 import { locEl, locOrder, useDoc } from '../store/doc';
 import { type PageOutlineHeading, usePageOutline } from '../store/pageOutline';
 import { useUi } from '../store/ui';
+import { isNavKey, nextInRow, nextRow } from './cardNav';
 import {
   activeHeading,
   collectHeadings,
@@ -212,23 +212,22 @@ export function Outline({ view }: { view: View }) {
   // 件数の札（コメントを選ぶボタン）は、Tab の止まりにしない（`tabIndex=-1`）：行の項目から、← → で、札へ動く
   const stop = Math.min(focused ?? Math.max(active, 0), headings.length - 1);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>): void => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const kind = isNavKey(e.nativeEvent);
+    if (!kind) return;
     const key = e.key;
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'ArrowRight', 'ArrowLeft'].includes(key)) return;
     const here = document.activeElement;
     const row = here instanceof HTMLElement && nav.current?.contains(here) ? here.closest('li') : null;
     const inRow = [...(row?.querySelectorAll<HTMLElement>('.toc-item, .toc-nb') ?? [])]; // 行の中：項目・札の順
-    if (key === 'ArrowRight' || key === 'ArrowLeft') {
-      const at = here instanceof HTMLElement ? inRow.indexOf(here) : -1;
-      const to = at < 0 ? null : stepIndex(key, at, inRow.length);
-      if (to === null || to === at) return;
+    if (kind === 'row') {
+      const to = nextInRow(key, here instanceof HTMLElement ? inRow.indexOf(here) : -1, inRow.length);
+      if (to === null) return;
       e.preventDefault();
       inRow[to]?.focus();
       return;
     }
     const els = [...(nav.current?.querySelectorAll<HTMLElement>('.toc-item') ?? [])];
     const i = inRow[0] ? els.indexOf(inRow[0]) : -1; // 札に焦点があるときも、その行の項目から動く
-    const next = i < 0 ? null : stepIndex(key, i, els.length);
+    const next = i < 0 ? null : nextRow(key, i, els.length);
     if (next === null) return;
     e.preventDefault();
     els[next]?.focus();

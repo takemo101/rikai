@@ -12,6 +12,7 @@ import {
   type SlideItem,
 } from '../../../shared/slides';
 import { pptxFileName } from '../../lib/download';
+import { base64Bytes } from '../../lib/image';
 import type { View } from '../../lib/view';
 import { ExportError, formatSize, MAX_BYTES } from './exportCommon';
 import { buildPptx, PPTX_MIME, type PptxSlide } from './pptx';
@@ -81,12 +82,7 @@ function missMessage(misses: readonly Miss[]): string {
 }
 
 /** `data:image/png;base64,…` の本体を、バイト列にする（`capture` が、形を検査済み） */
-function pngBytes(dataUrl: string): Uint8Array {
-  const bin = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
+const pngBytes = (dataUrl: string): Uint8Array => base64Bytes(dataUrl.slice(dataUrl.indexOf(',') + 1));
 
 /** 資料の題：トピックの題（Markdown でないページは、ページの題を足す）。`docProps/core.xml` の `dc:title` */
 export function deckTitle(view: Pick<View, 'topic' | 'page' | 'pages' | 'slug'>): string {
