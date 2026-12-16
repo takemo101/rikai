@@ -65,10 +65,12 @@ interface FlowStore {
   revealCard: (id: string) => void;
 }
 
-const revealOf = (prev: FlowStore['reveal'], target: FlowTarget): NonNullable<FlowStore['reveal']> => ({
+/** `reveal` の連番：選びが `reveal` を null に戻しても、進み続ける。戻ると、キャンバスが「処理済みの連番」と取り違えて、寄せない（図の上で選んだあと、一覧から選んでも動かなかった） */
+let revealSeq = 0;
+const revealOf = (target: FlowTarget): NonNullable<FlowStore['reveal']> => ({
   kind: target.kind,
   id: target.id,
-  n: (prev?.n ?? 0) + 1,
+  n: ++revealSeq,
 });
 
 export const useFlowSel = create<FlowStore>()((set, get) => ({
@@ -94,11 +96,11 @@ export const useFlowSel = create<FlowStore>()((set, get) => ({
   retract: (page) =>
     set((s) => (s.page === page ? { page: null, key: null, flow: null, sel: null, reveal: null, detail: false } : s)),
   select: (target, reveal = false) => {
-    const { page, reveal: prev } = get();
+    const { page } = get();
     if (page) rememberFlow(page, { sel: target });
     set((s) => ({
       sel: target,
-      reveal: reveal && target ? revealOf(prev, target) : null,
+      reveal: reveal && target ? revealOf(target) : null,
       detail: target ? s.detail : false,
     }));
   },
@@ -107,11 +109,12 @@ export const useFlowSel = create<FlowStore>()((set, get) => ({
     if (sel?.kind === target.kind && sel.id === target.id) openDetail();
     else select(target, reveal);
   },
-  revealCard: (id) => set((s) => ({ reveal: revealOf(s.reveal, { kind: 'card', id }) })),
+  revealCard: (id) => set({ reveal: revealOf({ kind: 'card', id }) }),
 }));
 
 /** 試験用：ストアを空にする */
 export const resetFlowSel = (): void => {
   memory.clear();
+  revealSeq = 0;
   useFlowSel.setState({ page: null, key: null, flow: null, sel: null, reveal: null, detail: false, filter: 'sel' });
 };

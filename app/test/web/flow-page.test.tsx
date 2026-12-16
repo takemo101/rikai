@@ -568,6 +568,35 @@ test('図の上のカードを押しても、「中央へ寄せる」の合図�
   expect(useFlowSel.getState().reveal?.id).toBe('d');
 });
 
+/** 図の窓（`.flowvp`）だけ、300×200 の大きさにする（jsdom は、レイアウトをしない）：全体は、窓より大きいので、開いた倍率（0.9）で、開始カードの辺りを見せる */
+function sizeViewport(): void {
+  const real = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (!this.classList.contains('flowvp')) return real.call(this);
+    return { x: 0, y: 0, left: 0, top: 0, right: 300, bottom: 200, width: 300, height: 200, toJSON: () => ({}) };
+  });
+}
+const worldTransform = (): string => (document.querySelector('.flowworld') as HTMLElement).style.transform;
+
+test('図を押したあとでも、一覧から選んだカードを、図は中央へ寄せる（寄せの連番は、図の上の選びで 1 に戻らない）。変更の一覧の、線の項目も同じ', async () => {
+  sizeViewport();
+  serve();
+  await openFlow();
+  await waitFor(() => expect(worldTransform()).not.toBe(''));
+  fireEvent.click(listItem('a')); // ① 一覧から：寄せる
+  await waitFor(() => expect(useFlowSel.getState().reveal?.id).toBe('a'));
+  const atA = worldTransform();
+  fireEvent.click(cardEl('b')); // ② 図の上：寄せない（`reveal` は null に戻る）
+  expect(useFlowSel.getState().reveal).toBeNull();
+  expect(worldTransform()).toBe(atA);
+  fireEvent.click(listItem('d')); // ③ 一覧から、窓の外のカード：また、寄せる
+  await waitFor(() => expect(worldTransform()).not.toBe(atA));
+  const atD = worldTransform();
+  fireEvent.click(cardEl('b')); // ④ 図の上
+  act(() => useFlowSel.getState().revealCard('a')); // ⑤ 変更の一覧の、線の項目（選びは線・寄せるのは元のカード）
+  await waitFor(() => expect(worldTransform()).not.toBe(atD));
+});
+
 test('描くのをやめた（retract）のは、自分のページが入っているときだけ。ほかのページが入っていれば、何もしない', () => {
   const { publish, retract } = useFlowSel.getState();
   publish('demo/root', 'k1', FLOW);
