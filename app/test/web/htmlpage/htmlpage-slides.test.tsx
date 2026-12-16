@@ -168,7 +168,7 @@ test('一覧のカードを押すと、そのスライドへ（`goto`）。タ�
 });
 
 test('`rev` の競合：`page-doc` より先に届いた `slides` は、覚えておき、`page-doc` が追いついてから処理する。古い `rev` の `slide-state` は、捨てる', async () => {
-  const { sent } = await openDeck();
+  await openDeck();
   await waitFor(() => expect(cardTitles()).toHaveLength(3));
   const next = deckFixture(
     [
@@ -185,7 +185,6 @@ test('`rev` の競合：`page-doc` より先に届いた `slides` は、覚え�
   await waitFor(() => expect(count()).toBe('2 / 2')); // 覚えていた位置も、処理された
   fromFrame(articleFrame(), slideStateMessage(1, 0)); // 古い rev
   expect(count()).toBe('2 / 2');
-  void sent;
 });
 
 test.each([

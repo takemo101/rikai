@@ -6,7 +6,7 @@ import { IMG_MAX_BYTES, IMG_OUT_MAX_SIDE } from '../../shared/image';
 import type { Rect } from '../../shared/types';
 import { requestFrameSnapshot } from '../htmlapp/frameRegistry';
 import type { Box, Size } from '../lib/geom';
-import { overlaps, rasterTooBig } from './geometry';
+import { overlaps, RASTER_MAX_ELEMENTS, rasterTooBig } from './geometry';
 import { katexFontCss } from './katexFonts';
 
 /** 利用者に見せる失敗（原因が分かるもの） */
@@ -21,6 +21,9 @@ export interface RasterHooks {
   onFrameImages?: () => void;
 }
 
+/**
+ * 画像を読む。`failure` は、読めなかったときの `Error` の文言：どの画面にも出ない（`commentOnRegion` が、`UserError` 以外を一律の文に置き換える）ので、原因の記録・試験のためだけにある
+ */
 export function loadImage(src: string, failure: string): Promise<HTMLImageElement> {
   const { promise, resolve, reject } = Promise.withResolvers<HTMLImageElement>();
   const im = new Image();
@@ -107,10 +110,7 @@ export async function cropMedia(media: Element, rect: Rect, size?: Size): Promis
     if (!clone.getAttribute('viewBox')) clone.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`);
     clone.setAttribute('width', String(sw));
     clone.setAttribute('height', String(sh));
-    src = await loadImage(
-      `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(clone))}`,
-      'svg を読めません',
-    );
+    src = await loadImage(svgUrl(new XMLSerializer().serializeToString(clone)), 'svg を読めません');
   }
   const sx = Math.round(rect.x * sw);
   const sy = Math.round(rect.y * sh);
@@ -131,16 +131,22 @@ function styleText(el: Element): string {
   return css;
 }
 
-/** 要素と子孫の、見えているスタイル（computed style）を、複製の `style` 属性に写す（`foreignObject` の中は、ページの CSS を持たない） */
-function copyStyles(src: Element, dst: Element): void {
+/**
+ * 要素と子孫の、見えているスタイル（computed style）を、複製の `style` 属性に写す（`foreignObject` の中は、ページの CSS を持たない）。`extra`：各要素の値のあとに足す文字（`!important` の位置を、呼ぶ側が決める）。
+ * 元と複製の組（`querySelectorAll('*')` の順）を返す
+ */
+function copyStyles(src: Element, dst: Element, extra?: (s: Element) => string): [Element, Element][] {
   const from = [src, ...src.querySelectorAll('*')];
   const to = [dst, ...dst.querySelectorAll('*')];
+  const pairs: [Element, Element][] = [];
   for (let i = 0; i < from.length; i++) {
     const s = from[i];
     const d = to[i];
     if (!s || !d) continue;
-    d.setAttribute('style', styleText(s));
+    d.setAttribute('style', styleText(s) + (extra?.(s) ?? ''));
+    pairs.push([s, d]);
   }
+  return pairs;
 }
 
 /** XML として不正な文字（制御文字・対になっていないサロゲート）は、除く（画像として読めなくなるため） */
@@ -150,6 +156,26 @@ const xmlSafe = (xml: string): string =>
     /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
     '',
   );
+
+const svgUrl = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+/** `foreignObject` に XHTML を入れた SVG を、画像として読む：`w`×`h` が中の座標（viewBox）・`outW`×`outH` が画像の大きさ */
+function svgImage(
+  xml: string,
+  d: { w: number; h: number; outW: number; outH: number },
+  failure: string,
+): Promise<HTMLImageElement> {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${d.outW}" height="${d.outH}" viewBox="0 0 ${d.w} ${d.h}"><foreignObject x="0" y="0" width="${d.w}" height="${d.h}">${xml}</foreignObject></svg>`;
+  return loadImage(svgUrl(svg), failure);
+}
+
+/** `foreignObject` の中に置く、`w`×`h` の XHTML の根（はみ出しは切る・地は `paper`） */
+function xhtmlRoot(w: number, h: number, paper: string): HTMLDivElement {
+  const root = document.createElement('div');
+  root.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+  root.style.cssText = `position:relative;width:${w}px;height:${h}px;overflow:hidden;background:${paper}`;
+  return root;
+}
 
 /**
  * 描いた数式（`.katex`。HTML）を、画像にする：複製に、スタイルを写し、使うフォントを `data:` で入れ（`katexFonts.ts`）、SVG の `foreignObject` に入れて、画像として読む。
@@ -174,9 +200,7 @@ async function mathImage(
     height: `${b.height}px`,
   }))
     c.style.setProperty(name, value, 'important');
-  const root = document.createElement('div');
-  root.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-  root.style.cssText = `position:relative;width:${W}px;height:${H}px;overflow:hidden;background:${paperOf(el)}`;
+  const root = xhtmlRoot(W, H, paperOf(el));
   const fonts = await katexFontCss([el]);
   if (fonts) {
     const st = document.createElement('style');
@@ -185,9 +209,11 @@ async function mathImage(
   }
   root.append(c);
   const xml = xmlSafe(new XMLSerializer().serializeToString(root));
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${sw}" height="${sh}" viewBox="0 0 ${W} ${H}"><foreignObject x="0" y="0" width="${W}" height="${H}">${xml}</foreignObject></svg>`;
-  return loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, '数式を画像にできません');
+  return svgImage(xml, { w: W, h: H, outW: sw, outH: sh }, '数式を画像にできません');
 }
+
+/** 画像にする XHTML の文字数の上限（約 40MB：data URL にして読むので、これを超えると読めない・遅い） */
+const SVG_MAX_CHARS = 40e6;
 
 /**
  * 本文の、任意の範囲（vr。画面の座標）を、画像にする。表示されている本文のブロックを、見た目（computed style）を写して複製し、SVG の foreignObject に入れて画像にし、canvas に描く。
@@ -201,9 +227,7 @@ export async function rasterRegion(vr: Box, art: HTMLElement, hooks: RasterHooks
   const H = Math.max(1, Math.round(vr.height));
   const k = Math.min(2, IMG_OUT_MAX_SIDE / Math.max(W, H));
   const paper = paperOf(art);
-  const root = document.createElement('div');
-  root.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-  root.style.cssText = `position:relative;width:${W}px;height:${H}px;overflow:hidden;background:${paper}`;
+  const root = xhtmlRoot(W, H, paper);
   const imgs: [HTMLImageElement, HTMLImageElement][] = [];
   const boxes: FramePlaceholder[] = []; // html-app の枠の代わりの箱（複製のあと、重ねる。枠自身が作った画像が届けば、その画像に入れ替える）
   const targets = [...art.children].filter((el) => overlaps(el.getBoundingClientRect(), vr));
@@ -211,7 +235,7 @@ export async function rasterRegion(vr: Box, art: HTMLElement, hooks: RasterHooks
   for (const el of targets) count += 1 + el.querySelectorAll('*').length;
   if (rasterTooBig(count))
     throw new UserError(
-      '範囲に重なるブロック（表・リストなど）が大きすぎて、画像にできません（要素の合計が 3000 を超えています）。位置だけで、コメントできます',
+      `範囲に重なるブロック（表・リストなど）が大きすぎて、画像にできません（要素の合計が ${RASTER_MAX_ELEMENTS} を超えています）。位置だけで、コメントできます`,
     );
   // 入力中の強調（アクセントの破線）は、画像に写さない：スタイルを写す間だけ、外す（同期のうちに戻す）
   const pend = [...art.querySelectorAll('.pending, .blk-pending')].map(
@@ -223,14 +247,8 @@ export async function rasterRegion(vr: Box, art: HTMLElement, hooks: RasterHooks
     for (const el of targets) {
       const r = el.getBoundingClientRect();
       const c = el.cloneNode(true) as Element;
-      const src = [el, ...el.querySelectorAll('*')];
-      const dst = [c, ...c.querySelectorAll('*')];
-      for (let i = 0; i < src.length; i++) {
-        const s = src[i];
-        const d = dst[i];
-        if (!s || !d) continue;
-        // 選んでいるコメントの枠線（outline）・入力中の文の強調は、画像に入れない
-        d.setAttribute('style', `${styleText(s)}outline:none;${pendingMarks.has(s) ? 'background:none;' : ''}`);
+      // 選んでいるコメントの枠線（outline）・入力中の文の強調は、画像に入れない
+      for (const [s, d] of copyStyles(el, c, (s) => `outline:none;${pendingMarks.has(s) ? 'background:none;' : ''}`)) {
         if (s instanceof HTMLImageElement && d instanceof HTMLImageElement) imgs.push([s, d]);
         if (s instanceof HTMLIFrameElement) {
           const ph = framePlaceholder(s, art, vr, paper);
@@ -283,10 +301,13 @@ export async function rasterRegion(vr: Box, art: HTMLElement, hooks: RasterHooks
     }
   }
   const xml = xmlSafe(new XMLSerializer().serializeToString(root));
-  if (xml.length > 40e6)
+  if (xml.length > SVG_MAX_CHARS)
     throw new UserError('範囲が大きすぎて、画像にできません。小さい範囲を選んでください。位置だけで、コメントできます');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(W * k)}" height="${Math.round(H * k)}" viewBox="0 0 ${W} ${H}"><foreignObject x="0" y="0" width="${W}" height="${H}">${xml}</foreignObject></svg>`;
-  const im = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, '範囲を画像にできません');
+  const im = await svgImage(
+    xml,
+    { w: W, h: H, outW: Math.round(W * k), outH: Math.round(H * k) },
+    '範囲を画像にできません',
+  );
   const { cv, ctx } = canvas2d(Math.round(W * k), Math.round(H * k), paper);
   ctx.drawImage(im, 0, 0, cv.width, cv.height);
   return canvasFile(cv);

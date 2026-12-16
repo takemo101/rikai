@@ -8,7 +8,7 @@
 // 余白が残ると、枠の下 60px が、容器の下に隠れたまま、容器のスクロールが、枠の中のスクロールと、二重になる）。
 import { MIN_HEIGHT } from '../../shared/frame-size';
 import { PAGE_MAX_HEIGHT } from '../../shared/htmlpage-bridge';
-import { FIT_ATTR, frameScale } from './pageFrameRef';
+import { FIT_ATTR, measuredFrameScale } from './pageFrameRef';
 
 /** 固定の高さを、測り直す間隔（ms） */
 export const FIT_DEBOUNCE_MS = 100;
@@ -66,7 +66,7 @@ export function createPageFit(iframe: HTMLIFrameElement, opts: PageFitOptions): 
     flush(true);
     const visible = opts.visible();
     if (visible === null || visible <= 0) return;
-    push(fitHeight(visible, frameScale(iframe)));
+    push(fitHeight(visible, measuredFrameScale(iframe)));
   };
   const schedule = (): void => {
     if (!timer) timer = window.setTimeout(apply, FIT_DEBOUNCE_MS);

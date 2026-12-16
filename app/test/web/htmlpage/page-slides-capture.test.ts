@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // `pageSlides.ts` が、PowerPoint の書き出し（F75）のために、スライドの置き場へ入れるもの：各スライドの本文の文字（代替テキスト：`bodies`）と、フルサイズを撮る口（`capture`：枠へ `thumb-req`〔`size: 'full-text'`〕を送り、応答を `slide-thumb` で受ける）。
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { type PageDoc, parsePageDoc } from '../../../src/shared/htmlpage-bridge';
 import { createPageSlides } from '../../../src/web/htmlpage/pageSlides';
 import { createSlidesStore } from '../../../src/web/store/slides';
 import { deckFixture, PNG_1PX, slideThumbMessage } from '../../support/page-frame';
@@ -28,7 +29,7 @@ function setup() {
   }) as never);
   const store = createSlidesStore();
   const ps = createPageSlides(iframe, { key: 'k', store });
-  ps.onMessage(fx.docMessage);
+  ps.onDoc(parsePageDoc(fx.docMessage, { deck: true }) as PageDoc);
   ps.onMessage(fx.slidesMsg);
   return { ps, store, posted };
 }

@@ -8,6 +8,7 @@ import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { hasDeck } from '../../shared/deck-scan';
 import { followsTheme } from '../../shared/htmlapp-theme';
+import { PAGE_DOC_RATE, parsePageDoc } from '../../shared/htmlpage-bridge';
 import { reveal } from '../../shared/reveal';
 import { SLIDE_H, SLIDE_W } from '../../shared/slide-stage';
 import { appFrameDom } from '../htmlapp/apps';
@@ -17,6 +18,7 @@ import { compareFrameState } from '../htmlapp/frameState';
 import { createPageLoad } from '../htmlpage/pageLoad';
 import { createPageSlides } from '../htmlpage/pageSlides';
 import { h } from '../lib/dom';
+import { holdLast } from '../lib/rate';
 import { resolvedTheme } from '../lib/theme';
 import { createSlidesStore } from '../store/slides';
 import { CompareSlides } from './CompareSlides';
@@ -184,14 +186,23 @@ export function renderPageCompare(el: HTMLElement, input: CompareInput): PageCom
         compare: true,
         onArrive: load.arrived,
       });
+      // 比べる画面にはコメントの土台がない：`page-doc` の検査・頻度の上限は、ここ（通常は `pageComments.ts`）
+      const docGate = holdLast(PAGE_DOC_RATE, (data: object) => {
+        const next = parsePageDoc(data, { deck: true });
+        if (next) slides.onDoc(next);
+      });
       const frame = registerFrame(iframe, i, false, follows, state, {
         remember: false,
         onEsc: input.onEsc,
         // `resize`・`pin` は、枠の高さが定数のため、受けない（`auto=false`）：`load.handlers` は渡さない
-        onOther: (data) => slides.onMessage(data),
+        onOther: (data) => {
+          if ('type' in data && data.type === 'page-doc') docGate.push(data);
+          else slides.onMessage(data);
+        },
         stage: { w: SLIDE_W, h: SLIDE_H },
       });
       frame.onRelease(() => {
+        docGate.dispose();
         slides.dispose();
         load.dispose();
         for (const fn of cleanups.splice(0)) fn();
