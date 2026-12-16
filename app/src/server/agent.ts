@@ -2,12 +2,25 @@
 // プロジェクトは、createAgent(store) の引数で渡す（モジュールの状態を持たない）。
 import fs from 'node:fs';
 import path from 'node:path';
+import { type Board, readBoard } from '../shared/board';
+import { feedbackMark } from '../shared/boardMarks';
 import { type Flow, readFlow } from '../shared/flow';
 import { type HtmlIndex, indexHtml } from '../shared/html-index';
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import { newBudget } from '../shared/reanchor';
-import type { Anchor, FeedbackItem, FollowOut, PageKind, Round, RoundItem, Thread, Where } from '../shared/types';
+import type {
+  Anchor,
+  FeedbackBoardRef,
+  FeedbackItem,
+  FollowOut,
+  PageKind,
+  Round,
+  RoundItem,
+  Thread,
+  Where,
+} from '../shared/types';
 import { type DocIndex, parseDoc, whereOf } from '../shared/where';
+import { whereOfBoard } from '../shared/where-board';
 import { whereOfFlow } from '../shared/where-flow';
 import { whereOfHtml } from '../shared/where-html';
 import { type ApplyResult, applyChanges } from './apply';
@@ -134,6 +147,24 @@ export function createAgent(store: Store): Agent {
       const flow = text === null ? null : readFlow(text);
       return text !== null && flow ? { text, flow } : null;
     });
+    const boardOf = memo((page, version): { text: string; board: Board } | null => {
+      const text = sourceOf(page, version);
+      const board = text === null ? null : readBoard(text);
+      return text !== null && board ? { text, board } : null;
+    });
+    /** 出力の、ボードの位置：印に `bbox`・`at` を足し（ペンは要約）、付けた画像が、いまの画像と違えば `olderImage`。保存した round は、変えない */
+    const boardOut = (it: RoundItem): FeedbackBoardRef | undefined => {
+      const ref = it.anchor?.board;
+      if (!ref) return undefined;
+      const latest = boardOf(it.page, it.latestVersion)?.board.frames.find((f) => f.id === ref.frame.id);
+      return {
+        frame: ref.frame,
+        ...(latest && latest.image !== ref.frame.image ? { olderImage: true as const } : {}),
+        ...(ref.no !== undefined ? { no: ref.no } : {}),
+        ...(ref.composite !== undefined ? { composite: ref.composite } : {}),
+        ...(ref.marks?.length ? { marks: ref.marks.map(feedbackMark) } : {}),
+      };
+    };
     const plains = new Map<DocIndex, PlainDoc>();
     const budget = newBudget();
     return items.map((it): FeedbackItem => {
@@ -161,6 +192,12 @@ export function createAgent(store: Store): Agent {
             where = src && full.flow ? whereOfFlow(src.text, src.flow, full.flow, it.createdOnVersion) : null;
             break;
           }
+          case 'board': {
+            const src = full.board ? boardOf(it.page, it.createdOnVersion) : null;
+            where =
+              src && full.board ? whereOfBoard(src.text, src.board, full.board.frame.id, it.createdOnVersion) : null;
+            break;
+          }
           case 'md': {
             const doc = docOf(it.page, it.createdOnVersion);
             where = doc ? whereOf(doc, full, it.createdOnVersion) : null;
@@ -181,10 +218,13 @@ export function createAgent(store: Store): Agent {
         }
       }
       const re = thread?.reanchor;
+      const board = boardOut(it);
+      const { board: _stored, ...base } = it.anchor; // 保存した `board`（`RoundBoardRef`）は、出力の形（`boardOut`）に置き換える
       return {
         ...it,
         anchor: {
-          ...it.anchor,
+          ...base,
+          ...(board ? { board } : {}),
           ...(where ? { where } : {}),
           ...(follow ? { follow } : {}),
           ...(re ? { reanchored: { fromVersion: re.fromVersion, quote: re.from.quote } } : {}),

@@ -53,6 +53,11 @@ export function isFlowPage(view: Pick<View, 'pages' | 'page'>): boolean {
   return view.pages[view.page]?.kind === 'flow';
 }
 
+/** いまのページは、ボードのページか（`PageInfo.kind` が `board`：F78）。分岐の判定は、ここ 1 か所 */
+export function isBoardPage(view: Pick<View, 'pages' | 'page'>): boolean {
+  return view.pages[view.page]?.kind === 'board';
+}
+
 /** React の外（ストアの操作）から、いまの View を読む。ハッシュと、取得済みのトピックから作る */
 export function getView(): View | null {
   const route = parseHash(location.hash);

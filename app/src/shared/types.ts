@@ -32,6 +32,47 @@ export interface FlowRef {
   label?: string;
 }
 
+/**
+ * ボードのフレーム（画像）を指す印（F78。`Anchor.board`・`RoundAnchor.board`）の、フレームの部分：`id`＝版をまたぐ安定した ID（`BoardFrame.id`・`BOARD_ID` の形）・`image`＝付けた時点の画像の名前（`assets/` の下。**印の付け先の鍵**）。
+ * 以降は手がかり（付けた時点の値）：`n`＝1 始まりの位置（1〜999）・`title`＝フレームの題（120 字まで）・`rev`＝画像の版（1〜9999）。**保存するとき、サーバーが、最新のボードの値で付け直す**
+ */
+export interface BoardFrameRef {
+  id: string;
+  image: string;
+  n?: number;
+  title?: string;
+  rev?: number;
+}
+
+/** 書き込みの印の種類・色・太さ（F79）。色・太さは、固定の語（AI の文字・画面の値から CSS・属性を作らない：表から引く。`shared/boardMarks.ts`） */
+export type BoardMarkKind = 'pen' | 'arrow' | 'rect' | 'ellipse' | 'pin';
+export type BoardMarkColor = 'red' | 'blue' | 'green' | 'black';
+export type BoardMarkWidth = 1 | 2 | 3;
+
+/**
+ * 書き込みの印 1 つ（F79）：`points`＝画像の左上 (0,0)・右下 (1,1) の正規化の座標（4 桁）。`pen`＝2〜64 点・`arrow`＝始点・終点・`rect`・`ellipse`＝対角の 2 隅・`pin`＝1 点（`text` が必須）。
+ * 検査は `normMarks`（`shared/boardMarks.ts`）の 1 か所。保存するときの形（キーの順は `kind,color,width,points,text`）
+ */
+export interface BoardMark {
+  kind: BoardMarkKind;
+  color: BoardMarkColor;
+  width: BoardMarkWidth;
+  points: [number, number][];
+  text?: string;
+}
+
+/** ボードのフレームへのコメントの位置（F78・F79。`Anchor.board`）：`frame`＝付け先・`marks`＝書き込みの印（なければ、フレーム全体へのコメント） */
+export interface BoardRef {
+  frame: BoardFrameRef;
+  marks?: BoardMark[];
+}
+
+/** 送った round に残る、ボードの位置（`RoundAnchor.board`）：`BoardRef` に、`no`（そのフレームの、印のあるコメントの番号：`boardNo`）と、`composite`（送る画像の絶対パス）が付く */
+export interface RoundBoardRef extends BoardRef {
+  no?: number;
+  composite?: string;
+}
+
 export interface Anchor {
   blockId: string;
   blockHash: string;
@@ -48,6 +89,8 @@ export interface Anchor {
   slide?: SlideRef;
   /** フローのページ（`PageKind` が `flow`。F77）の、カード・線へのコメントだけ：位置の正本（文字の索引は、ない）。ないものは、いままでと同じ形（省略できる項目：版は、上げない） */
   flow?: FlowRef;
+  /** ボードのページ（`PageKind` が `board`。F78）の、フレームへのコメントだけ：フレームと、書き込みの印。`rect` は使わない（印の外接は `marks` から求める）。ないものは、いままでと同じ形（省略できる項目：版は、上げない） */
+  board?: BoardRef;
 }
 
 export type AskType = 'single_choice' | 'multi_choice' | 'yes_no' | 'scale' | 'free_text';
@@ -190,8 +233,8 @@ export interface ThreadsFile {
   threads: Thread[];
 }
 
-/** ページの種類：`md`（Markdown。既定）・`html`（完全な HTML のページ。隔離した枠に、ページ全体を入れる）・`flow`（カードと線のつながり：F77。原本は `vN.flow.json`）。作ったときに決まり、版をまたいで変えない */
-export type PageKind = 'md' | 'html' | 'flow';
+/** ページの種類：`md`（Markdown。既定）・`html`（完全な HTML のページ。隔離した枠に、ページ全体を入れる）・`flow`（カードと線のつながり：F77。原本は `vN.flow.json`）・`board`（画像の一覧のストーリーボード：F78。原本は `vN.board.json`）。作ったときに決まり、版をまたいで変えない */
+export type PageKind = 'md' | 'html' | 'flow' | 'board';
 
 export interface PageInfo {
   title: string;
@@ -229,6 +272,8 @@ export interface RoundAnchor {
   slide?: SlideRef;
   /** フローのカード・線へのコメントだけ（`Anchor.flow`）。ないものは、いままでと同じ形 */
   flow?: FlowRef;
+  /** ボードのフレームへのコメントだけ（`Anchor.board`）：`no`・`composite` は、`submit` が足す。ないものは、いままでと同じ形 */
+  board?: RoundBoardRef;
 }
 
 /**
@@ -251,6 +296,7 @@ export interface FollowOut {
  * HTML のページ（`kind: html`）：`vN.html` から求める（`shared/where-html.ts`・`html-index.ts`）。`block` は付かない。`lines` は、引用の最初の文字から最後の文字まで（要素・範囲は、開始タグから終了タグまで）の、`vN.html` の行。
  * `approx` は、同じ引用が要素の中に複数あって決められないので、**要素全体の行**。見つからない・決められないものには、`where` を付けない（嘘の位置を出さない）
  * フローのページ（`kind: flow`）：`vN.flow.json` から求める（`shared/where-flow.ts`）。付け先（`anchor.flow`）のカード・線の、`{` から `}` までの行。`headings` は空・`block`・`approx` は付かない
+ * ボードのページ（`kind: board`）：`vN.board.json` から求める（`shared/where-board.ts`）。付け先（`anchor.board.frame`）のフレームの、`{` から `}` までの行（`asset`・`hist` の入れ子を含む）。`headings` は空・`block`・`approx` は付かない
  */
 export interface Where {
   headings: string[];
@@ -287,8 +333,31 @@ export interface RoundItem {
   new: RoundMessage[];
 }
 
+/**
+ * poll・pull が出す、書き込みの印（AI が読みやすい形：保存した `BoardMark` から、出力のときに求める。保存しない）。`bbox`＝`[x0, y0, x1, y1]`（画像に対する比率）・`at`＝画像を 3×3 に分けた、`bbox` の中心の位置の言葉。
+ * `pen` は、`points` を出さず（最大 64 点）、`pointsCount`・`path`（点を、等間隔に、8 点まで取ったもの）を出す。ほかの種類は、`points`（`pin` は `text` も）
+ */
+export interface FeedbackMark {
+  kind: BoardMarkKind;
+  color: BoardMarkColor;
+  width: BoardMarkWidth;
+  points?: [number, number][];
+  text?: string;
+  bbox: [number, number, number, number];
+  at: string;
+  pointsCount?: number;
+  path?: [number, number][];
+}
+
+/** poll・pull が出す、ボードの位置：`olderImage`＝付けた画像が、そのフレームの現在の画像と違う（印は、前の画像のもの） */
+export interface FeedbackBoardRef extends Omit<RoundBoardRef, 'marks'> {
+  olderImage?: true;
+  marks?: FeedbackMark[];
+}
+
 /** poll・pull が出す `items[].anchor`（保存した `RoundAnchor` に、`where` を足したもの） */
-export interface FeedbackAnchor extends RoundAnchor {
+export interface FeedbackAnchor extends Omit<RoundAnchor, 'board'> {
+  board?: FeedbackBoardRef;
   where?: Where;
   follow?: FollowOut;
   /** 利用者が、別の文に付け直したコメント（F70）：付け直す前の引用と版 */
@@ -304,7 +373,7 @@ export interface RoundPage {
   title: string;
   version: number;
   file: string;
-  /** ページの種類。ない = `md`（`file` は `vN.md`）。`html` なら、`file` は `vN.html`・`flow` なら、`file` は `vN.flow.json` */
+  /** ページの種類。ない = `md`（`file` は `vN.md`）。`html` なら、`file` は `vN.html`・`flow` なら、`file` は `vN.flow.json`・`board` なら、`file` は `vN.board.json` */
   kind?: PageKind;
 }
 

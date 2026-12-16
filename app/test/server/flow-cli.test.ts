@@ -124,7 +124,7 @@ test('help：new の --flow・apply の revisions[]／pages[] の flow・flow[] 
   const topText = top?.stdout ?? '';
   expect(topText).toMatch(/^ {2}--flow\b.*new:/m);
   const neu = infoReply(['help', 'new'], {}, { stdout: false, stderr: false })?.stdout ?? '';
-  expect(neu).toContain('[--html | --flow]');
+  expect(neu).toContain('[--html | --flow | --board]');
   expect(neu).toContain('v1.flow.json');
   const apply = infoReply(['help', 'apply'], {}, { stdout: false, stderr: false })?.stdout ?? '';
   expect(apply).toContain('{page, flow, title?}');

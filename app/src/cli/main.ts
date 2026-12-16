@@ -138,9 +138,11 @@ async function main(): Promise<void> {
       case 'serve':
         return cmdServe(store);
       case 'new': {
-        // `--html`：標準入力は、完全な HTML のページ（`pages/root/v1.html`・データの版 2）。`--flow`：標準入力は、Flow JSON（`pages/root/v1.flow.json`・データの版 3）。なければ、従来どおり Markdown
+        // `--html`：標準入力は、完全な HTML のページ（`pages/root/v1.html`・データの版 2）。`--flow`：標準入力は、Flow JSON（`pages/root/v1.flow.json`・データの版 3）。`--board`：標準入力は、Board JSON（`pages/root/v1.board.json`・データの版 4）。なければ、従来どおり Markdown
         if (flags.html && flags.flow) throw new HttpError(400, '--html と --flow は、同時に指定できません');
-        const kind: PageKind = flags.flow ? 'flow' : flags.html ? 'html' : 'md';
+        if (flags.board && (flags.html || flags.flow))
+          throw new HttpError(400, `--board は、${flags.html ? '--html' : '--flow'} と同時に指定できません`);
+        const kind: PageKind = flags.board ? 'board' : flags.flow ? 'flow' : flags.html ? 'html' : 'md';
         const meta = store.newTopic(slug, flags.title as string, flags.source as string, await readStdin(), kind);
         return out({
           ok: true,
