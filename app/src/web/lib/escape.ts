@@ -1,4 +1,4 @@
-// Esc の順序（1 か所）。本文の範囲選択（interact）と、拡大表示（ライトボックス：`#lightbox`）の、どちらの keydown リスナーが先に受けても、同じ順で、1 回の押下につき 1 度だけ処理する。
+// Esc の順序（1 か所）。受け口は、`App.tsx` の `useEscapeKey()`（`document` の keydown）と、枠の中の Esc の転送（`escapeStep()`：`htmlapp/`・`htmlpage/`・`compare/`）。どちらも、この順で、1 回の押下につき 1 段だけ処理する。
 //   0. スライドの概観（F73：窓いっぱいのレイヤー `z-index` 80。ほかのどれの上にも出ている） → 閉じる
 //   1. 本文の範囲を選んでいる → やめる
 //   1.5 付け直す先を、本文で選んでいる（F70） → やめる
@@ -9,22 +9,15 @@
 //   4. 版を並べて比べる画面（F44）が開いている → 閉じる（拡大表示は、比較の画面からは開けない。左の一覧のドロワー・ダイアログが開いているときは、それらが先に閉じる：ここでは、閉じない）
 // 変換中（`isComposing`・`keyCode 229`）の Esc は、処理しない（橋の `esc` の転送・要素選択の中止も、同じ）。
 // 入力欄の書きかけ（`drafts.composer`）は、閉じても、消えない：右のパネルに残り、パネルの Submit で送る（F43）。
+import { useEffect } from 'react';
 import { cancelAllPicks } from '../htmlapp/framePick';
 import { useFlowSel } from '../store/flowSel';
 import { composerPopoverOn } from '../store/slices/stage';
 import { useUi } from '../store/ui';
 import { isImeKey } from './keys';
 
-const handled = new WeakSet<Event>();
-
-/** Esc を処理する。何かを閉じた・止めた（または、ドラッグ中で、任せた）ときは true。同じ押下（`e`）を、2 度は処理しない（2 度目は、false） */
-export function escapeStep(e?: Event): boolean {
-  // 日本語などの変換中（IME）の Esc は、変換の取り消し：閉じない・道具を止めない（`keyCode 229` は、変換中の印）
-  if (e instanceof KeyboardEvent && isImeKey(e)) return false;
-  if (e) {
-    if (handled.has(e)) return false;
-    handled.add(e);
-  }
+/** Esc を処理する。何かを閉じた・止めた（または、ドラッグ中で、任せた）ときは true */
+export function escapeStep(): boolean {
   const s = useUi.getState();
   if (s.overview) {
     s.closeOverview();
@@ -66,4 +59,15 @@ export function escapeStep(e?: Event): boolean {
     return true;
   }
   return false;
+}
+
+/** `document` の Esc（keydown）を、`escapeStep` へ渡す。アプリに 1 つだけ（`App.tsx`）。日本語などの変換中（IME）の Esc は、変換の取り消し：閉じない・道具を止めない（`keyCode 229` は、変換中の印） */
+export function useEscapeKey(): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !isImeKey(e)) escapeStep();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 }

@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 // 本文・返信の画像と図の拡大表示（F37）：押すと、拡大表示（`#lightbox`）に出る（図は、id を付け替えた複製）。本文の DOM は、変わらない。添付の画像も、同じ拡大表示（見るだけ）。
 // 文字を選ぶドラッグ・選択範囲・範囲を選ぶ最中・リンクの中・外部画像・html-app は、開かない。ズーム・移動・閉じる・フォーカス。
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { topicKey } from '../../../src/web/api/queries';
 import { queryClient } from '../../../src/web/api/queryClient';
 import { Article } from '../../../src/web/doc/Article';
 import { ZoomModal } from '../../../src/web/focus/ZoomModal';
 import { zoomableAt } from '../../../src/web/focus/zoomOpen';
+import { useEscapeKey } from '../../../src/web/lib/escape';
 import { buildView } from '../../../src/web/lib/view';
 import { useUi } from '../../../src/web/store/ui';
 import { installPointerCapture, meta, mockFetch, renderWithClient, resetAll, topicState } from '../helpers';
@@ -22,6 +23,7 @@ vi.mock('mermaid', () => ({
 beforeAll(installPointerCapture);
 beforeEach(() => {
   resetAll();
+  renderHook(() => useEscapeKey()); // アプリの Esc の受け口（`App.tsx`）
   stubScroll();
   Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true });
   Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });

@@ -7,13 +7,12 @@ import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { isImeKey } from '../lib/keys';
+import { trapTab } from '../lib/modal';
 import { useView } from '../lib/view';
 import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';
 import { SlideThumb } from './SlideThumb';
 import { STATUS_TEXT, summaryNote, useSlideSummaries } from './slideSummary';
-
-const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 export function SlideOverview() {
   const open = useUi((s) => s.overview);
@@ -43,18 +42,7 @@ function Layer() {
 
   const close = (): void => useUi.getState().closeOverview();
   const onKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key !== 'Tab' || isImeKey(e.nativeEvent)) return;
-    const els = Array.from(root.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    const first = els[0];
-    const last = els[els.length - 1];
-    if (!first || !last) return;
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    if (root.current && !isImeKey(e.nativeEvent)) trapTab(e, root.current, 'ends');
   };
 
   return (

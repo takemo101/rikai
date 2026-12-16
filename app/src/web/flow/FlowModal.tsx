@@ -3,7 +3,7 @@
 //   ボタン（アプリの部品と同じ：`button.iconbtn`・`ghost`・`primary`。確定の動きが右端：`dialog` の `.dlg-actions` と同じ並び）：右上の「×」（閉じる）・フッター：「コメント」（`ghost`：詳細を閉じて、既存の入力欄を開く）・「ページとして開く」（`primary`：子ページへ移る：コメントできるのは、そちら）。線：両端のカード（押すと、そのカードの詳細へ）・`label`・`condition`（等幅）。
 // **子ページのプレビューの安全**：信頼の境界は、返信の本文と同じ（`mdToFragment`〔`PURIFY`：スクリプト・スタイル・フォーム・iframe を落とす〕→ 数式・Mermaid・draw.io を描く。画像は `assets/` だけ・外部の画像は出さない・html-app は、ふつうのコードブロック）。
 //   AI の文字を `innerHTML` に入れない（無害化した DocumentFragment を、`replaceChildren` で付ける）。カード・線の文字は、React の文字として出す。HTML・フローの子ページは、プレビューしない（「ページとして開く」から）。
-// モーダルの作法（スライドの概観・拡大表示と同じ）：`document.body` へ、ポータルで出す・開いている間は、窓の後ろ（ほかの要素）を `inert`・開いたとき、題にフォーカス・Tab は、窓の中で回る・Esc で閉じる（`lib/escape.ts` の 1 段：変換中〔IME〕は閉じない）・
+// モーダルの作法（スライドの概観・拡大表示と同じ：`lib/modal.ts`）：`document.body` へ、ポータルで出す・開いている間は、窓の後ろ（ほかの要素）を `inert`・開いたとき、題にフォーカス・Tab は、窓の中で回る・Esc で閉じる（`lib/escape.ts` の 1 段：変換中〔IME〕は閉じない）・
 //   背景を押して閉じる・閉じたら、開いた要素（なくなっていれば、そのカード）へフォーカスを戻す・背景のスクロールを止める・動きを減らす設定では、動かさない（`flow-modal.css`）。新しいキーボードのショートカットは、作らない。
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileText, type LucideIcon, X } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
@@ -11,19 +11,15 @@ import { createPortal } from 'react-dom';
 import type { Anchor } from '../../shared/types';
 import { usePage } from '../api/queries';
 import { fillDiagrams, mdToFragment } from '../doc/render';
-import { escapeStep } from '../lib/escape';
 import { FLOW_TEXT, KIND_LABEL, LINKS_MAX, TONE_LABEL } from '../lib/flowNames';
 import { isImeKey } from '../lib/keys';
+import { inertSiblings, trapTab } from '../lib/modal';
 import { navigate } from '../lib/route';
 import type { View } from '../lib/view';
 import { useFlowSel } from '../store/flowSel';
 import { FlowCommentButton } from './FlowCommentButton';
-import './flow-modal.css';
 import type { FlowLayout, LaidCard, LaidEdge } from './laid';
 import { targetOf } from './related';
-
-/** Tab で届く要素（窓の中。隠れている・使えないものは除く） */
-const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 const idOf = (laid: LaidCard | undefined, edge: LaidEdge | undefined): string => laid?.card.id ?? edge?.id ?? '';
 const titleOf = (layout: FlowLayout, id: string): string =>
@@ -84,19 +80,12 @@ function Dialog({
       document.activeElement instanceof HTMLElement && document.activeElement !== document.body
         ? document.activeElement
         : null;
-    const dimmed: Element[] = [];
     const me = backdrop.current;
-    if (me?.parentElement) {
-      for (const el of me.parentElement.children) {
-        if (el === me || el.hasAttribute('inert')) continue;
-        el.setAttribute('inert', '');
-        dimmed.push(el);
-      }
-    }
+    const undim = me ? inertSiblings(me) : null;
     document.documentElement.classList.add('fl-modal-open');
     head.current?.focus({ preventScroll: true });
     return () => {
-      for (const el of dimmed) el.removeAttribute('inert');
+      undim?.();
       document.documentElement.classList.remove('fl-modal-open');
       if (skipRestore.current) return;
       // 開いたあと、別のカードへ移った（つながる線）なら、そのカードへ。そうでなければ、開いた要素へ
@@ -113,35 +102,9 @@ function Dialog({
     head.current?.focus({ preventScroll: true });
   }, [targetId, cardId]);
 
-  // Esc：閉じる（`lib/escape.ts` の 1 段。変換中は、閉じない）
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') escapeStep(e);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
-
-  // Tab は、窓の中を回る
+  // Tab は、窓の中を回る（Esc は、`App.tsx` の 1 か所が受ける：`lib/escape.ts` の 1 段）
   const onKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key !== 'Tab' || isImeKey(e.nativeEvent)) return;
-    const els = Array.from(root.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
-      (el) => el.tabIndex >= 0,
-    );
-    const first = els[0];
-    const last = els[els.length - 1];
-    if (!first || !last) return;
-    const at = document.activeElement;
-    if (!root.current?.contains(at) || at === root.current) {
-      e.preventDefault();
-      (e.shiftKey ? last : first).focus();
-    } else if (e.shiftKey && (at === first || at === head.current)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && at === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    if (root.current && !isImeKey(e.nativeEvent)) trapTab(e, root.current, 'contain', { start: head.current });
   };
 
   const go = (id: string): void => useFlowSel.getState().select({ kind: 'card', id }, true);

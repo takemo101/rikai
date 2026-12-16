@@ -6,7 +6,6 @@ import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Flow } from '../../src/shared/flow';
 import { App } from '../../src/web/App';
-import { escapeStep } from '../../src/web/lib/escape';
 import { resetFlowSel, useFlowSel } from '../../src/web/store/flowSel';
 import { useUi } from '../../src/web/store/ui';
 import {
@@ -88,12 +87,8 @@ const modal = (): HTMLElement | null => document.querySelector('.flmodal');
 const strip = (): HTMLElement => document.querySelector('.flowstrip') as HTMLElement;
 const stripBtn = (name: string): HTMLElement =>
   [...strip().querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.includes(name)) as HTMLElement;
-const esc = (init: KeyboardEventInit & { keyCode?: number } = {}): boolean => {
-  let r = false;
-  act(() => {
-    r = escapeStep(new KeyboardEvent('keydown', { key: 'Escape', ...init }));
-  });
-  return r;
+const esc = (init: KeyboardEventInit & { keyCode?: number } = {}): void => {
+  act(() => void fireEvent.keyDown(document, { key: 'Escape', ...init }));
 };
 /** 描画の根（`renderWithClient` の入れ物）：ポータルの兄弟。モーダルが開いている間、`inert` になる */
 const appRoot = (): HTMLElement => byId('app').closest('body > *') as HTMLElement;
@@ -188,13 +183,13 @@ test('Esc は 1 段：変換中（IME）は閉じない。ほかに閉じるも�
   fireEvent.click(cardEl('a'));
   fireEvent.click(cardEl('a'));
   expect(modal()).toBeTruthy(); // 最大表示の中でも開ける
-  expect(esc({ isComposing: true })).toBe(false);
-  expect(esc({ keyCode: 229 })).toBe(false);
+  esc({ isComposing: true });
+  esc({ keyCode: 229 });
   expect(modal()).toBeTruthy();
-  expect(esc()).toBe(true);
+  esc();
   expect(modal()).toBeNull();
   expect(useUi.getState().max).toBe(true); // 最大表示は、残る
-  expect(esc()).toBe(true);
+  esc();
   expect(useUi.getState().max).toBe(false);
 });
 

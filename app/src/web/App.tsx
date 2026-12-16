@@ -29,6 +29,7 @@ import { useBrowserNotify } from './layout/useBrowserNotify';
 import { useIdle } from './layout/useIdle';
 import { useMaxReady } from './layout/useMaxReady';
 import { useTurn } from './layout/useTurn';
+import { useEscapeKey } from './lib/escape';
 import { isImeKey } from './lib/keys';
 import { navigate, type Route, useRoute } from './lib/route';
 import { useResolvedTheme } from './lib/theme';
@@ -44,6 +45,7 @@ import { toast, useUi } from './store/ui';
 
 export function App() {
   useServerEvents();
+  useEscapeKey();
   const route = useRoute();
   const topicsQ = useTopics();
   const topics = topicsQ.data;

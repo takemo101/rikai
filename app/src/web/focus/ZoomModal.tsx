@@ -4,14 +4,14 @@
 // - 本文（`#article`）の画像・図・html-app の枠（F43）：左にステージ（ズーム・移動／枠を大きく）・右にコメントのドック（`FocusDock.tsx`）。
 //   ステージで、範囲・要素を選んで、ドックの入力欄でコメントを書ける（拡大表示を開いたまま。下書きは、本文のパネルと同じ）。
 // 関連の線（F55）：ステージの範囲の枠と、ドックのカードを結ぶ（`FocusLinks.tsx`。本文の `Connectors` と同じ部品）。
-// 閉じる：Esc（`lib/escape.ts`：道具の中止が先）・背景（画像・図の外）を押す・「×」。ドラッグの終わりでは、閉じない。画像・図の上を押しても、閉じない。
+// 閉じる：Esc（`lib/escape.ts`：道具の中止が先。受け口は `App.tsx` の 1 か所）・背景（画像・図の外）を押す・「×」。ドラッグの終わりでは、閉じない。画像・図の上を押しても、閉じない。
 // ドックの中の添付の画像を開いたときは、ドックつきの拡大表示の上に重なる（`lightboxBack`）：閉じると、ドックつきの拡大表示へ戻る。
 // モーダル：開いている間、窓の後ろ（`#app` の、ほかの要素）は `inert`（キーボード・マウス・読み上げの、どれも届かない）。Tab は、窓の中を回る（外へ出ない）。
 // 開いたとき、フォーカスを、ここへ。閉じたとき、開く前の要素へ戻す（なくなっていれば、本文の、その画像・図・枠の入口へ）。
 import { useEffect, useRef, useState } from 'react';
 import type { AppFrame } from '../htmlapp/frameRegistry';
 import { useRegionDeps } from '../interact/useRegionDeps';
-import { escapeStep } from '../lib/escape';
+import { EMBEDDED_FOCUSABLE, inertSiblings, trapTab } from '../lib/modal';
 import { useDoc } from '../store/doc';
 import { ATTACHED_ALT, type FocusRef, type LightboxTarget, toast, useUi } from '../store/ui';
 import { FocusApp } from './FocusApp';
@@ -24,30 +24,11 @@ import { ZoomView } from './ZoomView';
 type FocusTarget = LightboxTarget & { focus: FocusRef };
 const hasFocus = (t: LightboxTarget): t is FocusTarget => !!t.focus;
 
-/** Tab で届く要素（窓の中。隠れている・使えない・窓の後ろのものは、除く） */
-const TABBABLE =
-  'button, [href], input, select, textarea, iframe, [tabindex]:not([tabindex="-1"]), [contenteditable=""], [contenteditable="true"]';
-export function tabbablesOf(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-    (el) => !el.hasAttribute('disabled') && el.tabIndex >= 0 && !el.closest('[hidden], [inert]'),
-  );
-}
-
 export function ZoomModal() {
   const target = useUi((s) => s.lightbox);
   const closeLightbox = useUi((s) => s.closeLightbox);
   const rootRef = useRef<HTMLDivElement>(null);
   const open = target !== null;
-
-  // Esc：道具（範囲選択・要素選択）の中止 → もう一度で、閉じる。本文の範囲選択（interact）と、同じ順序（`lib/escape.ts`）
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') escapeStep(e);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
 
   // モーダル：開いたとき、窓の後ろを `inert` に。閉じたとき、`inert` を外して、開く前の要素へ戻す（フォーカスできる要素だったとき。なくなっていれば、本文の入口へ）。
   // 開いたまま、中身が替わる（ドックの中の添付の画像を開く・閉じて、下の拡大表示へ戻る）ときは、開く前の要素を、控えたまま
@@ -60,16 +41,9 @@ export function ZoomModal() {
       document.activeElement instanceof HTMLElement && document.activeElement !== document.body
         ? document.activeElement
         : null;
-    const dimmed: Element[] = [];
-    if (root?.parentElement) {
-      for (const el of root.parentElement.children) {
-        if (el === root || el.hasAttribute('inert')) continue;
-        el.setAttribute('inert', '');
-        dimmed.push(el);
-      }
-    }
+    const undim = root ? inertSiblings(root) : null;
     return () => {
-      for (const el of dimmed) el.removeAttribute('inert');
+      undim?.();
       let back: HTMLElement | null = before && document.contains(before) ? before : null;
       const focus = lastTarget.current?.focus;
       if (!back && focus) {
@@ -91,16 +65,7 @@ export function ZoomModal() {
   useEffect(() => {
     const root = rootRef.current;
     if (!root || !open) return;
-    const onTab = (e: KeyboardEvent): void => {
-      if (e.key !== 'Tab') return;
-      e.preventDefault();
-      const items = tabbablesOf(root);
-      if (!items.length) return;
-      const i = items.indexOf(document.activeElement as HTMLElement);
-      const next =
-        i < 0 ? (e.shiftKey ? items.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
-      items[next]?.focus();
-    };
+    const onTab = (e: KeyboardEvent): void => trapTab(e, root, 'cycle', { extra: EMBEDDED_FOCUSABLE });
     root.addEventListener('keydown', onTab);
     return () => root.removeEventListener('keydown', onTab);
   }, [open]);
