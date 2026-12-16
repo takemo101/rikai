@@ -46,6 +46,7 @@ function docPoint(loc: ThreadLoc | undefined, regions: Map<string, Box>, tid: st
     }
     case 'slide': // スライド全体を指す：本文に、結ぶ先がない
     case 'flow': // フローのカード・線：本文に、スクロールがなく、結ぶ線は、出さない（選ぶと、カードが中央へ動く）
+    case 'board': // ボードのフレーム：同じ（関連の線は、出さない。選ぶと、そのフレームへ移る・見える所へ寄る）
     case 'none':
       return null;
   }

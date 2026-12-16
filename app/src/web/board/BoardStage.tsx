@@ -1,14 +1,20 @@
 // ストリップ・フォーカス（書き込み）の舞台（F78）：窓（`.bd-vp`）に、大きな 1 枚（`.bd-world`：`transform` だけで動く）・その下に操作帯（◀ ▶・進み具合・画像の版・拡大縮小）・解説欄・（ストリップだけ）フィルムの帯。
 // **ストリップとフォーカスは、同じ部品**（同じ場所に描く：切り替えても、拡大縮小・移動の姿勢を保つ）。BD1 では、フォーカスは、読むだけ（道具の帯・印の層は、BD3）。
 // 拡大縮小・移動は、`useStageViewport`（純粋な計算：`viewport.ts`・`lib/zoom.ts`）。フレームを移ると、全体に戻る。画像の版（`v1`・`v2`）は、`asset.hist` から（`compareMath.picsOf`）：ストリップ・フォーカスで、前の画像も見られる。
-// BD2（コメント）・BD3（書き込み）が、画像の上（`.bd-world` の中。`FrameImage` の次）に、印の層（SVG：番号の丸・印・描いている線）を足す。丸・印は、`--fz`・`--fr`（`useStageViewport`）で、画面の上で一定の大きさにする。
+// 画像の上（`.bd-world` の中。`FrameImage` の次）に、印の層：BD2＝コメントの印・番号の丸（読むだけ：`BoardMarkLayer`）・BD3（書き込み）＝その次に、描く層（道具・描いている線：`BoardDrawLayer`）を足す。丸・印は、`--fz`・`--fr`（`useStageViewport`）で、画面の上で一定の大きさにする。
+// 見せている画像（`pic`：いまの画像か、前の画像〔v1〕）と同じ名前のコメントの印だけを描く（`BoardMarkLayer`）：前の画像を選ぶと、前の画像への印が出る。フレームのコメントの札は、窓の右上（押すと、最初のコメントを開く）。
 import type { Board, BoardFrame } from '../../shared/board';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { BOARD_TEXT, revText } from '../lib/boardText';
 import { useBoardSel } from '../store/boardSel';
+import type { BoardFrameMark } from '../store/doc';
+import { useUi } from '../store/ui';
 import { BoardControls } from './BoardControls';
+import { BoardMarkLayer } from './BoardMarkLayer';
 import { BoardStrip } from './BoardStrip';
+import type { MarkEntry } from './boardThreads';
 import { type Pic, picOf, picsOf } from './compareMath';
+import { FrameBadge } from './FrameBadge';
 import { FrameCaption } from './FrameCaption';
 import { FrameImage } from './FrameImage';
 import { useStageViewport } from './useStageViewport';
@@ -19,15 +25,25 @@ export function BoardStage({
   page,
   board,
   mode,
+  marks,
+  entries,
+  onPickThread,
 }: {
   slug: string;
   /** `slug/page`（姿勢の覚え） */
   page: string;
   board: Board;
   mode: 'strip' | 'draw';
+  /** フレームごとのコメントの札 */
+  marks: ReadonlyMap<string, BoardFrameMark>;
+  /** フレームごとの、画像の上に描くコメントの印 */
+  entries: ReadonlyMap<string, MarkEntry[]>;
+  /** コメントを開く（右のパネルのカードを選ぶ・最大表示では、その場の浮かぶカード） */
+  onPickThread: (tid: string) => void;
 }) {
   const cur = useBoardSel((s) => s.cur);
   const ver = useBoardSel((s) => s.ver);
+  const pending = useUi((s) => s.composer?.anchor.board?.frame.id === cur);
   const i = Math.max(
     0,
     board.frames.findIndex((f) => f.id === cur),
@@ -51,14 +67,21 @@ export function BoardStage({
         data-zoomed="false"
         {...vpt.handlers}
       >
-        <div ref={vpt.world} className="bd-world" style={{ width: nat.w, height: nat.h }}>
+        <div
+          ref={vpt.world}
+          className={pending ? 'bd-world pending' : 'bd-world'}
+          data-frame={frame.id}
+          style={{ width: nat.w, height: nat.h }}
+        >
           <FrameImage
             src={assetSrcOfRef(slug, pic.image)}
             name={pic.image}
             alt={frame.title}
             size={pic.w && pic.h ? { w: pic.w, h: pic.h } : null}
           />
+          <BoardMarkLayer entries={entries.get(frame.id)} image={pic.image} size={nat} onPick={onPickThread} />
         </div>
+        <FrameBadge mark={marks.get(frame.id)} onOpen={onPickThread} />
       </div>
       <BoardControls
         i={i}
@@ -92,7 +115,7 @@ export function BoardStage({
         ) : null}
       </BoardControls>
       <FrameCaption frame={frame} n={i + 1} rev={pics.length > 1 ? (pic.rev ?? 1) : null} />
-      {mode === 'strip' ? <BoardStrip slug={slug} board={board} /> : null}
+      {mode === 'strip' ? <BoardStrip slug={slug} board={board} marks={marks} /> : null}
     </div>
   );
 }

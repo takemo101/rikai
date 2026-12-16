@@ -130,7 +130,9 @@ test('ボードのページを開く：グリッドに、カードと番号・�
   expect((cardEl('b').querySelector('img') as HTMLImageElement).getAttribute('src')).toBe('/asset/demo/b2.png');
   expect(cardEl('b').querySelector('img')).toHaveAttribute('loading', 'lazy');
   expect([...new Set(seen)]).toEqual(['root@2']); // 前の版（v1）は、取らない（比較は、画像の版〔asset.hist〕から）
-  expect(useDoc.getState().model).toBeNull();
+  // DocModel：ボードの書き手（`useBoardComments`）が、コメントの位置の表を書く（コメントがなくても：key と空の表）
+  expect(useDoc.getState().model).toMatchObject({ key: 'demo/root/2', pending: null });
+  expect(useDoc.getState().model?.locs.size).toBe(0);
   // 保存のボタン：Markdown・HTML のソース・PDF・PowerPoint・HTML のどれも、出さない（BD4 が、ボード専用を足す）
   for (const id of ['btn-save-md', 'btn-save-html', 'btn-save-pdf', 'btn-save-pptx', 'btn-save-flow'])
     expect(byId(id), id).toBeNull();

@@ -5,14 +5,32 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { Board } from '../../shared/board';
 import { BOARD_TEXT } from '../lib/boardText';
 import { useBoardSel } from '../store/boardSel';
+import type { BoardFrameMark } from '../store/doc';
+import { useUi } from '../store/ui';
 import { FrameCard } from './FrameCard';
+import { commentOnFrame } from './frameComment';
 
 // カードへ渡す操作は、いつも同じ関数（カードは `memo`：選びが替わっても、押したカードと外れたカードだけを描き直す）
 const pick = (id: string): void => useBoardSel.getState().select(id);
 const open = (id: string): void => useBoardSel.getState().open(id, 'draw');
 
-export function BoardGrid({ slug, board }: { slug: string; board: Board }) {
+export function BoardGrid({
+  slug,
+  board,
+  marks,
+  canComment,
+  onPickThread,
+}: {
+  slug: string;
+  board: Board;
+  /** フレームごとのコメントの札 */
+  marks: ReadonlyMap<string, BoardFrameMark>;
+  canComment: boolean;
+  /** コメントを開く（右のパネルのカードを選ぶ・最大表示では、その場の浮かぶカード） */
+  onPickThread: (tid: string) => void;
+}) {
   const cur = useBoardSel((s) => s.cur);
+  const pendingId = useUi((s) => s.composer?.anchor.board?.frame.id ?? null);
   const reveal = useBoardSel((s) => s.reveal);
   const els = useRef(new Map<string, HTMLElement>());
   const handled = useRef(0);
@@ -34,6 +52,15 @@ export function BoardGrid({ slug, board }: { slug: string; board: Board }) {
     if (el) els.current.set(id, el);
     else els.current.delete(id);
   }, []);
+  const boardRef = useRef(board);
+  boardRef.current = board;
+  const onComment = useCallback((id: string): void => commentOnFrame(boardRef.current, id), []);
+  const pickRef = useRef(onPickThread);
+  pickRef.current = onPickThread;
+  const onBadge = useCallback((id: string, tid: string): void => {
+    useBoardSel.getState().select(id);
+    pickRef.current(tid);
+  }, []);
 
   return (
     <div className="bd-scroll">
@@ -48,6 +75,11 @@ export function BoardGrid({ slug, board }: { slug: string; board: Board }) {
             selected={cur === f.id}
             onPick={pick}
             onOpen={open}
+            mark={marks.get(f.id)}
+            pending={pendingId === f.id}
+            canComment={canComment}
+            onComment={onComment}
+            onBadge={onBadge}
             reg={reg}
           />
         ))}

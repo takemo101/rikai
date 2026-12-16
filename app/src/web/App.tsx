@@ -130,12 +130,12 @@ export function App() {
       prevMarkdown: view.version > 1 && !isHtml && !isFlow && !isBoard ? (prevQ.data ?? null) : null,
     };
 
-  // 本文（Markdown の DOM）がないあいだ（案内・フローのページ・ボードのページ）、DocModel を残さない（フローは、自分の書き手〔`useFlowComments`〕が、位置の表を書く。ボードは、BD2 が書き手を足すまで、空）
+  // 本文（Markdown の DOM）がないあいだ（案内）、DocModel を残さない（フローは、自分の書き手〔`useFlowComments`〕が、ボードは、`board/useBoardComments.ts` が、位置の表を書く）
   const flowShown = !!held.current && isFlowPage(held.current.view);
   const boardShown = !!held.current && isBoardPage(held.current.view);
   useEffect(() => {
-    if (notice !== null || boardShown) useDoc.getState().setModel(null);
-  }, [notice, boardShown]);
+    if (notice !== null) useDoc.getState().setModel(null);
+  }, [notice]);
 
   // 本文の中のページへのリンクを押したら、入力欄の対象は、閉じる
   useEffect(() => {

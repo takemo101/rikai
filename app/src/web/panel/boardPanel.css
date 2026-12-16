@@ -1,0 +1,31 @@
+/* ボードのページ（F78・BD2）の、右のパネル：ワンクリックのラベル（`BoardLabels.tsx`）・「このフレーム全体にコメント」・「このフレーム｜すべて」・見出しの対象の行・カードの番号の丸の状態の色・画像が新しくなったときの知らせ。色はトークン（`light-dark()` 済み）。
+   押す場所は 24px 以上。押した状態は、色だけに頼らない（枠・チェック・`aria-pressed`）。アニメーション・`transition` を入れない。 */
+.bdscope { margin: 2px 0 4px; font-size: var(--fs-s); line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.bdscope b { color: var(--ink-2); font-weight: 600; }
+.bdlabels { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 6px 0 4px; padding: 0; border: 0; min-width: 0; }
+.bdlabels legend { padding: 0; margin-bottom: 4px; font-size: var(--fs-s); line-height: 1.4; color: var(--muted); }
+.bdlabel { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; min-height: 28px; font-size: var(--fs-s); line-height: 1.4; white-space: nowrap; color: var(--ink-2); background: var(--card); border: 1px solid var(--line-strong); border-radius: 999px; }
+.bdlabel:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); }
+.bdlabel:active { background: var(--line); }
+.bdlabel svg.lucide { width: 14px; height: 14px; }
+.bdlabel[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.bdlabel.ok[aria-pressed="true"] { background: color-mix(in srgb, var(--ok) 12%, var(--card)); border-color: var(--ok); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ok); }
+.bdlabel.confused[aria-pressed="true"] { background: color-mix(in srgb, var(--warn) 12%, var(--card)); border-color: var(--warn); color: var(--ink); box-shadow: inset 0 0 0 1px var(--warn); }
+.bdlabel.ok[aria-pressed="true"] svg { color: var(--ok); }
+.bdlabel.confused[aria-pressed="true"] svg { color: var(--warn); }
+.bdlabel[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+.bdlabel:focus-visible { outline-offset: 1px; }
+.bd-fcomment { margin: 2px 0 6px; }
+.bd-fcomment svg.lucide { width: 14px; height: 14px; }
+
+/* カードの番号の丸：状態の色（未送信＝琥珀・送信済み＝青・解決済み＝灰）。番号・種類の文字・状態の札も出す（色だけにしない） */
+.thread .no.unsent { background: var(--bd-unsent, #b45309); }
+.thread .no.sent { background: var(--bd-sent, #2563eb); }
+.thread .no.ai { background: var(--warn); color: var(--card); }
+.bd-kinds { color: var(--ink-2); font-size: var(--fs-s); }
+
+/* 画像が新しくなった：札と知らせ */
+.chip.bdchip-older { color: var(--accent-ink); border: 1px solid var(--accent-line); background: var(--accent-soft); font-weight: 600; }
+.follow-note.older { border-color: var(--accent-line); background: var(--accent-soft); }
+.follow-note .bd-jump { display: inline-flex; align-items: center; gap: 4px; }
+.follow-note .bd-jump svg.lucide { width: 14px; height: 14px; }

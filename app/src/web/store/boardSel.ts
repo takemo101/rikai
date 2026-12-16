@@ -1,7 +1,7 @@
 // ボードのページ（F78）の、画面の状態の置き場（Zustand）：描いているボード（検査済み）・いまのフレーム（`cur`）・view・前の view（Esc で戻る先）・左の一覧から「見える所へ」と頼まれたフレーム（`reveal`）・比較の選び・仕切りの位置・ストリップで見せる画像の版・ページごとの覚え（メモリ：保存しない）。
 // 置き場の理由（`docs/architecture.md`〔状態の所有〕）：**書き込みは、このファイルの関数だけ**（外から `setState` で書かない：`reveal` の連番を、1 か所で保つ）。読むのは、本文（`board/`）・左の一覧（`layout/FrameList`）。
 // 左の一覧は、本文の純粋な計算（`board/`）を読む：向きは 1 方向（`board/` は `layout/`・`panel/` を import しない）。このストアが、状態をつなぐ（`flowSel.ts` と同じ）。
-// 書き込みの状態（道具・色・太さ・描いている線・元に戻す／やり直す）は、BD3 の別のストア（`store/boardDraw.ts`）。右のパネルの絞り込み・選んでいるコメント／印は、BD2 が、ここへ足す。
+// 書き込みの状態（道具・色・太さ・描いている線・元に戻す／やり直す）は、BD3 の別のストア（`store/boardDraw.ts`）。右のパネルの絞り込み（`filter`：BD2）はここ。選んでいるコメント・印は、`ui.active`（既存：Markdown・フローと同じ）。
 // **覚え**（`slug/page` ごと・メモリ）：view・いまのフレーム・比べ方・選びを、別のページへ移って戻ったときに戻す。保存しない（再読み込みで、グリッドに戻る）。
 import { create } from 'zustand';
 import type { Board } from '../../shared/board';
@@ -13,6 +13,8 @@ import type { BoardView } from '../lib/boardNames';
 export type CompareMode = 'slider' | 'side';
 /** Esc で戻る先になる view */
 export type BackView = 'grid' | 'strip';
+/** 右のパネルの絞り込み（ボードのページ）：`frame`＝いま選んでいるフレームのコメントだけ・`all`＝すべてのフレーム。未解決・解決済み・すべて（`tab`）とは、直交する。タブの間だけ覚える（保存しない） */
+export type BoardFilter = 'frame' | 'all';
 
 /** ページごとの覚え（`slug/page`。メモリだけ）。ストアの外：変えても、画面を描き直さない */
 interface PageMemory {
@@ -73,6 +75,9 @@ interface BoardStore {
   ver: Record<string, number>;
   /** 比較の左右の版（フレームの `id` → 選び。なければ既定） */
   cmp: Record<string, PairSel>;
+  /** 右のパネルの絞り込み（`BoardFilter`）。既定は、このフレーム */
+  filter: BoardFilter;
+  setFilter: (filter: BoardFilter) => void;
   /** 描いているボードを入れる（描く前に）。別のページなら、そのページの覚えを戻す。同じページの版が変わったときは、状態を保つ（いまのフレームがなくなったら、先頭へ） */
   publish: (page: string, key: string, board: Board) => void;
   /** 描いているボードを外す（アンマウントのとき：自分のページが、まだ入っているときだけ） */
@@ -89,6 +94,8 @@ interface BoardStore {
   /** ストリップ・フォーカスで見せる画像の版を選ぶ（`null`：いまの画像） */
   setVer: (id: string, rev: number | null) => void;
   setCmp: (id: string, side: 'left' | 'right', rev: number) => void;
+  /** 画像の版の比較を開く：そのフレームで、左＝`from`（コメントを付けた画像の版）・右＝いまの画像（「v1 と v2 を比べる」：`board/BoardJump.tsx`） */
+  compare: (id: string, from: number) => void;
 }
 
 const EMPTY = {
@@ -182,6 +189,14 @@ export const useBoardSel = create<BoardStore>()((set, get) => {
       const s = get();
       commit({ cmp: { ...s.cmp, [id]: { ...s.cmp[id], [side]: rev } } });
     },
+    compare: (id, from) => {
+      const s = get();
+      if (!s.board || !hasFrame(s.board, id)) return;
+      commit({ cmp: { ...s.cmp, [id]: { left: from, right: null } } });
+      get().open(id, 'compare');
+    },
+    filter: 'frame',
+    setFilter: (filter) => set((s) => (s.filter === filter ? s : { filter })),
   };
 });
 
@@ -193,5 +208,5 @@ export const resetBoardSel = (): void => {
   memory.clear();
   poses.clear();
   revealSeq = 0;
-  useBoardSel.setState(EMPTY);
+  useBoardSel.setState({ ...EMPTY, filter: 'frame' });
 };

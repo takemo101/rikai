@@ -37,9 +37,11 @@ function regionSpot(g: RegionGeom | null): Spot | null {
 export function composerSpot(model: DocModel | null, composer: ComposerState): Spot | null {
   if (!model) return null;
   const ratio: Rect | undefined = composer.anchor.rect;
-  const { pending, pendingFrame, pendingFlow } = model;
+  const { pending, pendingFrame, pendingFlow, pendingBoard } = model;
   // フローのカード・線：キャンバスの上の、その要素の箱（同じ文書なので、そのまま測る：`overlay/locs.ts` の `locBoxes` と同じ）
   if (composer.anchor.flow) return pendingFlow?.isConnected ? hull([pendingFlow.getBoundingClientRect()]) : null;
+  // ボードのフレーム：そのフレームの、いまの view での要素（グリッド＝カード・ストリップ／フォーカス＝大きな 1 枚）の箱。見えていなければ null（窓の中央に出る）
+  if (composer.anchor.board) return pendingBoard?.isConnected ? hull([pendingBoard.getBoundingClientRect()]) : null;
   if (ratio) {
     // 範囲：Markdown の本文は基準の要素・枠の中は基準のブロックの箱（`place.ts` が、範囲の枠を置くのと同じ値）
     if (pending) return regionSpot(regionGeom(pending, ratio));

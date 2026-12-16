@@ -13,14 +13,18 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { MARK_KIND_NAME } from '../../shared/boardMarks';
 import { isLegacyFromFrame } from '../../shared/htmlapp-bridge';
 import type { Thread } from '../../shared/types';
 import { useMutations } from '../api/mutations';
+import { refLabel, threadTone } from '../board/boardThreads';
+import { COMMENT_TEXT, kindsText } from '../board/commentText';
 import { isModEnter } from '../lib/keys';
 import type { View } from '../lib/view';
 import { type DocModel, locKind } from '../store/doc';
 import { replyImgKey } from '../store/slices/composer';
 import { useUi } from '../store/ui';
+import { BoardFollowChip, BoardFollowNote } from './BoardFollowNote';
 import { caretAtEnd } from './caret';
 import { FlowFollowChip, FlowFollowNote } from './FlowFollowNote';
 import { FollowChip } from './FollowChip';
@@ -83,14 +87,25 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
   // フローのカード・線を指すスレッド（F77）：「見つからない」は、文の孤児ではなく、フローの探し直しの結果（`FlowFollowNote`）で言う
   const flowFollow = model?.flowFollow?.get(t.id);
   const flowWide = !!model?.flowAt && !!t.anchor?.flow;
+  // ボードのフレームを指すスレッド（F78）：「見つからない」・画像が新しくなった知らせは、文の孤児ではなく、ボードの探し直しの結果（`BoardFollowNote`）で言う
+  const board = t.anchor?.board;
+  const boardWide = !!model?.boardAt && !!board;
+  const boardFollow = model?.boardFollow?.get(t.id);
+  const boardAt = model?.boardAt?.get(t.id);
   const fkind =
-    slideWide || flowWide ? null : followKind(t, view.version, loc ? locKind(loc) !== 'none' : undefined, follow);
+    slideWide || flowWide || boardWide
+      ? null
+      : followKind(t, view.version, loc ? locKind(loc) !== 'none' : undefined, follow);
   const slideAt = model?.slideOf?.get(t.id); // 0 始まり。スライド表示のときだけ
   const slideFollow = model?.slideFollow?.get(t.id);
   const showSlide = useUi((s) => s.slideFilter === 'all');
   const future = t.version > view.version;
   const num = model?.nums.get(t.id);
   const approx = model?.approx.get(t.id);
+  const marks = board?.marks ?? [];
+  const markedBoard = marks.length > 0;
+  // ボードのコメントの「対象」の行：手がかりから（AI のスレッドは、ラベルを持たない）。印の種類は、札（`bd-kinds`）
+  const quoteText = board && !t.anchor?.quote && !t.anchor?.label ? refLabel(board) : quoteOf(t);
 
   const cls = ['thread', stCls, active && 'active', fresh && 'fresh', linked && 'linked'].filter(Boolean).join(' ');
   const segments = foldMessages(t, { full, seen, editing });
@@ -129,8 +144,30 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
       {/* biome-ignore lint/a11y/noStaticElementInteractions: 同上 */}
       <div className="th-head" onClick={() => focusThread(t.id, true)}>
         {num !== undefined ? (
-          <span className={`no${t.resolved ? ' resolved' : ''}`} title="本文の、同じ番号の印の所へのコメントです">
+          <span
+            className={`no${t.resolved ? ' resolved' : board ? ` ${threadTone(t)}` : ''}`}
+            title={board ? '画像の上の、同じ番号の印のコメントです' : '本文の、同じ番号の印の所へのコメントです'}
+          >
             {String(num)}
+          </span>
+        ) : null}
+        {board && num === undefined && t.origin === 'ai' ? (
+          <span
+            className={`no ai${t.resolved ? ' resolved' : ''}`}
+            data-bd-q=""
+            title="AI が、このフレームについて出した質問・コメントです"
+          >
+            ？
+          </span>
+        ) : null}
+        {board ? (
+          <span className="chip small bd-kinds" data-bd-kinds="">
+            {markedBoard
+              ? kindsText(
+                  marks.map((m) => m.kind),
+                  MARK_KIND_NAME,
+                )
+              : COMMENT_TEXT.whole}
           </span>
         ) : null}
         {slideAt !== undefined && showSlide ? (
@@ -155,6 +192,7 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
         {fkind === 'review' ? <FollowChip state="review">要確認</FollowChip> : null}
         {fkind === 'moved' ? <FollowChip state="moved">文が少し変わりました</FollowChip> : null}
         {flowFollow ? <FlowFollowChip follow={flowFollow} /> : null}
+        {board ? <BoardFollowChip at={boardAt} follow={boardFollow} marked={markedBoard} /> : null}
         {approx ? (
           <span className="chip warn small">
             <TriangleAlert aria-hidden="true" focusable="false" />
@@ -162,11 +200,14 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
           </span>
         ) : null}
         {future ? <span className="chip small">後の版のコメント</span> : null}
-        <Quote anchor={t.anchor} text={quoteOf(t)} />
+        <Quote anchor={t.anchor} text={quoteText} />
       </div>
       <FollowNote view={view} thread={t} kind={fkind} follow={follow} dock={dock} />
       {slideFollow ? <SlideFollowNote follow={slideFollow} /> : null}
       {flowFollow ? <FlowFollowNote follow={flowFollow} /> : null}
+      {board && (boardAt || boardFollow) ? (
+        <BoardFollowNote at={boardAt} follow={boardFollow} marked={markedBoard} />
+      ) : null}
       {nodes}
       {view.readOnly ? null : <ThreadFoot view={view} thread={t} />}
     </div>

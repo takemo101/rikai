@@ -6,9 +6,20 @@ import { assetSrcOfRef } from '../lib/assetUrl';
 import { ASPECT_CLASS } from '../lib/boardNames';
 import { BOARD_TEXT, frameName } from '../lib/boardText';
 import { useBoardSel } from '../store/boardSel';
+import type { BoardFrameMark } from '../store/doc';
+import { FrameBadge } from './FrameBadge';
 import { FrameImage } from './FrameImage';
 
-export function BoardStrip({ slug, board }: { slug: string; board: Board }) {
+export function BoardStrip({
+  slug,
+  board,
+  marks,
+}: {
+  slug: string;
+  board: Board;
+  /** フレームごとのコメントの札（縮小図の角の札） */
+  marks: ReadonlyMap<string, BoardFrameMark>;
+}) {
   const cur = useBoardSel((s) => s.cur);
   const els = useRef(new Map<string, HTMLElement>());
 
@@ -38,6 +49,7 @@ export function BoardStrip({ slug, board }: { slug: string; board: Board }) {
             <span className="bd-no s" aria-hidden="true">
               {i + 1}
             </span>
+            <FrameBadge mark={marks.get(f.id)} small />
           </span>
           <span className="bd-lb">{f.title}</span>
         </button>

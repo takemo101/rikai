@@ -1,7 +1,7 @@
 // 比較（F78）：**そのフレームの、画像の版 2 つ**（既定：左＝1 つ前〔`asset.hist[0]`〕・右＝いまの画像）を、**重ねて**（仕切りを動かす：`clip-path: inset()`・アニメーションなし）または**並べて**見比べる（広い窓は左右・狭い窓〔≤760px〕は上下）。
 // **前の画像は、ページの前の版を取らずに、`asset.hist` から**出す（画像の版は、ページの版と別：設計書 §2.4）。画像の版が 1 つのフレームは、「前の画像がありません」（← → は効く）。
 // 仕切り：画像の上のつまみ（ドラッグ）と、操作帯の `input[type=range]`（キーボード：矢印で動かす。**フォーカスがスライダーにあるとき、← → は仕切りを動かし、フレームを移さない**：`boardNav`）。位置は、フレームごとに覚える（既定 50%）。
-// 拡大縮小・移動は、2 枚が連動する（同じ世界の座標）。画像の版は、左右を、それぞれ選べる。印（BD2・BD3）は、選んだ画像と同じ名前の印だけを、その画像の上に描く（BD2・BD3 が、`.bd-layer` の中に足す）。
+// 拡大縮小・移動は、2 枚が連動する（同じ世界の座標）。画像の版は、左右を、それぞれ選べる。コメントの印（BD2：読むだけ）は、選んだ画像と同じ名前の印だけを、その画像の上に描く（`BoardMarkLayer`：前の画像の上には、前の画像への印）。BD3 の描く層は、現在の画像の側（右）だけ。
 import { Columns2, SquareSplitHorizontal } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { type ReactNode, useRef } from 'react';
@@ -10,6 +10,8 @@ import { assetSrcOfRef } from '../lib/assetUrl';
 import { BOARD_TEXT, revText } from '../lib/boardText';
 import { posOf, useBoardSel } from '../store/boardSel';
 import { BoardControls } from './BoardControls';
+import { BoardMarkLayer } from './BoardMarkLayer';
+import type { MarkEntry } from './boardThreads';
 import { clipOf, compareNat, dividerAt, type Pic, pairOf, picsOf, SIDE_GAP } from './compareMath';
 import { FrameCaption } from './FrameCaption';
 import { FrameImage } from './FrameImage';
@@ -20,7 +22,21 @@ import { natOfFrame } from './viewport';
 /** 並べる比較を、上下にする窓の幅（px 以下） */
 const STACK_MAX_WIDTH = 760;
 
-export function BoardCompare({ slug, page, board }: { slug: string; page: string; board: Board }) {
+export function BoardCompare({
+  slug,
+  page,
+  board,
+  entries,
+  onPickThread,
+}: {
+  slug: string;
+  page: string;
+  board: Board;
+  /** フレームごとの、画像の上に描くコメントの印 */
+  entries: ReadonlyMap<string, MarkEntry[]>;
+  /** コメントを開く（右のパネルのカードを選ぶ・最大表示では、その場の浮かぶカード） */
+  onPickThread: (tid: string) => void;
+}) {
   const cur = useBoardSel((s) => s.cur);
   const cmp = useBoardSel((s) => s.cmp);
   const mode = useBoardSel((s) => s.cmpMode);
@@ -68,12 +84,21 @@ export function BoardCompare({ slug, page, board }: { slug: string; page: string
   };
 
   const layer = (p: Pic): ReactNode => (
-    <FrameImage
-      src={assetSrcOfRef(slug, p.image)}
-      name={p.image}
-      alt={`${frame.title}（${revText(p.rev ?? 1)}）`}
-      size={p.w && p.h ? { w: p.w, h: p.h } : null}
-    />
+    <>
+      <FrameImage
+        src={assetSrcOfRef(slug, p.image)}
+        name={p.image}
+        alt={`${frame.title}（${revText(p.rev ?? 1)}）`}
+        size={p.w && p.h ? { w: p.w, h: p.h } : null}
+      />
+      <BoardMarkLayer
+        entries={entries.get(frame.id)}
+        image={p.image}
+        size={p.w && p.h ? { w: p.w, h: p.h } : one}
+        frame={one}
+        onPick={onPickThread}
+      />
+    </>
   );
   const tag = (p: Pic, side: 'l' | 'r'): ReactNode => (
     <span className={`bd-vtag ${side}`}>
@@ -101,7 +126,13 @@ export function BoardCompare({ slug, page, board }: { slug: string; page: string
   } else if (mode === 'slider') {
     const { left, right } = pair;
     inner = (
-      <div ref={vpt.world} className="bd-world bd-cmp" data-cmp="slider" style={{ width: nat.w, height: nat.h }}>
+      <div
+        ref={vpt.world}
+        className="bd-world bd-cmp"
+        data-cmp="slider"
+        data-frame={frame.id}
+        style={{ width: nat.w, height: nat.h }}
+      >
         <div className="bd-layer">{layer(right)}</div>
         <div className="bd-layer top" style={{ clipPath: clipOf(pos) }} data-layer="left">
           {layer(left)}
@@ -126,7 +157,13 @@ export function BoardCompare({ slug, page, board }: { slug: string; page: string
   } else {
     const { left, right } = pair;
     inner = (
-      <div ref={vpt.world} className="bd-world bd-cmp" data-cmp="side" style={{ width: nat.w, height: nat.h }}>
+      <div
+        ref={vpt.world}
+        className="bd-world bd-cmp"
+        data-cmp="side"
+        data-frame={frame.id}
+        style={{ width: nat.w, height: nat.h }}
+      >
         <div className="bd-pane" data-pane="left" style={{ width: one.w, height: one.h }}>
           {layer(left)}
           {tag(left, 'l')}
