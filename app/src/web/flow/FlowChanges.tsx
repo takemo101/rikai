@@ -8,7 +8,6 @@ import { isImeKey } from '../lib/keys';
 import { useFlowSel } from '../store/flowSel';
 import type { FlowChange, FlowOverlay } from './diff';
 import { DIFF_MARK } from './diffMarks';
-import './flowdiff.css';
 
 const TARGET_LABEL = { card: 'カード', edge: '線' } as const;
 

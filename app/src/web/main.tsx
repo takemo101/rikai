@@ -8,6 +8,10 @@ import { applyTheme } from './lib/theme';
 import { getView } from './lib/view';
 import { applyViewPrefs } from './lib/viewPrefs';
 import { bindView } from './store/ui';
+// 順序は意図：詳しさが同じ規則の勝ち負けが、読み込みの順で決まる。フローの 3 つ（部品が持っていたとき、`App` の部品として先に束ねられていた順）は、`app.css` より前
+import './flow/flow-comments.css';
+import './flow/flow-modal.css';
+import './flow/flowdiff.css';
 import './styles/app.css';
 import './htmlapp/htmlapp.css';
 import './htmlpage/htmlpage.css';
@@ -15,6 +19,7 @@ import './layout/slide.css';
 import './panel/slides.css';
 import './layout/slideOverview.css';
 import './compare/compare.css';
+import './panel/lostdraft.css';
 import './flow/flow.css';
 import './focus/focus.css';
 import './styles/connectors.css';

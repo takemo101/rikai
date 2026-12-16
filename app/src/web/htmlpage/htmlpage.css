@@ -13,16 +13,7 @@
 .htmlpage .pagebar button.tbtn:focus-visible { outline-offset: -2px; } /* バーは、はみ出しを切る（overflow）：焦点の輪は、内側に */
 .htmlpage .pagebar .apppick { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent-ink); font-size: var(--fs-s); margin-left: 6px; } /* 案内文は、残りの幅に収まる分だけ（狭ければ「…」で切る：バーを、伸ばさない） */
 .htmlpage .pagebar + .appview .appframe { border-top-left-radius: 0; border-top-right-radius: 0; }
-@container (max-width: 640px) {
-  .htmlpage .pagebar { gap: 2px 4px; }
-  .htmlpage .pagebar .grp-l { display: none; }
-  .htmlpage .pagebar button.tbtn[data-pick] { font-size: 0; gap: 0; padding: 0 6px; }
-  .htmlpage .pagebar button.tbtn svg.lucide { width: 14px; height: 14px; }
-}
-@container (max-width: 460px) {
-  .htmlpage .pagebar button.tbtn[data-frame-mode] { font-size: 0; gap: 0; padding: 0 6px; }
-  .htmlpage .pagebar button.tbtn[data-width] { padding: 0 4px; }
-}
+/* 幅の狭いときのバーの規則（`.pagebar` も）は、`htmlapp/htmlapp.css` の `@container` に、`.apptools` と一緒に書く */
 /* 完全な HTML のページ（`#article.htmlpage`）の、コメントの印：枠の上に重ねる矩形の層（`pageMarks.ts`）。
    使うのは、CSS Custom Highlight API がない枠の文の強調・ブロック（要素）に付けたコメントの外枠・入力中の対象。色は、本文（Markdown）の強調（`mark.hl`・`.blk-thread`：app.css）と同じ変数。押せない（`pointer-events: none`：枠の中の操作を、妨げない） */
 /* 範囲の枠を、ドラッグしている間（`body.reg-drag`：`overlay/Overlays.tsx`）：枠は、ポインターを受けない（ポインターが枠の上へ出ても、移動・離すが、つかんでいる枠〔この画面〕へ届く） */
