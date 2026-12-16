@@ -27,6 +27,9 @@ const meals = 3;
 猫は一日に十六時間ほど眠ります。日向でよく丸くなります。
 `;
 
+/** 行を改行でつないで、末尾に改行を足す（資料を、行の並びで書く） */
+export const lines = (...l: string[]): string => `${l.join('\n')}\n`;
+
 // 画像（assets/ に置いた PNG）を含む資料の、画像の参照
 export const IMG_NAME = 'sample.png';
 

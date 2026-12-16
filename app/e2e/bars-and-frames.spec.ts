@@ -2,11 +2,10 @@
 // 実際の Chrome・本物のマウス・キー。資料は作り物。（旧い名前が残らないことの総当たりは持たない：送信・返信・あなたの番の流れは、`turn`・`loop`・`ask` が、いまの名前で見ている）
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { DOC_BASIC, IMG_NAME, makePng } from './samples';
+import { DOC_BASIC, IMG_NAME, lines, makePng } from './samples';
 import { addTextComment, appFramesReady, box, hoverBlock, submitAll, ui } from './ui';
 
 const BT = '```';
-const lines = (...l: string[]) => `${l.join('\n')}\n`;
 const APP = lines(
   `${BT}html-app height=200`,
   '<button id="go">ログイン</button>',

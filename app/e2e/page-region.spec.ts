@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
 import { EXPLAINER, noDeck, SLIDES } from './page-samples';
-import { articleFrame, frameRect, innerFrame, openHtml, type Rc, shot, toScreen, within } from './page-ui';
+import { articleFrame, frameRect, innerFrame, openHtml, type Rc, toScreen, within } from './page-ui';
 import { near, readPng } from './png';
-import { box, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
+import { box, dragBox, fillAndAdd, settled, shot, stableBox, submitAll, ui } from './ui';
 
 // ---- 資料（作り物。AI が書くのと同じ作り方：安定した id・100vh を使わない） ----
 
@@ -65,7 +65,8 @@ const DENSE = `<!doctype html>
 </body></html>
 `;
 
-/** 敵意のある資料：読み込み後、橋を使わずに、偽の probed・snapshot・located を親へ送り続ける（親が、出していない要求への応答は捨てる）。`probe` を受けたら、偽の probed を、先に返す */
+/** 敵意のある資料：読み込み後、橋を使わずに、偽の probed・snapshot・located を親へ送り続ける（親が、出していない要求への応答は捨てる）。`probe` を受けたら、偽の probed を、先に返す。
+ *  送り続ける偽の応答の id は、親が実際に出す要求の id（`p1`・`s1`・`l1`…：連番）と**重ならない値**にする（重なると、本物の橋の答えと競って、基準が偽になる回がある） */
 const HOSTILE = `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><title>敵意</title>
 <style>body{margin:0;padding:16px;font:16px/1.6 sans-serif}#red{width:300px;height:120px;background:#e11d48;color:#fff}</style></head>
@@ -73,10 +74,10 @@ const HOSTILE = `<!doctype html>
 <script>
   var fake = { id: 'f0', hash: 'zzzz', tag: 'h1', label: 'x', sel: 'h1', rect: { x: 0, y: 0, w: 99999, h: 99999 } };
   function spam() {
-    parent.postMessage({ __rikai: 1, type: 'probed', id: 'p1', base: fake }, '*');
-    parent.postMessage({ __rikai: 1, type: 'probed', id: 'p1', base: null }, '*');
-    parent.postMessage({ __rikai: 1, type: 'snapshot', id: 's1', png: 'data:image/png;base64,AAAA' }, '*');
-    parent.postMessage({ __rikai: 1, type: 'located', id: 'l1', rev: 1, items: [] }, '*');
+    parent.postMessage({ __rikai: 1, type: 'probed', id: 'p9999', base: fake }, '*');
+    parent.postMessage({ __rikai: 1, type: 'probed', id: 'p9999', base: null }, '*');
+    parent.postMessage({ __rikai: 1, type: 'snapshot', id: 's9999', png: 'data:image/png;base64,AAAA' }, '*');
+    parent.postMessage({ __rikai: 1, type: 'located', id: 'l9999', rev: 1, items: [] }, '*');
   }
   setInterval(spam, 50);
   addEventListener('message', function (e) {

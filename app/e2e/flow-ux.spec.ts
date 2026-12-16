@@ -4,41 +4,16 @@
 // 薄めた文字も 4.5:1 以上／戻り線は破線／線の札は、`label` だけ（`condition` は、詳細）／動きを減らす設定では、浮かない／図で選ぶと、一覧が、その行へ動く。
 import type { Locator, Page } from '@playwright/test';
 import { contrast, rgbOf } from './color';
-import { expect, type RikaiApp, test } from './fixtures';
+import { expect, test } from './fixtures';
+import { card, cardOf, css, EXPENSE as expense, labelOf, listOf, make, openFlow, stable } from './flow-ui';
+import { box } from './ui';
 
-const SLUG = 'fx';
-const TITLE = '経費の申請';
+/** 経費の申請：開始は情報の色調・上長は色調なし（題・あらすじ・札つき）。戻り線（reject → apply）つき */
+const EXPENSE = () => expense({ tweak: { apply: { tone: 'info' }, boss: { tone: undefined } } });
 
-const card = (id: string, title: string, over: Record<string, unknown> = {}) => ({ id, kind: 'step', title, ...over });
-/** 経費の申請：開始・判断・手順・終了。戻り線（reject → apply）つき。`boss` に、題・あらすじ・札 */
-const EXPENSE = () => ({
-  direction: 'LR',
-  cards: [
-    card('apply', '申請する', {
-      kind: 'start',
-      summary: '申請者が、金額と理由を入力する',
-      tag: '申請者',
-      tone: 'info',
-    }),
-    card('check', '金額は 5 万円以上？', { kind: 'decision' }),
-    card('boss', '上長が承認する', { summary: '3 営業日以内に判断する', tag: '上長' }),
-    card('pay', '支払う', { kind: 'end', tone: 'good' }),
-    card('reject', '差し戻す', { kind: 'end', tone: 'bad' }),
-  ],
-  edges: [
-    { from: 'apply', to: 'check' },
-    { from: 'check', to: 'boss', label: 'はい', condition: 'amount >= 50000' },
-    { from: 'check', to: 'pay', label: 'いいえ' },
-    { from: 'boss', to: 'pay', label: '承認' },
-    { from: 'boss', to: 'reject', label: '却下' },
-    { id: 'retry', from: 'reject', to: 'apply', label: '再申請' },
-  ],
-});
-
-/** 横に長い鎖（17 枚）：全体に合わせると小さい・開いたときは、読める倍率 */
+/** 長い鎖（17 枚）：全体に合わせると小さい・開いたときは、読める倍率 */
 const WIDE_IDS = Array.from({ length: 17 }, (_, i) => `w${String(i).padStart(2, '0')}`);
 const WIDE = () => ({
-  direction: 'LR',
   cards: WIDE_IDS.map((id, i) =>
     card(id, i === 0 ? '始まりの手順' : `手順 ${i} を行う`, {
       kind: i === 0 ? 'start' : i === 16 ? 'end' : i % 5 === 0 ? 'decision' : 'step',
@@ -48,25 +23,6 @@ const WIDE = () => ({
   edges: WIDE_IDS.slice(1).map((id, i) => ({ from: WIDE_IDS[i], to: id })),
 });
 
-async function make(app: RikaiApp, flow: unknown): Promise<void> {
-  const made = await app.cli(['new', SLUG, '--flow', '--title', TITLE], JSON.stringify(flow));
-  expect(made.code, made.stdout.slice(0, 300)).toBe(0);
-}
-async function openFlow(page: Page): Promise<void> {
-  await page.evaluate((h) => {
-    location.hash = h;
-  }, `#/${SLUG}/root`);
-  await expect(page.locator('#top-title')).toHaveText(TITLE);
-  await expect(page.locator('#article.flow .fc').first()).toBeVisible();
-}
-const cardOf = (page: Page, id: string) => page.locator(`#article [data-card="${id}"]`);
-const listOf = (page: Page, id: string) => page.locator(`nav.fl-list [data-card="${id}"]`);
-const labelOf = (page: Page, id: string) => page.locator(`#article [data-edge-label="${id}"]`);
-const box = async (loc: Locator) => {
-  const b = await loc.boundingBox();
-  if (!b) throw new Error('見えません');
-  return b;
-};
 /** 世界の拡大率（`transform: matrix(...)` の a） */
 const scaleOf = (page: Page): Promise<number> =>
   page.locator('.flowworld').evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
@@ -76,10 +32,6 @@ async function shown(page: Page, loc: Locator, prop: 'fontSize' | 'outlineWidth'
   return css * (await scaleOf(page));
 }
 const opacityOf = (loc: Locator): Promise<number> => loc.evaluate((e) => Number(getComputedStyle(e).opacity));
-const css = (loc: Locator, prop: string): Promise<string> =>
-  loc.evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);
-
-test.describe.configure({ timeout: 60_000 });
 
 test('開いたとき：題が 13px 以上・あらすじが 11px 以上で読める（開いた倍率 90%）。ライト・ダーク・狭い窓でも同じ', async ({
   app,
@@ -131,7 +83,7 @@ test('カードを選ぶ：太い枠（画面の上で 2.5px 以上）・光・�
   page,
 }) => {
   await make(app, EXPENSE());
-  await openFlow(page);
+  await openFlow(page, { motion: true }); // 浮き・薄まる動きを見る
   await cardOf(page, 'boss').click();
   const sel = cardOf(page, 'boss');
   await expect(sel).toHaveAttribute('aria-pressed', 'true');
@@ -159,8 +111,8 @@ test('カードを選ぶ：太い枠（画面の上で 2.5px 以上）・光・�
   expect(
     Number.parseFloat(await css(cardOf(page, 'check').locator('.fc-shape polygon'), 'stroke-width')),
   ).toBeGreaterThanOrEqual(2.5);
-  await expect.poll(() => opacityOf(cardOf(page, 'apply'))).toBeLessThan(1);
-  const dim = await opacityOf(cardOf(page, 'apply'));
+  const dim = await stable(() => opacityOf(cardOf(page, 'apply'))); // 0.12s の transition が終わった値
+  expect(dim).toBeLessThan(1);
   expect(dim).toBeGreaterThanOrEqual(0.55);
   // つながる線は、強調・ほかの線は、薄い
   expect(await opacityOf(page.locator('g.fe[data-edge="boss>pay"]'))).toBe(1);
@@ -251,10 +203,12 @@ test('薄めたカードの題も、背景と 4.5:1 以上（ライト・ダー�
   await make(app, EXPENSE());
   await openFlow(page);
   await cardOf(page, 'boss').click();
+  await expect(cardOf(page, 'boss')).toHaveAttribute('aria-pressed', 'true');
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     const dimmed = cardOf(page, 'apply');
-    const o = await opacityOf(dimmed);
+    const o = await stable(() => opacityOf(dimmed));
+    expect(o, `${scheme} 薄めている`).toBeLessThan(1);
     const paper = await css(page.locator('.flowvp'), 'background-color');
     const mix = (fg: string, bg: string): string => {
       const [a, b] = [rgbOf(fg), rgbOf(bg)];
@@ -306,7 +260,7 @@ test('狭い窓（520px）・ダーク：選んだカードの枠・「✓」が
 
 test('動きを減らす設定：選んだカードは浮かない（移動なし）・動きの時間も 0', async ({ app, page }) => {
   await make(app, EXPENSE());
-  await openFlow(page);
+  await openFlow(page, { motion: true }); // 動きがある状態から、減らす設定に切り替える
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await cardOf(page, 'boss').click();
   expect(await css(cardOf(page, 'boss'), 'transform')).toBe('none');

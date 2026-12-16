@@ -13,14 +13,14 @@ import {
   frameScrollY,
   innerFrame,
   openHtml,
+  type Rc,
   screenRect,
-  shot,
   toScreen,
   wheelFrame,
   within,
 } from './page-ui';
 import { readPng } from './png';
-import { box, clickAtUntilPicked, dragBox, fillAndAdd, settled, stableBox, submitAll, ui } from './ui';
+import { box, clickAtUntilPicked, dragBox, fillAndAdd, settled, shot, stableBox, submitAll, ui } from './ui';
 
 /** 4 つの節（それぞれ `height: 100vh`）。各節：見出し `#h<n>`・文 `#p<n>`（`texts[n-1]`） */
 const slidesVh = (texts: readonly string[]): string =>
@@ -35,6 +35,16 @@ const slidesVh = (texts: readonly string[]): string =>
     ),
     '</body></html>',
   ].join('\n');
+
+/** 番号の丸（`#badges .bno`）の矩形の一覧。橋の送信の間隔（130ms）と往復で追従する丸が、落ち着いたかを `calm` で見る */
+const bnoBoxes = (page: Page): Promise<Rc[]> =>
+  ui(page).bno.evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    }),
+  );
+
 const PLAIN = [1, 2, 3, 4].map((n) => `第 ${n} 節の本文です。`);
 
 // ---- ②③ 固定した枠（100vh の循環）で、範囲を選ぶ・本文で見る ----
@@ -283,7 +293,7 @@ async function placeRow(page: Page, at: 'top' | 'mid' | 'bottom'): Promise<void>
     },
     { at, row: row.y },
   );
-  await page.waitForTimeout(500); // 番号の丸の追従は、橋の送信の間隔（130ms）と往復で決まる：観測できる完了の合図がない
+  await calm(() => bnoBoxes(page)); // 番号の丸の追従（橋の送信の間隔 130ms と往復）が、落ち着くまで
 }
 
 for (const [w, h] of [
@@ -400,7 +410,7 @@ async function commentAll(page: Page): Promise<HitCards> {
   await settled(page);
   await fillAndAdd(page, '範囲のコメント');
   await expect(u.bno).toHaveCount(4);
-  await page.waitForTimeout(600); // 番号の丸の追従は、橋の送信の間隔（130ms）と往復で決まる：観測できる完了の合図がない
+  await calm(() => bnoBoxes(page)); // 番号の丸の追従（橋の送信の間隔 130ms と往復）が、落ち着くまで
   const card = (t: string): Locator => u.threads.filter({ has: page.locator('.msg.user', { hasText: t }) });
   return {
     elem: card('要素のコメント'),

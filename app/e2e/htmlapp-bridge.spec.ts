@@ -4,7 +4,7 @@
 // 「対応を示す」資料：`var(--color-…)`・`<meta name="color-scheme">`・`data-theme` のどれかを、中身に含む（shared/htmlapp-theme.ts）。含まない資料は、従来（Before）と同じ
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { calm } from './page-ui';
+import { calm, heightOf } from './page-ui';
 import { clickToCount, stableBox, ui } from './ui';
 
 const BT = '```';
@@ -24,7 +24,6 @@ const GROW = (info: string, follow = false) =>
   );
 
 const iframeAt = (page: Page, n: number): Locator => page.locator('#article iframe.appframe').nth(n);
-const heightOf = async (f: Locator): Promise<number> => Number(await f.getAttribute('height'));
 const boxOf = async (l: Locator) => {
   const b = await l.boundingBox();
   if (!b) throw new Error('boundingBox がありません');
