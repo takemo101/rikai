@@ -6,9 +6,10 @@
 // 色・太さは、**固定の語**：AI の文字・画面の値から、CSS・属性を作らない（下の表から引く。画面も、送る画像の合成も、同じ表）。
 // **用語**：ここの「印」は、書き込みの印（モックの言葉）。F56 の「印を隠す」の印（番号の丸）とは別（docs は、書き分ける）。
 
-import { flat } from './frame-check';
-import { reveal, SHOWN_ESCAPE } from './reveal';
-import type { Anchor, BoardMark, BoardMarkColor, BoardMarkKind, BoardMarkWidth, FeedbackMark } from './types';
+import { flat, isObj } from './frame-check';
+import { cpLength, own, RAW_FACTOR, shownKey } from './norm';
+import { reveal } from './reveal';
+import type { BoardMark, BoardMarkColor, BoardMarkKind, BoardMarkWidth, FeedbackMark } from './types';
 
 // ---- 表・上限 ----
 
@@ -55,16 +56,8 @@ export const PEN_PATH_POINTS = 8;
 
 const POINTS_OF: Readonly<Record<Exclude<BoardMarkKind, 'pen'>, number>> = { arrow: 2, rect: 2, ellipse: 2, pin: 1 };
 const MARK_KEYS = ['kind', 'color', 'width', 'points', 'text'] as const;
-/** 検査の前の、長さの下限の見積もり：見える化は、1 字を最大 10 字にする。これを超える文字は、見える化の前に断る */
-const RAW_FACTOR = 12;
-
 // ---- 検査（境界で一度だけ） ----
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-/** 自分の持つキーだけを読む（継承したキー・`__proto__` を、値として拾わない） */
-const own = (o: Obj, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
-const cpLength = (s: string): number => Array.from(s.replace(SHOWN_ESCAPE, '.')).length;
 /** 0〜1 に丸め（範囲外は端へ）、4 桁にする。有限の数だけを渡す */
 const unit = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * DIGITS) / DIGITS;
 
@@ -103,10 +96,7 @@ function normMark(raw: unknown, w: string, errs: string[], ai: boolean): BoardMa
   const before = errs.length;
   for (const k of Object.keys(raw))
     if (!(MARK_KEYS as readonly string[]).includes(k)) {
-      const shown = Array.from(flat(reveal(k)))
-        .slice(0, 40)
-        .join('');
-      errs.push(`${w}.${shown} は使えません（使えるキー：${MARK_KEYS.join('・')}）`);
+      errs.push(`${w}.${shownKey(k)} は使えません（使えるキー：${MARK_KEYS.join('・')}）`);
     }
   const kind = own(raw, 'kind');
   if (typeof kind !== 'string' || !(MARK_KINDS as readonly string[]).includes(kind)) {
@@ -206,9 +196,8 @@ export function normMarks(raw: unknown, w: string, errs: string[], opts: NormMar
 }
 
 /** 位置（`Anchor`・`RoundAnchor` の形）が、書き込みの印を持つか。印があれば、本文が空でも、コメントになる */
-export const hasMarks = (
-  a: { board?: { marks?: readonly unknown[] } } | Pick<Anchor, 'board'> | null | undefined,
-): boolean => (a?.board?.marks?.length ?? 0) > 0;
+export const hasMarks = (a: { board?: { marks?: readonly unknown[] } } | null | undefined): boolean =>
+  (a?.board?.marks?.length ?? 0) > 0;
 
 // ---- 位置の言葉・AI が読む形 ----
 

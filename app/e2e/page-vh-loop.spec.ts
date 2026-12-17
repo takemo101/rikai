@@ -131,7 +131,6 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     const m = await expectFitted(page);
     expect(m.shown, '枠は、30000px にならない').toBeLessThan(m.clientH);
@@ -148,7 +147,6 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
   });
 
   test('枠の中を、ホイールでスクロールすると、スライド 2〜4 が見える（節は、窓の高さ）', async ({ page, app }) => {
-    await app.open(page);
     await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     const m = await expectFitted(page);
     for (const n of [2, 3, 4]) {
@@ -164,7 +162,6 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
   });
 
   test('scroll-snap のない min-height だけの節でも、固定される。スクロールして、全部読める', async ({ page, app }) => {
-    await app.open(page);
     await openHtml(page, app, slidesVh(false, true), 'vh', '全画面');
     await expectFitted(page);
     await innerFrame(page).evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
@@ -179,7 +176,6 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     const m0 = await expectFitted(page);
     await wheelFrame(page, 2); // スライド 3
@@ -232,7 +228,6 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtml(page, app, slidesVh(false), 'vh', '全画面');
     const m = await expectFitted(page);
     const nav = toc(page);
@@ -268,7 +263,6 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
   });
 
   test('窓の大きさを変える（1360 → 760 → 375・高さ）：固定の高さが、追従する', async ({ page, app }) => {
-    await app.open(page);
     await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     await expectFitted(page);
     for (const [w, h] of [
@@ -288,7 +282,6 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     await expectFitted(page);
     for (const label of ['1280', '375', 'auto']) {
@@ -302,7 +295,6 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
   });
 
   test('ダーク：スライドが見える', async ({ page, app }) => {
-    await app.open(page);
     await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     await expectFitted(page);
     const f = articleFrame(page);
@@ -318,7 +310,6 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
   });
 
   test('循環でないページは、自動の高さのまま：aspect-ratio のスライド・説明ページ', async ({ page, app }) => {
-    await app.open(page);
     for (const [slug, html] of [
       ['ex', EXPLAINER],
       ['sl', noDeck(SLIDES)],
@@ -336,7 +327,6 @@ test.describe('100vh の循環：枠を、窓の高さに固定する', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtml(page, app, TOGGLE, 'vh', '全画面');
     await expectFitted(page);
     await innerFrame(page).locator('#tg').click(); // `min-height: 100vh` を外す：中身は、枠より低い
@@ -352,7 +342,6 @@ test.describe('版を並べて比べる', () => {
   test.use({ viewport: { width: 1360, height: 900 } });
 
   test('100vh の版を並べても、枠が真っ白・30000px にならない（欄の高さに固定する）', async ({ page, app }) => {
-    await app.open(page);
     await openHtml(page, app, slidesVh(true), 'vh', '全画面');
     await app.apply(
       { revisions: [{ page: 'root', html: slidesVh(true).replace('全画面 1', '全画面 一') }] },

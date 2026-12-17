@@ -1,4 +1,4 @@
-// 書き込みの印の、画面の形（F79・BD2：`web/board/markGeom.ts`）：印 1 つ → SVG の `d`・色・太さ・白い縁取り。画像の左上 (0,0)・右下 (1,1) の正規化の座標を、画像の大きさに掛ける。画面の SVG と、送る画像の合成（BD3）が、同じ `d` を使う。
+// 書き込みの印の、画面の形（F79：`web/board/markGeom.ts`）：印 1 つ → SVG の `d`・色・太さ・白い縁取り。画像の左上 (0,0)・右下 (1,1) の正規化の座標を、画像の大きさに掛ける。画面の SVG と、送る画像の合成が、同じ `d` を使う。
 import { describe, expect, test } from 'vitest';
 import { MARK_COLOR_VALUE, MARK_WIDTH_RATIO } from '../../src/shared/boardMarks';
 import type { BoardMark } from '../../src/shared/types';

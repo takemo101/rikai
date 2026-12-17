@@ -12,7 +12,7 @@ export interface FlowTarget {
   id: string;
 }
 
-/** 拡大縮小・移動の姿勢（`focus/zoom.ts` の `Pose`）と、そのときの全体の中心（世界の座標：版が変わって、配置の外接が動いても、同じ所を見せる） */
+/** 拡大縮小・移動の姿勢（`lib/zoom.ts` の `Pose`）と、そのときの全体の中心（世界の座標：版が変わって、配置の外接が動いても、同じ所を見せる） */
 export interface FlowViewMemory {
   scale: number;
   x: number;

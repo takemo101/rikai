@@ -3,8 +3,9 @@
 // 項目を押すと、そのカードへ移る（線は、線を選んで、元のカードへ寄せる）。**色だけにしない**：印の名前（追加・変更・削除）と、変えた項目の名前（題・色…）を、文字で出す。文字は、React の文字として出す（`innerHTML` を使わない）。
 // 図に重ねる印は、`FlowCanvas` が、`marks`（`diff.ts` が作る）で描く。ここは、見出しと一覧だけ。
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { type KeyboardEvent, useId, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
+import { useOutsideClose } from '../lib/outside';
 import { useFlowSel } from '../store/flowSel';
 import type { FlowChange, FlowOverlay } from './diff';
 import { DIFF_MARK } from './diffMarks';
@@ -31,15 +32,11 @@ export function FlowChanges({ overlay }: { overlay: FlowOverlay }) {
   const expanded = open && changes.length > 0;
   const breakdown = (m: 'added' | 'changed' | 'removed'): string => `カード ${counts.cards[m]}・線 ${counts.edges[m]}`;
 
-  // 外を押したら閉じる（焦点は、押した先のまま）
-  useEffect(() => {
-    if (!expanded) return;
-    const down = (e: PointerEvent): void => {
-      if (e.target instanceof Node && !wrap.current?.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', down, true);
-    return () => document.removeEventListener('pointerdown', down, true);
-  }, [expanded]);
+  useOutsideClose(
+    expanded,
+    () => setOpen(false),
+    (t) => !!wrap.current?.contains(t),
+  );
 
   const close = (refocus: boolean): void => {
     setOpen(false);

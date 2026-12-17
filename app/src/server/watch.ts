@@ -36,7 +36,7 @@ interface Seen {
 }
 
 export const POLL_MS = 300;
-export const DEBOUNCE_MS = 30;
+const DEBOUNCE_MS = 30;
 
 export function createChangeFeed(store: Store, opts: FeedOptions = {}): ChangeFeed {
   const watchFn = opts.watch === undefined ? fs.watch : opts.watch;

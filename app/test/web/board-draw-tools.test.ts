@@ -2,13 +2,11 @@
 import { describe, expect, test } from 'vitest';
 import { normMarks } from '../../src/shared/boardMarks';
 import type { Anchor, BoardMark, Thread } from '../../src/shared/types';
+import { hitIndexes, hitMark, markDistance } from '../../src/web/board/draw/hit';
 import {
   groupOf,
-  hitIndexes,
-  hitMark,
   limitOf,
   markCountOnFrame,
-  markDistance,
   markFromGesture,
   marksAnchor,
   sampleSegment,

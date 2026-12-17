@@ -1,55 +1,37 @@
 // ボードのページ（F78。BD1：表示）。実際の Chrome・本物のマウス・キーで確かめる。画像・文は、作り物（Node で書き出した PNG）。
 // 確かめること：グリッド（列数〔窓 1760→390〕・ホバーで「書き込み」・1 回押す／ダブルクリック／Enter・Esc）・ストリップ（← →・フィルムの帯・進み具合の線・画像の版）・
-// 拡大縮小・移動（ふつうのホイールは拡大しない／拡大していなければ何もしない・Ctrl＋ホイールだけが拡大・ドラッグ・ダブルクリック・フレームを移ると全体に戻る・ストリップ ↔ フォーカスで姿勢を保つ）・
+// 拡大縮小・移動（ふつうのホイールは拡大しない／拡大していなければ何もしない・Ctrl＋ホイールだけが拡大・ドラッグ・ダブルクリック・フレームを移ると全体に戻る・ストリップ ↔ 書き込みで姿勢を保つ）・
 // 比較（重ねる〔仕切りのドラッグ・スライダーのキー〕・並べる〔狭い窓は上下〕・画像の版が 1 つのフレーム）・最大表示・狭い窓（1100・760・560・390）・ライト／ダークのコントラスト・
 // 画像の読み込みの失敗・記録と違う大きさ・画像がまだない・SVG の画像は受け付けない（BD0 の検査）・AI の文字が文字として出る・100 フレームの遅延読み込み・Markdown のページへ移って戻る・ボードで他の保存ボタンを出さない・外への通信 0 件。
-// 目で見る撮影は、`RIKAI_SHOTS=<dir>`（グリッド・ストリップ・フォーカス・比較 × ライト／ダーク × 窓 1360／1000／540）。
+// 目で見る撮影は、`RIKAI_SHOTS=<dir>`（グリッド・ストリップ・書き込み・比較 × ライト／ダーク × 窓 1360／1000／540）。
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import {
   boardJson,
   cardOf,
-  css,
   FRAMES,
   type FrameSpec,
   filmOf,
   imageOf,
   listOf,
   makeBoard,
+  makeWithV2,
   openBoard,
   pctOf,
   posText,
   reviseImage,
   SLUG,
   screenPng,
-  stable,
   viewBtn,
   vp,
   world,
   worldTransform,
 } from './board-ui';
 import { contrast } from './color';
-import { expect, type RikaiApp, test } from './fixtures';
-import { box, SHOTS, shot } from './ui';
+import { expect, test } from './fixtures';
+import { box, css, SHOTS, shot, stable } from './ui';
 
-declare global {
-  interface Window {
-    /** AI の文字が、実行されたら、立つ印（立ってはならない） */
-    __xss?: number;
-  }
-}
-
-const NOTIFY_V2 = {
-  image: 'onb-notify-v2.png',
-  data: screenPng(3, { variant: 2 }),
-  change: 'OS の許可を出す前に、理由を見せる画面を 1 枚はさみました。',
-};
-/** 8 フレーム・画像の版が 2 つのフレーム（`notify`）つきのボード（最新版は v3） */
-async function makeWithV2(app: RikaiApp): Promise<FrameSpec[]> {
-  await makeBoard(app);
-  return reviseImage(app, FRAMES, 'notify', NOTIFY_V2);
-}
 /** 窓の大きさを替えて、ボードが落ち着くまで待つ */
 async function resize(page: Page, width: number, height = 860): Promise<void> {
   await page.setViewportSize({ width, height });
@@ -108,22 +90,22 @@ test('グリッド：8 枚のカード（番号・題・説明・メモ・画像
   await expect(listOf(page, 'notify')).toContainText('通知の許可');
   // 列数：窓が狭いほど、減る。≤560px は 2 列・≤420px は 1 列
   await resize(page, 1760);
-  const wide = await columns(page);
+  const wide = await stable(() => columns(page));
   await resize(page, 1360);
-  const mid = await columns(page);
+  const mid = await stable(() => columns(page));
   expect(wide).toBeGreaterThan(mid);
   expect(mid).toBeGreaterThanOrEqual(2);
   await resize(page, 560);
-  expect(await columns(page)).toBe(2);
+  await expect.poll(() => columns(page)).toBe(2);
   await resize(page, 390);
-  expect(await columns(page)).toBe(1);
+  await expect.poll(() => columns(page)).toBe(1);
   // 説明は 3 行で打ち切る・本文の列は、スクロールしない（グリッドだけが、縦にスクロールする）
   await resize(page, 1360);
   expect(await css(page.locator('#docscroll'), 'overflow-y')).toBe('hidden');
   expect(await css(page.locator('#article .bd-scroll'), 'overflow-y')).toBe('auto');
 });
 
-test('グリッド：1 回押すと選ぶ・ダブルクリック／Enter／「書き込み」で、フォーカスを開く・Esc で戻る。マウスを置くと、「書き込み」が出る', async ({
+test('グリッド：1 回押すと選ぶ・ダブルクリック／Enter／「書き込み」で、書き込みを開く・Esc で戻る。マウスを置くと、「書き込み」が出る', async ({
   app,
   page,
 }) => {
@@ -288,7 +270,7 @@ test('拡大縮小・移動：ふつうのホイールは拡大しない（拡�
   expect(await settledPose(page)).toBe(fit);
 });
 
-test('フレームを移すと、拡大は全体に戻る。ストリップ ↔ フォーカスでは、姿勢を保つ（同じフレーム）', async ({
+test('フレームを移すと、拡大は全体に戻る。ストリップ ↔ 書き込みでは、姿勢を保つ（同じフレーム）', async ({
   app,
   page,
 }) => {
@@ -394,7 +376,7 @@ test('最大表示（F74）：ボードがそのまま効く（左右の欄が�
   const stage = await box(vp(page));
   expect(stage.width).toBeGreaterThan(after.width - 4); // 窓いっぱい
   await viewBtn(page, 'draw').click();
-  await page.keyboard.press('Escape'); // フォーカス → ストリップ
+  await page.keyboard.press('Escape'); // 書き込み → ストリップ
   await expect(page.locator('#article')).toHaveAttribute('data-view', 'strip');
   await expect(page.locator('#app')).toHaveClass(/max/);
   await page.keyboard.press('Escape'); // ストリップ → グリッド
@@ -425,7 +407,7 @@ test('狭い窓：≤1100px は左の一覧がドロワー（☰）・フレー�
   await expect(page.locator('#article .bd-hint')).toContainText('一覧（☰）から');
   for (const w of [560, 390]) {
     await resize(page, w);
-    expect(await overflow(), `グリッド ${w}`).toBeLessThanOrEqual(0);
+    await expect.poll(overflow, { message: `グリッド ${w}` }).toBeLessThanOrEqual(0);
     await viewBtn(page, 'strip').click();
     await expect(page.locator('#article .bd-controls')).toBeVisible();
     expect(await overflow(), `ストリップ ${w}`).toBeLessThanOrEqual(0);
@@ -443,10 +425,7 @@ test('狭い窓：≤1100px は左の一覧がドロワー（☰）・フレー�
 });
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`${scheme}：文字・札・番号の丸のコントラスト（本文 4.5 以上）。切り替えボタンでも、同じ`, async ({
-    app,
-    page,
-  }) => {
+  test(`${scheme}：文字・札・番号の丸のコントラスト（本文 4.5 以上）`, async ({ app, page }) => {
     await makeWithV2(app);
     await page.emulateMedia({ colorScheme: scheme });
     await openBoard(page);
@@ -496,10 +475,7 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-test('外観の切り替えボタン（アイコン 1 つ）：ダークにすると、ボードの面・文字が、ダークの色になる', async ({
-  app,
-  page,
-}) => {
+test('`data-theme=dark` でも、ボードの面・文字が、ダークの色になる', async ({ app, page }) => {
   await makeWithV2(app);
   await openBoard(page);
   const lightBg = await css(page.locator('#article .bd-scroll'), 'background-color');
@@ -640,8 +616,7 @@ test('100 フレーム：読み込む画像は、見える範囲＋余白だけ�
   await openBoard(page);
   await expect(page.locator('#article li.bd-card')).toHaveCount(100);
   await expect.poll(() => urls.size).toBeGreaterThan(0);
-  await page.waitForTimeout(800);
-  const first = urls.size;
+  const first = await stable(async () => urls.size); // 読み込みが落ち着いた数（途中の数を基準にすると、続きだけで「増える」が偽に通る）
   expect(first, '最初に読んだ画像（グリッド＋左の一覧）').toBeLessThan(60);
   // 最後までスクロール：画像が増える
   await page.locator('#article .bd-scroll').evaluate((e) => {
@@ -652,14 +627,12 @@ test('100 フレーム：読み込む画像は、見える範囲＋余白だけ�
   expect(urls.size).toBeLessThan(100);
 });
 
-test('Markdown のページへ移って戻る：ボードの一覧は外れ、Markdown のページには保存のボタンが出る。ボードでは、ボード専用の 2 つだけ。戻ると、view・フレームが戻る', async ({
+test('Markdown のページへ移って戻る：ボードの view・フレームが、戻ると戻る。ボードの ← → は、Markdown のページでは効かない', async ({
   app,
   page,
 }) => {
   await makeWithV2(app);
   await openBoard(page);
-  await expect(page.locator('#btn-save-md, #btn-save-pdf, #btn-save-pptx, #btn-save-flow')).toHaveCount(0);
-  await expect(page.locator('#btn-save-board, #btn-save-html')).toHaveCount(2); // ボードの保存は、ボード専用の 2 つ（F80）
   await expect(page.locator('#docbar .modeseg')).toHaveCount(0); // 版が複数でも、変更の見せ方の切り替えは出さない
   await viewBtn(page, 'strip').click();
   await page.keyboard.press('ArrowRight');
@@ -669,8 +642,6 @@ test('Markdown のページへ移って戻る：ボードの一覧は外れ、Ma
     location.hash = '#/demo/root';
   });
   await expect(page.locator('#article .blk').first()).toBeVisible();
-  await expect(page.locator('nav.bd-list')).toHaveCount(0);
-  await expect(page.locator('#btn-save-md')).toBeVisible();
   await page.keyboard.press('ArrowRight'); // ボードの ← → は、Markdown のページでは効かない（何も起きない）
   await page.evaluate((h) => {
     location.hash = h;
@@ -705,37 +676,39 @@ test('新しい版が届く：見ている view・フレームを保つ。フレ
   await expect(posText(page)).toHaveText('1 / 7'); // いまのフレームがなくなった：先頭へ
 });
 
-test('目で見る撮影（RIKAI_SHOTS）：グリッド・ストリップ・フォーカス・比較 × ライト／ダーク × 窓 1360／1000／540', async ({
-  app,
-  page,
-}) => {
-  test.skip(!SHOTS, 'RIKAI_SHOTS がない');
-  test.setTimeout(240_000);
-  await makeWithV2(app);
-  await openBoard(page);
-  for (const w of [1360, 1000, 540]) {
-    for (const scheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-      await resize(page, w);
-      await viewBtn(page, 'grid').click();
-      await cardOf(page, 'splash').locator('.bd-card-main').click();
-      await shot(page, `${w}-${scheme}-grid`);
-      await cardOf(page, 'notify').locator('.bd-card-main').click();
-      await cardOf(page, 'notify').hover();
-      await shot(page, `${w}-${scheme}-grid-hover`);
-      await viewBtn(page, 'strip').click();
-      await settledPose(page);
-      await shot(page, `${w}-${scheme}-strip`);
-      await viewBtn(page, 'draw').click();
-      await settledPose(page);
-      await shot(page, `${w}-${scheme}-focus`);
-      await viewBtn(page, 'compare').click();
-      await settledPose(page);
-      await shot(page, `${w}-${scheme}-compare`);
-      await page.getByRole('button', { name: '並べる', exact: true }).click();
-      await settledPose(page);
-      await shot(page, `${w}-${scheme}-compare-side`);
-      await page.getByRole('button', { name: /^重ねる/ }).click();
+// 撮影の置き場（`RIKAI_SHOTS`）がなければ、試験ごと飛ばす（フィクスチャも立てない）
+const shotsTest = SHOTS ? test : test.skip;
+
+shotsTest(
+  '目で見る撮影（RIKAI_SHOTS）：グリッド・ストリップ・書き込み・比較 × ライト／ダーク × 窓 1360／1000／540',
+  async ({ app, page }) => {
+    test.setTimeout(240_000);
+    await makeWithV2(app);
+    await openBoard(page);
+    for (const w of [1360, 1000, 540]) {
+      for (const scheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+        await resize(page, w);
+        await viewBtn(page, 'grid').click();
+        await cardOf(page, 'splash').locator('.bd-card-main').click();
+        await shot(page, `${w}-${scheme}-grid`);
+        await cardOf(page, 'notify').locator('.bd-card-main').click();
+        await cardOf(page, 'notify').hover();
+        await shot(page, `${w}-${scheme}-grid-hover`);
+        await viewBtn(page, 'strip').click();
+        await settledPose(page);
+        await shot(page, `${w}-${scheme}-strip`);
+        await viewBtn(page, 'draw').click();
+        await settledPose(page);
+        await shot(page, `${w}-${scheme}-draw`);
+        await viewBtn(page, 'compare').click();
+        await settledPose(page);
+        await shot(page, `${w}-${scheme}-compare`);
+        await page.getByRole('button', { name: '並べる', exact: true }).click();
+        await settledPose(page);
+        await shot(page, `${w}-${scheme}-compare-side`);
+        await page.getByRole('button', { name: /^重ねる/ }).click();
+      }
     }
-  }
-});
+  },
+);

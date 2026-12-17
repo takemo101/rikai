@@ -14,6 +14,15 @@ import { DOC_BASIC } from './samples';
 
 export { expect };
 
+declare global {
+  interface Window {
+    /** AI の文字・書き換えた文書のスクリプトが、実行されたら、立つ印（立ってはならない）。`__x`・`__pwned` も同じ（試験ごとの印） */
+    __xss?: number;
+    __x?: number;
+    __pwned?: number;
+  }
+}
+
 // CLI・API の JSON。形は、テストごとに違うので、型は付けない
 // biome-ignore lint/suspicious/noExplicitAny: 上のとおり
 export type Json = any;

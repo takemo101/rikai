@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
+import { stableBox } from './ui';
 
 const note = (page: Page) => page.locator('#top-ai');
 const progress = async (app: RikaiApp, topic: string, text: string) => {
@@ -17,7 +18,6 @@ test('出る → apply で消える。見えるのは「AI：」＋文。読み�
   page,
   app,
 }) => {
-  await app.open(page);
   await expect(note(page)).toHaveCount(0);
   await progress(app, 'demo', '認証の節を書き直しています');
   await expect(note(page)).toHaveText('AI：認証の節を書き直しています');
@@ -36,7 +36,6 @@ test('出る → apply で消える。見えるのは「AI：」＋文。読み�
 });
 
 test('見ているトピックのときだけ出る：別のトピックの文は出ない。そのトピックへ移ると出る', async ({ page, app }) => {
-  await app.open(page);
   await app.addTopic('other', '別の資料', '# 別の資料\n\n本文です。\n');
   await progress(app, 'other', '別の資料を直しています');
   await expect(note(page)).toHaveCount(0); // 見ているのは demo
@@ -53,7 +52,6 @@ test('見ているトピックのときだけ出る：別のトピックの文�
 });
 
 test('文字として出す：<b> や <img> は、タグにならない（textContent・title も、そのまま）', async ({ page, app }) => {
-  await app.open(page);
   const text = '<b>太字</b><img src=x onerror=alert(1)>';
   await progress(app, 'demo', text);
   await expect(note(page)).toHaveText(`AI：${text}`);
@@ -67,7 +65,6 @@ test('長い文（60 字）：1 行で省略され、全文は title。1360px �
 }) => {
   const long = '長い修正の途中経過をお知らせします。'.repeat(4).slice(0, 60);
   expect([...long]).toHaveLength(60);
-  await app.open(page);
   await progress(app, 'demo', long);
   await expect(note(page)).toBeVisible();
   for (const width of [1360, 760]) {
@@ -103,7 +100,6 @@ test('長い文（60 字）：1 行で省略され、全文は title。1360px �
 });
 
 test('文がないとき、上のバーの並びは、変わらない（進捗が出て、消えたあと、元の位置に戻る）', async ({ page, app }) => {
-  await app.open(page);
   const boxes = () =>
     page.evaluate(() =>
       ['#btn-side', '#top-title', '#btn-theme', '#btn-submit', '#btn-end'].map((s) => {
@@ -120,7 +116,6 @@ test('文がないとき、上のバーの並びは、変わらない（進捗�
 });
 
 test('ダーク・ライトとも、進捗の文字は、背景に対して AA（4.5:1）以上', async ({ page, app }) => {
-  await app.open(page);
   await progress(app, 'demo', '節を書き直しています');
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
@@ -134,7 +129,6 @@ test('ダーク・ライトとも、進捗の文字は、背景に対して AA�
 });
 
 test('コメントの印を隠していても、進捗は出る（印ではない）', async ({ page, app }) => {
-  await app.open(page);
   await page.locator('#marks-toggle').click();
   await expect(page.locator('body')).toHaveClass(/hide-marks/);
   await progress(app, 'demo', '直しています');
@@ -145,7 +139,6 @@ test('再読み込みしても、出ている文は、サーバーのメモリ�
   page,
   app,
 }) => {
-  await app.open(page);
   await progress(app, 'demo', '直しています');
   await expect(note(page)).toBeVisible();
   await page.reload();
@@ -171,8 +164,8 @@ test('700px 以下の窓では、見える進捗は出さない（題を潰さ�
   page,
   app,
 }) => {
-  await app.open(page);
   await page.setViewportSize({ width: 700, height: 900 });
+  await stableBox(page.locator('#top-title'));
   const width = async () => (await page.locator('#top-title').boundingBox())?.width;
   const before = await width();
   await progress(app, 'demo', '直しています');

@@ -160,6 +160,29 @@ export async function box(loc: Locator) {
   return b as unknown as { x: number; y: number; width: number; height: number };
 }
 
+/** 続けて 2 回、同じ値が読めるまで待つ。その値を返す（動きの途中・描き直しの途中の値を、読まない）。同じかどうかは、JSON にして比べる（文字列・数・箱・配列のどれでも） */
+export async function stable<T>(read: () => Promise<T>): Promise<T> {
+  let last: T | undefined;
+  let lastJson: string | undefined;
+  let seen = false;
+  await expect
+    .poll(async () => {
+      const now = await read();
+      const json = JSON.stringify(now);
+      const same = seen && json === lastJson;
+      last = now;
+      lastJson = json;
+      seen = true;
+      return same;
+    })
+    .toBe(true);
+  return last as T;
+}
+
+/** 要素の、計算後のスタイルの値 */
+export const css = (loc: Locator, prop: string): Promise<string> =>
+  loc.evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);
+
 // 範囲を選んだあと、画像の作成・アップロードが終わり、枠・丸の描き直しが落ち着くまで待つ（つかむ前に、枠が作り直されて、つかんだ枠が消えないように）
 export async function settled(page: Page) {
   await expect(ui(page).composer).not.toContainText('アップロード中');

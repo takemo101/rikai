@@ -5,23 +5,11 @@
 import type { Locator, Page } from '@playwright/test';
 import { contrast, rgbOf } from './color';
 import { expect, test } from './fixtures';
-import { card, cardOf, css, EXPENSE as expense, labelOf, listOf, make, openFlow, stable } from './flow-ui';
-import { box } from './ui';
+import { cardOf, chain, EXPENSE as expense, labelOf, listOf, make, openFlow } from './flow-ui';
+import { box, css, stable } from './ui';
 
 /** 経費の申請：開始は情報の色調・上長は色調なし（題・あらすじ・札つき）。戻り線（reject → apply）つき */
 const EXPENSE = () => expense({ tweak: { apply: { tone: 'info' }, boss: { tone: undefined } } });
-
-/** 長い鎖（17 枚）：全体に合わせると小さい・開いたときは、読める倍率 */
-const WIDE_IDS = Array.from({ length: 17 }, (_, i) => `w${String(i).padStart(2, '0')}`);
-const WIDE = () => ({
-  cards: WIDE_IDS.map((id, i) =>
-    card(id, i === 0 ? '始まりの手順' : `手順 ${i} を行う`, {
-      kind: i === 0 ? 'start' : i === 16 ? 'end' : i % 5 === 0 ? 'decision' : 'step',
-      summary: `手順 ${i} の説明です`,
-    }),
-  ),
-  edges: WIDE_IDS.slice(1).map((id, i) => ({ from: WIDE_IDS[i], to: id })),
-});
 
 /** 世界の拡大率（`transform: matrix(...)` の a） */
 const scaleOf = (page: Page): Promise<number> =>
@@ -37,7 +25,7 @@ test('開いたとき：題が 13px 以上・あらすじが 11px 以上で読�
   app,
   page,
 }) => {
-  await make(app, WIDE());
+  await make(app, chain());
   await openFlow(page);
   const start = cardOf(page, 'w00');
   for (const [w, scheme] of [
@@ -186,7 +174,7 @@ test('線の札は、`label` だけ（`condition` は、`label` があれば、�
 });
 
 test('縮小（全体に合わせる）しても、選んだカードの枠が残る（画面の上で 2.5px 以上）', async ({ app, page }) => {
-  await make(app, WIDE());
+  await make(app, chain());
   await openFlow(page);
   await listOf(page, 'w08').click();
   await expect(cardOf(page, 'w08')).toHaveAttribute('aria-pressed', 'true');
@@ -269,7 +257,7 @@ test('動きを減らす設定：選んだカードは浮かない（移動な�
 });
 
 test('図で選ぶと、左の一覧が、その行へ動く（一覧の外にあるとき）', async ({ app, page }) => {
-  await make(app, WIDE());
+  await make(app, chain());
   await page.setViewportSize({ width: 1360, height: 560 });
   await openFlow(page);
   await page.getByRole('button', { name: '全体に合わせる' }).click();

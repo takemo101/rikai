@@ -3,7 +3,7 @@
 import { renderHook } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import type { View } from '../../../src/web/lib/view';
-import { type DocModel, useDoc, useDocFor } from '../../../src/web/store/doc';
+import { type DocModel, useDoc, useDocFor, useOwnModel } from '../../../src/web/store/doc';
 
 afterEach(() => useDoc.setState({ model: null }));
 
@@ -17,4 +17,20 @@ test('useDocFor：いまの版の model だけ。別のページ・版・`view` 
   expect(renderHook(() => useDocFor(null)).result.current).toBeNull();
   useDoc.setState({ model: null });
   expect(renderHook(() => useDocFor(viewOf('demo/root/v1'))).result.current).toBeNull();
+});
+
+test('useOwnModel：離れたとき、まだ自分のものなら消す・ほかが書き換えていれば、触らない', () => {
+  const mine = { key: 'a' } as DocModel;
+  const other = { key: 'b' } as DocModel;
+  const a = renderHook(() => useOwnModel());
+  a.result.current(mine);
+  expect(useDoc.getState().model).toBe(mine);
+  a.unmount();
+  expect(useDoc.getState().model).toBeNull();
+
+  const b = renderHook(() => useOwnModel());
+  b.result.current(mine);
+  useDoc.setState({ model: other });
+  b.unmount();
+  expect(useDoc.getState().model).toBe(other);
 });

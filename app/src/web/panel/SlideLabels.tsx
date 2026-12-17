@@ -4,19 +4,16 @@
 // F62 の「よく使う問い」（入力欄の下のチップ）とは別の部品：あちらは、欄に文を入れるだけ（送らない・状態は欄の文）。こちらは、スレッドを作る。
 // 押した状態は、色だけに頼らない：`aria-pressed`・枠・チェックの印。ラベル名は保存しない（文が本文）。
 import { Check } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import { LABELS, type LabelId } from '../../shared/slides';
 import { useMutations } from '../api/mutations';
-import { deletedMessage, SLIDE_LABEL_SENT, slideLabelAdded } from '../lib/messages';
+import { LABEL_SENT, labelAdded } from '../lib/messages';
+import { deleteThreadWithUndo } from '../lib/undoDelete';
 import { useView, type View } from '../lib/view';
 import { useDocFor } from '../store/doc';
 import { useSlides } from '../store/slides';
-import { toast, useUi } from '../store/ui';
+import { toast } from '../store/ui';
 import { labelThreadOf, labelUndoable, slideLabelAnchor } from './slideLogic';
-import { nextCardTid } from './UndoStrip';
-
-/** 押したあと、結果（取り直したスレッド）が届くまで、同じラベルを押せなくする最長の時間（ms） */
-const BUSY_MAX_MS = 3000;
+import { useLabelBusy } from './useLabelBusy';
 
 /**
  * 舞台の下の、ラベルの帯（最大表示のあいだだけ見える：右のパネルが畳まれていて、ラベルが見えない）。命令的な島（`PageFrame.tsx`）に、別の根で載る（呼ぶ側が、`QueryClientProvider` で包む）ので、`useView` でいまの版を読む。
@@ -33,15 +30,9 @@ export function SlideLabels({ view }: { view: View }) {
   const cur = useSlides((s) => s.cur);
   const model = useDocFor(view);
   const { comment, delete: remove } = useMutations();
-  const [busy, setBusy] = useState<ReadonlySet<LabelId>>(new Set());
-  const busyRef = useRef<Map<LabelId, number>>(new Map());
   const slide = items[cur];
   const can = view.isLatest && !view.readOnly && !!slide;
 
-  const release = (id: LabelId): void => {
-    busyRef.current.delete(id);
-    setBusy(new Set(busyRef.current.keys()));
-  };
   // このスライドの、スレッド：位置から導いたスライド（`DocModel.slideOf`）。版を進めて、スライドの `id` が変わっても、付いてくる。要確認（近いだけ）のものは、数えない
   const slideOf = model?.slideOf;
   const threads = view.topic.threads.filter(
@@ -52,64 +43,29 @@ export function SlideLabels({ view }: { view: View }) {
         : t.anchor?.slide?.id === slide?.id),
   );
   const sig = LABELS.map((l) => (slide ? (labelThreadOf(threads, l.id)?.id ?? '') : '')).join('|');
-  // 結果が届いた（押した状態が変わった）：押せるようにする
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sig が、押した状態の変化
-  useEffect(() => {
-    if (busyRef.current.size) {
-      busyRef.current.clear();
-      setBusy(new Set());
-    }
-  }, [sig, cur]);
+  const { busy, held, enter, release } = useLabelBusy<LabelId>(sig, cur);
 
   if (!slide) return null;
 
   const press = (id: LabelId): void => {
-    if (!can || busyRef.current.has(id)) return;
+    if (!can || held(id)) return;
     const label = LABELS.find((l) => l.id === id);
     if (!label) return;
     const pressed = labelThreadOf(threads, id);
     if (pressed && !labelUndoable(pressed)) return; // 送信済み・返信あり：取り消さない
-    const hold = window.setTimeout(() => release(id), BUSY_MAX_MS);
-    busyRef.current.set(id, hold);
-    setBusy(new Set(busyRef.current.keys()));
-    const settle = (): void => window.clearTimeout(hold);
+    enter(id);
     if (pressed) {
       // もう一度押した：未送信なら、スレッドごと削除（F60：削除した場所に、「元に戻す」の帯）
-      const card = document.querySelector<HTMLElement>(`#threads .thread[data-tid="${CSS.escape(pressed.id)}"]`);
-      const place = {
-        where: 'panel' as const,
-        before: card ? nextCardTid(card) : null,
-        beforeMsg: null,
-        height: card?.getBoundingClientRect().height ?? 0,
-      };
       const msg = pressed.messages[0];
       if (!msg) {
-        settle();
+        release(id);
         return;
       }
-      void remove(
-        { topic: view.slug, thread: pressed.id, msg: msg.id },
-        {
-          onOk: (r) => {
-            const s = useUi.getState();
-            s.showUndo(deletedMessage('comment', s.undoStrip !== null), {
-              topic: view.slug,
-              page: view.page,
-              undo: r.undo,
-              round: r.round,
-              thread: pressed.id,
-              msg: msg.id,
-              ...place,
-              focus: false,
-            });
-          },
+      void deleteThreadWithUndo({ remove, slug: view.slug, page: view.page, thread: pressed.id, msg: msg.id }).then(
+        (r) => {
+          if (!r) release(id);
         },
-      ).then((r) => {
-        if (!r) {
-          settle();
-          release(id);
-        }
-      });
+      );
       return;
     }
     void comment(
@@ -120,12 +76,9 @@ export function SlideLabels({ view }: { view: View }) {
         anchor: slideLabelAnchor({ id: slide.id, n: cur + 1, title: slide.title }),
         text: label.text,
       },
-      { onOk: () => toast(slideLabelAdded(label.label)) },
+      { onOk: () => toast(labelAdded(label.label)) },
     ).then((r) => {
-      if (!r) {
-        settle();
-        release(id);
-      }
+      if (!r) release(id);
     });
   };
 
@@ -137,7 +90,7 @@ export function SlideLabels({ view }: { view: View }) {
         const locked = !!t && !labelUndoable(t);
         const on = !!t;
         const title = locked
-          ? SLIDE_LABEL_SENT
+          ? LABEL_SENT
           : on
             ? `「${l.text}」（もう一度押すと、取り消します）`
             : `「${l.text}」というコメントを、1 クリックで作ります（まだ AI には送られません）`;

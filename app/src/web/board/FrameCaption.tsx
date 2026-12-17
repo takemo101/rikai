@@ -2,7 +2,7 @@
 // 題・説明・メモ・変更の説明は、**React の文字**として出す（AI の文字：`innerHTML` を使わない）。
 import { Layers, Volume2 } from 'lucide-react';
 import type { BoardFrame } from '../../shared/board';
-import { BOARD_TEXT, revText } from '../lib/boardText';
+import { BOARD_TEXT, revText, revTitle } from '../lib/boardText';
 
 export function FrameCaption({
   frame,
@@ -26,7 +26,7 @@ export function FrameCaption({
           <span className="bd-fno">{n}</span>
           <span className="bd-cap-title">{title}</span>
           {rev !== null ? (
-            <span className="bd-chip acc" title={`画像の版：${revText(rev)}`}>
+            <span className="bd-chip acc" title={revTitle(rev)}>
               <Layers aria-hidden="true" focusable="false" />
               {revText(rev)}
             </span>

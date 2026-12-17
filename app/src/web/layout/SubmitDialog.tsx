@@ -7,11 +7,10 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutations } from '../api/mutations';
 import { type TopicState, topicKey } from '../api/queries';
 import { queryClient } from '../api/queryClient';
-import { compositeFor } from '../board/draw/composite';
 import { DRAW_TEXT } from '../board/draw/drawText';
-import { SendSummary, useSendImages } from '../board/draw/SendPreview';
+import { SendSummary, useSendImages } from '../board/draw/SendSummary';
 import { sendKey, sendPlan } from '../board/draw/sendPlan';
-import { readBase64 } from '../lib/image';
+import { uploadSendImages } from '../board/draw/sendUpload';
 import { toast, useUi } from '../store/ui';
 import { useModal } from './useModal';
 
@@ -46,31 +45,14 @@ export function SubmitDialog({ slug, unsent }: SubmitDialogProps) {
     useUi.getState().closeDialog();
   };
 
-  /** 見せた画像を、アップロードして、`submit` の `boards[]` を作る。失敗（理由はトースト）なら null：ダイアログを開いたまま、送らない */
-  const upload = async (): Promise<{ page: string; frame: string; image: string; composite: string }[] | null> => {
-    const boards: { page: string; frame: string; image: string; composite: string }[] = [];
-    for (const img of images) {
-      if (skipped.has(sendKey(img))) continue;
-      try {
-        const blob = await compositeFor({ slug: slug ?? '', image: img.image, entries: img.entries });
-        const r = await attach({ topic: slug ?? '', data: await readBase64(blob) });
-        if (!r) return null;
-        boards.push({ page: img.page, frame: img.frame, image: img.image, composite: r.name });
-      } catch (e) {
-        toast(DRAW_TEXT.imageFail(e instanceof Error ? e.message : String(e)), true);
-        return null;
-      }
-    }
-    return boards;
-  };
-
   const send = async (): Promise<void> => {
     if (!slug || sending || pending) return;
     setSending(true);
     try {
-      const boards = await upload();
+      const boards = await uploadSendImages({ slug, images, skipped, attach });
       if (!boards) return;
-      ref.current?.close(); // 閉じる（`onClose`）。以降の送信は、ダイアログを閉じたあと（失敗しても、閉じたまま：メモは残る）
+      if (!ref.current?.open) return; // アップロード中に、キャンセル（Esc）で閉じられた：送らない
+      ref.current.close(); // 閉じる（`onClose`）。以降の送信は、ダイアログを閉じたあと（失敗しても、閉じたまま：メモは残る）
       await submit(
         { topic: slug, note, ...(boards.length ? { boards } : {}) },
         {

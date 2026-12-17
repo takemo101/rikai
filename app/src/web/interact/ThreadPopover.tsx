@@ -4,6 +4,7 @@
 // スレッドごと削除した直後は、その場に「元に戻す」の帯を出す（右の欄が畳まれていて、帯が見えないため）。
 import { useEffect, useRef } from 'react';
 import type { Thread } from '../../shared/types';
+import { useOutsideClose } from '../lib/outside';
 import type { View } from '../lib/view';
 import { ThreadCard } from '../panel/ThreadCard';
 import { UndoStrip, useStripFor } from '../panel/UndoStrip';
@@ -12,7 +13,7 @@ import { composerPopoverOn } from '../store/slices/stage';
 import { type UndoStrip as Strip, useUi } from '../store/ui';
 import { FloatCard } from './PopoverCard';
 import { threadSpot } from './popoverTarget';
-import { useFloatPlace, useOutsideClose } from './useFloat';
+import { isInsideFloat, useFloatPlace } from './useFloat';
 
 export function ThreadPopover({ view }: { view: View }) {
   const pop = useUi((s) => s.pop);
@@ -27,7 +28,7 @@ export function ThreadPopover({ view }: { view: View }) {
   useEffect(() => {
     if (pop !== null && (!open || composerOn)) useUi.getState().closePop();
   }, [pop, open, composerOn]);
-  useOutsideClose(shown && open, () => useUi.getState().closePop());
+  useOutsideClose(shown && open, () => useUi.getState().closePop(), isInsideFloat);
   if (!shown || !open || pop === null) return null;
   return <Card view={view} tid={pop} thread={thread ?? null} strip={deleted ? undo : null} />;
 }

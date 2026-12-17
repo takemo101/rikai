@@ -3,16 +3,16 @@
 // 順は、原本（AI が書いた順）。件数は、そのカードに付いた未解決のコメント（付け先は、`locateFlow` で探し直す：版をまたいで、付いてくる）。コメントの印を隠すモード（F56）でも、一覧の数は出す。
 // 選んでいるもの・描いているフローは、`store/flowSel.ts`（本文の側と、このストアでつなぐ。本文の `flow/` からは、純粋な計算の `flow/flowThreads` だけを読む）。
 import { Check, CircleStop, Diamond, FileText, type LucideIcon, Play, Square } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { FlowKind } from '../../shared/flow';
 import { locateThreads, openCountsByCard } from '../flow/flowThreads';
-import { FLOW_TEXT, KIND_LABEL } from '../lib/flowNames';
+import { childOpenLabel, FLOW_TEXT, KIND_LABEL } from '../lib/flowNames';
 import { hrefOf } from '../lib/route';
 import type { View } from '../lib/view';
 import { useFlowSel } from '../store/flowSel';
 import { useUi } from '../store/ui';
-import { isNavKey, nextInRow, nextRow, stopIndex } from './cardNav';
 import { SectionHead } from './SectionHead';
+import { useRovingRows } from './useRovingRows';
 
 const KIND_ICON: Record<FlowKind, LucideIcon> = { start: Play, step: Square, decision: Diamond, end: CircleStop };
 
@@ -21,8 +21,6 @@ export function CardList({ view }: { view: View }) {
   const flow = useFlowSel((s) => s.flow);
   const sel = useFlowSel((s) => s.sel);
   const folded = useUi((s) => s.ui.sideFold.tocFolded);
-  const nav = useRef<HTMLElement>(null);
-  const [focused, setFocused] = useState<number | null>(null); // 一覧の中で、焦点のある項目（外にあるとき null）
   const threads = view.topic.threads;
   // カードごとの、未解決のコメントの数：付け先を、いまの版のフローから探し直した結果（`locateFlow`：`id` が変わっても、題が同じなら付いてくる）。カードに決まらないもの（線・要確認・位置なし）は、数えない
   const open = useMemo(() => {
@@ -31,8 +29,23 @@ export function CardList({ view }: { view: View }) {
     return openCountsByCard(locateThreads(here, view.page, view.version, flow), here);
   }, [threads, view.page, view.version, flow, shown]);
 
+  const selected = flow && sel?.kind === 'card' ? flow.cards.findIndex((c) => c.id === sel.id) : -1;
+  const {
+    navRef: nav,
+    onKeyDown,
+    onBlur,
+    itemProps,
+    linkProps,
+  } = useRovingRows({
+    itemSel: '.fl-item',
+    rowSel: '.fl-item, .fl-open',
+    count: flow?.cards.length ?? 0,
+    selected,
+  });
+
   // 図で選んだとき、その行が一覧の外にあれば、見える所へ（動きなし・足りない分だけ）。一覧から選んだときは、すでに見えている（何も動かない）
   const selId = sel?.kind === 'card' ? sel.id : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: nav は ref（`useRovingRows` が返す）
   useEffect(() => {
     if (!selId || !shown) return;
     for (const el of nav.current?.querySelectorAll<HTMLElement>('.fl-item') ?? [])
@@ -41,40 +54,9 @@ export function CardList({ view }: { view: View }) {
 
   if (!shown || !flow || flow.cards.length === 0) return null;
   const cards = flow.cards;
-  const selected = sel?.kind === 'card' ? cards.findIndex((c) => c.id === sel.id) : -1;
-  const stop = stopIndex(focused, selected, cards.length);
-
-  const onKeyDown = (e: KeyboardEvent<HTMLElement>): void => {
-    const kind = isNavKey(e.nativeEvent);
-    if (!kind) return;
-    const here = document.activeElement;
-    const row = here instanceof HTMLElement && nav.current?.contains(here) ? here.closest('li') : null;
-    const inRow = [...(row?.querySelectorAll<HTMLElement>('.fl-item, .fl-open') ?? [])]; // 行の中：項目・子ページのリンクの順
-    if (kind === 'row') {
-      const to = nextInRow(e.key, here instanceof HTMLElement ? inRow.indexOf(here) : -1, inRow.length);
-      if (to === null) return;
-      e.preventDefault();
-      inRow[to]?.focus();
-      return;
-    }
-    const items = [...(nav.current?.querySelectorAll<HTMLElement>('.fl-item') ?? [])];
-    const i = inRow[0] ? items.indexOf(inRow[0]) : -1; // 子ページのリンクに焦点があるときも、その行の項目から動く
-    const next = i < 0 ? null : nextRow(e.key, i, items.length);
-    if (next === null) return;
-    e.preventDefault();
-    items[next]?.focus();
-  };
 
   return (
-    <nav
-      ref={nav}
-      className="toc fl-list"
-      aria-label={FLOW_TEXT.listLabel}
-      onKeyDown={onKeyDown}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null); // 一覧の外へ出た
-      }}
-    >
+    <nav ref={nav} className="toc fl-list" aria-label={FLOW_TEXT.listLabel} onKeyDown={onKeyDown} onBlur={onBlur}>
       <SectionHead foldKey="tocFolded" label={FLOW_TEXT.listHead} count={cards.length} />
       <ul hidden={folded}>
         {cards.map((c, i) => {
@@ -90,10 +72,9 @@ export function CardList({ view }: { view: View }) {
                 data-lv="0"
                 data-card={c.id}
                 title={c.summary ? `${c.title}\n${c.summary}` : c.title}
-                tabIndex={i === stop ? 0 : -1}
+                {...itemProps(i)}
                 aria-current={here ? 'true' : undefined}
                 aria-label={`${KIND_LABEL[c.kind]}：${c.title}${n ? `（未解決のコメント ${n} 件）` : ''}`}
-                onFocus={() => setFocused(i)}
                 onClick={() => {
                   // 1 回目（Enter も同じ）：選んで、図の中央へ寄せる。選んでいるものを、もう一度：詳細（モーダル）を開く
                   useFlowSel.getState().press({ kind: 'card', id: c.id }, { reveal: true });
@@ -119,10 +100,9 @@ export function CardList({ view }: { view: View }) {
                     <a
                       className="toc-nb fl-open"
                       href={hrefOf(view.slug, c.page)}
-                      tabIndex={-1}
-                      title={`子ページ「${child.title}」を開く`}
-                      aria-label={`子ページ「${child.title}」を開く`}
-                      onFocus={() => setFocused(i)}
+                      {...linkProps(i)}
+                      title={childOpenLabel(child.title)}
+                      aria-label={childOpenLabel(child.title)}
                     >
                       <FileText aria-hidden="true" focusable="false" />
                     </a>

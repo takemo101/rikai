@@ -8,10 +8,10 @@
 // **ID**：カードの `id` と、線の `id`（省略時は、端点から導く：`edgeIdOf`）が、コメントの付け先。AI が、版をまたいで保つ（変えない・使い回さない）。
 // **用語**：ここの「カード」は、フローのカード（`FlowCard`）。右のパネルのスレッドのカードではない（docs は、必ず、書き分ける）。
 
-import { CANDIDATES_MAX, LOCATE_NEAR, normTitle, similarity, titleNear } from './anchor';
+import { ANCHOR_LABEL_MAX, CANDIDATES_MAX, LOCATE_NEAR, nearest, normTitle, titleMatches, titleNear } from './anchor';
 import { alignById } from './diff';
-import { byteLength, flat } from './frame-check';
-import { reveal, SHOWN_ESCAPE } from './reveal';
+import { byteLength, isObj, type Obj } from './frame-check';
+import { enumOf, own, textOf, unknownKey } from './norm';
 import { type FlowRef, PAGE_ID } from './types';
 
 // ---- 上限・定数 ----
@@ -26,7 +26,7 @@ export const FLOW_TAG_MAX = 20;
 export const FLOW_LABEL_MAX = 60;
 export const FLOW_CONDITION_MAX = 120;
 /** `Anchor.flow.title`（手がかり）の上限（`Anchor.label` と同じ） */
-export const FLOW_REF_TITLE_MAX = 120;
+export const FLOW_REF_TITLE_MAX = ANCHOR_LABEL_MAX;
 /** 保存する 1 つの版（`serializeFlow` の文字）の大きさの上限（UTF-8 のバイト数） */
 export const FLOW_JSON_MAX = 512 * 1024;
 /** カード・線の ID の本体（スライドの `SLIDE_ID` と同じ形）。`>`・`#` を含まない：導いた線の ID（`a>b`・`a>b#2`）と、曖昧にならない */
@@ -78,88 +78,19 @@ export interface Flow {
 
 // ---- 検査（境界で一度だけ） ----
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-/** 自分の持つキーだけを読む（継承したキー・`__proto__` を、値として拾わない） */
-const own = (o: Obj, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
-
-/** 文字数（コードポイント）。見える化した `\uXXXX`・`\u{XXXXX}` は 1 字 */
-const cpLength = (s: string): number => Array.from(s.replace(SHOWN_ESCAPE, '.')).length;
-/** 検査の前の、長さの下限の見積もり：見える化は、1 字を最大 10 字にする。これを超えるものは、見える化の前に断る（巨大な文字列を処理しない） */
-const RAW_FACTOR = 12;
-
 const CARD_KEYS = ['id', 'kind', 'title', 'summary', 'tag', 'tone', 'page'] as const;
 const EDGE_KEYS = ['id', 'from', 'to', 'label', 'condition'] as const;
 const FLOW_KEYS = ['direction', 'cards', 'edges'] as const;
-const GEOMETRY_KEYS = new Set(['x', 'y', 'w', 'h', 'pos', 'position', 'width', 'height', 'left', 'top', 'size']);
-
-/** 未知のキーの文言：キーの名前だけ（見える形・40 字まで）。近い名前があれば、それを案内する。座標・大きさは、書けない */
-function unknownKey(w: string, key: string, allowed: readonly string[]): string {
-  const shown = Array.from(flat(reveal(key)))
-    .slice(0, 40)
-    .join('');
-  const lower = key.toLowerCase();
-  if (GEOMETRY_KEYS.has(lower))
-    return `${w}.${shown} は使えません（座標・大きさは書けません。rikai が自動で配置します）`;
-  let best: string | null = null;
-  let score = 0.5;
-  for (const k of allowed) {
-    const s = similarity(lower, k);
-    if (s >= score) {
-      best = k;
-      score = s;
-    }
-  }
-  return `${w}.${shown} は使えません${best ? `。\`${best}\` では？` : `（使えるキー：${allowed.join('・')}）`}`;
-}
+/** 座標・大きさのキー：書けない（rikai が自動で配置する） */
+const GEOMETRY = {
+  keys: ['x', 'y', 'w', 'h', 'pos', 'position', 'width', 'height', 'left', 'top', 'size'],
+  hint: '座標・大きさは書けません。rikai が自動で配置します',
+};
 
 /** 余分なキー（書くときは断る）。`lenient`（読むとき）は、捨てる */
 function checkKeys(o: Obj, allowed: readonly string[], w: string, errs: string[], lenient: boolean): void {
   if (lenient) return;
-  for (const k of Object.keys(o)) if (!allowed.includes(k)) errs.push(unknownKey(w, k, allowed));
-}
-
-/** 文字の項目（`flat(reveal())`・コードポイントで数える）。なければ（null・空）undefined。必須で、なければ・型が違えば、`errs` に積む */
-function textOf(o: Obj, key: string, max: number, w: string, errs: string[], required = false): string | undefined {
-  const v = own(o, key);
-  if (v == null) {
-    if (required) errs.push(`${w}.${key} が必要です`);
-    return undefined;
-  }
-  if (typeof v !== 'string') {
-    errs.push(`${w}.${key} は文字列で指定してください`);
-    return undefined;
-  }
-  if (v.length > max * RAW_FACTOR) {
-    errs.push(`${w}.${key} は ${max} 字まで`);
-    return undefined;
-  }
-  const s = flat(reveal(v));
-  if (!s) {
-    if (required) errs.push(`${w}.${key} が空`);
-    return undefined;
-  }
-  if (cpLength(s) > max) {
-    errs.push(`${w}.${key} は ${max} 字まで`);
-    return undefined;
-  }
-  return s;
-}
-
-/** 列挙の項目。なければ（null）既定。列挙にない値は、断る（見える形にした値だけ、文言に入れない） */
-function enumOf<T extends string>(
-  o: Obj,
-  key: string,
-  values: readonly T[],
-  fallback: T,
-  w: string,
-  errs: string[],
-): T {
-  const v = own(o, key);
-  if (v == null) return fallback;
-  if (typeof v === 'string' && (values as readonly string[]).includes(v)) return v as T;
-  errs.push(`${w}.${key} は ${values.join(' / ')} のどれか`);
-  return fallback;
+  for (const k of Object.keys(o)) if (!allowed.includes(k)) errs.push(unknownKey(w, k, allowed, GEOMETRY));
 }
 
 /** ID の項目（`FLOW_ID`）。必須で、なければ・形が違えば、`errs` に積む */
@@ -378,14 +309,6 @@ export interface FlowLoc {
 
 const orphan: FlowLoc = { state: 'orphan', index: -1, candidates: [] };
 
-/** 近い順（同じ近さは、添字の小さい順）に、3 つまで */
-function nearest(scored: Array<{ i: number; score: number }>): number[] {
-  return scored
-    .sort((a, b) => b.score - a.score || a.i - b.i)
-    .slice(0, CANDIDATES_MAX)
-    .map((x) => x.i);
-}
-
 /** 導いた線の ID（`a>b`・`a>b#2`）の端点 */
 function endsOfDerived(id: string): { from: string; to: string } | null {
   if (!FLOW_DERIVED_ID.test(id)) return null;
@@ -406,18 +329,12 @@ export function locateFlow(ref: FlowRef, flow: Flow): FlowLoc {
 function locateCard(ref: FlowRef, cards: readonly FlowCard[]): FlowLoc {
   const at = cards.findIndex((c) => c.id === ref.id);
   if (at >= 0) return { state: 'found', index: at, candidates: [] };
-  const title = typeof ref.title === 'string' ? normTitle(ref.title) : '';
-  if (!title) return orphan;
-  const same: number[] = [];
-  const scored: Array<{ i: number; score: number }> = [];
-  cards.forEach((c, i) => {
-    if (normTitle(c.title) === title) same.push(i);
-    const score = titleNear(title, c.title);
-    if (score >= LOCATE_NEAR) scored.push({ i, score });
-  });
+  const { same, near } = titleMatches(
+    ref.title,
+    cards.map((c) => c.title),
+  );
   if (same.length === 1) return { state: 'moved', index: same[0] as number, candidates: [] };
-  const candidates = nearest(scored);
-  return candidates.length ? { state: 'review', index: candidates[0] as number, candidates } : orphan;
+  return near.length ? { state: 'review', index: near[0] as number, candidates: near } : orphan;
 }
 
 function locateEdge(ref: FlowRef, edges: readonly FlowEdge[]): FlowLoc {

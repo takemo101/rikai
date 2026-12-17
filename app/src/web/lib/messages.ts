@@ -16,7 +16,7 @@ export const COPY_FAILED = 'コピーできませんでした。文を選んで�
 /** 画像のアップロード中は、コメント・返信を追加できない */
 export const UPLOADING_NOW = '画像のアップロード中です。終わってから、追加してください';
 
-// 保存（書き出し）：Markdown・HTML・PowerPoint・PDF
+// 保存（書き出し）：Markdown・HTML・PowerPoint・PDF・フローの HTML（ボードの保存の文言は `doc/export/boardExportText.ts`）
 /** 本文（Markdown・HTML のソース）を、ファイルとして保存できない（ブラウザが、ファイルを作れなかった）。`label`：押したボタンの名前（「Markdown を保存」・「HTML のソースを保存」：もう一度押すボタンを、案内する） */
 export const saveFailed = (label: string): string => `保存できませんでした。もう一度、「${label}」を押してください`;
 /** 本文が、まだ届いていない間、保存のボタンが押せない理由（`title`）。`failed`：取得に失敗している */
@@ -115,11 +115,11 @@ export const STALE_SERVER_HINT =
 export const OFFLINE_HINT =
   'rikai のサーバーが止まっているようです。`rikai open <トピック名>` を実行して（Claude Code には「rikai を開き直して」と頼んでください）、出力された URL を、このブラウザで開いてください。この画面も、つながり直します';
 
-// スライドのラベル（F73：ワンクリックのコメント）
-/** ラベルを押した：スライド全体を指す、未送信のコメントを作った（「元に戻す」は、もう一度押す） */
-export const slideLabelAdded = (label: string): string =>
+// ワンクリックのラベル（スライド：F73・ボードのフレーム：F78）
+/** ラベルを押した：スライド・フレーム全体を指す、未送信のコメントを作った（「元に戻す」は、もう一度押す） */
+export const labelAdded = (label: string): string =>
   `「${label}」をコメントに追加しました。まだ AI には送られません（もう一度押すと取り消せます）`;
 /** 送信済みのラベル：押せない理由（`title`） */
-export const SLIDE_LABEL_SENT = 'すでに AI に送っています（取り消せません）';
+export const LABEL_SENT = 'すでに AI に送っています（取り消せません）';
 /** カードを押して、スライドを移せなかった（枠が応えない・読み込み中） */
 export const SLIDE_GOTO_FAILED = 'スライドを切り替えられませんでした。もう一度、カードを押してください';

@@ -1,4 +1,4 @@
-// フレームのコメントの札（F78・BD2）：グリッドのカードの右上（`FrameBadge`）・カードの札の行（`FrameChips`）・左の一覧の行（`ListMark`）・フィルム／フォーカスの角（`FrameBadge`）。
+// フレームのコメントの札（F78）：グリッドのカードの右上（`FrameBadge`）・カードの札の行（`FrameChips`）・左の一覧の行（`ListMark`）・フィルム／フォーカスの角（`FrameBadge`）。
 // **色だけにしない**：数・アイコン・`aria-label`（`badgeLabel`）。色は、状態：未送信＝琥珀・送信済み＝青・解決済み＝灰（`boardThreads.frameTone`）。**あなたの番**（`yours`：AI の返信・未回答の質問）は、青の太い縁（既存の意味）。
 // 画像の上の札・左の一覧の丸は、コメントの印を隠している間（F56：`ui.marks`）は、置かない。札の行（文字）は、隠さない。
 // 押すと、そのフレームの最初のコメント（未解決の最初）を開く（`onOpen`：右のパネルのカードを選ぶ）。押せない札（`onOpen` なし）は、`span`。
@@ -8,7 +8,6 @@ import type { BoardFrameMark } from '../store/doc';
 import { useUi } from '../store/ui';
 import { frameTone } from './boardThreads';
 import { badgeLabel, COMMENT_TEXT } from './commentText';
-import './boardComments.css';
 
 /** 札の数：未解決があれば、その数・なければ、解決済みの数（✓つき） */
 const countOf = (m: BoardFrameMark): { n: number; done: boolean } =>

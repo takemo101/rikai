@@ -8,10 +8,17 @@ import { assetSrcOfRef } from '../../lib/assetUrl';
 import { readBase64 } from '../../lib/image';
 import type { View } from '../../lib/view';
 import { auditBoardExport } from './auditBoardExport';
-import { BOARD_AUDIT_FAILED, BOARD_BROKEN, BOARD_EXPORT_BYTES_MAX, boardTooLarge, lostFrame } from './boardExportText';
-import { type BoardExportInfo, buildBoardDocument, embedPlan } from './exportBoardDom';
-import { BOARD_SCREEN_STYLE_ID, type EmbeddedImage, type ImageKind, imagesCss, sniffImage } from './exportBoardStyle';
-import { ExportError, FETCH_TIMEOUT_MS, serialize } from './exportCommon';
+import { BOARD_BROKEN, BOARD_EXPORT_BYTES_MAX, boardTooLarge, lostFrame } from './boardExportText';
+import { buildBoardDocument, embedPlan } from './exportBoardDom';
+import {
+  BOARD_SCREEN_STYLE_ID,
+  type EmbeddedImage,
+  type ImageKind,
+  imagesCss,
+  sniffImageKind,
+} from './exportBoardStyle';
+import type { ExportInfo } from './exportChrome';
+import { checkedBlob, ExportError, FETCH_TIMEOUT_MS, serialize } from './exportCommon';
 import { pageRules, pruneCss } from './exportCss';
 
 /** 読んだ画像：形式（先頭のバイトで決めたもの）・中身（base64） */
@@ -27,19 +34,13 @@ const CONCURRENCY = 4;
 /** 先頭から読むバイト数（形式の判定：WebP の 12 バイトまで） */
 const HEAD_BYTES = 12;
 
-/** 検査（`problems`：空なら安全）を通り、`BOARD_EXPORT_BYTES_MAX` を超えない書き出しだけを通す。通らなければ、`ExportError`（保存しない）。文書の中身は、文言に入れない */
-export function assertBoardExportable(html: string, problems: readonly string[]): void {
-  if (problems.length) throw new ExportError(BOARD_AUDIT_FAILED);
-  if (new Blob([html]).size > BOARD_EXPORT_BYTES_MAX) throw new ExportError(boardTooLarge());
-}
-
 /**
  * 書き出す文書の文字列と、その検査の結果（空なら安全）：画像を入れる計画を立てる → 文書を作る → 画面から取った規則を差し込む → 文字列にする → 検査。**書き出し（`exportBoardHtml`）と試験が、同じこの 1 つの経路を通る**。
  * `images`：読めた画像（名前 → 形式・中身）。ないもの（読めなかった・まだない）は、札になる。`screenCssOf`：文書の要素に当たる、画面の規則（トークン・本文の枠・共通の部品）を返す。なければ、空（試験）
  */
 export function assembleBoardDoc(
   board: Board,
-  info: BoardExportInfo,
+  info: ExportInfo,
   images: ReadonlyMap<string, LoadedImage>,
   screenCssOf?: (doc: Document) => string,
 ): { html: string; problems: string[]; lost: number[] } {
@@ -65,7 +66,7 @@ async function loadImage(slug: string, name: string): Promise<LoadedImage | null
     const r = await fetch(assetSrcOfRef(slug, name), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!r.ok) return null;
     const blob = await r.blob();
-    const kind = sniffImage(new Uint8Array(await blob.slice(0, HEAD_BYTES).arrayBuffer()));
+    const kind = sniffImageKind(new Uint8Array(await blob.slice(0, HEAD_BYTES).arrayBuffer()));
     if (!kind) return null; // SVG・不明な形式は、入れない（サーバーも、ボードの画像として、受け付けない）
     return { kind, b64: await readBase64(blob) };
   } catch {
@@ -115,7 +116,7 @@ export interface BoardExportResult {
  */
 export async function exportBoardHtml(
   source: string,
-  info: BoardExportInfo,
+  info: ExportInfo,
   view: Pick<View, 'slug'>,
 ): Promise<BoardExportResult> {
   const board = readBoard(source);
@@ -123,6 +124,7 @@ export async function exportBoardHtml(
   const images = await loadBoardImages(view.slug, board);
   // 画面に読み込んだ CSS から、この文書の要素に当たる規則だけを取る（トークン・本文の枠・共通の部品：画面の CSS を、手で写さない）
   const { html, problems, lost } = assembleBoardDoc(board, info, images, (doc) => pruneCss(pageRules(), doc));
-  assertBoardExportable(html, problems);
-  return { blob: new Blob([html], { type: 'text/html;charset=utf-8' }), failed: lost.map(lostFrame) };
+  // 画像を入れるので、上限は、標準の書き出し（`MAX_BYTES`）と別
+  const blob = checkedBlob(html, problems, { bytes: BOARD_EXPORT_BYTES_MAX, tooLarge: boardTooLarge });
+  return { blob, failed: lost.map(lostFrame) };
 }

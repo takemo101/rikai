@@ -2,9 +2,10 @@
 // **書くのは、Article（Markdown）・`htmlpage/pageComments.ts`（HTML のページ）・`flow/useFlowComments.ts`（フロー）に続く、4 つ目の `DocModel` の書き手**（`store/doc.ts` の説明）。パネル・入口・最大表示の浮かぶカードは、読むだけ。
 // 位置は、フレームの `id` で決まる（文字の索引・矩形の測定は、ない）：フレームの要素は、いまの view で見えているもの（グリッド＝カード・ストリップ／フォーカス＝大きな 1 枚・ストリップの別のフレーム＝帯の縮小図）を、`data-frame` から引く（`id` を CSS のセレクターに埋めない）。
 // 版の追従：保存せず、表示のたびに `locateBoard` で探し直す（F70・`locateFlow` と同じ）。書きかけの入力欄の対象が、新しい版に残るか・画像が同じかも、ここで確かめる（`verify`）。
-import { type RefObject, useLayoutEffect, useMemo, useRef } from 'react';
+import { type RefObject, useLayoutEffect, useMemo } from 'react';
 import { boardNo } from '../../shared/board';
 import { hasMarks } from '../../shared/boardMarks';
+import { verifyComposer } from '../interact/compose';
 import { isYourTurn } from '../lib/turn';
 import { getView, type View } from '../lib/view';
 import { useBoardSel } from '../store/boardSel';
@@ -16,7 +17,7 @@ import {
   type DocModel,
   nextEpoch,
   type ThreadLoc,
-  useDoc,
+  useOwnModel,
 } from '../store/doc';
 import { useUi } from '../store/ui';
 import { entriesOf, frameTargetOf, locateThreads, type MarkEntry, marksOf } from './boardThreads';
@@ -65,7 +66,7 @@ export function useBoardComments(view: View, root: RefObject<HTMLElement | null>
     [here, located, seen, view.page],
   );
 
-  const last = useRef<DocModel | null>(null);
+  const publish = useOwnModel(); // 離れたとき、自分の書いた DocModel を残さない
   // biome-ignore lint/correctness/useExhaustiveDependencies: `mode`・`cur` は、フレームの要素が変わる（view が替わる・フレームが替わる）契機：位置の要素を取り直す
   useLayoutEffect(() => {
     if (!board || !located) return;
@@ -115,24 +116,11 @@ export function useBoardComments(view: View, root: RefObject<HTMLElement | null>
       boardFollow,
       boardFrames: frames,
     };
-    last.current = model;
-    useDoc.getState().setModel(model);
-    const ui = useUi.getState();
-    const c = ui.composer;
+    publish(model);
     // 確かめるのは、**いま見ている版のボードが届いてから**：新しい版が出た直後は、本文（ボード）が届くまで、前の版のボードを描いている（`App.tsx` の `held`）。前の版で確かめると、画像が新しくなったことに、気づけない
-    if (c?.verify && getView()?.key === view.key) {
-      if (pend && pend.image === 'same') ui.confirmComposer(c.id);
-      else ui.loseComposerDraft(pend ? '画像が新しくなりました' : '新しい版でなくなりました');
-    }
-  }, [board, located, frames, here, view.key, view.page, composerBoard, composerVerify, root, mode, cur]);
-
-  // ボードを離れた：自分の書いた DocModel を、残さない（ほかのページの本文が、すでに書き換えていれば、触らない）
-  useLayoutEffect(
-    () => () => {
-      if (last.current && useDoc.getState().model === last.current) useDoc.getState().setModel(null);
-    },
-    [],
-  );
+    if (getView()?.key === view.key)
+      verifyComposer(!!pend && pend.image === 'same', pend ? '画像が新しくなりました' : undefined);
+  }, [board, located, frames, here, view.key, view.page, composerBoard, composerVerify, root, mode, cur, publish]);
 
   return { frames, entries };
 }

@@ -102,7 +102,7 @@ export interface Agent {
 }
 
 export function createAgent(store: Store): Agent {
-  const { tdir, pageFileOf, mutate, loadMeta, loadThreads, listTopics } = store;
+  const { tdir, pageFileOf, readPageText, mutate, loadMeta, loadThreads, listTopics } = store;
 
   function listRounds(slug: string): Round[] {
     const dir = path.join(tdir(slug), 'rounds');
@@ -116,7 +116,7 @@ export function createAgent(store: Store): Agent {
   }
 
   // 出力にだけ付ける位置の手がかり（`where`）と、近い文の探し直しの結果（`follow`。F70）。保存した round・threads.json は、変えない。
-  // `where`：コメントを付けた版の vN.md（HTML のページは vN.html。`shared/where-html.ts`・フローのページは vN.flow.json の、付け先〔カード・線〕の行。`shared/where-flow.ts`）を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
+  // `where`：コメントを付けた版の、ページの種類ごとの保存形（`pageFileOf`：Markdown は vN.md・HTML は vN.html〔`shared/where-html.ts`〕・フローは vN.flow.json の付け先〔カード・線〕の行〔`shared/where-flow.ts`〕・ボードは vN.board.json〔`shared/where-board.ts`〕）を読む（ページ・版ごとに 1 回だけ解析する）。blockId・blockTag は、保存した round にはないので、スレッドのアンカーから取る。
   // HTML のページ：引用（`quote`）か要素（`sel`）に当たる、`vN.html` の行。見つからない・決められなければ、出さない（嘘の位置を出さない）。`frameMeta.pick.text`（枠の自己申告）は、
   // `sel` が決めた要素を確かめる手がかりにだけ使う。**HTML のページには `follow` を出さない**（サーバーが読む文字は、ブラウザが描く文字と一致しない）。
   // `follow`：最新版の資料で、引用がそのままでは見つからないものだけ（見つかるものには、付けない）。コメントを付けた版が最新版なら、探さない（付けた版の本文には、必ずある）。
@@ -126,14 +126,7 @@ export function createAgent(store: Store): Agent {
     // ID → スレッド（1 度だけ作る）。壊れたデータで ID が重複していれば、先頭を使う
     const threadById = new Map<string, Thread>();
     for (const t of loadThreads(slug).threads) if (!threadById.has(t.id)) threadById.set(t.id, t);
-    const sourceOf = memo((page, version): string | null => {
-      try {
-        return fs.readFileSync(pageFileOf(meta, page, version), 'utf8');
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; // 版のファイルがない：where を出さない（ほかの失敗は、握り潰さない）
-        return null;
-      }
-    });
+    const sourceOf = memo((page, version): string | null => readPageText(meta, page, version)); // 版のファイルがない：where を出さない
     const docOf = memo((page, version): DocIndex | null => {
       const md = sourceOf(page, version);
       return md === null ? null : parseDoc(md);
@@ -255,7 +248,7 @@ export function createAgent(store: Store): Agent {
   // 書き込みは、mutate が渡す written を通す（保存の失敗も含め、失敗したら、mutate が、すべて戻す）
   function cmdApply(slug: string, payload: unknown): ApplyResult {
     return mutate(slug, (meta, th, written) =>
-      applyChanges({ tdir, pageFileOf, listRounds }, slug, payload, meta, th, written),
+      applyChanges({ tdir, pageFileOf, readPageText, listRounds }, slug, payload, meta, th, written),
     );
   }
 

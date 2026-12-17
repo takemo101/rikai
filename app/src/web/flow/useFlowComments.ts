@@ -2,7 +2,8 @@
 // **書くのは、Article（Markdown）・`htmlpage/pageComments.ts`（HTML のページ）に続く、3 つ目の `DocModel` の書き手**（`store/doc.ts` の説明）。パネル・入口・最大表示の浮かぶカードは、読むだけ。
 // 位置は、`id` で決まる（文字の索引・矩形の測定は、ない）：キャンバスの上のカード・線の要素は、`FlowEls`（`Map<id, 要素>`：`id` を CSS のセレクターに埋めない）から引く。
 // 版の追従：保存せず、表示のたびに `locateFlow` で探し直す（F70・`locateSlide` と同じ）。書きかけの入力欄の対象が、新しい版に残るかも、ここで確かめる（`verify`）。
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
+import { verifyComposer } from '../interact/compose';
 import { isYourTurn } from '../lib/turn';
 import type { View } from '../lib/view';
 import {
@@ -12,7 +13,7 @@ import {
   type FlowFollowView,
   nextEpoch,
   type ThreadLoc,
-  useDoc,
+  useOwnModel,
 } from '../store/doc';
 import { useFlowSel } from '../store/flowSel';
 import { useUi } from '../store/ui';
@@ -62,7 +63,7 @@ export function useFlowComments(layout: unknown, view: View, els: FlowEls): Flow
     [flow, composerFlow],
   );
 
-  const last = useRef<DocModel | null>(null);
+  const publish = useOwnModel(); // 離れたとき、自分の書いた DocModel を残さない
   // biome-ignore lint/correctness/useExhaustiveDependencies: `layout` は、要素が作り直されたとき（配置が変わったとき）に、位置を取り直す契機
   useLayoutEffect(() => {
     if (!flow || !located) return;
@@ -97,23 +98,9 @@ export function useFlowComments(layout: unknown, view: View, els: FlowEls): Flow
       flowAt,
       flowFollow,
     };
-    last.current = model;
-    useDoc.getState().setModel(model);
-    const ui = useUi.getState();
-    const c = ui.composer;
-    if (c?.verify) {
-      if (pend) ui.confirmComposer(c.id);
-      else ui.loseComposerDraft('新しい版でなくなりました');
-    }
-  }, [flow, located, layout, view.key, composerFlow, composerVerify, els]);
-
-  // フローを離れた：自分の書いた DocModel を、残さない（ほかのページの本文が、すでに書き換えていれば、触らない）
-  useLayoutEffect(
-    () => () => {
-      if (last.current && useDoc.getState().model === last.current) useDoc.getState().setModel(null);
-    },
-    [],
-  );
+    publish(model);
+    verifyComposer(!!pend);
+  }, [flow, located, layout, view.key, composerFlow, composerVerify, els, publish]);
 
   return { marks, pending };
 }

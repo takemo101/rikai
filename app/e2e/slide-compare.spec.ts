@@ -48,7 +48,6 @@ test.describe('スライドのある 2 つの版を比べる', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openCompare(page, app, V1, V2);
     for (const f of [cframes(page).nth(0), cframes(page).nth(1)]) {
       await expect(f).toHaveAttribute('src', /&deck=1$/);
@@ -107,7 +106,6 @@ test.describe('スライドのある 2 つの版を比べる', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openCompare(page, app, V1, V2);
     await expect(rows(page)).toHaveCount(5, { timeout: 15000 });
     await expect.poll(() => curOf(page, 0)).toBe('A');
@@ -135,7 +133,6 @@ test.describe('スライドのある 2 つの版を比べる', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openCompare(page, app, V1, PLAIN);
     for (const f of [cframes(page).nth(0), cframes(page).nth(1)]) await expect(f).not.toHaveAttribute('src', /deck=1/);
     await expect(page.locator('#compare .cmpslides, #compare .cmpslides-host')).toHaveCount(0);
@@ -147,7 +144,6 @@ test.describe('スライドのある 2 つの版を比べる', () => {
   });
 
   test('閉じる・版を選び直す：枠も一覧も、残らない（根が外れる）。Esc で閉じる', async ({ page, app }) => {
-    await app.open(page);
     await openCompare(page, app, V1, V2);
     await expect(rows(page)).toHaveCount(5, { timeout: 15000 });
     await page.locator('[data-compare-select="left"]').selectOption('2');

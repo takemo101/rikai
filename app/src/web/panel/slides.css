@@ -1,13 +1,13 @@
-/* スライド表示（F73）の、右のパネル：ワンクリックのラベル（`SlideLabels.tsx`）・「このスライド｜すべて」の絞り込み・札。色はトークン（`light-dark()` 済み）。押す場所は 24px 以上。押した状態は、色だけに頼らない（枠・チェック・`aria-pressed`）。 */
-.slabels { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 6px 0 4px; padding: 0; border: 0; min-width: 0; }
-.slabels legend { padding: 0; margin-bottom: 4px; font-size: var(--fs-s); line-height: 1.4; color: var(--muted); }
-.slabel { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; min-height: 28px; font-size: var(--fs-s); line-height: 1.4; white-space: nowrap; color: var(--ink-2); background: var(--card); border: 1px solid var(--line-strong); border-radius: 999px; }
-.slabel:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); }
-.slabel:active { background: var(--line); }
-.slabel svg.lucide { width: 14px; height: 14px; }
-.slabel[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
-.slabel[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
-.slabel:focus-visible { outline-offset: 1px; }
+/* スライド表示（F73）の、右のパネル：ワンクリックのラベル（`SlideLabels.tsx`。ボードの `BoardLabels.tsx` の `.bdlabels`・`.bdlabel` も、同じ見た目なので、ここで束ねる：色の違い〔`.ok`・`.confused`〕だけが `boardPanel.css`）・「このスライド｜すべて」の絞り込み・札。色はトークン（`light-dark()` 済み）。押す場所は 24px 以上。押した状態は、色だけに頼らない（枠・チェック・`aria-pressed`）。 */
+.slabels, .bdlabels { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 6px 0 4px; padding: 0; border: 0; min-width: 0; }
+.slabels legend, .bdlabels legend { padding: 0; margin-bottom: 4px; font-size: var(--fs-s); line-height: 1.4; color: var(--muted); }
+.slabel, .bdlabel { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; min-height: 28px; font-size: var(--fs-s); line-height: 1.4; white-space: nowrap; color: var(--ink-2); background: var(--card); border: 1px solid var(--line-strong); border-radius: 999px; }
+.slabel:hover, .bdlabel:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-ink); }
+.slabel:active, .bdlabel:active { background: var(--line); }
+.slabel svg.lucide, .bdlabel svg.lucide { width: 14px; height: 14px; }
+.slabel[aria-pressed="true"], .bdlabel[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.slabel[aria-disabled="true"], .bdlabel[aria-disabled="true"] { opacity: .6; cursor: not-allowed; }
+.slabel:focus-visible, .bdlabel:focus-visible { outline-offset: 1px; }
 .slfilter { display: flex; gap: 2px; margin: 4px 0 2px; padding: 2px; background: var(--hover); border: 1px solid var(--line); border-radius: var(--r-l); }
 .slfilter .tab { min-height: 24px; }
 .chip.slchip { color: var(--ink-2); border-color: var(--line-strong); font-variant-numeric: tabular-nums; }

@@ -112,8 +112,8 @@ export function usePage(slug: string | null, page: string, version: number): Use
           param: { slug: slug ?? '', page, v: String(version) },
         }),
       );
-      if ('flow' in r) return serializeFlow(r.flow); // フローのページ：保存した原本と同じ文字（画面の表示は、FL1 が、`Flow` のまま扱う）
-      if ('board' in r) return serializeBoard(r.board); // ボードのページ：保存した原本と同じ文字（画面の表示は、BD1 が、`Board` のまま扱う）
+      if ('flow' in r) return serializeFlow(r.flow); // フローのページ：保存した原本と同じ文字（画面の表示は、`Flow` のまま扱う）
+      if ('board' in r) return serializeBoard(r.board); // ボードのページ：保存した原本と同じ文字（画面の表示は、`Board` のまま扱う）
       return 'html' in r ? r.html : r.markdown;
     },
   });

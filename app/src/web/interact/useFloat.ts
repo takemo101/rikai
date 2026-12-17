@@ -1,4 +1,4 @@
-// 最大表示（F74）の浮かぶカード（`.max-pop`：入力欄・スレッド）の、置き方と閉じ方の共通の部品。
+// 浮かぶカード（`.max-pop`：入力欄・スレッド。最大表示（F74）と、ボードの書き込みの表示で出る）の、置き方と閉じ方の共通の部品。
 // 置く：対象の箱（`popoverTarget.ts`）の近くに（`geometry.ts` の `popoverPosition`：窓の中に収める・下にはみ出すとき上向き）。カードは `position: fixed`：出してから大きさを測り、`left`・`top` を直接書く。
 //   測り直す契機：描き直し（対象の箱は、本文の変化で変わる）・窓の大きさ・本文のスクロール・カード自身の大きさ（下書きが伸びる）。1 フレームに 1 回にまとめる。対象が見つからないときは、窓の中央の、上寄り。
 // 閉じる：カードの外を押す（カードの中・小さな帯・取っ手・重なる欄は、外ではない）。Esc は `lib/escape.ts`（段の順序は 1 か所）。
@@ -63,17 +63,6 @@ export function useFloatPlace(ref: RefObject<HTMLElement | null>, spot: () => Sp
   return place;
 }
 
-/** カードの外（カード・小さな帯・取っ手・重なる欄の、どれの中でもない）を押したら、`close` する。`active` が偽の間は、何も付けない */
-export function useOutsideClose(active: boolean, close: () => void): void {
-  const latest = useRef(close);
-  latest.current = close;
-  useEffect(() => {
-    if (!active) return;
-    const onDown = (e: PointerEvent): void => {
-      if (e.target instanceof Element && e.target.closest('.max-pop, .max-bar, .max-handle, #side, #threads')) return;
-      latest.current();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    return () => document.removeEventListener('pointerdown', onDown, true);
-  }, [active]);
-}
+/** カードの「内」：カード・小さな帯・取っ手・重なる欄。この外を押したら閉じる（`lib/outside.ts` の `useOutsideClose` に渡す） */
+export const isInsideFloat = (target: Element): boolean =>
+  !!target.closest('.max-pop, .max-bar, .max-handle, #side, #threads');

@@ -11,7 +11,16 @@ import { createPortal } from 'react-dom';
 import type { Anchor } from '../../shared/types';
 import { usePage } from '../api/queries';
 import { fillDiagrams, mdToFragment } from '../doc/render';
-import { FLOW_TEXT, KIND_LABEL, LINKS_MAX, TONE_LABEL } from '../lib/flowNames';
+import {
+  cardDetailLabel,
+  edgeDetailLabel,
+  edgeDetailName,
+  FLOW_TEXT,
+  KIND_LABEL,
+  LINKS_MAX,
+  moreLinks,
+  TONE_LABEL,
+} from '../lib/flowNames';
 import { isImeKey } from '../lib/keys';
 import { inertSiblings, trapTab } from '../lib/modal';
 import { navigate } from '../lib/route';
@@ -116,8 +125,10 @@ function Dialog({
 
   const child = laid?.card.page ? view.pages[laid.card.page] : undefined;
   const label = laid
-    ? `カードの詳細：${laid.card.title}`
-    : `線の詳細：${edge ? edge.edge.label || `${titleOf(layout, edge.edge.from)} → ${titleOf(layout, edge.edge.to)}` : ''}`;
+    ? cardDetailLabel(laid.card.title)
+    : edge
+      ? edgeDetailName(edge.edge.label, titleOf(layout, edge.edge.from), titleOf(layout, edge.edge.to))
+      : '';
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: 背景（窓の外）を押して閉じる（マウスだけ。キーボードは Esc：`lib/escape.ts`・窓の「閉じる」ボタン）
@@ -278,7 +289,7 @@ function Links({
                 <button
                   type="button"
                   className="flm-linkedge"
-                  aria-label={`線の詳細：${titleOf(layout, e.edge.from)} から ${titleOf(layout, e.edge.to)}`}
+                  aria-label={edgeDetailLabel(titleOf(layout, e.edge.from), titleOf(layout, e.edge.to))}
                   onClick={() => onEdge(e.id)}
                 >
                   {FLOW_TEXT.edge}
@@ -286,7 +297,7 @@ function Links({
               </li>
             );
           })}
-          {items.length > LINKS_MAX ? <li className="flm-more">ほか {items.length - LINKS_MAX} 本</li> : null}
+          {items.length > LINKS_MAX ? <li className="flm-more">{moreLinks(items.length - LINKS_MAX)}</li> : null}
         </ul>
       </section>
     ) : null;

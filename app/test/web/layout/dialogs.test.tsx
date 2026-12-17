@@ -2,10 +2,17 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { queryClient } from '../../../src/web/api/queryClient';
+import { type SubmitBoard, uploadSendImages } from '../../../src/web/board/draw/sendUpload';
 import { EndDialog } from '../../../src/web/layout/EndDialog';
 import { SubmitDialog } from '../../../src/web/layout/SubmitDialog';
 import { useUi } from '../../../src/web/store/ui';
 import { installDialog, mockFetch, renderWithClient, resetAll, topicState } from '../helpers';
+
+// 画像のアップロードは、本物（画像がなければ、すぐ返す）。1 件だけ、手で終わらせる（アップロード中のキャンセルの試験）
+vi.mock('../../../src/web/board/draw/sendUpload', async (orig) => {
+  const actual = await orig<typeof import('../../../src/web/board/draw/sendUpload')>();
+  return { ...actual, uploadSendImages: vi.fn(actual.uploadSendImages) };
+});
 
 beforeAll(installDialog);
 beforeEach(resetAll);
@@ -72,6 +79,24 @@ test('SubmitDialog：送信に失敗したら、エラーのトースト・メ�
   fireEvent.change(screen.getByPlaceholderText('特定の箇所に紐づかない伝言があれば'), { target: { value: '伝言' } });
   fireEvent.click(screen.getByRole('button', { name: 'AI に送る', hidden: true }));
   await waitFor(() => expect(useUi.getState().toast).toMatchObject({ msg: '送るものがありません', err: true }));
+  expect(screen.getByDisplayValue('伝言')).toBeInTheDocument();
+});
+
+test('SubmitDialog：画像のアップロード中にキャンセルしたら、アップロードが終わっても、送らない（メモは残る）', async () => {
+  const { fn } = mockFetch(() => ({ body: { ok: true, round: 1 } }));
+  let finish: (boards: SubmitBoard[]) => void = () => {};
+  vi.mocked(uploadSendImages).mockImplementationOnce(() => new Promise((r) => (finish = r)));
+  renderWithClient(<SubmitDialog slug="demo" unsent={1} />);
+  act(() => useUi.getState().openDialog('submit'));
+  fireEvent.change(screen.getByPlaceholderText('特定の箇所に紐づかない伝言があれば'), { target: { value: '伝言' } });
+  fireEvent.click(screen.getByRole('button', { name: 'AI に送る', hidden: true }));
+  await waitFor(() => expect(uploadSendImages).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole('button', { name: 'キャンセル', hidden: true })); // アップロード中に閉じる
+  expect(dlg('submitdlg').open).toBe(false);
+  await act(async () => finish([]));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(fn).not.toHaveBeenCalled();
+  expect(useUi.getState().toast).toBeNull();
   expect(screen.getByDisplayValue('伝言')).toBeInTheDocument();
 });
 

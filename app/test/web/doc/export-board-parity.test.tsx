@@ -192,6 +192,13 @@ test('解説欄：画面の FrameCaption と、同じ作り（変更の説明・
   });
 });
 
+test('画像の版の札の title は、画面（解説欄）と書き出しで、同じ文「画像の版：v3」', () => {
+  const f = BOARD.frames[1] as (typeof BOARD.frames)[number];
+  const title = (el: Element): string | null => el.querySelector('.bd-chip')?.getAttribute('title') ?? null;
+  expect(title(screen(<FrameCaption frame={f} n={2} rev={3} />))).toBe('画像の版：v3');
+  expect(title(captionEl(doc, f, 2, false))).toBe('画像の版：v3');
+});
+
 test('操作帯：画面の BoardControls と、同じ作り（先頭・途中・末尾：◀ ▶ の無効）', () => {
   for (const i of [0, 1, 2]) {
     const want = screen(

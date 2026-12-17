@@ -25,6 +25,13 @@ export function boardEscStep(): boolean {
   return true;
 }
 
+/** 印のある入力欄を離れる：空なら、組の印ごと捨てる・書きかけ（文・画像）があれば、カードだけを閉じる（書きかけ・印は、右のパネルに残る）。印つきの入力欄は画像を持たない（`MarkComposer` は `images: []` を送る）ので、アップロード中かは見ない */
+export function leaveMarkComposer(ui: ReturnType<typeof useUi.getState>): void {
+  const empty = !ui.drafts.composer.trim() && !(ui.drafts.imgs.composer ?? []).length;
+  if (empty) ui.closeComposer();
+  else ui.hideComposerPopover();
+}
+
 /** 書き込みの view の Esc（描いている線 → 印の入力カード → 選び → 道具）。何かをしたら true。書き込みの view でなければ false */
 export function boardDrawEscStep(): boolean {
   const b = useBoardSel.getState();
@@ -33,9 +40,7 @@ export function boardDrawEscStep(): boolean {
   const ui = useUi.getState();
   const c = ui.composer;
   if (c && hasMarks(c.anchor) && composerPopoverOn(ui)) {
-    const empty = !ui.drafts.composer.trim() && !(ui.drafts.imgs.composer ?? []).length;
-    if (empty) ui.closeComposer();
-    else ui.hideComposerPopover();
+    leaveMarkComposer(ui);
     return true;
   }
   if (ui.active !== null) {

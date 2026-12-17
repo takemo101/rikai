@@ -9,23 +9,17 @@ import { expect, type RikaiApp, test } from './fixtures';
 import {
   card,
   cardOf,
-  css,
+  chain,
   EXPENSE as expense,
   labelOf,
   listOf,
-  make as makeFlow,
-  openFlow as openFlowPage,
+  make,
+  openFlow,
   pct,
   SLUG,
   worldTransform,
 } from './flow-ui';
-import { box } from './ui';
-
-declare global {
-  interface Window {
-    __pwned?: number;
-  }
-}
+import { box, css } from './ui';
 
 /** 経費の申請：開始・判断・手順・終了（分岐が、横に広がる）。`direction` は、渡したときだけ書く。開始は情報・上長は注意の色調（子ページつき）・支払いにあらすじ */
 const EXPENSE = (direction?: 'LR' | 'TB') =>
@@ -37,18 +31,6 @@ const EXPENSE = (direction?: 'LR' | 'TB') =>
       pay: { summary: '経理が振り込む' },
     },
   });
-
-const IDS = Array.from({ length: 17 }, (_, i) => `w${String(i).padStart(2, '0')}`);
-/** 縦に長い鎖（17 枚）：開いた直後は、読める倍率。下へ読み進める */
-const CHAIN = () => ({
-  cards: IDS.map((id, i) =>
-    card(id, i === 0 ? '始まりの手順' : `手順 ${i} を行う`, {
-      kind: i === 0 ? 'start' : i === 16 ? 'end' : i % 5 === 0 ? 'decision' : 'step',
-      summary: `手順 ${i} の説明です`,
-    }),
-  ),
-  edges: IDS.slice(1).map((id, i) => ({ from: IDS[i], to: id })),
-});
 
 const PAGE_MD = [
   '# 上長の承認画面',
@@ -75,8 +57,8 @@ const bare = (flow: unknown): unknown => {
   return f;
 };
 
-async function make(app: RikaiApp, flow: unknown, withPage = false): Promise<void> {
-  await makeFlow(app, bare(flow));
+async function makeWithPage(app: RikaiApp, flow: unknown, withPage = false): Promise<void> {
+  await make(app, bare(flow));
   if (withPage)
     await app.apply(
       {
@@ -87,14 +69,12 @@ async function make(app: RikaiApp, flow: unknown, withPage = false): Promise<voi
     );
 }
 /** 版が 2 つ以上あるとき：「変更を重ねる」が既定。印なしの「通常」で見る */
-const openFlow = (page: Page): Promise<void> => openFlowPage(page, { normal: true });
+const openNormal = (page: Page): Promise<void> => openFlow(page, { normal: true });
 const translateOf = (t: string): { x: number; y: number } => {
   const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(t);
   return { x: Number(m?.[1] ?? Number.NaN), y: Number(m?.[2] ?? Number.NaN) };
 };
 const modal = (page: Page) => page.getByRole('dialog');
-
-test.describe.configure({ timeout: 90_000 });
 
 // ---- 向き ----
 
@@ -102,8 +82,8 @@ test('向きを省略すると上から下（TB）：段が下へ進み、分岐
   app,
   page,
 }) => {
-  await make(app, EXPENSE());
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE());
+  await openNormal(page);
   await expect(page.locator('.fb-info').first()).toHaveText('向き：上から下');
   // 配置の座標（世界の座標：拡大縮小に依らない）
   const at = (id: string) =>
@@ -124,8 +104,8 @@ test('向きを省略すると上から下（TB）：段が下へ進み、分岐
 });
 
 test('direction: LR を書いたときだけ、左から右。横に長い', async ({ app, page }) => {
-  await make(app, EXPENSE('LR'));
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE('LR'));
+  await openNormal(page);
   await expect(page.locator('.fb-info').first()).toHaveText('向き：左から右');
   await page.getByRole('button', { name: '全体に合わせる' }).click();
   const x = async (id: string) => (await box(cardOf(page, id))).x;
@@ -139,8 +119,8 @@ test('縦に長いフロー：開いた直後は、開始カードが上寄り�
   app,
   page,
 }) => {
-  await make(app, CHAIN());
-  await openFlow(page);
+  await makeWithPage(app, chain());
+  await openNormal(page);
   const open = await pct(page); // 開いたときの倍率（その規則は、`flow.spec.ts`）
   const vp = await box(page.locator('.flowvp'));
   const start = await box(cardOf(page, 'w00'));
@@ -180,8 +160,8 @@ for (const scheme of ['light', 'dark'] as const) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme: scheme });
-    await make(app, EXPENSE());
-    await openFlow(page);
+    await makeWithPage(app, EXPENSE());
+    await openNormal(page);
     const vp = page.locator('.flowvp');
     const bg = await css(vp, 'background-color');
     // 線（地に対して 3:1 以上）・矢じり
@@ -256,8 +236,8 @@ for (const scheme of ['light', 'dark'] as const) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme: scheme });
-    await make(app, EXPENSE());
-    await openFlow(page);
+    await makeWithPage(app, EXPENSE());
+    await openNormal(page);
     await cardOf(page, 'boss').click();
     const sel = cardOf(page, 'boss');
     const bg = await css(page.locator('.flowvp'), 'background-color');
@@ -287,8 +267,8 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 test('図の背景の点の格子：開いたときは出る・縮小が進む（題も出さない密度）と出さない', async ({ app, page }) => {
-  await make(app, CHAIN());
-  await openFlow(page);
+  await makeWithPage(app, chain());
+  await openNormal(page);
   const vp = page.locator('.flowvp');
   await expect(vp).toHaveAttribute('data-lod', 'full');
   expect(await css(vp, 'background-image')).toContain('radial-gradient');
@@ -309,8 +289,8 @@ test('配色：面と地が分かれる（ダークは、地が暗く・面が 1
   app,
   page,
 }) => {
-  await make(app, EXPENSE());
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE());
+  await openNormal(page);
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     const bg = await css(page.locator('.flowvp'), 'background-color');
@@ -328,8 +308,8 @@ test('操作帯：図の下の細い 1 行（「✓ 選択中」・題・「詳�
   app,
   page,
 }) => {
-  await make(app, EXPENSE(), true);
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE(), true);
+  await openNormal(page);
   await cardOf(page, 'boss').click();
   const strip = page.locator('.flowstrip');
   await expect(strip).toContainText('選択中');
@@ -343,8 +323,8 @@ test('詳細を開く 4 つの入口：選んでいるカードをもう一度�
   app,
   page,
 }) => {
-  await make(app, EXPENSE(), true);
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE(), true);
+  await openNormal(page);
   const vpSize = page.viewportSize() ?? { width: 1360, height: 900 };
   // ① もう一度押す：フォーカスは、そのカードへ戻る
   await cardOf(page, 'boss').click();
@@ -384,8 +364,8 @@ test('ダイアログの作法：開いたとき題にフォーカス・Tab は�
   app,
   page,
 }) => {
-  await make(app, EXPENSE(), true);
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE(), true);
+  await openNormal(page);
   await cardOf(page, 'boss').dblclick();
   await expect(modal(page)).toBeVisible();
   await expect(modal(page).locator('.flm-title')).toBeFocused();
@@ -420,8 +400,8 @@ test('中身：種類・担当・題・あらすじ（大きな文字）・つ�
   app,
   page,
 }) => {
-  await make(app, EXPENSE(), true);
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE(), true);
+  await openNormal(page);
   await cardOf(page, 'boss').dblclick();
   const m = modal(page);
   await expect(m.locator('.flm-kind')).toHaveText('手順');
@@ -453,8 +433,8 @@ test('子ページのプレビュー：読み取り専用の Markdown。表・�
   app,
   page,
 }) => {
-  await make(app, EXPENSE(), true);
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE(), true);
+  await openNormal(page);
   await cardOf(page, 'boss').dblclick();
   const m = modal(page);
   const md = m.locator('.flm-md');
@@ -482,7 +462,7 @@ test('長い子ページは、窓の中でスクロールする（窓は伸び�
 }) => {
   const long = Array.from({ length: 80 }, (_, i) => `## 見出し ${i}\n\n段落 ${i} です。`).join('\n\n');
   const flow = EXPENSE();
-  await makeFlow(app, bare(flow));
+  await make(app, bare(flow));
   await app.apply(
     {
       pages: [{ id: 'boss-approval', title: '長いページ', markdown: long, parent: 'root' }],
@@ -490,7 +470,7 @@ test('長い子ページは、窓の中でスクロールする（窓は伸び�
     },
     { topic: SLUG },
   );
-  await openFlow(page);
+  await openNormal(page);
   await cardOf(page, 'boss').dblclick();
   const m = modal(page);
   await expect(m.locator('.flm-md')).toContainText('段落 79 です。');
@@ -504,8 +484,8 @@ test('長い子ページは、窓の中でスクロールする（窓は伸び�
 });
 
 test('「コメント」：詳細を閉じて、既存の入力欄を、そのカードで開く（入力欄にフォーカス）', async ({ app, page }) => {
-  await make(app, EXPENSE(), true);
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE(), true);
+  await openNormal(page);
   await cardOf(page, 'boss').dblclick();
   await modal(page).getByRole('button', { name: 'コメント' }).click();
   await expect(modal(page)).toHaveCount(0);
@@ -517,9 +497,9 @@ test('狭い窓（520px）：詳細は全面・スクロールできる・閉じ
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
-  await make(app, EXPENSE(), true);
+  await makeWithPage(app, EXPENSE(), true);
   await page.setViewportSize({ width: 520, height: 800 });
-  await openFlow(page);
+  await openNormal(page);
   await cardOf(page, 'boss').dblclick();
   const m = await box(modal(page));
   expect(m.width).toBeGreaterThanOrEqual(519);
@@ -541,8 +521,8 @@ test('部品はアプリの共通（`button.primary`・`ghost`・`iconbtn`）：
   app,
   page,
 }) => {
-  await make(app, EXPENSE(), true);
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE(), true);
+  await openNormal(page);
   await cardOf(page, 'boss').dblclick();
   const m = modal(page);
   const open = m.locator('.flm-foot button.primary');
@@ -572,8 +552,8 @@ test('最大表示（F74）：図が窓いっぱい・選びが残る・印を�
   app,
   page,
 }) => {
-  await make(app, EXPENSE(), true);
-  await openFlow(page);
+  await makeWithPage(app, EXPENSE(), true);
+  await openNormal(page);
   await cardOf(page, 'boss').click();
   await page.locator('#btn-max').click();
   await expect(page.locator('#app')).toHaveClass(/\bmax\b/);
@@ -600,11 +580,11 @@ test('最大表示（F74）：図が窓いっぱい・選びが残る・印を�
 });
 
 test('コメントの印を隠す（F56）・過去の版では、「コメント」を出さない（詳細は見られる）', async ({ app, page }) => {
-  await make(app, EXPENSE(), true);
+  await makeWithPage(app, EXPENSE(), true);
   const edited = EXPENSE();
   edited.cards[0] = card('apply', '申請を出す', { kind: 'start', tag: '申請者' });
   await app.apply({ revisions: [{ page: 'root', flow: edited }] }, { topic: SLUG });
-  await openFlow(page);
+  await openNormal(page);
   await page.locator('#docbar .verpick select').selectOption('1');
   await expect(page.locator('#docbar .pastver')).toBeVisible();
   await cardOf(page, 'apply').dblclick();

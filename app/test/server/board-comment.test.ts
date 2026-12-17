@@ -347,6 +347,31 @@ test('reanchor：ボードのコメントは、付け直せない（位置が、
   ).toEqual(['付け直す位置が不正です']);
 });
 
+test('ボードの位置と一緒に送られた文（quote ほか）は、保存しない（ボードの位置は、文を持たない）。同じフレームの、文なしのラベルと、冪等', () => {
+  const id = comment(
+    where('splash', 's1.png', undefined, {
+      quote: '文',
+      prefix: 'p',
+      suffix: 's',
+      blockId: 'b1',
+      blockHash: 'h',
+      blockTag: 'P',
+      blockText: '本文',
+    }),
+    'わかりません',
+  );
+  expect(thread(id).anchor).toMatchObject({
+    quote: '',
+    prefix: '',
+    suffix: '',
+    blockId: '',
+    blockHash: '',
+    blockTag: '',
+    blockText: '',
+  });
+  expect(comment(where('splash', 's1.png'), 'わかりません'), '文が混ざっていても、同じラベルは、同じスレッド').toBe(id);
+});
+
 // ---- ラベル（フレーム全体・同じ文）の冪等 ----
 
 test('ラベルの冪等：同じフレーム・同じ画像・同じ文の、未解決・未送信は、新しく作らず、同じスレッド ID を返す。別のフレーム・別の画像・別の文・印つきは、別', () => {

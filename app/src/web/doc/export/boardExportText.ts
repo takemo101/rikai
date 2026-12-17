@@ -43,9 +43,6 @@ export const BOARD_BROKEN =
 /** 画像が大きすぎて、HTML にできない（`ExportError`：そのまま、エラーのトーストになる） */
 export const boardTooLarge = (): string =>
   `画像が大きすぎるため、HTML を保存できません（${BOARD_EXPORT_BYTES_MAX / 1024 / 1024} MB まで）。画像を小さくするか、「${BOARD_JSON_LABEL}」を使ってください`;
-/** 書き出した HTML の検査に通らなかった（文書の中身は、文言に入れない） */
-export const BOARD_AUDIT_FAILED = '書き出した HTML の安全の検査に通らなかったため、保存できませんでした';
-
 /** 画像を入れられなかったフレームの名前（トーストの末尾に付ける：フレームの位置。題は、資料の中身なので、入れない） */
 export const lostFrame = (n: number): string => `フレーム ${n}`;
 

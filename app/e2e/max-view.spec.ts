@@ -6,7 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
 import { EXPLAINER } from './page-samples';
-import { articleFrame, dragInFrame, innerLocator, openHtml, textRects } from './page-ui';
+import { articleFrame, calm, dragInFrame, innerLocator, openHtml, textRects } from './page-ui';
 import { makePng } from './samples';
 import { flushRender } from './slide-ui';
 import {
@@ -687,16 +687,20 @@ test.describe('最大表示（HTML のページ：F72）', () => {
     await u.actComment.click();
     await fillAndAdd(page, '強調を押す');
     await enterMax(page);
-    // 枠の中の強調の位置（文の行）を、本物のマウスで押す
-    const rs = await textRects(page, SENTENCE);
-    const r = rs[0] as { left: number; top: number; right: number; bottom: number };
-    const x = (r.left + r.right) / 2;
-    const y = (r.top + r.bottom) / 2;
-    // 約 2 秒、マウスを止めると、帯が消え、枠は押せなくなる（枠の上のポインターは親に見えないため）：実際の操作と同じく、先にマウスを動かして、枠が押せる状態に戻ってから、押す
-    await page.mouse.move(x, y);
-    await expect(articleFrame(page)).not.toHaveCSS('pointer-events', 'none');
-    await page.mouse.click(x, y);
-    await expect(threadPop(page)).toBeVisible();
+    // 枠の中の強調の位置（文の行）を、本物のマウスで押す。最大表示で枠の幅が変わると、強調（橋が描く）の位置は、橋の次の送信（130ms の間引き）で更新される：矩形が落ち着いてから、押す
+    await calm(() => textRects(page, SENTENCE));
+    // 古い座標を押したときは、強調に当たらず、スレッドが開かない：開くまで、位置を読み直して、押し直す（強調を押すのは、スレッドを開くだけ：押し直しても害はない）
+    await expect(async () => {
+      const rs = await textRects(page, SENTENCE, false);
+      const r = rs[0] as { left: number; top: number; right: number; bottom: number };
+      const x = (r.left + r.right) / 2;
+      const y = (r.top + r.bottom) / 2;
+      // 約 2 秒、マウスを止めると、帯が消え、枠は押せなくなる（枠の上のポインターは親に見えないため）：実際の操作と同じく、先にマウスを動かして、枠が押せる状態に戻ってから、押す
+      await page.mouse.move(x, y);
+      await expect(articleFrame(page)).not.toHaveCSS('pointer-events', 'none', { timeout: 1500 });
+      await page.mouse.click(x, y);
+      await expect(threadPop(page)).toBeVisible({ timeout: 1500 });
+    }).toPass({ timeout: 10_000 });
     await expect(threadPop(page)).toContainText('強調を押す');
   });
 

@@ -1,4 +1,4 @@
-// ボードのコメント（F78・BD2）の、純粋な計算（React・ストア・DOM に触れない）：スレッド（`anchor.board`）の付け先（フレーム）を、いまの版のボードから探し（`locateBoard`：保存しない。表示のたびに求め直す）、
+// ボードのコメント（F78）の、純粋な計算（React・ストア・DOM に触れない）：スレッド（`anchor.board`）の付け先（フレーム）を、いまの版のボードから探し（`locateBoard`：保存しない。表示のたびに求め直す）、
 // ・フレームごとの札（未解決・未送信・解決済み・あなたの番・「わからない」「わかった」・AI の質問）・番号（`boardNo`）・画像の上に描く印の一覧・右のパネルの絞り込み・ワンクリックのラベルの押した状態・コメントの対象（`Anchor`）を作る。
 // 画面（`useBoardComments.ts`・`FrameBadge.tsx`・`BoardMarkLayer.tsx`・`layout/FrameList.tsx`・`panel/ThreadsPanel.tsx`・`panel/BoardLabels.tsx`）は、ここを通す。**フローの `flow/flowThreads.ts`・スライドの `panel/slideLogic.ts` と同じ位置づけ**（`board/` は `layout/`・`panel/` を import しない：向きは 1 方向）。
 // **印の付け先の鍵は、画像の名前**（`anchor.board.frame.image`）：いまの画像（`image: 'same'`）の印だけを、その画像の上に描く。新しい画像が出たあとの古い画像の印（`older`）は、新しい画像の上には描かない（「v1 への印」として、右のパネルに出す）。
@@ -10,11 +10,14 @@ import {
   type BoardLabelId,
   boardLabelOfText,
   boardNo,
+  isFrameWide,
   locateBoard,
+  threadSeq,
 } from '../../shared/board';
 import { hasMarks } from '../../shared/boardMarks';
 import { awaitsAnswer } from '../../shared/fresh';
 import type { Anchor, BoardMark, BoardRef, Thread } from '../../shared/types';
+import { frameName } from '../lib/boardText';
 import type { BoardAtView, BoardFollowView, BoardFrameMark } from '../store/doc';
 
 /** 1 つのフレームの中の順の刻み：`order`＝フレームの位置 × 10 万＋スレッドの作った順（右のパネルの並び・入力欄の位置） */
@@ -33,28 +36,20 @@ const cut = (s: string, n: number): string => {
   return cs.length <= n ? s : `${cs.slice(0, n - 1).join('')}…`;
 };
 
-const seqOf = (id: string): number => {
-  const m = /^t(\d+)$/.exec(id);
-  return m ? Number(m[1]) : ORDER_STEP - 2;
-};
-
 /** フレームの中の、スレッドの順（作った順） */
 export const orderOf = (index: number, tid: string): number =>
-  index * ORDER_STEP + Math.min(seqOf(tid), ORDER_STEP - 2);
+  index * ORDER_STEP + Math.min(threadSeq(tid) ?? ORDER_STEP - 2, ORDER_STEP - 2);
 
 /** 入力中の対象の順：そのフレームの、既存のスレッドの後ろ */
-export const pendingOrderOf = (index: number): number => index * ORDER_STEP + ORDER_STEP - 1;
+const pendingOrderOf = (index: number): number => index * ORDER_STEP + ORDER_STEP - 1;
 
 /** 保存した手がかり（`anchor.board.frame`）の文言：題。なければ `id` */
 export const wasOf = (ref: BoardRef): string => ref.frame.title || ref.frame.id;
 
-/** 「フレーム 3：通知の許可」（入力欄・カードの「対象」の行・`aria-label`） */
-export const frameLabel = (n: number, title: string): string => `フレーム ${n}：${title}`;
-
 /** 保存した位置の、カードの「対象」の行：手がかりから（AI のスレッドは、ラベルを持たない）。位置（`n`）・題がなければ `id` */
 export function refLabel(ref: BoardRef): string {
   const { id, n, title } = ref.frame;
-  return n && title ? frameLabel(n, title) : `フレーム：${title || id}`;
+  return n && title ? frameName(n, title) : `フレーム：${title || id}`;
 }
 
 /**
@@ -123,10 +118,6 @@ export function frameTargetOf(
 }
 
 // ---- スレッドの種類・状態 ----
-
-/** フレーム全体を指す位置（ラベル・全体へのコメント）：`board` があり、印（`marks`）がなく、文・要素・範囲を持たない（`server/actions.ts` の `isFrameWide` と同じ） */
-export const isFrameWide = (a: Anchor | null | undefined): boolean =>
-  !!a?.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
 
 const hasUnsent = (t: Pick<Thread, 'messages'>): boolean => t.messages.some((m) => m.author === 'user' && !m.sent);
 
@@ -279,7 +270,7 @@ export function frameAnchor(frame: Pick<BoardFrame, 'id' | 'image' | 'title' | '
     quote: '',
     prefix: '',
     suffix: '',
-    label: cut(frameLabel(n, frame.title), 120),
+    label: cut(frameName(n, frame.title), 120),
     board: {
       frame: {
         id: frame.id,

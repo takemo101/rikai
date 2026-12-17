@@ -7,10 +7,11 @@ import { createHash } from 'node:crypto';
 import { beforeAll, expect, test } from 'vitest';
 import { type Flow, normFlow, serializeFlow } from '../../../src/shared/flow';
 import { auditFlowExport, type FlowDocMeta } from '../../../src/web/doc/export/auditFlowExport';
+import type { ExportInfo } from '../../../src/web/doc/export/exportChrome';
 import { serialize, themeButton } from '../../../src/web/doc/export/exportCommon';
 import { assembleFlowDoc, docMetaOf } from '../../../src/web/doc/export/exportFlow';
 import { DOC_NOTES } from '../../../src/web/doc/export/exportFlowClasses';
-import { arrowHead, buildFlowDocument, type FlowExportInfo } from '../../../src/web/doc/export/exportFlowDom';
+import { arrowHead, buildFlowDocument } from '../../../src/web/doc/export/exportFlowDom';
 import type { FlowDocPage } from '../../../src/web/doc/export/exportFlowPages';
 import { FLOW_SCRIPT_SHA256, STANDALONE_FLOW_SCRIPT } from '../../../src/web/doc/export/exportFlowScript';
 import { FLOW_CSP, FLOW_STYLE } from '../../../src/web/doc/export/exportFlowStyle';
@@ -47,7 +48,7 @@ const FLOW: Flow = {
     { id: 'retry', from: 'reject', to: 'apply', label: '再申請' },
   ],
 };
-const INFO: FlowExportInfo = { title: '経費の申請 <&>"', version: 3 };
+const INFO: ExportInfo = { title: '経費の申請 <&>"', version: 3 };
 const BT = '```';
 /** 子ページの Markdown：見出し・段落・フローのカードへのリンク（`page:pay-note`）・外へのリンク・表・コード・数式・タスク・アラート・画像 */
 const MD = `# 上長の承認\n\n本文 [支払い](page:pay-note) [外](https://example.com/a) [別のページ](page:elsewhere) と **太字**。式 $x^2$。\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n${BT}js\nconst a = 1;\n${BT}\n\n- [ ] 確認\n\n> [!NOTE]\n> 注意\n\n![図](assets/x.png)\n`;
@@ -84,10 +85,10 @@ async function body(md: string = MD): Promise<HTMLElement> {
 const layout = layoutFlow(FLOW);
 let pages: FlowDocPage[] = [];
 let META: FlowDocMeta[] = [];
-const build = (flow: Flow = FLOW, info: FlowExportInfo = INFO, docs: FlowDocPage[] = pages) =>
+const build = (flow: Flow = FLOW, info: ExportInfo = INFO, docs: FlowDocPage[] = pages) =>
   assembleFlowDoc(flow, layoutFlow(flow), info, docs);
 const parse = (html: string): Document => new DOMParser().parseFromString(html, 'text/html');
-const audit = (html: string, flow: Flow = FLOW, info: FlowExportInfo = INFO, docs: FlowDocMeta[] = META): string[] =>
+const audit = (html: string, flow: Flow = FLOW, info: ExportInfo = INFO, docs: FlowDocMeta[] = META): string[] =>
   auditFlowExport(html, flow, info, docs);
 const $ = (doc: Document, sel: string): Element => {
   const el = doc.querySelector(sel);
@@ -1409,6 +1410,19 @@ const BREAKS: Array<[string, (doc: Document) => void]> = [
   ['図の列の入れ物の class を変える', (d) => $(d, '.rk-main').setAttribute('class', 'rk-main flowstage evil')],
   ['図の下の操作帯を、図の列の外へ出す', (d) => $(d, 'main').append($(d, '#rk-strip'))],
   ['モーダルを、左の一覧と図の列の間に動かす', (d) => $(d, '.rk-cols').before($(d, '#rk-modal'))],
+  ['viewport の内容を変える', (d) => $(d, 'meta[name=viewport]').setAttribute('content', 'width=1200')],
+  [
+    'generator の内容を、「rikai 版」の形でなくす',
+    (d) => $(d, 'meta[name=generator]').setAttribute('content', 'rikai 1 2'),
+  ],
+  [
+    '文字コードの <meta> を、別の要素に替える',
+    (d) => {
+      const div = d.createElement('div');
+      div.setAttribute('charset', 'utf-8');
+      $(d, 'meta[charset]').replaceWith(div);
+    },
+  ],
 ];
 
 test.each(BREAKS)('検査：壊すと落ちる：%s', (_name, fn) => {

@@ -5,7 +5,7 @@ import { queryClient } from '../../../src/web/api/queryClient';
 import { markBlocks } from '../../../src/web/doc/render/blocks';
 import { requestFrameSnapshot } from '../../../src/web/htmlapp/frameRegistry';
 import { finishRegion, type RegionDeps, textOfBlock } from '../../../src/web/interact/region';
-import { FRAME_PLACEHOLDER_TEXT, rasterRegion, UserError } from '../../../src/web/interact/regionImage';
+import { FRAME_PLACEHOLDER_TEXT, outScale, rasterRegion, UserError } from '../../../src/web/interact/regionImage';
 import { useUi } from '../../../src/web/store/ui';
 import { meta, resetAll, topicState } from '../helpers';
 
@@ -582,4 +582,11 @@ test('枠の画像が入ったら、入力欄の錨のラベルに注記・下�
   ui().closeComposer();
   ui().noteFrameImage(1);
   expect(ui().composer).toBeNull();
+});
+
+test('範囲の画像の倍率：表示の大きさの最大 2 倍。長い辺は 2400px まで（縮めることもある）', () => {
+  expect(outScale(100, 100)).toBe(2);
+  expect(outScale(1200, 300)).toBe(2); // 長い辺が 2400px になる境目まで、2 倍
+  expect(outScale(3000, 1000)).toBeCloseTo(0.8);
+  expect(outScale(500, 6000)).toBeCloseTo(0.4); // 長い辺は、縦でも横でも
 });

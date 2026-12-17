@@ -22,7 +22,7 @@ export function FlowFollowNote({ follow }: { follow: FlowFollowView }) {
   const to = follow.candidates[0];
   return (
     <LocatedFollowNote
-      flowFollow
+      dataAttr="data-flow-follow"
       state={follow.state}
       moved={`${was}は、id が変わりましたが、${key}が同じ${to ? `「${trunc(to.title, 40)}」` : `${noun}`}に付け替えました`}
       review={`${was}は見つかりません。近い${noun}があります（確かめてください）：`}

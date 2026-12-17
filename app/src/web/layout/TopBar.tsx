@@ -31,7 +31,7 @@ import { ViewMenu } from './ViewMenu';
 export interface TopBarProps {
   view: View | null;
   status: ServerStatus;
-  /** 「Markdown を保存」「HTML を保存」「フロー（JSON）を保存」が使う、いま見ているページ・版の本文（なければ、ボタンを出さない） */
+  /** 「Markdown を保存」「HTML を保存」「フロー・ボード（JSON）を保存」が使う、いま見ているページ・版の本文（なければ、ボタンを出さない） */
   save?: SaveSource;
   /** AI の進捗メッセージ（`rikai progress`。見ているトピックのものだけ。なければ null） */
   aiNote?: string | null;

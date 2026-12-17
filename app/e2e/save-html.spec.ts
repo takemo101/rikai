@@ -7,7 +7,7 @@ import { contrastOf, download, openFile, removeSaved, SLUG, saveBtn, seed } from
 import { EXPORT_TITLE, IMG_ALT, IMG_TITLE, MISSING_ALT } from './export-sample';
 import { expect, test } from './fixtures';
 import { DOC_BASIC, makePng } from './samples';
-import { addTextComment, submitAll, ui } from './ui';
+import { addTextComment, stableBox, submitAll, ui } from './ui';
 
 test.afterAll(removeSaved);
 
@@ -496,6 +496,7 @@ test.describe('上のバー：保存のボタンを足しても、溢れない�
     for (const vw of [1360, 1100, 760, 560, 420, 360]) {
       await page.setViewportSize({ width: vw, height: 900 });
       await expect(saveBtn(page)).toBeVisible();
+      await stableBox(page.locator('#top')); // 窓を替えた直後：上のバーの並びが落ち着いてから測る
       const m = await measure(page);
       const where = `窓 ${vw}`;
       if (!h0) h0 = m.h;

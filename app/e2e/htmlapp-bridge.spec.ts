@@ -5,10 +5,10 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { calm, heightOf } from './page-ui';
+import { lines } from './samples';
 import { clickToCount, stableBox, ui } from './ui';
 
 const BT = '```';
-const lines = (...l: string[]) => `${l.join('\n')}\n`;
 
 // ボタンで、中身が増える部品（自動の高さ）。数も、枠の中の状態として持つ
 const GROW = (info: string, follow = false) =>

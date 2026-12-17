@@ -158,7 +158,8 @@ function mountDeck(ctx: MountCtx): () => void {
   const load = createPageLoad(iframe, { onRetry: ctx.retry });
   host.replaceChildren(bar, stagewrap, deckbar, labels, notes, load.note);
   const slides = createPageSlides(iframe, { key: view.key, onArrive: load.arrived });
-  const bound = comments.attach(iframe, host, { deck: true, onDoc: slides.onDoc }); // `page-doc` の検査・頻度は、ここ（スライドへも渡す） // 枠の中の文・要素・範囲のコメント（位置・強調・選択）
+  // 枠の中の文・要素・範囲のコメント（位置・強調・選択）。`page-doc` の検査・頻度は、ここ（スライドへも渡す）
+  const bound = comments.attach(iframe, host, { deck: true, onDoc: slides.onDoc });
   const frame = registerFrame(iframe, 0, false, follows, state, {
     onOther: (data) => {
       slides.onMessage(data); // `page-doc` は、受けない（`bound` が検査して、`slides.onDoc` へ渡す）

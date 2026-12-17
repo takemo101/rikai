@@ -9,8 +9,20 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FLOW_TEXT } from '../lib/flowNames';
 import type { Size } from '../lib/geom';
+import { usePanDrag } from '../lib/usePanDrag';
 import type { View } from '../lib/view';
-import { clampPan, fitPose, isClickGesture, type Pose, toggleScale, ZOOM_STEP, zoomAt } from '../lib/zoom';
+import {
+  fitPose,
+  frOf,
+  fzOf,
+  isFitted,
+  type Pose,
+  resizedPose,
+  toggleScale,
+  wheelPose,
+  ZOOM_STEP,
+  zoomAt,
+} from '../lib/zoom';
 import { type FlowTarget, type PageMemory, recallFlow, rememberFlow, useFlowSel } from '../store/flowSel';
 import { useUi } from '../store/ui';
 import type { FlowDiffMarks } from './diffMarks';
@@ -29,21 +41,13 @@ import {
   carryPose,
   centerOn,
   fitOf,
-  frOf,
-  fzOf,
-  isFitted,
   isShown,
-  isZoomWheel,
   lodOf,
   natOf,
   openPose,
-  panByWheel,
-  resizedPose,
   screenOf,
   startCard,
   transformOf,
-  wheelPx,
-  zoomWheelFactor,
 } from './viewport';
 
 /** 倍率の表示（％） */
@@ -69,8 +73,6 @@ export function FlowCanvas({
   const pose = useRef<Pose>(fitPose(1));
   const size = useRef<Size>({ w: 0, h: 0 });
   const laidRef = useRef<FlowLayout>(layout);
-  const drag = useRef<{ x: number; y: number; pose: Pose; id: number } | null>(null);
-  const dragged = useRef(false);
   const handledReveal = useRef(0);
   const [pct, setPct] = useState(100);
   const els = useRef(newFlowEls()); // カード・線の要素（`id` → 要素）：コメントの位置を、`id` で引く
@@ -147,7 +149,7 @@ export function FlowCanvas({
       size.current = { w: r.width, h: r.height };
       if (!opened.current && openNow()) return;
       const g = geometry();
-      commit(resizedPose(pose.current, g.nat, prev, g.view));
+      commit(resizedPose(pose.current, g.nat, prev, g.view, fitOf));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -214,30 +216,7 @@ export function FlowCanvas({
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
       const g = geometry();
-      if (isZoomWheel(e)) {
-        const r = el.getBoundingClientRect();
-        const cursor = { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 };
-        commit(
-          zoomAt(
-            pose.current,
-            g.nat,
-            g.view,
-            g.fit,
-            pose.current.scale * zoomWheelFactor(e.deltaY, e.deltaMode),
-            cursor,
-          ),
-        );
-        return;
-      }
-      commit(
-        panByWheel(
-          pose.current,
-          wheelPx(e.deltaX, e.deltaMode, g.view.w),
-          wheelPx(e.deltaY, e.deltaMode, g.view.h),
-          g.nat,
-          g.view,
-        ),
-      );
+      commit(wheelPose(pose.current, e, el.getBoundingClientRect(), g.nat, g.view, g.fit, true));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -249,23 +228,33 @@ export function FlowCanvas({
   };
   const fitAll = (): void => commit(fitPose(geometry().fit));
 
+  // ドラッグ（4px を超えたら）＝移動。`dragged`：ドラッグのあとの `click` は、選び・外しにしない
+  const panDrag = usePanDrag({ vp, pose, commit, bounds: geometry });
+  const dragged = panDrag.dragged;
+
   // 押す：選ぶ（1 回目）。**選んでいるものを、もう一度押す**と、詳細（モーダル）を開く
-  const pick = useCallback((target: FlowTarget): void => {
-    if (dragged.current) return;
-    useFlowSel.getState().press(target);
-  }, []);
+  const pick = useCallback(
+    (target: FlowTarget): void => {
+      if (dragged.current) return;
+      useFlowSel.getState().press(target);
+    },
+    [dragged],
+  );
   const pickCard = useCallback((id: string) => pick({ kind: 'card', id }), [pick]);
   const pickEdge = useCallback((id: string) => pick({ kind: 'edge', id }), [pick]);
-  // 番号の丸を押した：そのカード・線を選び、最初のコメントを開く（最大表示では、その場の浮かぶカードで）
-  const pickMark = useCallback((key: FlowKey, first: string): void => {
-    if (dragged.current) return;
-    useFlowSel.getState().select(key);
-    const t = viewRef.current.topic.threads.find((x) => x.id === first);
-    if (!t) return;
-    const ui = useUi.getState();
-    ui.focusThread(t);
-    if (ui.max) ui.openPop(t.id);
-  }, []);
+  // 番号の丸を押した：そのカード・線を選び、最初のコメントを開く（最大表示・ボードの書き込みでは、その場の浮かぶカードで。通常の表示では何もしない）
+  const pickMark = useCallback(
+    (key: FlowKey, first: string): void => {
+      if (dragged.current) return;
+      useFlowSel.getState().select(key);
+      const t = viewRef.current.topic.threads.find((x) => x.id === first);
+      if (!t) return;
+      const ui = useUi.getState();
+      ui.focusThread(t);
+      ui.openPop(t.id);
+    },
+    [dragged],
+  );
   const regCard = useCallback((id: string, el: HTMLElement | null): void => {
     if (el) els.current.card.set(id, el);
     else els.current.card.delete(id);
@@ -276,27 +265,6 @@ export function FlowCanvas({
     else map.delete(id);
   }, []);
   const cardEl = useCallback((id: string) => els.current.card.get(id), []);
-
-  const onPointerDown = (e: React.PointerEvent): void => {
-    if (e.button !== 0) return;
-    dragged.current = false;
-    drag.current = { x: e.clientX, y: e.clientY, pose: pose.current, id: e.pointerId };
-  };
-  const onPointerMove = (e: React.PointerEvent): void => {
-    const d = drag.current;
-    if (!d) return;
-    if (!dragged.current) {
-      if (isClickGesture(d, { x: e.clientX, y: e.clientY })) return;
-      dragged.current = true;
-      vp.current?.setPointerCapture(d.id);
-    }
-    const g = geometry();
-    commit(clampPan({ ...d.pose, x: d.pose.x + e.clientX - d.x, y: d.pose.y + e.clientY - d.y }, g.nat, g.view));
-  };
-  const endDrag = (e: React.PointerEvent): void => {
-    if (drag.current && vp.current?.hasPointerCapture(e.pointerId)) vp.current.releasePointerCapture(e.pointerId);
-    drag.current = null;
-  };
 
   const origin = useMemo(() => ({ x: bounds.x, y: bounds.y }), [bounds.x, bounds.y]);
   const selCard = sel?.kind === 'card' ? sel.id : null;
@@ -322,10 +290,10 @@ export function FlowCanvas({
           aria-label={FLOW_TEXT.flowLabel}
           data-lod="full"
           data-sel={sel?.kind}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
+          onPointerDown={panDrag.onPointerDown}
+          onPointerMove={panDrag.onPointerMove}
+          onPointerUp={panDrag.onPointerUp}
+          onPointerCancel={panDrag.onPointerCancel}
           onClick={() => {
             if (dragged.current) return; // ドラッグのあとの click は、選びを外さない
             useFlowSel.getState().select(null);

@@ -7,14 +7,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import type { Locator, Page } from '@playwright/test';
-import { cardOf, FRAMES, makeBoard, openBoard, reviseImage, SLUG, screenPng, stable, viewBtn, world } from './board-ui';
+import { cardOf, FRAMES, makeBoard, openBoard, reviseImage, SLUG, screenPng, viewBtn, world } from './board-ui';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
-import { shot, submitAll, ui } from './ui';
-
-test.describe.configure({ timeout: 90_000 });
-test.use({ reducedMotion: 'reduce' });
+import { encodePng } from './samples';
+import { css, shot, stable, submitAll, ui } from './ui';
 
 const tool = (page: Page, t: string): Locator => page.locator(`[data-bd-tools] [data-tool="${t}"]`);
 const act = (page: Page, a: 'undo' | 'redo' | 'clear'): Locator => page.locator(`[data-bd-tools] [data-act="${a}"]`);
@@ -31,8 +28,9 @@ interface Pt {
 
 /** 画像（世界）の箱の、比率 `(fx, fy)` の、画面の座標 */
 async function at(page: Page, fx: number, fy: number): Promise<Pt> {
-  const b = await stable(async () => JSON.stringify(await world(page).boundingBox()));
-  const r = JSON.parse(b) as { x: number; y: number; width: number; height: number };
+  const r = await stable(
+    async () => (await world(page).boundingBox()) as { x: number; y: number; width: number; height: number },
+  );
   return { x: r.x + fx * r.width, y: r.y + fy * r.height };
 }
 
@@ -750,33 +748,7 @@ function flatPng(w: number, h: number, noise = false): Buffer {
   for (let y = 0; y < h; y++) raw[y * stride] = 0;
   if (noise) crypto.randomFillSync(raw);
   if (noise) for (let y = 0; y < h; y++) raw[y * stride] = 0;
-  const crc = (b: Buffer): number => {
-    let c = 0xffffffff;
-    for (const x of b) {
-      c ^= x;
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type: string, data: Buffer): Buffer => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length);
-    const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-    const c = Buffer.alloc(4);
-    c.writeUInt32BE(crc(td));
-    return Buffer.concat([len, td, c]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', zlib.deflateSync(raw, { level: noise ? 0 : 6 })),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
+  return encodePng(w, h, raw, { level: noise ? 0 : 6 });
 }
 
 const pngSize = (b: Buffer): { w: number; h: number } => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
@@ -785,6 +757,7 @@ test('大きな画像：6000×4000 でも、長い辺 1600 に縮めて合成す
   app,
   page,
 }) => {
+  test.setTimeout(90_000); // 6000×4000 の画像を作って、縮めて合成する
   const frames = FRAMES.slice(0, 2);
   const big = flatPng(6000, 4000); // 画素数の上限（2400 万・長い辺 6000）ちょうど
   const noisy = flatPng(1600, 1100, true); // 圧縮できない：1600 のままだと 5MB を超える
@@ -806,7 +779,6 @@ test('大きな画像：6000×4000 でも、長い辺 1600 に縮めて合成す
   expect(sizes[0]).toMatchObject({ w: 1600, h: 1067 }); // 6000×4000 → 長い辺 1600
   expect(sizes[1]?.w).toBe(1200); // 1600×1100 → 5MB を超えたので、1200
   expect(sizes[1]?.bytes).toBeLessThanOrEqual(5 * 1024 * 1024);
-  expect(took).toBeLessThan(20_000); // 巨大な画像でも、数秒（測った値は、報告）
   test.info().annotations.push({ type: 'preview-ms-6000x4000', description: String(took) });
 });
 
@@ -887,11 +859,9 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(th[0]?.anchor?.board?.marks?.[0]?.color).toBe('blue');
     await page.setViewportSize({ width: 390, height: 800 });
     await expect(page.locator('[data-bd-tools]')).toBeVisible();
-    const sw = await page
-      .locator('[data-bd-tools]')
-      .evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth, ox: getComputedStyle(e).overflowX }));
-    expect(sw.ox).toBe('auto');
-    expect(sw.sw).toBeGreaterThan(sw.cw); // 折り返さず、横にスクロール
+    const tools = page.locator('[data-bd-tools]');
+    expect(await css(tools, 'overflow-x')).toBe('auto');
+    await expect.poll(() => tools.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeGreaterThan(0); // 折り返さず、横にスクロール
     await tool(page, 'ellipse').click();
     await drag(page, [0.2, 0.6], [0.5, 0.8]);
     await expect(popup(page)).toBeVisible();

@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
 import { lines } from './samples';
-import { addTextComment, appFramesReady, box, clickToCount, hoverBlock, openComposerOnText, ui } from './ui';
+import { addTextComment, appFramesReady, box, clickToCount, hoverBlock, openComposerOnText, stableBox, ui } from './ui';
 
 const BT = '```';
 
@@ -868,6 +868,7 @@ test.describe('窓・外観', () => {
     }
     await page.setViewportSize({ width: 820, height: 800 });
     const r = row(page, 'changed');
+    await stableBox(cell(r, 'r')); // 窓の大きさを変えたあと、上下から左右へ並び直るのが落ち着くまで
     const [l, rr] = [await box(cell(r, 'l')), await box(cell(r, 'r'))];
     expect(Math.abs(rr.y - l.y)).toBeLessThan(1);
     expect(rr.x).toBeGreaterThan(l.x + l.width - 1);

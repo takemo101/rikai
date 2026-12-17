@@ -186,7 +186,7 @@ export function pathLength(pts: readonly Pt[]): number {
 }
 
 /** 経路の、始点から `dist` の位置の点と、そこでの向き（単位ベクトル） */
-export function pointAlong(pts: readonly Pt[], dist: number): { p: Pt; dir: Pt } {
+function pointAlong(pts: readonly Pt[], dist: number): { p: Pt; dir: Pt } {
   const first = pts[0] ?? { x: 0, y: 0 };
   let left = Math.max(0, dist);
   let dir: Pt = { x: 1, y: 0 };

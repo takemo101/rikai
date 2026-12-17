@@ -5,7 +5,16 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { ApplyResult } from '../../src/server/apply';
 import { readFlow, serializeFlow } from '../../src/shared/flow';
-import { addComment, makeTopic, type Project, readThreads, removeProject, submit, tempProject } from './helpers';
+import {
+  addComment,
+  makeTopic,
+  type Project,
+  readThreads,
+  removeProject,
+  submit,
+  tempProject,
+  treeText,
+} from './helpers';
 
 const FLOW = {
   direction: 'LR',
@@ -35,18 +44,7 @@ afterEach(() => removeProject(p));
 const dir = () => path.join(p.dir, '.rikai', 'demo');
 const pageFile = (page: string, v: number, ext = 'flow.json') => path.join(dir(), 'pages', page, `v${v}.${ext}`);
 /** トピックの全ファイル（相対パス → 文字）。何も書かれなかったことの確認に使う */
-const snapshot = (): Record<string, string> => {
-  const out: Record<string, string> = {};
-  const walk = (d: string): void => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      const f = path.join(d, e.name);
-      if (e.isDirectory()) walk(f);
-      else out[path.relative(dir(), f)] = fs.readFileSync(f, 'utf8');
-    }
-  };
-  walk(dir());
-  return out;
-};
+const snapshot = (): Record<string, string> => treeText(dir());
 const errorsOf = (payload: unknown): string[] => {
   const before = snapshot();
   try {
@@ -404,10 +402,10 @@ test('threads[].page が、ページ名でない文字（版のファイルの�
   }
 });
 
-test('Markdown・HTML のページへの anchor.slide・anchor.flow の検査は、取り違えを断る（slide はフローのページに付けられない）', () => {
+test('Markdown・HTML のページへの anchor.slide・anchor.flow の検査は、取り違えを断る（slide はフローのページに付けられない）。誤りの文には、そのページの実際の種類が出る', () => {
   apply({ pages: [{ id: 'flow', title: 'フロー', flow: FLOW }, RULES] });
   expect(errorsOf({ threads: [{ page: 'flow', body: 'x', anchor: { slide: { id: 's1' } } }] })).toEqual([
-    'threads[0].anchor.slide は、HTML のページにだけ付けられます（flow は Markdown のページです）',
+    'threads[0].anchor.slide は、HTML のページにだけ付けられます（flow は フローのページです）',
   ]);
 });
 

@@ -1,9 +1,10 @@
-// ボードのフレームを指すスレッド（`anchor.board`）の、位置の知らせ（F78・BD2：設計書 §3.7）。版を進めて、画像が新しくなった・フレームの `id` が変わった・消えたとき、`locateBoard`（`id` → 題 → 近い題）で探し直した結果：
+// ボードのフレームを指すスレッド（`anchor.board`）の、位置の知らせ（F78：設計書 §3.7）。版を進めて、画像が新しくなった・フレームの `id` が変わった・消えたとき、`locateBoard`（`id` → 題 → 近い題）で探し直した結果：
 // ・`older`：フレームはあるが、画像が新しくなった（コメント・印は、前の画像のもの：「v1 への印」。画像の上には描かない。前の画像が `asset.hist` にあれば、「v1 と v2 を比べる」へ）
 // ・`moved`（題が同じ 1 つのフレームに、自動で付け替えた）・`review`（近い題のフレームがある：付け替えない。候補を見せる）・`orphan`（見つからない：「すべて」に残る）。
 // **保存しない**（表示のたびに求め直す：F70 の規則）。**「ここに付ける」（手動の付け直し）は出さない**（`reanchor` が、ボードの位置を受けない）。候補を押すと、そのフレームを選ぶ（見るだけ）。色だけに頼らず、文字で言う。
 import { BoardJump } from '../board/BoardJump';
-import { COMMENT_TEXT, revLabel } from '../board/commentText';
+import { COMMENT_TEXT } from '../board/commentText';
+import { revText } from '../lib/boardText';
 import { trunc } from '../lib/dom';
 import { useBoardSel } from '../store/boardSel';
 import type { BoardAtView, BoardFollowView } from '../store/doc';
@@ -31,7 +32,7 @@ export function BoardFollowChip({
           {marked
             ? COMMENT_TEXT.olderChip(at.rev)
             : at.rev
-              ? `${revLabel(at.rev)} へのコメント`
+              ? `${revText(at.rev)} へのコメント`
               : '前の画像へのコメント'}
         </span>
       ) : null}
@@ -60,7 +61,7 @@ export function BoardFollowNote({
         <div className="follow-note older" role="note" data-board-older="">
           <span className="fn-msg">
             {at.rev
-              ? `${revLabel(at.rev)} ${marked ? 'への印' : 'の画像へのコメント'}です。画像が新しくなったので、${marked ? '印は、いまの画像の上には、出しません' : 'いまの画像とは、違うものを見ています'}。`
+              ? `${revText(at.rev)} ${marked ? 'への印' : 'の画像へのコメント'}です。画像が新しくなったので、${marked ? '印は、いまの画像の上には、出しません' : 'いまの画像とは、違うものを見ています'}。`
               : `前の画像${marked ? 'への印' : 'へのコメント'}です（前の画像は、比較に残っていません）。${marked ? '印は、いまの画像の上には、出しません。' : ''}`}
           </span>
           {at.rev && now ? <BoardJump frame={at.frame} from={at.rev} to={now} /> : null}
@@ -68,7 +69,7 @@ export function BoardFollowNote({
       ) : null}
       {follow ? (
         <LocatedFollowNote
-          boardFollow
+          dataAttr="data-board-follow"
           state={follow.state}
           moved={`${was}は、id が変わりましたが、題が同じ${to ? `「${trunc(to.title, 40)}」` : 'フレーム'}に付け替えました`}
           review={`${was}は見つかりません。題が近いフレームがあります（確かめてください）：`}

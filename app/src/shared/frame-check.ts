@@ -1,5 +1,5 @@
 // 枠（html-app・完全な HTML のページ）から来た値の、検査の道具（`htmlapp-bridge.ts`・`frame-size.ts`・`htmlpage-bridge.ts` と、画面の受け口が共有する）。
-// `flat`（空白の整形）・`byteLength` は、枠の検査の外（`flow.ts`・`where.ts`・`slides.ts`・`reveal.ts`・`anchor.ts`・`diff.ts`・`server/anchor.ts`）からも使う、`shared` の小さな共通の道具。
+// `flat`（空白の整形）・`byteLength`・`Obj`・`isObj` は、枠の検査の外（複数の検査・位置の計算）からも使う、`shared` の小さな共通の道具。
 // 検査の流儀：手で書く・**自分の持つキーだけを読む**・余分なキーは捨てる（過不足なし）・返す値は新しく作ったオブジェクト。DOM に触れない純粋な関数だけ。
 import type { Rect } from './types';
 

@@ -172,7 +172,6 @@ test.describe('「PDF で保存」', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await expect(pdfBtn(page)).toHaveCount(0); // Markdown（既定のトピック）
     await openHtml(page, app, '<!doctype html><title>図</title><h1>図解</h1><p>本文</p>', 'plain', '図解');
     await expect(page.locator('#btn-save-html')).toBeVisible();
@@ -199,7 +198,6 @@ test.describe('「PDF で保存」', () => {
   });
 
   test('比べる画面（版を並べる）では出ない', async ({ page, app }) => {
-    await app.open(page);
     await openHtmlTopic(page, app, RICH_DECK.replace('複雑なデッキ', '版 1'), 'cmp', '比較');
     await app.apply(
       { revisions: [{ page: 'root', html: RICH_DECK.replace('複雑なデッキ', '版 2') }] },

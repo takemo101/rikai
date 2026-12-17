@@ -9,6 +9,7 @@ import {
   locateBlock,
   type QuoteHit,
   similarity,
+  titleMatches,
   titleNear,
 } from '../../src/shared/anchor';
 
@@ -121,4 +122,15 @@ test('lineAt：offset を含む行（1 始まり）。末尾の改行のあと�
   );
   assert.equal(lineAt(starts, -1), 1);
   assert.equal(lineAt(lineStartsOf(''), 0), 1);
+});
+
+test('titleMatches：題が一致する添字と、近い順（同点は添字順）の候補。題が文字列でない・空なら、両方空', () => {
+  const titles = ['Alpha beta', 'alpha  Beta', 'Alpha betb', 'Zzzz', 'Alpha bet'];
+  const r = titleMatches('ALPHA beta', titles);
+  assert.deepEqual(r.same, [0, 1]);
+  assert.deepEqual(r.near, [0, 1, 4]);
+  assert.deepEqual(titleMatches('Zzzz', titles), { same: [3], near: [3] });
+  for (const empty of ['', '  ', undefined, 3, null])
+    assert.deepEqual(titleMatches(empty, titles), { same: [], near: [] });
+  assert.deepEqual(titleMatches('xyz', titles), { same: [], near: [] });
 });

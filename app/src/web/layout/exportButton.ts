@@ -11,7 +11,7 @@ import { toast, useUi } from '../store/ui';
 import { startPdfSave } from './pdfSave';
 import { canSavePptx, startPptxSave } from './pptxSave';
 
-/** 「Markdown を保存」「HTML を保存」が使う、いま見ているページ・版の本文 */
+/** 「Markdown を保存」「HTML を保存」「フロー・ボード（JSON）を保存」が使う、いま見ているページ・版の本文 */
 export interface SaveSource {
   /** いま見ているページ・版の本文：Markdown のページは Markdown、HTML のページは HTML のソース（届くまで undefined。空の本文は ''：空のファイルとして、保存できる） */
   text: string | undefined;
@@ -32,7 +32,7 @@ export interface ExportButton {
 }
 
 /**
- * 「HTML を保存」の実行（`SaveHtml`・`SaveFlow`）：`busy`（描画に使う）と、押し直しを止める `running`（同じ描画の中で 2 度押されても、1 回だけ）。
+ * 「HTML を保存」の実行（`SaveHtml`・`SaveDataPage`：フロー・ボード）：`busy`（描画に使う）と、押し直しを止める `running`（同じ描画の中で 2 度押されても、1 回だけ）。
  * `run`：`task` を作って保存し、失敗は `failedMessage` つきのエラーのトーストにする（成功のトーストは `task` が出す）。
  */
 export function useSaveRun(): {

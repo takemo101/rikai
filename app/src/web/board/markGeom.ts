@@ -1,10 +1,10 @@
-// 書き込みの印（F79）の、画面の形（BD2：読むだけの層）：印 1 つを、SVG の `<path>` の値（`d`・色・太さ・白い縁取り）にする、**純粋関数**。座標は、画像の左上 (0,0)・右下 (1,1) の正規化の座標（`shared/boardMarks.ts`）：
+// 書き込みの印（F79）の、画面の形（読むだけの印の層と、書き込みの層が共通）：印 1 つを、SVG の `<path>` の値（`d`・色・太さ・白い縁取り）にする、**純粋関数**。座標は、画像の左上 (0,0)・右下 (1,1) の正規化の座標（`shared/boardMarks.ts`）：
 // 画像の大きさ `W`×`H`（世界の px）を掛けて、描く。**色・太さは、固定の表から引く**（`MARK_COLOR_VALUE`・`MARK_WIDTH_RATIO`：AI の文字から、CSS・属性を作らない）。線の太さは、画像の幅に対する比率。
-// 画面の SVG は `<path d>`・送る画像の合成（BD3）は `new Path2D(d)`：**同じ文字から描く**（画面と、送る画像が、ずれない）。付箋ピンの文字・番号の丸は、`d` ではない（別の描き方）。
+// 画面の SVG は `<path d>`・送る画像の合成は `new Path2D(d)`：**同じ文字から描く**（画面と、送る画像が、ずれない）。付箋ピンの文字・番号の丸は、`d` ではない（別の描き方）。
 import { MARK_COLOR_VALUE, MARK_WIDTH_RATIO } from '../../shared/boardMarks';
 import type { BoardMark } from '../../shared/types';
 
-export interface MarkShape {
+interface MarkShape {
   /** SVG の `d`（世界の px） */
   d: string;
   /** 線の色（`MARK_COLOR_VALUE`） */
@@ -16,6 +16,9 @@ export interface MarkShape {
   /** 塗り（付箋ピンの点だけ。ほかは null） */
   fill: string | null;
 }
+
+/** 正規化の座標（0〜1）を、CSS の百分率の文字に（小数 2 桁） */
+export const pct = (v: number): string => `${Math.round(v * 10000) / 100}%`;
 
 const num = (n: number): string => String(Math.round(n * 100) / 100);
 /** 矢じりの長さ（線の太さの倍率・画像の幅に対する下限）と開き（ラジアン） */

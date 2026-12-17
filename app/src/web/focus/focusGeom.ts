@@ -6,8 +6,8 @@
 //   - 中身：画像・図。自然な大きさ（nat）が原点の単位。範囲は、**中身の大きさに対する比率** `{x,y,w,h}`（左上が原点。F25 と同じ形）。
 // ズーム・移動・窓の大きさが、どう変わっても、比率は、中身の同じ場所を指す（画像の画素・図の座標に、そのまま対応する）。
 import type { Rect } from '../../shared/types';
-import { dragTooSmall, MIN_RATIO } from '../interact/geometry';
-import { type Box, boxAt, clampToBox, finite, type Pt, ratioOf, roundRect, type Size } from '../lib/geom';
+import { dragTooSmall, ratioRect } from '../interact/geometry';
+import { type Box, boxAt, clampToBox, finite, type Pt, type Size } from '../lib/geom';
 import type { Pose } from '../lib/zoom';
 
 /**
@@ -44,9 +44,7 @@ export function dragSelection(a: Pt, b: Pt, box: Box): DragSelection | null {
   const height = Math.abs(q.y - p.y);
   if (dragTooSmall({ x: left, y: top, w: width, h: height })) return null;
   const sel = boxAt(left, top, width, height);
-  const ratio = ratioOf(sel, box);
-  if (!ratio) return null;
-  const rect = roundRect(ratio);
-  if (rect.w < MIN_RATIO || rect.h < MIN_RATIO) return null;
+  const rect = ratioRect(sel, box);
+  if (!rect) return null;
   return { box: sel, rect };
 }

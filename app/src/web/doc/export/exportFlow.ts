@@ -7,9 +7,10 @@ import { type Flow, readFlow } from '../../../shared/flow';
 import type { FlowLayout } from '../../flow/laid';
 import type { View } from '../../lib/view';
 import { auditFlowExport, docPagesOf, type FlowDocMeta } from './auditFlowExport';
-import { assertExportable, ExportError, serialize } from './exportCommon';
+import type { ExportInfo } from './exportChrome';
+import { checkedBlob, ExportError, serialize } from './exportCommon';
 import { pageRules, pruneCss } from './exportCss';
-import { buildFlowDocument, type FlowExportInfo } from './exportFlowDom';
+import { buildFlowDocument } from './exportFlowDom';
 import { collectFlowPages, type FlowDocPage } from './exportFlowPages';
 import { FLOW_SCREEN_STYLE_ID } from './exportFlowStyle';
 
@@ -24,7 +25,7 @@ export const docMetaOf = (pages: readonly FlowDocPage[]): FlowDocMeta[] =>
 export function assembleFlowDoc(
   flow: Flow,
   layout: FlowLayout,
-  info: FlowExportInfo,
+  info: ExportInfo,
   pages: readonly FlowDocPage[] = [],
   screenCssOf?: (doc: Document) => string,
 ): { html: string; problems: string[] } {
@@ -50,7 +51,7 @@ export interface FlowExportResult {
  */
 export async function exportFlowHtml(
   source: string,
-  info: FlowExportInfo,
+  info: ExportInfo,
   view: Pick<View, 'slug' | 'pages'>,
 ): Promise<FlowExportResult> {
   const flow = readFlow(source);
@@ -66,15 +67,14 @@ export async function exportFlowHtml(
     pages.pages,
     (doc) => `${pruneCss(pageRules(), doc)}${pages.fontCss}`,
   );
-  // 子ページの本文が原因なら、どの子ページかを知らせる（ページの ID：資料の中身ではない）。ほかは、一般の文言（`assertExportable`）
+  // 子ページの本文が原因なら、どの子ページかを知らせる（ページの ID：資料の中身ではない）。ほかは、一般の文言（`checkedBlob`）
   const bad = docPagesOf(problems);
   if (bad.length)
     throw new ExportError(
       `子ページ ${bad.slice(0, 5).join('・')}${bad.length > 5 ? ' ほか' : ''} の本文が、書き出しの安全の検査に通らなかったため、保存できませんでした。そのページの本文を、確かめてください`,
     );
-  assertExportable(out, problems);
   return {
-    blob: new Blob([out], { type: 'text/html;charset=utf-8' }),
+    blob: checkedBlob(out, problems),
     docs: {
       included: pages.pages.filter((p) => p.body).length,
       omitted: pages.omitted,

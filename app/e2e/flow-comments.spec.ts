@@ -70,9 +70,6 @@ function linesOf(file: string, lines: [number, number]): string {
     .join('\n');
 }
 
-test.describe.configure({ timeout: 90_000 });
-test.use({ reducedMotion: 'reduce' });
-
 test('カードにコメント：詳細の「コメント」→入力欄（対象の行・点線の枠）→追加→丸（カードの右上・数・読み上げ）→送信→poll に anchor.flow・where（原本の、そのカードの行）', async ({
   page,
   app,
@@ -437,9 +434,12 @@ test('ダーク・狭い窓：丸の文字は、背景と 4.5:1 以上・押せ�
   }
   await page.setViewportSize({ width: 760, height: 800 });
   await expect(markOf(page, 'card:check')).toBeVisible();
-  const mb = await box(markOf(page, 'card:check'));
-  expect(mb.width).toBeGreaterThanOrEqual(24);
-  expect(mb.height).toBeGreaterThanOrEqual(24);
+  await expect
+    .poll(async () => {
+      const mb = await box(markOf(page, 'card:check'));
+      return Math.min(mb.width, mb.height);
+    })
+    .toBeGreaterThanOrEqual(24);
   await markOf(page, 'card:check').click();
   await expect(cardOf(page, 'check')).toHaveAttribute('aria-pressed', 'true');
 });

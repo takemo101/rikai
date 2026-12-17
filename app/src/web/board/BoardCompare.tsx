@@ -1,18 +1,28 @@
 // 比較（F78）：**そのフレームの、画像の版 2 つ**（既定：左＝1 つ前〔`asset.hist[0]`〕・右＝いまの画像）を、**重ねて**（仕切りを動かす：`clip-path: inset()`・アニメーションなし）または**並べて**見比べる（広い窓は左右・狭い窓〔≤760px〕は上下）。
 // **前の画像は、ページの前の版を取らずに、`asset.hist` から**出す（画像の版は、ページの版と別：設計書 §2.4）。画像の版が 1 つのフレームは、「前の画像がありません」（← → は効く）。
 // 仕切り：画像の上のつまみ（ドラッグ）と、操作帯の `input[type=range]`（キーボード：矢印で動かす。**フォーカスがスライダーにあるとき、← → は仕切りを動かし、フレームを移さない**：`boardNav`）。位置は、フレームごとに覚える（既定 50%）。
-// 拡大縮小・移動は、2 枚が連動する（同じ世界の座標）。画像の版は、左右を、それぞれ選べる。コメントの印（BD2：読むだけ）は、選んだ画像と同じ名前の印だけを、その画像の上に描く（`BoardMarkLayer`：前の画像の上には、前の画像への印）。BD3 の描く層は、現在の画像の側（右）だけ。
+// 拡大縮小・移動は、2 枚が連動する（同じ世界の座標）。画像の版は、左右を、それぞれ選べる。コメントの印は、選んだ画像と同じ名前の印だけを、その画像の上に描く（`BoardMarkLayer`：前の画像の上には、前の画像への印）。比較は読むだけ（描く層 `BoardDrawLayer` は、ストリップ・フォーカスだけ）。
 import { Columns2, SquareSplitHorizontal } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { type ReactNode, useRef } from 'react';
-import type { Board, BoardFrame } from '../../shared/board';
+import type { Board } from '../../shared/board';
 import { assetSrcOfRef } from '../lib/assetUrl';
-import { BOARD_TEXT, revText } from '../lib/boardText';
-import { cmpOf, posOf, useBoardSel } from '../store/boardSel';
+import { BOARD_TEXT } from '../lib/boardText';
+import { cmpOf, posOf, useBoardSel, useCurFrame } from '../store/boardSel';
 import { BoardControls } from './BoardControls';
 import { BoardMarkLayer } from './BoardMarkLayer';
 import type { MarkEntry } from './boardThreads';
-import { clipOf, compareNat, dividerAt, type Pic, pairOf, picsOf, SIDE_GAP } from './compareMath';
+import {
+  clipOf,
+  compareNat,
+  dividerAt,
+  jumpIndex,
+  type Pic,
+  pairOf,
+  picRevText,
+  picsOf,
+  SIDE_GAP,
+} from './compareMath';
 import { FrameCaption } from './FrameCaption';
 import { FrameImage } from './FrameImage';
 import { useMatchMedia } from './useMatchMedia';
@@ -37,19 +47,13 @@ export function BoardCompare({
   /** コメントを開く（右のパネルのカードを選ぶ・最大表示では、その場の浮かぶカード） */
   onPickThread: (tid: string) => void;
 }) {
-  const cur = useBoardSel((s) => s.cur);
   const cmp = useBoardSel((s) => s.cmp);
   const mode = useBoardSel((s) => s.cmpMode);
   const posMap = useBoardSel((s) => s.pos);
   const stacked = useMatchMedia(`(max-width: ${STACK_MAX_WIDTH}px)`);
-  const i = Math.max(
-    0,
-    board.frames.findIndex((f) => f.id === cur),
-  );
-  const frame = board.frames[i] as BoardFrame; // ボードは、1 つ以上のフレームを持つ（検査済み）
+  const { i, frame, n } = useCurFrame(board);
   const pics = picsOf(frame);
   const pair = pairOf(pics, cmpOf(cmp, frame.id));
-  const n = board.frames.length;
   const pos = posOf(posMap, frame.id);
 
   // 画像 1 枚の大きさ：右（いまの画像側）の大きさ。画像の大きさは、左右で、ふつう同じ。違えば、枠の中に収めて見せる（`object-fit: contain`）
@@ -88,7 +92,7 @@ export function BoardCompare({
       <FrameImage
         src={assetSrcOfRef(slug, p.image)}
         name={p.image}
-        alt={`${frame.title}（${revText(p.rev ?? 1)}）`}
+        alt={`${frame.title}（${picRevText(p)}）`}
         size={p.w && p.h ? { w: p.w, h: p.h } : null}
       />
       <BoardMarkLayer
@@ -102,7 +106,7 @@ export function BoardCompare({
   );
   const tag = (p: Pic, side: 'l' | 'r'): ReactNode => (
     <span className={`bd-vtag ${side}`}>
-      {revText(p.rev ?? 1)}
+      {picRevText(p)}
       {p.current ? <span className="x">（最新）</span> : null}
     </span>
   );
@@ -183,7 +187,7 @@ export function BoardCompare({
   const options = () =>
     [...pics].reverse().map((p) => (
       <option key={p.image} value={p.rev ?? 1}>
-        {revText(p.rev ?? 1)}
+        {picRevText(p)}
         {p.current ? '（最新）' : ''}
       </option>
     ));
@@ -211,7 +215,7 @@ export function BoardCompare({
         onPrev={() => step('prev')}
         onNext={() => step('next')}
         onJump={(f) => {
-          const to = board.frames[Math.min(n - 1, Math.max(0, Math.floor(f * n)))];
+          const to = board.frames[jumpIndex(f, n)];
           if (to) useBoardSel.getState().select(to.id);
         }}
       >

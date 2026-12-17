@@ -21,6 +21,9 @@ export interface RasterHooks {
   onFrameImages?: () => void;
 }
 
+/** 範囲を画像にする倍率：表示の大きさの最大 2 倍。長い辺は `IMG_OUT_MAX_SIDE`（2400px）まで（`w`・`h`＝表示の大きさ） */
+export const outScale = (w: number, h: number): number => Math.min(2, IMG_OUT_MAX_SIDE / Math.max(w, h));
+
 /**
  * 画像を読む。`failure` は、読めなかったときの `Error` の文言：どの画面にも出ない（`commentOnRegion` が、`UserError` 以外を一律の文に置き換える）ので、原因の記録・試験のためだけにある
  */
@@ -34,7 +37,7 @@ export function loadImage(src: string, failure: string): Promise<HTMLImageElemen
 }
 
 /** 要素の、見えている背景色（親をたどって、最初の不透明でない色。なければ白）。ダークでも、画像の地を、画面の紙の色にする（暗い文字が、暗い地に沈まないように） */
-export function paperOf(el: Element): string {
+function paperOf(el: Element): string {
   for (let e: Element | null = el; e; e = e.parentElement) {
     const c = getComputedStyle(e).backgroundColor;
     if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;
@@ -77,7 +80,7 @@ export async function cropMedia(media: Element, rect: Rect, size?: Size): Promis
   const isImg = media instanceof HTMLImageElement;
   // 図・ベクターの画像の、画像にする大きさの基準：表示の大きさ（本文）。個別表示（F43）では、ズームで変わらないよう、自然な大きさ（`size`）を渡す
   const b = size ? { width: size.w, height: size.h } : media.getBoundingClientRect();
-  const vectorScale = Math.min(2, IMG_OUT_MAX_SIDE / Math.max(b.width, b.height));
+  const vectorScale = outScale(b.width, b.height);
   const vector = isImg && /^data:image\/svg|\.svg(?:[?#]|$)/i.test(media.currentSrc || media.src);
   let src: CanvasImageSource;
   let sw: number;
@@ -225,7 +228,7 @@ const SVG_MAX_CHARS = 40e6;
 export async function rasterRegion(vr: Box, art: HTMLElement, hooks: RasterHooks = {}): Promise<File | null> {
   const W = Math.max(1, Math.round(vr.width));
   const H = Math.max(1, Math.round(vr.height));
-  const k = Math.min(2, IMG_OUT_MAX_SIDE / Math.max(W, H));
+  const k = outScale(W, H);
   const paper = paperOf(art);
   const root = xhtmlRoot(W, H, paper);
   const imgs: [HTMLImageElement, HTMLImageElement][] = [];

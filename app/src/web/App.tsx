@@ -44,6 +44,9 @@ import { useUndoStripGuard } from './panel/useUndoStripGuard';
 import { useDoc } from './store/doc';
 import { toast, useUi } from './store/ui';
 
+/** フロー・ボードの再マウントの印（ページが替わったら作り直す。版では作り直さない） */
+const pageKeyOf = (v: View): string => `${v.slug}/${v.page}`;
+
 export function App() {
   useServerEvents();
   useEscapeKey();
@@ -67,16 +70,10 @@ export function App() {
   const isHtml = !!view && isHtmlPage(view);
   const isFlow = !!view && isFlowPage(view); // フローのページ（F77）：検査済みのデータを、React が描く（`flow/FlowView.tsx`）。前の版の本文は要らない。保存は、原本の文字（`usePage`）から（`SaveFlow`）
   const isBoard = !!view && isBoardPage(view); // ボードのページ（F78）：同じく、検査済みのデータを、React が描く（`board/BoardView.tsx`）。前の版の本文は要らない（比較は、画像の版〔`asset.hist`〕から）
+  const wantsPrev = !isHtml && !isFlow && !isBoard; // 前の版の本文が要るのは、Markdown のページだけ
   const pageQ = usePage(view?.slug ?? null, view?.page ?? 'root', view?.version ?? 0);
-  const prevQ = usePage(
-    view?.slug ?? null,
-    view?.page ?? 'root',
-    isHtml || isFlow || isBoard ? 0 : (view?.version ?? 0) - 1,
-  );
-  const ready =
-    !!view &&
-    pageQ.data !== undefined &&
-    (view.version === 1 || isHtml || isFlow || isBoard || prevQ.data !== undefined);
+  const prevQ = usePage(view?.slug ?? null, view?.page ?? 'root', wantsPrev ? (view?.version ?? 0) - 1 : 0);
+  const ready = !!view && pageQ.data !== undefined && (view.version === 1 || !wantsPrev || prevQ.data !== undefined);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const { w, side, sideShown, drawer, autoHidden, narrow } = usePanelGeometry();
@@ -127,7 +124,7 @@ export function App() {
     held.current = {
       view,
       markdown: pageQ.data ?? '',
-      prevMarkdown: view.version > 1 && !isHtml && !isFlow && !isBoard ? (prevQ.data ?? null) : null,
+      prevMarkdown: view.version > 1 && wantsPrev ? (prevQ.data ?? null) : null,
     };
 
   // 本文（Markdown の DOM）がないあいだ（案内）、DocModel を残さない（フローは、自分の書き手〔`useFlowComments`〕が、ボードは、`board/useBoardComments.ts` が、位置の表を書く）
@@ -152,10 +149,8 @@ export function App() {
   let body: ReactNode;
   if (notice !== null) body = <Notice text={notice} />;
   else if (compare && view) body = <CompareView view={view} compare={compare} />;
-  else if (held.current && flowShown)
-    body = <FlowView key={`${held.current.view.slug}/${held.current.view.page}`} {...held.current} />;
-  else if (held.current && boardShown)
-    body = <BoardView key={`${held.current.view.slug}/${held.current.view.page}`} {...held.current} />;
+  else if (held.current && flowShown) body = <FlowView key={pageKeyOf(held.current.view)} {...held.current} />;
+  else if (held.current && boardShown) body = <BoardView key={pageKeyOf(held.current.view)} {...held.current} />;
   else if (held.current)
     body = isHtmlPage(held.current.view) ? <PageFrame {...held.current} /> : <Article {...held.current} />;
   else body = <Notice text="" />;

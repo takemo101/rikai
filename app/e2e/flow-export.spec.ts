@@ -1,5 +1,5 @@
 // フローのページの書き出し（F77）：上のバーの「フロー（JSON）を保存」「HTML を保存」。実際の Chrome・本物のサーバー・本物のダウンロード。資料は、作り物。
-// 確かめること：ボタンは 2 つだけ（Markdown・HTML のソース・PowerPoint・PDF は出ない。Markdown の子ページは、これまでどおり）／**JSON は、サーバーの `vN.flow.json` と、バイト単位で一致**（最新版・過去の版・名前）／
+// 確かめること：ボタンは 2 つだけ（Markdown・HTML のソース・PowerPoint・PDF は出ない）／**JSON は、サーバーの `vN.flow.json` と、バイト単位で一致**（最新版・過去の版・名前）／
 // **HTML を `file://` で開く（動く 1 枚の HTML）**：窓いっぱい・ボタン／ホイール／ドラッグ／ピンチ相当／ダブルクリックで拡大縮小・移動・「全体に合わせる」・開いたときの倍率は画面と同じ規則・**カードを押すと、詳細のモーダルが開く（子ページ〔Markdown：見出し・表・コード・数式・Mermaid・画像〕・つながる線）**・
 // モーダルの中で、つながる線・`page:` のリンクで別のカードへ移る・キーボード（実際の Chrome の Tab の閉じ込め・Enter・Space・Esc・焦点の戻り）・読みやすい幅・狭い窓は全面・開いている間は図が動かない・
 // **状態の遷移だけ（閉じる順・Esc の段・幕・`#card=` の検査・ハッシュ・一覧のキー）は、同じスクリプトを jsdom で動かす Vitest**（`test/web/doc/export-flow-script.test.ts`）。ここには、実機でしか見えないものだけを置く・
@@ -7,25 +7,15 @@
 // **子ページの `<script>`・`onerror` が動かない**・**書き換えた文書（スクリプト・イベント属性・外の画像）を、CSP が動かさない**・取れない子ページは保存しない・上限（50 ページ）を超えた分は含めずトーストで知らせる・最大の大きさ（カード 200 枚・線 400 本）でも書き出せる。
 // **検査（`auditFlowExport`）を壊して落ちる試験は、Vitest**（`test/web/doc/export-flow.test.ts`）。スクリーンショット：環境変数 `RIKAI_SHOTS`（保存先のディレクトリ）を付けて流すと、保存する。
 import fs from 'node:fs';
-import path from 'node:path';
-import type { Download, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { contrast } from './color';
-import { download, openFile, removeSaved } from './export-helpers';
+import { download, downloadJsonBy, expectSaveBar, openFile, removeSaved, savedFile } from './export-helpers';
 import { expect, type RikaiApp, test } from './fixtures';
 import { card, make, openFlow, SLUG } from './flow-ui';
 import { makePng } from './samples';
 import { shot } from './ui';
 
-declare global {
-  interface Window {
-    /** AI の文字・書き換えた文書のスクリプトが、実行されたら、立つ印（立ってはならない） */
-    __xss?: number;
-    __x?: number;
-  }
-}
-
 test.afterAll(removeSaved);
-test.describe.configure({ timeout: 90_000 });
 
 const TITLE = 'フローの書き出し';
 const EVIL_IMG = '<img src=x onerror="window.__xss=1">';
@@ -60,39 +50,22 @@ const EVIL = {
   edges: [{ from: 'a', to: 'b', label: '<i>次へ</i>', condition: 'url(https://example.com/x)' }],
 };
 
-const flowFile = (app: RikaiApp, v: number, slug = SLUG): Buffer =>
-  fs.readFileSync(path.join(app.root, '.rikai', slug, 'pages', 'root', `v${v}.flow.json`));
-
-const jsonBtn = (page: Page) => page.getByRole('button', { name: 'フロー（JSON）を保存' });
-async function downloadJson(page: Page): Promise<{ name: string; bytes: Buffer }> {
-  await expect(jsonBtn(page)).toBeEnabled();
-  const wait = page.waitForEvent('download');
-  await jsonBtn(page).click();
-  const dl: Download = await wait;
-  return { name: dl.suggestedFilename(), bytes: fs.readFileSync(await dl.path()) };
-}
+const JSON_BTN = 'フロー（JSON）を保存';
+const jsonBtn = (page: Page) => page.getByRole('button', { name: JSON_BTN });
+const downloadJson = (page: Page) => downloadJsonBy(page, JSON_BTN);
 
 test.describe('ボタン・JSON', () => {
-  test('ボタンは 2 つだけ（Markdown・HTML のソース・PowerPoint・PDF は出ない）。26px 以上・どの幅でも、上のバーからはみ出さない', async ({
+  test('ボタンは 2 つだけ（Markdown・HTML のソース・PowerPoint・PDF は出ない）。24px 以上・どの幅でも、上のバーからはみ出さない', async ({
     app,
     page,
   }) => {
     await make(app, FLOW(), { title: TITLE });
     await openFlow(page, { title: TITLE });
-    await expect(page.locator('#top .iconbtn[aria-label*="保存"]')).toHaveCount(2);
-    await expect(page.locator('#btn-save-flow')).toBeVisible();
-    await expect(page.locator('#btn-save-html')).toBeVisible();
-    await expect(page.locator('#btn-save-md, #btn-save-pdf, #btn-save-pptx')).toHaveCount(0);
-    for (const width of [1280, 760, 420]) {
-      await page.setViewportSize({ width, height: 800 });
-      for (const sel of ['#btn-save-flow', '#btn-save-html']) {
-        const b = await page.locator(sel).boundingBox();
-        expect(b, `${width}：${sel}`).not.toBeNull();
-        expect(Math.min(b?.width ?? 0, b?.height ?? 0), `${width}：${sel} は 24px 以上`).toBeGreaterThanOrEqual(24);
-      }
-      const top = await page.locator('#top').evaluate((e) => ({ s: e.scrollWidth, c: e.clientWidth }));
-      expect(top.s, `${width}：上のバーが、はみ出さない`).toBeLessThanOrEqual(top.c + 1);
-    }
+    await expectSaveBar(
+      page,
+      ['#btn-save-flow', '#btn-save-html'],
+      ['#btn-save-md', '#btn-save-pdf', '#btn-save-pptx'],
+    );
   });
 
   test('「フロー（JSON）を保存」：サーバーの vN.flow.json と、バイト単位で一致（最新版・過去の版）。名前は <トピック>-v<版>.flow.json。キーボード（Enter・Space）でも', async ({
@@ -105,14 +78,14 @@ test.describe('ボタン・JSON', () => {
     await expect(page.locator('#docbar .verpick select')).toBeVisible();
     let r = await downloadJson(page);
     expect(r.name).toBe('fx-v2.flow.json');
-    expect(r.bytes.equals(flowFile(app, 2))).toBe(true);
+    expect(r.bytes.equals(savedFile(app, SLUG, 'flow', 2))).toBe(true);
     expect(r.bytes.toString('utf8')).toContain('10 万円');
     // 過去の版
     await openFlow(page, { title: TITLE, hash: `#/${SLUG}/root/v1` });
     await expect(page.locator('#docbar .pastver')).toContainText('v1');
     r = await downloadJson(page);
     expect(r.name).toBe('fx-v1.flow.json');
-    expect(r.bytes.equals(flowFile(app, 1))).toBe(true);
+    expect(r.bytes.equals(savedFile(app, SLUG, 'flow', 1))).toBe(true);
     expect(r.bytes.toString('utf8')).toContain('5 万円');
     // キーボード
     for (const key of ['Enter', 'Space']) {
@@ -120,30 +93,8 @@ test.describe('ボタン・JSON', () => {
       const wait = page.waitForEvent('download');
       await page.keyboard.press(key);
       const dl = await wait;
-      expect(fs.readFileSync(await dl.path()).equals(flowFile(app, 1)), key).toBe(true);
+      expect(fs.readFileSync(await dl.path()).equals(savedFile(app, SLUG, 'flow', 1)), key).toBe(true);
     }
-  });
-
-  test('Markdown の子ページ・Markdown のトピックは、これまでどおり（Markdown を保存・HTML を保存）。フローの保存のボタンは出ない', async ({
-    app,
-    page,
-  }) => {
-    await make(app, FLOW(), { title: TITLE });
-    await app.apply(
-      { pages: [{ id: 'sub', title: '子ページ', markdown: '# 子ページ\n\n本文です。\n', parent: 'root' }] },
-      { topic: SLUG },
-    );
-    await openFlow(page, { title: TITLE });
-    await page.evaluate(() => {
-      location.hash = '#/fx/sub';
-    });
-    await expect(page.locator('#article')).toContainText('本文です。');
-    await expect(page.getByRole('button', { name: 'Markdown を保存' })).toBeEnabled();
-    await expect(page.getByRole('button', { name: 'HTML を保存' })).toBeVisible();
-    await expect(page.locator('#btn-save-flow')).toHaveCount(0);
-    await app.switchTopic(page, 'fx-md', 'Markdown のトピック', '# 題\n\n本文です。\n');
-    await expect(page.getByRole('button', { name: 'Markdown を保存' })).toBeVisible();
-    await expect(page.locator('#btn-save-flow')).toHaveCount(0);
   });
 });
 

@@ -1,6 +1,7 @@
 // 比較の計算（F78）：**純粋関数**。画像の版（`Pic`）の一覧・左右の選び・仕切りの位置（0〜1）・並べるときの全体の大きさ。
 // 画像の版は、`asset.hist`（前の画像：新しい順・最大 8）と、いまの画像から導く（ページの前の版は、取らない）。
 import type { BoardFrame } from '../../shared/board';
+import { revText } from '../lib/boardText';
 import type { Size } from '../lib/geom';
 import { clamp } from '../lib/geom';
 
@@ -20,6 +21,12 @@ export function picsOf(frame: BoardFrame): Pic[] {
   const hist: Pic[] = (a?.hist ?? []).map((h) => ({ image: h.image, rev: h.rev, w: h.w, h: h.h, current: false }));
   return [now, ...hist];
 }
+
+/** 画像の版の表示（`v2`）。`rev` がなければ（`asset` がない）、`v1` */
+export const picRevText = (p: Pic): string => revText(p.rev ?? 1);
+
+/** 進み具合の線の位置（0〜1）が指すフレームの添字（`n` 枚：端は丸める） */
+export const jumpIndex = (frac: number, n: number): number => Math.min(n - 1, Math.max(0, Math.floor(frac * n)));
 
 /** `rev` の版。なければ（null・消えた版）いまの画像 */
 export function picOf(pics: readonly Pic[], rev: number | null | undefined): Pic {
@@ -51,18 +58,12 @@ export function pairOf(pics: readonly Pic[], sel: PairSel = {}): { left: Pic; ri
 
 /** 仕切りの位置の既定（中央） */
 export const DIVIDER_DEFAULT = 0.5;
-/** 仕切りを、キーで動かす 1 回分 */
-export const DIVIDER_STEP = 0.05;
 
 /** 仕切りの位置（0〜1）：画面の x から、画像の箱（`rect`）の中での位置。箱の幅が 0 なら、既定 */
 export function dividerAt(clientX: number, rect: { left: number; width: number }): number {
   if (!(rect.width > 0) || !Number.isFinite(clientX)) return DIVIDER_DEFAULT;
   return clamp(Math.round(((clientX - rect.left) / rect.width) * 1000) / 1000, 0, 1);
 }
-
-/** 仕切りを、`dir`（−1・1）に、1 回分動かす（0〜1 に収める） */
-export const stepDivider = (pos: number, dir: -1 | 1, step = DIVIDER_STEP): number =>
-  clamp(Math.round((pos + dir * step) * 1000) / 1000, 0, 1);
 
 /** 左の版（上の層）を、仕切りまで見せる `clip-path`（右側を切る） */
 export const clipOf = (pos: number): string => `inset(0 ${Math.round((1 - clamp(pos, 0, 1)) * 10000) / 100}% 0 0)`;

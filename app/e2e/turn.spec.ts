@@ -2,7 +2,7 @@
 // コメントなし（印なし）→ 未送信 → AI に送った後（AI の返信待ち）→ AI の返信と質問（あなたの番）→ 回答・解決（すべて解決）。
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { addTextComment, box, submitAll, ui } from './ui';
+import { addTextComment, box, stableBox, submitAll, ui } from './ui';
 
 const turn = (page: Page) => page.locator('#turn');
 const mine = (page: Page) => ui(page).side.locator('.topics li', { hasText: '猫の観察日記' });
@@ -365,6 +365,8 @@ test.describe('いま、誰の番か（F39）', () => {
     for (const w of [900, 700, 420]) {
       await page.setViewportSize({ width: w, height: 800 });
       await expect(turn(page)).toBeVisible();
+      await stableBox(turn(page));
+      await stableBox(ui(page).submit);
       const t = await box(turn(page));
       const s = await box(ui(page).submit);
       expect(t.x, `${w}px：左`).toBeGreaterThanOrEqual(0);

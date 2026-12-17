@@ -2,24 +2,13 @@
 // 許容（画像の幅に対する比率）を 0.002 から始め、**64 点以下になるまで 2 倍にする**（上限 0.05）。それでも超えたら、等間隔に 64 点を取る（始点・終点は必ず残す）。サーバーは間引かない：超えたら 400（画面を信用しない）。
 // y は、画像の幅（`W`）で測るため、`aspect`（`H / W`）を掛ける（点は、画像の左上 (0,0)・右下 (1,1) の正規化の座標：縦と横で、長さの単位が違う）。
 import { PEN_POINTS_MAX } from '../../../shared/boardMarks';
+import { segDist } from './hit';
 
 type Pt = readonly [number, number];
 
 /** 許容の始まりと上限（画像の幅に対する比率） */
-export const SIMPLIFY_START = 0.002;
-export const SIMPLIFY_LIMIT = 0.05;
-
-/** 点 `p` から、線分 `a`-`b` までの距離（`aspect` で y を、幅の単位にそろえる） */
-function distToSegment(p: Pt, a: Pt, b: Pt, aspect: number): number {
-  const px = p[0] - a[0];
-  const py = (p[1] - a[1]) * aspect;
-  const dx = b[0] - a[0];
-  const dy = (b[1] - a[1]) * aspect;
-  const len2 = dx * dx + dy * dy;
-  if (len2 === 0) return Math.hypot(px, py);
-  const t = Math.max(0, Math.min(1, (px * dx + py * dy) / len2));
-  return Math.hypot(px - t * dx, py - t * dy);
-}
+const SIMPLIFY_START = 0.002;
+const SIMPLIFY_LIMIT = 0.05;
 
 /** 続けて同じ点を、1 つにする */
 function dedupe(points: readonly Pt[]): [number, number][] {
@@ -47,7 +36,7 @@ export function douglasPeucker(points: readonly Pt[], eps: number, aspect: numbe
     let far = -1;
     let farD = eps;
     for (let i = lo + 1; i < hi; i++) {
-      const d = distToSegment(pts[i] as Pt, a, b, aspect);
+      const d = segDist(pts[i] as Pt, a, b, aspect);
       if (d > farD) {
         farD = d;
         far = i;

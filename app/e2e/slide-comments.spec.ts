@@ -39,7 +39,6 @@ test.describe('スライド表示：コメント', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
@@ -67,7 +66,6 @@ test.describe('スライド表示：コメント', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
@@ -105,7 +103,6 @@ test.describe('スライド表示：コメント', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openCards(page, app);
     const u = ui(page);
     await goTo(page, 3);
@@ -133,7 +130,6 @@ test.describe('スライド表示：コメント', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
@@ -171,7 +167,6 @@ test.describe('スライド表示：ワンクリックのラベル', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
@@ -214,7 +209,6 @@ test.describe('スライド表示：ワンクリックのラベル', () => {
   });
 
   test('連打・2 つのタブ：同じスライドの、同じラベルは、1 件だけ', async ({ page, app, context }) => {
-    await app.open(page);
     await openCards(page, app);
     await goTo(page, 3);
     const c = chip(page, 'confused');
@@ -270,7 +264,6 @@ test.describe('スライド表示：要素・範囲のコメント', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
@@ -305,7 +298,6 @@ test.describe('スライド表示：要素・範囲のコメント', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);
@@ -341,7 +333,6 @@ test.describe('スライド表示：確認問題（AI の threads[] の anchor.s
     page,
     app,
   }) => {
-    await app.open(page);
     await openCards(page, app);
     const u = ui(page);
     const bad = await app.apply(
@@ -391,7 +382,6 @@ test.describe('スライド表示：版を進めても、コメントが付い�
     page,
     app,
   }) => {
-    await app.open(page);
     await openCards(page, app);
     const u = ui(page);
     await goTo(page, 3);
@@ -457,7 +447,6 @@ test.describe('スライド表示：最大表示・ダーク・狭い窓', () =>
     page,
     app,
   }) => {
-    await app.open(page);
     await openCards(page, app);
     const u = ui(page);
     await goTo(page, 2);

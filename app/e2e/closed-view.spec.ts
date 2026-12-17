@@ -367,6 +367,7 @@ test.describe('終了したトピックの閲覧（F54）', () => {
     }
     // 本文の上のバー（#docbar）：帯が足されても、同じ高さ（終了の前と同じ）。広い窓では、1 行
     await page.setViewportSize({ width: 1360, height: 900 });
+    await stableBox(page.locator('#docbar'));
     expect((await page.locator('#docbar').boundingBox())?.height).toBe(heights[1360]?.docbar);
   });
 

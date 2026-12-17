@@ -19,6 +19,7 @@ import {
 import { STANDALONE_HOST_SCRIPT } from '../../../src/web/doc/export/exportStandaloneScript';
 import { htmlFileName, standaloneFileName } from '../../../src/web/lib/download';
 import type { View } from '../../../src/web/lib/view';
+import { trackListeners } from '../../support/script-host';
 
 const PARTS = { title: 'ページ名', generator: 'rikai 0.0.0' };
 /** 配色への対応を示す資料（橋の色変数を使う） */
@@ -300,8 +301,7 @@ test('検査：資料自身のスクリプト・イベント属性・外へ読�
 
 // ---- 外観のスクリプト（STANDALONE_HOST_SCRIPT：書き出すものと、同じ文字列を実行する） ----
 
-type Listener = [EventTarget, string, EventListenerOrEventListenerObject];
-const added: Listener[] = [];
+let listeners: ReturnType<typeof trackListeners>;
 let osDark = false;
 const osListeners = new Set<() => void>();
 const setOs = (dark: boolean): void => {
@@ -324,15 +324,10 @@ beforeEach(() => {
       addEventListener: (_: string, l: () => void) => osListeners.add(l),
     }),
   });
-  const orig = document.addEventListener.bind(document) as (t: string, l: EventListenerOrEventListenerObject) => void;
-  vi.spyOn(document, 'addEventListener').mockImplementation(((t: string, l: EventListenerOrEventListenerObject) => {
-    added.push([document, t, l]);
-    orig(t, l);
-  }) as typeof document.addEventListener);
+  listeners = trackListeners();
 });
 afterEach(() => {
-  for (const [t, type, l] of added) t.removeEventListener(type, l);
-  added.length = 0;
+  listeners.release();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.replaceChildren();

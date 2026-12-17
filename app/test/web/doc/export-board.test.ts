@@ -17,7 +17,6 @@ import {
 } from '../../../src/web/doc/export/boardExportText';
 import {
   assembleBoardDoc,
-  assertBoardExportable,
   exportBoardHtml,
   type LoadedImage,
   loadBoardImages,
@@ -30,9 +29,9 @@ import {
   BOARD_STYLE,
   imagesCss,
   parseImagesCss,
-  sniffImage,
+  sniffImageKind,
 } from '../../../src/web/doc/export/exportBoardStyle';
-import { ExportError, serialize } from '../../../src/web/doc/export/exportCommon';
+import { assertExportable, ExportError, serialize } from '../../../src/web/doc/export/exportCommon';
 
 const EVIL = '<img src=x onerror=alert(1)>';
 const asset = (rev: number, hist: Array<{ image: string; rev: number }> = [], w = 800, h = 600) => ({
@@ -427,6 +426,21 @@ test('ボードを替えると、検査が拒む（別のボードの文書）',
   expect(auditBoardExport(HTML, BOARD, { ...INFO, version: 4 }).length).toBeGreaterThan(0);
 });
 
+test.each([
+  ['viewport の内容', (d: Document) => $(d, 'meta[name=viewport]').setAttribute('content', 'width=1200')],
+  ['generator の内容', (d: Document) => $(d, 'meta[name=generator]').setAttribute('content', 'rikai 1 2')],
+  [
+    '文字コードの要素',
+    (d: Document) => {
+      const div = d.createElement('div');
+      div.setAttribute('charset', 'utf-8');
+      $(d, 'meta[charset]').replaceWith(div);
+    },
+  ],
+])('検査：<head> の <meta> を壊すと落ちる：%s', (_name, fn) => {
+  expect(audit(broken(fn)).length).toBeGreaterThan(0);
+});
+
 test('検査の、順序を変える・版を変える：<head> の子の順序・個数', () => {
   const swapped = broken((d) => d.head.insertBefore($(d, 'script'), $(d, 'title')));
   expect(audit(swapped).length).toBeGreaterThan(0);
@@ -436,17 +450,17 @@ test('検査の、順序を変える・版を変える：<head> の子の順序�
 
 // ---- 画像の形式・画像の <style> ----
 
-test('sniffImage：先頭のバイトで決める（PNG・JPEG・GIF・WebP）。SVG・HTML・不明・短すぎるものは null', () => {
-  for (const kind of ['png', 'jpeg', 'gif', 'webp'] as const) expect(sniffImage(bytesOf(kind))).toBe(kind);
+test('sniffImageKind：先頭のバイトで決める（PNG・JPEG・GIF・WebP）。SVG・HTML・不明・短すぎるものは null', () => {
+  for (const kind of ['png', 'jpeg', 'gif', 'webp'] as const) expect(sniffImageKind(bytesOf(kind))).toBe(kind);
   const text = (s: string): Uint8Array => new TextEncoder().encode(s);
-  expect(sniffImage(text('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toBeNull();
-  expect(sniffImage(text('<!doctype html><script>alert(1)</script>'))).toBeNull();
-  expect(sniffImage(text('<?xml version="1.0"?><svg/>'))).toBeNull();
-  expect(sniffImage(new Uint8Array([0x89, 0x50]))).toBeNull();
-  expect(sniffImage(new Uint8Array())).toBeNull();
+  expect(sniffImageKind(text('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toBeNull();
+  expect(sniffImageKind(text('<!doctype html><script>alert(1)</script>'))).toBeNull();
+  expect(sniffImageKind(text('<?xml version="1.0"?><svg/>'))).toBeNull();
+  expect(sniffImageKind(new Uint8Array([0x89, 0x50]))).toBeNull();
+  expect(sniffImageKind(new Uint8Array())).toBeNull();
   const riffWave = bytesOf('webp');
   riffWave.set(text('WAVE'), 8);
-  expect(sniffImage(riffWave)).toBeNull(); // RIFF でも、WebP でない
+  expect(sniffImageKind(riffWave)).toBeNull(); // RIFF でも、WebP でない
 });
 
 test('imagesCss・parseImagesCss：書いたものを、読み戻せる（番号・形式）。空は、空', () => {
@@ -499,11 +513,12 @@ test('上限：画像の base64 の合計が BOARD_EXPORT_BYTES_MAX を超えた
   expect(boardTooLarge()).toContain(BOARD_JSON_LABEL); // JSON は、画像を含まないので、保存できる：案内する
 });
 
-test('assertBoardExportable：検査に通らなければ ExportError（文書の中身を入れない）・上限を超える HTML も ExportError', () => {
-  expect(() => assertBoardExportable('<p>ok</p>', [])).not.toThrow();
+const LIMIT = { bytes: BOARD_EXPORT_BYTES_MAX, tooLarge: boardTooLarge };
+test('assertExportable（ボードの上限）：検査に通らなければ ExportError（文書の中身を入れない）・上限を超える HTML も ExportError', () => {
+  expect(() => assertExportable('<p>ok</p>', [], LIMIT)).not.toThrow();
   const e = (() => {
     try {
-      assertBoardExportable('x', [`題「${EVIL}」が危険`]);
+      assertExportable('x', [`題「${EVIL}」が危険`], LIMIT);
     } catch (err) {
       return err as Error;
     }
@@ -511,8 +526,8 @@ test('assertBoardExportable：検査に通らなければ ExportError（文書�
   })();
   expect(e).toBeInstanceOf(ExportError);
   expect(e?.message).not.toContain(EVIL);
-  expect(() => assertBoardExportable('x'.repeat(BOARD_EXPORT_BYTES_MAX + 1), [])).toThrow(ExportError);
-  expect(() => assertBoardExportable('x'.repeat(BOARD_EXPORT_BYTES_MAX), [])).not.toThrow();
+  expect(() => assertExportable('x'.repeat(BOARD_EXPORT_BYTES_MAX + 1), [], LIMIT)).toThrow(ExportError);
+  expect(() => assertExportable('x'.repeat(BOARD_EXPORT_BYTES_MAX), [], LIMIT)).not.toThrow();
 });
 
 test('boardHtmlSaved：画像を入れられなかったフレームがあれば、注意のトースト（フレームの位置だけ。題は入れない）。なければ、ふつうのトースト', () => {

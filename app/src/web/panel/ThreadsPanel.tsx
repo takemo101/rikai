@@ -19,11 +19,8 @@ import { flushSync } from 'react-dom';
 import type { Thread } from '../../shared/types';
 import { type TopicState, topicKey } from '../api/queries';
 import { queryClient } from '../api/queryClient';
-import { refLabel, scopeToFrame } from '../board/boardThreads';
-import { COMMENT_TEXT } from '../board/commentText';
 import { SendPreview } from '../board/draw/SendPreview';
 import type { ThreadsPanelProps } from '../contracts';
-import { scopeToFlow } from '../flow/flowThreads';
 import { ZoomModal } from '../focus/ZoomModal';
 import { noteMouseDown, zoomOnCardClick } from '../focus/zoomOpen';
 import { gotoSlide } from '../htmlpage/slideGoto';
@@ -32,9 +29,7 @@ import { ThreadPopover } from '../interact/ThreadPopover';
 import { trunc } from '../lib/dom';
 import { isBoardPage, isFlowPage, type View } from '../lib/view';
 import { scrollToLoc } from '../overlay/locs';
-import { useBoardSel } from '../store/boardSel';
 import { type DocModel, docOrder, locEl, locOrder, useDoc, useDocFor } from '../store/doc';
-import { useFlowSel } from '../store/flowSel';
 import { composerPopoverOn } from '../store/slices/stage';
 import { deckReady, useSlides } from '../store/slides';
 import { type Tab, useUi } from '../store/ui';
@@ -45,23 +40,12 @@ import { LostDraft } from './LostDraft';
 import { composerSlot, composerSlotAt, lastSpeech, quoteOf } from './logic';
 import { MarksToggle } from './MarksToggle';
 import { type PanelActions, PanelContext, usePanel } from './panelContext';
-import { ScopeTabs } from './ScopeTabs';
 import { SlideLabels } from './SlideLabels';
-import { isQuizThread, scopeToSlide } from './slideLogic';
+import { isQuizThread } from './slideLogic';
 import { ThreadCard } from './ThreadCard';
+import { useThreadScope } from './threadScope';
 import { UndoStrip, useStripFor } from './UndoStrip';
 import { preventFileDropOutside } from './useImageAttach';
-
-/** コメントがまだないときの案内：要点は 2 行（文を選ぶ・ブロックにマウスを置く）。ほかの付け方（範囲）は、畳む */
-const EMPTY_HINT = '本文の文を選ぶと「コメント」が出ます。';
-const EMPTY_HINT_BLOCK = '図や表は、マウスを置くと出る「コメント」から。';
-/** スライド表示のときの案内（文を選ぶ・ワンクリックのラベル）。「ブロックにマウスを置く」は、枠の中のスライドには、ない */
-const EMPTY_HINT_SLIDE = 'スライドの文を選ぶと「コメント」が出ます。';
-const EMPTY_HINT_SLIDE_LABEL = '上のボタンで、このスライド全体へのコメントを、1 クリックで作れます。';
-/** フローのページのときの案内（カード・線を選ぶ）。「文を選ぶ」「ブロックにマウスを置く」「範囲を選ぶ」は、フローには、ない */
-const EMPTY_HINT_FLOW = 'カードか線を選んで、「コメント」を押してください。';
-const EMPTY_HINT_MORE = '右下の「範囲を選ぶ」から、本文の好きな範囲を、ドラッグで選んでも、コメントできます。';
-// ボードのページのときの案内は、`board/commentText.ts`（`COMMENT_TEXT.emptyHint`）。「文を選ぶ」「ブロックにマウスを置く」「範囲を選ぶ」は、ボードには、ない
 
 export function ThreadsPanel({ view }: ThreadsPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
@@ -195,40 +179,17 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   const setTab = useUi((s) => s.setTab);
   const closeSolo = useUi((s) => s.closeSolo);
   const editing = useUi((s) => s.editing);
-  // スライド表示（F73）：「このスライド｜すべて」。**スライドの一覧が、この版のものとして届いている**ときだけ
+  // スライド表示（F73）：スライドの一覧が、この版のものとして届いているときだけ
   const deck = useSlides((s) => deckReady(s, view.key));
-  const curSlide = useSlides((s) => s.cur);
-  const slideFilter = useUi((s) => s.slideFilter);
-  const setSlideFilter = useUi((s) => s.setSlideFilter);
-  // フローのページ（F77）：「選んだもの｜すべて」。選んだもの＝選んでいるカード・線のコメント（付け先が決まったもの：`DocModel.flowAt`）。選んでいなければ、すべて
   const isFlow = isFlowPage(view);
-  const flowFilter = useFlowSel((s) => s.filter);
-  const setFlowFilter = useFlowSel((s) => s.setFilter);
-  const flowSel = useFlowSel((s) => s.sel);
-  // ボードのページ（F78）：「このフレーム｜すべて」。このフレーム＝いま選んでいるフレームのコメント（付け先が決まったもの：`DocModel.boardAt`）
   const isBoard = isBoardPage(view);
-  const boardFilter = useBoardSel((s) => s.filter);
-  const setBoardFilter = useBoardSel((s) => s.setFilter);
-  const boardCur = useBoardSel((s) => (s.key === view.key ? s.cur : null));
-  const boardFrames = useBoardSel((s) => (s.key === view.key ? (s.board?.frames ?? null) : null));
   // 見たものの一覧は、ここで読む（購読しない）：見たことになっても、パネルは、描き直さない。描き直すときの値を、カードに渡す
   const seen = useUi.getState().seen;
 
   const everyThread = view.topic.threads.filter((t) => t.page === view.page);
-  // 「このスライド」：いまのスライドの、コメント（位置から導く：`DocModel.slideOf`。位置が決まらないものは、「すべて」にだけ出る）。位置づけが済む前（`slideOf` なし）は、絞らない
-  const slideOf = model?.slideOf;
-  const thisSlide = deck && slideFilter === 'this' && !!slideOf;
-  const flowAt = model?.flowAt;
-  const thisFlow = isFlow && flowFilter === 'sel' && !!flowAt && !!flowSel;
-  const boardAt = model?.boardAt;
-  const thisBoard = isBoard && boardFilter === 'frame' && !!boardAt && !!boardCur;
-  const list = thisSlide
-    ? scopeToSlide(everyThread, slideOf, curSlide)
-    : thisFlow
-      ? scopeToFlow(everyThread, flowAt, flowSel)
-      : thisBoard
-        ? scopeToFrame(everyThread, boardAt, boardCur)
-        : everyThread;
+  // コメントの範囲（スライド・フロー・ボードのいまの軸：`threadScope.tsx`）
+  const scope = useThreadScope(view, model, everyThread);
+  const list = scope.list;
   const order = (a: Thread, b: Thread): number => docOrder(model, a.id, b.id);
   // 確認問題（未回答の質問）は、上に（スライド表示：答えの入力は、「このスライド」の先頭）
   const quizFirst = (a: Thread, b: Thread): number =>
@@ -261,75 +222,10 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   ];
   top.push(<LostDraft key="lost" />);
   if (deck && !view.readOnly) top.push(<SlideLabels key="slabels" view={view} />);
-  if (isBoard && boardFrames) {
-    const at = boardFrames.findIndex((f) => f.id === boardCur);
-    const f = boardFrames[at];
-    top.push(
-      <div className="bdscope" key="bdscope" data-bd-scope="">
-        {boardFilter === 'frame' && f ? (
-          <>
-            フレーム {at + 1}
-            <b>「{trunc(f.title, 24)}」</b>
-          </>
-        ) : (
-          COMMENT_TEXT.scopeAllHint
-        )}
-      </div>,
-    );
-    if (!view.readOnly) top.push(<SendPreview key="bdsend" view={view} />, <BoardLabels key="bdlabels" view={view} />);
-  }
-  if (deck && everyThread.length)
-    top.push(
-      <ScopeTabs
-        key="slfilter"
-        label="コメントの範囲"
-        dataAttr="data-slfilter"
-        current={slideFilter}
-        onPick={setSlideFilter}
-        tabs={[
-          { key: 'this', label: 'このスライド', count: scopeToSlide(everyThread, slideOf, curSlide).length },
-          { key: 'all', label: 'すべて', count: everyThread.length },
-        ]}
-      />,
-    );
-  if (isBoard && everyThread.length)
-    top.push(
-      <ScopeTabs
-        key="bdfilter"
-        label={COMMENT_TEXT.scopeLabel}
-        dataAttr="data-bdfilter"
-        current={boardFilter}
-        onPick={setBoardFilter}
-        tabs={[
-          {
-            key: 'frame',
-            label: COMMENT_TEXT.scopeFrame,
-            count: scopeToFrame(everyThread, boardAt, boardCur).length,
-            title: COMMENT_TEXT.scopeFrameTitle,
-          },
-          { key: 'all', label: COMMENT_TEXT.scopeAll, count: everyThread.length },
-        ]}
-      />,
-    );
-  if (isFlow && everyThread.length)
-    top.push(
-      <ScopeTabs
-        key="flfilter"
-        label="コメントの範囲"
-        dataAttr="data-flfilter"
-        current={flowFilter}
-        onPick={setFlowFilter}
-        tabs={[
-          {
-            key: 'sel',
-            label: '選んだもの',
-            count: scopeToFlow(everyThread, flowAt, flowSel).length,
-            title: '選んでいるカード・線のコメントだけ（選んでいなければ、すべて）',
-          },
-          { key: 'all', label: 'すべて', count: everyThread.length },
-        ]}
-      />,
-    );
+  top.push(scope.hint);
+  if (isBoard && !view.readOnly)
+    top.push(<SendPreview key="bdsend" view={view} />, <BoardLabels key="bdlabels" view={view} />);
+  top.push(scope.tabs);
   const body: ReactNode[] = [];
 
   // スレッドごと消した（F60）：消したカードの場所に、「元に戻す」の帯。次にあったカードの前へ（そのカードが、いまの切り替えにないときは、一覧の末尾・解決済みだけの切り替えでは、先頭）
@@ -360,25 +256,11 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
     if (composerNode) body.push(composerNode);
     body.push(<ThreadCard key={solo.id} view={view} thread={solo} full model={model} seen={seen} editing={editing} />);
   } else {
-    if (!list.length && !composerNode && thisSlide && everyThread.length)
+    if (!list.length && !composerNode && scope.on && everyThread.length && scope.emptyScoped)
       body.push(
-        <div className="empty" key="empty-slide">
-          <p>このスライドには、コメントがありません。</p>
-          <p>「すべて」で、ほかのスライドのコメントを見られます。</p>
-        </div>,
-      );
-    else if (!list.length && !composerNode && thisBoard && everyThread.length)
-      body.push(
-        <div className="empty" key="empty-board">
-          <p>{COMMENT_TEXT.emptyFrame}</p>
-          <p>{COMMENT_TEXT.emptyFrameMore}</p>
-        </div>,
-      );
-    else if (!list.length && !composerNode && thisFlow && everyThread.length)
-      body.push(
-        <div className="empty" key="empty-flow">
-          <p>選んだカード・線には、コメントがありません。</p>
-          <p>「すべて」で、ほかのカード・線のコメントを見られます。</p>
+        <div className="empty" key="empty-scoped">
+          <p>{scope.emptyScoped[0]}</p>
+          <p>{scope.emptyScoped[1]}</p>
         </div>,
       );
     else if (!list.length && !composerNode)
@@ -389,23 +271,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
           </div>
         ) : (
           <div className="empty" key="empty">
-            {isBoard ? (
-              <>
-                <p>{COMMENT_TEXT.emptyHint}</p>
-                <p>{COMMENT_TEXT.emptyHintLabel}</p>
-              </>
-            ) : isFlow ? (
-              <p>{EMPTY_HINT_FLOW}</p>
-            ) : (
-              <>
-                <p>{deck ? EMPTY_HINT_SLIDE : EMPTY_HINT}</p>
-                <p>{deck ? EMPTY_HINT_SLIDE_LABEL : EMPTY_HINT_BLOCK}</p>
-                <details className="empty-more">
-                  <summary>ほかの付け方</summary>
-                  <p>{EMPTY_HINT_MORE}</p>
-                </details>
-              </>
-            )}
+            {scope.emptyAll}
           </div>
         ),
       );
@@ -529,7 +395,7 @@ function DoneRow({ thread: t, num }: { thread: Thread; num: number | undefined }
       }}
     >
       {num !== undefined ? <span className="no resolved">{String(num)}</span> : null}
-      <span className="dr-q">{trunc(quoteOf(t) || (t.anchor?.board ? refLabel(t.anchor.board) : ''), 30)}</span>
+      <span className="dr-q">{trunc(quoteOf(t), 30)}</span>
       <span className="dr-last">{lastSpeech(t)}</span>
       <ChevronRight aria-hidden="true" focusable="false" />
     </button>

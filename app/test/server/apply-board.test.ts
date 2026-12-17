@@ -23,7 +23,7 @@ import {
   SVG,
 } from '../support/board';
 import { solidPng } from '../support/png';
-import { makeTopic, type Project, removeProject, tempProject } from './helpers';
+import { makeTopic, type Project, removeProject, tempProject, treeText } from './helpers';
 
 let p: Project;
 beforeEach(() => {
@@ -36,19 +36,7 @@ const dir = () => path.join(p.dir, '.rikai', 'demo');
 const boardFile = (v: number, page = 'root') => path.join(dir(), 'pages', page, `v${v}.board.json`);
 const boardAt = (v: number, page = 'root'): Board => readBoard(fs.readFileSync(boardFile(v, page), 'utf8')) as Board;
 /** トピックの全ファイル（相対パス → 中身の文字）。何も書かれなかったことの確認に使う */
-const snapshot = (): Record<string, string> => {
-  const out: Record<string, string> = {};
-  const walk = (d: string): void => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      if (e.name === '.lock') continue;
-      const f = path.join(d, e.name);
-      if (e.isDirectory()) walk(f);
-      else if (e.isFile()) out[path.relative(dir(), f)] = fs.readFileSync(f, 'latin1');
-    }
-  };
-  walk(dir());
-  return out;
-};
+const snapshot = (): Record<string, string> => treeText(dir(), 'latin1');
 const errorsOf = (payload: unknown): string[] => {
   const before = snapshot();
   try {
@@ -182,7 +170,7 @@ test('rev は、フレームの id ごと：別のフレームが、前の画像
 
 // ---- 上書きの拒否 ----
 
-test('同じ名前・同じ大きさ・更新時刻を元に戻した上書きも、検査のキャッシュに騙されず、400（鍵に、ctime・inode も含める）', () => {
+test('同じ名前・同じ大きさ・更新時刻を元に戻した上書きも、400（更新時刻ではなく、中身のハッシュで見る）', () => {
   putBoard3Images(p, 'demo');
   const file = path.join(p.dir, '.rikai', 'demo', 'assets', 's1.png');
   fs.utimesSync(file, 1_700_000_000, 1_700_000_000); // 秒の整数：あとで、同じ値に、正確に戻せる
@@ -220,6 +208,22 @@ test('hist にある古い名前を、別の中身で再利用するのも 400�
   putAsset(p, 'demo', 'a.png', png(10)); // 元の中身に戻す
   revise({ frames: [frame('a', 'a.png', 'A')] });
   expect(boardAt(4).frames[0]?.asset?.rev).toBe(3);
+});
+
+test('同じ名前で中身が変わった画像は、いったん消して入れ直しても、別のボードのページが使う名前でも 400（名前は、トピックの中で 1 つの中身）', () => {
+  putBoard3Images(p, 'demo');
+  revise(BOARD3);
+  // v3：s1.png のフレームを消す。そのあと、s1.png を別の中身で上書きして、入れ直す
+  revise({ frames: [BOARD3.frames[1], BOARD3.frames[2]] });
+  putAsset(p, 'demo', 's1.png', png(222));
+  expect(errorsOf({ revisions: [{ page: 'root', board: BOARD3 }] })).toEqual([
+    'revisions[0].board.frames[0].image: 前の版から、同じ名前で中身が変わっています。新しい名前で保存してください（s1.png）',
+  ]);
+  // 別のボードのページ：同じ名前の、別の中身
+  const sub = { frames: [frame('x', 's1.png', '別のページ')] };
+  expect(errorsOf({ pages: [{ id: 'sub', title: '子', board: sub }] })).toEqual([
+    'pages[0].board.frames[0].image: 前の版から、同じ名前で中身が変わっています。新しい名前で保存してください（s1.png）',
+  ]);
 });
 
 // ---- 画像の検査 ----
@@ -584,12 +588,13 @@ test('threads[].anchor.board の誤り：存在しない id・ボードでない
   ).toEqual([
     'threads[0].anchor.board.marks[0].kind は、AI が付ける印には pen を使えません（pin・arrow・rect・ellipse）',
   ]);
-  // quote は、手がかり（Markdown 以外では使わない）：ボードの位置と、同居してよい（誤りではない）
+  // quote は、断らない（画面の経路は `quote: ''` を送る）が、保存しない：ボードの位置は、文を持たない
   expect(() =>
     p.agent.cmdApply('demo', {
       threads: [{ page: 'root', body: 'x', anchor: { board: { frame: { id: 'splash' } }, quote: '文' } }],
     }),
   ).not.toThrow();
+  expect(p.store.loadThreads('demo').threads.at(-1)?.anchor).toMatchObject({ quote: '', prefix: '', blockId: '' });
   for (const k of ['rect', 'sel', 'slide', 'flow'])
     expect(
       one({
@@ -607,7 +612,11 @@ test('threads[].anchor.board を、ボードでないページ（Markdown）に�
     p.agent.cmdApply('md', { threads: [{ page: 'root', body: 'x', anchor: { board: { frame: { id: 'a' } } } }] }),
   ).toThrow('threads[0].anchor.board は、ボードのページにだけ付けられます（root は Markdown のページです）');
   expect(errorsOf({ threads: [{ page: 'root', body: 'x', anchor: { flow: { kind: 'card', id: 'a' } } }] })).toEqual([
-    'threads[0].anchor.flow は、フローのページにだけ付けられます（root は ボード のページです）',
+    'threads[0].anchor.flow は、フローのページにだけ付けられます（root は ボードのページです）',
+  ]);
+  // slide は、ボードのページにも付けられない：誤りの文には、ボードのページと出る（Markdown と言わない）
+  expect(errorsOf({ threads: [{ page: 'root', body: 'x', anchor: { slide: { id: 's1' } } }] })).toEqual([
+    'threads[0].anchor.slide は、HTML のページにだけ付けられます（root は ボードのページです）',
   ]);
 });
 

@@ -8,13 +8,14 @@
 // **ID**：フレームの `id` が、コメントの付け先。AI が、版をまたいで保つ（変えない・使い回さない）。**画像の名前も、印の付け先の鍵**：同じ名前の画像の中身は、変えない（変えるなら、新しい名前で。`id` は同じまま）。
 // **用語**：ここの「フレーム」は、ボードのフレーム（`BoardFrame`）。html-app の枠（`iframe`）ではない（docs は、必ず、書き分ける）。
 
-import { CANDIDATES_MAX, LOCATE_NEAR, normTitle, similarity, titleNear } from './anchor';
+import { ANCHOR_LABEL_MAX, titleMatches } from './anchor';
 import { isSafeAssetName } from './assetName';
 import { hasMarks } from './boardMarks';
 import { alignById } from './diff';
-import { byteLength, flat, int } from './frame-check';
-import { reveal, SHOWN_ESCAPE } from './reveal';
-import type { BoardFrameRef, BoardRef, Thread } from './types';
+import { byteLength, flat, int, isObj, type Obj } from './frame-check';
+import { own, textOf, unknownKey } from './norm';
+import { reveal } from './reveal';
+import type { Anchor, BoardFrameRef, BoardRef, Thread } from './types';
 
 // ---- 上限・定数 ----
 
@@ -26,7 +27,7 @@ export const BOARD_CAPTION_MAX = 300;
 export const BOARD_NOTE_MAX = 200;
 export const BOARD_CHANGE_MAX = 300;
 /** `Anchor.board.frame.title`（手がかり）の上限（`Anchor.label` と同じ） */
-export const BOARD_REF_TITLE_MAX = 120;
+export const BOARD_REF_TITLE_MAX = ANCHOR_LABEL_MAX;
 /** 保存する 1 つの版（`serializeBoard` の文字。`asset`・`hist` を含む）の大きさの上限（UTF-8 のバイト数） */
 export const BOARD_JSON_MAX = 512 * 1024;
 /** 画像の版の履歴（`asset.hist`）の上限（古いものから落とす） */
@@ -101,66 +102,13 @@ export interface Board {
 
 // ---- 検査（境界で一度だけ） ----
 
-type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-/** 自分の持つキーだけを読む（継承したキー・`__proto__` を、値として拾わない） */
-const own = (o: Obj, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
-/** 文字数（コードポイント）。見える化した `\uXXXX`・`\u{XXXXX}` は 1 字 */
-const cpLength = (s: string): number => Array.from(s.replace(SHOWN_ESCAPE, '.')).length;
-/** 検査の前の、長さの下限の見積もり：見える化は、1 字を最大 10 字にする。これを超えるものは、見える化の前に断る（巨大な文字列を処理しない） */
-const RAW_FACTOR = 12;
-
 const BOARD_KEYS = ['aspect', 'frames'] as const;
 const FRAME_KEYS = ['id', 'image', 'title', 'caption', 'note', 'change', 'asset'] as const;
 /** 座標・印・大きさのキー：書けない（印は、人が、画面で書く） */
-const GEOMETRY_KEYS = ['x', 'y', 'w', 'h', 'pos', 'position', 'width', 'height', 'left', 'top', 'size', 'marks'];
-
-/** 未知のキーの文言：キーの名前だけ（見える形・40 字まで）。近い名前があれば、それを案内する。座標・印は、書けない */
-function unknownKey(w: string, key: string, allowed: readonly string[]): string {
-  const shown = Array.from(flat(reveal(key)))
-    .slice(0, 40)
-    .join('');
-  const lower = key.toLowerCase();
-  if (GEOMETRY_KEYS.includes(lower))
-    return `${w}.${shown} は使えません（座標・印は書けません。印は、人が画面で書きます）`;
-  let best: string | null = null;
-  let score = 0.5;
-  for (const k of allowed) {
-    const s = similarity(lower, k);
-    if (s >= score) {
-      best = k;
-      score = s;
-    }
-  }
-  return `${w}.${shown} は使えません${best ? `。\`${best}\` では？` : `（使えるキー：${allowed.join('・')}）`}`;
-}
-
-/** 文字の項目（`flat(reveal())`・コードポイントで数える）。なければ（null・空）undefined。必須で、なければ・型が違えば、`errs` に積む */
-function textOf(o: Obj, key: string, max: number, w: string, errs: string[], required = false): string | undefined {
-  const v = own(o, key);
-  if (v == null) {
-    if (required) errs.push(`${w}.${key} が必要です`);
-    return undefined;
-  }
-  if (typeof v !== 'string') {
-    errs.push(`${w}.${key} は文字列で指定してください`);
-    return undefined;
-  }
-  if (v.length > max * RAW_FACTOR) {
-    errs.push(`${w}.${key} は ${max} 字まで`);
-    return undefined;
-  }
-  const s = flat(reveal(v));
-  if (!s) {
-    if (required) errs.push(`${w}.${key} が空`);
-    return undefined;
-  }
-  if (cpLength(s) > max) {
-    errs.push(`${w}.${key} は ${max} 字まで`);
-    return undefined;
-  }
-  return s;
-}
+const GEOMETRY = {
+  keys: ['x', 'y', 'w', 'h', 'pos', 'position', 'width', 'height', 'left', 'top', 'size', 'marks'],
+  hint: '座標・印は書けません。印は、人が画面で書きます',
+};
 
 /** 画像の拡張子（小文字。なければ ''） */
 const extOf = (name: string): string => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '');
@@ -252,7 +200,7 @@ export function normBoard(raw: unknown, w: string, errs: string[], opts: NormBoa
   }
   if (!lenient)
     for (const k of Object.keys(raw))
-      if (!(BOARD_KEYS as readonly string[]).includes(k)) errs.push(unknownKey(w, k, BOARD_KEYS));
+      if (!(BOARD_KEYS as readonly string[]).includes(k)) errs.push(unknownKey(w, k, BOARD_KEYS, GEOMETRY));
   const rawAspect = own(raw, 'aspect');
   let aspect: BoardAspect = '4:3';
   if (rawAspect != null) {
@@ -277,7 +225,7 @@ export function normBoard(raw: unknown, w: string, errs: string[], opts: NormBoa
       }
       if (!lenient)
         for (const k of Object.keys(f))
-          if (!(FRAME_KEYS as readonly string[]).includes(k)) errs.push(unknownKey(fw, k, FRAME_KEYS));
+          if (!(FRAME_KEYS as readonly string[]).includes(k)) errs.push(unknownKey(fw, k, FRAME_KEYS, GEOMETRY));
       const rawId = own(f, 'id');
       let id = '';
       if (rawId == null) errs.push(`${fw}.id が必要です`);
@@ -369,10 +317,13 @@ export type BoardNoThread = Pick<Thread, 'id' | 'page' | 'origin'> & {
   anchor: Pick<NonNullable<Thread['anchor']>, 'board'> | null;
 };
 
-const threadSeq = (id: string): number => {
+/** スレッド ID（`t<数>`）の数。この形でなければ null（呼ぶ側が、自分の既定の位置を決める） */
+export const threadSeq = (id: string): number | null => {
   const m = /^t(\d+)$/.exec(id);
-  return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+  return m ? Number(m[1]) : null;
 };
+
+const boardSeq = (id: string): number => threadSeq(id) ?? Number.MAX_SAFE_INTEGER;
 
 /**
  * **番号**＝そのフレーム（`frame.id`）の、人が作った・印が 1 つ以上あるコメントを、スレッドの作った順（`t<数>` の数）に並べた、1 からの位置。**画像の版（`image`）をまたいで数える**。
@@ -388,10 +339,17 @@ export function boardNo(
     .filter(
       (t) => t.page === page && t.origin === 'user' && t.anchor?.board?.frame.id === frameId && hasMarks(t.anchor),
     )
-    .sort((a, b) => threadSeq(a.id) - threadSeq(b.id));
+    .sort((a, b) => boardSeq(a.id) - boardSeq(b.id));
   const at = counted.findIndex((t) => t.id === threadId);
   return at < 0 ? null : at + 1;
 }
+
+/**
+ * フレーム全体を指す位置（ラベル・全体へのコメント）：`board` があり、印（`marks`）がなく、文・要素・範囲を持たない。
+ * 画面（`boardThreads`）とサーバー（`actions`）が、この 1 つの関数を使う
+ */
+export const isFrameWide = (a: Anchor | null | undefined): boolean =>
+  !!a?.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
 
 /**
  * **送る画像に入る印を持つコメントか**：人が作った・印がある・**最初の発言が、自分の（人の）未送信の発言**（印は、最初の発言と同時に作られる：送信済みの印は、もう送った）・未解決。
@@ -438,24 +396,15 @@ export function locateBoard(ref: BoardFrameRef, board: Board): BoardLoc {
     const img = imageOf(ref, found);
     return { state: img.image === 'same' ? 'same' : 'older', index: at, candidates: [], ...img };
   }
-  const title = typeof ref.title === 'string' ? normTitle(ref.title) : '';
-  if (!title) return orphan;
-  const same: number[] = [];
-  const scored: Array<{ i: number; score: number }> = [];
-  board.frames.forEach((f, i) => {
-    if (normTitle(f.title) === title) same.push(i);
-    const score = titleNear(title, f.title);
-    if (score >= LOCATE_NEAR) scored.push({ i, score });
-  });
+  const { same, near } = titleMatches(
+    ref.title,
+    board.frames.map((f) => f.title),
+  );
   if (same.length === 1) {
     const i = same[0] as number;
     return { state: 'moved', index: i, candidates: [], ...imageOf(ref, board.frames[i] as BoardFrame) };
   }
-  const candidates = scored
-    .sort((a, b) => b.score - a.score || a.i - b.i)
-    .slice(0, CANDIDATES_MAX)
-    .map((x) => x.i);
-  return candidates.length ? { state: 'review', index: candidates[0] as number, candidates } : orphan;
+  return near.length ? { state: 'review', index: near[0] as number, candidates: near } : orphan;
 }
 
 // ---- 版の突き合わせ ----

@@ -8,14 +8,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MARK_KIND_NAME } from '../../../shared/boardMarks';
 import type { BoardMark } from '../../../shared/types';
 import { useMutations } from '../../api/mutations';
-import { addDraftMark, eraseDraft, type FrameCtx, setDragHook, useBoardDraw } from '../../store/boardDraw';
+import type { Box } from '../../lib/geom';
+import { addDraftMark, type FrameCtx, setDragHook, useBoardDraw } from '../../store/boardDraw';
 import { toast, useUi } from '../../store/ui';
 import type { MarkEntry } from '../boardThreads';
 import { kindsText } from '../commentText';
-import { markAnchor, markShape } from '../markGeom';
+import { MarkPaths, SelBox } from '../MarkPaths';
+import { markAnchor, markShape, marksBox, pct } from '../markGeom';
 import { DRAW_TEXT } from './drawText';
-import { applyErase, erasable } from './eraser';
-import { type ClientBox, groupOf, hitIndexes, type MarkTool, markFromGesture, sampleSegment, toNorm } from './tools';
+import { eraseMarks, hitsAt } from './eraser';
+import { groupOf, type MarkTool, markFromGesture, sampleSegment, toNorm } from './tools';
 
 interface Props {
   slug: string;
@@ -44,7 +46,6 @@ interface Drag {
   warned: boolean;
 }
 
-const pct = (v: number): string => `${Math.round(v * 10000) / 100}%`;
 /** ペンの、点を足す最小の間隔（画面の px） */
 const PEN_GAP = 2;
 /** 消しゴムの、当たる範囲（画面の px） */
@@ -53,31 +54,6 @@ const ERASE_REACH = 10;
 const RAW_MAX = 4096;
 
 const NO_HITS: ReadonlyMap<string, ReadonlySet<number>> = new Map();
-
-/** 印のパス（白い縁取り → 色。画面の `BoardMarkLayer` と同じ形） */
-function Paths({ marks, W, H, ghost }: { marks: readonly BoardMark[]; W: number; H: number; ghost?: boolean }) {
-  return (
-    <>
-      {marks.map((m, i) => {
-        const s = markShape(m, W, H);
-        return (
-          // biome-ignore lint/suspicious/noArrayIndexKey: 組の印は、順に並ぶだけ（並べ替え・途中の挿入はない）
-          <g key={i} className={ghost ? 'bd-ghost' : undefined}>
-            <path d={s.d} fill="none" stroke="#fff" strokeWidth={s.halo} strokeLinecap="round" strokeLinejoin="round" />
-            <path
-              d={s.d}
-              fill={s.fill ?? 'none'}
-              stroke={s.stroke}
-              strokeWidth={s.width}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </g>
-        );
-      })}
-    </>
-  );
-}
 
 export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
   const tool = useBoardDraw((s) => s.tool);
@@ -129,33 +105,32 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: 道具・フレーム・画像が替わったときだけ
   useEffect(() => stop, [tool, ctx.frame.id, ctx.image]);
 
-  const box = (): ClientBox | null => layer.current?.getBoundingClientRect() ?? null;
+  const box = (): Box | null => layer.current?.getBoundingClientRect() ?? null;
 
   /** 消しゴム：点 `p`（正規化）に当たる、未送信の印を、`d.hits` に足す。当たったのが、消せない印なら、1 回だけ通知する */
-  const eraseAt = (d: Drag, p: readonly [number, number], b: ClientBox): void => {
+  const eraseAt = (d: Drag, p: readonly [number, number], b: Box): void => {
     const { ctx: c, entries: es, aspect: a } = latest.current;
-    const tol = ERASE_REACH / b.width;
-    const add = (key: string, idx: number[]): void => {
-      if (!idx.length) return;
+    const { hits, sentTouched } = hitsAt({
+      group: groupOf(useUi.getState().composer?.anchor, c.frame.id, c.image),
+      entries: es,
+      image: c.image,
+      threads: c.threads,
+      p,
+      tol: ERASE_REACH / b.width,
+      aspect: a,
+    });
+    for (const [key, idx] of hits) {
       const set = d.hits.get(key) ?? new Set<number>();
       for (const i of idx) set.add(i);
       d.hits.set(key, set);
-    };
-    const mine = groupOf(useUi.getState().composer?.anchor, c.frame.id, c.image);
-    if (mine) add('draft', hitIndexes(mine, p, tol, a));
-    for (const e of es ?? []) {
-      if (e.image !== c.image) continue;
-      const idx = hitIndexes(e.marks, p, tol, a);
-      if (!idx.length) continue;
-      if (erasable(c.threads.find((t) => t.id === e.tid))) add(e.tid, idx);
-      else if (!d.warned) {
-        d.warned = true;
-        toast(DRAW_TEXT.eraseSent);
-      }
+    }
+    if (sentTouched && !d.warned) {
+      d.warned = true;
+      toast(DRAW_TEXT.eraseSent);
     }
   };
 
-  const feed = (d: Drag, e: PointerEvent, b: ClientBox): void => {
+  const feed = (d: Drag, e: PointerEvent, b: Box): void => {
     const p = toNorm(e.clientX, e.clientY, b);
     if (!p) return;
     d.minX = Math.min(d.minX, e.clientX);
@@ -236,16 +211,17 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
     if (done.tool === 'eraser') {
       const draft = done.hits.get('draft');
       done.hits.delete('draft');
-      if (draft) eraseDraft(c, draft);
       const n = (draft?.size ?? 0) + [...done.hits.values()].reduce((x, s) => x + s.size, 0);
       if (!n) return;
-      void applyErase({
+      void eraseMarks({
+        ctx: c,
+        draft,
         hits: done.hits,
         threads: c.threads,
         slug,
         page: c.page,
         actions: { marks: saveMarks, delete: remove },
-      }).then((saved) => toast(DRAW_TEXT.erased((draft?.size ?? 0) + saved)));
+      });
       return;
     }
     const m = markFromGesture({
@@ -263,16 +239,7 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
   const nextNo = useMemo(() => (entries ?? []).filter((e) => e.no !== null).length + 1, [entries]);
   const shown = group ?? [];
   const anchor = markAnchor(shown);
-  const box2 = useMemo(() => {
-    const pts = shown.flatMap((m) => m.points);
-    if (!pts.length) return null;
-    return [
-      Math.min(...pts.map((p) => p[0])),
-      Math.min(...pts.map((p) => p[1])),
-      Math.max(...pts.map((p) => p[0])),
-      Math.max(...pts.map((p) => p[1])),
-    ] as const;
-  }, [shown]);
+  const selBox = useMemo(() => marksBox(shown), [shown]);
   const erasing = useMemo(() => {
     const out: { key: string; mark: BoardMark }[] = [];
     for (const [k, idx] of hitView) {
@@ -309,20 +276,9 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
       }}
     >
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
-        <Paths marks={shown} W={W} H={H} />
-        {box2 ? (
-          <rect
-            className="bd-selbox"
-            x={box2[0] * W}
-            y={box2[1] * H}
-            width={(box2[2] - box2[0]) * W}
-            height={(box2[3] - box2[1]) * H}
-            fill="none"
-            strokeDasharray="6 5"
-            vectorEffect="non-scaling-stroke"
-          />
-        ) : null}
-        {preview ? <Paths marks={[preview]} W={W} H={H} /> : null}
+        <MarkPaths marks={shown} W={W} H={H} />
+        {selBox ? <SelBox box={selBox} W={W} H={H} /> : null}
+        {preview ? <MarkPaths marks={[preview]} W={W} H={H} /> : null}
         {erasing.map(({ key, mark }) => {
           const s = markShape(mark, W, H);
           return (

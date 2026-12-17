@@ -6,6 +6,7 @@ import { type ResolvedTheme, resolvedTheme } from '../../lib/theme';
 
 type Done = { ok: true; svg: SVGSVGElement; notes: string[] } | { ok: false; message: string };
 
+// キャッシュの上限・キーの式は、`mermaid.ts` と同じ形だが、共通にしない：覚える中身（ここは、失敗の表示も覚える）と、描いている間の守り（ここは、描いたあとにブロックを確かめる）が違う。
 const CACHE_MAX = 60;
 const cache = new Map<string, Done>();
 const key = (theme: string, src: string): string => `${theme}\n${src}`;

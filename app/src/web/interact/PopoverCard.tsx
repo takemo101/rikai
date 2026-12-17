@@ -1,4 +1,4 @@
-// 最大表示（F74）の浮かぶカード（入力欄：`ComposerPopover`・スレッド：`ThreadPopover`）が、同じに使う外枠（`FloatCard`）と操作（`useCardActions`）。カードごとの違いは、種類（`max-pop-composer`／`max-pop-thread`）・名前・中身だけ。
+// 浮かぶカード（最大表示（F74）と、ボードの書き込みの表示で出る。入力欄：`ComposerPopover`・スレッド：`ThreadPopover`）が、同じに使う外枠（`FloatCard`）と操作（`useCardActions`）。カードごとの違いは、種類（`max-pop-composer`／`max-pop-thread`）・名前・中身だけ。
 import { X } from 'lucide-react';
 import { type ReactNode, type Ref, useContext, useMemo } from 'react';
 import { type PanelActions, PanelContext } from '../panel/panelContext';

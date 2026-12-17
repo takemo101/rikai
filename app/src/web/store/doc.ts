@@ -1,6 +1,7 @@
 // DocModel：本文（命令的な島）を描いたあとの、「どこに何があるか」。
 // **書くのは Article（Markdown の本文）・`htmlpage/pageComments.ts`（完全な HTML のページ：枠の中の位置）・`flow/useFlowComments.ts`（フローのページ：カード・線の位置）・`board/useBoardComments.ts`（ボードのページ：フレームの位置）。`App.tsx` は、本文がない案内のとき、`setModel(null)` で消すだけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
 // 本文の DOM は、React が差分更新しない島なので、要素への参照は、ここ経由で受け渡す（古いものは、epoch で見分ける）。枠の中の位置は、DOM を持てないので、枠の座標の矩形で持つ（`'frame'`）。
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { create } from 'zustand';
 import type { FollowReason } from '../../shared/reanchor';
 import type { Rect } from '../../shared/types';
@@ -234,6 +235,24 @@ export const useDoc = create<DocStore>()((set) => ({
 export function useDocFor(view: View | null): DocModel | null {
   const model = useDoc((s) => s.model);
   return model && view && model.key === view.key ? model : null;
+}
+
+/**
+ * 自分の書いた `DocModel` を出す窓口（`publish`）。離れたとき、まだ自分のものなら消す（ほかのページの本文が、すでに書き換えていれば、触らない）。
+ * 位置を測る部分は共通にしない：書き手ごとに違う
+ */
+export function useOwnModel(): (model: DocModel) => void {
+  const last = useRef<DocModel | null>(null);
+  useLayoutEffect(
+    () => () => {
+      if (last.current && useDoc.getState().model === last.current) useDoc.getState().setModel(null);
+    },
+    [],
+  );
+  return useCallback((model) => {
+    last.current = model;
+    useDoc.getState().setModel(model);
+  }, []);
 }
 
 let epoch = 0;

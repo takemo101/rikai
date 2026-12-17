@@ -27,7 +27,7 @@ export interface View {
 export function buildView(route: Route | null, topic: TopicState | undefined): View | null {
   if (!route || !topic) return null;
   const pages = topic.meta.pages;
-  const page = pages[route.page] ? route.page : 'root';
+  const page = Object.hasOwn(pages, route.page) ? route.page : 'root';
   const latest = pages[page]?.versions ?? 1;
   const version = (page === route.page ? route.version : null) || latest;
   return {

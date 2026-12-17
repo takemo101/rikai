@@ -49,6 +49,17 @@ interface Palette {
   paper: string;
 }
 
+/** 斜めの辺・縦の線の位置：`size`（幅に対する割合。`fixedSize=1` なら px。既定は 20）。幅の半分まで */
+const offsetOf = (v: DxVertex, def: number): number =>
+  v.style.flag('fixedSize', false)
+    ? Math.min(v.rect.w / 2, v.style.num('size', 20, 0, 100_000))
+    : v.rect.w * Math.min(0.5, v.style.num('size', def, 0, 0.5));
+
+/** 多角形・折れ線の `points` 属性 */
+const pointsAttr = (pts: readonly Pt[]): string => pts.map((p) => `${r2(p.x)},${r2(p.y)}`).join(' ');
+
+const poly = (pts: Pt[], attrs: Attrs): SVGElement => el('polygon', { points: pointsAttr(pts), ...attrs });
+
 export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
   const { theme, measure } = opts;
   const lit =
@@ -190,8 +201,8 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
       'text-anchor': anchor,
       transform: o.rotate ? `rotate(-90 ${r2(c.x)} ${r2(c.y)})` : undefined,
     });
+    const w = Math.max(...lines.map((l) => measure(l, fs, bold)), 0);
     if (o.bg && o.bg !== 'none') {
-      const w = Math.max(...lines.map((l) => measure(l, fs, bold)), 0);
       const bx = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2;
       g.append(el('rect', { x: r2(bx - 2), y: r2(top), width: r2(w + 4), height: r2(bh), fill: o.bg, stroke: 'none' }));
     }
@@ -203,7 +214,6 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
     });
     parent.append(g);
     if (lines.length) {
-      const w = Math.max(...lines.map((l) => measure(l, fs, bold)), 0);
       if (o.rotate) {
         grow(c.x - bh / 2, c.y - w / 2);
         grow(c.x + bh / 2, c.y + w / 2);
@@ -216,12 +226,6 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
   }
 
   // ---- 頂点 ----
-  /** 斜めの辺・縦の線の位置：`size`（幅に対する割合。`fixedSize=1` なら px。既定は 20）。幅の半分まで */
-  const offsetOf = (v: DxVertex, def: number): number =>
-    v.style.flag('fixedSize', false)
-      ? Math.min(v.rect.w / 2, v.style.num('size', 20, 0, 100_000))
-      : v.rect.w * Math.min(0.5, v.style.num('size', def, 0, 0.5));
-
   function drawVertex(v: DxVertex): void {
     const st = v.style;
     const r = v.rect;
@@ -516,10 +520,6 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
     root.append(g);
   }
 
-  function poly(pts: Pt[], attrs: Attrs): SVGElement {
-    return el('polygon', { points: pts.map((p) => `${r2(p.x)},${r2(p.y)}`).join(' '), ...attrs });
-  }
-
   // ---- 線 ----
   function drawEdge(e: DxEdge): void {
     const st = e.style;
@@ -583,7 +583,7 @@ export function buildSvg(model: DxModel, opts: SvgOptions): DrawioSvg {
           el('circle', { cx: r2(shape.circle.c.x), cy: r2(shape.circle.c.y), r: r2(shape.circle.r), ...common }),
         );
       else if (shape.filled) g.append(poly(shape.points, common));
-      else g.append(el('polyline', { points: shape.points.map((p) => `${r2(p.x)},${r2(p.y)}`).join(' '), ...common }));
+      else g.append(el('polyline', { points: pointsAttr(shape.points), ...common }));
     }
     for (const p of pts) grow(p.x, p.y);
     root.append(g);

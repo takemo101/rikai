@@ -1,6 +1,7 @@
-// ボードのコメント（F78・BD2）の、画面の言葉。**画面と書き出し（BD4）が、両方出す文は `lib/boardText.ts`**：ここは、コメントの画面（右のパネル・フレームの札・画像の上の丸）だけの文。
+// ボードのコメント（F78）の、画面の言葉。**画面と書き出しが、両方出す文は `lib/boardText.ts`**：ここは、コメントの画面（右のパネル・フレームの札・画像の上の丸）だけの文。
 // 用語：「フレーム」は、ボードのフレーム。「印」は、書き込みの印（F56 の「印を隠す」の印＝番号の丸とは別：docs は、書き分ける）。画像の版は「v2」（ページの版は「版」）。
 import type { BoardMarkKind } from '../../shared/types';
+import { revText } from '../lib/boardText';
 import type { Tone } from './boardThreads';
 
 export const COMMENT_TEXT = {
@@ -15,9 +16,6 @@ export const COMMENT_TEXT = {
   labelsLabel: (n: number): string => `フレーム ${n} への、ワンクリックのコメント`,
   frameComment: 'このフレーム全体にコメント',
   frameCommentTitle: 'このフレーム全体への、コメントを書きます（印を付けるコメントは、書き込みから）',
-  labelSent: 'すでに AI に送っています（取り消せません）',
-  labelAdded: (label: string): string =>
-    `「${label}」をコメントに追加しました。まだ AI には送られません（もう一度押すと取り消せます）`,
   // 空の状態
   emptyHint: 'フレームを選んで、「このフレーム全体にコメント」を押してください。',
   emptyHintLabel: '上のボタンで、このフレームへの一言（わかった・わからない）を、1 クリックで残せます。',
@@ -27,7 +25,7 @@ export const COMMENT_TEXT = {
   whole: 'フレーム全体',
   ask: 'AI の質問',
   // 版の追従
-  olderChip: (rev: number | null): string => (rev ? `${revLabel(rev)} への印` : '前の画像への印'),
+  olderChip: (rev: number | null): string => (rev ? `${revText(rev)} への印` : '前の画像への印'),
   olderChipTitle: '画像が新しくなりました。このコメントは、前の画像に付けたものです',
   movedChip: 'フレームが変わりました',
   orphanChip: 'フレームが見つかりません',
@@ -42,9 +40,6 @@ export const COMMENT_TEXT = {
     done: '解決済み',
   } satisfies Record<Tone, string>,
 } as const;
-
-/** 画像の版の札：「v2」 */
-export const revLabel = (rev: number): string => `v${rev}`;
 
 /** カードの「印の種類」の行：「四角」「ペン・矢印」 */
 export const kindsText = (kinds: readonly BoardMarkKind[], names: Readonly<Record<BoardMarkKind, string>>): string => {

@@ -6,23 +6,24 @@
 // ボードの書き込み（F79）：印のある入力欄は、最大表示でなくても、書き込みの view で、このカード（`MarkComposer`）に出す（`composerPopoverOn`）。位置は、印の外接（`popoverTarget.composerSpot`）。
 import { useEffect, useRef } from 'react';
 import { hasMarks } from '../../shared/boardMarks';
-import { MarkComposer } from '../board/draw/MarkComposer';
+import { useOutsideClose } from '../lib/outside';
 import type { View } from '../lib/view';
 import { Composer } from '../panel/Composer';
+import { MarkComposer } from '../panel/MarkComposer';
 import { useBoardDraw } from '../store/boardDraw';
 import { useDocFor } from '../store/doc';
 import { composerPopoverOn } from '../store/slices/stage';
 import { type ComposerState, useUi } from '../store/ui';
 import { FloatCard } from './PopoverCard';
 import { composerSpot } from './popoverTarget';
-import { useFloatPlace, useOutsideClose } from './useFloat';
+import { isInsideFloat, useFloatPlace } from './useFloat';
 
 export function ComposerPopover({ view }: { view: View }) {
   const composer = useUi((s) => s.composer);
   const on = useUi((s) => composerPopoverOn(s) && !view.readOnly);
   // ボードの書き込み：道具が「選択」以外の間は、画像の上を押しても（続けて描く：同じコメントの組）、カードを閉じない
   const drawing = useBoardDraw((s) => s.tool !== 'select') && hasMarks(composer?.anchor);
-  useOutsideClose(on && !drawing, () => useUi.getState().hideComposerPopover());
+  useOutsideClose(on && !drawing, () => useUi.getState().hideComposerPopover(), isInsideFloat);
   if (!on || !composer) return null;
   return <Card view={view} composer={composer} />;
 }

@@ -1,18 +1,17 @@
-// ボード（F78）の、画面の言葉（BD1：表示）。1 回きりの文は、それぞれの部品に書く。**画面と、書き出し（BD4）が、両方出す文は、ここに 1 つだけ置く**（書き出しは、画面と同じ言葉：手で同じにしない）。
+// ボード（F78）の、画面の言葉（表示）。1 回きりの文は、それぞれの部品に書く。**画面と、書き出しが、両方出す文は、ここに 1 つだけ置く**（書き出しは、画面と同じ言葉：手で同じにしない）。
 // 用語：ここの「フレーム」は、ボードのフレーム（画像 1 枚のコマ）。html-app の枠ではない。画面の言葉は「フレーム n」。画像の版は「v2」（ページの版は「版」）。
 import type { BoardView } from './boardNames';
 
 export const BOARD_TEXT = {
   // 画面全体
-  boardLabel: 'ストーリーボード',
   brokenFile: 'ボードの版のファイルを読めません（壊れています）。',
   // 上のバー
   viewsLabel: '表示の切り替え',
   sideHint: '一覧（☰）から、フレームを選べます',
   // グリッド
   gridLabel: 'フレームの一覧（グリッド）',
-  focusOpen: '書き込み',
-  focusOpenTitle: 'このフレームに、書き込みます（ペン・矢印などの印。ダブルクリック・Enter でも開けます）',
+  drawOpen: '書き込み',
+  drawOpenTitle: 'このフレームに、書き込みます（ペン・矢印などの印。ダブルクリック・Enter でも開けます）',
   noNote: '（メモなし）',
   // 画像
   noImage: '画像がありません',
@@ -48,7 +47,6 @@ export const BOARD_TEXT = {
   // 左の一覧
   listLabel: 'フレームの一覧',
   listHead: 'フレーム',
-  selected: '選択中',
 } as const;
 
 /** view の切り替えボタン：名前（`aria-label`・`title`）。**タブの文字は使わない**（アイコンだけ） */
@@ -67,5 +65,7 @@ export const frameName = (n: number, title: string): string => `フレーム ${n
 export const countText = (n: number): string => `フレーム ${n}`;
 /** 画像の版の札：「v2」 */
 export const revText = (rev: number): string => `v${rev}`;
+/** 画像の版の札の `title`：「画像の版：v2」（画面の札・一覧・書き出しが、同じ文を出す） */
+export const revTitle = (rev: number): string => `画像の版：${revText(rev)}`;
 /** 読み込めない画像の札：名前を添える（AI が置いた名前。React の文字として出す） */
 export const missingText = (name: string): string => `${BOARD_TEXT.noImage}（assets/${name}）`;

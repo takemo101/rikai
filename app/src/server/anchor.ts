@@ -84,14 +84,23 @@ export interface BoardCtx {
   w: string;
 }
 
-/** ボードの位置は、文・要素・範囲・スライド・フローの位置と、一緒に持てない（`Anchor.rect` は使わない：印の外接は、`marks` から求める） */
+/** ボードの位置は、要素・範囲・スライド・フローの位置と、一緒に持てない（`Anchor.rect` は使わない：印の外接は、`marks` から求める）。文（`quote` ほか）は、画面の経路が `quote: ''` を送るので、断らず、保存するときに捨てる（`NO_TEXT`） */
 const BOARD_EXCLUSIVE = ['rect', 'sel', 'slide', 'flow'] as const;
+
+/** ボードの位置を持つ `Anchor` の、文の欄：空。`where`・ラベルの重複（`isFrameWide`）は、`board` だけを見る（文は、効かない）ので、文が残ると、保存する形が 2 つになる */
+const NO_TEXT = { blockId: '', blockHash: '', blockTag: '', blockText: '', quote: '', prefix: '', suffix: '' };
+
+/** `anchor` にボードの位置を付ける（文の欄は空にする：`normAnchor` が、`board` を持つ位置にするのと同じ） */
+export function setBoardRef(anchor: Anchor, ref: BoardRef): void {
+  Object.assign(anchor, NO_TEXT);
+  anchor.board = ref;
+}
 
 /**
  * ボードのフレームを指す印（`Anchor.board`：F78・F79）の整形（画面からのコメント）：`frame`（`id`＝`BOARD_ID`・`image`＝`assets/` の中の画像の名前〔必須〕。手がかり：`n`・`title`・`rev`）と、`marks`（`normMarks`）。
  * 誤りは `ctx.errs` に積む（`ctx` がなければ、積まず、null）。手がかりは、保存するとき、サーバーが、最新のボードの値で付け直す（`boardRefOf`）
  */
-export function normBoardRef(v: unknown, ctx?: BoardCtx): BoardRef | null {
+function normBoardRef(v: unknown, ctx?: BoardCtx): BoardRef | null {
   const errs = ctx?.errs ?? [];
   const w = ctx?.w ?? 'anchor.board';
   const before = errs.length;
@@ -164,13 +173,17 @@ export function normAnchor(a: unknown, ctx?: BoardCtx): Anchor | null {
   const slide = board ? null : normSlide(o.slide);
   const flow = board ? null : normFlowRef(o.flow);
   return {
-    blockId: str(o.blockId, 40),
-    blockHash: str(o.blockHash, 40),
-    blockTag: str(o.blockTag, 16),
-    blockText: str(o.blockText, 200),
-    quote: str(o.quote, ANCHOR_QUOTE_MAX),
-    prefix: str(o.prefix, ANCHOR_CONTEXT_MAX),
-    suffix: str(o.suffix, ANCHOR_CONTEXT_MAX),
+    ...(board
+      ? NO_TEXT
+      : {
+          blockId: str(o.blockId, 40),
+          blockHash: str(o.blockHash, 40),
+          blockTag: str(o.blockTag, 16),
+          blockText: str(o.blockText, 200),
+          quote: str(o.quote, ANCHOR_QUOTE_MAX),
+          prefix: str(o.prefix, ANCHOR_CONTEXT_MAX),
+          suffix: str(o.suffix, ANCHOR_CONTEXT_MAX),
+        }),
     label: str(o.label, ANCHOR_LABEL_MAX),
     ...(rect ? { rect } : {}),
     ...(sel ? { sel } : {}),

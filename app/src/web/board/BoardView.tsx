@@ -3,7 +3,7 @@
 // 描いているボード（検査済み）は、`store/boardSel.ts` へ渡す（左のフレーム一覧が読む）。ページごとに、作り直す（`App.tsx` が `key` で）：版が進むときは、作り直さず、状態を保つ。
 // 描いているボードを外すのは、アンマウントのとき、**自分のページが、まだ入っているときだけ**（`boardSel.retract`）。← →（前・次のフレーム）は、ここで結ぶ（`boardNav.ts`）。
 // 比較は、前のページの版を取らない（`asset.hist`）：`usePage` は、いまの版だけ。
-// コメント（BD2）：`useBoardComments` が、`DocModel`（位置・番号・フレームごとの札）を書き、札・印の表を返す。各 view へ渡す。コメントを開く（`pickThread`）：右のパネルのカードを選ぶ・最大表示では、その場の浮かぶカード。
+// コメント：`useBoardComments` が、`DocModel`（位置・番号・フレームごとの札）を書き、札・印の表を返す。各 view へ渡す。コメントを開く（`pickThread`）：右のパネルのカードを選ぶ・最大表示では、その場の浮かぶカード。
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { readBoard } from '../../shared/board';
 import type { ArticleProps } from '../contracts';
@@ -15,6 +15,7 @@ import { BoardBar } from './BoardBar';
 import { BoardCompare } from './BoardCompare';
 import { BoardGrid } from './BoardGrid';
 import { BoardStage } from './BoardStage';
+import { leaveMarkComposer } from './boardEsc';
 import { useBoardKeys } from './boardNav';
 import { useBoardComments } from './useBoardComments';
 
@@ -32,7 +33,7 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
     if (!t) return;
     const ui = useUi.getState();
     ui.focusThread(t);
-    if (ui.max) ui.openPop(t.id);
+    ui.openPop(t.id); // 最大表示でなければ、何もしない（`openPop` が見る）
   }, []);
   // 描くのは、左の一覧と同じボードを、ストアへ渡したあと（描く前に入れる）
   const shown = useBoardSel((s) => s.key === view.key);
@@ -47,11 +48,7 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
     ui.setDrawView(mode === 'draw' && hasBoard);
     const c = ui.composer;
     const ref = c?.anchor.board;
-    if (c && ref?.marks?.length && !(mode === 'draw' && cur === ref.frame.id)) {
-      const empty = !ui.drafts.composer.trim() && !(ui.drafts.imgs.composer ?? []).length;
-      if (empty) ui.closeComposer();
-      else ui.hideComposerPopover();
-    }
+    if (c && ref?.marks?.length && !(mode === 'draw' && cur === ref.frame.id)) leaveMarkComposer(ui);
     if (mode !== 'draw') useBoardDraw.getState().setTool('select');
     return () => useUi.getState().setDrawView(false);
   }, [mode, cur, hasBoard]);

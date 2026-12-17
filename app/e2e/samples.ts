@@ -33,7 +33,7 @@ export const lines = (...l: string[]): string => `${l.join('\n')}\n`;
 // 画像（assets/ に置いた PNG）を含む資料の、画像の参照
 export const IMG_NAME = 'sample.png';
 
-// 縞（左は赤・右は青）の PNG を、zlib で作る（外部の画像は使わない）
+// PNG を、zlib で作る（外部の画像は使わない）
 function crc32(buf: Buffer): number {
   let c = ~0;
   for (const b of buf) {
@@ -50,6 +50,20 @@ function chunk(type: string, data: Buffer): Buffer {
   crc.writeUInt32BE(crc32(td));
   return Buffer.concat([len, td, crc]);
 }
+/** 8 ビット RGB の PNG。`rawRows` は、1 行ずつ「フィルターの 1 バイト（0）＋ 3×幅 バイト」を並べたもの。`level` は zlib の圧縮の段（0 は圧縮しない） */
+export function encodePng(w: number, h: number, rawRows: Buffer, { level }: { level?: number } = {}): Buffer {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(rawRows, level === undefined ? {} : { level })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 // 縞（左は赤・右は青）の PNG。幅・高さを指定できる
 export function makePng(w: number, h: number): Buffer {
   const row = Buffer.alloc(1 + w * 3);
@@ -65,18 +79,7 @@ export function makePng(w: number, h: number): Buffer {
       row[o + 2] = 200;
     }
   }
-  const raw = Buffer.concat(Array.from({ length: h }, () => row));
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', zlib.deflateSync(raw)),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
+  return encodePng(w, h, Buffer.concat(Array.from({ length: h }, () => row)));
 }
 
 // 灰色の地（230）に、緑の四角（0, 160, 0）が 1 つある PNG：範囲の位置・大きさを、画素で確かめる（拡大表示：F43）
@@ -95,15 +98,5 @@ export function makeSquarePng(w: number, h: number, sq: { x: number; y: number; 
     }
     rows.push(row);
   }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
+  return encodePng(w, h, Buffer.concat(rows));
 }

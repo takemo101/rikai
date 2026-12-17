@@ -7,7 +7,7 @@ import { edgeIdsOf, type Flow } from './flow';
 import type { FlowRef, Where } from './types';
 
 /** 配列の中の、1 つの項目（オブジェクト）の行の範囲（1 始まり・開始と終了を含む） */
-type LineRange = [number, number];
+export type LineRange = [number, number];
 
 /** `cards`・`edges` の各項目の行（保存した形の `vN.flow.json`）。配列の順 */
 export interface FlowIndex {
@@ -16,16 +16,20 @@ export interface FlowIndex {
   lines: string[];
 }
 
-/** 保存した文字から、カード・線の行を求める（1 回だけ走査） */
-export function indexFlow(text: string): FlowIndex {
+/**
+ * 保存した JSON の文字から、配列（`  "<キー>": [` の中）の各項目（4 字下げの `{` から `}`／`},`）の行を求める（1 回だけ走査）。`serializeFlow`・`serializeBoard` の書式（2 字下げ・4 字下げ）に依存する知識は、ここ 1 か所
+ */
+export function indexJsonItems<K extends string>(
+  text: string,
+  arrays: readonly K[],
+): { items: Record<K, LineRange[]>; lines: string[] } {
   const lines = text.split('\n');
-  const cards: LineRange[] = [];
-  const edges: LineRange[] = [];
+  const items = Object.fromEntries(arrays.map((k) => [k, [] as LineRange[]])) as Record<K, LineRange[]>;
   let into: LineRange[] | null = null;
   let start = 0;
   lines.forEach((line, i) => {
-    if (line === '  "cards": [') into = cards;
-    else if (line === '  "edges": [') into = edges;
+    const head = arrays.find((k) => line === `  "${k}": [`);
+    if (head !== undefined) into = items[head];
     else if (line === '  ],' || line === '  ]') into = null;
     else if (into && line === '    {') start = i + 1;
     else if (into && (line === '    }' || line === '    },') && start > 0) {
@@ -33,7 +37,13 @@ export function indexFlow(text: string): FlowIndex {
       start = 0;
     }
   });
-  return { cards, edges, lines };
+  return { items, lines };
+}
+
+/** 保存した文字から、カード・線の行を求める（1 回だけ走査） */
+export function indexFlow(text: string): FlowIndex {
+  const { items, lines } = indexJsonItems(text, ['cards', 'edges']);
+  return { cards: items.cards, edges: items.edges, lines };
 }
 
 /**

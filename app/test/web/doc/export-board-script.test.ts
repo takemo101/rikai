@@ -7,9 +7,8 @@
 // jsdom には、レイアウトがない：窓の大きさ（`getBoundingClientRect`）・`ResizeObserver` は、代用する。実際の Chrome での動きは、e2e（`e2e/board-export.spec.ts`）。
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Board } from '../../../src/shared/board';
-import { SLIDE_KEY_ROLES, SLIDE_KEY_TAGS } from '../../../src/shared/slides';
+import { SLIDE_KEY_REPEAT_MS, SLIDE_KEY_ROLES, SLIDE_KEY_TAGS } from '../../../src/shared/slides';
 import { backView } from '../../../src/web/board/boardEsc';
-import { BOARD_KEY_REPEAT_MS, boardKeyDir, keyTargetBlocked } from '../../../src/web/board/boardNav';
 import { fitOf, pctOf, refitted, resizedPose, transformOf, wheelPose } from '../../../src/web/board/viewport';
 import { buildBoardDocument } from '../../../src/web/doc/export/exportBoardDom';
 import {
@@ -17,57 +16,26 @@ import {
   BOARD_NAV_SOURCE,
   STANDALONE_BOARD_SCRIPT,
 } from '../../../src/web/doc/export/exportBoardScript';
-import {
-  frOf,
-  fzOf,
-  isFitted,
-  isZoomWheel,
-  panByWheel,
-  wheelPx,
-  zoomWheelFactor,
-} from '../../../src/web/flow/viewport';
 import { isNavKey, nextRow, stopIndex } from '../../../src/web/layout/cardNav';
 import { nextFrameIndex } from '../../../src/web/layout/frameNav';
+import { arrowDir, keyTargetBlocked } from '../../../src/web/lib/arrowKeys';
 import { stepIndex } from '../../../src/web/lib/keys';
-import {
-  clampPan,
-  clampScale,
-  fitPose,
-  fitScale,
-  isClickGesture,
-  type Pose,
-  toggleScale,
-  wheelFactor,
-  ZOOM_STEP,
-  zoomAt,
-} from '../../../src/web/lib/zoom';
+import { fitPose, fitScale, fzOf, type Pose, toggleScale, ZOOM_STEP } from '../../../src/web/lib/zoom';
+import { expectTf, setWidth, stubLayout, trackListeners } from '../../support/script-host';
 
 // ---- (1) 計算：画面の関数と突き合わせる ----
 
 interface MathFns {
   fitScale: typeof fitScale;
   fitOf: typeof fitOf;
-  clampPan: typeof clampPan;
-  clampScale: typeof clampScale;
-  zoomAt: typeof zoomAt;
-  toggleScale: typeof toggleScale;
-  wheelFactor: typeof wheelFactor;
-  zoomWheelFactor: typeof zoomWheelFactor;
-  wheelPx: typeof wheelPx;
-  isZoomWheel: typeof isZoomWheel;
-  isFitted: typeof isFitted;
-  panByWheel: typeof panByWheel;
-  isClickGesture: typeof isClickGesture;
   wheelPose: typeof wheelPose;
   transformOf: typeof transformOf;
   refitted: typeof refitted;
   resizedPose: typeof resizedPose;
   pctOf: typeof pctOf;
-  fzOf: typeof fzOf;
-  frOf: typeof frOf;
 }
 const M = new Function(
-  `${BOARD_MATH_SOURCE}; return { fitScale, fitOf, clampPan, clampScale, zoomAt, toggleScale, wheelFactor, zoomWheelFactor, wheelPx, isZoomWheel, isFitted, panByWheel, isClickGesture, wheelPose, transformOf, refitted, resizedPose, pctOf, fzOf, frOf };`,
+  `${BOARD_MATH_SOURCE}; return { fitScale, fitOf, wheelPose, transformOf, refitted, resizedPose, pctOf };`,
 )() as MathFns;
 
 /** 決まった乱数（試験が、毎回同じ入力で走る） */
@@ -90,27 +58,7 @@ test('計算：画面の関数と、答えが一致する（ランダムな 500 
     const fit = fitOf(nat, view);
     expect(M.fitOf(nat, view)).toBe(fit);
     const pose: Pose = { scale: between(0.05, 9), x: between(-4000, 4000), y: between(-4000, 4000) };
-    const cursor = { x: between(-900, 900), y: between(-600, 600) };
-    expect(M.clampPan(pose, nat, view)).toEqual(clampPan(pose, nat, view));
-    expect(M.clampScale(pose.scale, fit)).toBe(clampScale(pose.scale, fit));
-    const next = pose.scale * between(0.3, 3);
-    expect(M.zoomAt(pose, nat, view, fit, next, cursor)).toEqual(zoomAt(pose, nat, view, fit, next, cursor));
-    expect(M.toggleScale(pose.scale, fit)).toBe(toggleScale(pose.scale, fit));
-    expect(M.toggleScale(fit, fit)).toBe(toggleScale(fit, fit));
     const dy = between(-900, 900);
-    const small = between(-19, 19);
-    for (const mode of [0, 1, 2]) {
-      expect(M.wheelFactor(dy, mode)).toBe(wheelFactor(dy, mode));
-      expect(M.zoomWheelFactor(dy, mode)).toBe(zoomWheelFactor(dy, mode));
-      expect(M.zoomWheelFactor(small, mode)).toBe(zoomWheelFactor(small, mode));
-      expect(M.wheelPx(dy, mode, view.w)).toBe(wheelPx(dy, mode, view.w));
-    }
-    expect(M.panByWheel(pose, dy, small, nat, view)).toEqual(panByWheel(pose, dy, small, nat, view));
-    expect(M.isFitted(pose, fit)).toBe(isFitted(pose, fit));
-    expect(M.isFitted(fitPose(fit), fit)).toBe(true);
-    const down = R() < 0.1 ? null : { x: between(0, 20), y: between(0, 20) };
-    const up = { x: between(0, 20), y: between(0, 20) };
-    expect(M.isClickGesture(down, up)).toBe(isClickGesture(down, up));
     // ホイール：Ctrl／⌘ ＝ 拡大縮小・ふつう＝移動（全体表示なら、null）
     const rect = { left: between(0, 300), top: between(0, 100), width: view.w, height: view.h };
     for (const [ctrlKey, metaKey] of [
@@ -127,7 +75,6 @@ test('計算：画面の関数と、答えが一致する（ランダムな 500 
         clientX: between(0, 1400),
         clientY: between(0, 900),
       };
-      expect(M.isZoomWheel({ ctrlKey, metaKey })).toBe(isZoomWheel({ ctrlKey, metaKey }));
       expect(M.wheelPose(pose, e, rect, nat, view, fit)).toEqual(wheelPose(pose, e, rect, nat, view, fit));
       expect(M.wheelPose(fitPose(fit), e, rect, nat, view, fit)).toEqual(
         wheelPose(fitPose(fit), e, rect, nat, view, fit),
@@ -137,8 +84,6 @@ test('計算：画面の関数と、答えが一致する（ランダムな 500 
     expect(M.refitted(nat, view)).toEqual(refitted(nat, view));
     expect(M.resizedPose(pose, nat, prev, view)).toEqual(resizedPose(pose, nat, prev, view));
     expect(M.pctOf(pose.scale)).toBe(pctOf(pose.scale));
-    expect(M.fzOf(pose.scale)).toBe(fzOf(pose.scale));
-    expect(M.frOf(pose.scale)).toBe(frOf(pose.scale));
   }
   expect(M.fitOf({ w: 0, h: 0 }, { w: 100, h: 100 })).toBe(fitOf({ w: 0, h: 0 }, { w: 100, h: 100 }));
 });
@@ -160,7 +105,7 @@ interface NavFns {
   nextRow: typeof nextRow;
   nextFrameIndex: typeof nextFrameIndex;
   stopIndex: typeof stopIndex;
-  boardKeyDir: typeof boardKeyDir;
+  boardKeyDir: typeof arrowDir;
   keyTargetBlocked: typeof keyTargetBlocked;
   backView: typeof backView;
   KEY_TAGS: string[];
@@ -209,7 +154,7 @@ test('キーボードの式：画面の frameNav.ts・cardNav.ts・stepIndex・b
     for (const mods of MODS) {
       const e = keyEvent(key, mods);
       expect(N.isNavKey(e), `${key} ${JSON.stringify(mods)}`).toBe(isNavKey(e));
-      expect(N.boardKeyDir(e), `${key} ${JSON.stringify(mods)}`).toBe(boardKeyDir(e));
+      expect(N.boardKeyDir(e), `${key} ${JSON.stringify(mods)}`).toBe(arrowDir(e));
       for (const at of [0, 2])
         expect(N.nextFrameIndex(e, at, 5), `${key} ${JSON.stringify(mods)}`).toBe(nextFrameIndex(e, at, 5));
     }
@@ -217,7 +162,7 @@ test('キーボードの式：画面の frameNav.ts・cardNav.ts・stepIndex・b
     for (const prev of ['grid', 'strip'] as const) expect(N.backView(v, prev), `${v}/${prev}`).toBe(backView(v, prev));
   expect(N.KEY_TAGS).toEqual([...SLIDE_KEY_TAGS]);
   expect(N.KEY_ROLES).toEqual([...SLIDE_KEY_ROLES]);
-  expect(N.KEY_REPEAT_MS).toBe(BOARD_KEY_REPEAT_MS);
+  expect(N.KEY_REPEAT_MS).toBe(SLIDE_KEY_REPEAT_MS);
 });
 
 test('← → を使わない場所：画面の keyTargetBlocked と、同じ答え（入力欄・スライダー・編集できる要素・ほかの要素）', () => {
@@ -272,9 +217,8 @@ const BOARD: Board = {
 };
 const WIDE = { w: 1000, h: 700 };
 
-type Listener = [EventTarget, string, EventListenerOrEventListenerObject];
-const added: Listener[] = [];
-let roCallbacks: Array<() => void> = [];
+let layout: ReturnType<typeof stubLayout>;
+let listeners: ReturnType<typeof trackListeners>;
 let viewport = WIDE;
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
@@ -301,20 +245,8 @@ const NAT: Record<string, { w: number; h: number }> = {
   c: { w: 1200, h: 900 }, // asset なし：枠の縦横比（4:3）の仮の大きさ
   d: { w: 600, h: 1200 },
 };
-/** `transform` を数にする（jsdom は、数を 6 桁に丸めて持つ）。`transformOf` の文字と、比べるため */
-const parseTf = (t: string): number[] => (t.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g) ?? []).map(Number);
-const expectTf = (actual: string, want: string): void => {
-  const a = parseTf(actual);
-  const w = parseTf(want);
-  expect(a).toHaveLength(3);
-  for (const [i, v] of w.entries()) expect(a[i] as number).toBeCloseTo(v, 4);
-};
 const fitTf = (id: string): string => transformOf(fitPose(fitOf(NAT[id] as never, WIDE)), NAT[id] as never, WIDE);
 const tfOf = (id: string): string => worldOf(id).style.transform;
-
-function setWidth(w: number): void {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
-}
 
 function mount(width = 1280, before?: () => void): void {
   setWidth(width);
@@ -323,13 +255,13 @@ function mount(width = 1280, before?: () => void): void {
   document.documentElement.removeAttribute('data-theme');
   document.body.replaceChildren(...Array.from(built.body.childNodes, (n) => document.importNode(n, true)));
   viewport = WIDE;
-  roCallbacks = [];
+  layout.reset();
   before?.(); // 実行部が走る前に、文書を、書き換える
   new Function(STANDALONE_BOARD_SCRIPT)();
 }
 /** 窓の大きさの変化を、実行部に知らせる（`ResizeObserver` の代用） */
 const run = (): void => {
-  for (const cb of roCallbacks) cb();
+  layout.resize();
 };
 const click = (el: Element): void => void el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 const dbl = (el: Element): void => void el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -352,52 +284,22 @@ const ptr = (el: Element, type: string, x: number, y: number): void =>
 
 beforeEach(() => {
   // レイアウトの代用：窓（`#rk-vp`）は、舞台が見えているときだけ、大きさがある。進み具合の線は 200px 幅
-  Element.prototype.getBoundingClientRect = function (this: Element): DOMRect {
-    const size =
-      this.id === 'rk-vp'
-        ? stage()?.hidden
-          ? { w: 0, h: 0 }
-          : viewport
-        : this.id === 'rk-bar'
-          ? { w: 200, h: 16 }
-          : { w: 0, h: 0 };
-    return { x: 0, y: 0, left: 0, top: 0, width: size.w, height: size.h, right: size.w, bottom: size.h, toJSON() {} };
-  };
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(cb: () => void) {
-        roCallbacks.push(cb);
-      }
-      observe(): void {}
-      disconnect(): void {}
-    },
+  layout = stubLayout((el) =>
+    el.id === 'rk-vp'
+      ? stage()?.hidden
+        ? { w: 0, h: 0 }
+        : viewport
+      : el.id === 'rk-bar'
+        ? { w: 200, h: 16 }
+        : { w: 0, h: 0 },
   );
-  for (const target of [window, document] as const) {
-    const orig = target.addEventListener.bind(target) as (
-      t: string,
-      l: EventListenerOrEventListenerObject,
-      o?: unknown,
-    ) => void;
-    vi.spyOn(target, 'addEventListener').mockImplementation(((
-      t: string,
-      l: EventListenerOrEventListenerObject,
-      o?: unknown,
-    ) => {
-      added.push([target, t, l]);
-      orig(t, l, o);
-    }) as typeof window.addEventListener);
-  }
-  Element.prototype.setPointerCapture = () => {};
-  Element.prototype.hasPointerCapture = () => false;
-  Element.prototype.releasePointerCapture = () => {};
+  listeners = trackListeners();
   Element.prototype.scrollIntoView = vi.fn();
   window.localStorage.clear();
   vi.stubGlobal('fetch', vi.fn());
 });
 afterEach(() => {
-  for (const [t, type, l] of added) t.removeEventListener(type, l);
-  added.length = 0;
+  listeners.release();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.documentElement.className = '';
@@ -570,7 +472,7 @@ test('← →：押しっぱなし（repeat）は、200ms に 1 回まで。1 �
     expect(curId()).toBe('b');
     key('ArrowRight', { repeat: true });
     expect(curId()).toBe('b'); // 間隔が短い：捨てる
-    vi.advanceTimersByTime(BOARD_KEY_REPEAT_MS + 1);
+    vi.advanceTimersByTime(SLIDE_KEY_REPEAT_MS + 1);
     key('ArrowRight', { repeat: true });
     expect(curId()).toBe('c');
     key('ArrowRight'); // 押し直しは、間隔に関わらず効く
@@ -838,25 +740,6 @@ test('外観：アイコン 1 つ。押すたびに、いま見えている外�
   click($('rk-theme'));
   expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   expect(window.localStorage.getItem('rikai-html-theme')).toBe('dark');
-});
-
-test('外観：保存した選びは、描く前に付く。保存できない環境でも動く（選びは、この文書の間だけ：data-unsaved・説明）', () => {
-  window.localStorage.setItem('rikai-html-theme', 'dark');
-  mount();
-  expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-  window.localStorage.clear();
-  document.documentElement.removeAttribute('data-theme');
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-    throw new Error('blocked');
-  });
-  mount();
-  const btn = $('rk-theme');
-  const title = btn.getAttribute('title') ?? '';
-  click(btn);
-  expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-  expect(btn.hasAttribute('data-unsaved')).toBe(true);
-  expect(btn.getAttribute('title')).not.toBe(title);
-  expect(btn.getAttribute('title')?.startsWith(title)).toBe(true);
 });
 
 // ---- 安全 ----

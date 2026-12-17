@@ -117,7 +117,7 @@ function presentationXml(slideCount: number, hasNotes: boolean): string {
 }
 
 /** 1px の EMU（12192000／1920）・文字の大きさ（`sz`：1/100 pt）の、1px あたり（1px＝0.5pt） */
-export const PX_EMU = 6350;
+const PX_EMU = 6350;
 const PX_SZ = 50;
 /** 上端の補正（`fs` の何倍だけ下げるか）：ブラウザの行の矩形（内容の領域）と、PowerPoint・Keynote の行の上端の差。Keynote で測った値 */
 export const TEXT_TOP_EM = 0.09;

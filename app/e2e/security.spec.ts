@@ -1,11 +1,10 @@
 // 安全・隔離（N1・N2・N3・F17・F28）：合言葉なしで 403・Cookie・画面の CSP・外への通信が 0 件・html-app の iframe が sandbox="allow-scripts" だけ
 import type { Page } from '@playwright/test';
 import { expect, type RikaiApp, test } from './fixtures';
-import { makePng } from './samples';
+import { lines, makePng } from './samples';
 import { addTextComment, submitAll, ui } from './ui';
 
 const BT = '```';
-const lines = (...l: string[]) => `${l.join('\n')}\n`;
 const json = { 'content-type': 'application/json' };
 
 test.describe('合言葉（N2）', () => {

@@ -1,10 +1,10 @@
-// フローのキャンバスの、拡大縮小・移動の計算（F77）：**純粋関数**。`lib/zoom.ts`（拡大表示と同じ計算：`Pose`・`zoomAt`・`clampPan`・`fitScale`）を、そのまま使う。
+// フローのキャンバスの、拡大縮小・移動の計算（F77）：**純粋関数**。`lib/zoom.ts`（拡大表示と同じ計算：`Pose`・`zoomAt`・`clampPan`・`fitScale`・ホイール・窓の大きさの変化）を、そのまま使う。
 // 座標：「世界」＝配置の座標（`FlowLayout`）。`q`＝世界の点から、外接の左上を引いたもの（キャンバスの中身の、左上が原点）。`Pose` の x・y は、**外接の中心**が、窓の中心から、どれだけ離れているか（px）。
 // 外接には、余白（`PAD`）を足した大きさ（`nat`）で、移動の範囲を決める。
 
 import type { FlowDirection } from '../../shared/flow';
 import type { Size } from '../lib/geom';
-import { clampPan, clampScale, fitPose, fitScale, type Pose, wheelFactor } from '../lib/zoom';
+import { clampPan, clampScale, fitPose, fitScale, type Pose } from '../lib/zoom';
 import type { Rect } from './laid';
 
 /** 全体の外に取る余白（px。世界の座標） */
@@ -87,11 +87,6 @@ export function openPose(bounds: Rect, view: Size, direction: FlowDirection, sta
   return clampPan(pose, nat, view);
 }
 
-/** 番号の丸の大きさの係数（`--fz`）：画面の上で一定に見えるよう、倍率の逆数（0.4〜4）。画面（`FlowCanvas`）と、書き出しのスクリプト（`FLOW_MATH_SOURCE`）が、同じ式を使う */
-export const fzOf = (scale: number): number => Math.min(4, Math.max(0.4, 1 / scale));
-/** 選びの枠・光の太さの係数（`--fr`）：縮小しても、画面の上で 3px 前後（縮小が深いほど、太く：0.6〜10） */
-export const frOf = (scale: number): number => Math.min(10, Math.max(0.6, 1 / scale));
-
 /** 矩形（`q` の座標）が、窓に、すっかり見えているか */
 export function isShown(pose: Pose, bounds: Rect, view: Size, r: Rect): boolean {
   const a = screenOf(pose, bounds, view, { x: r.x, y: r.y });
@@ -118,41 +113,4 @@ export function carryPose(
     y: pose.y + shift.y * pose.scale,
   };
   return clampPan(moved, nat, view);
-}
-
-/**
- * 窓の大きさが変わった（`prev` → `view`）ときの姿勢：全体表示のままだった（`prev` の全体表示と同じ倍率）なら、新しい窓の全体表示に合わせ直す。そうでなければ、倍率・位置を保ち、移動の範囲に収める。
- * **0 の窓（隠れている）は、数えない**：新しい大きさが 0 なら、姿勢を動かさない。前の大きさが 0 なら、全体表示だったとは見ない。窓が一時的に 0 になって戻ったとき、開いた倍率・動かした位置を、全体表示・等倍に戻さない（`fitOf` は、0 の窓に 1 を返すので、見分けないと、全体表示と取り違える）
- */
-export function resizedPose(pose: Pose, nat: Size, prev: Size, view: Size): Pose {
-  if (view.w <= 0 || view.h <= 0) return pose; // 隠れている間（0 の窓）は、動かさない
-  const fit = fitOf(nat, view);
-  const known = prev.w > 0 && prev.h > 0;
-  if (known && isFitted(pose, fitOf(nat, prev))) return fitPose(fit);
-  return clampPan({ ...pose, scale: Math.max(pose.scale, fit) }, nat, view);
-}
-
-/** 全体表示か（倍率が、全体表示と、ほぼ同じ） */
-export const isFitted = (pose: Pose, fit: number): boolean => pose.scale <= fit + 1e-6;
-
-// ホイール：**ふつうのホイール・2 本指のスクロール＝移動**（縦に長いフローを、下へ読み進められる）・**Ctrl／⌘ ＋ ホイール（トラックパッドのつまむ動きも、この形で届く）＝拡大縮小**。
-/** ホイールの 1 回分の移動量（px）。`mode`：0 = px・1 = 行・2 = ページ（窓の大きさ `page`） */
-export const wheelPx = (delta: number, mode: number, page: number): number =>
-  mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta;
-
-/** 拡大縮小のホイールか（Ctrl・⌘ つき：つまむ動きは、ブラウザが Ctrl つきのホイールとして渡す） */
-export const isZoomWheel = (e: { ctrlKey: boolean; metaKey: boolean }): boolean => e.ctrlKey || e.metaKey;
-
-/**
- * 拡大縮小の 1 回分の倍率：つまむ動きは、1 回の `deltaY` が小さい（数 px）ので、強めにかける。マウスのホイール（20px 以上・行・ページ）は、拡大表示と同じ（`wheelFactor`）
- */
-export function zoomWheelFactor(deltaY: number, mode: number): number {
-  return mode === 0 && Math.abs(deltaY) < 20
-    ? Math.exp(-Math.max(-20, Math.min(20, deltaY)) * 0.008)
-    : wheelFactor(deltaY, mode);
-}
-
-/** 移動：`dx`・`dy`（ホイールの向きのまま：下へ回すと、図は上へ動く）。移動の範囲を守る */
-export function panByWheel(pose: Pose, dx: number, dy: number, nat: Size, view: Size): Pose {
-  return clampPan({ ...pose, x: pose.x - dx, y: pose.y - dy }, nat, view);
 }

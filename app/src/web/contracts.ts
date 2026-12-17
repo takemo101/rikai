@@ -10,7 +10,7 @@
 // ## 状態の持ち方
 //   サーバーの状態：api/queries.ts（useTopics・useTopic・usePage）。部品は、props の `view` から読む（`useView()` でも、同じもの）。
 //   画面の状態：store/ui.ts の `useUi`（読むのは selector・書くのは、そこのアクションだけ）。
-//   本文の DOM への参照：store/doc.ts の `useDoc`（DocModel）。書くのは、`doc/Article.tsx`（Markdown の本文）・`htmlpage/pageComments.ts`（完全な HTML のページ）・`App.tsx`（本文がない案内のとき `setModel(null)` で消すだけ）。
+//   本文の DOM への参照：store/doc.ts の `useDoc`（DocModel）。書くのは、`doc/Article.tsx`（Markdown の本文）・`htmlpage/pageComments.ts`（完全な HTML のページ）・`flow/useFlowComments.ts`・`board/useBoardComments.ts`（フロー・ボード）・`App.tsx`（本文がない案内のとき `setModel(null)` で消すだけ）。
 //   操作（コメント・返信…）：api/mutations.ts の `useMutations()`。成功したら、トピックを、すぐ取り直す。失敗は、トースト。
 //   トースト：`toast(msg, isErr?)`（store/ui.ts）。
 import type { RefObject } from 'react';

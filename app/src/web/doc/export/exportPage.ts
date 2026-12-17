@@ -1,6 +1,6 @@
 // 「HTML を保存」（F71・F72）の入口：いま見ているページ・版から、1 つで完結する HTML（Blob）を作る。ブラウザの中で完結する（新しい経路・API・`.rikai/` の変更はない）。
 // 入口は 2 つ：**Markdown の資料**（`exportHtml`：下の手順）と、**完全な HTML のページ**（`exportStandaloneHtml`：枠なしの「ページそのもの」。文書の組み立ては `exportStandaloneDoc.ts`）。
-// 両方が使う部品（CSP の `<meta>`・外観のボタン・文書の文字列化・失敗の型・検査と大きさの上限）は `exportCommon.ts`、検査を通して `Blob` にする終端（`checkedBlob`）は、ここ。PDF の印刷用の文書は `exportPdf.ts`。
+// 両方が使う部品（CSP の `<meta>`・外観のボタン・文書の文字列化・失敗の型・検査と大きさの上限）は `exportCommon.ts`、検査を通して `Blob` にする終端（`checkedBlob`）もそちら。PDF の印刷用の文書は `exportPdf.ts`。
 // 同じオリジンへの GET だけ（Markdown の書き出し）：画像（`/asset/…`）・枠の文書（`/appframe/…`。画面の枠が、いつも読むもの）・KaTeX のフォント（woff2）。
 //
 // 手順：本文を、画面と同じ `mdToFragment`（`PURIFY` を通った DOM）で作る → 見えない置き場（画面の外）に置いて、図・数式を描く（Mermaid・draw.io は、ライトとダークの両方：配色が図に焼き付くので、
@@ -20,7 +20,7 @@ import { fillDrawio } from '../render/drawio';
 import { mdToFragment } from '../render/markdown';
 import { fillMath } from '../render/math';
 import { fillMermaid } from '../render/mermaid';
-import { assertExportable, ExportError, FETCH_TIMEOUT_MS, serialize } from './exportCommon';
+import { checkedBlob, ExportError, FETCH_TIMEOUT_MS, serialize } from './exportCommon';
 import { ARTICLE_WIDTH, EXPORT_CSS, pageRules, pruneCss, TOC_CSS } from './exportCss';
 import { FALLBACK_HEIGHT, fetchFrameDoc, HOST_CSP, measureFrameHeight } from './exportFrames';
 import { auditExport, buildDocument, type ExportDeps, type Failed, finishBody, pairThemes } from './exportHtml';
@@ -35,12 +35,6 @@ export interface ExportResult {
   blob: Blob;
   /** 書き出せなかったもの（画像・枠）。文書では、代わりの文字になっている */
   failed: Failed;
-}
-
-/** 検査（`assertExportable`）を通り、`MAX_BYTES` を超えない書き出しだけを、`Blob` にする。`exportHtml`・`exportStandaloneHtml` が、この終端を通る。通らなければ、`ExportError`（保存しない） */
-function checkedBlob(html: string, problems: readonly string[]): Blob {
-  assertExportable(html, problems);
-  return new Blob([html], { type: 'text/html;charset=utf-8' });
 }
 
 /** 同じオリジンの画像を、`data:` の URL に（同じ画像は、1 度だけ読む）。画像でなければ、投げる */

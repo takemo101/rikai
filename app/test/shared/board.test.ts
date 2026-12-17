@@ -14,12 +14,14 @@ import {
   diffBoards,
   imageExtKind,
   imageNameError,
+  isFrameWide,
   locateBoard,
   normBoard,
   readBoard,
   serializeBoard,
+  threadSeq,
 } from '../../src/shared/board';
-import type { BoardMark } from '../../src/shared/types';
+import type { Anchor, BoardMark } from '../../src/shared/types';
 
 const f = (id: string, image = `${id}.png`, title = id, extra: Record<string, unknown> = {}) => ({
   id,
@@ -522,4 +524,25 @@ test('BOARD_LABELS：わからない・わかった。本文の文が、その�
   expect(boardLabelOfText('このフレームは、わかりました')).toBe('ok');
   expect(boardLabelOfText('このスライドが、わかりません')).toBeNull();
   expect(boardLabelOfText(undefined)).toBeNull();
+});
+
+test('isFrameWide：印・引用・要素・範囲を持たない、ボードの位置だけ', () => {
+  const board = { frame: { id: 'a', image: 'a.png' } };
+  const at = (extra: Record<string, unknown>): Anchor => ({ board, ...extra }) as unknown as Anchor;
+  expect(isFrameWide(at({}))).toBe(true);
+  expect(isFrameWide(at({ board: { ...board, marks: [] } }))).toBe(true);
+  const mark: BoardMark = { kind: 'pin', color: 'red', width: 2, points: [[0.5, 0.5]], text: 'x' };
+  expect(isFrameWide(at({ board: { ...board, marks: [mark] } }))).toBe(false);
+  expect(isFrameWide(at({ quote: 'q' }))).toBe(false);
+  expect(isFrameWide(at({ sel: 'p' }))).toBe(false);
+  expect(isFrameWide(at({ rect: { x: 0, y: 0, w: 1, h: 1 } }))).toBe(false);
+  expect(isFrameWide({} as Anchor)).toBe(false);
+  expect(isFrameWide(null)).toBe(false);
+  expect(isFrameWide(undefined)).toBe(false);
+});
+
+test('threadSeq：t<数> の数。この形でなければ null', () => {
+  expect(threadSeq('t12')).toBe(12);
+  expect(threadSeq('t0')).toBe(0);
+  for (const bad of ['', 't', 'T1', 't1x', 'x1', 't-1', ' t1', 'tt1']) expect(threadSeq(bad)).toBeNull();
 });

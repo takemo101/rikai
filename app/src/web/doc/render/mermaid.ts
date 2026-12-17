@@ -70,7 +70,7 @@ function renderQueued(theme: ResolvedTheme, id: string, code: string): Promise<s
   return run;
 }
 
-/** 描いた図（SVG）の、キャッシュ。キーに、外観を含める（ライトの図を、ダークで使い回さない）。`CACHE_MAX` 件で全消し（`drawio.ts` と同じ） */
+/** 描いた図（SVG）の、キャッシュ。キーに、外観を含める（ライトの図を、ダークで使い回さない）。`CACHE_MAX` 件で全消し（`drawio.ts` と同じ上限・同じ形のキーだが、共通にしない：失敗の見せ方と、描いている間の守りが違う） */
 export const svgCacheKey = (theme: ResolvedTheme, code: string): string => `${theme}\n${code}`;
 const CACHE_MAX = 60;
 const svgCache = new Map<string, string>();

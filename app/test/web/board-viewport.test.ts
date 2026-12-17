@@ -1,19 +1,19 @@
 // @vitest-environment jsdom
-// ボードの純粋な計算（F78・`web/board/viewport.ts`・`compareMath.ts`・`boardNav.ts`・`boardEsc.ts`・`layout/frameNav.ts`）：舞台の拡大縮小・移動・ホイール・画像の版の選び・仕切り・← → の効く／効かない・Esc で戻る先・一覧の矢印キー。
+// ボードの純粋な計算（F78・`web/board/viewport.ts`・`compareMath.ts`・`boardNav.ts`・`boardEsc.ts`・`layout/frameNav.ts`）：舞台の拡大縮小・移動・ホイール・画像の版の選び・仕切り・← → の効く／効かない（画面の状態）・Esc で戻る先・一覧の矢印キー。
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { BoardFrame } from '../../src/shared/board';
 import { backView } from '../../src/web/board/boardEsc';
-import { boardKeyDir, boardKeysBlocked, keyTargetBlocked } from '../../src/web/board/boardNav';
+import { boardKeysBlocked } from '../../src/web/board/boardNav';
 import {
   clipOf,
   compareNat,
   DIVIDER_DEFAULT,
   dividerAt,
+  jumpIndex,
   pairOf,
   picOf,
   picsOf,
   SIDE_GAP,
-  stepDivider,
 } from '../../src/web/board/compareMath';
 import { fitOf, natOfFrame, pctOf, refitted, resizedPose, transformOf, wheelPose } from '../../src/web/board/viewport';
 import { nextFrameIndex } from '../../src/web/layout/frameNav';
@@ -198,17 +198,19 @@ describe('画像の版（compareMath）', () => {
     expect([mid?.left.image, mid?.right.image]).toEqual(['v1.png', 'v2.png']);
   });
 
-  test('仕切り：画面の x → 0〜1（箱の外は端・幅 0 は既定）。キーで 0.05 ずつ・0〜1 に収める・丸める。clip-path は、左の版を、仕切りまで見せる', () => {
+  test('進み具合の線：位置（0〜1）が指すフレームの添字。切り捨て・両端は、0 と最後に収める', () => {
+    expect([0, 0.24, 0.25, 0.5, 0.999].map((f) => jumpIndex(f, 4))).toEqual([0, 0, 1, 2, 3]);
+    expect([jumpIndex(1, 4), jumpIndex(-0.2, 4), jumpIndex(7, 4)]).toEqual([3, 0, 3]);
+    expect(jumpIndex(0.5, 1)).toBe(0);
+  });
+
+  test('仕切り：画面の x → 0〜1（箱の外は端・幅 0 は既定）。0〜1 に収める・丸める。clip-path は、左の版を、仕切りまで見せる', () => {
     expect(dividerAt(250, { left: 0, width: 1000 })).toBe(0.25);
     expect(dividerAt(-40, { left: 0, width: 1000 })).toBe(0);
     expect(dividerAt(5000, { left: 0, width: 1000 })).toBe(1);
     expect(dividerAt(300, { left: 100, width: 400 })).toBe(0.5);
     expect(dividerAt(300, { left: 100, width: 0 })).toBe(DIVIDER_DEFAULT);
     expect(dividerAt(Number.NaN, { left: 0, width: 100 })).toBe(DIVIDER_DEFAULT);
-    expect(stepDivider(0.5, 1)).toBe(0.55);
-    expect(stepDivider(0.5, -1)).toBe(0.45);
-    expect(stepDivider(0.98, 1)).toBe(1);
-    expect(stepDivider(0.02, -1)).toBe(0);
     expect(clipOf(0.5)).toBe('inset(0 50% 0 0)');
     expect(clipOf(0)).toBe('inset(0 100% 0 0)');
     expect(clipOf(1)).toBe('inset(0 0% 0 0)');
@@ -224,49 +226,6 @@ describe('画像の版（compareMath）', () => {
 });
 
 describe('← →（boardNav）', () => {
-  const key = (k: string, over: Record<string, unknown> = {}) => ({
-    key: k,
-    altKey: false,
-    ctrlKey: false,
-    metaKey: false,
-    shiftKey: false,
-    isComposing: false,
-    keyCode: 0,
-    defaultPrevented: false,
-    ...over,
-  });
-
-  test('← ＝ 前・→ ＝ 次。修飾キーつき・変換中・ほかが preventDefault 済みは、効かない。他のキーも', () => {
-    expect(boardKeyDir(key('ArrowLeft'))).toBe('prev');
-    expect(boardKeyDir(key('ArrowRight'))).toBe('next');
-    for (const m of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey'])
-      expect(boardKeyDir(key('ArrowRight', { [m]: true }))).toBeNull();
-    expect(boardKeyDir(key('ArrowRight', { isComposing: true }))).toBeNull();
-    expect(boardKeyDir(key('ArrowRight', { keyCode: 229 }))).toBeNull();
-    expect(boardKeyDir(key('ArrowRight', { defaultPrevented: true }))).toBeNull();
-    for (const k of ['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageDown', ' ', 'Enter', 'Escape'])
-      expect(boardKeyDir(key(k))).toBeNull();
-  });
-
-  test('フォーカスのある要素が ← → を自分で使うとき（入力欄・select・スライダー〔比較の仕切り：range〕・role・編集できる要素・浮かぶカードの中）は、効かない', () => {
-    const el = (html: string): Element => {
-      const d = document.createElement('div');
-      d.innerHTML = html;
-      document.body.append(d);
-      return d.firstElementChild as Element;
-    };
-    expect(keyTargetBlocked(el('<input type="range">'))).toBe(true);
-    expect(keyTargetBlocked(el('<input type="text">'))).toBe(true);
-    expect(keyTargetBlocked(el('<textarea></textarea>'))).toBe(true);
-    expect(keyTargetBlocked(el('<select></select>'))).toBe(true);
-    expect(keyTargetBlocked(el('<div role="slider" tabindex="0"></div>'))).toBe(true);
-    expect(keyTargetBlocked(el('<div contenteditable="true"></div>'))).toBe(true);
-    expect(keyTargetBlocked(el('<div class="max-pop"><button>x</button></div>').querySelector('button'))).toBe(true);
-    expect(keyTargetBlocked(el('<button>x</button>'))).toBe(false);
-    expect(keyTargetBlocked(document.body)).toBe(false);
-    expect(keyTargetBlocked(null)).toBe(false);
-  });
-
   describe('画面の状態', () => {
     beforeEach(() => {
       resetBoardSel();

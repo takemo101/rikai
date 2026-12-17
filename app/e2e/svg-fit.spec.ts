@@ -269,6 +269,7 @@ test.describe('インライン SVG の伸縮', () => {
     }
     // viewBox のない `width`・`height` だけの SVG：枠だけが縮んで図形が切れないよう、viewBox を、幅・高さから足す。ほかの SVG の viewBox は、そのまま
     await page.setViewportSize({ width: 1360, height: 900 });
+    await measureFit(page, 'w=1360（戻した）'); // 戻した直後：列の幅・図の寸法が落ち着いてから、下の目印を測る
     await expect(svgOf(page, 'novb')).toHaveAttribute('viewBox', '0 0 1200 800');
     await expect(svgOf(page, 'vbonly')).toHaveAttribute('viewBox', '0 0 400 200');
     await expect(svgOf(page, 'vbonly')).not.toHaveAttribute('width', /.*/);
@@ -276,8 +277,17 @@ test.describe('インライン SVG の伸縮', () => {
     // 図形が、枠と一緒に縮む（右下の目印が、枠の中。右端から、20 × 縮尺）
     for (const c of ['wide', 'novb', 'pwrap']) {
       await scrollTo(page, c);
-      const s = (await svgOf(page, c).boundingBox()) as { x: number; y: number; width: number; height: number };
-      const br = (await markRect(page, '#article', c, 'br')) as R;
+      // 図と目印は、同じ瞬間に読む（別々に読むと、間に描き直しが入って、狭い列と広い列の値が混ざる）
+      const { s, br } = await page.evaluate((c) => {
+        const svg = document.querySelector(`#article svg[data-case="${c}"]`) as Element;
+        const m = svg.querySelector('[data-mark="br"]') as Element;
+        const a = svg.getBoundingClientRect();
+        const b = m.getBoundingClientRect();
+        return {
+          s: { x: a.x, y: a.y, width: a.width, height: a.height },
+          br: { x: b.x, y: b.y, w: b.width, h: b.height },
+        };
+      }, c);
       const k = s.width / 1200;
       expect(Math.abs(s.x + s.width - (br.x + br.w) - 20 * k), `${c} 右下の目印の右の余白`).toBeLessThan(0.8);
       expect(Math.abs(s.y + s.height - (br.y + br.h) - 20 * k), `${c} 右下の目印の下の余白`).toBeLessThan(0.8);

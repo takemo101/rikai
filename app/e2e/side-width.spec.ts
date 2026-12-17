@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { contrast } from './color';
 import { expect, test } from './fixtures';
 import { makePng } from './samples';
-import { blockRef, box, postComment, ui } from './ui';
+import { blockRef, box, postComment, stableBox, ui } from './ui';
 
 const handle = (page: Page) => page.locator('#side-resizer');
 const sideW = async (page: Page) => (await ui(page).side.boundingBox())?.width ?? 0;
@@ -53,6 +53,7 @@ test.describe('左の一覧の幅', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1800, height: 800 }); // 本文の最大幅（760px）より、列が広い窓：左の幅で、本文の幅は変わらない
+    await stableBox(ui(page).panel); // 窓を替えた直後：列の幅が落ち着いてから測る
     const p0 = await panelW(page);
     const art0 = await box(ui(page).article);
     await dragTo(page, 360, false);

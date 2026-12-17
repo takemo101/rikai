@@ -1,7 +1,7 @@
 // フローのページのコメントの位置の手がかり（`shared/where-flow.ts`）：保存した `vN.flow.json` の、付け先（カード・線）の行。嘘の位置は出さない。作り物のフロー。
 import { expect, test } from 'vitest';
 import { type Flow, normFlow, readFlow, serializeFlow } from '../../src/shared/flow';
-import { indexFlow, whereOfFlow } from '../../src/shared/where-flow';
+import { indexFlow, indexJsonItems, whereOfFlow } from '../../src/shared/where-flow';
 
 const make = (raw: unknown): { flow: Flow; text: string } => {
   const errs: string[] = [];
@@ -79,4 +79,33 @@ test('決まった形でない文字（手で書き換えた・順を入れ替�
   expect(whereOfFlow(other.text, flow, { kind: 'card', id: 'a' }, 1)).toBeNull();
   // 読み直した flow なら、保存した文字と必ず合う
   expect(whereOfFlow(text, readFlow(text) as Flow, { kind: 'card', id: 'a' }, 1)?.lines).toEqual([4, 8]);
+});
+
+test('indexJsonItems：配列ごとの項目の行。形が崩れた文字は、項目を数えない', () => {
+  const text = [
+    '{',
+    '  "a": [',
+    '    {',
+    '      "id": "x"',
+    '    },',
+    '    {',
+    '      "id": "y"',
+    '    }',
+    '  ],',
+    '  "b": [',
+    '    {',
+    '    }',
+    '  ]',
+    '}',
+  ].join('\n');
+  const { items } = indexJsonItems(text, ['a', 'b']);
+  expect(items).toEqual({
+    a: [
+      [3, 5],
+      [6, 8],
+    ],
+    b: [[11, 12]],
+  });
+  expect(indexJsonItems('{ "a": [ { } ] }', ['a']).items).toEqual({ a: [] });
+  expect(indexJsonItems(text, ['c']).items).toEqual({ c: [] });
 });

@@ -1,54 +1,35 @@
 // ボードのページの書き出し（F80。BD4）：上のバーの「ボード（JSON）を保存」「HTML を保存」。実際の Chrome・本物のサーバー・本物のダウンロード。資料・画像は、作り物（Node で書き出した PNG）。
 // 確かめること：ボタンは 2 つだけ（Markdown・HTML のソース・PowerPoint・PDF は出ない）／**JSON は、サーバーの `vN.board.json` と、バイト単位で一致**（最新版・過去の版・名前）／
 // **HTML を `file://` で開く（動く 1 枚の HTML）**：外への要求 0・コンソールのエラー 0・画像が出る（HTML の中の `data:`）・題・説明・メモ・変更の説明・画像の版の札が出る・画像のないフレームは「画像がありません」の札／
-// **画面（最大表示：本文が窓いっぱい）と、見え方が同じ**（グリッド・ストリップ・フォーカス × 窓 1360／760／390 × ライト／ダーク：要素の位置・大きさ・書体・色・縁が一致し、画面の撮影と、書き出しの撮影が、ほぼ一致する）／
+// **画面（最大表示：本文が窓いっぱい）と、見え方が同じ**（グリッド・ストリップ・大きく見る × 窓 1360／760／390 × ライト／ダーク：要素の位置・大きさ・書体・色・縁が一致し、画面の撮影と、書き出しの撮影が、ほぼ一致する）／
 // **画面と、同じ操作で、同じ状態になる**（カードを押す・ダブルクリック・Enter・Esc・← →・ホイール〔ふつうは動かない〕・Ctrl＋ホイール・ドラッグ・ダブルクリック・ボタン・フィルム・左の一覧・姿勢の覚え：1 手ごとに、view・選び・位置・倍率・変形が、画面と一致する）／
 // 左の一覧（☰・狭い窓のドロワー・畳む・矢印キー）・外観の切り替え（アイコン 1 つ：ライト⇄ダーク・OS がダーク・再読み込みで残る・保存できない環境でも動く）・スクリプトなし（グリッドで読める）・印刷（グリッドだけを全部並べる）・
 // **AI の文字が文字のまま**（`<img onerror>`・`<script>`・`</style>`）・**書き換えた文書（スクリプト・イベント属性・外の画像）を、CSP が動かさない**・画像の合計が大きすぎれば保存しない（エラーのトースト）・読めない画像は札にして保存（注意のトースト）・
 // 他の書き出し（Markdown・HTML のページ）は、ボードのページに出ない。検査（`auditBoardExport`）を壊して落ちる試験・状態の遷移（jsdom）は、Vitest（`test/web/doc/export-board*.test.ts*`）。撮影：環境変数 `RIKAI_SHOTS`（保存先のディレクトリ）を付けて流すと、保存する。
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Browser, Download, Page } from '@playwright/test';
-import { FRAMES, type FrameSpec, makeBoard, openBoard, reviseImage, SLUG, screenPng, stable, TITLE } from './board-ui';
+import type { Browser, Page } from '@playwright/test';
+import { FRAMES, type FrameSpec, makeBoard, makeWithV2, openBoard, SLUG, screenPng, TITLE } from './board-ui';
 import { contrast } from './color';
-import { download, type Opened, openFile, removeSaved, type Saved } from './export-helpers';
+import {
+  download,
+  downloadJsonBy,
+  expectSaveBar,
+  type Opened,
+  openFile,
+  removeSaved,
+  type Saved,
+  savedFile,
+} from './export-helpers';
 import { expect, type RikaiApp, test } from './fixtures';
-import { box, shot } from './ui';
-
-declare global {
-  interface Window {
-    /** AI の文字・書き換えた文書のスクリプトが、実行されたら、立つ印（立ってはならない） */
-    __xss?: number;
-  }
-}
+import { box, shot, stable } from './ui';
 
 test.afterAll(removeSaved);
-test.describe.configure({ timeout: 120_000 });
 
 const EVIL = '<img src=x onerror="window.__xss=1">';
-const NOTIFY_V2 = {
-  image: 'onb-notify-v2.png',
-  data: screenPng(3, { variant: 2 }),
-  change: 'OS の許可を出す前に、理由を見せる画面を 1 枚はさみました。',
-};
-
-/** 8 フレーム・画像の版が 2 つのフレーム（`notify`）つきのボード（最新版は v3） */
-async function makeWithV2(app: RikaiApp): Promise<FrameSpec[]> {
-  await makeBoard(app);
-  return reviseImage(app, FRAMES, 'notify', NOTIFY_V2);
-}
-
-const boardFile = (app: RikaiApp, v: number, slug = SLUG): Buffer =>
-  fs.readFileSync(path.join(app.root, '.rikai', slug, 'pages', 'root', `v${v}.board.json`));
-
-const jsonBtn = (page: Page) => page.getByRole('button', { name: 'ボード（JSON）を保存' });
-async function downloadJson(page: Page): Promise<{ name: string; bytes: Buffer }> {
-  await expect(jsonBtn(page)).toBeEnabled();
-  const wait = page.waitForEvent('download');
-  await jsonBtn(page).click();
-  const dl: Download = await wait;
-  return { name: dl.suggestedFilename(), bytes: fs.readFileSync(await dl.path()) };
-}
+const JSON_BTN = 'ボード（JSON）を保存';
+const jsonBtn = (page: Page) => page.getByRole('button', { name: JSON_BTN });
+const downloadJson = (page: Page) => downloadJsonBy(page, JSON_BTN);
 
 /** 画面（`#article`）と、書き出し（`#article`）の、どちらにもある要素の名前 */
 const ART = '#article';
@@ -60,20 +41,11 @@ test.describe('ボタン・JSON', () => {
   }) => {
     await makeWithV2(app);
     await openBoard(page);
-    await expect(page.locator('#top .iconbtn[aria-label*="保存"]')).toHaveCount(2);
-    await expect(page.locator('#btn-save-board')).toBeVisible();
-    await expect(page.locator('#btn-save-html')).toBeVisible();
-    await expect(page.locator('#btn-save-md, #btn-save-pdf, #btn-save-pptx, #btn-save-flow')).toHaveCount(0);
-    for (const width of [1280, 760, 420]) {
-      await page.setViewportSize({ width, height: 800 });
-      for (const sel of ['#btn-save-board', '#btn-save-html']) {
-        const b = await page.locator(sel).boundingBox();
-        expect(b, `${width}：${sel}`).not.toBeNull();
-        expect(Math.min(b?.width ?? 0, b?.height ?? 0), `${width}：${sel} は 24px 以上`).toBeGreaterThanOrEqual(24);
-      }
-      const top = await page.locator('#top').evaluate((e) => ({ s: e.scrollWidth, c: e.clientWidth }));
-      expect(top.s, `${width}：上のバーが、はみ出さない`).toBeLessThanOrEqual(top.c + 1);
-    }
+    await expectSaveBar(
+      page,
+      ['#btn-save-board', '#btn-save-html'],
+      ['#btn-save-md', '#btn-save-pdf', '#btn-save-pptx', '#btn-save-flow'],
+    );
   });
 
   test('「ボード（JSON）を保存」：サーバーの vN.board.json と、バイト単位で一致（最新版・過去の版）。名前は <トピック>-v<版>.board.json。キーボード（Enter・Space）でも。画像は含まない', async ({
@@ -84,7 +56,7 @@ test.describe('ボタン・JSON', () => {
     await openBoard(page);
     let r = await downloadJson(page);
     expect(r.name).toBe('bd-v3.board.json');
-    expect(r.bytes.equals(boardFile(app, 3))).toBe(true);
+    expect(r.bytes.equals(savedFile(app, SLUG, 'board', 3))).toBe(true);
     expect(r.bytes.toString('utf8')).toContain('onb-notify-v2.png');
     expect(r.bytes.toString('utf8')).not.toContain('data:image'); // 画像のファイルは含まない（名前のまま）
     // 過去の版
@@ -92,34 +64,15 @@ test.describe('ボタン・JSON', () => {
     await expect(page.locator('#docbar .pastver')).toContainText('v2');
     r = await downloadJson(page);
     expect(r.name).toBe('bd-v2.board.json');
-    expect(r.bytes.equals(boardFile(app, 2))).toBe(true);
+    expect(r.bytes.equals(savedFile(app, SLUG, 'board', 2))).toBe(true);
     expect(r.bytes.toString('utf8')).not.toContain('onb-notify-v2.png');
     for (const key of ['Enter', 'Space']) {
       await jsonBtn(page).focus();
       const wait = page.waitForEvent('download');
       await page.keyboard.press(key);
       const dl = await wait;
-      expect(fs.readFileSync(await dl.path()).equals(boardFile(app, 2)), key).toBe(true);
+      expect(fs.readFileSync(await dl.path()).equals(savedFile(app, SLUG, 'board', 2)), key).toBe(true);
     }
-  });
-
-  test('Markdown のページは、これまでどおり（Markdown を保存・HTML を保存）。ボードの保存のボタンは出ない', async ({
-    app,
-    page,
-  }) => {
-    await makeWithV2(app);
-    await app.apply(
-      { pages: [{ id: 'sub', title: '子ページ', markdown: '# 子ページ\n\n本文です。\n', parent: 'root' }] },
-      { topic: SLUG },
-    );
-    await openBoard(page);
-    await page.evaluate(() => {
-      location.hash = '#/bd/sub';
-    });
-    await expect(page.locator('#article')).toContainText('本文です。');
-    await expect(page.locator('#btn-save-md')).toBeVisible();
-    await expect(page.locator('#btn-save-html')).toBeVisible();
-    await expect(page.locator('#btn-save-board')).toHaveCount(0);
   });
 });
 
@@ -174,7 +127,7 @@ test.describe('書き出した HTML', () => {
       expect(o.pageErrors).toEqual([]);
       expect(saved.html).not.toContain('onb-notify.png');
       expect(saved.html).not.toContain('<img');
-      // 変更の説明は、ストリップ・フォーカスの解説に出る
+      // 変更の説明は、ストリップ・大きく見るの解説に出る
       await p.locator('li.bd-card[data-frame=notify] .bd-card-main').click();
       await p.locator('.bd-seg [data-view=strip]').click();
       await expect(p.locator('.bd-cap:not([hidden])')).toContainText(
@@ -187,7 +140,7 @@ test.describe('書き出した HTML', () => {
     }
   });
 
-  test('view の切り替えは 3 つ（グリッド・ストリップ・フォーカス）。比較・コメント・印・書き込みの道具は、ない。アニメーション・transition は、ない', async ({
+  test('view の切り替えは 3 つ（グリッド・ストリップ・大きく見る）。比較・コメント・印・書き込みの道具は、ない。アニメーション・transition は、ない', async ({
     app,
     page,
     browser,
@@ -242,11 +195,9 @@ test.describe('書き出した HTML', () => {
         for (const e of await p.locator(sel).all()) await expect(e, sel).toBeHidden();
       await expect(p.locator('#rk-stage')).toBeHidden();
       await p.setViewportSize({ width: 600, height: 500 });
-      const sy = await p.evaluate(() => ({
-        s: document.documentElement.scrollHeight,
-        c: document.documentElement.clientHeight,
-      }));
-      expect(sy.s).toBeGreaterThan(sy.c); // ページが、スクロールで、最後まで読める
+      await expect
+        .poll(() => p.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight))
+        .toBeGreaterThan(0); // ページが、スクロールで、最後まで読める
     } finally {
       await nojs.close();
     }
@@ -343,7 +294,7 @@ async function probe(page: Page, sels: readonly string[]): Promise<Rec[]> {
       const o = art.getBoundingClientRect();
       return list.map((sel) => {
         const all = [...art.querySelectorAll(sel)] as HTMLElement[];
-        const el = all.find((e) => !e.closest('[hidden]') && e.getBoundingClientRect().width > 0); // 見えているもの（なければ、「なし」：画面は、フォーカスに、フィルムの帯がない）
+        const el = all.find((e) => !e.closest('[hidden]') && e.getBoundingClientRect().width > 0); // 見えているもの（なければ、「なし」：画面は、大きく見るに、フィルムの帯がない）
         if (!el) return { sel, x: -1, y: -1, w: -1, h: -1, css: ['なし'] };
         const r = el.getBoundingClientRect();
         const cs = getComputedStyle(el);
@@ -385,8 +336,7 @@ async function pair(
   await expect(page.locator('#app')).toHaveClass(/max/);
   await page.addStyleTag({ content: '.max-bar, .max-handle, #toast { visibility: hidden !important; }' }); // 最大表示の浮かぶ帯・取っ手・トーストは、書き出しにない：撮影に入れない（場所は、取らない）
   await page.mouse.move(0, 400);
-  const art = await stable(async () => JSON.stringify(await box(page.locator(ART))));
-  const a = JSON.parse(art) as { width: number; height: number };
+  const a = await stable(() => box(page.locator(ART)));
   // 書き出しは、上のバー（44px）がある：本文の高さが、画面と同じになるよう、窓の高さを合わせる。左の一覧は、広い窓では、閉じる（本文の幅を同じに）
   const open = await openFile(browser, saved.file, {
     scheme,
@@ -502,7 +452,7 @@ for (const [width, scheme] of [
   [760, 'light'],
   [390, 'dark'],
 ] as const) {
-  test(`画面と同じ見え方：グリッド・ストリップ・フォーカスの、要素の位置・大きさ・書体・色・縁と、撮影が一致する（窓 ${width}px・${scheme}）`, async ({
+  test(`画面と同じ見え方：グリッド・ストリップ・大きく見るの、要素の位置・大きさ・書体・色・縁と、撮影が一致する（窓 ${width}px・${scheme}）`, async ({
     app,
     page,
     browser,
@@ -524,7 +474,7 @@ for (const [width, scheme] of [
       await sameLook(browser, page, x, Math.ceil(topH) + 1, `グリッド・${width}・${scheme}`);
       await shot(page, `board-export-app-grid-${width}-${scheme}`);
       await shot(x, `board-export-html-grid-${width}-${scheme}`);
-      // ---- ストリップ（画像の版のないフレーム）・フォーカス ----
+      // ---- ストリップ（画像の版のないフレーム）・大きく見る ----
       // 画面の「書き込み」（draw）は、道具の帯があり（BD3）、書き出しの「大きく見る」には、ない：見た目を比べるのは、ストリップだけ（大きな 1 枚・操作帯・解説の作りは、同じ部品）
       for (const view of ['strip'] as const) {
         for (const p of [page, x]) {
@@ -613,7 +563,7 @@ const obs = (page: Page): Promise<Obs> =>
       stop: [...document.querySelectorAll('#side .bd-item')].findIndex((e) => e.getAttribute('tabindex') === '0'),
     };
   });
-const settled = (page: Page): Promise<string> => stable(async () => JSON.stringify(await obs(page)));
+const settled = async (page: Page): Promise<string> => JSON.stringify(await stable(() => obs(page)));
 
 /** 左の一覧が見えていなければ（狭い窓：ドロワー）、開く */
 async function openSide(page: Page, button: string): Promise<void> {
@@ -636,7 +586,7 @@ async function ops(page: Page, sideBtn: string): Promise<string[]> {
   await a('li.bd-card[data-frame=notify] .bd-card-main').click();
   await rec('notify を押す');
   await a('li.bd-card[data-frame=home] .bd-card-main').dblclick();
-  await rec('home をダブルクリック（フォーカス）');
+  await rec('home をダブルクリック（大きく見る）');
   await page.keyboard.press('Escape');
   await rec('Esc');
   await a('li.bd-card[data-frame=task] .bd-card-main').focus();
@@ -696,7 +646,7 @@ async function ops(page: Page, sideBtn: string): Promise<string[]> {
   await a('.bd-seg [data-view=strip]').click();
   await rec('ストリップへ戻る（姿勢を戻す）');
   await a('.bd-seg [data-view=draw]').click();
-  await rec('フォーカス');
+  await rec('大きく見る');
   await page.keyboard.press('Escape');
   await rec('Esc（入る前のストリップへ）');
   await page.keyboard.press('Escape');

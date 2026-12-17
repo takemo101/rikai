@@ -1,4 +1,4 @@
-// ボードの書き込み（F79・BD3）の、画面の言葉。**画面と書き出し（BD4）が、両方出す文は `lib/boardText.ts`**：ここは、書き込み（道具の帯・印の入力カード・送る画像のプレビュー・送るダイアログ）だけの文。
+// ボードの書き込み（F79）の、画面の言葉。**画面と書き出しが、両方出す文は `lib/boardText.ts`**：ここは、書き込み（道具の帯・印の入力カード・送る画像のプレビュー・送るダイアログ）だけの文。
 // 用語：「フレーム」は、ボードのフレーム。「印」は、書き込みの印（F56 の「印を隠す」の印＝番号の丸とは別）。
 import type { BoardMarkColor, BoardMarkWidth } from '../../../shared/types';
 import type { DrawTool, LimitReason } from './tools';
@@ -65,7 +65,6 @@ export const DRAW_TEXT = {
   previewFail: '送る画像を作れませんでした',
   stateUnsent: '未送信',
   // 送るダイアログ
-  dialogHead: '送る内容',
   frameHead: (n: number | null, title: string): string => (n ? `フレーム ${n}「${title}」` : `フレーム「${title}」`),
   sendsImage: '印を重ねた画像（PNG）を 1 枚、いっしょに送ります',
   noImage: '画像は送りません（印がないため）',
@@ -79,7 +78,6 @@ export const DRAW_TEXT = {
   aiAnswer: 'AI の質問への答え',
   elementsOnly: '（コメントなし）',
   sendBlocked: '画像を作れないフレームがあります。「この画像なしで送る」を選ぶか、印を直してください',
-  sending: '送っています…',
   // 失敗の理由
   errLoad: (name: string): string => `画像を読み込めません（assets/${name}）`,
   errHuge: (name: string): string => `画像が大きすぎて合成できません（assets/${name}）`,
