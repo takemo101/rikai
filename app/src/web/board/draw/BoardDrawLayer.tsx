@@ -17,7 +17,17 @@ import { MarkPaths, SelBox } from '../MarkPaths';
 import { markAnchor, markShape, marksBox, pct } from '../markGeom';
 import { DRAW_TEXT } from './drawText';
 import { eraseMarks, hitsAt } from './eraser';
-import { groupOf, type MarkTool, markFromGesture, sampleSegment, toNorm } from './tools';
+import {
+  arbitrate,
+  clamp01,
+  groupOf,
+  type MarkTool,
+  markFromGesture,
+  pressuresOf,
+  previewPoints,
+  sampleSegment,
+  toNorm,
+} from './tools';
 
 interface Props {
   slug: string;
@@ -33,6 +43,10 @@ interface Drag {
   id: number;
   tool: MarkTool | 'eraser';
   pts: [number, number][];
+  /** ペンデバイス（`pointerType === 'pen'`）の線か */
+  pen: boolean;
+  /** ペンデバイスの、ペンの線：`pts` と同じ添字の筆圧（それ以外は空） */
+  prs: number[];
   /** 画面の上で動いた範囲（px） */
   minX: number;
   minY: number;
@@ -88,7 +102,11 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
         setPreview(null);
         return;
       }
-      setPreview({ kind: d.tool, color: c, width: w, points: d.pts.map(([x, y]) => [x, y]) });
+      const prs = d.tool === 'pen' ? pressuresOf(d.pen, d.prs) : undefined;
+      if (prs) {
+        const v = previewPoints(d.pts, prs);
+        setPreview({ kind: 'pen', color: c, width: w, points: v.points, pressures: v.pressures });
+      } else setPreview({ kind: d.tool, color: c, width: w, points: d.pts.map(([x, y]) => [x, y]) });
     });
   };
 
@@ -144,6 +162,8 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
     } else if (d.tool === 'pen') {
       if (Math.hypot(e.clientX - d.lastX, e.clientY - d.lastY) < PEN_GAP || d.pts.length >= RAW_MAX) return;
       d.pts.push(p);
+      // pointerup の pressure は 0（離した瞬間）：使わず、直前の値を写す
+      if (d.pen) d.prs.push(e.type === 'pointerup' ? (d.prs[d.prs.length - 1] ?? 0) : clamp01(e.pressure));
       d.lastX = e.clientX;
       d.lastY = e.clientY;
     } else d.pts = [d.pts[0] ?? p, p];
@@ -157,15 +177,20 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
   const onDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (tool === 'select' || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.stopPropagation(); // 窓の移動（ドラッグ）にしない
-    if (drag.current) {
+    const what = arbitrate(drag.current ? { pen: drag.current.pen } : null, e.pointerType);
+    if (what === 'ignore') return; // ペンの線の間の指（パーム）
+    if (what === 'discard') {
       stop(); // 2 つ目のポインター：いまの線を捨てる
       return;
     }
+    if (what === 'replace') stop(); // ペンが、指・マウスの線を奪う
+    const isPen = e.pointerType === 'pen';
+    const t = isPen && (e.buttons & 32) !== 0 ? 'eraser' : tool; // ペンの消しゴム端
     const b = box();
     const p = b ? toNorm(e.clientX, e.clientY, b) : null;
     if (!b || !p) return;
     e.preventDefault();
-    if (tool === 'pin') {
+    if (t === 'pin') {
       const m = markFromGesture({ tool: 'pin', pts: [p], color, width, aspect, travel: 0 });
       if (m) place(m);
       return;
@@ -173,8 +198,10 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
     layer.current?.setPointerCapture(e.pointerId);
     const d: Drag = {
       id: e.pointerId,
-      tool,
+      tool: t,
       pts: [p],
+      pen: isPen,
+      prs: isPen ? [clamp01(e.pressure)] : [],
       minX: e.clientX,
       minY: e.clientY,
       maxX: e.clientX,
@@ -186,7 +213,7 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
     };
     drag.current = d;
     setDragHook(stop);
-    if (tool === 'eraser') eraseAt(d, p, b);
+    if (t === 'eraser') eraseAt(d, p, b);
     schedule();
   };
 
@@ -230,6 +257,7 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
       color: col,
       width: w,
       aspect: a,
+      pressures: done.tool === 'pen' ? pressuresOf(done.pen, done.prs) : undefined,
       travel: Math.max(done.maxX - done.minX, done.maxY - done.minY),
     });
     if (m) place(m);
@@ -267,7 +295,9 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
-      onPointerCancel={stop}
+      onPointerCancel={(e) => {
+        if (drag.current && e.pointerId === drag.current.id) stop();
+      }}
       onDoubleClick={(e) => {
         if (tool !== 'select') e.stopPropagation();
       }}
@@ -282,7 +312,15 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
         {erasing.map(({ key, mark }) => {
           const s = markShape(mark, W, H);
           return (
-            <path key={key} className="bd-erase" d={s.d} fill="none" strokeWidth={s.halo * 1.6} strokeLinecap="round" />
+            <path
+              key={key}
+              className="bd-erase"
+              d={s.d}
+              fill="none"
+              data-fill={mark.kind === 'pen' && mark.pressures?.length === mark.points.length ? '' : undefined}
+              strokeWidth={s.halo * 1.6}
+              strokeLinecap="round"
+            />
           );
         })}
       </svg>

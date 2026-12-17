@@ -223,6 +223,10 @@ button.bd-prev-zoom {
   stroke: #6b7280;
   opacity: 0.6;
 }
+/* 筆圧つきのペンは、塗りの輪郭：塗りも灰色にする（F81） */
+.bd-erase[data-fill] {
+  fill: #6b7280;
+}
 .bd-mno.draft {
   cursor: default;
   pointer-events: none;

@@ -4,16 +4,19 @@ import type { BoardMark } from '../../../shared/types';
 
 type Pt = readonly [number, number];
 
-/** 点 `p` から、線分 `a`-`b` までの距離（y は `aspect` で、幅の単位にそろえる）。ペンの間引き（`simplify`）と共通 */
-export function segDist(p: Pt, a: Pt, b: Pt, aspect: number): number {
+/** 点 `p` から線分 `a`-`b` へ下ろした足の位置 `t`（0〜1：端に丸める）と、そこまでの距離 `d`（y は `aspect` で、幅の単位にそろえる） */
+export function segProject(p: Pt, a: Pt, b: Pt, aspect: number): { d: number; t: number } {
   const px = p[0] - a[0];
   const py = (p[1] - a[1]) * aspect;
   const dx = b[0] - a[0];
   const dy = (b[1] - a[1]) * aspect;
   const len2 = dx * dx + dy * dy;
   const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / len2));
-  return Math.hypot(px - t * dx, py - t * dy);
+  return { d: Math.hypot(px - t * dx, py - t * dy), t };
 }
+
+/** 点 `p` から、線分 `a`-`b` までの距離（y は `aspect` で、幅の単位にそろえる）。ペンの間引き（`simplify`）と共通 */
+export const segDist = (p: Pt, a: Pt, b: Pt, aspect: number): number => segProject(p, a, b, aspect).d;
 
 const polyDist = (p: Pt, pts: readonly Pt[], aspect: number): number => {
   let best = Number.POSITIVE_INFINITY;
