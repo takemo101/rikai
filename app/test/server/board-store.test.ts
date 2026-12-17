@@ -8,7 +8,8 @@ import { isSupported, kindEntry, pageExt, SCHEMA, schemaFor } from '../../src/se
 import { HttpError } from '../../src/server/util';
 import { readBoard } from '../../src/shared/board';
 import type { PageKind } from '../../src/shared/types';
-import { BOARD3, putBoard3Images } from '../support/board';
+import { BOARD3, putAsset, putBoard3Images, REAL_JPEG_EXIF } from '../support/board';
+import { solidPng } from '../support/png';
 import { httpError, makeTopic, type Project, removeProject, tempProject } from './helpers';
 
 let p: Project;
@@ -58,6 +59,46 @@ test('newTopic（board）：検査して、保存する形で vN.board.json に�
   expect(saved?.frames.every((f) => f.asset === undefined)).toBe(true);
   expect(fs.existsSync(path.join(dirOf('bd'), 'assets'))).toBe(true);
   expect(fs.readdirSync(path.join(dirOf('bd'), 'assets'))).toEqual([]); // 画像は、AI が置く（new は、何も置かない）
+});
+
+test('newTopic（board）：assets/ に、すでにある画像は、apply と同じ検査をして、v1 から asset（寸法・sha・rev 1）が付く。ない画像は、いままでどおり許す（asset なし）。あとの apply は、同じ画像の rev を変えない', () => {
+  putAsset(p, 'bd', 's1.png', solidPng(40, 30, [10, 20, 30])); // splash だけ、先に置く
+  const meta = p.store.newTopic('bd', '題', '', boardText, 'board');
+  const saved = readBoard(fs.readFileSync(p.store.pageFileOf(meta, 'root', 1), 'utf8'));
+  const byId = Object.fromEntries((saved?.frames ?? []).map((f) => [f.id, f.asset]));
+  expect(byId.splash).toMatchObject({ w: 40, h: 30, rev: 1, hist: [] });
+  expect(byId.splash?.sha).toMatch(/^[0-9a-f]{16}$/);
+  expect(byId.account).toBeUndefined();
+  expect(byId.notify).toBeUndefined();
+  // 残りの画像を置いて apply：splash は同じ画像（rev 1 のまま）・ほかは初めて asset が付く
+  putAsset(p, 'bd', 'a1.png', solidPng(40, 30, [40, 50, 60]));
+  putAsset(p, 'bd', 'n1.png', solidPng(40, 30, [70, 80, 90]));
+  p.agent.cmdApply('bd', { revisions: [{ page: 'root', board: BOARD3 }] });
+  const v2 = readBoard(fs.readFileSync(p.store.pageFileOf(p.store.loadMeta('bd'), 'root', 2), 'utf8'));
+  expect(v2?.frames.map((f) => f.asset?.rev)).toEqual([1, 1, 1]);
+  expect(v2?.frames[0]?.asset?.sha).toBe(byId.splash?.sha);
+});
+
+test('newTopic（board）：assets/ にある画像が不正（SVG の偽装・形式と拡張子の不一致）なら、apply と同じ文言で 400。meta.json は作らない', () => {
+  putAsset(p, 'bd', 's1.png', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'));
+  putAsset(p, 'bd', 'a1.png', solidPng(40, 30, [40, 50, 60]));
+  let msg = '';
+  try {
+    p.store.newTopic('bd', '題', '', boardText, 'board');
+  } catch (e) {
+    expect(e).toBeInstanceOf(HttpError);
+    expect((e as HttpError).status).toBe(400);
+    msg = (e as Error).message;
+  }
+  expect(msg.split('\n')).toEqual([
+    'board.frames[0].image: 画像の形式が読めません（png・jpeg・gif・webp だけ。SVG は使えません）（s1.png）',
+  ]);
+  expect(fs.existsSync(path.join(dirOf('bd'), 'meta.json'))).toBe(false);
+  putAsset(p, 'bd', 's1.png', REAL_JPEG_EXIF.data); // .png なのに JPEG
+  expect(() => p.store.newTopic('bd', '題', '', boardText, 'board')).toThrow(
+    /画像の形式が、拡張子と合いません（s1.png）/,
+  );
+  expect(fs.existsSync(path.join(dirOf('bd'), 'meta.json'))).toBe(false);
 });
 
 test('newTopic（board）：誤りは、すべて集めて 400。何も作らない（フォルダも）。空・JSON でない・オブジェクトでない・名前の規則（SVG の拡張子・assets の外）', () => {

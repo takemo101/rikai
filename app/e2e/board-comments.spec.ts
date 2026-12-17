@@ -371,6 +371,71 @@ test('版の追従：画像が新しくなる → コメントは付いてくる
   expect(app.external).toEqual([]);
 });
 
+test('比較（重ねる）：印は、その画像の上にだけ描く（v1 の印は左の v1・v2 の印は右の v2）。右（下の層）の印・丸が、仕切りの左（上の v1 の層）の画像の上に出ない・押せない', async ({
+  app,
+  page,
+}) => {
+  await makeBoard(app);
+  await postMarked(page, app, {
+    frame: 'notify',
+    image: 'onb-notify.png',
+    n: 3,
+    title: '通知の許可',
+    marks: [RECT],
+    text: 'v1 への印',
+    version: 2,
+  });
+  await reviseImage(app, FRAMES, 'notify', NOTIFY_V2); // v3
+  await postMarked(page, app, {
+    frame: 'notify',
+    image: 'onb-notify-v2.png',
+    n: 3,
+    title: '通知の許可',
+    marks: [
+      {
+        kind: 'rect',
+        color: 'blue',
+        width: 2,
+        points: [
+          [0.08, 0.1],
+          [0.4, 0.3],
+        ],
+      },
+    ],
+    text: 'v2 への印',
+    version: 3,
+  });
+  await openBoard(page);
+  await cardOf(page, 'notify').locator('.bd-card-main').click();
+  await viewBtn(page, 'compare').click();
+  const world = page.locator('#article .bd-world.bd-cmp');
+  const leftLayer = world.locator('[data-layer="left"]');
+  const rightLayer = world.locator('.bd-layer:not(.top)');
+  await expect(leftLayer.locator('.bd-marks .bd-mk')).toHaveCount(1); // v1 の印だけ
+  await expect(rightLayer.locator('.bd-marks .bd-mk')).toHaveCount(1); // v2 の印だけ
+  await expect(leftLayer.locator('.bd-marks .bd-mno')).toHaveAttribute('aria-label', /コメント 1・/);
+  await expect(rightLayer.locator('.bd-marks .bd-mno')).toHaveAttribute('aria-label', /コメント 2・/);
+  // 仕切り（既定 50%）の左は、上の層（v1）が見える：そこでは、下の層（v2）の印の丸は、見えない・押せない（v1 の層が、上にある）
+  const divider = await box(page.locator('#article [data-divider]'));
+  const hit = async (loc: Locator): Promise<{ x: number; inLeft: boolean }> => {
+    const b = await box(loc);
+    return loc.evaluate(
+      (_el, c) => {
+        const at = document.elementFromPoint(c.x, c.y);
+        return { x: c.x, inLeft: !!at?.closest('[data-layer="left"]') };
+      },
+      { x: b.x + b.width / 2, y: b.y + b.height / 2 },
+    );
+  };
+  const v2 = await hit(rightLayer.locator('.bd-marks .bd-mno'));
+  expect(v2.x, '試験の前提：v2 の丸は、仕切りの左').toBeLessThan(divider.x);
+  expect(v2.inLeft, 'v2 の丸は、v1 の層に隠れる（上に出ない）').toBe(true);
+  const v1 = await hit(leftLayer.locator('.bd-marks .bd-mno'));
+  expect(v1.x, '試験の前提：v1 の丸は、仕切りの左').toBeLessThan(divider.x);
+  expect(v1.inLeft).toBe(true);
+  await shot(page, 'c06b-compare-two-marks');
+});
+
 test('版の追従：フレームが消える（orphan：「すべて」に残る）・id が変わる（題が同じ：moved で付いてくる／近い題：review で候補）', async ({
   app,
   page,

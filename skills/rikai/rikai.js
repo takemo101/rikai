@@ -4541,7 +4541,7 @@ function inspectUncached(file2, st2) {
     return `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08\u9577\u3044\u8FBA ${BOARD_IMAGE_MAX_SIDE}px\u30FB${BOARD_IMAGE_MAX_PIXELS / 1e4} \u4E07\u753B\u7D20\u307E\u3067\u3002${size2.w}\xD7${size2.h}\uFF09`;
   return { ...size2, sha: import_node_crypto2.default.createHash("sha256").update(buf).digest("hex").slice(0, HASH_LEN), kind };
 }
-function deriveBoard(board, prev, assetsDir, w2, errs) {
+function deriveBoard(board, prev, assetsDir, w2, errs, missingOk = false) {
   const before = errs.length;
   const where = (i) => `${w2}.frames[${i}].image`;
   const found = /* @__PURE__ */ new Map();
@@ -4555,7 +4555,7 @@ function deriveBoard(board, prev, assetsDir, w2, errs) {
     } catch {
     }
     if (!st2) {
-      errs.push(`${where(i)}: assets/${shownName(f.image)} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      if (!missingOk) errs.push(`${where(i)}: assets/${shownName(f.image)} \u304C\u3042\u308A\u307E\u305B\u3093`);
       return;
     }
     if (!st2.isFile()) {
@@ -4828,7 +4828,7 @@ function flowBodyOf(text, self) {
   if (!flow || errs.length) throw new HttpError(400, errs.join("\n"));
   return serializeFlow(flow);
 }
-function boardBodyOf(text) {
+function boardBodyOf(text, assetsDir) {
   let raw2;
   try {
     raw2 = JSON.parse(text);
@@ -4838,7 +4838,9 @@ function boardBodyOf(text) {
   const errs = [];
   const board = normBoard(raw2, "board", errs);
   if (!board || errs.length) throw new HttpError(400, errs.join("\n"));
-  return serializeBoard(board);
+  const derived2 = deriveBoard(board, null, assetsDir, "board", errs, true);
+  if (!derived2 || errs.length) throw new HttpError(400, errs.join("\n"));
+  return serializeBoard(derived2);
 }
 var htmlTooBigMessage = (body, subject) => Buffer.byteLength(body, "utf8") > PAGE_HTML_MAX ? `${subject} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF081 \u3064\u306E\u7248\u306F ${PAGE_HTML_MAX / 1024 / 1024}MB \u307E\u3067\uFF09` : null;
 function createStore(root) {
@@ -4951,7 +4953,7 @@ function createStore(root) {
     if (!String(body || "").trim()) throw new HttpError(400, `\u8CC7\u6599(${what})\u304C\u7A7A\u3067\u3059\u3002\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044`);
     const tooBig = kind === "html" ? htmlTooBigMessage(body, "HTML") : null;
     if (tooBig) throw new HttpError(400, tooBig);
-    const text = kind === "flow" ? flowBodyOf(body, "root") : kind === "board" ? boardBodyOf(body) : body;
+    const text = kind === "flow" ? flowBodyOf(body, "root") : kind === "board" ? boardBodyOf(body, import_node_path2.default.join(tdir(slug), "assets")) : body;
     ensureBase();
     import_node_fs4.default.mkdirSync(tdir(slug), { recursive: true });
     return withLock(slug, () => {

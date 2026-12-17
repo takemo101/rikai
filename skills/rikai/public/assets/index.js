@@ -1526,7 +1526,7 @@ ${Object.entries(tC).map(([e,t])=>`--color-${e}:${t.length===2?`light-dark(${t[0
 
 /* ---- 比較 ---- */
 .bd-world.bd-cmp[data-cmp="side"] { background: none; outline: 0; box-shadow: none; } /* 並べる：2 枚の間は、地のまま（枠・影は、それぞれの \`.bd-pane\` が持つ） */
-.bd-cmp .bd-layer { position: absolute; inset: 0; }
+.bd-cmp .bd-layer { position: absolute; inset: 0; isolation: isolate; } /* 層ごとに、重なりの文脈を作る：下の層（いまの画像）の印・丸（z-index）が、上の層（前の画像：\`clip-path\`）の画像の上に、飛び出さない */
 .bd-cmp .bd-pane { position: absolute; left: 0; top: 0; background: var(--bd-img-bg); outline: calc(1px * var(--fr, 1)) solid var(--line-strong); box-shadow: 0 1px 8px light-dark(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.5)); }
 /* 仕切り：押せる幅 24px（画面の上）・線は 2px・つまみ。画面の上で一定の大きさ（\`--u\`） */
 .bd-div { position: absolute; top: 0; bottom: 0; z-index: 5; width: calc(24 * var(--u)); margin-left: calc(-12 * var(--u)); cursor: ew-resize; touch-action: none; }

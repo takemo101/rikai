@@ -66,7 +66,7 @@
 
 ## 作る・直す（コマンド）
 
-**新しい資料をボードで**：標準入力が Board JSON（上の形そのもの。`{"board": …}` で包まない）。`new --board` は**画像がなくてよい**（枠組みの題・説明を先に作るとき）。**画像を置いたら、`apply` で版にする**（`apply` が、画像の存在・形式・大きさを検査し、画像の情報を付ける）。出力は `{ok, topic, dir, rootPage, assets, kind: "board"}`（`rootPage` は `v1.board.json`）。
+**新しい資料をボードで**：標準入力が Board JSON（上の形そのもの。`{"board": …}` で包まない）。`new --board` は**画像がなくてもよい**（枠組みの題・説明を先に作るとき）。**画像を先に `assets/` に置いてから `new` すれば、v1 から画像が出る**（`new` が、あるものを `apply` と同じに検査する。SVG・偽装・大きすぎる画像は 400）。**あとから置いた画像は、`apply` で版にする**（`apply` が、画像の存在・形式・大きさを検査し、画像の情報を付ける）。出力は `{ok, topic, dir, rootPage, assets, kind: "board"}`（`rootPage` は `v1.board.json`）。
 
 ```bash
 rikai new onboarding --title "初回オンボーディング" --board <<'JSON'

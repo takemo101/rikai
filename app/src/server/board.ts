@@ -73,6 +73,7 @@ function inspectUncached(file: string, st: fs.Stats): ImageInfo | string {
  * ボード（`normBoard` を通ったもの）の画像を検査して、サーバーが付ける `asset` を付けた、新しいボードを返す。誤りは、すべて `errs` に積む（位置：`<w>.frames[i].image`）。誤りがあれば null。
  * `prev`：前の版のボード（なければ null）：同じ `id` のフレームと、`sha` を比べて、`rev`・`hist` を決める（`rev`：中身が同じなら前の `rev`・違えば ＋1・前に `asset` がなければ 1。`hist`：`rev` が上がるとき、前の画像を先頭に足す・最大 8）。
  * 前の版の、どのフレーム・`hist` の画像の名前とも、**同じ名前で、中身が違う**画像は、断る。`assetsDir`：トピックの `assets/`
+ * `missingOk`（`new`）：画像が**まだない**ことは許す（`asset` を付けずに通す）。**ある画像は、`apply` と同じ検査**（形式・大きさ・拡張子との一致。不正なら誤り）をして、`asset` を付ける
  */
 export function deriveBoard(
   board: Board,
@@ -80,6 +81,7 @@ export function deriveBoard(
   assetsDir: string,
   w: string,
   errs: string[],
+  missingOk = false,
 ): Board | null {
   const before = errs.length;
   const where = (i: number) => `${w}.frames[${i}].image`;
@@ -96,7 +98,7 @@ export function deriveBoard(
       // ない
     }
     if (!st) {
-      errs.push(`${where(i)}: assets/${shownName(f.image)} がありません`);
+      if (!missingOk) errs.push(`${where(i)}: assets/${shownName(f.image)} がありません`);
       return;
     }
     if (!st.isFile()) {
@@ -125,7 +127,7 @@ export function deriveBoard(
   board.frames.forEach((f, i) => {
     const hit = found.get(f.image);
     if (!hit) {
-      frames.push(f); // 上で、誤りを積んだ
+      frames.push(f); // 上で、誤りを積んだ（`missingOk` では、まだない画像：`asset` なし）
       return;
     }
     const info = inspect(hit.file, hit.st);

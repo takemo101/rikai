@@ -2,12 +2,13 @@
 // プロジェクトのルートは、createStore(root) の引数で渡す（モジュールの状態を持たない）。
 import fs from 'node:fs';
 import path from 'node:path';
-import { normBoard, serializeBoard } from '../shared/board'; // ボード（F78）の検査と、保存する文字
+import { normBoard, serializeBoard } from '../shared/board';
 import { flowPageErrors, normFlow, serializeFlow } from '../shared/flow'; // フロー（F77）の検査と、保存する文字
 import { FRESH_MAX, type Fresh, freshOf } from '../shared/fresh'; // 新着の判定に使う ID（F46）
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページの、1 版の大きさの上限（UTF-8 のバイト数）
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import { type Meta, PAGE_ID, type PageInfo, type PageKind, type Thread, type ThreadsFile } from '../shared/types';
+import { deriveBoard } from './board'; // ボード（F78）の検査と、保存する文字
 import { HttpError, now, readJSON, sleepSync, writeJSON } from './util';
 import { trackWrites, type Written } from './written';
 
@@ -140,9 +141,9 @@ export function flowBodyOf(text: string, self: string): string {
 
 /**
  * ボード（`board`）のページの、新しい版の本文：Board JSON の**文字**を検査して、保存する形にする（境界は、ここ。`new`）。
- * **画像のファイルは、見ない**（トピックが、まだない：`assets/` がない）：名前の規則だけ。`asset` は付かない（`apply` が、画像を検査して付ける）。誤りは、すべて集めて 400
+ * **画像は、`assets/`（`assetsDir`）に、すでにあるものだけ、`apply` と同じに検査して、`asset` を付ける**（`deriveBoard`：不正な画像は 400）。**まだない画像は許す**（`asset` なし：あとで置いて、`apply` で付く）。誤りは、すべて集めて 400
  */
-export function boardBodyOf(text: string): string {
+export function boardBodyOf(text: string, assetsDir: string): string {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -152,7 +153,9 @@ export function boardBodyOf(text: string): string {
   const errs: string[] = [];
   const board = normBoard(raw, 'board', errs);
   if (!board || errs.length) throw new HttpError(400, errs.join('\n'));
-  return serializeBoard(board);
+  const derived = deriveBoard(board, null, assetsDir, 'board', errs, true);
+  if (!derived || errs.length) throw new HttpError(400, errs.join('\n'));
+  return serializeBoard(derived);
 }
 
 /** HTML のページの 1 版が、上限（`PAGE_HTML_MAX`）を超えるなら、断る文言（超えなければ null）。`subject`：何が大きいか（`HTML`・`pages[0].html`） */
@@ -291,7 +294,12 @@ export function createStore(root: string): Store {
     const tooBig = kind === 'html' ? htmlTooBigMessage(body, 'HTML') : null;
     if (tooBig) throw new HttpError(400, tooBig);
     // フロー・ボードは、検査して、保存する形にする（すべて成功するまで、何も書かない：検査は、フォルダを作る前）
-    const text = kind === 'flow' ? flowBodyOf(body, 'root') : kind === 'board' ? boardBodyOf(body) : body;
+    const text =
+      kind === 'flow'
+        ? flowBodyOf(body, 'root')
+        : kind === 'board'
+          ? boardBodyOf(body, path.join(tdir(slug), 'assets'))
+          : body;
     ensureBase();
     fs.mkdirSync(tdir(slug), { recursive: true });
     return withLock(slug, () => {
