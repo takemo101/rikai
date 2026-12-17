@@ -117,3 +117,4 @@
 | [0100](0100-pptx-google-fonts.md) | 2026-12-17 | PowerPoint の書体は選べるようにする（既定は「ページのまま」）：「Google スライド向け」は書体の名前と箱の余裕だけを変える・案 2（置き換えの表）は採らない・Google スライドでの結果は未確認 | [F75](../features/slides.md#f75-powerpoint-で保存) |
 | [0101](0101-board-pen-pressure.md) | 2026-12-17 | ボードのペンの筆圧：ペンの印だけの任意の `pressures`（`SCHEMA` は上げない）・塗りの輪郭 1 本の `<path>`・AI には筆圧を出さない・パームはペンの線の間だけ無視する・実機は未確認 | [F81](../features/board.md#f81-ペンタブレット筆圧での書き込み) |
 | [0102](0102-board-caption-height.md) | 2026-12-18 | ボードの説明欄の高さ：仕切りの部品をスライドの解説欄と共通にする・値は px で別の項目（`boardCapH`）・変えていなければ CSS のまま・書き出しには入れない | [F78 の 5.5](../features/board.md#55-説明欄の高さ) |
+| [0103](0103-pptx-box-slack.md) | 2026-12-18 | PowerPoint の箱の余裕は、書体の選びと独立に、いつも足す（`fs`×2＋行の幅×0.35）：隣の箱の手前で止める（接した隣には、最小の余裕まで食い込む）・`wrap="none"` は変えない・`spAutoFit` は足さない | [F75](../features/slides.md#f75-powerpoint-で保存) |
