@@ -164,7 +164,7 @@ test('AI の文字は、文字として出る：<img onerror>・<script>・</sty
 test('view の切り替え：アイコンのボタン（aria-pressed・aria-label）。グリッド → ストリップ（フィルムの帯）→ フォーカス（帯なし）→ 比較。タブの文字は使わない', async () => {
   serve();
   await openBoard();
-  const names = ['グリッド', 'ストリップ', 'フォーカス', '比較'];
+  const names = ['グリッド', 'ストリップ', '書き込み', '比較'];
   expect([...document.querySelectorAll('#article .bd-seg button')].map((b) => b.getAttribute('aria-label'))).toEqual(
     names,
   );
@@ -187,7 +187,7 @@ test('view の切り替え：アイコンのボタン（aria-pressed・aria-labe
   expect(document.querySelectorAll('#article li.bd-card')).toHaveLength(3);
 });
 
-test('グリッド：1 回押すと選ぶ（開かない）・ダブルクリック・Enter・「フォーカスで開く」で、フォーカスを開く（Space は、選ぶだけ）', async () => {
+test('グリッド：1 回押すと選ぶ（開かない）・ダブルクリック・Enter・「書き込み」で、フォーカスを開く（Space は、選ぶだけ）', async () => {
   serve();
   await openBoard();
   expect(cardEl('a')).toHaveClass('cur'); // 既定は先頭
@@ -212,7 +212,7 @@ test('グリッド：1 回押すと選ぶ（開かない）・ダブルクリッ
   // 変換中の Enter は、開かない
   fireEvent.keyDown(cardMain('b'), { key: 'Enter', isComposing: true, keyCode: 229 });
   expect(byId('article')).toHaveAttribute('data-view', 'grid');
-  // 「フォーカスで開く」
+  // 「書き込み」
   fireEvent.click(cardEl('b').querySelector('.bd-quick button') as HTMLElement);
   expect(byId('article')).toHaveAttribute('data-view', 'draw');
   expect(useBoardSel.getState().cur).toBe('b');

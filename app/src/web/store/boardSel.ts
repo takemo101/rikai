@@ -87,7 +87,7 @@ interface BoardStore {
   /** 前・次のフレーム（端では、何もしない） */
   step: (dir: 'prev' | 'next') => void;
   setView: (view: BoardView) => void;
-  /** フレームを選び、view を替える（グリッドのカードの「フォーカスで開く」・ダブルクリック） */
+  /** フレームを選び、view を替える（グリッドのカードの「書き込み」・ダブルクリック） */
   open: (id: string, view: BoardView) => void;
   setCmpMode: (mode: CompareMode) => void;
   setPos: (id: string, pos: number) => void;

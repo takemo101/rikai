@@ -46,7 +46,7 @@
 .bd-card:hover { box-shadow: var(--shadow-pop); }
 .bd-card.cur { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-a22); }
 .bd-card:has(.bd-card-main:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 押せる本体は、題・説明・メモ・札の部分。カード全体を、その `::after` が覆う（画像の上の「フォーカスで開く」は、その上） */
+/* 押せる本体は、題・説明・メモ・札の部分。カード全体を、その `::after` が覆う（画像の上の「書き込み」は、その上） */
 .bd-card-main { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 .bd-card-main::after { content: ''; position: absolute; inset: 0; z-index: 1; }
 .bd-card-main:focus-visible { outline: 0; }
@@ -59,7 +59,7 @@
 .bd-nt svg.lucide { flex: none; width: 12px; height: 12px; }
 .bd-nt.none { opacity: 0.65; }
 .bd-chips { display: flex; flex-wrap: wrap; gap: 4px 10px; min-height: 18px; margin-top: 2px; }
-/* 「フォーカスで開く」：画像の右下。マウスを置く・フォーカスが入ると出る（`visibility`：隠れている間は、Tab の止まりにも、ならない）。タッチ端末では、いつも出ている */
+/* 「書き込み」：画像の右下。マウスを置く・フォーカスが入ると出る（`visibility`：隠れている間は、Tab の止まりにも、ならない）。タッチ端末では、いつも出ている */
 .bd-quick { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; gap: 4px; visibility: hidden; }
 .bd-card:hover .bd-quick, .bd-card:focus-within .bd-quick { visibility: visible; }
 @media (hover: none) { .bd-quick { visibility: visible; } }

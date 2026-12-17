@@ -2,6 +2,7 @@
 // **姿勢（`Pose`）は ref に持ち、`transform` を直接書く**（拡大縮小のたびに、舞台を描き直さない）。React の状態は、倍率の表示（％）だけ。
 //   ホイール：ふつうのホイール＝移動（拡大していなければ、何もしない：`preventDefault` しない）・Ctrl／⌘ ＋ ホイール（つまむ動きも）＝カーソルを中心に拡大縮小。ドラッグ（4px 超）＝移動。ダブルクリック＝全体 ↔ 等倍。下限は「全体に合わせる」。
 //   中身（`nat`）か、見せるもの（`resetKey`：フレームの `id`・画像の名前）が変わったら、全体に合わせ直す（フレームを移ると、拡大は、全体に戻る）。窓の大きさが変わったら、全体表示のままなら合わせ直す。
+//   書き込みの道具（ペン・矢印…）が選ばれているとき（`drag: false`）は、ドラッグでの移動・ダブルクリックでの全体 ↔ 等倍を受けない（描く：`board/draw/BoardDrawLayer.tsx`）。ホイール・ボタンでの拡大縮小・移動は、いつも使える。
 //   ページごとの覚え（メモリ）：別のページから戻ったとき、同じフレームなら、姿勢を戻す（`store/boardSel.ts`）。
 // `--fz`（番号の丸・札：画面の上で一定の大きさ）・`--fr`（縁・選びの枠：縮小しても、画面の上で 1px 前後）は、倍率の逆数（フローと同じ式）。BD2・BD3 が、画像の上に置く丸・印は、これを使う。
 import {
@@ -41,6 +42,7 @@ export function useStageViewport({
   nat,
   resetKey,
   page,
+  drag: dragOn = true,
 }: {
   /** 中身の大きさ（世界の px） */
   nat: Size;
@@ -48,6 +50,8 @@ export function useStageViewport({
   resetKey: string;
   /** ページ（`slug/page`：姿勢の覚え） */
   page: string;
+  /** ドラッグでの移動・ダブルクリックでの全体 ↔ 等倍を、受けるか。書き込みの道具（ペン・矢印…）が選ばれているときは、偽（描く：`board/draw/BoardDrawLayer`）。ホイール・ボタンでの拡大縮小・移動は、いつも使える */
+  drag?: boolean;
 }): StageViewport {
   const vp = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -57,6 +61,8 @@ export function useStageViewport({
   natRef.current = nat;
   const keyRef = useRef(resetKey);
   keyRef.current = resetKey;
+  const dragOnRef = useRef(dragOn);
+  dragOnRef.current = dragOn;
   const opened = useRef(false);
   const shown = useRef({ key: resetKey, w: nat.w, h: nat.h }); // 姿勢を合わせた、見せるもの・大きさ
   const drag = useRef<{ x: number; y: number; pose: Pose; id: number } | null>(null);
@@ -149,7 +155,7 @@ export function useStageViewport({
 
   const handlers: StageViewport['handlers'] = {
     onPointerDown: (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || !dragOnRef.current) return;
       dragged.current = false;
       drag.current = { x: e.clientX, y: e.clientY, pose: pose.current, id: e.pointerId };
     },
@@ -179,7 +185,7 @@ export function useStageViewport({
     },
     onDoubleClick: (e) => {
       const el = vp.current;
-      if (!el) return;
+      if (!el || !dragOnRef.current) return;
       const n = natRef.current;
       const view = size.current;
       const fit = fitOf(n, view);

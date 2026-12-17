@@ -3,9 +3,13 @@
 // 追加したあとの処理（入力欄を閉じる・追加したカードを選ぶ）は、右のパネルのもの（`PanelContext.afterComment`）。**追加したカードは、印を押すと、その場で読める**（自動では開かない）。
 // 閉じる（Esc・外を押す・×）：**カードだけを閉じる**（入力欄・下書きは残る：右の欄・通常へ戻った画面に出る）。「やめる」は、入力欄の中のボタン（従来どおり、下書きを捨てる）。
 // 置き場：`ThreadsPanel` の `PanelContext` の中（`PanelContext.Provider` の下）。拡大表示が開いている間は、出さない（入力欄は、ドックのもの）。
-import { useRef } from 'react';
+// ボードの書き込み（F79）：印のある入力欄は、最大表示でなくても、書き込みの view で、このカード（`MarkComposer`）に出す（`composerPopoverOn`）。位置は、印の外接（`popoverTarget.composerSpot`）。
+import { useEffect, useRef } from 'react';
+import { hasMarks } from '../../shared/boardMarks';
+import { MarkComposer } from '../board/draw/MarkComposer';
 import type { View } from '../lib/view';
 import { Composer } from '../panel/Composer';
+import { useBoardDraw } from '../store/boardDraw';
 import { useDocFor } from '../store/doc';
 import { composerPopoverOn } from '../store/slices/stage';
 import { type ComposerState, useUi } from '../store/ui';
@@ -16,7 +20,9 @@ import { useFloatPlace, useOutsideClose } from './useFloat';
 export function ComposerPopover({ view }: { view: View }) {
   const composer = useUi((s) => s.composer);
   const on = useUi((s) => composerPopoverOn(s) && !view.readOnly);
-  useOutsideClose(on, () => useUi.getState().hideComposerPopover());
+  // ボードの書き込み：道具が「選択」以外の間は、画像の上を押しても（続けて描く：同じコメントの組）、カードを閉じない
+  const drawing = useBoardDraw((s) => s.tool !== 'select') && hasMarks(composer?.anchor);
+  useOutsideClose(on && !drawing, () => useUi.getState().hideComposerPopover());
   if (!on || !composer) return null;
   return <Card view={view} composer={composer} />;
 }
@@ -24,7 +30,16 @@ export function ComposerPopover({ view }: { view: View }) {
 function Card({ view, composer }: { view: View; composer: ComposerState }) {
   const mine = useDocFor(view);
   const ref = useRef<HTMLDivElement>(null);
-  useFloatPlace(ref, () => composerSpot(mine, composer));
+  const place = useFloatPlace(ref, () => composerSpot(mine, composer));
+  const marked = hasMarks(composer.anchor);
+  // ボードの書き込み：印の置き場（画像）は、拡大縮小・移動で動く（`transform`）：カードを、印の近くに置き直す
+  useEffect(() => {
+    const world = mine?.pendingBoard;
+    if (!marked || !world) return;
+    const mo = new MutationObserver(() => place());
+    mo.observe(world, { attributes: true, attributeFilter: ['style'] });
+    return () => mo.disconnect();
+  }, [marked, mine?.pendingBoard, place]);
 
   return (
     <FloatCard
@@ -35,7 +50,11 @@ function Card({ view, composer }: { view: View; composer: ComposerState }) {
       onClose={() => useUi.getState().hideComposerPopover()}
       innerRef={ref}
     >
-      <Composer view={view} composer={composer} pending={mine?.pending ?? null} />
+      {marked ? (
+        <MarkComposer view={view} composer={composer} />
+      ) : (
+        <Composer view={view} composer={composer} pending={mine?.pending ?? null} />
+      )}
     </FloatCard>
   );
 }

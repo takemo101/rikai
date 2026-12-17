@@ -21,6 +21,7 @@ import { type TopicState, topicKey } from '../api/queries';
 import { queryClient } from '../api/queryClient';
 import { refLabel, scopeToFrame } from '../board/boardThreads';
 import { COMMENT_TEXT } from '../board/commentText';
+import { SendPreview } from '../board/draw/SendPreview';
 import type { ThreadsPanelProps } from '../contracts';
 import { scopeToFlow } from '../flow/flowThreads';
 import { ZoomModal } from '../focus/ZoomModal';
@@ -275,7 +276,7 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
         )}
       </div>,
     );
-    if (!view.readOnly) top.push(<BoardLabels key="bdlabels" view={view} />);
+    if (!view.readOnly) top.push(<SendPreview key="bdsend" view={view} />, <BoardLabels key="bdlabels" view={view} />);
   }
   if (deck && everyThread.length)
     top.push(

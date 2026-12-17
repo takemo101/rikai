@@ -2,6 +2,7 @@
 // 入力欄の対象：フローのカード・線＝その要素の箱・範囲（比率）＝基準の箱 × 比率・文／ブロック＝入力中の強調の行（Markdown の本文は、要素そのもの。枠の中は、枠が測った矩形を、画面の座標へ直したもの）。
 // スレッドの対象：位置の見える矩形（`overlay/locs.ts`）・範囲は基準の箱 × 比率。見つからなければ null（呼ぶ側が、窓の中央の上寄りに置く）。
 import type { Rect } from '../../shared/types';
+import { marksBox } from '../board/markGeom';
 import { type Box, bottom, right } from '../lib/geom';
 import { frameRegionGeom, locBoxes, locRegion, type RegionGeom, regionGeom } from '../overlay/locs';
 import type { DocModel, ThreadLoc } from '../store/doc';
@@ -40,8 +41,20 @@ export function composerSpot(model: DocModel | null, composer: ComposerState): S
   const { pending, pendingFrame, pendingFlow, pendingBoard } = model;
   // フローのカード・線：キャンバスの上の、その要素の箱（同じ文書なので、そのまま測る：`overlay/locs.ts` の `locBoxes` と同じ）
   if (composer.anchor.flow) return pendingFlow?.isConnected ? hull([pendingFlow.getBoundingClientRect()]) : null;
-  // ボードのフレーム：そのフレームの、いまの view での要素（グリッド＝カード・ストリップ／フォーカス＝大きな 1 枚）の箱。見えていなければ null（窓の中央に出る）
-  if (composer.anchor.board) return pendingBoard?.isConnected ? hull([pendingBoard.getBoundingClientRect()]) : null;
+  // ボードのフレーム：そのフレームの、いまの view での要素（グリッド＝カード・ストリップ／フォーカス＝大きな 1 枚）の箱。見えていなければ null（窓の中央に出る）。
+  // 印のあるコメント（書き込み）：印の外接を、画像の箱に掛けた、画面の箱（画像が拡大縮小・移動で動いても、印の近く）
+  if (composer.anchor.board) {
+    if (!pendingBoard?.isConnected) return null;
+    const r = pendingBoard.getBoundingClientRect();
+    const bb = marksBox(composer.anchor.board.marks ?? []);
+    if (!bb) return hull([r]);
+    return {
+      left: r.left + bb[0] * r.width,
+      top: r.top + bb[1] * r.height,
+      right: r.left + bb[2] * r.width,
+      bottom: r.top + bb[3] * r.height,
+    };
+  }
   if (ratio) {
     // 範囲：Markdown の本文は基準の要素・枠の中は基準のブロックの箱（`place.ts` が、範囲の枠を置くのと同じ値）
     if (pending) return regionSpot(regionGeom(pending, ratio));

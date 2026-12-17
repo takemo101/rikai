@@ -11,8 +11,8 @@ export const BOARD_TEXT = {
   sideHint: '一覧（☰）から、フレームを選べます',
   // グリッド
   gridLabel: 'フレームの一覧（グリッド）',
-  focusOpen: 'フォーカスで開く',
-  focusOpenTitle: 'このフレームを、フォーカスで開きます（ダブルクリック・Enter でも開けます）',
+  focusOpen: '書き込み',
+  focusOpenTitle: 'このフレームに、書き込みます（ペン・矢印などの印。ダブルクリック・Enter でも開けます）',
   noNote: '（メモなし）',
   // 画像
   noImage: '画像がありません',
@@ -55,7 +55,7 @@ export const BOARD_TEXT = {
 export const VIEW_LABEL: Record<BoardView, { label: string; title: string }> = {
   grid: { label: 'グリッド', title: 'グリッド（フレームの一覧）' },
   strip: { label: 'ストリップ', title: 'ストリップ（大きな 1 枚と、フィルムの帯）' },
-  draw: { label: 'フォーカス', title: 'フォーカス（1 枚を、大きく見る）' },
+  draw: { label: '書き込み', title: '書き込み（1 枚を大きく見て、ペン・矢印などで印を付ける）' },
   compare: { label: '比較', title: '比較（画像の版の見比べ）' },
 };
 

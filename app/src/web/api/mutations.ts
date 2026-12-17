@@ -1,4 +1,4 @@
-// 操作（コメント・返信・回答・編集・削除・削除の取り消し・付け直し・付け直しの取り消し・解決・添付・Submit・終了）：POST /api/<操作>。
+// 操作（コメント・返信・回答・編集・削除・削除の取り消し・付け直し・付け直しの取り消し・解決・ボードの印の置き換え・添付・Submit・終了）：POST /api/<操作>。
 //   - 成功：`onOk(結果)` を呼び（画面の下書き・編集中の解除など。取り直しの前に行う）、そのあと、トピックを、すぐ取り直す
 //     **操作（POST）の成功と、取り直しの失敗は、分ける**：取り直しが失敗しても、操作は成功（結果を返す。画面の更新が、遅れるだけ。次のポーリングで追いつく）。
 //     失敗を、操作の失敗にすると、保存済みなのに「失敗」と見えて、もう一度押すと、二重に保存される
@@ -65,6 +65,7 @@ export interface Mutations {
   reanchor: ActionOf<typeof api.api.reanchor.$post>;
   unreanchor: ActionOf<typeof api.api.unreanchor.$post>;
   resolve: ActionOf<typeof api.api.resolve.$post>;
+  marks: ActionOf<typeof api.api.marks.$post>;
   attach: ActionOf<typeof api.api.attach.$post>;
   submit: ActionOf<typeof api.api.submit.$post>;
   end: ActionOf<typeof api.api.end.$post>;
@@ -101,6 +102,7 @@ export function useMutations(): Mutations {
     async (json) => read(await api.api.resolve.$post({ json })),
     true,
   );
+  const marks = useAction<typeof api.api.marks.$post>(async (json) => read(await api.api.marks.$post({ json })), true);
   const attach = useAction<typeof api.api.attach.$post>(
     async (json) => read(await api.api.attach.$post({ json })),
     false,
@@ -121,10 +123,11 @@ export function useMutations(): Mutations {
       reanchor,
       unreanchor,
       resolve,
+      marks,
       attach,
       submit,
       end,
     }),
-    [comment, reply, answer, edit, remove, restore, reanchor, unreanchor, resolve, attach, submit, end],
+    [comment, reply, answer, edit, remove, restore, reanchor, unreanchor, resolve, marks, attach, submit, end],
   );
 }

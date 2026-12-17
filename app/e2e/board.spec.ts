@@ -1,5 +1,5 @@
 // ボードのページ（F78。BD1：表示）。実際の Chrome・本物のマウス・キーで確かめる。画像・文は、作り物（Node で書き出した PNG）。
-// 確かめること：グリッド（列数〔窓 1760→390〕・ホバーで「フォーカスで開く」・1 回押す／ダブルクリック／Enter・Esc）・ストリップ（← →・フィルムの帯・進み具合の線・画像の版）・
+// 確かめること：グリッド（列数〔窓 1760→390〕・ホバーで「書き込み」・1 回押す／ダブルクリック／Enter・Esc）・ストリップ（← →・フィルムの帯・進み具合の線・画像の版）・
 // 拡大縮小・移動（ふつうのホイールは拡大しない／拡大していなければ何もしない・Ctrl＋ホイールだけが拡大・ドラッグ・ダブルクリック・フレームを移ると全体に戻る・ストリップ ↔ フォーカスで姿勢を保つ）・
 // 比較（重ねる〔仕切りのドラッグ・スライダーのキー〕・並べる〔狭い窓は上下〕・画像の版が 1 つのフレーム）・最大表示・狭い窓（1100・760・560・390）・ライト／ダークのコントラスト・
 // 画像の読み込みの失敗・記録と違う大きさ・画像がまだない・SVG の画像は受け付けない（BD0 の検査）・AI の文字が文字として出る・100 フレームの遅延読み込み・Markdown のページへ移って戻る・ボードで他の保存ボタンを出さない・外への通信 0 件。
@@ -123,7 +123,7 @@ test('グリッド：8 枚のカード（番号・題・説明・メモ・画像
   expect(await css(page.locator('#article .bd-scroll'), 'overflow-y')).toBe('auto');
 });
 
-test('グリッド：1 回押すと選ぶ・ダブルクリック／Enter／「フォーカスで開く」で、フォーカスを開く・Esc で戻る。マウスを置くと、「フォーカスで開く」が出る', async ({
+test('グリッド：1 回押すと選ぶ・ダブルクリック／Enter／「書き込み」で、フォーカスを開く・Esc で戻る。マウスを置くと、「書き込み」が出る', async ({
   app,
   page,
 }) => {
@@ -134,7 +134,7 @@ test('グリッド：1 回押すと選ぶ・ダブルクリック／Enter／「�
   await expect(quick).toBeHidden(); // マウスを置くまで、出ていない
   await cardOf(page, 'notify').hover();
   await expect(quick).toBeVisible();
-  await expect(quick).toHaveText('フォーカスで開く');
+  await expect(quick).toHaveText('書き込み');
   await cardOf(page, 'notify').locator('.bd-card-main').click();
   expect(await cur(page)).toBe('notify');
   await expect(page.locator('#article')).toHaveAttribute('data-view', 'grid'); // 1 回押しただけでは、開かない
@@ -151,7 +151,7 @@ test('グリッド：1 回押すと選ぶ・ダブルクリック／Enter／「�
   await expect(page.locator('#article')).toHaveAttribute('data-view', 'draw');
   await expect(page.locator('#article .bd-pos')).toHaveText('5 / 8');
   await page.keyboard.press('Escape');
-  // 「フォーカスで開く」（キーボードで届く：カードの本体の次）
+  // 「書き込み」（キーボードで届く：カードの本体の次）
   await cardOf(page, 'done').locator('.bd-card-main').focus();
   await page.keyboard.press('Tab');
   await expect(cardOf(page, 'done').locator('.bd-quick button')).toBeFocused();

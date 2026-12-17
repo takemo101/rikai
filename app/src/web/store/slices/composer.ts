@@ -97,6 +97,8 @@ export interface DraftActions {
   startReanchor: (tid: string) => boolean;
   /** 付け直す先を選ぶ状態をやめる（付け直した・やめた・ページ／版を移った・終了した） */
   cancelReanchor: () => void;
+  /** 入力欄（`id`）の対象を、置き換える（ボードの書き込み：描いた印を足す・消す・付箋の文を入れる）。入力欄の `id`・書きかけの文・添付は、そのまま。入力欄が、同じもの（`id`）のときだけ */
+  setComposerAnchor: (composerId: number, anchor: Anchor) => void;
   /** 範囲の画像に、枠自身が作った画像が入った：錨のラベルに注記・`frameMeta.imageFromFrame`（F42・F45）。その入力欄が、まだ開いているときだけ */
   noteFrameImage: (composerId: number) => void;
   /** 入力欄の、枠から取った情報だけを外す（錨・本文は残る。元に戻せない。トーストで知らせる） */
@@ -253,6 +255,8 @@ export const createDraftSlice =
       cancelReanchor: () => {
         if (get().reanchor !== null) set({ reanchor: null });
       },
+      setComposerAnchor: (composerId, anchor) =>
+        set((s) => (s.composer?.id === composerId ? { composer: { ...s.composer, anchor } } : s)),
       noteFrameImage: (composerId) =>
         set((s) => {
           const c = s.composer;

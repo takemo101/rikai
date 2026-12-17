@@ -4,6 +4,7 @@
 //   1.5 付け直す先を、本文で選んでいる（F70） → やめる
 //   2. 範囲の枠（入力中の対象）をドラッグしている → 何もしない（元に戻すのは、枠を持つ overlay：Overlays.tsx）
 //   2.5 フローの詳細（モーダル：`flow/FlowModal.tsx`）が開いている → 閉じる（コメントの入力欄・最大表示は、残す。背景は `inert` なので、これより下の段は、動かない）
+//   2.6 ボードの書き込み（F79）：線を描いている最中 → 捨てる・印のある入力カード → 隠す（空なら、印も捨てる）・印・コメントの選び → 外す・道具が選択以外 → 選択へ（`board/boardEsc.ts`。1 回で 1 段）
 //   3. 拡大表示が開いている：道具（ステージの範囲選択・html-app の要素選択）が動いていれば、**その中止だけ**（入力欄の下書きは、触らない）→ もう一度で、閉じる（ドックの中の添付の画像を重ねて開いているときは、その 1 段だけ閉じて、ドックつきの拡大表示へ戻る）
 //   3.5 最大表示（F74）：浮かぶ入力カード（入力欄・下書きは残す）→ 浮かぶスレッド → 解説のシート → 重ねて開いた欄 → 最大表示を解く（通常へ）。拡大表示（3）は、最大表示の上に開くので、先。ダイアログが開いているときは、ダイアログの Esc（ブラウザ）が先：ここでは、閉じない
 //   3.8 ボード（F78）：ストリップ・フォーカス・比較 → ひとつ前の view（グリッド・ストリップ）へ戻る（`board/boardEsc.ts`。ボードの Esc は、すべてそこ：BD3 が、書き込みの段を足す）。最大表示では、重ねた欄を閉じたあと・最大表示を解く前（ボードの view を戻したあと、もう一度の Esc で、最大表示を解く）。最大表示でなければ、4 の前
@@ -11,7 +12,7 @@
 // 変換中（`isComposing`・`keyCode 229`）の Esc は、処理しない（橋の `esc` の転送・要素選択の中止も、同じ）。
 // 入力欄の書きかけ（`drafts.composer`）は、閉じても、消えない：右のパネルに残り、パネルの Submit で送る（F43）。
 import { useEffect } from 'react';
-import { boardEscStep } from '../board/boardEsc';
+import { boardDrawEscStep, boardEscStep } from '../board/boardEsc';
 import { cancelAllPicks } from '../htmlapp/framePick';
 import { useFlowSel } from '../store/flowSel';
 import { composerPopoverOn } from '../store/slices/stage';
@@ -38,6 +39,7 @@ export function escapeStep(): boolean {
     useFlowSel.getState().closeDetail();
     return true;
   }
+  if (!s.dialog && boardDrawEscStep()) return true;
   if (s.lightbox) {
     if (s.focusTool !== 'idle') {
       s.setFocusTool('idle');

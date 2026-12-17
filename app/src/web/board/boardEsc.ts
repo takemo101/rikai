@@ -1,7 +1,12 @@
-// ボードの Esc（F78）：**ボードの Esc の処理は、すべてここに置く**（`lib/escape.ts` は、呼び出しだけ：持ち主を重ねない）。BD3 が、書き込みの段（線を描いている最中・浮かぶ入力欄・印の選び・道具）を、`boardEscStep` の先頭に足す。
+// ボードの Esc（F78・F79）：**ボードの Esc の処理は、すべてここに置く**（`lib/escape.ts` は、呼び出しだけ：持ち主を重ねない）。
+// 書き込みの段（`boardDrawEscStep`：`lib/escape.ts` の 2.6。拡大表示の前）：①線を描いている最中 → 捨てる ②印のある入力カード → 空なら、組の印ごと捨てる・書きかけがあれば、カードだけを閉じる（書きかけ・印は残る） ③印・コメントを選んでいる → 外す ④道具が選択以外 → 選択に戻す。1 回の Esc で、1 段。
 // 段（`lib/escape.ts` の順の 3.8）：ストリップ・フォーカス・比較で、**ひとつ前の view へ戻る**（グリッド・ストリップ。モックの `setView(S.prevView)`）。グリッドでは、何もしない（最大表示の解除などは、`lib/escape.ts` の既存の段）。
+import { hasMarks } from '../../shared/boardMarks';
 import type { BoardView } from '../lib/boardNames';
+import { cancelDragging, useBoardDraw } from '../store/boardDraw';
 import { type BackView, useBoardSel } from '../store/boardSel';
+import { composerPopoverOn } from '../store/slices/stage';
+import { useUi } from '../store/ui';
 
 /** Esc で戻る先：ストリップ → グリッド・フォーカス／比較 → 入る前の view（グリッドかストリップ）・グリッド → なし */
 export function backView(view: BoardView, prevView: BackView): BackView | null {
@@ -18,4 +23,29 @@ export function boardEscStep(): boolean {
   if (!to) return false;
   s.setView(to);
   return true;
+}
+
+/** 書き込みの view の Esc（描いている線 → 印の入力カード → 選び → 道具）。何かをしたら true。書き込みの view でなければ false */
+export function boardDrawEscStep(): boolean {
+  const b = useBoardSel.getState();
+  if (!b.board || b.view !== 'draw') return false;
+  if (cancelDragging()) return true;
+  const ui = useUi.getState();
+  const c = ui.composer;
+  if (c && hasMarks(c.anchor) && composerPopoverOn(ui)) {
+    const empty = !ui.drafts.composer.trim() && !(ui.drafts.imgs.composer ?? []).length;
+    if (empty) ui.closeComposer();
+    else ui.hideComposerPopover();
+    return true;
+  }
+  if (ui.active !== null) {
+    ui.setActive(null);
+    return true;
+  }
+  const d = useBoardDraw.getState();
+  if (d.tool !== 'select') {
+    d.setTool('select');
+    return true;
+  }
+  return false;
 }

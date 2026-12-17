@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { readBoard } from '../../shared/board';
 import type { ArticleProps } from '../contracts';
 import { BOARD_TEXT } from '../lib/boardText';
+import { useBoardDraw } from '../store/boardDraw';
 import { useBoardSel } from '../store/boardSel';
 import { useUi } from '../store/ui';
 import { BoardBar } from './BoardBar';
@@ -37,6 +38,23 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
   const shown = useBoardSel((s) => s.key === view.key);
   const mode = useBoardSel((s) => s.view);
   useBoardKeys(!!board);
+  const cur = useBoardSel((s) => s.cur);
+  const hasBoard = !!board;
+
+  // 書き込み（F79）：書き込みの view の間だけ、印のある入力欄を、浮かぶカードで出す（`ui.drawView`）。view・フレームを離れたら、組の印のある入力欄は、空なら捨て、書きかけがあれば、カードだけを閉じる（右のパネルに残る）。道具は、選択に戻す
+  useEffect(() => {
+    const ui = useUi.getState();
+    ui.setDrawView(mode === 'draw' && hasBoard);
+    const c = ui.composer;
+    const ref = c?.anchor.board;
+    if (c && ref?.marks?.length && !(mode === 'draw' && cur === ref.frame.id)) {
+      const empty = !ui.drafts.composer.trim() && !(ui.drafts.imgs.composer ?? []).length;
+      if (empty) ui.closeComposer();
+      else ui.hideComposerPopover();
+    }
+    if (mode !== 'draw') useBoardDraw.getState().setTool('select');
+    return () => useUi.getState().setDrawView(false);
+  }, [mode, cur, hasBoard]);
 
   useLayoutEffect(() => {
     if (board) useBoardSel.getState().publish(page, view.key, board);
@@ -62,6 +80,9 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
             marks={frames}
             entries={entries}
             onPickThread={pickThread}
+            pageName={view.page}
+            threads={view.topic.threads}
+            drawState={view.readOnly ? 'readOnly' : view.isLatest ? 'ok' : 'old'}
           />
         )}
       </>

@@ -4,13 +4,15 @@
 // 比べる画面（C）が開くときは、最大表示を解く：`compare.ts` が、`leaveMax` を自分の `set` に合成する。
 // スライドの絞り込み・概観・解説欄（`slideFilter`・`overview`・`notesOpen`）は、別のスライス（`deckUi.ts`）。
 import type { StateCreator } from 'zustand';
+import { hasMarks } from '../../../shared/boardMarks';
 import type { UiStore } from '../createUi';
 import { closeSideDrawerState } from './settings';
 
 /** 最大表示で、重ねて開いている欄 */
 export type MaxDrawer = 'side' | 'panel';
 
-export interface StageState {
+/** 最大表示の状態（`leaveMax` が戻すもの）。比べる画面などが開くとき、これだけを初期値にする */
+export interface MaxState {
   /** 最大表示（左の一覧・右のコメント欄・上のバーを畳んで、本文を窓いっぱいに）。全ページ（Markdown・HTML ページ） */
   max: boolean;
   /** 最大表示で、本文の上に重ねて開いている欄（同時に開くのは 1 つ）。null：どちらも閉じている */
@@ -21,6 +23,11 @@ export interface StageState {
   pop: string | null;
   /** 最大表示で、浮かぶ入力カードを、閉じた入力欄の ID（入力欄そのものと下書きは残る：右の欄・通常へ戻った画面に出る）。null：閉じていない */
   composerHidden: number | null;
+}
+
+export interface StageState extends MaxState {
+  /** ボードの書き込み（フォーカス）の view を開いているか（`board/BoardView.tsx` が入れる）：印のある入力欄を、浮かぶカードで出す（最大表示でなくても：`composerPopoverOn`） */
+  drawView: boolean;
 }
 
 export interface StageActions {
@@ -37,23 +44,30 @@ export interface StageActions {
   closePop: () => void;
   /** 浮かぶ入力カードを、閉じる（入力欄・下書きは残す）。入力欄がなければ、何もしない */
   hideComposerPopover: () => void;
+  /** ボードの書き込みの view を、開いている・閉じた（`StageState.drawView`） */
+  setDrawView: (on: boolean) => void;
 }
 
 export type StageSlice = StageState & StageActions;
 
 /** 最大表示を解いた状態（次の状態だけを返す。比べる画面を開く操作が、自分の 1 回の `set` に合成する） */
-export const leaveMax = (): StageState => ({ max: false, drawer: null, notes: false, pop: null, composerHidden: null });
+export const leaveMax = (): MaxState => ({ max: false, drawer: null, notes: false, pop: null, composerHidden: null });
 
 export function initialStage(): StageState {
-  return leaveMax();
+  return { ...leaveMax(), drawView: false };
 }
 
 /**
- * 浮かぶ入力カードを、出しているか：最大表示で、入力欄が開いていて、そのカードを閉じていない・拡大表示が開いていない（入力欄は、ドックのもの）。
+ * 浮かぶ入力カードを、出しているか：最大表示で（ボードの書き込みの view〔`drawView`〕では、印のある入力欄だけ、最大表示でなくても）、入力欄が開いていて、そのカードを閉じていない・拡大表示が開いていない（入力欄は、ドックのもの）。
  * 右の欄は、出している間、入力欄を出さない（入力欄は、1 つだけ）
  */
-export const composerPopoverOn = (s: Pick<UiStore, 'max' | 'composer' | 'composerHidden' | 'lightbox'>): boolean =>
-  s.max && s.lightbox === null && s.composer !== null && s.composerHidden !== s.composer.id;
+export const composerPopoverOn = (
+  s: Pick<UiStore, 'max' | 'composer' | 'composerHidden' | 'lightbox' | 'drawView'>,
+): boolean =>
+  (s.max || (s.drawView && hasMarks(s.composer?.anchor))) &&
+  s.lightbox === null &&
+  s.composer !== null &&
+  s.composerHidden !== s.composer.id;
 
 export const createStageSlice: StateCreator<UiStore, [], [], StageSlice> = (set) => ({
   ...initialStage(),
@@ -67,4 +81,5 @@ export const createStageSlice: StateCreator<UiStore, [], [], StageSlice> = (set)
   closePop: () => set((s) => (s.pop === null ? s : { pop: null })),
   hideComposerPopover: () =>
     set((s) => (s.composer && s.composerHidden !== s.composer.id ? { composerHidden: s.composer.id } : s)),
+  setDrawView: (drawView) => set((s) => (s.drawView === drawView ? s : { drawView })),
 });

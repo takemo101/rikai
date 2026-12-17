@@ -15,7 +15,7 @@ button.bd-fb { cursor: pointer; }
 .bd-fb.s svg.lucide { width: 10px; height: 10px; }
 .bd-lthumb .bd-fb.s { z-index: 2; }
 
-/* カードの右下の 2 つのボタン：「フォーカスで開く」（`.bd-quick`：`board.css`）と、その左の「コメント」。見え方は、同じ（マウスを置く・フォーカスが入ると出る） */
+/* カードの右下の 2 つのボタン：「書き込み」（`.bd-quick`：`board.css`）と、その左の「コメント」。見え方は、同じ（マウスを置く・フォーカスが入ると出る） */
 .bd-qrow { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; flex-direction: row-reverse; gap: 4px; }
 .bd-qrow > .bd-quick { position: static; }
 .bd-qcomment { display: flex; visibility: hidden; }
@@ -57,4 +57,4 @@ button.bd-fb { cursor: pointer; }
 .bd-mno.on, .bd-mno.linked { outline: calc(2px * var(--fz, 1)) solid var(--accent); outline-offset: calc(2px * var(--fz, 1)); }
 .bd-mno:focus-visible { outline: calc(2px * var(--fz, 1)) solid var(--accent); outline-offset: calc(2px * var(--fz, 1)); }
 /* 付箋ピンの文：丸の右（読み上げは、丸の `aria-label`・右のパネル。見た目の文だけ） */
-.bd-pin { position: absolute; left: calc(18px * var(--fz, 1)); top: calc(-12px * var(--fz, 1)); max-width: calc(200px * var(--fz, 1)); padding: calc(2px * var(--fz, 1)) calc(7px * var(--fz, 1)); border-radius: calc(4px * var(--fz, 1)); font-size: calc(12px * var(--fz, 1)); line-height: 1.4; color: #18181b; background: #fef08a; border: calc(1px * var(--fz, 1)) solid #ca8a04; box-shadow: 0 calc(1px * var(--fz, 1)) calc(4px * var(--fz, 1)) rgba(0, 0, 0, 0.3); overflow-wrap: anywhere; pointer-events: none; }
+.bd-pin { position: absolute; width: max-content; left: calc(18px * var(--fz, 1)); top: calc(-12px * var(--fz, 1)); max-width: calc(200px * var(--fz, 1)); padding: calc(2px * var(--fz, 1)) calc(7px * var(--fz, 1)); border-radius: calc(4px * var(--fz, 1)); font-size: calc(12px * var(--fz, 1)); line-height: 1.4; color: #18181b; background: #fef08a; border: calc(1px * var(--fz, 1)) solid #ca8a04; box-shadow: 0 calc(1px * var(--fz, 1)) calc(4px * var(--fz, 1)) rgba(0, 0, 0, 0.3); overflow-wrap: anywhere; pointer-events: none; }
