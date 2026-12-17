@@ -9,11 +9,12 @@
 //   **最大表示**（F74）は、舞台を最大にするので、いつもは出さない：小さな帯の「解説」（`MaxBar.tsx`）で開くシートで、状態は `stage.notes`（Esc で閉じる：`lib/escape.ts`）。高さは、通常と同じ値（仕切りもある）。
 import { ChevronDown } from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
-import { type DeckBox, type DeckMetrics, measureDeck, notesFit, observeDeck } from '../lib/deckLayout';
+import { type DeckBox, notesFit } from '../lib/deckLayout';
 import { notesBounds, notesPx } from '../lib/notesHeight';
 import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';
 import { NotesResizer } from './NotesResizer';
+import { useDeckMetrics } from './useDeckMetrics';
 
 /** 解説の本文の `id`（見出し行のボタンの `aria-controls`・小さな帯の「解説」の `aria-controls`） */
 export const NOTES_BODY_ID = 'slide-notes-body';
@@ -32,21 +33,6 @@ export const NO_NOTE_TEXT = 'このスライドには、解説がありません
 interface Props {
   /** 本文の領域の寸法を測るための要素（`htmlpage/PageFrame.tsx` が渡す）。なければ（測れない環境・試験）、高さを決めず、仕切りも出さない・通常の表示では、広げて始める */
   deck?: DeckBox;
-}
-
-/** 本文の領域の寸法（`total`・`other`）を、変わるたびに測り直す（描く前）。測れなければ null */
-function useDeckMetrics(deck: DeckBox | undefined): DeckMetrics | null {
-  const [m, setM] = useState<DeckMetrics | null>(null);
-  useLayoutEffect(() => {
-    if (!deck) return;
-    const update = (): void => {
-      const next = measureDeck(deck);
-      setM((prev) => (prev && next && prev.total === next.total && prev.other === next.other ? prev : next));
-    };
-    update();
-    return observeDeck(deck, update);
-  }, [deck]);
-  return m;
 }
 
 export function SlideNotes({ deck }: Props) {

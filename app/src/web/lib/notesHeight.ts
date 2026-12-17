@@ -27,16 +27,16 @@ export function parseNotesH(v: unknown): number {
 /** 割合を、保存してよい範囲（`NOTES_RATIO_FLOOR`〜`NOTES_MAX_RATIO`）に収める */
 export const clampNotesRatio = (ratio: number): number => Math.min(Math.max(ratio, NOTES_RATIO_FLOOR), NOTES_MAX_RATIO);
 
-/** 解説欄の高さの範囲（px）。`total`：本文の領域の高さ・`other`：舞台と解説欄を除いた高さ。最大は、最小を下回らない */
-export function notesBounds(total: number, other: number): { min: number; max: number } {
+/** 解説欄の高さの範囲（px）。`total`：本文の領域の高さ・`other`：舞台と解説欄を除いた高さ。最大は、最小を下回らない。`min`：最小（既定は `NOTES_MIN_H`。ボードの説明欄〔`lib/boardCapHeight.ts`〕は、自分の最小で、同じ式を使う） */
+export function notesBounds(total: number, other: number, min = NOTES_MIN_H): { min: number; max: number } {
   const max = Math.floor(Math.min(total * NOTES_MAX_RATIO, total - other - NOTES_STAGE_MIN_H));
-  return { min: NOTES_MIN_H, max: Math.max(NOTES_MIN_H, max) };
+  return { min, max: Math.max(min, max) };
 }
 
-/** 範囲に収める */
-export function clampNotesPx(px: number, total: number, other: number): number {
-  const { min, max } = notesBounds(total, other);
-  return Math.min(Math.max(Math.round(px), min), max);
+/** 範囲に収める（`min`：`notesBounds` と同じ） */
+export function clampNotesPx(px: number, total: number, other: number, min = NOTES_MIN_H): number {
+  const b = notesBounds(total, other, min);
+  return Math.min(Math.max(Math.round(px), b.min), b.max);
 }
 
 /** 割合 → 高さ（px：整数。範囲に収める） */

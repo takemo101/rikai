@@ -1,0 +1,5 @@
+/* ボードの説明欄（`board/FrameCaption.tsx`）の上端の、高さを変える仕切り（`board/CapResizer.tsx`）。見た目・操作は、スライドの解説欄の仕切りと共通（`.row-resizer`：`layout/slide.css`・`layout/HeightResizer.tsx`）。ここは、置き場所だけ。
+   仕切りは、舞台（`.bd-stage`：縦の積み）の中の、操作帯と説明欄の間に置く。**場所を取らない**（高さ 12px を、上下の負の余白で打ち消す）：説明欄の上端の罫線をまたいで、重なる。
+   **書き出しには入らない**（書き出した文書は、読むだけ：説明欄の高さは、変えられない。`board.css` だけが、書き出しに入る）。アニメーション・`transition` を入れない。 */
+.bd-cap-resizer { position: relative; flex: none; height: 12px; margin: -6px 0; z-index: 5; }
+@media (pointer: coarse) { .bd-cap-resizer { height: 24px; margin: -12px 0; } }

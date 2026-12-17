@@ -49,14 +49,14 @@ function boxOf(): { box: DeckBox; set: (total: number, stageH: number, notesH: n
   };
 }
 
-test('measureDeck：本文の領域の高さと、舞台・解説欄を除いた高さ。解説欄の今の高さ（畳む・広げる）に、よらない。測れない（高さ 0）なら null', () => {
+test('measureDeck：本文の領域の高さと、舞台・解説欄を除いた高さ。解説欄の今の高さ（畳む・広げる）に、よらない。解説欄のいまの高さ（notes）を添える。測れない（高さ 0）なら null', () => {
   const { box, set } = boxOf();
   set(800, 800 - 73, 0); // 解説欄なし
-  expect(measureDeck(box)).toEqual({ total: 800, other: 73 });
+  expect(measureDeck(box)).toEqual({ total: 800, other: 73, notes: 0 });
   set(800, 800 - 73 - 32, 32); // 畳んだ（見出し行だけ）
-  expect(measureDeck(box)).toEqual({ total: 800, other: 73 });
+  expect(measureDeck(box)).toEqual({ total: 800, other: 73, notes: 32 });
   set(800, 800 - 73 - 208, 208); // 広げた
-  expect(measureDeck(box)).toEqual({ total: 800, other: 73 });
+  expect(measureDeck(box)).toEqual({ total: 800, other: 73, notes: 208 });
   set(0, 0, 0);
   expect(measureDeck(box)).toBeNull();
 });
