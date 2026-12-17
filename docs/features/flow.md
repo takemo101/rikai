@@ -48,7 +48,7 @@ AI が、`rikai new <topic> --flow`（または `apply` の `pages[].flow`）で
 | # | 条件 | 確かめ方（記録は検証記録） |
 |---|---|---|
 | 1 | `new --flow` と `apply` で、検査（形・上限・端点・`id`・`page` の存在）に通るフローだけが保存され、**誤りが 1 つでもあれば何も書かれない** | Vitest（`apply-flow`・`flow-store`・`flow-cli`）・敵意のある入力・検査を 1 つずつ外す変異 |
-| 2 | **既存のトピック（Markdown・HTML）の `meta.json`・`threads.json`・`/api/page` の応答が、1 バイトも変わらない** | golden（`flow-golden`・`golden-before-flow.json`）。HTML のページのあるトピックは `schema: 2` のまま |
+| 2 | **既存のトピック（Markdown・HTML）の `meta.json`・`threads.json`・`/api/page` の応答が、1 バイトも変わらない** | golden（`board-golden`・`golden-before-board.json`。種類ごとの golden は持たない：6 回目の見直し）と、フローの保存形の `flow-store.test.ts`。HTML のページのあるトピックは `schema: 2` のまま |
 | 3 | フローのページが、カードと線の図で出る（種類の形・色調・札・拡大縮小・移動・選択・LOD）。**描くのは、検査済みのデータ。AI の文字を `innerHTML` などで入れない**（`<img onerror>`・`<script>` を入れた入力が、文字として出る） | e2e `flow.spec`（実際の Chrome）・jsdom |
 | 4 | カードを開くと子ページへ移り、戻ると選択と姿勢が戻る | e2e `flow.spec` |
 | 5 | カード・線にコメントでき、印・右のパネルの「選んだもの｜すべて」・スレッドを押すとカード・線へ移る・版を進めても付いてくる（`moved`・`review`・`orphan`）。**印を隠す（F56）で、印が消える** | e2e `flow-comments.spec`・Vitest（`locateFlow` ほか） |

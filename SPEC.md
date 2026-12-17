@@ -30,7 +30,7 @@
 | --- | --- |
 | トピック | 理解の対象 1 つ。`.rikai/<topic>/` に保存する（`<topic>` は英小文字・数字・ハイフンで 48 字以内） |
 | ページ | トピックの中の資料 1 枚。`root`（本編）と、返信から生える子ページ。ページごとに版を持つ |
-| 版 | ページの Markdown の改訂。`v1`、`v2`…。作ったあとは書き換えない |
+| 版 | ページの改訂（Markdown・HTML・フロー・ボードの全文）。`v1`、`v2`…。作ったあとは書き換えない |
 | スレッド | 1 つのコメントと、それに続く返信・質問・回答のやり取り |
 | ask | AI がスレッドに付ける質問。型は `single_choice`・`multi_choice`・`yes_no`・`scale`・`free_text` |
 | round | Submit 1 回分の送信内容。`rounds/NNN.json`。`pending`（AI が未処理）か `handled` |
@@ -260,7 +260,7 @@ N1〜N4・N6 は、この製品の安全の不変条件（[AGENTS.md](AGENTS.md#
 | --- | --- |
 | 他のエージェント | Claude Code・opencode 以外で、`poll` に近い待ち方（MCP・プラグイン・通知）を持つか。いまは「送りました」の合図だけ（opencode は、バックグラウンドの `poll` で自動再開することを確かめた：0.1.3。[ADR-0057](docs/decisions/0057-opencode-support.md)）。**0.1.11 で、標準出力を行ごとに読めるエージェント〔Monitor など〕向けに、`rikai watch` が入った**（F69。[ADR-0073](docs/decisions/0073-watch-cmd.md)。`poll` の置き換えではなく、追加の経路）。**実際の Claude Code の Monitor では、動作が未確認**（Node 製の親プロセスでだけ確認）・Windows は未確認 |
 | 子ページの生成 | **やらない**（利用者の決定：2026-11-24）。いまは、AI が返信と同時に書く |
-| 位置の手がかりの次の版・追従の強化など | **入れると決まっていた項目は、0.1.11 で、すべて入った**（利用者の決定：2026-11-29。「入れると決まっていて、まだ未実装のものを進めてください」。進捗メッセージ F68・自動の付け替え・要確認・孤児・手動の付け直し F70・幅と書体 F66・inline Markdown F67・`rikai watch` F69・質問の任意項目〔F10 の拡張〕・SKILL.md の運用の追記・重複語句の回帰テスト・`npx skills add` の調査〔下の「配布」〕。[状態は docs/status.md](docs/status.md#決定済み・未実装)。2026-11-24 の「コメントの追従の強化：やらない」は、取り消し、**実装した**：[user-decisions](docs/decisions/user-decisions.md#決定済みになった元の未決事項)）。**見送り**：キーボード操作（利用者：「必要ないわ」） |
+| 位置の手がかりの次の版・追従の強化など | **入れると決まっていた項目は、0.1.11 で、すべて入った**（利用者の決定：2026-11-29。「入れると決まっていて、まだ未実装のものを進めてください」。進捗メッセージ F68・自動の付け替え・要確認・孤児・手動の付け直し F70・幅と書体 F66・inline Markdown F67・`rikai watch` F69・質問の任意項目〔F10 の拡張〕・SKILL.md の運用の追記・重複語句の回帰テスト・`npx skills add` の調査〔下の「配布」〕。[状態は docs/status.md](docs/status.md#決定済み未実装)。2026-11-24 の「コメントの追従の強化：やらない」は、取り消し、**実装した**：[user-decisions](docs/decisions/user-decisions.md#決定済みになった元の未決事項)）。**見送り**：キーボード操作（利用者：「必要ないわ」） |
 | 共有 | `.rikai/` をチームで共有する運用（`.gitignore` を消す）の、注意と補助を用意するか |
 | 配布 | `npx`、各エージェントの公式のマーケットプレイス・ディレクトリへの公開（Anthropic のディレクトリへの提出など）。いまは、リポジトリから、各エージェントのプラグインとして入れる（F18）。**`npx skills add takemo101/rikai` の調査**（0.1.11。**実行していない：`vercel-labs/skills` v1.9.1〔コミット `e7fd0e9`・2026-11-27〕のソースを読んだだけ**）：`skills/rikai/SKILL.md`（フロントマターは `name`・`description` のみ）は、`skills/` の探索で見つかる・スキルのディレクトリ全体（`rikai.js`・`rikai-htmlapp-worker.js`・`public/`・`references/`）がコピーされる・`rikai.js` は `__dirname` 基準で `public/` を探す・置き場は project が `.agents/skills/rikai`（Claude Code は `.claude/skills/rikai` から symlink）・global が Claude Code `~/.claude/skills/rikai`・OpenCode `~/.config/opencode/skills/rikai`ほか。**ソースを読んだ限り、そのまま使える見込みが高い。ただし、実行していないので、未確認**（プロンプト・symlink 後の実行ビット・他のエージェントでの扱い・SKILL.md を YAML パーサーで実際に解析すること）。レイアウトの変更は不要。**`npx skills add` は README に載せない（実行して確かめてから：利用者の決定 2026-11-29）**。詳細：[docs/verification.md](docs/verification.md) |
 | コメントの並べ方（案 B） | **やらない**（利用者の決定：2026-11-24）。カードを、本文の対象と同じ高さの右側に並べる案（Google ドキュメント型）は、入れない（F22 の番号・光り・強調は、そのまま） |

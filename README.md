@@ -251,6 +251,7 @@ rikai stop; rm -rf /tmp/rikai-try
 | `rikai watch <topic> [--timeout 秒]` | 起動したままで、「AI に送る」が押されるたびに、標準出力に 1 行の JSON を出し続ける（`poll` の連続版。標準出力を行ごとに読めるエージェント向け。`poll` の置き換えではない） |
 | `rikai pull <topic>` | 待たずに、未処理のバッチがあれば出す |
 | `rikai apply <topic>` | 標準入力の JSON で、返信・新版・子ページ・質問を反映する |
+| `rikai progress <topic> "<文>"` | 長い修正のあいだ、画面の上のバーに、進捗を 1 行（60 字以内）出す（保存しない。`apply` が済むと消える） |
 | `rikai status [topic]` | 未処理のバッチなどを見る |
 | `rikai stop` | サーバーを止める |
 | `rikai --version`（`-v`・`version`） | 版（`rikai x.y.z`）を 1 行で出す |

@@ -13,12 +13,14 @@
 
 | 書くもの | 書く場所 |
 |---|---|
-| 新しい機能の要件・要件の変更 | 属するグループの `docs/features/<group>.md` に、`### F<次の番号> <題>` の見出しで足す（いまの最後は F80。**F-ID は付け替えず、再利用しない**：コード・テストの参照が多数ある）。複数のグループにまたがる機能は、1 か所に置き、ほかの文書からリンクする。SPEC.md の機能一覧（§3）に、**1 行**足す |
+| 新しい機能の要件・要件の変更 | 属するグループの `docs/features/<group>.md` に、`### F<次の番号> <題>` の見出しで足す（次の番号は、SPEC §3 の最大の F-ID ＋ 1。**F-ID は付け替えず、再利用しない**：コード・テストの参照が多数ある）。複数のグループにまたがる機能は、1 か所に置き、ほかの文書からリンクする。SPEC.md の機能一覧（§3）に、**1 行**足す |
 | 非機能要件・用語・対象外・未決事項 | SPEC.md の該当の節（N 番号は §4・用語は §2・対象外は §5・未決事項は §7）。未決が決まったら、その行は [docs/decisions/user-decisions.md](docs/decisions/user-decisions.md) へ移す |
 | 実装の状態（確認済み・未確認・確認した範囲） | [docs/status.md](docs/status.md) の表の「状態」列に書く（**書くのはここ**。SPEC.md の機能一覧の「状態」は、その列の語を写したものなので、同じ変更で合わせる） |
 | 利用者の決定（依頼・指摘・選択） | [docs/decisions/user-decisions.md](docs/decisions/user-decisions.md) の表の末尾に、日付つきの行で |
 | AI の設計の判断（理由・採らなかった案） | 新しい ADR（`docs/decisions/NNNN-<題>.md`。1 判断 1 ファイル。手順は [docs/decisions/README.md](docs/decisions/README.md#adr-の足し方)） |
 | 実際の操作と観測（検証の記録） | [docs/verification.md](docs/verification.md)（追記専用。過去の記録と、その見出しは、書き換えない） |
+
+**新しいページ種別（フロー・ボードのような）を足すとき**は、上の表の行に加えて、次の 5 か所も同じ変更で直す（3 回続けて漏れた）：`skills/rikai/references/viewer.md` の節・`skills/rikai/SKILL.md` の `anchor` の読み方・[docs/verification.md](docs/verification.md) の「人間の確認待ち」の表・[docs/architecture.md](docs/architecture.md) の既知の構造上の負債・[docs/status.md](docs/status.md) の「マージ済み」。
 
 補助文書の入口は [docs/README.md](docs/README.md)。目的に応じて読む。
 
