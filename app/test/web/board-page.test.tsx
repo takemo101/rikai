@@ -247,6 +247,35 @@ test('← →：ストリップ・フォーカス・比較で、前・次のフ�
   expect(pos()).toBe('2 / 3');
 });
 
+test('フレームの id が constructor・toString などでも、比較の仕切りは既定（50%）で出る（継承プロパティを、状態の表から拾わない）', async () => {
+  const board: Board = {
+    aspect: '4:3',
+    frames: ['constructor', 'toString', 'valueOf', 'hasOwnProperty'].map((id) => ({
+      id,
+      image: `${id}2.png`,
+      title: id,
+      asset: asset(2, [{ image: `${id}1.png`, rev: 1 }]),
+    })),
+  };
+  serveTopic({
+    state: topicState({ meta: meta({ pages }), threads: [] }),
+    pages: { root: () => boardPage(board), plain: () => mdPage('# 平文\n') },
+  });
+  location.hash = '#/demo/root';
+  renderWithClient(<App />);
+  await waitFor(() => expect(cardEl('constructor')).toBeTruthy());
+  for (const id of ['constructor', 'toString', 'valueOf', 'hasOwnProperty']) {
+    act(() => useBoardSel.getState().select(id));
+    fireEvent.click(viewBtn('compare'));
+    const div = document.querySelector('#article [data-divider]') as HTMLElement;
+    expect(div.style.left, id).toBe('50%');
+    expect((document.querySelector('#article [data-layer="left"]') as HTMLElement).style.clipPath, id).toMatch(
+      /^inset\(0(px)? 50% 0(px)? 0(px)?\)$/,
+    );
+    fireEvent.click(viewBtn('grid'));
+  }
+});
+
 test('Esc：フォーカス・比較 → 入る前の view（ストリップ）→ グリッド。グリッドでは、何もしない（false）', async () => {
   serve();
   await openBoard();

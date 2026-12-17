@@ -10,7 +10,7 @@ import type { Thread } from '../../shared/types';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { BOARD_TEXT, revText } from '../lib/boardText';
 import { useBoardDraw } from '../store/boardDraw';
-import { useBoardSel } from '../store/boardSel';
+import { useBoardSel, verOf } from '../store/boardSel';
 import type { BoardFrameMark } from '../store/doc';
 import { useUi } from '../store/ui';
 import { BoardControls } from './BoardControls';
@@ -66,7 +66,7 @@ export function BoardStage({
   );
   const frame = board.frames[i] as BoardFrame; // ボードは、1 つ以上のフレームを持つ（検査済み）
   const pics = picsOf(frame);
-  const pic: Pic = picOf(pics, ver[frame.id]);
+  const pic: Pic = picOf(pics, verOf(ver, frame.id));
   const nat = pic.w && pic.h ? { w: pic.w, h: pic.h } : natOfFrame(frame, board.aspect);
   const tool = useBoardDraw((s) => s.tool);
   const drawing = mode === 'draw';

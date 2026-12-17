@@ -1,7 +1,15 @@
 // ボードのページの、画面の状態（F78・`store/boardSel.ts`）：描いているボード・いまのフレーム・view と、Esc で戻る先・見える所への依頼（reveal の連番）・ページごとの覚え・画像の版／比較／仕切りの選び。
 import { beforeEach, describe, expect, test } from 'vitest';
 import type { Board } from '../../src/shared/board';
-import { posOf, recallPose, rememberPose, resetBoardSel, useBoardSel } from '../../src/web/store/boardSel';
+import {
+  cmpOf,
+  posOf,
+  recallPose,
+  rememberPose,
+  resetBoardSel,
+  useBoardSel,
+  verOf,
+} from '../../src/web/store/boardSel';
 
 const board = (...ids: string[]): Board => ({
   aspect: '4:3',
@@ -130,6 +138,20 @@ describe('画像の版・比較・仕切り（フレームごと）', () => {
     sel().setCmp('a', 'right', 2);
     sel().setCmp('a', 'left', 3);
     expect(sel().cmp.a).toEqual({ left: 3, right: 2 });
+  });
+
+  test('状態の表（pos・ver・cmp）は、フレームの id が constructor・toString・valueOf・hasOwnProperty でも、継承プロパティを拾わない', () => {
+    for (const id of ['constructor', 'toString', 'valueOf', 'hasOwnProperty']) {
+      expect(posOf({}, id), id).toBe(0.5);
+      expect(verOf({}, id), id).toBeUndefined();
+      expect(cmpOf({}, id), id).toBeUndefined();
+    }
+    sel().setPos('constructor', 0.2);
+    sel().setVer('valueOf', 3);
+    sel().setCmp('toString', 'left', 1);
+    expect([posOf(sel().pos, 'constructor'), posOf(sel().pos, 'toString')]).toEqual([0.2, 0.5]);
+    expect([verOf(sel().ver, 'valueOf'), verOf(sel().ver, 'constructor')]).toEqual([3, undefined]);
+    expect([cmpOf(sel().cmp, 'toString'), cmpOf(sel().cmp, 'valueOf')]).toEqual([{ left: 1 }, undefined]);
   });
 
   test('仕切りの位置：既定は中央・フレームごと', () => {

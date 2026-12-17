@@ -8,7 +8,7 @@ import { type ReactNode, useRef } from 'react';
 import type { Board, BoardFrame } from '../../shared/board';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { BOARD_TEXT, revText } from '../lib/boardText';
-import { posOf, useBoardSel } from '../store/boardSel';
+import { cmpOf, posOf, useBoardSel } from '../store/boardSel';
 import { BoardControls } from './BoardControls';
 import { BoardMarkLayer } from './BoardMarkLayer';
 import type { MarkEntry } from './boardThreads';
@@ -48,7 +48,7 @@ export function BoardCompare({
   );
   const frame = board.frames[i] as BoardFrame; // ボードは、1 つ以上のフレームを持つ（検査済み）
   const pics = picsOf(frame);
-  const pair = pairOf(pics, cmp[frame.id]);
+  const pair = pairOf(pics, cmpOf(cmp, frame.id));
   const n = board.frames.length;
   const pos = posOf(posMap, frame.id);
 

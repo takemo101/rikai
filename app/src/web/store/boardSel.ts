@@ -187,7 +187,7 @@ export const useBoardSel = create<BoardStore>()((set, get) => {
     },
     setCmp: (id, side, rev) => {
       const s = get();
-      commit({ cmp: { ...s.cmp, [id]: { ...s.cmp[id], [side]: rev } } });
+      commit({ cmp: { ...s.cmp, [id]: { ...cmpOf(s.cmp, id), [side]: rev } } });
     },
     compare: (id, from) => {
       const s = get();
@@ -200,8 +200,19 @@ export const useBoardSel = create<BoardStore>()((set, get) => {
   };
 });
 
+/**
+ * フレームの `id` を鍵にした素のオブジェクトの読み取り：**自分のキーだけ**（`constructor`・`toString`・`valueOf`・`hasOwnProperty` は、`BOARD_ID` を通る `id`：`pos.constructor` が `Object` の関数になり、
+ * 仕切りの位置が NaN になる）。書くときは、`{ ...rec, [id]: v }`（計算キー：自分のキー）。読むのは、必ずここを通す
+ */
+const ownOf = <T>(rec: Readonly<Record<string, T>>, id: string): T | undefined =>
+  Object.hasOwn(rec, id) ? rec[id] : undefined;
+
 /** 仕切りの位置（なければ中央） */
-export const posOf = (pos: Record<string, number>, id: string): number => pos[id] ?? DIVIDER_DEFAULT;
+export const posOf = (pos: Record<string, number>, id: string): number => ownOf(pos, id) ?? DIVIDER_DEFAULT;
+/** ストリップ・フォーカスで見せる画像の版（`rev`。なければ undefined：いまの画像） */
+export const verOf = (ver: Record<string, number>, id: string): number | undefined => ownOf(ver, id);
+/** 比較の左右の選び（なければ undefined：既定） */
+export const cmpOf = (cmp: Record<string, PairSel>, id: string): PairSel | undefined => ownOf(cmp, id);
 
 /** 試験用：ストアと覚えを空にする */
 export const resetBoardSel = (): void => {

@@ -166,15 +166,23 @@ function textOf(o: Obj, key: string, max: number, w: string, errs: string[], req
 const extOf = (name: string): string => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '');
 
 /**
- * 画像の名前の検査と整形：文字列・`assets/` の接頭辞は、あれば 1 つ落とす・`isSafeAssetName`（区切り・`..`・予約名・先頭の `.` を断る：サブフォルダは作らない）・拡張子が `png`・`jpg`・`jpeg`・`gif`・`webp`。
+ * 画像の名前の検査と整形：文字列・`assets/` の接頭辞は、あれば 1 つ落とす・`isSafeAssetName`（区切り・`..`・予約名・先頭の `.` を断る：サブフォルダは作らない）・**`%` を含まない**・拡張子が `png`・`jpg`・`jpeg`・`gif`・`webp`。
+ * `%` を断る理由：資料の画像の URL（`assetSrcOfRef`）は、名前を、区切りごとに「いったん戻して、エンコードし直す」（Markdown の `%XX` 済みの参照と、べき等にするため）。名前の `%2F`・`%25` が、
+ * 戻されて別の名前になり、`apply` が検査したファイルと、画面・書き出し・合成が読むファイルが、食い違う。ボードは、名前を生のまま持つので、`%` を使えなくして、食い違いの余地をなくす（Markdown・ほかのページの名前の扱いは、変えない）。
  * 使えなければ null。画面・サーバーが、同じ関数を使う
  */
 export function boardImageName(v: unknown): string | null {
   if (typeof v !== 'string') return null;
   const name = v.startsWith('assets/') ? v.slice('assets/'.length) : v;
-  if (!isSafeAssetName(name)) return null;
+  if (name.includes('%') || !isSafeAssetName(name)) return null;
   return (BOARD_IMAGE_EXTS as readonly string[]).includes(extOf(name)) ? name : null;
 }
+
+/** 使えない画像の名前（`boardImageName` が null）の、理由：`%` を含むものは、別の名前にするよう伝える。AI が、直すのに要る */
+export const imageNameError = (v: unknown): string =>
+  typeof v === 'string' && v.includes('%')
+    ? '名前に % は使えません。% を含まない別の名前で assets/ に置いてください（例 100pct.png）'
+    : '名前が使えません（assets/ の直下の、png・jpg・gif・webp だけ）';
 
 /** 名前の拡張子が表す形式（`jpeg` は `jpg`）。`boardImageName` を通った名前だけを渡す */
 export const imageExtKind = (name: string): 'png' | 'jpg' | 'gif' | 'webp' => {
@@ -285,10 +293,7 @@ export function normBoard(raw: unknown, w: string, errs: string[], opts: NormBoa
       if (rawImage == null) errs.push(`${fw}.image が必要です（assets/ の中の画像の名前）`);
       else {
         const name = boardImageName(rawImage);
-        if (name === null)
-          errs.push(
-            `${fw}.image: 名前が使えません（assets/ の直下の、png・jpg・gif・webp だけ）: ${shownName(rawImage)}`,
-          );
+        if (name === null) errs.push(`${fw}.image: ${imageNameError(rawImage)}: ${shownName(rawImage)}`);
         else image = name;
       }
       const title = textOf(f, 'title', BOARD_TITLE_MAX, fw, errs, true);
@@ -386,6 +391,15 @@ export function boardNo(
     .sort((a, b) => threadSeq(a.id) - threadSeq(b.id));
   const at = counted.findIndex((t) => t.id === threadId);
   return at < 0 ? null : at + 1;
+}
+
+/**
+ * **送る画像に入る印を持つコメントか**：人が作った・印がある・**最初の発言が、自分の（人の）未送信の発言**（印は、最初の発言と同時に作られる：送信済みの印は、もう送った）・未解決。
+ * 画面（`sendPlan`：送る画像の合成）とサーバー（`submit`：送る画像の対応・`no`・`composite`）が、この 1 つの関数を使う：続報（返信）だけ・解決の変更だけのコメントには、送る画像も番号も付かない
+ */
+export function sendsMarks(t: Pick<Thread, 'origin' | 'anchor' | 'resolved' | 'messages'>): boolean {
+  const first = t.messages[0];
+  return t.origin === 'user' && hasMarks(t.anchor) && !t.resolved && first?.author === 'user' && !first.sent;
 }
 
 // ---- 位置の探し直し（版をまたぐ） ----

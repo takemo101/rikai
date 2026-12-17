@@ -107,6 +107,42 @@ test('boards[]：送る画像は、そのフレーム・その画像の、印の
   expect(round.pages.root?.file).toBe(path.join(p.dir, '.rikai', 'demo', 'pages', 'root', 'v2.board.json'));
 });
 
+test('送る画像に入らない印（送信済みへの続報だけ・解決の変更だけ・最初から解決済み）のコメントには、composite も no も付かない。送る画像の合わせ方も、同じ条件（画面の sendsMarks）', () => {
+  const t1 = post(at('splash', 's1.png', [rect]), '強調したい');
+  p.actions.submit({ topic: 'demo' }); // round 1：t1 の印は、送信済み
+  const follow = p.actions.reply({ topic: 'demo', thread: t1, text: '続報です' });
+  expect(follow).toBeDefined();
+  const t2 = post(at('splash', 's1.png', [pin]), '新しい印');
+  const t3 = post(at('splash', 's1.png', [arrow]), '解決済みにする');
+  p.actions.resolve({ topic: 'demo', thread: t3, resolved: true }); // 最初の発言が未送信のまま解決：画面は、画像に入れない
+  const name = attach();
+  const boards = [{ page: 'root', frame: 'splash', image: 's1.png', composite: name }];
+  p.actions.submit({ topic: 'demo', boards } as never);
+  const byThread = Object.fromEntries(roundOf(2).items.map((i) => [i.thread, i.anchor?.board]));
+  const composite = path.join(assets(), name);
+  expect(byThread[t2]).toMatchObject({ no: 2, composite }); // 画像に入る印は、番号は、前の送信も数えた、フレームごとの位置
+  for (const old of [t1, t3]) {
+    expect(byThread[old], old).toBeDefined();
+    expect(byThread[old], old).not.toHaveProperty('no');
+    expect(byThread[old], old).not.toHaveProperty('composite');
+    expect(byThread[old], old).toHaveProperty('marks'); // 位置の情報（marks）は、従来どおり
+  }
+  // 解決の変更だけ：画像は付かない
+  p.actions.resolve({ topic: 'demo', thread: t1, resolved: true });
+  const only = msg(() =>
+    p.actions.submit({
+      topic: 'demo',
+      boards: [{ page: 'root', frame: 'splash', image: 's1.png', composite: name }],
+    } as never),
+  );
+  expect(only).toBe('送る画像が、送るコメントと合いません（root・splash）');
+  p.actions.submit({ topic: 'demo' });
+  const r3 = roundOf(3).items.find((i) => i.thread === t1);
+  expect(r3?.userMarked).toBe('resolved');
+  expect(r3?.anchor?.board).not.toHaveProperty('composite');
+  expect(r3?.anchor?.board).not.toHaveProperty('no');
+});
+
 test('boards[] なしで、印つきのコメントを送る（画像なしで送る）：composite は付かない。no は付く', () => {
   const { t1 } = fixture();
   p.actions.submit({ topic: 'demo' });
@@ -325,9 +361,9 @@ test('poll：付けた画像が、いまの画像と違う（画像が新しく�
   expect(it?.anchor?.board).toMatchObject({
     olderImage: true,
     frame: { id: 'account', image: 'a1.png', rev: 1 },
-    no: 1,
     marks: [{ kind: 'rect', at: '中央' }],
   });
+  expect(it?.anchor?.board).not.toHaveProperty('no'); // 続報だけ：今回の送る画像に、この印は入らない
   expect(it?.anchor?.where?.version).toBe(2);
 });
 

@@ -181,6 +181,9 @@ test('ボードの位置の形の誤り：frame がない・id が不正・image
   expect(at({ frame: { id: 'splash', image: '../s1.png' } })).toEqual([
     'anchor.board.frame.image が不正です（assets/ の中の、画像の名前）',
   ]);
+  expect(at({ frame: { id: 'splash', image: 's1%2F.png' } })).toEqual([
+    'anchor.board.frame.image が不正です: 名前に % は使えません。% を含まない別の名前で assets/ に置いてください（例 100pct.png）',
+  ]);
   expect(at({ frame: { id: 'splash', image: 's1.png' }, marks: 'x' })).toEqual([
     'anchor.board.marks は配列で指定してください',
   ]);
@@ -490,6 +493,38 @@ test('削除（delete）・元に戻す（restore）：スレッドごと消え�
   p.actions.restore({ topic: 'demo', undo });
   expect([t1, t2, t3].map(no)).toEqual([1, 2, 3]);
   expect(marksOf(t2)).toHaveLength(1);
+});
+
+test('restore：戻すと、同じ (page, frame, image) の人の印が 60 を超えるなら、戻さない（削除→別のコメントで埋める→戻す、で上限を破れない）。空きがあれば、戻せる', () => {
+  const twelve = () =>
+    comment(
+      where(
+        'splash',
+        's1.png',
+        Array.from({ length: 12 }, (_, i) => rect(0.1 + i * 0.01, 0.1, 0.5, 0.5)),
+      ),
+    );
+  const ids = Array.from({ length: 5 }, twelve); // 60 個
+  const first = thread(ids[0] as string).messages[0]?.id as string;
+  const { undo } = p.actions.delete({ topic: 'demo', thread: ids[0] as string, msg: first });
+  const refill = twelve(); // 空いた 12 個を、別のコメントで埋める：60 個
+  const before = p.store.loadThreads('demo').threads.map((t) => t.id);
+  expect(msg(() => p.actions.restore({ topic: 'demo', undo }))).toEqual([
+    'このフレームの、この画像への印は、60 個までです（いま 60 個）',
+  ]);
+  expect(p.store.loadThreads('demo').threads.map((t) => t.id)).toEqual(before); // 何も書かれない
+  // 空きができれば、同じ undo で戻せる（失敗した restore は、記録を残す）
+  p.actions.delete({ topic: 'demo', thread: refill, msg: thread(refill).messages[0]?.id as string });
+  p.actions.restore({ topic: 'demo', undo });
+  expect(marksOf(ids[0] as string)).toHaveLength(12);
+  // 別の画像・別のフレームの印や、印のないコメントは、数えない・戻せる
+  const other = comment(where('account', 'a1.png', [rect()]), 'a');
+  const { undo: undo2 } = p.actions.delete({
+    topic: 'demo',
+    thread: other,
+    msg: thread(other).messages[0]?.id as string,
+  });
+  expect(() => p.actions.restore({ topic: 'demo', undo: undo2 })).not.toThrow();
 });
 
 test('古い版のボードのコメントも、最新版のボードを読み直して検査する：版のファイルが壊れていると 500（黙って通さない）', () => {

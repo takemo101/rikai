@@ -13,6 +13,7 @@ import {
   boardRefOf,
   diffBoards,
   imageExtKind,
+  imageNameError,
   locateBoard,
   normBoard,
   readBoard,
@@ -235,9 +236,17 @@ test('boardImageName：assets/ の直下の名前・png・jpg・jpeg・gif・web
     'a\u0000.png',
     'a\u202e.png',
     `${'x'.repeat(130)}.png`,
+    // `%`：資料の画像の URL の組み立て（assetSrcOfRef）が、名前を「戻して、エンコードし直す」ので、検査した名前と別のファイルを指しうる
+    'a%2Fb.png',
+    '100%25.png',
+    '100%.png',
+    '%2e%2e.png',
+    'assets/a%2Fb.png',
   ])
     expect(boardImageName(bad), JSON.stringify(bad)).toBeNull();
   for (const bad of [null, undefined, 5, {}, ['a.png']]) expect(boardImageName(bad)).toBeNull();
+  expect(imageNameError('a%2Fb.png')).toMatch(/^名前に % は使えません/);
+  expect(imageNameError('a.svg')).toBe('名前が使えません（assets/ の直下の、png・jpg・gif・webp だけ）');
   expect(imageExtKind('a.jpeg')).toBe('jpg');
   expect(imageExtKind('a.JPG')).toBe('jpg');
   expect(imageExtKind('a.webp')).toBe('webp');

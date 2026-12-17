@@ -182,6 +182,23 @@ test('rev は、フレームの id ごと：別のフレームが、前の画像
 
 // ---- 上書きの拒否 ----
 
+test('同じ名前・同じ大きさ・更新時刻を元に戻した上書きも、検査のキャッシュに騙されず、400（鍵に、ctime・inode も含める）', () => {
+  putBoard3Images(p, 'demo');
+  const file = path.join(p.dir, '.rikai', 'demo', 'assets', 's1.png');
+  fs.utimesSync(file, 1_700_000_000, 1_700_000_000); // 秒の整数：あとで、同じ値に、正確に戻せる
+  revise(BOARD3);
+  const st = fs.statSync(file);
+  const prev = fs.readFileSync(file);
+  const next = Buffer.from(prev);
+  next[next.length - 1] ^= 0xff; // 同じ大きさで、中身（ハッシュ）が違う（ヘッダーは、読める PNG のまま）
+  fs.writeFileSync(file, next);
+  fs.utimesSync(file, 1_700_000_000, 1_700_000_000); // 更新時刻を偽装して戻す
+  expect(fs.statSync(file).mtimeMs, '試験の前提：更新時刻が同じ').toBe(st.mtimeMs);
+  expect(errorsOf({ revisions: [{ page: 'root', board: BOARD3 }] })).toEqual([
+    'revisions[0].board.frames[0].image: 前の版から、同じ名前で中身が変わっています。新しい名前で保存してください（s1.png）',
+  ]);
+});
+
 test('同じ名前で、中身が変わった画像は 400（新しい名前で出す）。前の版と同じ id でも、別の id でも。何も書かない', () => {
   putBoard3Images(p, 'demo');
   revise(BOARD3);
@@ -237,6 +254,20 @@ test('SVG は受けない：拡張子が .png でも、中身が SVG（スクリ
   expect(errorsOf({ revisions: [{ page: 'root', board: { frames: [frame('a', 'real.svg')] } }] })).toEqual([
     'revisions[0].board.frames[0].image: 名前が使えません（assets/ の直下の、png・jpg・gif・webp だけ）: real.svg',
   ]);
+});
+
+test('画像の名前に % は使えない（%2F・%25 は、画面・書き出し・合成の URL で別の名前に戻る）：別の名前を勧めて 400。何も書かれない。通常の名前は通る', () => {
+  putAsset(p, 'demo', '100%25.png', REAL_PNG.data);
+  putAsset(p, 'demo', '100%.png', REAL_PNG.data);
+  putAsset(p, 'demo', 'a%2Fb.png', REAL_PNG.data);
+  const before = fs.readdirSync(path.join(p.dir, '.rikai', 'demo', 'pages', 'root'));
+  for (const name of ['100%25.png', '100%.png', 'a%2Fb.png', 'assets/100%25.png'])
+    expect(errorsOf({ revisions: [{ page: 'root', board: { frames: [frame('a', name)] } }] }), name).toEqual([
+      `revisions[0].board.frames[0].image: 名前に % は使えません。% を含まない別の名前で assets/ に置いてください（例 100pct.png）: ${name}`,
+    ]);
+  expect(fs.readdirSync(path.join(p.dir, '.rikai', 'demo', 'pages', 'root'))).toEqual(before);
+  putAsset(p, 'demo', '100pct.png', REAL_PNG.data);
+  expect(() => revise({ frames: [frame('a', '100pct.png')] })).not.toThrow();
 });
 
 test('拡張子と中身が違う（.png なのに JPEG・.jpg なのに PNG・.gif なのに WebP）は 400。.jpg と .jpeg は、同じ形式', () => {

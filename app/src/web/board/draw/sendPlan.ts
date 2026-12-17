@@ -2,7 +2,7 @@
 // **送る画像に入る印**：人が作った・印のある・**最初の発言が未送信**（印は、最初の発言と同時に作られる：送信済みの印は、入れない）・未解決のコメント。番号は `boardNo`（サーバー・画面の丸・`poll` の `no` と同じ関数）。
 //   印のないコメント（全体・ラベル）・AI の質問への答えだけのフレームは、画像を作らない（「印がないため、画像は送りません」）。
 // サーバー（`actions.submit`）は、`boards[]` が、送るコメントの `(page, フレーム, 画像)` と合うものだけを受ける：ここで作る要求は、その条件を満たす（送るコメントの部分集合）。
-import { boardNo } from '../../../shared/board';
+import { boardNo, sendsMarks } from '../../../shared/board';
 import { hasMarks } from '../../../shared/boardMarks';
 import type { Thread } from '../../../shared/types';
 import type { CompositeEntry } from './compositePlan';
@@ -43,12 +43,6 @@ const seqOf = (id: string): number => Number(/^t(\d+)$/.exec(id)?.[1] ?? 0);
 const fresh = (t: Pick<Thread, 'messages'>): boolean => t.messages.some((m) => m.author === 'user' && !m.sent);
 const firstFresh = (t: Pick<Thread, 'messages'>): string =>
   t.messages.find((m) => m.author === 'user' && !m.sent)?.text ?? '';
-
-/** 送る画像に入る印を持つコメントか：人が作った・印がある・最初の発言が、自分の未送信・未解決 */
-export const sendsMarks = (t: Thread): boolean => {
-  const first = t.messages[0];
-  return t.origin === 'user' && hasMarks(t.anchor) && !t.resolved && first?.author === 'user' && !first.sent;
-};
 
 /** 未送信のボードのコメントを、フレームごとにまとめる（ページの順・フレームの位置の順・コメントは作った順）。なければ空 */
 export function sendPlan(threads: readonly Thread[]): SendGroup[] {

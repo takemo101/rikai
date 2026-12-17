@@ -27,6 +27,7 @@ import {
   boardNo,
   boardRefOf,
   readBoard,
+  sendsMarks,
 } from '../shared/board';
 import { hasMarks, MARKS_PER_FRAME, normMarks } from '../shared/boardMarks';
 import { parseFrameMeta } from '../shared/htmlapp-bridge';
@@ -188,6 +189,28 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
     return board;
   }
 
+  /** 同じ `(page, frame, image)` の、人の印（全コメントの合計。`except` のスレッドは数えない）に、`add` 個を足しても、`MARKS_PER_FRAME` 以内か。超えるなら 400。`comment`・`marks`・`restore` が、同じ数え方を使う */
+  function assertMarksRoom(
+    th: ThreadsFile,
+    page: string,
+    frame: { id: string; image: string },
+    add: number,
+    except?: string,
+  ): void {
+    const used = th.threads
+      .filter(
+        (t) =>
+          t.id !== except &&
+          t.page === page &&
+          t.origin === 'user' &&
+          t.anchor?.board?.frame.id === frame.id &&
+          t.anchor.board.frame.image === frame.image,
+      )
+      .reduce((n, t) => n + (t.anchor?.board?.marks?.length ?? 0), 0);
+    if (used + add > MARKS_PER_FRAME)
+      throw new HttpError(400, `このフレームの、この画像への印は、${MARKS_PER_FRAME} 個までです（いま ${used} 個）`);
+  }
+
   /**
    * ボードのフレームへのコメント（`anchor.board`）の検査：ボードのページで・フレームが最新版にあり・画像が現在の画像と同じ（最新の画像にだけ付けられる）・同じ `(page, frame, image)` の人の印が、合計 60 まで
    * （`except`：その数から除く、いまのスレッド。**ロックの下で数える**：同時の 2 つのコメントが、上限を競って越えない）。手がかり（`n`・`title`・`rev`）は、最新のボードの値で付け直した印を返す
@@ -203,20 +226,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
     if (!frame) throw new HttpError(400, 'フレームが、最新版のボードにありません');
     if (frame.image !== ref.frame.image)
       throw new HttpError(400, 'このフレームの画像は、新しくなっています。最新の画像に付けてください');
-    if (ref.marks?.length) {
-      const used = th.threads
-        .filter(
-          (t) =>
-            t.id !== except &&
-            t.page === page &&
-            t.origin === 'user' &&
-            t.anchor?.board?.frame.id === frame.id &&
-            t.anchor.board.frame.image === frame.image,
-        )
-        .reduce((n, t) => n + (t.anchor?.board?.marks?.length ?? 0), 0);
-      if (used + ref.marks.length > MARKS_PER_FRAME)
-        throw new HttpError(400, `このフレームの、この画像への印は、${MARKS_PER_FRAME} 個までです（いま ${used} 個）`);
-    }
+    if (ref.marks?.length) assertMarksRoom(th, page, frame, ref.marks.length, except);
     return boardRefOf(board, ref) as BoardRef; // フレームは、上で見つかっている
   }
 
@@ -467,6 +477,9 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         if (w.kind === 'thread') {
           if (!meta.pages[w.thread.page]) throw new HttpError(400, 'ページがありません');
           if (th.threads.some((t) => t.id === w.thread.id)) throw new HttpError(409, 'このコメントは、すでにあります');
+          // 削除のあとに、別のコメントが、空いた分を使っていれば、戻すと上限（1 フレーム・1 画像で 60 個）を超える：戻さない
+          const ref = w.thread.origin === 'user' ? w.thread.anchor?.board : undefined;
+          if (ref?.marks?.length) assertMarksRoom(th, w.thread.page, ref.frame, ref.marks.length);
           th.threads.splice(Math.min(w.index, th.threads.length), 0, w.thread);
           return { thread: w.thread.id };
         }
@@ -606,13 +619,12 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
   };
 }
 
-/** 送る画像（`s`）は、このスレッドの位置（`board`）の、フレーム・画像か：**人が作った、印のあるコメントだけ**（送る画像は、人の印を重ねたもの。AI が付けた印には、付かない） */
+/**
+ * 送る画像（`s`）は、このスレッドの位置（`board`）の、フレーム・画像か：**送る画像に入る印を持つコメントだけ**（`sendsMarks`：人が作った・印のある・最初の発言が未送信・未解決。画面の合成と、同じ条件。
+ * AI が付けた印・送信済みへの続報だけ・解決の変更だけのコメントには、付かない）
+ */
 const matchesSend = (t: Thread, s: BoardSend): boolean =>
-  t.origin === 'user' &&
-  hasMarks(t.anchor) &&
-  t.page === s.page &&
-  t.anchor?.board?.frame.id === s.frame &&
-  t.anchor.board.frame.image === s.image;
+  sendsMarks(t) && t.page === s.page && t.anchor?.board?.frame.id === s.frame && t.anchor.board.frame.image === s.image;
 
 /**
  * 送った round に残る、ボードの位置：`frame`・`marks`（保存したとおり）・`no`（`boardNo`：印のあるコメントだけ）・`composite`（送る画像の絶対パス：同じフレーム・同じ画像の、印のあるコメントすべてに、同じもの）。
@@ -620,7 +632,8 @@ const matchesSend = (t: Thread, s: BoardSend): boolean =>
  */
 function roundBoardOf(t: Thread, th: ThreadsFile, sends: readonly BoardSend[], assets: string): RoundBoardRef {
   const ref = t.anchor?.board as BoardRef; // 呼ぶ側が、`anchor.board` を見ている
-  const no = boardNo(th.threads, t.page, ref.frame.id, t.id);
+  // 番号・送る画像は、送る画像に入る印だけ（`sendsMarks`：画面の合成と同じ条件）。続報だけ・解決の変更だけのコメントの `marks` は、保存したとおり付くが、番号・画像は付かない
+  const no = sendsMarks(t) ? boardNo(th.threads, t.page, ref.frame.id, t.id) : null;
   const send = sends.find((s) => matchesSend(t, s));
   return {
     frame: ref.frame,

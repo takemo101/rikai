@@ -1,6 +1,6 @@
 // アンカー（コメントの範囲）の整形：外から来た値を、境界で一度だけ、型のある形にする（文字数を切る・範囲を丸める）。
 import { ANCHOR_CONTEXT_MAX, ANCHOR_LABEL_MAX, ANCHOR_QUOTE_MAX } from '../shared/anchor';
-import { BOARD_ID, BOARD_REF_TITLE_MAX, boardImageName } from '../shared/board';
+import { BOARD_ID, BOARD_REF_TITLE_MAX, boardImageName, imageNameError } from '../shared/board';
 import { normMarks } from '../shared/boardMarks';
 import { FLOW_ID, FLOW_LABEL_MAX, FLOW_REF_TITLE_MAX, isEdgeRefId } from '../shared/flow';
 import { flat, int } from '../shared/frame-check';
@@ -101,9 +101,15 @@ export function normBoardRef(v: unknown, ctx?: BoardCtx): BoardRef | null {
   }
   const rawFrame = own(v, 'frame');
   const id = rawFrame && typeof rawFrame === 'object' ? own(rawFrame, 'id') : undefined;
-  const image = rawFrame && typeof rawFrame === 'object' ? boardImageName(own(rawFrame, 'image')) : null;
+  const rawImage = rawFrame && typeof rawFrame === 'object' ? own(rawFrame, 'image') : undefined;
+  const image = boardImageName(rawImage);
   if (typeof id !== 'string' || !BOARD_ID.test(id)) errs.push(`${w}.frame.id が不正です（ボードのフレームの id）`);
-  if (image === null) errs.push(`${w}.frame.image が不正です（assets/ の中の、画像の名前）`);
+  if (image === null)
+    errs.push(
+      typeof rawImage === 'string' && rawImage.includes('%')
+        ? `${w}.frame.image が不正です: ${imageNameError(rawImage)}`
+        : `${w}.frame.image が不正です（assets/ の中の、画像の名前）`,
+    );
   const marks = normMarks(own(v, 'marks'), `${w}.marks`, errs);
   if (errs.length > before || typeof id !== 'string' || image === null || !marks) return null;
   const f = rawFrame as object;

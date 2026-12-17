@@ -33,7 +33,7 @@ interface ImageInfo {
 }
 
 /**
- * 画像の検査の結果を、プロセスの中で覚える：鍵は、実体のパス・大きさ・更新時刻（同じ画像を、続けて `apply` するとき、ハッシュを計算し直さない）。
+ * 画像の検査の結果を、プロセスの中で覚える：鍵は、実体のパス・大きさ・更新時刻・状態の変更時刻（`ctime`：`utimes` で偽装できない）・inode（同じ画像を、続けて `apply` するとき、ハッシュを計算し直さない）。
  * 読んだ結果だけで、ファイルの中身は持たない。数が増えすぎたら、全部捨てる
  */
 const cache = new Map<string, ImageInfo | string>();
@@ -42,7 +42,7 @@ const HASH_LEN = 16;
 
 /** 画像 1 つを検査して、`asset` の元を返す。断る理由は、文字（呼ぶ側が、位置を付けて `errs` に積む） */
 function inspect(file: string, st: fs.Stats): ImageInfo | string {
-  const key = `${file}\0${st.size}\0${st.mtimeMs}`;
+  const key = `${file}\0${st.size}\0${st.mtimeMs}\0${st.ctimeMs}\0${st.ino}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   const res = inspectUncached(file, st);

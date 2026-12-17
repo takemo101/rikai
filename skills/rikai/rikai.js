@@ -539,9 +539,10 @@ var extOf = (name) => name.includes(".") ? name.slice(name.lastIndexOf(".") + 1)
 function boardImageName(v2) {
   if (typeof v2 !== "string") return null;
   const name = v2.startsWith("assets/") ? v2.slice("assets/".length) : v2;
-  if (!isSafeAssetName(name)) return null;
+  if (name.includes("%") || !isSafeAssetName(name)) return null;
   return BOARD_IMAGE_EXTS.includes(extOf(name)) ? name : null;
 }
+var imageNameError = (v2) => typeof v2 === "string" && v2.includes("%") ? "\u540D\u524D\u306B % \u306F\u4F7F\u3048\u307E\u305B\u3093\u3002% \u3092\u542B\u307E\u306A\u3044\u5225\u306E\u540D\u524D\u3067 assets/ \u306B\u7F6E\u3044\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B 100pct.png\uFF09" : "\u540D\u524D\u304C\u4F7F\u3048\u307E\u305B\u3093\uFF08assets/ \u306E\u76F4\u4E0B\u306E\u3001png\u30FBjpg\u30FBgif\u30FBwebp \u3060\u3051\uFF09";
 var imageExtKind = (name) => {
   const e = extOf(name);
   return e === "jpeg" ? "jpg" : e;
@@ -621,10 +622,7 @@ function normBoard(raw2, w2, errs, opts = {}) {
       if (rawImage == null) errs.push(`${fw}.image \u304C\u5FC5\u8981\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u753B\u50CF\u306E\u540D\u524D\uFF09`);
       else {
         const name = boardImageName(rawImage);
-        if (name === null)
-          errs.push(
-            `${fw}.image: \u540D\u524D\u304C\u4F7F\u3048\u307E\u305B\u3093\uFF08assets/ \u306E\u76F4\u4E0B\u306E\u3001png\u30FBjpg\u30FBgif\u30FBwebp \u3060\u3051\uFF09: ${shownName(rawImage)}`
-          );
+        if (name === null) errs.push(`${fw}.image: ${imageNameError(rawImage)}: ${shownName(rawImage)}`);
         else image = name;
       }
       const title = textOf(f, "title", BOARD_TITLE_MAX, fw, errs, true);
@@ -686,6 +684,10 @@ function boardNo(threads, page, frameId, threadId) {
   ).sort((a, b) => threadSeq(a.id) - threadSeq(b.id));
   const at2 = counted.findIndex((t) => t.id === threadId);
   return at2 < 0 ? null : at2 + 1;
+}
+function sendsMarks(t) {
+  const first = t.messages[0];
+  return t.origin === "user" && hasMarks(t.anchor) && !t.resolved && first?.author === "user" && !first.sent;
 }
 var BOARD_FRAME_FIELDS = ["image", "title", "caption", "note", "change"];
 function diffBoards(prev, next) {
@@ -4226,9 +4228,13 @@ function normBoardRef(v2, ctx) {
   }
   const rawFrame = own4(v2, "frame");
   const id = rawFrame && typeof rawFrame === "object" ? own4(rawFrame, "id") : void 0;
-  const image = rawFrame && typeof rawFrame === "object" ? boardImageName(own4(rawFrame, "image")) : null;
+  const rawImage = rawFrame && typeof rawFrame === "object" ? own4(rawFrame, "image") : void 0;
+  const image = boardImageName(rawImage);
   if (typeof id !== "string" || !BOARD_ID.test(id)) errs.push(`${w2}.frame.id \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u30DC\u30FC\u30C9\u306E\u30D5\u30EC\u30FC\u30E0\u306E id\uFF09`);
-  if (image === null) errs.push(`${w2}.frame.image \u304C\u4E0D\u6B63\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u3001\u753B\u50CF\u306E\u540D\u524D\uFF09`);
+  if (image === null)
+    errs.push(
+      typeof rawImage === "string" && rawImage.includes("%") ? `${w2}.frame.image \u304C\u4E0D\u6B63\u3067\u3059: ${imageNameError(rawImage)}` : `${w2}.frame.image \u304C\u4E0D\u6B63\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u3001\u753B\u50CF\u306E\u540D\u524D\uFF09`
+    );
   const marks = normMarks(own4(v2, "marks"), `${w2}.marks`, errs);
   if (errs.length > before || typeof id !== "string" || image === null || !marks) return null;
   const f = rawFrame;
@@ -4510,7 +4516,7 @@ var cache = /* @__PURE__ */ new Map();
 var CACHE_MAX = 512;
 var HASH_LEN = 16;
 function inspect(file2, st2) {
-  const key = `${file2}\0${st2.size}\0${st2.mtimeMs}`;
+  const key = `${file2}\0${st2.size}\0${st2.mtimeMs}\0${st2.ctimeMs}\0${st2.ino}`;
   const hit = cache.get(key);
   if (hit !== void 0) return hit;
   const res = inspectUncached(file2, st2);
@@ -7021,6 +7027,13 @@ function createActions(store, hooks = {}) {
     if (!board) throw new HttpError(500, "\u30DC\u30FC\u30C9\u306E\u7248\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u3081\u307E\u305B\u3093\uFF08\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09");
     return board;
   }
+  function assertMarksRoom(th, page, frame, add, except) {
+    const used = th.threads.filter(
+      (t) => t.id !== except && t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frame.id && t.anchor.board.frame.image === frame.image
+    ).reduce((n, t) => n + (t.anchor?.board?.marks?.length ?? 0), 0);
+    if (used + add > MARKS_PER_FRAME)
+      throw new HttpError(400, `\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u3001\u3053\u306E\u753B\u50CF\u3078\u306E\u5370\u306F\u3001${MARKS_PER_FRAME} \u500B\u307E\u3067\u3067\u3059\uFF08\u3044\u307E ${used} \u500B\uFF09`);
+  }
   function boardAnchorOf(meta3, th, page, ref, except) {
     if (store.pageOf(meta3, page)?.kind !== "board")
       throw new HttpError(
@@ -7032,13 +7045,7 @@ function createActions(store, hooks = {}) {
     if (!frame) throw new HttpError(400, "\u30D5\u30EC\u30FC\u30E0\u304C\u3001\u6700\u65B0\u7248\u306E\u30DC\u30FC\u30C9\u306B\u3042\u308A\u307E\u305B\u3093");
     if (frame.image !== ref.frame.image)
       throw new HttpError(400, "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u753B\u50CF\u306F\u3001\u65B0\u3057\u304F\u306A\u3063\u3066\u3044\u307E\u3059\u3002\u6700\u65B0\u306E\u753B\u50CF\u306B\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044");
-    if (ref.marks?.length) {
-      const used = th.threads.filter(
-        (t) => t.id !== except && t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frame.id && t.anchor.board.frame.image === frame.image
-      ).reduce((n, t) => n + (t.anchor?.board?.marks?.length ?? 0), 0);
-      if (used + ref.marks.length > MARKS_PER_FRAME)
-        throw new HttpError(400, `\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u3001\u3053\u306E\u753B\u50CF\u3078\u306E\u5370\u306F\u3001${MARKS_PER_FRAME} \u500B\u307E\u3067\u3067\u3059\uFF08\u3044\u307E ${used} \u500B\uFF09`);
-    }
+    if (ref.marks?.length) assertMarksRoom(th, page, frame, ref.marks.length, except);
     return boardRefOf(board, ref);
   }
   function normBoardSends(slug, list) {
@@ -7272,6 +7279,8 @@ function createActions(store, hooks = {}) {
         if (w2.kind === "thread") {
           if (!meta3.pages[w2.thread.page]) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
           if (th.threads.some((t2) => t2.id === w2.thread.id)) throw new HttpError(409, "\u3053\u306E\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u3059\u3067\u306B\u3042\u308A\u307E\u3059");
+          const ref = w2.thread.origin === "user" ? w2.thread.anchor?.board : void 0;
+          if (ref?.marks?.length) assertMarksRoom(th, w2.thread.page, ref.frame, ref.marks.length);
           th.threads.splice(Math.min(w2.index, th.threads.length), 0, w2.thread);
           return { thread: w2.thread.id };
         }
@@ -7407,10 +7416,10 @@ function createActions(store, hooks = {}) {
     }
   };
 }
-var matchesSend = (t, s) => t.origin === "user" && hasMarks(t.anchor) && t.page === s.page && t.anchor?.board?.frame.id === s.frame && t.anchor.board.frame.image === s.image;
+var matchesSend = (t, s) => sendsMarks(t) && t.page === s.page && t.anchor?.board?.frame.id === s.frame && t.anchor.board.frame.image === s.image;
 function roundBoardOf(t, th, sends, assets) {
   const ref = t.anchor?.board;
-  const no = boardNo(th.threads, t.page, ref.frame.id, t.id);
+  const no = sendsMarks(t) ? boardNo(th.threads, t.page, ref.frame.id, t.id) : null;
   const send = sends.find((s) => matchesSend(t, s));
   return {
     frame: ref.frame,
@@ -31834,7 +31843,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.4.1";
+var VERSION = "0.5.0";
 
 // src/cli/help.ts
 var ROOT_OPT = {

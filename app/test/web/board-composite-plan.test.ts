@@ -1,7 +1,7 @@
 // 送る画像（F79）の、純粋な計画：合成の命令（`board/draw/compositePlan.ts`）・どの印が、どの画像に入るか（`board/draw/sendPlan.ts`）。canvas・DOM に触れない。
 // 画面の SVG と、送る画像の合成は、同じ `markShape` の `d` から描く（`Path2D(d)`）：命令の `d` が、画面の `<path d>` と同じ文字であることを見る。番号は、サーバー・画面と同じ `boardNo`。
 import { describe, expect, test } from 'vitest';
-import { boardNo } from '../../src/shared/board';
+import { boardNo, sendsMarks } from '../../src/shared/board';
 import type { BoardMark, Thread } from '../../src/shared/types';
 import {
   BADGE_FILL,
@@ -11,7 +11,7 @@ import {
   compositeSize,
   noteOf,
 } from '../../src/web/board/draw/compositePlan';
-import { sendKey, sendPlan, sendsMarks } from '../../src/web/board/draw/sendPlan';
+import { sendKey, sendPlan } from '../../src/web/board/draw/sendPlan';
 import { markShape } from '../../src/web/board/markGeom';
 import { msg, thread } from './helpers';
 
