@@ -21,7 +21,14 @@ export function MarkPaths({
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: 印は、順に並ぶだけ（並べ替え・途中の挿入はない）
           <g key={i} className={ghost ? 'bd-ghost' : undefined}>
-            <path d={s.d} fill="none" stroke="#fff" strokeWidth={s.halo} strokeLinecap="round" strokeLinejoin="round" />
+            <path
+              d={s.d}
+              fill={s.haloFill ? '#fff' : 'none'}
+              stroke="#fff"
+              strokeWidth={s.halo}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
             <path
               d={s.d}
               fill={s.fill ?? 'none'}

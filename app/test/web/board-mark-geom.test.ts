@@ -192,3 +192,44 @@ describe('containBox：画像を枠に、全体が入るように置いた場所
     expect(containBox(800, 600, 0, 300)).toEqual(full);
   });
 });
+
+describe('markShape：筆圧（F81）', () => {
+  const pen = (over: Partial<BoardMark> = {}): BoardMark =>
+    mark(
+      'pen',
+      [
+        [0.1, 0.5],
+        [0.3, 0.5],
+        [0.5, 0.6],
+      ],
+      over,
+    );
+
+  test('筆圧なしの印は、変更前の d・width・halo・fill・stroke が 1 文字も変わらない（golden）', async () => {
+    const { GOLDEN_MARKS } = await import('./pen-s2-cases');
+    const golden = (await import('./pen-s2-golden.json')).default;
+    const now = GOLDEN_MARKS.map((m) => markShape(m, 1000, 600));
+    expect(now).toEqual(golden.shapes.map((s) => ({ ...s, haloFill: false })));
+  });
+
+  test('筆圧つき：塗りの輪郭・線なし・縁取りは塗り＋外への広がりが今と同じ', () => {
+    const s = markShape(pen({ pressures: [0, 0.5, 1] }), 1000, 600);
+    const base = MARK_WIDTH_RATIO[2] * 1000;
+    expect(s.width).toBe(0);
+    expect(s.fill).toBe(s.stroke);
+    expect(s.haloFill).toBe(true);
+    expect(s.halo).toBe(Math.max(2, 1000 * 0.004));
+    // p=0.5 の点の半径は基準の半分（今の太さ）・p=0 は 0.3 倍・p=1 は 1.7 倍
+    const arcs = [...s.d.matchAll(/A([\d.]+) /g)].map((m) => Number(m[1]));
+    expect(arcs[0]).toBeCloseTo((base * 0.3) / 2, 1);
+    expect(arcs[2]).toBeCloseTo(base / 2, 1);
+    expect(arcs[4]).toBeCloseTo((base * 1.7) / 2, 1);
+  });
+
+  test('pressures の長さが points と違っても落ちず、折れ線に戻る', () => {
+    const s = markShape(pen({ pressures: [0.2, 0.9] }), 1000, 600);
+    expect(s.d).toBe(markShape(pen(), 1000, 600).d);
+    expect(s.haloFill).toBe(false);
+    expect(s.width).toBeGreaterThan(0);
+  });
+});

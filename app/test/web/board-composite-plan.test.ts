@@ -50,6 +50,7 @@ describe('compositePlan', () => {
       width: s.width,
       halo: Math.round(s.halo * 100) / 100,
       fill: null,
+      haloFill: false,
     });
   });
 
@@ -221,5 +222,51 @@ describe('sendPlan：未送信のボードのコメントを、フレームご�
   test('ボードのコメントがなければ、空', () => {
     expect(sendPlan([thread()])).toEqual([]);
     expect(sendPlan([])).toEqual([]);
+  });
+});
+
+describe('compositePlan：筆圧（F81）', () => {
+  test('筆圧なしの命令は、変更前（golden）と同じ。haloFill は false', async () => {
+    const { GOLDEN_MARKS } = await import('./pen-s2-cases');
+    const golden = (await import('./pen-s2-golden.json')).default;
+    const plan = compositePlan(1000, 600, [
+      { no: 1, marks: GOLDEN_MARKS.slice(0, 8) },
+      { no: 2, marks: GOLDEN_MARKS.slice(8) },
+    ]);
+    expect(plan.ops).toEqual(golden.plan.ops.map((o) => (o.op === 'path' ? { ...o, haloFill: false } : o)));
+  });
+
+  test('筆圧つきの path：画面と同じ d・width 0・haloFill・縁取りは max(2, 0.004w)', () => {
+    const m = mark({
+      kind: 'pen',
+      points: [
+        [0.2, 0.5],
+        [0.6, 0.5],
+      ],
+      pressures: [0.1, 0.9],
+    });
+    const op = compositePlan(800, 400, [{ no: 1, marks: [m] }]).ops[0];
+    const s = markShape(m, 800, 400);
+    expect(op).toEqual({ op: 'path', d: s.d, stroke: s.stroke, width: 0, halo: 3.2, fill: s.stroke, haloFill: true });
+  });
+});
+
+describe('drawPlan：幅 0 の色の線は引かない（F81）', () => {
+  test('canvas は lineWidth = 0 を無視して前の値のままにするので、width 0 のときは stroke しない・haloFill なら白で塗る', async () => {
+    const { drawPlan } = await import('../../src/web/board/draw/composite');
+    (globalThis as { Path2D?: unknown }).Path2D = class {};
+    const log: string[] = [];
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (t, k: string) =>
+        k === 'stroke' || k === 'fill' ? () => log.push(`${k}:${t.strokeStyle}/${t.fillStyle}/${t.lineWidth}`) : t[k],
+      set: (t, k: string, v) => Reflect.set(t, k, v),
+    }) as unknown as CanvasRenderingContext2D;
+    drawPlan(ctx, {
+      width: 100,
+      height: 100,
+      ops: [{ op: 'path', d: 'M0 0', stroke: '#f00', width: 0, halo: 3, fill: '#f00', haloFill: true }],
+    });
+    // 白で塗る → 縁取り（白・3）を stroke → 色で塗る。色の stroke は無い
+    expect(log).toEqual(['fill:#ffffff/#ffffff/3', 'stroke:#ffffff/#ffffff/3', 'fill:#ffffff/#f00/3']);
   });
 });
