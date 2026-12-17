@@ -693,6 +693,7 @@ function boardNo(threads, page, frameId, threadId) {
   const at2 = counted.findIndex((t) => t.id === threadId);
   return at2 < 0 ? null : at2 + 1;
 }
+var isFrameWide = (a) => !!a?.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
 function sendsMarks(t) {
   const first = t.messages[0];
   return t.origin === "user" && hasMarks(t.anchor) && !t.resolved && first?.author === "user" && !first.sent;
@@ -1036,6 +1037,21 @@ var IMG_MAX_MB = 5;
 var IMG_MAX_BYTES = IMG_MAX_MB * 1024 * 1024;
 var IMG_MAX_N = 4;
 var IMG_OUT_MAX_SIDE = 2400;
+var PNG_SIG = [137, 80, 78, 71, 13, 10, 26, 10];
+var JPEG_SIG = [255, 216, 255];
+var ascii = (s) => Array.from(s, (c) => c.charCodeAt(0));
+var GIF87A = ascii("GIF87a");
+var GIF89A = ascii("GIF89a");
+var RIFF = ascii("RIFF");
+var WEBP = ascii("WEBP");
+var hasAt = (head, at2, sig) => head.length >= at2 + sig.length && sig.every((b, i) => head[at2 + i] === b);
+function sniffImage(head) {
+  if (hasAt(head, 0, PNG_SIG)) return "png";
+  if (hasAt(head, 0, JPEG_SIG)) return "jpg";
+  if (hasAt(head, 0, GIF87A) || hasAt(head, 0, GIF89A)) return "gif";
+  if (hasAt(head, 0, RIFF) && hasAt(head, 8, WEBP)) return "webp";
+  return null;
+}
 
 // src/shared/htmlapp-bridge.ts
 var STATE_MAX_BYTES = 8192;
@@ -4383,34 +4399,9 @@ function normAnswer(ask, a) {
 }
 
 // src/server/boardImages.ts
-var import_node_crypto2 = __toESM(require("node:crypto"), 1);
+var import_node_crypto = __toESM(require("node:crypto"), 1);
 var import_node_fs2 = __toESM(require("node:fs"), 1);
 var import_node_path = __toESM(require("node:path"), 1);
-
-// src/server/image.ts
-var import_node_crypto = __toESM(require("node:crypto"), 1);
-var IMG_NAME_RE = /^c-[0-9a-f]{16}\.(png|jpg|gif|webp)$/;
-function sniffImageExt(buf) {
-  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
-    return "png";
-  if (buf.length >= 3 && buf[0] === 255 && buf[1] === 216 && buf[2] === 255) return "jpg";
-  if (buf.length >= 6 && (buf.toString("latin1", 0, 6) === "GIF87a" || buf.toString("latin1", 0, 6) === "GIF89a"))
-    return "gif";
-  if (buf.length >= 12 && buf.toString("latin1", 0, 4) === "RIFF" && buf.toString("latin1", 8, 12) === "WEBP")
-    return "webp";
-  return null;
-}
-function decodeImage(data) {
-  if (typeof data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(data))
-    throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
-  const buf = Buffer.from(data, "base64");
-  if (!buf.length) throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
-  if (buf.length > IMG_MAX_BYTES) throw new HttpError(400, `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${IMG_MAX_MB}MB \u307E\u3067\uFF09`);
-  const ext = sniffImageExt(buf);
-  if (!ext) throw new HttpError(400, "\u753B\u50CF\u306F\u3001png\u30FBjpeg\u30FBgif\u30FBwebp \u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059");
-  const name = `c-${import_node_crypto.default.createHash("sha256").update(buf).digest("hex").slice(0, 16)}.${ext}`;
-  return { buf, name };
-}
 
 // src/server/imageSize.ts
 var size = (w2, h) => w2 > 0 && h > 0 ? { w: w2, h } : null;
@@ -4458,13 +4449,17 @@ function webpSize(b) {
   if (chunk === "VP8X") return size(b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1);
   return null;
 }
-function imageSize(b) {
-  if (b.length >= 8 && b[0] === 137 && b.toString("latin1", 1, 4) === "PNG") return pngSize(b);
-  if (b.length >= 3 && b[0] === 255 && b[1] === 216 && b[2] === 255) return jpegSize(b);
-  if (b.length >= 6 && b.toString("latin1", 0, 3) === "GIF") return gifSize(b);
-  if (b.length >= 12 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP")
-    return webpSize(b);
-  return null;
+function imageSize(b, kind) {
+  switch (kind) {
+    case "png":
+      return pngSize(b);
+    case "jpg":
+      return jpegSize(b);
+    case "gif":
+      return gifSize(b);
+    case "webp":
+      return webpSize(b);
+  }
 }
 
 // src/server/boardImages.ts
@@ -4478,13 +4473,13 @@ function inspect(file2, st2) {
     return "\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093";
   }
   if (buf.length > BOARD_IMAGE_MAX_BYTES) return `${BOARD_IMAGE_MAX_BYTES / 1024 / 1024}MB \u3092\u8D85\u3048\u3066\u3044\u307E\u3059`;
-  const kind = sniffImageExt(buf);
+  const kind = sniffImage(buf);
   if (!kind) return "\u753B\u50CF\u306E\u5F62\u5F0F\u304C\u8AAD\u3081\u307E\u305B\u3093\uFF08png\u30FBjpeg\u30FBgif\u30FBwebp \u3060\u3051\u3002SVG \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF09";
-  const size2 = imageSize(buf);
+  const size2 = imageSize(buf, kind);
   if (!size2) return "\u753B\u50CF\u306E\u5927\u304D\u3055\u3092\u8AAD\u3081\u307E\u305B\u3093";
   if (Math.max(size2.w, size2.h) > BOARD_IMAGE_MAX_SIDE || size2.w * size2.h > BOARD_IMAGE_MAX_PIXELS)
     return `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08\u9577\u3044\u8FBA ${BOARD_IMAGE_MAX_SIDE}px\u30FB${BOARD_IMAGE_MAX_PIXELS / 1e4} \u4E07\u753B\u7D20\u307E\u3067\u3002${size2.w}\xD7${size2.h}\uFF09`;
-  return { ...size2, sha: import_node_crypto2.default.createHash("sha256").update(buf).digest("hex").slice(0, HASH_LEN), kind };
+  return { ...size2, sha: import_node_crypto.default.createHash("sha256").update(buf).digest("hex").slice(0, HASH_LEN), kind };
 }
 function deriveBoard(board, prev, known, assetsDir, w2, errs, missingOk = false) {
   const before = errs.length;
@@ -6906,7 +6901,23 @@ var UNDO_GRACE_MS = 1500;
 // src/server/boardRules.ts
 var import_node_fs6 = __toESM(require("node:fs"), 1);
 var import_node_path5 = __toESM(require("node:path"), 1);
-var isFrameWide = (a) => !!a.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
+
+// src/server/image.ts
+var import_node_crypto2 = __toESM(require("node:crypto"), 1);
+var IMG_NAME_RE = /^c-[0-9a-f]{16}\.(png|jpg|gif|webp)$/;
+function decodeImage(data) {
+  if (typeof data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(data))
+    throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
+  const buf = Buffer.from(data, "base64");
+  if (!buf.length) throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
+  if (buf.length > IMG_MAX_BYTES) throw new HttpError(400, `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${IMG_MAX_MB}MB \u307E\u3067\uFF09`);
+  const ext = sniffImage(buf);
+  if (!ext) throw new HttpError(400, "\u753B\u50CF\u306F\u3001png\u30FBjpeg\u30FBgif\u30FBwebp \u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059");
+  const name = `c-${import_node_crypto2.default.createHash("sha256").update(buf).digest("hex").slice(0, 16)}.${ext}`;
+  return { buf, name };
+}
+
+// src/server/boardRules.ts
 function loneUnsentNote(t, page, text) {
   const m = t.messages[0];
   return t.page === page && t.origin === "user" && t.messages.length === 1 && m?.author === "user" && !m.sent && !m.images?.length && m.text === text;
