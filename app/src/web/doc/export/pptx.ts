@@ -10,9 +10,11 @@
 // ## 文字（ハイブリッド）
 //   各スライドは、背景の画像（全面・文字は透明にして撮ってある）の上に、**表示上の 1 行ごとに、テキストボックス**（`p:sp txBox="1"`）を重ねる。
 //   EMU：1px＝6350（12192000／1920）・文字の大きさ：1px＝0.5pt（1920px の舞台＝960pt）：`sz`（1/100 pt）＝`fs`×50・字間 `spc`（1/100 pt）＝`ls`×50。
-//   箱：左揃えは行の矩形の左端・中央／右揃えは、矩形の幅の箱を `algn` で（書体が入れ替わって幅が変わっても、中央・右端が保たれる）。`wrap="none"`・余白 0・上寄せ・`noAutofit`（`spAutoFit` は付けない）。上端は、`fs`×`TEXT_TOP_EM` だけずらす（Keynote で測った補正）。
+//   箱：行の矩形（`x`・`w`）に、**余裕（`slackBox`）を、揃えの反対側に足す**（左揃えは右へ・右揃えは左へ・中央は両側に等しく：文字の基準〔左端・右端・中心〕は動かない）。書体の選びとは関係なく、**いつも足す**。`algn` は、`l`｜`ctr`｜`r`。`wrap="none"`・余白 0・上寄せ・`noAutofit`（`spAutoFit` は付けない）。上端は、`fs`×`TEXT_TOP_EM` だけずらす（Keynote で測った補正）。
 //   書体：`ff` があれば、`latin`・`ea`・`cs` ともそれ。なければ（sans）・`monospace`・`serif` は、`TEXT_FONTS` の置き換え（環境差：その書体がない環境では、PowerPoint が別の書体にする）。
-//   **`Google スライド向け`（`PptxBuildOptions.font = 'google'`）**：書体は、`ff` が何でも `GOOGLE_FONTS`（Noto Sans JP・等幅は Roboto Mono・明朝は Noto Serif JP。名前を書くだけで、フォントのファイルは入れない）。箱は、揃えの反対側に余裕を足す（`slackBox`）。`ページのまま`（既定）の出力は、この選びが入る前と、バイトまで同じ。
+//   **`Google スライド向け`（`PptxBuildOptions.font = 'google'`）**：書体だけが違う。`ff` が何でも `GOOGLE_FONTS`（Noto Sans JP・等幅は Roboto Mono・明朝は Noto Serif JP。名前を書くだけで、フォントのファイルは入れない）。
+//   **箱の余裕（ADR-0103）**：Google スライドは `wrap="none"` を守らず、箱の幅で折り返すことがある（open-slide #541 の報告。Google の確認ではない）。箱が行の幅ぴったりだと、丸め・字詰めの差だけで、最後の字が次の行へ落ちる。PowerPoint・Keynote では、箱は透明で、余裕は見えない。
+//   余裕は `fs`×`SLACK_EM`＋行の幅×`SLACK_RATIO`。スライドの外（0〜`SLIDE_W`）と、**同じ行の隣の箱の手前**で止める（`slackBoxes`）。`ページのまま`の出力も、箱の幅だけが、0.5.4 までと違う。
 //
 // ## 文字
 //   題・解説・代替テキストは、**XML の文字として安全にして**入れる（`xmlText`：制御文字・対になっていないサロゲートを除き、`& < > " '` を実体参照にする）。属性（`name`・`descr`）は、1 行にする（改行・タブは空白 1 つ）。
@@ -61,7 +63,7 @@ export interface PptxSlide {
 }
 
 export interface PptxBuildOptions {
-  /** 書体の選び（既定：`ページのまま`）。`google`：Google スライド向け（書体の名前と、箱の余裕） */
+  /** 書体の選び（既定：`ページのまま`）。`google`：Google スライド向け（書体の名前だけが違う。箱の余裕は、どちらも同じ） */
   font?: PptxFont;
 }
 
@@ -146,30 +148,67 @@ export const GOOGLE_FONTS = {
 } as const;
 
 /**
- * `Google スライド向け`の箱の余裕（px）＝ `fs`×`GOOGLE_SLACK_EM` ＋ 行の幅×`GOOGLE_SLACK_RATIO`。
- * 理由：Google スライドは、`wrap="none"` があっても箱の幅で折り返すことがある（Issue #101 の報告者の推定。**未確認**）。書体が置き換わると、半角の字の幅が変わり、箱ちょうどの幅では足りなくなる。
- * 全角の字は、書体が替わっても 1em なので、`fs` の 1 倍で 1 字ぶん・比例書体の半角の幅の差は、行の幅の割合で見る。**2 つの値は、測っていない仮の値**（文書に、そう書く）。
+ * 箱の余裕（px）＝ `fs`×`SLACK_EM` ＋ 行の幅×`SLACK_RATIO`。**書体の選びとは関係なく、いつも足す**（ADR-0103）。
+ * 理由：Google スライドは、`wrap="none"` があっても、箱の幅で折り返す（open-slide #541：同じ症状・Google の確認ではない）。行の幅ぴったりの箱は、丸め・字詰め・書体の置き換えの差だけで、最後の字が落ちる。
+ * 測った値（デモの 12 枚・242 行・Chrome の canvas。`Hiragino Sans` の行に対する、置き換えた書体の幅の比）：全角だけの行は、ページの幅が 1em×字数より最大 1.7% 狭い（字詰め・約物の詰め）。`Arial` に置き換えると、最大 1.017 倍。
+ * さらに幅の広い `Verdana` を、わざと当てても、最大 1.32 倍（`%` 1 字）・差は最大 0.31em。**率 0.35 ＋ 2em は、その最悪の場合も覆う**。Noto Sans JP そのものは、この環境にないので、測っていない
  */
-export const GOOGLE_SLACK_EM = 1;
-export const GOOGLE_SLACK_RATIO = 0.2;
+export const SLACK_EM = 2;
+export const SLACK_RATIO = 0.35;
+/** 隣へ食い込んでも足す、最小の余裕（`fs`×`SLACK_MIN_EM` ＋ 行の幅×`SLACK_MIN_RATIO`）：すき間のない隣（同じ行のインライン要素。接している）の箱にも、これだけは足す（デモの 12 枚では、28 行。これがないと、箱ちょうどのまま） */
+export const SLACK_MIN_EM = 0.5;
+export const SLACK_MIN_RATIO = 0.1;
+/** 「同じ行」と数える、縦の重なり（低いほうの箱の高さに対する割合） */
+const SAME_ROW = 0.5;
 
 const emu = (px: number): number => Math.round(px * PX_EMU);
 
+type SlackRun = Pick<SlideRun, 'x' | 'w' | 'fs' | 'al'>;
+
+/** 片側（または、中央の 1 辺）に足す量：`want` を、`room`（隣の手前まで）に収める。ただし最小の `floor` までは、隣に食い込んでも足す。スライドの外（`edge`）へは出ない */
+const grow = (want: number, room: number, edge: number, floor: number): number =>
+  Math.min(edge, Math.max(Math.min(want, room), floor));
+
 /**
- * `Google スライド向け`の箱（x と幅。px）：**揃えの反対側に**余裕を足す（左揃えは右へ・右揃えは左へ・中央は両側に等しく）ので、文字の位置（揃えの基準）は動かない。
- * スライドの外（0〜`SLIDE_W`）へは広げない：余白が足りなければ、ある分だけ（中央は、狭いほうの側に合わせて、左右を等しく）。もともと外にある箱は、そのまま
+ * 余裕を足した箱（x と幅。px）：**揃えの反対側に**足す（左揃えは右へ・右揃えは左へ・中央は両側に等しく）ので、文字の位置（揃えの基準）は動かない。
+ * 足せる範囲は `lo`〜`hi`（x の座標：既定はスライドの全幅 0〜`SLIDE_W`。`slackBoxes` は、隣の箱の手前にする）。余白が足りなければ、ある分だけ（中央は、狭いほうの側に合わせて、左右を等しく）。
+ * ただし、最小の余裕（`SLACK_MIN_EM`・`SLACK_MIN_RATIO`）までは、`lo`〜`hi` の外へも足す（スライドの外〔0〜`SLIDE_W`〕は別：そこへは出ない）。もともとスライドの外にある箱は、そのまま
  */
-export function slackBox(r: Pick<SlideRun, 'x' | 'w' | 'fs' | 'al'>): { x: number; w: number } {
-  const extra = r.fs * GOOGLE_SLACK_EM + r.w * GOOGLE_SLACK_RATIO;
-  const roomL = Math.max(0, r.x);
-  const roomR = Math.max(0, SLIDE_W - (r.x + r.w));
-  if (r.al === 'l') return { x: r.x, w: r.w + Math.min(extra, roomR) };
+export function slackBox(r: SlackRun, lo = 0, hi = SLIDE_W): { x: number; w: number } {
+  const extra = r.fs * SLACK_EM + r.w * SLACK_RATIO;
+  const floor = Math.min(extra, r.fs * SLACK_MIN_EM + r.w * SLACK_MIN_RATIO);
+  const roomL = Math.max(0, r.x - lo);
+  const roomR = Math.max(0, hi - (r.x + r.w));
+  const edgeL = Math.max(0, r.x);
+  const edgeR = Math.max(0, SLIDE_W - (r.x + r.w));
+  if (r.al === 'l') return { x: r.x, w: r.w + grow(extra, roomR, edgeR, floor) };
   if (r.al === 'r') {
-    const pad = Math.min(extra, roomL);
+    const pad = grow(extra, roomL, edgeL, floor);
     return { x: r.x - pad, w: r.w + pad };
   }
-  const pad = Math.min(extra / 2, roomL, roomR);
+  const pad = grow(extra / 2, Math.min(roomL, roomR), Math.min(edgeL, edgeR), floor / 2);
   return { x: r.x - pad, w: r.w + 2 * pad };
+}
+
+/**
+ * 1 枚の全部の行の箱：`slackBox` を、**同じ行〔縦に半分以上重なる〕の隣の箱の手前**までに限る（重なると、PowerPoint で選びにくい）。ただし、最小の余裕までは、接した隣にも食い込む（`slackBox`）。
+ * 隣が、こちらへ向かって広がるとき（相手の揃えが、こちらの側へ足す揃え）は、すき間の真ん中で止める（広げた箱どうしも重ならない）。重なっている隣は、余地 0
+ */
+export function slackBoxes(runs: readonly (SlackRun & Pick<SlideRun, 'y' | 'h'>)[]): { x: number; w: number }[] {
+  return runs.map((r, i) => {
+    const right = r.x + r.w;
+    const c = r.x + r.w / 2;
+    let lo = 0;
+    let hi = SLIDE_W;
+    runs.forEach((o, j) => {
+      if (i === j || Math.min(r.y + r.h, o.y + o.h) - Math.max(r.y, o.y) <= SAME_ROW * Math.min(r.h, o.h)) return;
+      const oc = o.x + o.w / 2;
+      if (oc >= c) hi = Math.min(hi, o.x <= right ? right : o.al === 'l' ? o.x : (right + o.x) / 2);
+      const oRight = o.x + o.w;
+      if (oc <= c) lo = Math.max(lo, oRight >= r.x ? r.x : o.al === 'r' ? oRight : (oRight + r.x) / 2);
+    });
+    return slackBox(r, lo, hi);
+  });
 }
 
 /** 書体の 3 つ（latin・ea・cs）。`google`：`ff` が何でも、Google スライドにある書体（等幅・明朝の目印だけ、種類を保つ） */
@@ -184,10 +223,9 @@ function faces(ff: string, font: PptxFont): readonly [string, string, string] {
   return [ff, ff, ff];
 }
 
-/** 1 行のテキストボックス（`p:sp txBox="1"`）。`id`：図形の id・`k`：何番目か（名前） */
-function textBoxXml(id: number, k: number, r: SlideRun, font: PptxFont): string {
+/** 1 行のテキストボックス（`p:sp txBox="1"`）。`id`：図形の id・`k`：何番目か（名前）・`box`：余裕を足した箱（`slackBoxes`） */
+function textBoxXml(id: number, k: number, r: SlideRun, box: { x: number; w: number }, font: PptxFont): string {
   const [latin, ea, cs] = faces(r.ff, font);
-  const box = font === 'google' ? slackBox(r) : r;
   const attrs = [
     'lang="ja-JP"',
     `sz="${Math.max(100, Math.round(r.fs * PX_SZ))}"`,
@@ -206,7 +244,8 @@ function textBoxXml(id: number, k: number, r: SlideRun, font: PptxFont): string 
 
 /** スライド 1 枚：画像（`p:pic`）が、全面（0,0 〜 `SLIDE_CX`×`SLIDE_CY`）。`name`：スライドの名前（「n. 題」）・`alt`：代替テキスト。`runs`：文字を編集できる方式の、1 行ごとのテキストボックス（画像の上。id は 3 から） */
 function slideXml(n: number, name: string, alt: string, runs: readonly SlideRun[], font: PptxFont): string {
-  const texts = runs.map((r, i) => textBoxXml(3 + i, i + 1, r, font)).join('');
+  const boxes = slackBoxes(runs);
+  const texts = runs.map((r, i) => textBoxXml(3 + i, i + 1, r, boxes[i] as { x: number; w: number }, font)).join('');
   return `${DECL}<p:sld ${NSES}><p:cSld name="${xmlAttr(name)}"><p:spTree>${GROUP_HEAD}<p:pic><p:nvPicPr><p:cNvPr id="2" name="スライド ${n}" descr="${xmlAttr(alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${SLIDE_CX}" cy="${SLIDE_CY}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>${texts}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
 }
 
