@@ -8,31 +8,33 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { cardOf, FRAMES, makeBoard, openBoard, reviseImage, SLUG, screenPng, viewBtn, world } from './board-ui';
+import {
+  at,
+  cardOf,
+  FRAMES,
+  makeBoard,
+  openBoard,
+  openDraw,
+  type Pt,
+  pixelsOf,
+  popup,
+  reviseImage,
+  SLUG,
+  screenPng,
+  threadsOf,
+  tool,
+  viewBtn,
+  world,
+} from './board-ui';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
 import { encodePng } from './samples';
-import { css, shot, stable, submitAll, ui } from './ui';
+import { css, shot, submitAll, ui } from './ui';
 
-const tool = (page: Page, t: string): Locator => page.locator(`[data-bd-tools] [data-tool="${t}"]`);
 const act = (page: Page, a: 'undo' | 'redo' | 'clear'): Locator => page.locator(`[data-bd-tools] [data-act="${a}"]`);
 const color = (page: Page, c: string): Locator => page.locator(`[data-bd-tools] [data-color="${c}"]`);
-const popup = (page: Page): Locator => page.locator('.max-pop-composer [data-bd-mcomp]');
 const hintOf = (page: Page): Locator => page.locator('[data-bd-hint]');
 const mno = (page: Page): Locator => page.locator('#article .bd-world .bd-mno[data-tid]');
 const toastText = (page: Page): Locator => page.locator('#toast');
-
-interface Pt {
-  x: number;
-  y: number;
-}
-
-/** 画像（世界）の箱の、比率 `(fx, fy)` の、画面の座標 */
-async function at(page: Page, fx: number, fy: number): Promise<Pt> {
-  const r = await stable(
-    async () => (await world(page).boundingBox()) as { x: number; y: number; width: number; height: number },
-  );
-  return { x: r.x + fx * r.width, y: r.y + fy * r.height };
-}
 
 /** 本物のマウスで、始点から終点へドラッグ */
 async function drag(page: Page, from: [number, number], to: [number, number]): Promise<void> {
@@ -43,28 +45,6 @@ async function drag(page: Page, from: [number, number], to: [number, number]): P
   await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 });
   await page.mouse.move(b.x, b.y, { steps: 4 });
   await page.mouse.up();
-}
-
-/** 書き込みを開く：フレーム `id` を選んで、書き込みの view へ（カードのダブルクリック） */
-async function openDraw(page: Page, id: string): Promise<void> {
-  await cardOf(page, id).locator('.bd-card-main').dblclick();
-  await expect(viewBtn(page, 'draw')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-bd-tools]')).toBeVisible();
-  await expect(page.locator('#article .bd-vp')).toBeVisible();
-}
-
-interface ThreadJson {
-  id: string;
-  origin: string;
-  messages: { text: string; sent?: boolean }[];
-  anchor?: { board?: { frame: { id: string; image: string }; marks?: Json[] } };
-}
-
-/** サーバーに保存してあるスレッド（画面の操作が、実際に保存した結果） */
-async function threadsOf(page: Page, app: RikaiApp): Promise<ThreadJson[]> {
-  const r = await page.request.get(`${app.origin}/api/topic/${SLUG}`);
-  expect(r.status()).toBe(200);
-  return ((await r.json()) as { threads: ThreadJson[] }).threads;
 }
 
 /** 道具で描いて、入力カードに本文を書いて「コメントする」 */
@@ -616,26 +596,6 @@ async function hashOfAsset(page: Page, app: RikaiApp, name: string): Promise<str
       return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('');
     },
     { url: `${app.origin}/asset/${SLUG}/${name}` },
-  );
-}
-
-/** 送る画像（PNG）の、画素を測る：画面の中で、アセットを読み込んで、比率の位置の色を返す */
-async function pixelsOf(page: Page, app: RikaiApp, name: string, pts: [number, number][]): Promise<number[][]> {
-  return page.evaluate(
-    async ({ url, pts }) => {
-      const res = await fetch(url);
-      const bmp = await createImageBitmap(await res.blob());
-      const c = document.createElement('canvas');
-      c.width = bmp.width;
-      c.height = bmp.height;
-      const ctx = c.getContext('2d');
-      if (!ctx) throw new Error('no canvas');
-      ctx.drawImage(bmp, 0, 0);
-      return pts.map(([fx, fy]) => [
-        ...ctx.getImageData(Math.round(fx * (bmp.width - 1)), Math.round(fy * (bmp.height - 1)), 1, 1).data,
-      ]);
-    },
-    { url: `${app.origin}/asset/${SLUG}/${name}`, pts },
   );
 }
 

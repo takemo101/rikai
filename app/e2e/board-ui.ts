@@ -1,8 +1,9 @@
 // ボード（F78）の e2e 共通の道具：作り物の画面の画像（Node で書き出す PNG：番号・色・版つき）・ボードを作る（`new --board` → 画像を置く → `apply`）・開く・要素の取り方・画像の版を新しくする。
 // 画像・文は、作り物。画面の位置・大きさを測る `box` は、`ui.ts` のもの（見えるまで待つ）を使う。
 import type { Locator, Page } from '@playwright/test';
-import { expect, type RikaiApp } from './fixtures';
+import { expect, type Json, type RikaiApp } from './fixtures';
 import { encodePng } from './samples';
+import { stable } from './ui';
 
 export const SLUG = 'bd';
 export const TITLE = 'アプリの初回オンボーディング';
@@ -269,3 +270,63 @@ export const pctOf = async (page: Page): Promise<number> =>
 export const posText = (page: Page): Locator => page.locator('#article .bd-pos');
 export const worldTransform = (page: Page): Promise<string> =>
   world(page).evaluate((e) => (e as HTMLElement).style.transform);
+
+// ---- 書き込み（F79：描く view） ----
+
+export const tool = (page: Page, t: string): Locator => page.locator(`[data-bd-tools] [data-tool="${t}"]`);
+export const popup = (page: Page): Locator => page.locator('.max-pop-composer [data-bd-mcomp]');
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+/** 画像（世界）の箱の、比率 `(fx, fy)` の、画面の座標 */
+export async function at(page: Page, fx: number, fy: number): Promise<Pt> {
+  const r = await stable(
+    async () => (await world(page).boundingBox()) as { x: number; y: number; width: number; height: number },
+  );
+  return { x: r.x + fx * r.width, y: r.y + fy * r.height };
+}
+
+/** 書き込みを開く：フレーム `id` を選んで、書き込みの view へ（カードのダブルクリック） */
+export async function openDraw(page: Page, id: string): Promise<void> {
+  await cardOf(page, id).locator('.bd-card-main').dblclick();
+  await expect(viewBtn(page, 'draw')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-bd-tools]')).toBeVisible();
+  await expect(page.locator('#article .bd-vp')).toBeVisible();
+}
+
+export interface ThreadJson {
+  id: string;
+  origin: string;
+  messages: { text: string; sent?: boolean }[];
+  anchor?: { board?: { frame: { id: string; image: string }; marks?: Json[] } };
+}
+
+/** サーバーに保存してあるスレッド（画面の操作が、実際に保存した結果） */
+export async function threadsOf(page: Page, app: RikaiApp): Promise<ThreadJson[]> {
+  const r = await page.request.get(`${app.origin}/api/topic/${SLUG}`);
+  expect(r.status()).toBe(200);
+  return ((await r.json()) as { threads: ThreadJson[] }).threads;
+}
+
+/** 送る画像（PNG）の、画素を測る：画面の中で、アセットを読み込んで、比率の位置の色を返す */
+export async function pixelsOf(page: Page, app: RikaiApp, name: string, pts: [number, number][]): Promise<number[][]> {
+  return page.evaluate(
+    async ({ url, pts }) => {
+      const res = await fetch(url);
+      const bmp = await createImageBitmap(await res.blob());
+      const c = document.createElement('canvas');
+      c.width = bmp.width;
+      c.height = bmp.height;
+      const ctx = c.getContext('2d');
+      if (!ctx) throw new Error('no canvas');
+      ctx.drawImage(bmp, 0, 0);
+      return pts.map(([fx, fy]) => [
+        ...ctx.getImageData(Math.round(fx * (bmp.width - 1)), Math.round(fy * (bmp.height - 1)), 1, 1).data,
+      ]);
+    },
+    { url: `${app.origin}/asset/${SLUG}/${name}`, pts },
+  );
+}

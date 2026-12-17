@@ -317,7 +317,7 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
               className="bd-erase"
               d={s.d}
               fill="none"
-              data-fill={mark.kind === 'pen' && mark.pressures?.length === mark.points.length ? '' : undefined}
+              data-fill={s.haloFill ? '' : undefined}
               strokeWidth={s.halo * 1.6}
               strokeLinecap="round"
             />
