@@ -100,3 +100,22 @@ test('eraseMarks：入力欄の組と保存した印を消して、足した数�
   expect(calls).toHaveLength(1);
   expect(toastText()).toBe('未送信の印を 2 個消しました');
 });
+
+test('eraseMarks：保存に失敗して 1 つも消せなかったら、「0 個消しました」を出さない（失敗の知らせだけ）', async () => {
+  const ctx: FrameCtx = { page: 'root', frame: FRAME, n: 1, image: 'a.png', threads: [owned('t1')] };
+  const actions = { marks: async () => null, delete: async () => null } as unknown as Pick<
+    Mutations,
+    'marks' | 'delete'
+  >;
+  const n = await eraseMarks({
+    ctx,
+    draft: undefined,
+    hits: new Map([['t1', new Set([0])]]),
+    threads: ctx.threads,
+    slug: 'demo',
+    page: 'root',
+    actions,
+  });
+  expect(n).toBe(0);
+  expect(toastText()).toBeUndefined();
+});

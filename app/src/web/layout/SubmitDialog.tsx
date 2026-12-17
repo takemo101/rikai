@@ -51,7 +51,8 @@ export function SubmitDialog({ slug, unsent }: SubmitDialogProps) {
     try {
       const boards = await uploadSendImages({ slug, images, skipped, attach });
       if (!boards) return;
-      ref.current?.close(); // 閉じる（`onClose`）。以降の送信は、ダイアログを閉じたあと（失敗しても、閉じたまま：メモは残る）
+      if (!ref.current?.open) return; // アップロード中に、キャンセル（Esc）で閉じられた：送らない
+      ref.current.close(); // 閉じる（`onClose`）。以降の送信は、ダイアログを閉じたあと（失敗しても、閉じたまま：メモは残る）
       await submit(
         { topic: slug, note, ...(boards.length ? { boards } : {}) },
         {

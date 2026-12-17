@@ -29,7 +29,7 @@ import {
   type ThreadsFile,
 } from '../shared/types';
 import { hasSlideSection } from '../shared/where-html';
-import { boardConflict, normAnchor, normBoardAnchor, normFlowRef, normSlide } from './anchor';
+import { boardConflict, normAnchor, normBoardAnchor, normFlowRef, normSlide, setBoardRef } from './anchor';
 import { normAsk } from './ask';
 import { deriveBoard } from './boardImages';
 import { followOut, plainDocOf } from './follow';
@@ -139,6 +139,8 @@ function textOf(o: Loose, key: string, w: string, errs: string[]): string | unde
 
 const KEY_OF: Record<PageKind, string> = { md: 'markdown', html: 'html', flow: 'flow', board: 'board' };
 const NAME_OF: Record<PageKind, string> = { md: 'Markdown', html: 'HTML', flow: 'フロー', board: 'ボード' };
+/** 「…のページ」：Markdown・HTML（英字）は、空白を挟む */
+const pageNameOf = (kind: PageKind): string => `${NAME_OF[kind]}${kind === 'md' || kind === 'html' ? ' ' : ''}のページ`;
 
 /**
  * 資料の本文の項目：`markdown`（Markdown）・`html`（完全な HTML のページ）・`flow`（フロー）・`board`（ボード）の、**どれか 1 つ**（複数は断る）。`flow`・`board` は、JSON の**オブジェクト**（文字にしたものは断る）。
@@ -206,6 +208,27 @@ function parsedAt<T>(
 ): T | null {
   const text = readPageText(meta, page, v);
   return text === null ? null : read(text);
+}
+
+/**
+ * このトピックのボードのページすべての、すべての版で使った画像の名前 → 中身の `sha`（フレームの `asset.sha` と `hist[].sha`）。同じ名前で中身が変わるのを断る（`deriveBoard`）のに使う：
+ * 印は画像の名前に付くので、いったん消して戻した名前・`hist` から落ちた名前・別のページが使う名前も、中身は変えない。新しい版のほうを先に見る（古い版と食い違うデータでも、新しい版が勝つ）
+ */
+function knownImages(readPageText: ApplyDeps['readPageText'], meta: Meta): Map<string, string> {
+  const known = new Map<string, string>();
+  const add = (image: string, sha: string): void => {
+    if (!known.has(image)) known.set(image, sha);
+  };
+  for (const [page, pg] of Object.entries(meta.pages)) {
+    if (pg.kind !== 'board') continue;
+    for (let v = pg.versions; v >= 1; v--) {
+      for (const f of parsedAt(readPageText, readBoard, meta, page, v)?.frames ?? []) {
+        if (f.asset) add(f.image, f.asset.sha);
+        for (const h of f.asset?.hist ?? []) add(h.image, h.sha);
+      }
+    }
+  }
+  return known;
 }
 
 /** ボードのページの新しい版の要約（前の版が読めなければ null）：前の版との突き合わせの数と、未解決のスレッドの付け先（`anchor.board`）が、新しい版でどうなったか */
@@ -304,6 +327,13 @@ function anchorTargets(env: {
       return memo.get(page) ?? null;
     };
   };
+  /** 付け先（`anchor.slide`・`.flow`・`.board`）のページが、その付け先を持てる種類か。違えば、そのページの実際の種類を示して `errs` に積む */
+  const kindOk = (w: string, page: string, want: PageKind): boolean => {
+    const kind = pageKind(page);
+    if (kind === want) return true;
+    errs.push(`${w} は、${pageNameOf(want)}にだけ付けられます（${page} は ${pageNameOf(kind)}です）`);
+    return false;
+  };
   // スライド全体を指す位置（確認問題：F73）：`{ id }`。HTML のページの、この apply のあとの最新の版にある `section.slide` の `id` だけ（自動の ID `a-…` は、ソースにないので、確かめられない：通す）
   const slideIndex = new Map<string, HtmlIndex | null>();
   const slideErrors = (raw: unknown, page: string, w: string): void => {
@@ -317,10 +347,7 @@ function anchorTargets(env: {
       return;
     }
     if (!hasPage(page)) return; // page の誤りは、別に出す
-    if (pageKind(page) !== 'html') {
-      errs.push(`${w} は、HTML のページにだけ付けられます（${page} は Markdown のページです）`);
-      return;
-    }
+    if (!kindOk(w, page, 'html')) return;
     if (slide.id.startsWith('a-')) return;
     if (!slideIndex.has(page)) {
       const src = latestSource(page);
@@ -345,10 +372,7 @@ function anchorTargets(env: {
       return;
     }
     if (!hasPage(page)) return; // page の誤りは、別に出す
-    if (pageKind(page) !== 'flow') {
-      errs.push(`${w} は、フローのページにだけ付けられます（${page} は ${NAME_OF[pageKind(page)]} のページです）`);
-      return;
-    }
+    if (!kindOk(w, page, 'flow')) return;
     const flow = latestFlow(page);
     if (flow && !flowHas(flow, ref))
       errs.push(
@@ -360,10 +384,7 @@ function anchorTargets(env: {
   const boardRefFor = (raw: unknown, page: string, w: string): BoardRef | null => {
     const ai = normBoardAnchor(raw, w, errs);
     if (!ai || !hasPage(page)) return null; // page の誤りは、別に出す
-    if (pageKind(page) !== 'board') {
-      errs.push(`${w} は、ボードのページにだけ付けられます（${page} は ${NAME_OF[pageKind(page)]} のページです）`);
-      return null;
-    }
+    if (!kindOk(w, page, 'board')) return null;
     const board = latestBoard(page);
     const ref = board ? boardRefOf(board, { frame: { id: ai.id }, marks: ai.marks }) : null;
     if (board && !ref) errs.push(`${w}.frame.id が存在しない: ${ai.id}（このページの最新版の frames[].id）`);
@@ -430,9 +451,10 @@ function validate(
   });
   for (const f of flows) errs.push(...flowPageErrors(f.flow, f.w, hasPage, f.self));
   // ボードの画像：存在・形式・大きさ・画素数・上書きを検査して、`asset`（サーバーが付ける）を付ける。以降（スレッドの付け先）は、この検査済みのボードを見る
+  const knownShas = boards.length ? knownImages(readPageText, meta) : new Map<string, string>();
   for (const b of boards) {
     if (!b.item.board) continue;
-    const derived = deriveBoard(b.item.board, b.prev, assetsDir, b.w, errs);
+    const derived = deriveBoard(b.item.board, b.prev, knownShas, assetsDir, b.w, errs);
     if (derived) {
       b.item.board = derived;
       b.item.body = serializeBoard(derived);
@@ -491,7 +513,7 @@ function validate(
       rawAnchor = rest;
     }
     const anchor = normAnchor(rawAnchor);
-    if (anchor && boardRef) anchor.board = boardRef;
+    if (anchor && boardRef) setBoardRef(anchor, boardRef);
     const flow = anchor?.flow && hasPage(page) && latestFlow(page); // 手がかり（題・端点）を、最新の版から付ける：版が進んで `id` が変わっても、探し直せる。検査していない `page`（外から来る文字）では、版のファイルを開かない
     if (anchor?.flow && flow) anchor.flow = flowRefOf(flow, anchor.flow);
     newThreads.push({

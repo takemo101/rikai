@@ -1,8 +1,8 @@
 // ボード（F78）の、画像のファイルの検査と、サーバーが付ける `asset`（画像の大きさ・中身のハッシュ・画像の版 `rev`・前の画像 `hist`）：`deriveBoard`。
 // `shared/board.ts` の `normBoard`（純粋：名前の規則だけ）の次に、**ファイルに触れる検査**をここで行う：`apply` が、ロックの下で、書く前に、すべて検査する（誤りは `errs` に集める）。
 // 画像は `assets/` の直下の、ラスタ画像だけ。**先頭のバイトで形式を決め**（SVG は、スクリプトを持てるので、受けない）・拡張子と合わなければ断る・1 枚 10MB・1 ボード 400MB・長い辺 6000px・2400 万画素。
-// **同じ名前の画像の中身は、変えない**：印の付け先の鍵が、画像の名前だから。前の版と、同じ名前で `sha` が違えば、断る（新しい名前で出す。`id` は同じまま）。
-// **`new --board` は、画像がまだなくてよい**：呼ぶ側（`store.newTopic`）は、`deriveBoard` を呼ばず、名前の規則（`normBoard`）だけを検査する（`asset` は、付かない）。`apply` は、いつも、すべて検査する。
+// **同じ名前の画像の中身は、変えない**：印の付け先の鍵が、画像の名前だから。このトピックのボードのページの、これまでのすべての版で使った名前と、同じ名前で `sha` が違えば、断る（新しい名前で出す。`id` は同じまま）。
+// **`new --board` は、画像がまだなくてよい**：呼ぶ側（`store.newTopic`）は、`missingOk` で呼ぶ（ない画像は、`asset` が付かない。ある画像は、`apply` と同じに検査する）。`apply` は、いつも、すべて検査する。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,12 +56,13 @@ function inspect(file: string, st: fs.Stats): ImageInfo | string {
 /**
  * ボード（`normBoard` を通ったもの）の画像を検査して、サーバーが付ける `asset` を付けた、新しいボードを返す。誤りは、すべて `errs` に積む（位置：`<w>.frames[i].image`）。誤りがあれば null。
  * `prev`：前の版のボード（なければ null）：同じ `id` のフレームと、`sha` を比べて、`rev`・`hist` を決める（`rev`：中身が同じなら前の `rev`・違えば ＋1・前に `asset` がなければ 1。`hist`：`rev` が上がるとき、前の画像を先頭に足す・最大 8）。
- * 前の版の、どのフレーム・`hist` の画像の名前とも、**同じ名前で、中身が違う**画像は、断る。`assetsDir`：トピックの `assets/`
+ * `known`：このトピックで、これまでに使った画像の名前 → 中身の `sha`（すべてのボードのページの、すべての版：`apply.ts` の `knownImages`）。**同じ名前で、中身が違う**画像は、断る。`assetsDir`：トピックの `assets/`
  * `missingOk`（`new`）：画像が**まだない**ことは許す（`asset` を付けずに通す）。**ある画像は、`apply` と同じ検査**（形式・大きさ・拡張子との一致。不正なら誤り）をして、`asset` を付ける
  */
 export function deriveBoard(
   board: Board,
   prev: Board | null,
+  known: ReadonlyMap<string, string>,
   assetsDir: string,
   w: string,
   errs: string[],
@@ -99,12 +100,6 @@ export function deriveBoard(
     return null;
   }
 
-  // 前の版で、使っていた画像の名前と中身（現在の画像と、`hist`）：同じ名前で、中身が変わるのを断る
-  const known = new Map<string, string>();
-  for (const f of prev?.frames ?? []) {
-    if (f.asset) known.set(f.image, f.asset.sha);
-    for (const h of f.asset?.hist ?? []) if (!known.has(h.image)) known.set(h.image, h.sha);
-  }
   const prevById = new Map((prev?.frames ?? []).map((f) => [f.id, f] as const));
 
   const frames: BoardFrame[] = [];

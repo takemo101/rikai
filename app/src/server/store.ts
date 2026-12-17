@@ -155,7 +155,7 @@ function boardBodyOf(text: string, assetsDir: string): string {
   const errs: string[] = [];
   const board = normBoard(raw, 'board', errs);
   if (!board || errs.length) throw new HttpError(400, errs.join('\n'));
-  const derived = deriveBoard(board, null, assetsDir, 'board', errs, true);
+  const derived = deriveBoard(board, null, new Map(), assetsDir, 'board', errs, true);
   if (!derived || errs.length) throw new HttpError(400, errs.join('\n'));
   return serializeBoard(derived);
 }

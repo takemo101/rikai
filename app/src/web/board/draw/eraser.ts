@@ -112,6 +112,7 @@ export async function eraseMarks(a: {
   const draft = a.draft?.size ?? 0;
   if (a.draft) eraseDraft(a.ctx, a.draft);
   const saved = await applyErase({ hits: a.hits, threads: a.threads, slug: a.slug, page: a.page, actions: a.actions });
-  toast(DRAW_TEXT.erased(draft + saved));
+  // 保存に失敗して 1 つも消せなかったときは、失敗の知らせ（API が出す）だけ：「0 個消しました」を続けない
+  if (draft + saved > 0) toast(DRAW_TEXT.erased(draft + saved));
   return draft + saved;
 }

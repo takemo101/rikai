@@ -402,10 +402,10 @@ test('threads[].page が、ページ名でない文字（版のファイルの�
   }
 });
 
-test('Markdown・HTML のページへの anchor.slide・anchor.flow の検査は、取り違えを断る（slide はフローのページに付けられない）', () => {
+test('Markdown・HTML のページへの anchor.slide・anchor.flow の検査は、取り違えを断る（slide はフローのページに付けられない）。誤りの文には、そのページの実際の種類が出る', () => {
   apply({ pages: [{ id: 'flow', title: 'フロー', flow: FLOW }, RULES] });
   expect(errorsOf({ threads: [{ page: 'flow', body: 'x', anchor: { slide: { id: 's1' } } }] })).toEqual([
-    'threads[0].anchor.slide は、HTML のページにだけ付けられます（flow は Markdown のページです）',
+    'threads[0].anchor.slide は、HTML のページにだけ付けられます（flow は フローのページです）',
   ]);
 });
 
