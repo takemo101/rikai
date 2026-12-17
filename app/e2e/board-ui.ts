@@ -1,36 +1,13 @@
 // ボード（F78）の e2e 共通の道具：作り物の画面の画像（Node で書き出す PNG：番号・色・版つき）・ボードを作る（`new --board` → 画像を置く → `apply`）・開く・要素の取り方・画像の版を新しくする。
 // 画像・文は、作り物。画面の位置・大きさを測る `box` は、`ui.ts` のもの（見えるまで待つ）を使う。
-import zlib from 'node:zlib';
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp } from './fixtures';
+import { encodePng } from './samples';
 
 export const SLUG = 'bd';
 export const TITLE = 'アプリの初回オンボーディング';
 
 // ---- 作り物の画像 ----
-
-const CRC = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-const crc32 = (b: Buffer): number => {
-  let c = 0xffffffff;
-  for (const x of b) c = (CRC[(c ^ x) & 255] as number) ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-};
-const chunk = (type: string, data: Buffer): Buffer => {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length, 0);
-  const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(td), 0);
-  return Buffer.concat([len, td, crc]);
-};
 
 type Rgb = [number, number, number];
 class Canvas {
@@ -61,17 +38,7 @@ class Canvas {
     const stride = this.w * 3;
     const raw = Buffer.alloc((stride + 1) * this.h);
     for (let y = 0; y < this.h; y++) this.data.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
-    const ihdr = Buffer.alloc(13);
-    ihdr.writeUInt32BE(this.w, 0);
-    ihdr.writeUInt32BE(this.h, 4);
-    ihdr[8] = 8;
-    ihdr[9] = 2;
-    return Buffer.concat([
-      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-      chunk('IHDR', ihdr),
-      chunk('IDAT', zlib.deflateSync(raw)),
-      chunk('IEND', Buffer.alloc(0)),
-    ]);
+    return encodePng(this.w, this.h, raw);
   }
 }
 
@@ -256,6 +223,19 @@ export async function reviseImage(
   return next;
 }
 
+/** `notify` の画像を替えた版（v2 の画像）：`makeWithV2` が出す */
+export const NOTIFY_V2 = {
+  image: 'onb-notify-v2.png',
+  data: screenPng(3, { variant: 2 }),
+  change: 'OS の許可を出す前に、理由を見せる画面を 1 枚はさみました。',
+};
+
+/** 8 フレーム・画像の版が 2 つのフレーム（`notify`）つきのボード（最新版は v3） */
+export async function makeWithV2(app: RikaiApp): Promise<FrameSpec[]> {
+  await makeBoard(app);
+  return reviseImage(app, FRAMES, 'notify', NOTIFY_V2);
+}
+
 export interface OpenBoardOptions {
   slug?: string;
   title?: string;
@@ -287,23 +267,5 @@ export const vp = (page: Page): Locator => page.locator('#article .bd-vp');
 export const pctOf = async (page: Page): Promise<number> =>
   Number.parseInt((await page.locator('#article .bd-pct').textContent()) ?? '0', 10);
 export const posText = (page: Page): Locator => page.locator('#article .bd-pos');
-export const css = (loc: Locator, prop: string): Promise<string> =>
-  loc.evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);
 export const worldTransform = (page: Page): Promise<string> =>
   world(page).evaluate((e) => (e as HTMLElement).style.transform);
-
-/** 続けて 2 回、同じ値が読めるまで待つ。その値を返す（動きの途中・描き直しの途中の値を、読まない） */
-export async function stable<T>(read: () => Promise<T>): Promise<T> {
-  let last: T | undefined;
-  let seen = false;
-  await expect
-    .poll(async () => {
-      const now = await read();
-      const same = seen && Object.is(now, last);
-      last = now;
-      seen = true;
-      return same;
-    })
-    .toBe(true);
-  return last as T;
-}

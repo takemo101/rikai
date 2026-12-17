@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { Download, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { DOC_BASIC } from './samples';
-import { addTextComment, submitAll, ui } from './ui';
+import { addTextComment, stableBox, submitAll, ui } from './ui';
 
 const save = (page: Page) => page.getByRole('button', { name: 'Markdown を保存' });
 
@@ -273,6 +273,7 @@ test.describe('保存のボタンを足した上のバー（#top）：1 行・�
     for (const vw of [1360, 1100, 900, 760, 600, 560, 420, 360]) {
       await page.setViewportSize({ width: vw, height: 900 });
       await expect(save(page)).toBeVisible();
+      await stableBox(page.locator('#top')); // 窓を替えた直後：上のバーの並びが落ち着いてから測る
       const m = await measure(page);
       const where = `窓 ${vw}`;
       if (!h0) h0 = m.h;

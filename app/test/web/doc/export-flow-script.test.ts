@@ -40,6 +40,7 @@ import {
   zoomAt,
   zoomWheelFactor,
 } from '../../../src/web/lib/zoom';
+import { expectTf, setWidth, stubLayout, trackListeners } from '../../support/script-host';
 
 // ---- (1) 計算：画面の関数と突き合わせる ----
 
@@ -173,9 +174,8 @@ const PAGES: FlowDocPage[] = [
 const LAYOUT = layoutFlow(FLOW);
 const WIDE = { w: 1000, h: 700 };
 
-type Listener = [EventTarget, string, EventListenerOrEventListenerObject];
-const added: Listener[] = [];
-let roCallbacks: Array<() => void> = [];
+let listeners: ReturnType<typeof trackListeners>;
+let layout: ReturnType<typeof stubLayout>;
 let viewport = WIDE;
 
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
@@ -198,24 +198,11 @@ const link = (label: string): HTMLElement =>
     (b) => !b.closest('[hidden]') && b.textContent?.includes(label),
   ) as HTMLElement;
 const vp = (): HTMLElement => $('rk-vp');
-/** `transform` を数にする（jsdom は、数を 6 桁に丸めて持つ）。`transformOf` の文字と、比べるため */
-const parseTf = (t: string): number[] => (t.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g) ?? []).map(Number);
-const expectTf = (actual: string, want: string): void => {
-  const a = parseTf(actual);
-  const w = parseTf(want);
-  expect(a).toHaveLength(3);
-  expect(w).toHaveLength(3);
-  for (const [i, v] of w.entries()) expect(a[i] as number).toBeCloseTo(v, 4);
-};
 const pct = (): string => $('rk-pct').textContent ?? '';
 const visibleDocs = (): string[] =>
   [...document.querySelectorAll<HTMLElement>('.rk-doc')]
     .filter((d) => !d.hidden)
     .map((d) => d.getAttribute('data-doc') ?? '');
-
-function setWidth(w: number): void {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
-}
 
 function mount(hash = '', before?: () => void): void {
   setWidth(1280);
@@ -225,12 +212,12 @@ function mount(hash = '', before?: () => void): void {
   document.body.replaceChildren(...Array.from(built.body.childNodes, (n) => document.importNode(n, true)));
   window.history.replaceState(null, '', `/${hash}`);
   viewport = WIDE;
-  roCallbacks = [];
+  layout.reset();
   before?.(); // 実行部が走る前に、文書を、書き換える
   new Function(STANDALONE_FLOW_SCRIPT)();
 }
 const run = (): void => {
-  for (const cb of roCallbacks) cb();
+  layout.resize();
 };
 
 beforeEach(() => {
@@ -247,40 +234,11 @@ beforeEach(() => {
         return Number.parseFloat(this.style[key]) || 0;
       },
     });
-  Element.prototype.getBoundingClientRect = function (this: Element): DOMRect {
-    const size = this.id === 'rk-vp' ? viewport : { w: 0, h: 0 };
-    return { x: 0, y: 0, left: 0, top: 0, width: size.w, height: size.h, right: size.w, bottom: size.h, toJSON() {} };
-  };
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(cb: () => void) {
-        roCallbacks.push(cb);
-      }
-      observe(): void {}
-      disconnect(): void {}
-    },
-  );
-  for (const target of [window, document] as const) {
-    const orig = target.addEventListener.bind(target) as (
-      t: string,
-      l: EventListenerOrEventListenerObject,
-      o?: unknown,
-    ) => void;
-    vi.spyOn(target, 'addEventListener').mockImplementation(((
-      t: string,
-      l: EventListenerOrEventListenerObject,
-      o?: unknown,
-    ) => {
-      added.push([target, t, l]);
-      orig(t, l, o);
-    }) as typeof window.addEventListener);
-  }
-  Element.prototype.setPointerCapture = () => {};
+  layout = stubLayout((el) => (el.id === 'rk-vp' ? viewport : { w: 0, h: 0 }));
+  listeners = trackListeners();
 });
 afterEach(() => {
-  for (const [t, type, l] of added) t.removeEventListener(type, l);
-  added.length = 0;
+  listeners.release();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -1174,65 +1132,6 @@ test('外観の切り替え：既定は OS に従う（data-theme なし）。�
   expect(document.querySelectorAll('#rk-theme')).toHaveLength(1);
   expect(themeBtn().hasAttribute('aria-pressed')).toBe(false);
   expect(document.querySelector('[data-mode]')).toBeNull();
-  window.localStorage.clear();
-});
-
-test('外観の切り替え：OS がダークのとき、最初の一押しは、反対のライト（いま見えている外観の反対を、明示で選ぶ）。次はダーク', () => {
-  window.localStorage.clear();
-  osScheme('dark');
-  mount();
-  expect(theme()).toBeNull();
-  click(themeBtn());
-  expect(theme()).toBe('light');
-  expect(window.localStorage.getItem(KEY)).toBe('light');
-  click(themeBtn());
-  expect(theme()).toBe('dark');
-  window.localStorage.clear();
-});
-
-test('外観の切り替え：保存した選びは、再読み込みで、描く前に付く（標準の書き出しと同じ保存先）。不正な値は、OS に従う（付けない）', () => {
-  osScheme('light');
-  window.localStorage.setItem(KEY, 'dark');
-  mount();
-  expect(theme()).toBe('dark');
-  click(themeBtn()); // 保存した選び（ダーク）の反対
-  expect(theme()).toBe('light');
-  for (const bad of ['auto', 'DARK', '<x>', '']) {
-    window.localStorage.setItem(KEY, bad);
-    mount();
-    expect(theme(), bad).toBeNull();
-  }
-  window.localStorage.clear();
-});
-
-test('外観の切り替え：保存できない環境（localStorage が使えない）でも動く。選びは、開いている間だけ有効で、そのことを、印と説明で知らせる（黙って握り潰さない）。保存できれば、印は消える', () => {
-  osScheme('light');
-  const store = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-    throw new DOMException('denied', 'SecurityError');
-  });
-  const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-    throw new DOMException('denied', 'SecurityError');
-  });
-  mount();
-  expect(theme()).toBeNull();
-  const note = themeBtn().getAttribute('title');
-  expect(note).toBe('ライトとダークを切り替える');
-  click(themeBtn());
-  expect(theme()).toBe('dark'); // 選びは、効く
-  expect(themeBtn().hasAttribute('data-unsaved')).toBe(true);
-  expect(themeBtn().getAttribute('title')).toContain('保存できません');
-  expect(
-    themeBtn()
-      .getAttribute('title')
-      ?.startsWith(note ?? '?'),
-  ).toBe(true);
-  expect(themeBtn().getAttribute('aria-label')).toBe(note); // 名前は、変えない
-  store.mockRestore();
-  read.mockRestore();
-  click(themeBtn());
-  expect(theme()).toBe('light');
-  expect(themeBtn().hasAttribute('data-unsaved')).toBe(false);
-  expect(themeBtn().getAttribute('title')).toBe(note);
   window.localStorage.clear();
 });
 

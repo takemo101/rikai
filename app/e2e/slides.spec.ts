@@ -71,7 +71,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     await expect(page.locator('#docbar .viewseg')).toHaveCount(0);
     await expect(page.locator('#docbar [data-view]')).toHaveCount(0);
@@ -97,7 +96,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     for (const [w, h] of [
       [1360, 900],
@@ -135,7 +133,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     const f = innerFrame(page);
     const r = await f.evaluate(() => {
@@ -172,7 +169,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     await expect(count(page)).toHaveText('1 / 10');
     await expect(prevBtn(page)).toBeDisabled();
@@ -195,7 +191,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     await expect(cards(page)).toHaveCount(10);
     const titles = await cards(page).locator('.sl-t').allTextContents();
@@ -233,7 +228,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     const notes = page.locator('.slide-notes');
     await expect(notes.getByRole('heading', { name: '解説（AI の補足）' })).toBeVisible();
@@ -259,7 +253,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     await expect.poll(async () => (await recorded(page, 'page-doc')).length).toBeGreaterThan(0);
     const docs = await recorded(page, 'page-doc');
@@ -297,7 +290,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await record(page);
     await openHtmlTopic(page, app, noDeck(DECK), 'dk', '認証のスライド');
     await expect(page.locator('#article.htmlpage:not(.deck)')).toBeVisible();
@@ -330,7 +322,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     // 別のトピック（規約のない説明ページ）へ移って戻る
     await openHtmlTopic(page, app, EXPLAINER, 'ex', '説明');
@@ -365,7 +356,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     const base = `/appframe/dk/root/1/page?mode=light`;
     const plain = await app.http(base, { auth: true });
@@ -393,7 +383,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     const slides = (await recorded(page, 'slides')).pop() as { rev: number };
     const send = (m: Record<string, unknown>) =>
@@ -419,7 +408,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openSlides(page, app);
     const N = DECK_TITLES.length;
     const still = { animations: 0, transitioning: [], animated: [], marks: 0, rootMarks: [] };
@@ -440,7 +428,6 @@ test.describe('スライド表示', () => {
   });
 
   test('「表示」のメニューは、本文の幅・書体・文字サイズの 3 つ', async ({ page, app }) => {
-    await app.open(page);
     await openSlides(page, app);
     await page.locator('#btn-view').click();
     const pop = page.locator('#view-menu .viewpop');
@@ -456,7 +443,6 @@ test.describe('スライド表示', () => {
       page,
       app,
     }) => {
-      await app.open(page);
       await openSlides(page, app);
       const box = await articleFrame(page).boundingBox();
       if (!box) throw new Error('枠が見えません');
@@ -524,7 +510,6 @@ test.describe('スライド表示', () => {
       page,
       app,
     }) => {
-      await app.open(page);
       await openSlides(page, app);
       const g = await geom(page);
       expect(g.inner).toEqual({ w: 1920, h: 1080, attr: 1080 });
@@ -548,7 +533,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await page.route(/\/appframe\/dk\/root\/1\/page\?.*deck=1/, (route) => route.fulfill({ status: 500, body: 'x' }));
     await openHtmlTopic(page, app, DECK, 'dk', '認証のスライド');
     const note = page.locator('#article .pageerr');
@@ -564,7 +548,6 @@ test.describe('スライド表示', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtmlTopic(page, app, SLIDES, 'old', '旧スライド');
     await expect(count(page)).toHaveText('1 / 3');
     await settleBoxes(articleFrame(page));

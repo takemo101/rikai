@@ -8,6 +8,7 @@ import { auditExport, buildDocument } from '../../../src/web/doc/export/exportHt
 import { exportHtml } from '../../../src/web/doc/export/exportPage';
 import { HOST_SCRIPT, MD_BUTTON_ID, MD_TEMPLATE_ID } from '../../../src/web/doc/export/exportScript';
 import type { View } from '../../../src/web/lib/view';
+import { trackListeners } from '../../support/script-host';
 
 const view = (page = 'root', version = 2): View => ({
   slug: 'demo',
@@ -182,8 +183,6 @@ test('検査：悪性・不正の形は、拒む（2 つ・id 違い・子要素
 
 // ---- ボタンの動作（HOST_SCRIPT を、そのまま実行する） ----
 
-type Listener = [EventTarget, string, EventListenerOrEventListenerObject];
-
 function setup(
   b64: string,
   name = 'demo-v1.md',
@@ -205,21 +204,14 @@ function setup(
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function click(this: HTMLAnchorElement) {
     clicks.push(this.cloneNode() as HTMLAnchorElement);
   });
-  const added: Listener[] = [];
-  for (const target of [window, document] as const) {
-    const orig = target.addEventListener.bind(target) as (t: string, l: EventListenerOrEventListenerObject) => void;
-    vi.spyOn(target, 'addEventListener').mockImplementation(((t: string, l: EventListenerOrEventListenerObject) => {
-      added.push([target, t, l]);
-      orig(t, l);
-    }) as typeof window.addEventListener);
-  }
+  const listeners = trackListeners();
   new Function(HOST_SCRIPT)();
   return {
     blobs,
     revoked,
     clicks,
     teardown: () => {
-      for (const [t, type, l] of added) t.removeEventListener(type, l);
+      listeners.release();
       vi.restoreAllMocks();
     },
   };

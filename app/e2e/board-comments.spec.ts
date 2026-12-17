@@ -10,25 +10,16 @@ import {
   FRAMES,
   listOf,
   makeBoard,
+  NOTIFY_V2,
   openBoard,
   reviseImage,
   SLUG,
   screenPng,
-  stable,
   viewBtn,
 } from './board-ui';
 import { contrast } from './color';
 import { expect, type RikaiApp, test } from './fixtures';
-import { box, fillAndAdd, shot, submitAll, ui } from './ui';
-
-test.describe.configure({ timeout: 90_000 });
-test.use({ reducedMotion: 'reduce' });
-
-const NOTIFY_V2 = {
-  image: 'onb-notify-v2.png',
-  data: screenPng(3, { variant: 2 }),
-  change: '理由を見せる画面を 1 枚はさみました。',
-};
+import { box, fillAndAdd, shot, stable, submitAll, ui } from './ui';
 
 /** 背景色（透明を含む）を、`base`（不透明）の上に重ねた、不透明の色の文字にする（コントラストを測るため：`color-mix` の半透明の背景を、そのまま測ると、字の色と同じになる） */
 function over(bg: string, base: string): string {
@@ -663,9 +654,9 @@ test('ライト／ダーク：札（3 つの状態）・札の行の文字・ラ
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await expect(page.locator('#app')).toBeVisible();
-    const colors = async (loc: Locator) =>
-      stable(async () =>
-        loc.evaluate((e) => JSON.stringify([getComputedStyle(e).color, getComputedStyle(e).backgroundColor])),
+    const colors = (loc: Locator) =>
+      stable(() =>
+        loc.evaluate((e): [string, string] => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]),
       );
     for (const [id, tone] of [
       ['splash', 'unsent'],
@@ -674,7 +665,7 @@ test('ライト／ダーク：札（3 つの状態）・札の行の文字・ラ
     ] as const) {
       const b = badge(page, id);
       await expect(b).toHaveClass(new RegExp(`\\b${tone}\\b`));
-      const [fg, bg] = JSON.parse(await colors(b)) as [string, string];
+      const [fg, bg] = await colors(b);
       expect(contrast(fg, bg), `${scheme} ${tone} の札`).toBeGreaterThanOrEqual(4.5);
     }
     const cardBg = await cardOf(page, 'splash').evaluate((e) => getComputedStyle(e).backgroundColor);
@@ -682,12 +673,12 @@ test('ライト／ダーク：札（3 つの状態）・札の行の文字・ラ
       ['splash', 'count'],
       ['account', 'confused'],
     ] as const) {
-      const [fg] = JSON.parse(await colors(cardOf(page, id).locator(`[data-chip="${chip}"]`))) as [string, string];
+      const [fg] = await colors(cardOf(page, id).locator(`[data-chip="${chip}"]`));
       expect(contrast(fg, cardBg), `${scheme} ${chip} の札の行`).toBeGreaterThanOrEqual(4.5);
     }
     await shot(page, `c08-${scheme}-grid`);
     await cardOf(page, 'account').locator('.bd-card-main').click();
-    const [pfg, pbg] = JSON.parse(await colors(label(page, 'confused'))) as [string, string];
+    const [pfg, pbg] = await colors(label(page, 'confused'));
     const panelBg = await page.locator('#threads').evaluate((e) => getComputedStyle(e).backgroundColor);
     expect(contrast(pfg, over(pbg, panelBg)), `${scheme} 押したラベル`).toBeGreaterThanOrEqual(4.5);
   }
@@ -703,15 +694,17 @@ test('狭い窓（560px）：カードの札・「コメント」・ラベルが
   await expect(page.locator('#article.board .bd-top')).toBeVisible();
   await cardOf(page, 'splash').hover();
   await expect(quickComment(page, 'splash')).toBeVisible();
-  const q = await box(quickComment(page, 'splash'));
-  expect(q.width).toBeGreaterThanOrEqual(24);
-  expect(q.height).toBeGreaterThanOrEqual(24);
+  await expect
+    .poll(async () => {
+      const q = await box(quickComment(page, 'splash'));
+      return Math.min(q.width, q.height);
+    })
+    .toBeGreaterThanOrEqual(24);
   await quickComment(page, 'splash').click();
   await expect(ui(page).composer.or(page.locator('.max-pop-composer'))).toBeVisible();
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+    .toBeLessThanOrEqual(0);
   await shot(page, 'c09-w560');
 });
 

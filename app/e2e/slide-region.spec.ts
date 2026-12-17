@@ -35,7 +35,6 @@ const DECK = deckDoc({
 });
 
 async function openRegion(page: Page, app: RikaiApp): Promise<void> {
-  await app.open(page);
   await openDeck(page, app, DECK, { slug: SLUG, title: '範囲の見本' });
   await stableBox(articleFrame(page));
 }
@@ -220,6 +219,7 @@ test.describe('スライド表示：範囲のコメント', () => {
     }) => {
       await page.setViewportSize({ width: w, height: h });
       await page.emulateMedia({ colorScheme: scheme });
+      await app.open(page); // 窓の大きさ・外観を決めてから読み込む
       await openRegion(page, app);
       const u = ui(page);
       const region = await stageRect(page, 0.25, 0.65, 0.5, 0.25);

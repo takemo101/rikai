@@ -2,6 +2,7 @@
 // 実際の Chrome・本物の枠（iframe）で確かめる。資料は、作り物。
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { lines } from './samples';
 import {
   addTextComment,
   appFramesReady,
@@ -16,7 +17,6 @@ import {
 } from './ui';
 
 const BT = '```';
-const lines = (...l: string[]) => `${l.join('\n')}\n`;
 
 // 押すと数が増える部品。状態（rikai.state）も知らせる。押した要素の click ハンドラが、選択モードの間、動かないことを、数で見る
 const APP = (extra = '') =>

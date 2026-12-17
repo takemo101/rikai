@@ -43,7 +43,6 @@ test.describe('スライドの縮小図（枠に撮らせる）', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openThumbs(page, app);
     // 1・2・3・5・6 枚目は、絵になる。4 枚目（要素 1600 個）は、撮らない（カード）
     for (const n of [1, 2, 3, 5, 6])
@@ -113,7 +112,6 @@ test.describe('スライドの縮小図（枠に撮らせる）', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openThumbs(page, app);
     for (const n of [1, 2, 3, 5, 6])
       await expect(rowThumb(page, n)).toHaveAttribute('data-state', 'img', { timeout: 15000 });
@@ -167,7 +165,6 @@ test.describe('概観（スライドの一覧）', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openThumbs(page, app);
     await expect(overview(page)).toHaveCount(0);
     await openBtn(page).click();
@@ -213,7 +210,6 @@ test.describe('概観（スライドの一覧）', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openThumbs(page, app);
     await openBtn(page).click();
     await expect(overview(page)).toBeVisible();
@@ -237,7 +233,6 @@ test.describe('概観（スライドの一覧）', () => {
   });
 
   test('縮小図を押すと、そのスライドへ移って閉じる。次の概観では、いまのスライドが現在', async ({ page, app }) => {
-    await app.open(page);
     await openThumbs(page, app);
     await openBtn(page).click();
     await cell(page, 3).click();
@@ -254,7 +249,6 @@ test.describe('概観（スライドの一覧）', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openThumbs(page, app, deckOf3());
     await goTo(page, 1, 3);
     await page.locator('#threads .slabel[data-label="confused"]').click(); // わからない
@@ -304,7 +298,6 @@ test.describe('概観（スライドの一覧）', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openThumbs(page, app);
     const snap = (): Promise<{ cur: string | undefined; y: number }> =>
       innerFrame(page).evaluate(() => ({

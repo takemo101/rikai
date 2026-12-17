@@ -64,7 +64,7 @@ test.describe('スライド表示：矢印キー', () => {
       const u = r.url();
       if (!/^(https?:\/\/(127\.0\.0\.1|localhost)[:/]|data:|blob:|about:)/.test(u)) outside.push(u);
     });
-    await app.open(page);
+    await app.open(page); // 聞き手をつけてから読み込む：外への通信は、読み込みも数える
     await openKeys(page, app);
     await clickStage(page);
     await key(page, 'ArrowLeft'); // 最初：何も起きない
@@ -89,7 +89,6 @@ test.describe('スライド表示：矢印キー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openKeys(page, app);
     await page
       .locator('#doc')
@@ -111,7 +110,6 @@ test.describe('スライド表示：矢印キー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openKeys(page, app);
     await clickStage(page);
     for (const k of ['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown', 'Space', 'Enter']) {
@@ -137,7 +135,6 @@ test.describe('スライド表示：矢印キー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openKeys(page, app);
     await dragInFrame(page, '選んで使う文です', false);
     await expect(ui(page).actbar).toBeVisible();
@@ -152,7 +149,6 @@ test.describe('スライド表示：矢印キー', () => {
   });
 
   test('枠の中の入力欄・スライダー（資料の部品）にフォーカスがあるときは、動かさない', async ({ page, app }) => {
-    await app.open(page);
     await openKeys(page, app);
     const f = page.frameLocator('#article iframe.appframe');
     await f.locator('#fin').focus();
@@ -170,7 +166,6 @@ test.describe('スライド表示：矢印キー', () => {
   });
 
   test('資料自身が `preventDefault` したキー（資料の JS が ← → を使う）は、動かさない', async ({ page, app }) => {
-    await app.open(page);
     await openKeys(
       page,
       app,
@@ -190,7 +185,6 @@ test.describe('スライド表示：矢印キー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openKeys(page, app);
     const u = ui(page);
     await dragInFrame(page, '選んで使う文です', false);
@@ -223,7 +217,6 @@ test.describe('スライド表示：矢印キー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openKeys(page, app);
     await page.evaluate(() => {
       const el = document.createElement('div');
@@ -243,7 +236,6 @@ test.describe('スライド表示：矢印キー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openKeys(page, app);
     await page.getByRole('button', { name: 'スライドの一覧（概観）を開く' }).click();
     await expect(page.locator('#slide-overview')).toBeVisible();
@@ -265,7 +257,6 @@ test.describe('スライド表示：矢印キー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openKeys(page, app);
     await innerFrame(page).evaluate(() => {
       for (const m of [
@@ -292,7 +283,6 @@ test.describe('スライド表示：矢印キー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openKeys(page, app);
     await page.locator('#btn-max').click();
     await expect(page.locator('#app')).toHaveClass(/\bmax\b/);
@@ -314,7 +304,6 @@ test.describe('スライド表示：矢印キー', () => {
   });
 
   test('全画面でも効く（ヘッドレスで全画面にできなければ、最大表示で代える）', async ({ page, app }) => {
-    await app.open(page);
     await openKeys(page, app);
     await page.locator('#btn-max').click();
     await expect(page.locator('#app')).toHaveClass(/\bmax\b/);
@@ -353,7 +342,6 @@ test.describe('矢印キー：効かない画面（標準が残る）', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtmlTopic(page, app, '<!doctype html><title>ふつう</title><h1>ふつう</h1><p>本文</p>', 'pl', 'ふつう');
     await expect(page.locator('.deckbar')).toHaveCount(0);
     await probe(page);
@@ -369,7 +357,6 @@ test.describe('矢印キー：効かない画面（標準が残る）', () => {
   });
 
   test('版を並べて比べる画面：動かさない（2 つの枠のどちらも）', async ({ page, app }) => {
-    await app.open(page);
     const v1 = DECK();
     const v2 = DECK().replace('二枚目', '二枚目（直した）');
     await openHtmlTopic(page, app, v1, 'cm', '比較');

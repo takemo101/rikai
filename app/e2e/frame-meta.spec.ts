@@ -1,10 +1,10 @@
 // 枠から取った情報（frameMeta。F45）：実際の API（合言葉つき）への不正な frameMeta・見えない文字・旧い形の（frameMeta なし・本文に見出しと JSON の）コメント・狭い窓。実際の Chrome・本物の枠。資料・コメントは、作り物。
 import type { Locator, Page } from '@playwright/test';
 import { expect, type Json, type RikaiApp, test } from './fixtures';
+import { lines } from './samples';
 import { appFramesReady, clickUntilPicked, openRow, submitAll, ui } from './ui';
 
 const BT = '```';
-const lines = (...l: string[]) => `${l.join('\n')}\n`;
 const APP = lines(
   `${BT}html-app height=200`,
   '<style>.primary{background:#2563eb;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-size:15px}</style>',

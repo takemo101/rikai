@@ -38,6 +38,58 @@ export async function download(page: Page): Promise<Saved> {
   return { name: dl.suggestedFilename(), file, html: fs.readFileSync(file, 'utf8') };
 }
 
+/** 押せる最小の大きさ（px。幅・高さの小さいほう） */
+const MIN_TAP = 24;
+
+/** 上のバーの保存ボタン：`buttons`（セレクター）だけが出る（`absent` は出ない）。どの幅でも、押せる大きさ・上のバーからはみ出さない。窓の大きさを替えた直後は、描き直しが落ち着くまで待つ */
+export async function expectSaveBar(
+  page: Page,
+  buttons: string[],
+  absent: string[],
+  widths: number[] = [1280, 760, 420],
+): Promise<void> {
+  await expect(page.locator('#top .iconbtn[aria-label*="保存"]')).toHaveCount(buttons.length);
+  for (const sel of buttons) await expect(page.locator(sel)).toBeVisible();
+  await expect(page.locator(absent.join(', '))).toHaveCount(0);
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            ({ sels, min }) => {
+              const bad: string[] = [];
+              for (const sel of sels) {
+                const r = document.querySelector(sel)?.getBoundingClientRect();
+                const size = r ? Math.min(r.width, r.height) : 0;
+                if (size < min) bad.push(`${sel} は ${size}px（${min}px 以上であること）`);
+              }
+              const top = document.querySelector('#top');
+              if (!top || top.scrollWidth > top.clientWidth + 1) bad.push('上のバーが、はみ出す');
+              return bad;
+            },
+            { sels: buttons, min: MIN_TAP },
+          ),
+        { message: `${width}px` },
+      )
+      .toEqual([]);
+  }
+}
+
+/** 「…（JSON）を保存」のボタン（名前）を押して、落ちたファイルの名前と中身を受け取る */
+export async function downloadJsonBy(page: Page, name: string): Promise<{ name: string; bytes: Buffer }> {
+  const btn = page.getByRole('button', { name });
+  await expect(btn).toBeEnabled();
+  const wait = page.waitForEvent('download');
+  await btn.click();
+  const dl: Download = await wait;
+  return { name: dl.suggestedFilename(), bytes: fs.readFileSync(await dl.path()) };
+}
+
+/** サーバーが持つ、そのページ（`root`）の版のファイル（`vN.flow.json`・`vN.board.json`）の中身 */
+export const savedFile = (app: RikaiApp, slug: string, kind: 'flow' | 'board', v: number): Buffer =>
+  fs.readFileSync(path.join(app.root, '.rikai', slug, 'pages', 'root', `v${v}.${kind}.json`));
+
 // 枠の中から、外へ出ようとする試みで、出るのが当然のログ（止められたことの記録）。ほかのエラーは、すべて失敗
 export const EXPECTED_BLOCKED = [
   /\/probe-(fetch|xhr|img|open|top)\b/,

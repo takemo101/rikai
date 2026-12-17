@@ -77,7 +77,6 @@ test.describe('進み具合の線：クリック', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     await expect(bar(page)).toHaveAttribute('aria-valuenow', '1');
     await go(page, 5);
@@ -101,7 +100,6 @@ test.describe('進み具合の線：クリック', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     await go(page, 3);
     await nextBtn(page).click();
@@ -120,7 +118,6 @@ test.describe('進み具合の線：クリック', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     const widths: number[] = [];
     for (const n of [1, 3, 4, 7, 12]) {
@@ -136,7 +133,6 @@ test.describe('進み具合の線：クリック', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     const b = await bar(page).boundingBox();
     const t = await track(page).boundingBox();
@@ -159,7 +155,6 @@ test.describe('進み具合の線：ドラッグ', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     await record(page);
     const a = await at(page, 1, 0.1);
@@ -182,7 +177,6 @@ test.describe('進み具合の線：ドラッグ', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     await record(page);
     await bar(page).evaluate((el) => {
@@ -213,7 +207,6 @@ test.describe('進み具合の線：ドラッグ', () => {
   });
 
   test('つかんでいる間、つまみは、ポインターに付いてくる。枠へは、移る頼み（`goto`）が届く', async ({ page, app }) => {
-    await app.open(page);
     await openScrub(page, app);
     await record(page);
     const a = await at(page, 2);
@@ -236,7 +229,6 @@ test.describe('進み具合の線：ドラッグ', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     const a = await at(page, 3);
     const z = await at(page, 8);
@@ -253,7 +245,6 @@ test.describe('進み具合の線：ドラッグ', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     const pts = [2, 11, 4, 9, 1, 7, 12, 5];
     for (let r = 0; r < 3; r++) {
@@ -286,7 +277,6 @@ test.describe('進み具合の線：キーボード', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     await go(page, 2); // 「戻る」が押せる（無効なボタンには、フォーカスが入らない）
     await prevBtn(page).focus();
@@ -325,7 +315,6 @@ test.describe('進み具合の線：キーボード', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     await bar(page).focus();
     for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
@@ -356,7 +345,6 @@ test.describe('進み具合の線：ホバーのプレビュー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     // 左の一覧が、見えている行を撮る（キャッシュに入る）
     for (const n of [1, 5, 6])
@@ -431,7 +419,6 @@ test.describe('進み具合の線：ホバーのプレビュー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     const vp = page.viewportSize() as { width: number; height: number };
     for (const n of [1, N]) {
@@ -461,7 +448,6 @@ test.describe('進み具合の線：ホバーのプレビュー', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     await go(page, 2);
     await page.locator('#threads .slabel[data-label="confused"]').click();
@@ -495,7 +481,6 @@ test.describe('進み具合の線：タッチ', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openScrub(page, app);
     const cdp: CDPSession = await page.context().newCDPSession(page);
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number): Promise<unknown> =>

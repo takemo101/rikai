@@ -56,7 +56,6 @@ test.describe('固定した枠（100vh）の中の範囲・候補', () => {
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtml(page, app, slidesVh(PLAIN), 'vh', '全画面');
     await fitted(page);
     await wheelFrame(page, 2); // スライド 3
@@ -115,7 +114,6 @@ test.describe('固定した枠（100vh）の中の範囲・候補', () => {
   test('要確認の「本文で見る」：枠の中がスクロールして、候補の強調が見える（固定した枠）', async ({ page, app }) => {
     const FULL = '認証ミドルウェアが、ヘッダーのトークンを検証してから、ハンドラーに渡す。';
     const REVIEW = '認証ミドルウェアは、リクエストのトークンを確認してから、ハンドラーへ渡す。';
-    await app.open(page);
     await openHtml(
       page,
       app,
@@ -176,7 +174,6 @@ test.describe('Tab で移ったとき、固定のバー・枠の中の要素の�
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtml(page, app, LINKS, 'lk', 'リンク');
     const sc = page.locator('#docscroll');
     await sc.evaluate((e) => {
@@ -210,7 +207,6 @@ test.describe('Tab で移ったとき、固定のバー・枠の中の要素の�
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtml(page, app, LINKS, 'lk', 'リンク');
     const sc = page.locator('#docscroll');
     await innerFrame(page).evaluate(() => (document.getElementById('l10') as HTMLElement).focus());
@@ -427,13 +423,12 @@ test.describe('枠の中の、範囲・要素の外枠の上のホバー・ク�
     page,
     app,
   }) => {
-    await app.open(page);
     await openHtml(page, app, HIT, 'ht', 'ホバー');
     const cards = await commentAll(page);
     const linked = (c: Locator): Promise<boolean> => c.evaluate((e) => e.classList.contains('linked'));
     const onlyLinked = async (want: Locator | null): Promise<void> => {
       for (const [name, c] of Object.entries(cards))
-        await expect.poll(() => linked(c), { message: name, timeout: 4000 }).toBe(c === want);
+        await expect.poll(() => linked(c), { message: name }).toBe(c === want);
     };
     const move = async (x: number, y: number): Promise<void> => {
       await page.mouse.move(x - 40, y - 40);
@@ -468,8 +463,8 @@ test.describe('枠の中の、範囲・要素の外枠の上のホバー・ク�
 
     // クリック：選ぶ（カードが active）。選んだ強調・外枠が出る
     const active = async (c: Locator): Promise<void> => {
-      await expect(c).toHaveClass(/\bactive\b/, { timeout: 4000 });
-      await page.waitForTimeout(200); // 続けて押す間隔：橋は、130ms に 1 回までしか送らない（その時計を進める合図は、ない）
+      await expect(c).toHaveClass(/\bactive\b/);
+      await calm(() => c.getAttribute('class')); // 続けて押す間隔：橋は、130ms に 1 回までしか送らない（その時計を進める合図は、ない）。選んだ印の見た目が、落ち着くまで
     };
     await move(empty.x, empty.y);
     await page.mouse.down();

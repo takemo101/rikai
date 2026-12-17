@@ -613,7 +613,6 @@ test.describe('解説欄の高さ：見た目・通信', () => {
 
 test.describe('通常のページ・Markdown', () => {
   test('スライドのないページ（Markdown）には、仕切りも解説欄も出ない', async ({ page, app }) => {
-    await app.open(page);
     await app.switchTopic(page, 'md', '普通の資料', '# 普通の資料\n\n本文です。\n');
     await expect(page.locator('#article.deck')).toHaveCount(0);
     await expect(sep(page)).toHaveCount(0);

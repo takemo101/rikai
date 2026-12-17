@@ -9,26 +9,19 @@ import { MAX_HEIGHT, MIN_HEIGHT } from '../../../src/shared/frame-size';
 import { THEME_BUTTON_ID, THEME_KEY } from '../../../src/web/doc/export/exportCommon';
 import { HOST_SCRIPT, READ_LINE, TOC_KEY, WIDE_MIN } from '../../../src/web/doc/export/exportScript';
 import { activeHeading } from '../../../src/web/layout/outlineHeadings';
+import { trackListeners } from '../../support/script-host';
 
-type Listener = [EventTarget, string, EventListenerOrEventListenerObject];
-const added: Listener[] = [];
+let listeners: ReturnType<typeof trackListeners>;
 
 beforeEach(() => {
   document.body.innerHTML = `<button id="${THEME_BUTTON_ID}" type="button"></button><iframe id="auto" data-auto height="300"></iframe><iframe id="fixed" height="200"></iframe><iframe id="other" data-auto height="300"></iframe>`;
   document.documentElement.removeAttribute('data-theme');
   localStorage.clear();
   // スクリプトが付けた聞き手を覚えて、あとで外す（実行のたびに、聞き手が、積み重ならないように）
-  for (const target of [window, document] as const) {
-    const orig = target.addEventListener.bind(target) as (t: string, l: EventListenerOrEventListenerObject) => void;
-    vi.spyOn(target, 'addEventListener').mockImplementation(((t: string, l: EventListenerOrEventListenerObject) => {
-      added.push([target, t, l]);
-      orig(t, l);
-    }) as typeof window.addEventListener);
-  }
+  listeners = trackListeners();
 });
 afterEach(() => {
-  for (const [t, type, l] of added) t.removeEventListener(type, l);
-  added.length = 0;
+  listeners.release();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   Object.defineProperty(window, 'matchMedia', { value: undefined, configurable: true, writable: true });

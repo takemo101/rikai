@@ -2,6 +2,7 @@
 // フロー・ボードの書き出しのスクリプトに共通の部分（`exportScriptParts.ts`）：同じ文字列を実行して、画面の関数と、ランダムな入力・すべてのキーで突き合わせる（食い違えば、落ちる）。
 // ZOOM_SOURCE＝`lib/zoom.ts`・LIST_NAV_SOURCE＝`lib/keys.ts`・`layout/cardNav.ts`・THEME_SOURCE＝外観の切り替え（jsdom で実行）。各文書だけの関数（`fitOf`・開いたときの姿勢…）は、`export-{flow,board}-script.test.ts`。
 import { afterEach, describe, expect, test } from 'vitest';
+import { THEME_KEY } from '../../../src/web/doc/export/exportCommon';
 import {
   jsString,
   LIST_NAV_SOURCE,
@@ -194,9 +195,9 @@ describe('THEME_SOURCE：外観の切り替え（jsdom で実行）', () => {
     document.documentElement.removeAttribute('data-theme');
     document.body.innerHTML = '';
   });
-  const run = (storage: Storage | 'throws'): HTMLButtonElement => {
+  const run = (storage: Storage | 'throws', osDark = false): HTMLButtonElement => {
     const win = {
-      matchMedia: () => ({ matches: false }),
+      matchMedia: () => ({ matches: osDark }),
       localStorage:
         storage === 'throws'
           ? {
@@ -230,6 +231,64 @@ describe('THEME_SOURCE：外観の切り替え（jsdom で実行）', () => {
     button.click();
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
     expect(Object.values(store)).toEqual(['light']);
+    expect(button.hasAttribute('data-unsaved')).toBe(false);
+    expect(button.getAttribute('title')).toBe(NOTE);
+  });
+
+  const memory = (init: Record<string, string> = {}): { store: Record<string, string>; storage: Storage } => {
+    const store = { ...init };
+    const storage = {
+      getItem: (k: string) => store[k] ?? null,
+      setItem: (k: string, v: string) => {
+        store[k] = v;
+      },
+    } as unknown as Storage;
+    return { store, storage };
+  };
+  const theme = (): string | null => document.documentElement.getAttribute('data-theme');
+
+  test('既定は OS に従う（`data-theme` なし）。最初の一押しは、いま見えている外観の反対（OS がライトならダーク・ダークならライト）で、次はその反対', () => {
+    const light = run(memory().storage, false);
+    expect(theme()).toBeNull();
+    light.click();
+    expect(theme()).toBe('dark');
+    document.documentElement.removeAttribute('data-theme');
+    document.body.innerHTML = '';
+    const dark = run(memory().storage, true);
+    expect(theme()).toBeNull();
+    dark.click();
+    expect(theme()).toBe('light');
+    dark.click();
+    expect(theme()).toBe('dark');
+  });
+
+  test('保存した選びは、読み込み時（`wireTheme` の前）に付く。不正な値は付けない（OS に従う）。押すと、保存した選びの反対', () => {
+    const key = THEME_KEY;
+    const saved = memory({ [key]: 'dark' });
+    const button = run(saved.storage);
+    expect(theme()).toBe('dark');
+    button.click();
+    expect(theme()).toBe('light');
+    for (const bad of ['auto', 'DARK', '<x>', '']) {
+      document.documentElement.removeAttribute('data-theme');
+      run(memory({ [key]: bad }).storage);
+      expect(theme(), bad).toBeNull();
+    }
+  });
+
+  test('保存できなかったあと、保存できれば、`data-unsaved` は消え、説明は元に戻る', () => {
+    let fail = true;
+    const storage = {
+      getItem: () => null,
+      setItem: () => {
+        if (fail) throw new Error('denied');
+      },
+    } as unknown as Storage;
+    const button = run(storage);
+    button.click();
+    expect(button.hasAttribute('data-unsaved')).toBe(true);
+    fail = false;
+    button.click();
     expect(button.hasAttribute('data-unsaved')).toBe(false);
     expect(button.getAttribute('title')).toBe(NOTE);
   });

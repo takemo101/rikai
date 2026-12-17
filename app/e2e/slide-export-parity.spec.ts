@@ -40,7 +40,6 @@ test.describe('書き出した HTML と、アプリの舞台で、同じスラ�
     browser,
   }) => {
     test.setTimeout(180_000);
-    await app.open(page);
     await openStill(page, app);
     const saved = await download(page);
     // アプリの舞台の大きさ（枠）。書き出しの窓は、1 枚が、これと同じ大きさになるように決める（操作帯 44px の分を足す）
@@ -85,7 +84,6 @@ test.describe('書き出した HTML と、アプリの舞台で、同じスラ�
     browser,
   }) => {
     test.setTimeout(180_000);
-    await app.open(page);
     await openStill(page, app);
     const saved = await download(page);
     const o = await openFile(browser, saved.file, { ready: 'body', reducedMotion: 'reduce' });

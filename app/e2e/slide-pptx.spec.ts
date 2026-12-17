@@ -126,7 +126,6 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
     app,
   }) => {
     test.setTimeout(240_000);
-    await app.open(page);
     await openRich(page, app);
     await goTo(page, 7, RICH_N); // 見ている位置は、最初ではない：撮影が、ここを動かさない
     const btn = saveBtn(page);
@@ -231,7 +230,6 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
     app,
   }) => {
     test.setTimeout(240_000);
-    await app.open(page);
     await openRich(page, app);
     const saved = await saveAndUnzip(page);
     // 画像は、文字を透明にして撮ってある：見ている枠の文字も、透明にして（この試験の間だけ）比べる
@@ -258,7 +256,6 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
     app,
   }) => {
     test.setTimeout(240_000);
-    await app.open(page);
     await openRich(page, app, SLOW_DECK, SLOW_N);
     await goTo(page, 4, SLOW_N);
     let downloads = 0;
@@ -284,7 +281,6 @@ test.describe('PowerPoint で保存：複雑な 18 枚のデッキ', () => {
     app,
   }) => {
     test.setTimeout(240_000);
-    await app.open(page);
     await openRich(page, app, SLOW_DECK, SLOW_N);
     const saved = await saveAndUnzip(page, async () => {
       await saveBtn(page).click();
@@ -323,7 +319,6 @@ test.describe('撮れないスライド', () => {
     app,
   }) => {
     test.setTimeout(120_000);
-    await app.open(page);
     const html = deckOf(SLIDE_1, SLIDE_2, SLIDE_HEAVY);
     await openRich(page, app, html, 3);
     let downloads = 0;
@@ -349,7 +344,6 @@ test.describe('ボタンが出る場所', () => {
     app,
   }) => {
     test.setTimeout(120_000);
-    await app.open(page);
     const md = page.locator('#btn-save-md');
     const htmlBtn = page.locator('#btn-save-html');
     // Markdown のページ（`app` の最初のトピック）：「Markdown を保存」
@@ -389,7 +383,6 @@ test.describe('ボタンが出る場所', () => {
     app,
   }) => {
     test.setTimeout(120_000);
-    await app.open(page);
     await openRich(page, app);
     let h0 = 0;
     for (const w of [1360, 560, 420, 375, 360]) {
@@ -398,6 +391,7 @@ test.describe('ボタンが出る場所', () => {
       await expect(page.locator('#btn-save-md')).toHaveCount(0);
       if (w <= 560) await expect(saveBtn(page)).toBeHidden();
       else await expect(saveBtn(page)).toBeVisible();
+      await stableBox(page.locator('#top')); // 窓を替えた直後は、バーの並びが落ち着くまで読まない
       const m = await page.locator('#top').evaluate((e) => {
         const r = e.getBoundingClientRect();
         const kids = [...e.querySelectorAll<HTMLElement>('button')]
@@ -427,7 +421,6 @@ test.describe('ボタンが出る場所', () => {
     app,
   }) => {
     test.setTimeout(240_000);
-    await app.open(page);
     await openRich(page, app);
     // 広い窓：メニューの中のボタンは、見えない
     await page.locator('#btn-view').click();
@@ -435,6 +428,7 @@ test.describe('ボタンが出る場所', () => {
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 375, height: 800 });
     await expect(saveBtn(page)).toBeHidden();
+    await stableBox(page.locator('#top'));
     const bar = await page.locator('#top').evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth }));
     expect(bar.scroll).toBeLessThanOrEqual(bar.client);
     await page.locator('#btn-view').click();
@@ -604,7 +598,6 @@ const DECK_NAME = 'RICH_DECK（e2e の見本：18 枚）';
     }) => {
       const d = { html: RICH_DECK, n: RICH_N };
       test.setTimeout(300_000);
-      await app.open(page);
       await openRich(page, app, d.html, d.n);
       const before = await innerFrame(page).evaluate(() => document.documentElement.outerHTML);
       const colorBefore = await innerFrame(page).evaluate(
@@ -702,7 +695,6 @@ test('文字の行が 1 枚に 800 を超えるスライドは、保存しない
   app,
 }) => {
   test.setTimeout(240_000);
-  await app.open(page);
   await openRich(page, app, deckOf(manyLines(1, 801), manyLines(2, 5)), 2);
   let downloads = 0;
   page.on('download', () => downloads++);
@@ -718,7 +710,6 @@ test('文字の行が 1 枚に 800 を超えるスライドは、保存しない
 
 test('文字の行が 1 枚にちょうど 800 のスライドは、保存できる（上限の内側）', async ({ page, app }) => {
   test.setTimeout(240_000);
-  await app.open(page);
   await openRich(page, app, deckOf(manyLines(1, 799), manyLines(2, 5)), 2); // 見出し 1 行 + 799 行 = 800 行
   const saved = await saveAndUnzip(page);
   expect(exists(saved, 'ppt/slides/slide2.xml')).toBe(true);

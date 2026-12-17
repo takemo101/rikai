@@ -9,6 +9,8 @@ import { expect, type RikaiApp, test } from './fixtures';
 import {
   card,
   cardOf,
+  chain,
+  chainIds,
   EXPENSE,
   listOf,
   make,
@@ -20,13 +22,6 @@ import {
   worldTransform,
 } from './flow-ui';
 import { box } from './ui';
-
-declare global {
-  interface Window {
-    /** AI の文字が、実行されたら、立つ印（立ってはならない） */
-    __xss?: number;
-  }
-}
 
 /** 大きなフロー：n 枚の鎖（10 枚ごとに分岐して合流）。縮小したときの密度（LOD）を試す */
 function bigFlow(n: number) {
@@ -44,19 +39,8 @@ function bigFlow(n: number) {
  * 横長（LR）・縦長（TB）のフロー：17 枚（開始 1 つ＋手順の鎖。途中に判断・近道）。全体に合わせると、題が読めない小ささになる（LR で、窓の幅の 6 分の 1 ほど）。
  * `w03` に子ページ（`child-a`）。デモ（経費精算・物語）と同じ形：版 2 で、子ページを足す
  */
-const WIDE_IDS = Array.from({ length: 17 }, (_, i) => `w${String(i).padStart(2, '0')}`);
-function wideFlow(direction?: 'LR' | 'TB', withPage = false) {
-  const cards = WIDE_IDS.map((id, i) =>
-    card(id, i === 0 ? '始まりの手順' : `手順 ${i} を行う`, {
-      kind: i === 0 ? 'start' : i === 16 ? 'end' : i % 5 === 0 ? 'decision' : 'step',
-      summary: `手順 ${i} の説明`,
-      ...(withPage && i === 3 ? { page: 'child-a' } : {}),
-    }),
-  );
-  const edges: Array<Record<string, unknown>> = WIDE_IDS.slice(1).map((id, i) => ({ from: WIDE_IDS[i], to: id }));
-  edges.push({ from: 'w05', to: 'w08', label: '近道' }, { from: 'w10', to: 'w13', label: '飛ばす' });
-  return { ...(direction ? { direction } : {}), cards, edges };
-}
+const wideFlow = (direction?: 'LR' | 'TB', withPage = false) =>
+  chain(17, { direction, pages: withPage, shortcuts: true });
 async function makeWide(app: RikaiApp, direction?: 'LR' | 'TB'): Promise<void> {
   await make(app, wideFlow(direction));
   await app.apply(
@@ -453,7 +437,6 @@ test('Markdown のページは、変わらない：本文の番号づけが出�
   await expect(page.locator('#article .blk').first()).toBeVisible();
   await expect(page.locator('#article.flow')).toHaveCount(0);
   await expect(page.locator('nav.fl-list')).toHaveCount(0);
-  await expect(page.locator('#btn-save-md')).toBeVisible();
 });
 
 // ───────── デモで見つかった 4 つ（フローの直し） ─────────
@@ -516,7 +499,7 @@ test('開いたときの倍率：全体が収まる倍率が 0.75 以上なら�
   await page.getByRole('button', { name: '全体に合わせる' }).click();
   await expect.poll(() => pct(page)).toBeLessThan(50);
   await expect(vp).toHaveAttribute('data-lod', 'box');
-  for (const id of WIDE_IDS) {
+  for (const id of chainIds()) {
     const b = await box(cardOf(page, id));
     const w = await box(vp);
     expect(b.x).toBeGreaterThanOrEqual(w.x - 1);

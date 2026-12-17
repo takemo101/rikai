@@ -2,6 +2,7 @@
 // 画面の位置・大きさを測る `box` は、`ui.ts` のもの（見えるまで待つ）を使う。
 import type { Locator, Page } from '@playwright/test';
 import { expect, type RikaiApp } from './fixtures';
+import { stable } from './ui';
 
 /** 既定のトピックの名前と題（`make`・`openFlow` が、指定がなければ使う） */
 export const SLUG = 'fx';
@@ -54,6 +55,40 @@ export const EXPENSE = (over: ExpenseOptions = {}) => ({
   ],
 });
 
+/** `chain` の札の ids：`w00`〜`w16`（n 枚） */
+export const chainIds = (n = 17): string[] => Array.from({ length: n }, (_, i) => `w${String(i).padStart(2, '0')}`);
+
+export interface ChainOptions {
+  direction?: 'LR' | 'TB';
+  /** `w03` に子ページ（`child-a`）を付ける（子ページは、別に作る） */
+  pages?: boolean;
+  /** 近道の線（`w05 → w08`・`w10 → w13`）を足す */
+  shortcuts?: boolean;
+}
+/** 長い鎖（既定は 17 枚。開始・手順・途中に判断・終了）：全体に合わせると小さい・開いたときは、読める倍率 */
+export const chain = (n = 17, { direction, pages = false, shortcuts = false }: ChainOptions = {}) => {
+  const ids = chainIds(n);
+  return {
+    ...(direction ? { direction } : {}),
+    cards: ids.map((id, i) =>
+      card(id, i === 0 ? '始まりの手順' : `手順 ${i} を行う`, {
+        kind: i === 0 ? 'start' : i === n - 1 ? 'end' : i % 5 === 0 ? 'decision' : 'step',
+        summary: `手順 ${i} の説明です`,
+        ...(pages && i === 3 ? { page: 'child-a' } : {}),
+      }),
+    ),
+    edges: [
+      ...ids.slice(1).map((id, i) => ({ from: ids[i], to: id }) as Record<string, unknown>),
+      ...(shortcuts
+        ? [
+            { from: 'w05', to: 'w08', label: '近道' },
+            { from: 'w10', to: 'w13', label: '飛ばす' },
+          ]
+        : []),
+    ],
+  };
+};
+
 /** フローのトピックを作る（`new --flow`） */
 export async function make(
   app: RikaiApp,
@@ -68,24 +103,6 @@ export const cardOf = (page: Page, id: string): Locator => page.locator(`#articl
 export const listOf = (page: Page, id: string): Locator => page.locator(`nav.fl-list [data-card="${id}"]`);
 export const labelOf = (page: Page, id: string): Locator => page.locator(`#article [data-edge-label="${id}"]`);
 export const edgeOf = (page: Page, id: string): Locator => page.locator(`#article g.fe[data-edge="${id}"]`);
-export const css = (loc: Locator, prop: string): Promise<string> =>
-  loc.evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);
-
-/** 続けて 2 回、同じ値が読めるまで待つ。その値を返す（動きの途中・描き直しの途中の値を、読まない） */
-export async function stable<T>(read: () => Promise<T>): Promise<T> {
-  let last: T | undefined;
-  let seen = false;
-  await expect
-    .poll(async () => {
-      const now = await read();
-      const same = seen && Object.is(now, last);
-      last = now;
-      seen = true;
-      return same;
-    })
-    .toBe(true);
-  return last as T;
-}
 
 /** 倍率（図の操作帯の「％」） */
 export const pct = async (page: Page): Promise<number> =>
