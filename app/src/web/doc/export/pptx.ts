@@ -12,12 +12,14 @@
 //   EMU：1px＝6350（12192000／1920）・文字の大きさ：1px＝0.5pt（1920px の舞台＝960pt）：`sz`（1/100 pt）＝`fs`×50・字間 `spc`（1/100 pt）＝`ls`×50。
 //   箱：左揃えは行の矩形の左端・中央／右揃えは、矩形の幅の箱を `algn` で（書体が入れ替わって幅が変わっても、中央・右端が保たれる）。`wrap="none"`・余白 0・上寄せ・`noAutofit`（`spAutoFit` は付けない）。上端は、`fs`×`TEXT_TOP_EM` だけずらす（Keynote で測った補正）。
 //   書体：`ff` があれば、`latin`・`ea`・`cs` ともそれ。なければ（sans）・`monospace`・`serif` は、`TEXT_FONTS` の置き換え（環境差：その書体がない環境では、PowerPoint が別の書体にする）。
+//   **`Google スライド向け`（`PptxBuildOptions.font = 'google'`）**：書体は、`ff` が何でも `GOOGLE_FONTS`（Noto Sans JP・等幅は Roboto Mono・明朝は Noto Serif JP。名前を書くだけで、フォントのファイルは入れない）。箱は、揃えの反対側に余裕を足す（`slackBox`）。`ページのまま`（既定）の出力は、この選びが入る前と、バイトまで同じ。
 //
 // ## 文字
 //   題・解説・代替テキストは、**XML の文字として安全にして**入れる（`xmlText`：制御文字・対になっていないサロゲートを除き、`& < > " '` を実体参照にする）。属性（`name`・`descr`）は、1 行にする（改行・タブは空白 1 つ）。
 //   代替テキスト（`p:pic` の `descr`）：スライドの題と、本文の文字（`altText`：`ALT_MAX`＝300 字まで）。**作成者は入れない**（`docProps/core.xml` に `dc:creator` なし）。作成日時は、呼ぶ側が渡す保存時刻（UTC）。
 import { SLIDE_H, SLIDE_W } from '../../../shared/slide-stage';
 import { SLIDES_MAX, type SlideRun } from '../../../shared/slides';
+import { DEFAULT_PPTX_FONT, type PptxFont } from '../../lib/pptxFont';
 import {
   CT,
   DECL,
@@ -56,6 +58,11 @@ export interface PptxSlide {
   png: Uint8Array;
   /** 表示上の 1 行ごとの文字（検査済み：`parseSlideRuns`）。画像の上に、テキストボックスとして重ねる（空なら、画像だけ） */
   runs: readonly SlideRun[];
+}
+
+export interface PptxBuildOptions {
+  /** 書体の選び（既定：`ページのまま`）。`google`：Google スライド向け（書体の名前と、箱の余裕） */
+  font?: PptxFont;
 }
 
 export interface PptxMeta {
@@ -128,10 +135,49 @@ export const TEXT_FONTS = {
   serif: ['Times New Roman', 'Yu Mincho', 'Times New Roman'],
 } as const;
 
+/**
+ * `Google スライド向け`の書体（`ff` の種類ごと）：[latin, ea, cs]。Google スライドにある書体の名前だけを使う（Noto Sans JP・Noto Serif JP・Roboto Mono）。
+ * 等幅の和文は、Roboto Mono に日本語がないので、ea は Noto Sans JP。名前を書くだけ：フォントのファイルは、同梱も取得もしない
+ */
+export const GOOGLE_FONTS = {
+  sans: ['Noto Sans JP', 'Noto Sans JP', 'Noto Sans JP'],
+  monospace: ['Roboto Mono', 'Noto Sans JP', 'Roboto Mono'],
+  serif: ['Noto Serif JP', 'Noto Serif JP', 'Noto Serif JP'],
+} as const;
+
+/**
+ * `Google スライド向け`の箱の余裕（px）＝ `fs`×`GOOGLE_SLACK_EM` ＋ 行の幅×`GOOGLE_SLACK_RATIO`。
+ * 理由：Google スライドは、`wrap="none"` があっても箱の幅で折り返すことがある（Issue #101 の報告者の推定。**未確認**）。書体が置き換わると、半角の字の幅が変わり、箱ちょうどの幅では足りなくなる。
+ * 全角の字は、書体が替わっても 1em なので、`fs` の 1 倍で 1 字ぶん・比例書体の半角の幅の差は、行の幅の割合で見る。**2 つの値は、測っていない仮の値**（文書に、そう書く）。
+ */
+export const GOOGLE_SLACK_EM = 1;
+export const GOOGLE_SLACK_RATIO = 0.2;
+
 const emu = (px: number): number => Math.round(px * PX_EMU);
 
-/** 書体の 3 つ（latin・ea・cs） */
-function faces(ff: string): readonly [string, string, string] {
+/**
+ * `Google スライド向け`の箱（x と幅。px）：**揃えの反対側に**余裕を足す（左揃えは右へ・右揃えは左へ・中央は両側に等しく）ので、文字の位置（揃えの基準）は動かない。
+ * スライドの外（0〜`SLIDE_W`）へは広げない：余白が足りなければ、ある分だけ（中央は、狭いほうの側に合わせて、左右を等しく）。もともと外にある箱は、そのまま
+ */
+export function slackBox(r: Pick<SlideRun, 'x' | 'w' | 'fs' | 'al'>): { x: number; w: number } {
+  const extra = r.fs * GOOGLE_SLACK_EM + r.w * GOOGLE_SLACK_RATIO;
+  const roomL = Math.max(0, r.x);
+  const roomR = Math.max(0, SLIDE_W - (r.x + r.w));
+  if (r.al === 'l') return { x: r.x, w: r.w + Math.min(extra, roomR) };
+  if (r.al === 'r') {
+    const pad = Math.min(extra, roomL);
+    return { x: r.x - pad, w: r.w + pad };
+  }
+  const pad = Math.min(extra / 2, roomL, roomR);
+  return { x: r.x - pad, w: r.w + 2 * pad };
+}
+
+/** 書体の 3 つ（latin・ea・cs）。`google`：`ff` が何でも、Google スライドにある書体（等幅・明朝の目印だけ、種類を保つ） */
+function faces(ff: string, font: PptxFont): readonly [string, string, string] {
+  if (font === 'google') {
+    if (ff === 'monospace') return GOOGLE_FONTS.monospace;
+    return ff === 'serif' ? GOOGLE_FONTS.serif : GOOGLE_FONTS.sans;
+  }
   if (ff === '') return TEXT_FONTS.sans;
   if (ff === 'monospace') return TEXT_FONTS.monospace;
   if (ff === 'serif') return TEXT_FONTS.serif;
@@ -139,8 +185,9 @@ function faces(ff: string): readonly [string, string, string] {
 }
 
 /** 1 行のテキストボックス（`p:sp txBox="1"`）。`id`：図形の id・`k`：何番目か（名前） */
-function textBoxXml(id: number, k: number, r: SlideRun): string {
-  const [latin, ea, cs] = faces(r.ff);
+function textBoxXml(id: number, k: number, r: SlideRun, font: PptxFont): string {
+  const [latin, ea, cs] = faces(r.ff, font);
+  const box = font === 'google' ? slackBox(r) : r;
   const attrs = [
     'lang="ja-JP"',
     `sz="${Math.max(100, Math.round(r.fs * PX_SZ))}"`,
@@ -154,12 +201,12 @@ function textBoxXml(id: number, k: number, r: SlideRun): string {
     .join(' ');
   const algn = r.al === 'c' ? 'ctr' : r.al;
   const fonts = `<a:latin typeface="${xmlAttr(latin)}"/><a:ea typeface="${xmlAttr(ea)}"/><a:cs typeface="${xmlAttr(cs)}"/>`;
-  return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="テキスト ${k}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${emu(r.x)}" y="${emu(r.y + r.fs * TEXT_TOP_EM)}"/><a:ext cx="${emu(r.w)}" cy="${emu(r.h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="${algn}"><a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcBef><a:spcPts val="0"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft></a:pPr><a:r><a:rPr ${attrs}><a:solidFill><a:srgbClr val="${r.c.slice(1).toUpperCase()}"/></a:solidFill>${fonts}</a:rPr><a:t>${xmlText(r.t)}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="テキスト ${k}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${emu(box.x)}" y="${emu(r.y + r.fs * TEXT_TOP_EM)}"/><a:ext cx="${emu(box.w)}" cy="${emu(r.h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="${algn}"><a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcBef><a:spcPts val="0"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft></a:pPr><a:r><a:rPr ${attrs}><a:solidFill><a:srgbClr val="${r.c.slice(1).toUpperCase()}"/></a:solidFill>${fonts}</a:rPr><a:t>${xmlText(r.t)}</a:t></a:r></a:p></p:txBody></p:sp>`;
 }
 
 /** スライド 1 枚：画像（`p:pic`）が、全面（0,0 〜 `SLIDE_CX`×`SLIDE_CY`）。`name`：スライドの名前（「n. 題」）・`alt`：代替テキスト。`runs`：文字を編集できる方式の、1 行ごとのテキストボックス（画像の上。id は 3 から） */
-function slideXml(n: number, name: string, alt: string, runs: readonly SlideRun[]): string {
-  const texts = runs.map((r, i) => textBoxXml(3 + i, i + 1, r)).join('');
+function slideXml(n: number, name: string, alt: string, runs: readonly SlideRun[], font: PptxFont): string {
+  const texts = runs.map((r, i) => textBoxXml(3 + i, i + 1, r, font)).join('');
   return `${DECL}<p:sld ${NSES}><p:cSld name="${xmlAttr(name)}"><p:spTree>${GROUP_HEAD}<p:pic><p:nvPicPr><p:cNvPr id="2" name="スライド ${n}" descr="${xmlAttr(alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${SLIDE_CX}" cy="${SLIDE_CY}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>${texts}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`;
 }
 
@@ -226,7 +273,11 @@ const text = (name: string, xml: string): ZipEntry => ({ name, data: enc.encode(
  * zip にする前の部品の並び（`[Content_Types].xml` が先頭）。**スライドが 1 枚もない・上限〔`SLIDES_MAX`〕を超える・画像が 1920×1080 の PNG でない**ときは、投げる（部分的なファイルを作らない）。
  * スライド番号 n（1 始まり）の部品：`slides/slide<n>.xml`・`media/image<n>.png`・（ノートがあれば）`notesSlides/notesSlide<n>.xml`
  */
-export function pptxEntries(meta: PptxMeta, slides: readonly PptxSlide[]): ZipEntry[] {
+export function pptxEntries(
+  meta: PptxMeta,
+  slides: readonly PptxSlide[],
+  { font = DEFAULT_PPTX_FONT }: PptxBuildOptions = {},
+): ZipEntry[] {
   if (slides.length === 0) throw new RangeError('スライドが 1 枚もありません');
   if (slides.length > SLIDES_MAX) throw new RangeError(`スライドが多すぎます（${SLIDES_MAX} 枚まで）`);
   slides.forEach((s, i) => {
@@ -296,7 +347,7 @@ export function pptxEntries(meta: PptxMeta, slides: readonly PptxSlide[]): ZipEn
     const title = clip(s.title.replace(/\s+/g, ' ').trim(), NAME_MAX) || `スライド ${k}`;
     const hasNote = withNote.includes(k);
     out.push(
-      text(`ppt/slides/slide${k}.xml`, slideXml(k, `${k}. ${title}`, altText(k, title, s.body), s.runs)),
+      text(`ppt/slides/slide${k}.xml`, slideXml(k, `${k}. ${title}`, altText(k, title, s.body), s.runs, font)),
       text(
         `ppt/slides/_rels/slide${k}.xml.rels`,
         rels([
@@ -324,5 +375,8 @@ export function pptxEntries(meta: PptxMeta, slides: readonly PptxSlide[]): ZipEn
 }
 
 /** PowerPoint のファイル（zip のバイト列）にする。条件は `pptxEntries` */
-export const buildPptx = (meta: PptxMeta, slides: readonly PptxSlide[]): Uint8Array<ArrayBuffer> =>
-  buildZip(pptxEntries(meta, slides));
+export const buildPptx = (
+  meta: PptxMeta,
+  slides: readonly PptxSlide[],
+  opts: PptxBuildOptions = {},
+): Uint8Array<ArrayBuffer> => buildZip(pptxEntries(meta, slides, opts));

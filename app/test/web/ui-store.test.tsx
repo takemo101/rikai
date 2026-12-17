@@ -47,6 +47,7 @@ test('初期値：未解決のタブ・差分を表示・左の一覧は開い�
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
   expect(s.regMode).toBe('idle');
@@ -214,6 +215,7 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
   ui().setPanelW(500, { save: false });
@@ -230,6 +232,7 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
   ui().setPanelW(410);
@@ -244,6 +247,7 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
 });

@@ -4,7 +4,17 @@
 import { describe, expect, test } from 'vitest';
 import { SLIDE_H, SLIDE_W } from '../../../src/shared/slide-stage';
 import type { SlideRun } from '../../../src/shared/slides';
-import { buildPptx, type PptxSlide, pptxEntries, TEXT_FONTS, TEXT_TOP_EM } from '../../../src/web/doc/export/pptx';
+import {
+  buildPptx,
+  GOOGLE_FONTS,
+  GOOGLE_SLACK_EM,
+  GOOGLE_SLACK_RATIO,
+  type PptxSlide,
+  pptxEntries,
+  slackBox,
+  TEXT_FONTS,
+  TEXT_TOP_EM,
+} from '../../../src/web/doc/export/pptx';
 import { solidPng } from '../../support/png';
 
 const PNG = solidPng(SLIDE_W, SLIDE_H);
@@ -184,5 +194,93 @@ describe('文字のないスライド・関係（rels）の整合', () => {
       if (!e.name.endsWith('.rels') && e.name !== '[Content_Types].xml') continue;
       expect(text(e), e.name).toBe(text(none.find((p) => p.name === e.name) as { data: Uint8Array }));
     }
+  });
+});
+
+// 「PowerPoint の書体」＝`Google スライド向け`（F75）：書体は、ページの `ff` が何でも、Google スライドにある名前に置き換える。箱は、揃えの反対側に余裕を足す（文字の基準は動かさない）。`ページのまま`は、上の describe がそのまま守る
+describe('Google スライド向け', () => {
+  const google = (runs: SlideRun[]): Document => {
+    const e = pptxEntries(META, [slide({ runs })], { font: 'google' }).find((x) => x.name === 'ppt/slides/slide1.xml');
+    return parse(text(e as { data: Uint8Array }));
+  };
+  const faceOf = (b: Element): string[] =>
+    ['latin', 'ea', 'cs'].map((k) => first(first(b, 'rPr'), k).getAttribute('typeface') ?? '');
+  const xfrm = (b: Element): { x: number; w: number } => ({
+    x: Number(first(b, 'off').getAttribute('x')) / 6350,
+    w: Number(first(b, 'ext').getAttribute('cx')) / 6350,
+  });
+
+  test('書体：sans・ページ任意の書体（Hiragino Sans など）は Noto Sans JP・monospace は latin・cs が Roboto Mono で ea が Noto Sans JP・serif は Noto Serif JP', () => {
+    const d = google([
+      run({ ff: '' }),
+      run({ ff: 'Hiragino Sans' }),
+      run({ ff: 'Menlo' }),
+      run({ ff: 'monospace' }),
+      run({ ff: 'serif' }),
+    ]);
+    const faces = boxes(d).map(faceOf);
+    expect(faces[0]).toEqual(['Noto Sans JP', 'Noto Sans JP', 'Noto Sans JP']);
+    expect(faces[1]).toEqual(['Noto Sans JP', 'Noto Sans JP', 'Noto Sans JP']);
+    expect(faces[2]).toEqual(['Noto Sans JP', 'Noto Sans JP', 'Noto Sans JP']);
+    expect(faces[3]).toEqual(['Roboto Mono', 'Noto Sans JP', 'Roboto Mono']);
+    expect(faces[4]).toEqual(['Noto Serif JP', 'Noto Serif JP', 'Noto Serif JP']);
+    expect(faces[0]).toEqual([...GOOGLE_FONTS.sans]);
+  });
+
+  test('箱：左揃えは右へ・右揃えは左へ・中央は両側に等しく、同じ余裕（fs の倍数＋幅の割合）を足す。文字の基準（左端・右端・中心）は動かない。高さ・上端は同じ', () => {
+    const base = { x: 600, w: 400, fs: 40, h: 50, y: 200 };
+    const extra = base.fs * GOOGLE_SLACK_EM + base.w * GOOGLE_SLACK_RATIO;
+    const d = google([run({ ...base, al: 'l' }), run({ ...base, al: 'c' }), run({ ...base, al: 'r' })]);
+    const [l, c, r] = boxes(d).map(xfrm) as { x: number; w: number }[];
+    expect(l).toEqual({ x: 600, w: 400 + extra });
+    expect(r?.x).toBeCloseTo(600 - extra, 3);
+    expect((r?.x ?? 0) + (r?.w ?? 0)).toBeCloseTo(1000, 3);
+    expect((c?.x ?? 0) + (c?.w ?? 0) / 2).toBeCloseTo(800, 3);
+    expect(c?.w).toBeCloseTo(400 + extra, 3);
+    for (const b of boxes(d)) {
+      expect(first(b, 'off').getAttribute('y')).toBe(String(Math.round((200 + 40 * TEXT_TOP_EM) * 6350)));
+      expect(first(b, 'ext').getAttribute('cy')).toBe(String(50 * 6350));
+    }
+  });
+
+  test('`ページのまま`（`font: "page"`・省略）は、箱を広げない：揃えが何でも、行の矩形のまま', () => {
+    const runs = (['l', 'c', 'r'] as const).map((al) => run({ x: 600, w: 400, al }));
+    for (const opts of [{ font: 'page' as const }, undefined]) {
+      const e = pptxEntries(META, [slide({ runs })], opts).find((x) => x.name === 'ppt/slides/slide1.xml');
+      const d = parse(text(e as { data: Uint8Array }));
+      for (const b of boxes(d)) expect(xfrm(b)).toEqual({ x: 600, w: 400 });
+    }
+  });
+});
+
+describe('slackBox（箱の余裕）：スライドの外へは広げない', () => {
+  const extra = (r: { fs: number; w: number }): number => r.fs * GOOGLE_SLACK_EM + r.w * GOOGLE_SLACK_RATIO;
+
+  test('左揃えは右の余白、右揃えは左の余白、中央は狭いほうの側に合わせて左右を等しく、収める（0〜1920）', () => {
+    const r = { fs: 48, w: 400 };
+    const e = extra(r);
+    // 右端の近く：左揃えは、ある分（20px）だけ。左端は動かない
+    expect(slackBox({ ...r, x: 1520 - 20, al: 'l' })).toEqual({ x: 1500, w: 420 });
+    // 左端の近く：右揃えは、ある分（30px）だけ。右端は動かない
+    expect(slackBox({ ...r, x: 30, al: 'r' })).toEqual({ x: 0, w: 430 });
+    // 中央：左が 10px・右が 500px → 左右とも 10px（中心が動かない）
+    const c = slackBox({ ...r, x: 10, al: 'c' });
+    expect(c).toEqual({ x: 0, w: 420 });
+    expect(c.x + c.w / 2).toBe(10 + 200);
+    // 余白が十分なら、全部（中央は、片側に e/2）
+    expect(slackBox({ ...r, x: 700, al: 'c' })).toEqual({ x: 700 - e / 2, w: 400 + e });
+    // どの揃えでも、0〜1920 の中に収まる
+    for (const al of ['l', 'c', 'r'] as const)
+      for (const x of [0, 5, 700, 1500, 1519, 1520]) {
+        const b = slackBox({ ...r, x, al });
+        expect(b.x, `${al}@${x}`).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.w, `${al}@${x}`).toBeLessThanOrEqual(1920);
+      }
+  });
+
+  test('すでに、スライドの外にある箱は、そのまま（縮めない・動かさない）。余白 0 の箱も、そのまま', () => {
+    expect(slackBox({ x: -20, w: 100, fs: 30, al: 'r' })).toEqual({ x: -20, w: 100 });
+    expect(slackBox({ x: 1900, w: 100, fs: 30, al: 'l' })).toEqual({ x: 1900, w: 100 });
+    expect(slackBox({ x: 0, w: 1920, fs: 30, al: 'c' })).toEqual({ x: 0, w: 1920 });
   });
 });

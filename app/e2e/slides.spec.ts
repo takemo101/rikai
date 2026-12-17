@@ -427,14 +427,17 @@ test.describe('スライド表示', () => {
     expect(await motion(page), '1 枚目').toEqual(still);
   });
 
-  test('「表示」のメニューは、本文の幅・書体・文字サイズの 3 つ', async ({ page, app }) => {
+  test('「表示」のメニューは、本文の幅・書体・文字サイズと、PowerPoint の書体（スライドのあるページだけ）の 4 つ', async ({
+    page,
+    app,
+  }) => {
     await openSlides(page, app);
     await page.locator('#btn-view').click();
     const pop = page.locator('#view-menu .viewpop');
     await expect(pop).toBeVisible();
-    for (const key of ['width', 'font', 'size'])
+    for (const key of ['width', 'font', 'size', 'pptxFont'])
       await expect(pop.locator(`fieldset[data-key="${key}"]`)).toHaveCount(1);
-    await expect(pop.locator('fieldset[data-key]')).toHaveCount(3);
+    await expect(pop.locator('fieldset[data-key]')).toHaveCount(4);
   });
 
   test.describe('タッチ', () => {

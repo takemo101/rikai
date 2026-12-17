@@ -13,6 +13,7 @@ import {
 } from '../../../shared/slides';
 import { pptxFileName } from '../../lib/download';
 import { base64Bytes } from '../../lib/image';
+import type { PptxFont } from '../../lib/pptxFont';
 import type { View } from '../../lib/view';
 import { ExportError, formatSize, MAX_BYTES } from './exportCommon';
 import { buildPptx, PPTX_MIME, type PptxSlide } from './pptx';
@@ -42,6 +43,8 @@ export interface PptxOptions {
   onProgress?: (current: number, total: number) => void;
   /** 保存時刻（試験用。既定：いま） */
   now?: () => Date;
+  /** 書体の選び（`rikai-ui` の `pptxFont`。既定：`ページのまま`） */
+  font?: PptxFont;
 }
 
 type Reason = Exclude<Extract<CaptureResult, { ok: false }>['reason'], 'aborted'>;
@@ -135,7 +138,9 @@ export async function exportPptx(view: View, src: PptxSource, opts: PptxOptions 
   }
   if (opts.signal?.aborted) throw new ExportCancelled();
   if (misses.length) throw new ExportError(missMessage(misses));
-  const file = buildPptx({ title: deckTitle(view), now: (opts.now ?? (() => new Date()))() }, done);
+  const file = buildPptx({ title: deckTitle(view), now: (opts.now ?? (() => new Date()))() }, done, {
+    font: opts.font,
+  });
   const blob = new Blob([file], { type: PPTX_MIME });
   if (blob.size > MAX_BYTES)
     throw new ExportError(

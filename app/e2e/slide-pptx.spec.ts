@@ -338,6 +338,60 @@ test.describe('撮れないスライド', () => {
   });
 });
 
+test.describe('PowerPoint の書体（ページのまま｜Google スライド向け）', () => {
+  const GOOGLE = new Set(['Noto Sans JP', 'Noto Serif JP', 'Roboto Mono']);
+  /** 保存したファイルの、文字の書体（スライドの `a:latin`・`a:ea`・`a:cs`。テーマの書体は含めない）。スライドの番号順 */
+  const faces = (s: Saved, n: number): { latin: string[]; ea: string[]; cs: string[] } => {
+    const xml = Array.from({ length: n }, (_, i) => readText(s, `ppt/slides/slide${i + 1}.xml`)).join('');
+    const pick = (k: string): string[] =>
+      [...xml.matchAll(new RegExp(`<a:${k} typeface="([^"]*)"/>`, 'g'))].map((m) => m[1] ?? '');
+    return { latin: pick('latin'), ea: pick('ea'), cs: pick('cs') };
+  };
+  const choose = async (page: Page, label: string): Promise<void> => {
+    await page.locator('#btn-view').click();
+    await page
+      .locator('#view-menu .viewpop fieldset[data-key="pptxFont"] label.viewopt', { hasText: new RegExp(`^${label}$`) })
+      .click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.viewpop')).toHaveCount(0);
+  };
+
+  test('既定は「ページのまま」：書体は従来のまま（Noto は入らない）。「表示」のメニューで「Google スライド向け」を選んで保存すると、文字の書体が Noto Sans JP などになり、選びは残る。戻すと、従来のまま', async ({
+    page,
+    app,
+  }) => {
+    test.setTimeout(240_000);
+    await openRich(page, app, deckOf(SLIDE_1, SLIDE_2), 2);
+    // 既定：選びは「ページのまま」・「PowerPoint で保存」のボタンは、これまでどおり 1 つ押すだけ（選ぶ画面は出ない）
+    await page.locator('#btn-view').click();
+    const group = page.locator('#view-menu .viewpop fieldset[data-key="pptxFont"]');
+    await expect(group.locator('legend')).toHaveText('PowerPoint の書体');
+    await expect(group.locator('input:checked')).toHaveValue('page');
+    await page.keyboard.press('Escape');
+    const before = await saveAndUnzip(page);
+    const f0 = faces(before, 2);
+    expect(f0.latin.length).toBeGreaterThan(0);
+    expect(f0.latin.filter((f) => GOOGLE.has(f))).toEqual([]);
+
+    await choose(page, 'Google スライド向け');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('rikai-ui') ?? '{}').pptxFont)).toBe('google');
+    const google = await saveAndUnzip(page);
+    const f1 = faces(google, 2);
+    expect(f1.latin.length).toBe(f0.latin.length); // 行の数は同じ（書体だけが変わる）
+    for (const k of ['latin', 'ea', 'cs'] as const)
+      expect(
+        f1[k].filter((f) => !GOOGLE.has(f)),
+        k,
+      ).toEqual([]);
+    expect(f1.latin).toContain('Noto Sans JP');
+    expect(google.size).toBeGreaterThan(0);
+
+    await choose(page, 'ページのまま');
+    const after = await saveAndUnzip(page);
+    expect(faces(after, 2)).toEqual(f0);
+  });
+});
+
 test.describe('ボタンが出る場所', () => {
   test('スライドのあるページ（deck）では、「HTML のソースを保存」の場所が「PowerPoint で保存」になる：「HTML を保存」の左隣。deck でない HTML ページ・Markdown のページは、これまでどおり', async ({
     page,

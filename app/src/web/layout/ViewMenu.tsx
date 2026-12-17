@@ -1,11 +1,13 @@
 // 「表示」ボタン（上のバー `#btn-view`。外観のボタンの隣）と、小さなポップオーバー（F66）：本文の幅・書体・文字サイズを選ぶ。選んだ値は、すぐ本文に効き、`rikai-ui` に保存する（`ui.view`）。
 // 3 つの項目は、ラジオのグループ（`<fieldset>`＋`<input type="radio">`：矢印キーで選べる。選んでいるものは、色だけでなく、太い枠・✓ で言う）。「既定に戻す」で、3 つとも既定へ。
+// スライドのあるページでは、「PowerPoint の書体」（`ページのまま`｜`Google スライド向け`：F75。`ui.pptxFont`）の項目を足す：本文の見え方ではないので、「既定に戻す」の下に置く（戻す対象ではない）。「PowerPoint で保存」のボタンと同じ条件〔`pptx` が渡されたとき〕で、窓の幅によらず出す。
 // 開く：ボタンを押す（焦点は、選んでいる幅のラジオへ）。閉じる：Esc（焦点は、ボタンへ戻る）・外を押す・Tab で外へ出る・もう一度ボタンを押す。
 // 位置は、窓に固定（上のバーのすぐ下・右寄せ）：ボタンが、狭い窓で、左寄りでも、はみ出さない。非モーダル（本文は、開いたままでも、触れる：幅を変えながら、本文を見られる）。
 import { FileDown, Maximize2, Presentation, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
 import { useOutsideClose } from '../lib/outside';
+import { PPTX_FONT_CHOICES, PPTX_FONT_LABEL } from '../lib/pptxFont';
 import { VIEW_CHOICES, VIEW_LABEL, type ViewPrefs } from '../lib/viewPrefs';
 import { useUi } from '../store/ui';
 import { busyOf, type ExportButton } from './exportButton';
@@ -27,6 +29,7 @@ export function ViewMenu({
   pdf?: ExportButton | null;
 }) {
   const view = useUi((s) => s.ui.view);
+  const pptxFont = useUi((s) => s.ui.pptxFont);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -113,6 +116,25 @@ export function ViewMenu({
             <RotateCcw aria-hidden="true" focusable="false" />
             既定に戻す
           </button>
+          {pptx ? (
+            <fieldset className="viewgrp" data-key="pptxFont">
+              <legend>{PPTX_FONT_LABEL}</legend>
+              <div className="viewopts">
+                {PPTX_FONT_CHOICES.map(([value, text, hint]) => (
+                  <label key={value} className="viewopt" title={hint}>
+                    <input
+                      type="radio"
+                      name={`${id}-pptxFont`}
+                      value={value}
+                      checked={pptxFont === value}
+                      onChange={() => useUi.getState().setPptxFont(value)}
+                    />
+                    <span>{text}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
           {exportItems.map(({ btn, buttonId, className, Icon, label }) =>
             btn ? (
               <button
