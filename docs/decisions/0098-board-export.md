@@ -42,7 +42,7 @@
 ## 影響
 
 - **画面側の部品は、変えていない**（書き出しは、`web/doc/export/` と `layout/SaveBoard.tsx`・`TopBar`・`lib/download.ts` の `boardFileName`）。画面の `board.css` は共有する。書き込みの CSS（`board/draw/draw.css`）は、書き出しに入れない。
-- **書き出しの独立レビュー（安全性）**：設計が求めた。結果は [docs/status.md](../status.md) の F80 の行。
+- **書き出しの独立レビュー（安全性）**：設計が求め、読むだけの担当が実施した（実行・再現はしていない）。結果と修正・見送りは [board.md](../features/board.md#リスクと未確認)・[検証記録](../verification.md#統合後の確認ボード-f78f800502026-12-17)。
 
 ## 確認
 
