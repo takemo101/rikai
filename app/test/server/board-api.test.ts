@@ -189,3 +189,31 @@ test('POST /api/submit：boards（attach で保存した、送る画像の名前
   const round = JSON.parse(fs.readFileSync(path.join(p.dir, '.rikai', 'bd', 'rounds', '001.json'), 'utf8'));
   expect(round.items[0].anchor.board.composite).toBe(path.join(p.dir, '.rikai', 'bd', 'assets', att.name));
 });
+
+test('POST /api/marks：筆圧つきのペンは保存され、長さの違う pressures は 400（保存は変わらない）', async () => {
+  const penMark = {
+    kind: 'pen',
+    points: [
+      [0.1, 0.1],
+      [0.2, 0.3],
+      [0.4, 0.2],
+    ],
+    pressures: [0.2, 0.8, 0.5],
+  };
+  const t = p.actions.comment({
+    topic: 'bd',
+    page: 'root',
+    version: 2,
+    anchor: { ...BLANK, board: { frame: { id: 'splash', image: 's1.png' }, marks: [penMark] } },
+    text: '本文',
+  } as never).thread;
+  const marksOf = () => p.store.loadThreads('bd').threads.find((x) => x.id === t)?.anchor?.board?.marks;
+  expect(marksOf()?.[0]?.pressures).toEqual([0.2, 0.8, 0.5]);
+  const r = await call('POST', '/api/marks', { topic: 'bd', thread: t, marks: marksOf() });
+  expect(r.status).toBe(200);
+  expect(marksOf()?.[0]?.pressures).toEqual([0.2, 0.8, 0.5]);
+  const bad = await call('POST', '/api/marks', { topic: 'bd', thread: t, marks: [{ ...penMark, pressures: [0.2] }] });
+  expect(bad.status).toBe(400);
+  expect(((await bad.json()) as { error: string }).error).toContain('pressures は points と同じ長さ');
+  expect(marksOf()?.[0]?.pressures).toEqual([0.2, 0.8, 0.5]);
+});

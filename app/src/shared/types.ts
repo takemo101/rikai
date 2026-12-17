@@ -51,13 +51,15 @@ export type BoardMarkWidth = 1 | 2 | 3;
 
 /**
  * 書き込みの印 1 つ（F79）：`points`＝画像の左上 (0,0)・右下 (1,1) の正規化の座標（4 桁）。`pen`＝2〜64 点・`arrow`＝始点・終点・`rect`・`ellipse`＝対角の 2 隅・`pin`＝1 点（`text` が必須）。
- * 検査は `normMarks`（`shared/boardMarks.ts`）の 1 か所。保存するときの形（キーの順は `kind,color,width,points,text`）
+ * 検査は `normMarks`（`shared/boardMarks.ts`）の 1 か所。保存するときの形（キーの順は `kind,color,width,points,pressures,text`）
  */
 export interface BoardMark {
   kind: BoardMarkKind;
   color: BoardMarkColor;
   width: BoardMarkWidth;
   points: [number, number][];
+  /** pen だけ：`points` と同じ長さ・各 0〜1（小数 2 桁）。筆圧を送るペンで描いたときだけ持つ（マウス・指・筆圧のないペンは、持たない） */
+  pressures?: number[];
   text?: string;
 }
 

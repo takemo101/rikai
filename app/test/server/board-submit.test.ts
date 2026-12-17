@@ -401,3 +401,20 @@ test('ボードでないトピックの submit は、変わらない：boards �
   const round = JSON.parse(fs.readFileSync(path.join(p.dir, '.rikai', 'md', 'rounds', '001.json'), 'utf8')) as Round;
   expect(round.items[0]?.anchor).toEqual({ quote: '本文', label: '', prefix: '', suffix: '' });
 });
+
+test('poll：筆圧つきのペンの出力に pressures は出ない（pointsCount・path・bbox・at だけ）。保存した round には残る', () => {
+  const penP = { ...pen(5), pressures: [0.1, 0.3, 0.9, 0.5, 0.2] };
+  const t = post(at('splash', 's1.png', [penP]), '筆圧');
+  const name = attach();
+  p.actions.submit({
+    topic: 'demo',
+    boards: [{ page: 'root', frame: 'splash', image: 's1.png', composite: name }],
+  } as never);
+  const mark = items().find((i) => i.thread === t)?.anchor?.board?.marks?.[0];
+  expect(mark).toMatchObject({ kind: 'pen', pointsCount: 5 });
+  expect(mark).not.toHaveProperty('pressures');
+  expect(JSON.stringify(mark)).not.toContain('pressures');
+  expect(roundOf().items.find((i) => i.thread === t)?.anchor?.board?.marks?.[0]?.pressures).toEqual([
+    0.1, 0.3, 0.9, 0.5, 0.2,
+  ]);
+});
