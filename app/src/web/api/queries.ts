@@ -4,6 +4,7 @@
 // - usePage：版は変わらないので、staleTime: Infinity
 import { type QueryClient, type UseQueryResult, useQuery } from '@tanstack/react-query';
 import type { InferResponseType } from 'hono/client';
+import { serializeBoard } from '../../shared/board';
 import { serializeFlow } from '../../shared/flow';
 import type { Meta, Thread } from '../../shared/types';
 import { useUi } from '../store/ui';
@@ -112,6 +113,7 @@ export function usePage(slug: string | null, page: string, version: number): Use
         }),
       );
       if ('flow' in r) return serializeFlow(r.flow); // フローのページ：保存した原本と同じ文字（画面の表示は、FL1 が、`Flow` のまま扱う）
+      if ('board' in r) return serializeBoard(r.board); // ボードのページ：保存した原本と同じ文字（画面の表示は、BD1 が、`Board` のまま扱う）
       return 'html' in r ? r.html : r.markdown;
     },
   });

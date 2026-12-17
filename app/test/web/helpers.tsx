@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { vi } from 'vitest';
+import type { Board } from '../../src/shared/board';
 import type { Flow } from '../../src/shared/flow';
 import type { Message, Meta, Thread } from '../../src/shared/types';
 import type { TopicState } from '../../src/web/api/queries';
@@ -167,6 +168,8 @@ export function fromFrame(frame: HTMLIFrameElement | null, data: unknown): void 
 export const htmlPage = (html: string): FakeResponse => ({ body: { kind: 'html', html } });
 /** `serveTopic` の、ページ 1 つの版ごとの答え（`/api/page` の、フローのページ：F77）。`flow` は、検査済みの `Flow` */
 export const flowPage = (flow: Flow): FakeResponse => ({ body: { kind: 'flow', flow } });
+/** `serveTopic` の、ページ 1 つの版ごとの答え（`/api/page` の、ボードのページ：F78）。`board` は、検査済みの `Board` */
+export const boardPage = (board: Board): FakeResponse => ({ body: { kind: 'board', board } });
 /** `serveTopic` の、ページ 1 つの版ごとの答え。Markdown のページ */
 export const mdPage = (markdown: string): FakeResponse => ({ body: { markdown } });
 

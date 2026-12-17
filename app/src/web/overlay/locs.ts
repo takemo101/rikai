@@ -5,6 +5,7 @@
 import type { Rect } from '../../shared/types';
 import { frameOf } from '../doc/render/blocks';
 import { type Box, clamp, type Pt } from '../lib/geom';
+import { useBoardSel } from '../store/boardSel';
 import { type BlockEl, locEl, locRatio, type ThreadLoc } from '../store/doc';
 import { useFlowSel } from '../store/flowSel';
 import { clampRegionRect } from './layout';
@@ -103,6 +104,7 @@ export function locLines(loc: ThreadLoc | undefined): TextLines | null {
     case 'block':
     case 'region':
     case 'flow':
+    case 'board':
     case 'none':
       return null;
   }
@@ -130,6 +132,12 @@ export function locBoxes(loc: ThreadLoc | undefined): Box[] {
       const r = loc.el.getBoundingClientRect();
       return visible(r) ? [r] : [];
     }
+    case 'board': {
+      // ボードのフレーム：そのフレームの、いまの view での要素の箱（見えない・大きさのないもの、要素のない〔`placed` が偽〕ものは、空：最大表示の浮かぶカードは、窓の中央に出る）
+      if (!loc.placed || !loc.el.isConnected) return [];
+      const r = loc.el.getBoundingClientRect();
+      return visible(r) ? [r] : [];
+    }
     case 'region':
     case 'none':
       return [];
@@ -154,6 +162,7 @@ export function locTop(loc: ThreadLoc | undefined): number | null {
     case 'block':
       return blockBox(loc.el)?.top ?? null;
     case 'flow': // 本文に目盛りがない（キャンバスは、スクロールしない）：密度ストリップは、出さない
+    case 'board': // ボードも、同じ（グリッドは、自分でスクロールする）
       return null;
     case 'region': {
       const r = blockBox(loc.el);
@@ -183,6 +192,7 @@ export function badgeTop(loc: ThreadLoc | undefined, regionTop: number | undefin
     case 'block':
       return blockBox(loc.el)?.top ?? null;
     case 'flow': // 番号の丸は、キャンバスが、カード・線に直接描く（`flow/FlowMarks.tsx`）：この層には、置かない
+    case 'board': // ボードも、同じ（フレームの札・画像の上の丸は、`board/` が描く）
       return null;
     case 'region': {
       const r = blockBox(loc.el);
@@ -228,6 +238,7 @@ export function locRegion(loc: ThreadLoc | undefined): RegionGeom | null {
     case 'text':
     case 'block':
     case 'flow':
+    case 'board':
     case 'none':
       return null;
   }
@@ -267,6 +278,9 @@ export function scrollToLoc(loc: ThreadLoc | undefined): void {
       return;
     case 'flow': // フロー：キャンバスは、スクロールしない。カード・線を選んで、画面の中央へ寄せる（`flow/FlowCanvas.tsx`）
       useFlowSel.getState().select({ kind: loc.target, id: loc.id }, true);
+      return;
+    case 'board': // ボード：そのフレームを選び、見える所へ寄せる（グリッドはスクロール・ストリップ／フォーカスはそのフレームへ移る：`board/`）
+      useBoardSel.getState().select(loc.frame, { reveal: true });
       return;
     case 'none':
       return;

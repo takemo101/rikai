@@ -2,11 +2,13 @@
 // プロジェクトのルートは、createStore(root) の引数で渡す（モジュールの状態を持たない）。
 import fs from 'node:fs';
 import path from 'node:path';
+import { normBoard, serializeBoard } from '../shared/board';
 import { flowPageErrors, normFlow, serializeFlow } from '../shared/flow'; // フロー（F77）の検査と、保存する文字
 import { FRESH_MAX, type Fresh, freshOf } from '../shared/fresh'; // 新着の判定に使う ID（F46）
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページの、1 版の大きさの上限（UTF-8 のバイト数）
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import { type Meta, PAGE_ID, type PageInfo, type PageKind, type Thread, type ThreadsFile } from '../shared/types';
+import { deriveBoard } from './board'; // ボード（F78）の検査と、保存する文字
 import { HttpError, now, readJSON, sleepSync, writeJSON } from './util';
 import { trackWrites, type Written } from './written';
 
@@ -22,11 +24,13 @@ export function checkSlug(s: unknown, what = 'トピック名'): string {
 // 古い rikai（版 1 まで）は、版 2 のトピックを、409 で断る（読めない形を、黙って壊さない）。
 // 版 3：フローのページ（`pages[].kind: 'flow'`・`pages/<page>/vN.flow.json`：F77）。**フローのページのあるトピックだけ**が、版 3 で保存される：HTML・Markdown のページだけのトピックは、版 2・1 のまま（1 バイトも変わらない）。
 // 古い rikai（版 2 まで）は、版 3 のトピックを、409 で断る（`kind` を知らず `vN.md` を探して、分かりにくい失敗になるのを避ける）。
-export const SCHEMA = 3;
-/** 保存するデータの版：いまの版（読めた版）と、内容が必要とする版（フローのページがあれば 3・HTML のページがあれば 2・なければ 1）の、大きい方。下げない */
+// 版 4：ボードのページ（`pages[].kind: 'board'`・`pages/<page>/vN.board.json`：F78）。**ボードのページのあるトピックだけ**が、版 4 で保存される：フロー・HTML・Markdown のページだけのトピックは、版 3・2・1 のまま（1 バイトも変わらない）。
+// 古い rikai（版 3 まで）は、版 4 のトピックを、409 で断る（`kind` を知らず `vN.md` を探して、分かりにくい失敗になるのを避ける）。**`Anchor.board`（省略できる項目）のためではなく、新しい種類・新しい拡張子のために上げる**。
+export const SCHEMA = 4;
+/** 保存するデータの版：いまの版（読めた版）と、内容が必要とする版（ボードのページがあれば 4・フローのページがあれば 3・HTML のページがあれば 2・なければ 1）の、大きい方。下げない */
 export const schemaFor = (m: Pick<Meta, 'schema' | 'pages'>): number => {
   const kinds = new Set(Object.values(m.pages ?? {}).map((p) => p.kind));
-  const needed = kinds.has('flow') ? 3 : kinds.has('html') ? 2 : 1;
+  const needed = kinds.has('board') ? 4 : kinds.has('flow') ? 3 : kinds.has('html') ? 2 : 1;
   return Math.max(Number.isInteger(m.schema) ? (m.schema as number) : 1, needed);
 };
 /** 版だけを見る。読めない形のメタ（版が文字列など）も渡される */
@@ -58,7 +62,7 @@ export interface Store {
   loadMeta(slug: string): Meta;
   loadThreads(slug: string): ThreadsFile;
   saveThreads(slug: string, t: ThreadsFile): void;
-  /** ページの、ある版のファイル：Markdown のページは `vN.md`・HTML のページは `vN.html`・フローのページは `vN.flow.json`（`meta.pages[page].kind`） */
+  /** ページの、ある版のファイル：Markdown のページは `vN.md`・HTML のページは `vN.html`・フローのページは `vN.flow.json`・ボードのページは `vN.board.json`（`meta.pages[page].kind`） */
   pageFileOf(meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string;
   /** ページの情報（なければ null）。ページ名は、外から来る：`Object.prototype` の名前（`constructor` など）は、ページではない */
   pageOf(meta: Pick<Meta, 'pages'>, page: string): PageInfo | null;
@@ -68,7 +72,7 @@ export interface Store {
   mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile, written: Written) => T): T;
   listTopics(): Meta[];
   topicState(slug: string): { rev: number; meta: Meta; threads: Thread[]; unsent: number };
-  /** 新しいトピックを作る。`kind`：ルートページの種類（既定 `md`。`html` なら、`body` は HTML：`vN.html`・データの版 2。`flow` なら、`body` は Flow JSON の文字：検査して、保存する形で書く・`vN.flow.json`・データの版 3） */
+  /** 新しいトピックを作る。`kind`：ルートページの種類（既定 `md`。`html` なら、`body` は HTML：`vN.html`・データの版 2。`flow` なら、`body` は Flow JSON の文字：検査して、保存する形で書く・`vN.flow.json`・データの版 3。`board` なら、`body` は Board JSON の文字：名前の規則だけを検査して〔画像は、まだなくてよい〕、保存する形で書く・`vN.board.json`・データの版 4） */
   newTopic(slug: string, title: string, source: string, body: string, kind?: PageKind): Meta;
   summaryOrNull(m: Meta, window?: number): TopicSummary | null;
   /** meta.json の更新時刻（ms。なければ 0）：一覧で、更新が新しいトピックを選ぶ */
@@ -105,6 +109,8 @@ export function pageExt(kind: PageKind | undefined): string {
       return 'html';
     case 'flow':
       return 'flow.json';
+    case 'board':
+      return 'board.json';
     default: {
       const unknown: never = kind as never;
       throw new HttpError(409, `知らないページの種類です（${JSON.stringify(unknown)}）。meta.json が壊れています`);
@@ -131,6 +137,25 @@ export function flowBodyOf(text: string, self: string): string {
   if (flow) errs.push(...flowPageErrors(flow, 'flow', () => false, self));
   if (!flow || errs.length) throw new HttpError(400, errs.join('\n'));
   return serializeFlow(flow);
+}
+
+/**
+ * ボード（`board`）のページの、新しい版の本文：Board JSON の**文字**を検査して、保存する形にする（境界は、ここ。`new`）。
+ * **画像は、`assets/`（`assetsDir`）に、すでにあるものだけ、`apply` と同じに検査して、`asset` を付ける**（`deriveBoard`：不正な画像は 400）。**まだない画像は許す**（`asset` なし：あとで置いて、`apply` で付く）。誤りは、すべて集めて 400
+ */
+export function boardBodyOf(text: string, assetsDir: string): string {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (e) {
+    throw new HttpError(400, `Board JSON が不正です: ${(e as Error).message}`);
+  }
+  const errs: string[] = [];
+  const board = normBoard(raw, 'board', errs);
+  if (!board || errs.length) throw new HttpError(400, errs.join('\n'));
+  const derived = deriveBoard(board, null, assetsDir, 'board', errs, true);
+  if (!derived || errs.length) throw new HttpError(400, errs.join('\n'));
+  return serializeBoard(derived);
 }
 
 /** HTML のページの 1 版が、上限（`PAGE_HTML_MAX`）を超えるなら、断る文言（超えなければ null）。`subject`：何が大きいか（`HTML`・`pages[0].html`） */
@@ -264,11 +289,17 @@ export function createStore(root: string): Store {
   // 作成も、ロックの下：同じ名前の `new` が同時に走っても、成功は 1 つ（あとの方は、409）。トピックのフォルダは、ロックを置くために、先に作る（meta.json ができるまで、トピックではない）
   function newTopic(slug: string, title: string, source: string, body: string, kind: PageKind = 'md'): Meta {
     checkSlug(slug);
-    const what = { md: 'Markdown', html: 'HTML', flow: 'Flow JSON' }[kind];
+    const what = { md: 'Markdown', html: 'HTML', flow: 'Flow JSON', board: 'Board JSON' }[kind];
     if (!String(body || '').trim()) throw new HttpError(400, `資料(${what})が空です。標準入力で渡してください`);
     const tooBig = kind === 'html' ? htmlTooBigMessage(body, 'HTML') : null;
     if (tooBig) throw new HttpError(400, tooBig);
-    const text = kind === 'flow' ? flowBodyOf(body, 'root') : body; // フローは、検査して、保存する形にする（すべて成功するまで、何も書かない：検査は、フォルダを作る前）
+    // フロー・ボードは、検査して、保存する形にする（すべて成功するまで、何も書かない：検査は、フォルダを作る前）
+    const text =
+      kind === 'flow'
+        ? flowBodyOf(body, 'root')
+        : kind === 'board'
+          ? boardBodyOf(body, path.join(tdir(slug), 'assets'))
+          : body;
     ensureBase();
     fs.mkdirSync(tdir(slug), { recursive: true });
     return withLock(slug, () => {

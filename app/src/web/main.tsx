@@ -21,6 +21,7 @@ import './layout/slideOverview.css';
 import './compare/compare.css';
 import './panel/lostdraft.css';
 import './flow/flow.css';
+import './board/board.css';
 import './focus/focus.css';
 import './styles/connectors.css';
 

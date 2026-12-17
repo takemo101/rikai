@@ -28,18 +28,18 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 
 // src/cli/main.ts
-var import_node_path11 = __toESM(require("node:path"), 1);
+var import_node_path12 = __toESM(require("node:path"), 1);
 
 // src/server/agent.ts
-var import_node_fs5 = __toESM(require("node:fs"), 1);
-var import_node_path3 = __toESM(require("node:path"), 1);
+var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_path4 = __toESM(require("node:path"), 1);
 
 // src/shared/frame-check.ts
 var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var has = Object.prototype.hasOwnProperty;
 var exactKeys = (o, keys) => {
-  const own4 = Object.keys(o);
-  return own4.length === keys.length && keys.every((k) => has.call(o, k));
+  const own6 = Object.keys(o);
+  return own6.length === keys.length && keys.every((k) => has.call(o, k));
 };
 var onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k));
 var int = (v2, min, max) => typeof v2 === "number" && Number.isInteger(v2) && v2 >= min && v2 <= max ? v2 : null;
@@ -194,41 +194,26 @@ var SIMILAR = 0.5;
 var HEADING_MAX = 100;
 var EXCERPT = 200;
 
-// src/shared/diff.ts
-function alignById(prevIds, nextIds) {
-  const firstAt = (ids) => {
-    const at2 = /* @__PURE__ */ new Map();
-    ids.forEach((id, i) => {
-      if (!at2.has(id)) at2.set(id, i);
-    });
-    return at2;
-  };
-  const prevAt = firstAt(prevIds);
-  const nextAt = firstAt(nextIds);
-  const removedAfter = /* @__PURE__ */ new Map();
-  const lead = [];
-  let last = null;
-  prevIds.forEach((id, i) => {
-    if (prevAt.get(id) !== i) return;
-    if (nextAt.has(id)) {
-      last = id;
-      return;
-    }
-    if (last === null) lead.push(i);
-    else removedAfter.set(last, [...removedAfter.get(last) ?? [], i]);
-  });
-  const rows = [];
-  const pushRemoved = (i) => {
-    rows.push({ id: prevIds[i], prev: i, next: null });
-  };
-  for (const i of lead) pushRemoved(i);
-  nextIds.forEach((id, ni) => {
-    if (nextAt.get(id) !== ni) return;
-    rows.push({ id, prev: prevAt.get(id) ?? null, next: ni });
-    for (const r of removedAfter.get(id) ?? []) pushRemoved(r);
-  });
-  return rows;
+// src/shared/assetName.ts
+var MAX_CHARS = 128;
+var MAX_BYTES = 200;
+var NAME_PATTERN = `^(?![.\\-\\p{Zs}\\p{M}\\u200D])(?:(?![/\\\\:*?"<>|])[\\p{L}\\p{N}\\p{M}\\p{P}\\p{S}\\p{Zs}\\u200D]){1,${MAX_CHARS}}$`;
+var RESERVED_PATTERN = "^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$";
+var TRAILING_PATTERN = "[.\\p{Zs}]$";
+var NAME_RE = new RegExp(NAME_PATTERN, "u");
+var RESERVED_RE = new RegExp(RESERVED_PATTERN);
+var TRAILING_RE = new RegExp(TRAILING_PATTERN, "u");
+var encoder = new TextEncoder();
+function isSafeAssetName(name) {
+  if (typeof name !== "string" || !NAME_RE.test(name)) return false;
+  if (name.includes("..") || TRAILING_RE.test(name) || encoder.encode(name).length > MAX_BYTES) return false;
+  return !RESERVED_RE.test((name.split(".")[0] ?? "").trimEnd().toUpperCase());
 }
+var ASSET_NAME_SCRIPT = `function isSafeAssetName(name) {
+    if (typeof name !== 'string' || !new RegExp(${JSON.stringify(NAME_PATTERN)}, 'u').test(name)) return false;
+    if (name.indexOf('..') >= 0 || new RegExp(${JSON.stringify(TRAILING_PATTERN)}, 'u').test(name) || new TextEncoder().encode(name).length > ${MAX_BYTES}) return false;
+    return !new RegExp(${JSON.stringify(RESERVED_PATTERN)}).test(name.split('.')[0].replace(/\\s+$/, '').toUpperCase());
+  }`;
 
 // src/shared/reveal.ts
 var SELECTOR_MAX = 200;
@@ -277,6 +262,467 @@ function normSel(v2) {
   return shownLength(sel) <= SELECTOR_MAX ? sel : "";
 }
 
+// src/shared/boardMarks.ts
+var MARK_KINDS = ["pen", "arrow", "rect", "ellipse", "pin"];
+var MARK_COLORS = ["red", "blue", "green", "black"];
+var MARK_WIDTHS = [1, 2, 3];
+var MARK_KIND_NAME = {
+  pen: "\u30DA\u30F3",
+  arrow: "\u77E2\u5370",
+  rect: "\u56DB\u89D2",
+  ellipse: "\u4E38",
+  pin: "\u4ED8\u7B8B\u30D4\u30F3"
+};
+var MARKS_PER_COMMENT = 12;
+var POINTS_PER_COMMENT = 256;
+var PEN_POINTS_MAX = 64;
+var PEN_POINTS_MIN = 2;
+var MARKS_PER_FRAME = 60;
+var AI_MARKS_MAX = 4;
+var PIN_TEXT_MAX = 80;
+var MARK_MIN = 4e-3;
+var DIGITS = 1e4;
+var PEN_PATH_POINTS = 8;
+var POINTS_OF = { arrow: 2, rect: 2, ellipse: 2, pin: 1 };
+var MARK_KEYS = ["kind", "color", "width", "points", "text"];
+var RAW_FACTOR = 12;
+var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var own = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
+var cpLength = (s) => Array.from(s.replace(SHOWN_ESCAPE, ".")).length;
+var unit = (v2) => Math.round(Math.min(1, Math.max(0, v2)) * DIGITS) / DIGITS;
+function pointOf(raw2) {
+  if (!Array.isArray(raw2) || raw2.length !== 2) return null;
+  const [x2, y2] = raw2;
+  if (typeof x2 !== "number" || typeof y2 !== "number" || !Number.isFinite(x2) || !Number.isFinite(y2)) return null;
+  return [unit(x2), unit(y2)];
+}
+function markBBox(mark) {
+  let x0 = 1;
+  let y0 = 1;
+  let x1 = 0;
+  let y1 = 0;
+  for (const [x2, y2] of mark.points) {
+    if (x2 < x0) x0 = x2;
+    if (x2 > x1) x1 = x2;
+    if (y2 < y0) y0 = y2;
+    if (y2 > y1) y1 = y2;
+  }
+  return [x0, y0, x1, y1];
+}
+function normMark(raw2, w2, errs, ai) {
+  if (!isObj2(raw2)) {
+    errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return null;
+  }
+  const before = errs.length;
+  for (const k2 of Object.keys(raw2))
+    if (!MARK_KEYS.includes(k2)) {
+      const shown = Array.from(flat(reveal(k2))).slice(0, 40).join("");
+      errs.push(`${w2}.${shown} \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF08\u4F7F\u3048\u308B\u30AD\u30FC\uFF1A${MARK_KEYS.join("\u30FB")}\uFF09`);
+    }
+  const kind = own(raw2, "kind");
+  if (typeof kind !== "string" || !MARK_KINDS.includes(kind)) {
+    errs.push(`${w2}.kind \u306F ${MARK_KINDS.join(" / ")} \u306E\u3069\u308C\u304B`);
+    return null;
+  }
+  const k = kind;
+  if (ai && k === "pen") errs.push(`${w2}.kind \u306F\u3001AI \u304C\u4ED8\u3051\u308B\u5370\u306B\u306F pen \u3092\u4F7F\u3048\u307E\u305B\u3093\uFF08pin\u30FBarrow\u30FBrect\u30FBellipse\uFF09`);
+  const rawColor = own(raw2, "color");
+  let color = "red";
+  if (rawColor != null) {
+    if (typeof rawColor === "string" && MARK_COLORS.includes(rawColor))
+      color = rawColor;
+    else errs.push(`${w2}.color \u306F ${MARK_COLORS.join(" / ")} \u306E\u3069\u308C\u304B`);
+  }
+  const rawWidth = own(raw2, "width");
+  let width2 = 2;
+  if (rawWidth != null) {
+    if (typeof rawWidth === "number" && MARK_WIDTHS.includes(rawWidth))
+      width2 = rawWidth;
+    else errs.push(`${w2}.width \u306F ${MARK_WIDTHS.join(" / ")} \u306E\u3069\u308C\u304B`);
+  }
+  const rawPoints = own(raw2, "points");
+  const [lo, hi] = k === "pen" ? [PEN_POINTS_MIN, PEN_POINTS_MAX] : [POINTS_OF[k], POINTS_OF[k]];
+  const points = [];
+  if (!Array.isArray(rawPoints)) errs.push(`${w2}.points \u306F\u914D\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+  else if (rawPoints.length < lo || rawPoints.length > hi)
+    errs.push(`${w2}.points \u306F ${lo === hi ? `${lo} \u70B9` : `${lo}\u301C${hi} \u70B9`}\uFF08${MARK_KIND_NAME[k]}\uFF09`);
+  else
+    rawPoints.forEach((p, i) => {
+      const pt2 = pointOf(p);
+      if (pt2) points.push(pt2);
+      else errs.push(`${w2}.points[${i}] \u306F [x, y]\uFF08\u6709\u9650\u306E\u6570 2 \u3064\u30020\u301C1\uFF1A\u753B\u50CF\u306E\u5DE6\u4E0A\u304C (0,0)\uFF09`);
+    });
+  let text;
+  const rawText = own(raw2, "text");
+  if (k === "pin") {
+    if (typeof rawText !== "string") errs.push(`${w2}.text \u304C\u5FC5\u8981\u3067\u3059\uFF08\u4ED8\u7B8B\u30D4\u30F3\u306E\u6587\uFF1A1\u301C${PIN_TEXT_MAX} \u5B57\uFF09`);
+    else if (rawText.length > PIN_TEXT_MAX * RAW_FACTOR) errs.push(`${w2}.text \u306F ${PIN_TEXT_MAX} \u5B57\u307E\u3067`);
+    else {
+      const s = flat(reveal(rawText));
+      if (!s) errs.push(`${w2}.text \u304C\u7A7A\uFF08\u4ED8\u7B8B\u30D4\u30F3\u306E\u6587\u306F\u5FC5\u9808\u3067\u3059\uFF09`);
+      else if (cpLength(s) > PIN_TEXT_MAX) errs.push(`${w2}.text \u306F ${PIN_TEXT_MAX} \u5B57\u307E\u3067`);
+      else text = s;
+    }
+  } else if (rawText != null) errs.push(`${w2}.text \u306F pin \u3060\u3051\u306B\u4ED8\u3051\u3089\u308C\u307E\u3059`);
+  if (errs.length > before) return null;
+  if (k !== "pin") {
+    const [x0, y0, x1, y1] = markBBox({ points });
+    if (Math.max(x1 - x0, y1 - y0) < MARK_MIN)
+      errs.push(`${w2} \u304C\u5C0F\u3055\u3059\u304E\u307E\u3059\uFF08\u753B\u50CF\u306E ${MARK_MIN * 100}% \u4EE5\u4E0A\u306E\u5927\u304D\u3055\u304C\u8981\u308A\u307E\u3059\uFF09`);
+  }
+  if (errs.length > before) return null;
+  return { kind: k, color, width: width2, points, ...text !== void 0 ? { text } : {} };
+}
+function normMarks(raw2, w2, errs, opts = {}) {
+  if (raw2 == null) return [];
+  if (!Array.isArray(raw2)) {
+    errs.push(`${w2} \u306F\u914D\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return null;
+  }
+  const ai = opts.ai === true;
+  const max = ai ? AI_MARKS_MAX : MARKS_PER_COMMENT;
+  if (raw2.length > max) {
+    errs.push(`${w2} \u306F ${max} \u500B\u307E\u3067${ai ? "\uFF08AI \u304C\u4ED8\u3051\u308B\u5370\uFF09" : ""}`);
+    return null;
+  }
+  const before = errs.length;
+  const marks = [];
+  raw2.forEach((m, i) => {
+    const mark = normMark(m, `${w2}[${i}]`, errs, ai);
+    if (mark) marks.push(mark);
+  });
+  if (errs.length > before) return null;
+  const points = marks.reduce((n, m) => n + m.points.length, 0);
+  if (points > POINTS_PER_COMMENT) {
+    errs.push(`${w2} \u306E\u70B9\u306E\u5408\u8A08\u306F ${POINTS_PER_COMMENT} \u70B9\u307E\u3067`);
+    return null;
+  }
+  return marks;
+}
+var hasMarks = (a) => (a?.board?.marks?.length ?? 0) > 0;
+var AT = [
+  ["\u5DE6\u4E0A", "\u4E0A", "\u53F3\u4E0A"],
+  ["\u5DE6", "\u4E2D\u592E", "\u53F3"],
+  ["\u5DE6\u4E0B", "\u4E0B", "\u53F3\u4E0B"]
+];
+function markAt(bbox) {
+  const cell = (v2) => v2 < 1 / 3 ? 0 : v2 < 2 / 3 ? 1 : 2;
+  return AT[cell((bbox[1] + bbox[3]) / 2)][cell((bbox[0] + bbox[2]) / 2)];
+}
+function penPath(points) {
+  if (points.length <= PEN_PATH_POINTS) return points.map(([x2, y2]) => [x2, y2]);
+  return Array.from({ length: PEN_PATH_POINTS }, (_2, i) => {
+    const p = points[Math.round(i * (points.length - 1) / (PEN_PATH_POINTS - 1))];
+    return [p[0], p[1]];
+  });
+}
+function feedbackMark(m) {
+  const bbox = markBBox(m);
+  return {
+    kind: m.kind,
+    color: m.color,
+    width: m.width,
+    ...m.kind === "pen" ? { pointsCount: m.points.length, path: penPath(m.points) } : { points: m.points },
+    ...m.text !== void 0 ? { text: m.text } : {},
+    bbox,
+    at: markAt(bbox)
+  };
+}
+
+// src/shared/diff.ts
+function alignById(prevIds, nextIds) {
+  const firstAt = (ids) => {
+    const at2 = /* @__PURE__ */ new Map();
+    ids.forEach((id, i) => {
+      if (!at2.has(id)) at2.set(id, i);
+    });
+    return at2;
+  };
+  const prevAt = firstAt(prevIds);
+  const nextAt = firstAt(nextIds);
+  const removedAfter = /* @__PURE__ */ new Map();
+  const lead = [];
+  let last = null;
+  prevIds.forEach((id, i) => {
+    if (prevAt.get(id) !== i) return;
+    if (nextAt.has(id)) {
+      last = id;
+      return;
+    }
+    if (last === null) lead.push(i);
+    else removedAfter.set(last, [...removedAfter.get(last) ?? [], i]);
+  });
+  const rows = [];
+  const pushRemoved = (i) => {
+    rows.push({ id: prevIds[i], prev: i, next: null });
+  };
+  for (const i of lead) pushRemoved(i);
+  nextIds.forEach((id, ni) => {
+    if (nextAt.get(id) !== ni) return;
+    rows.push({ id, prev: prevAt.get(id) ?? null, next: ni });
+    for (const r of removedAfter.get(id) ?? []) pushRemoved(r);
+  });
+  return rows;
+}
+
+// src/shared/board.ts
+var BOARD_FRAMES_MAX = 100;
+var BOARD_TITLE_MAX = 80;
+var BOARD_CAPTION_MAX = 300;
+var BOARD_NOTE_MAX = 200;
+var BOARD_CHANGE_MAX = 300;
+var BOARD_REF_TITLE_MAX = 120;
+var BOARD_JSON_MAX = 512 * 1024;
+var BOARD_HIST_MAX = 8;
+var BOARD_IMAGE_EXTS = ["png", "jpg", "jpeg", "gif", "webp"];
+var BOARD_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+var BOARD_IMAGE_TOTAL_MAX_BYTES = 400 * 1024 * 1024;
+var BOARD_IMAGE_MAX_SIDE = 6e3;
+var BOARD_IMAGE_MAX_PIXELS = 24e6;
+var BOARD_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+var BOARD_SHA = /^[0-9a-f]{16}$/;
+var BOARD_ASPECTS = ["4:3", "16:9", "3:4", "9:16", "1:1"];
+var BOARD_LABELS = [
+  { id: "confused", label: "\u308F\u304B\u3089\u306A\u3044", text: "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u304C\u3001\u308F\u304B\u308A\u307E\u305B\u3093" },
+  { id: "ok", label: "\u308F\u304B\u3063\u305F", text: "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306F\u3001\u308F\u304B\u308A\u307E\u3057\u305F" }
+];
+var isObj3 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var own2 = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
+var cpLength2 = (s) => Array.from(s.replace(SHOWN_ESCAPE, ".")).length;
+var RAW_FACTOR2 = 12;
+var BOARD_KEYS = ["aspect", "frames"];
+var FRAME_KEYS = ["id", "image", "title", "caption", "note", "change", "asset"];
+var GEOMETRY_KEYS = ["x", "y", "w", "h", "pos", "position", "width", "height", "left", "top", "size", "marks"];
+function unknownKey(w2, key, allowed) {
+  const shown = Array.from(flat(reveal(key))).slice(0, 40).join("");
+  const lower = key.toLowerCase();
+  if (GEOMETRY_KEYS.includes(lower))
+    return `${w2}.${shown} \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF08\u5EA7\u6A19\u30FB\u5370\u306F\u66F8\u3051\u307E\u305B\u3093\u3002\u5370\u306F\u3001\u4EBA\u304C\u753B\u9762\u3067\u66F8\u304D\u307E\u3059\uFF09`;
+  let best = null;
+  let score = 0.5;
+  for (const k of allowed) {
+    const s = similarity(lower, k);
+    if (s >= score) {
+      best = k;
+      score = s;
+    }
+  }
+  return `${w2}.${shown} \u306F\u4F7F\u3048\u307E\u305B\u3093${best ? `\u3002\`${best}\` \u3067\u306F\uFF1F` : `\uFF08\u4F7F\u3048\u308B\u30AD\u30FC\uFF1A${allowed.join("\u30FB")}\uFF09`}`;
+}
+function textOf(o, key, max, w2, errs, required2 = false) {
+  const v2 = own2(o, key);
+  if (v2 == null) {
+    if (required2) errs.push(`${w2}.${key} \u304C\u5FC5\u8981\u3067\u3059`);
+    return void 0;
+  }
+  if (typeof v2 !== "string") {
+    errs.push(`${w2}.${key} \u306F\u6587\u5B57\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return void 0;
+  }
+  if (v2.length > max * RAW_FACTOR2) {
+    errs.push(`${w2}.${key} \u306F ${max} \u5B57\u307E\u3067`);
+    return void 0;
+  }
+  const s = flat(reveal(v2));
+  if (!s) {
+    if (required2) errs.push(`${w2}.${key} \u304C\u7A7A`);
+    return void 0;
+  }
+  if (cpLength2(s) > max) {
+    errs.push(`${w2}.${key} \u306F ${max} \u5B57\u307E\u3067`);
+    return void 0;
+  }
+  return s;
+}
+var extOf = (name) => name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
+function boardImageName(v2) {
+  if (typeof v2 !== "string") return null;
+  const name = v2.startsWith("assets/") ? v2.slice("assets/".length) : v2;
+  if (name.includes("%") || !isSafeAssetName(name)) return null;
+  return BOARD_IMAGE_EXTS.includes(extOf(name)) ? name : null;
+}
+var imageNameError = (v2) => typeof v2 === "string" && v2.includes("%") ? "\u540D\u524D\u306B % \u306F\u4F7F\u3048\u307E\u305B\u3093\u3002% \u3092\u542B\u307E\u306A\u3044\u5225\u306E\u540D\u524D\u3067 assets/ \u306B\u7F6E\u3044\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B 100pct.png\uFF09" : "\u540D\u524D\u304C\u4F7F\u3048\u307E\u305B\u3093\uFF08assets/ \u306E\u76F4\u4E0B\u306E\u3001png\u30FBjpg\u30FBgif\u30FBwebp \u3060\u3051\uFF09";
+var imageExtKind = (name) => {
+  const e = extOf(name);
+  return e === "jpeg" ? "jpg" : e;
+};
+var shownName = (v2) => typeof v2 === "string" ? Array.from(flat(reveal(v2))).slice(0, 60).join("") : "";
+function assetCoreOf(raw2) {
+  const w2 = int(own2(raw2, "w"), 1, 65535);
+  const h = int(own2(raw2, "h"), 1, 65535);
+  const sha = own2(raw2, "sha");
+  const rev = int(own2(raw2, "rev"), 1, 9999);
+  return w2 === null || h === null || rev === null || typeof sha !== "string" || !BOARD_SHA.test(sha) ? null : { w: w2, h, sha, rev };
+}
+function histOf(raw2) {
+  if (!isObj3(raw2)) return null;
+  const image = boardImageName(own2(raw2, "image"));
+  const core = assetCoreOf(raw2);
+  return image === null || core === null ? null : { image, ...core };
+}
+function assetOf(raw2) {
+  if (!isObj3(raw2)) return null;
+  const core = assetCoreOf(raw2);
+  const list = own2(raw2, "hist");
+  if (core === null || !Array.isArray(list) || list.length > BOARD_HIST_MAX) return null;
+  const hist = list.map(histOf);
+  return hist.every((x2) => x2 !== null) ? { ...core, hist } : null;
+}
+function normBoard(raw2, w2, errs, opts = {}) {
+  const lenient2 = opts.lenient === true;
+  const before = errs.length;
+  if (!isObj3(raw2)) {
+    errs.push(
+      typeof raw2 === "string" ? `${w2} \u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08JSON \u3092\u6587\u5B57\u306B\u3057\u305F\u3082\u306E\u306F\u4E0D\u53EF\uFF09` : `${w2} \u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
+    );
+    return null;
+  }
+  if (!lenient2) {
+    for (const k of Object.keys(raw2))
+      if (!BOARD_KEYS.includes(k)) errs.push(unknownKey(w2, k, BOARD_KEYS));
+  }
+  const rawAspect = own2(raw2, "aspect");
+  let aspect = "4:3";
+  if (rawAspect != null) {
+    if (typeof rawAspect === "string" && BOARD_ASPECTS.includes(rawAspect))
+      aspect = rawAspect;
+    else errs.push(`${w2}.aspect \u306F ${BOARD_ASPECTS.join(" / ")} \u306E\u3069\u308C\u304B`);
+  }
+  const rawFrames = own2(raw2, "frames");
+  const frames = [];
+  if (rawFrames == null) errs.push(`${w2}.frames \u304C\u5FC5\u8981\u3067\u3059`);
+  else if (!Array.isArray(rawFrames)) errs.push(`${w2}.frames \u306F\u914D\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+  else if (rawFrames.length === 0) errs.push(`${w2}.frames \u306F 1 \u500B\u4EE5\u4E0A`);
+  else if (rawFrames.length > BOARD_FRAMES_MAX) errs.push(`${w2}.frames \u306F ${BOARD_FRAMES_MAX} \u500B\u307E\u3067`);
+  else {
+    const ids = /* @__PURE__ */ new Set();
+    rawFrames.forEach((f, i) => {
+      const fw = `${w2}.frames[${i}]`;
+      if (!isObj3(f)) {
+        errs.push(`${fw} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+        return;
+      }
+      if (!lenient2) {
+        for (const k of Object.keys(f))
+          if (!FRAME_KEYS.includes(k)) errs.push(unknownKey(fw, k, FRAME_KEYS));
+      }
+      const rawId = own2(f, "id");
+      let id = "";
+      if (rawId == null) errs.push(`${fw}.id \u304C\u5FC5\u8981\u3067\u3059`);
+      else if (typeof rawId !== "string" || !BOARD_ID.test(rawId))
+        errs.push(`${fw}.id \u306F\u3001\u82F1\u6570\u5B57\u3067\u59CB\u307E\u308B 64 \u5B57\u307E\u3067\u306E\u8B58\u5225\u5B50\uFF08\u82F1\u6570\u5B57\u3068 _ . : - \uFF09`);
+      else {
+        id = rawId;
+        if (ids.has(id)) errs.push(`${fw}.id \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
+        ids.add(id);
+      }
+      const rawImage = own2(f, "image");
+      let image = "";
+      if (rawImage == null) errs.push(`${fw}.image \u304C\u5FC5\u8981\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u753B\u50CF\u306E\u540D\u524D\uFF09`);
+      else {
+        const name = boardImageName(rawImage);
+        if (name === null) errs.push(`${fw}.image: ${imageNameError(rawImage)}: ${shownName(rawImage)}`);
+        else image = name;
+      }
+      const title = textOf(f, "title", BOARD_TITLE_MAX, fw, errs, true);
+      const caption = textOf(f, "caption", BOARD_CAPTION_MAX, fw, errs);
+      const note = textOf(f, "note", BOARD_NOTE_MAX, fw, errs);
+      const change = textOf(f, "change", BOARD_CHANGE_MAX, fw, errs);
+      const asset = lenient2 ? assetOf(own2(f, "asset")) : null;
+      frames.push({
+        id,
+        image,
+        title: title ?? "",
+        ...caption ? { caption } : {},
+        ...note ? { note } : {},
+        ...change ? { change } : {},
+        ...asset ? { asset } : {}
+      });
+    });
+  }
+  if (errs.length > before) return null;
+  const board = { aspect, frames };
+  if (byteLength(serializeBoard(board)) > BOARD_JSON_MAX) {
+    errs.push(`${w2} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08\u4FDD\u5B58\u3059\u308B\u5F62\u3067 ${BOARD_JSON_MAX / 1024}KB \u307E\u3067\uFF09`);
+    return null;
+  }
+  return board;
+}
+var serializeBoard = (board) => `${JSON.stringify(board, null, 2)}
+`;
+function readBoard(text) {
+  let raw2;
+  try {
+    raw2 = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return normBoard(raw2, "board", [], { lenient: true });
+}
+function boardRefOf(board, ref) {
+  const at2 = board.frames.findIndex((f2) => f2.id === ref.frame.id);
+  const f = board.frames[at2];
+  if (!f) return null;
+  const title = Array.from(f.title).slice(0, BOARD_REF_TITLE_MAX).join("");
+  const frame = {
+    id: f.id,
+    image: ref.frame.image ?? f.image,
+    n: at2 + 1,
+    title,
+    ...f.asset ? { rev: f.asset.rev } : {}
+  };
+  return { frame, ...ref.marks?.length ? { marks: ref.marks } : {} };
+}
+var threadSeq = (id) => {
+  const m = /^t(\d+)$/.exec(id);
+  return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+};
+function boardNo(threads, page, frameId, threadId) {
+  const counted = threads.filter(
+    (t) => t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frameId && hasMarks(t.anchor)
+  ).sort((a, b) => threadSeq(a.id) - threadSeq(b.id));
+  const at2 = counted.findIndex((t) => t.id === threadId);
+  return at2 < 0 ? null : at2 + 1;
+}
+function sendsMarks(t) {
+  const first = t.messages[0];
+  return t.origin === "user" && hasMarks(t.anchor) && !t.resolved && first?.author === "user" && !first.sent;
+}
+var BOARD_FRAME_FIELDS = ["image", "title", "caption", "note", "change"];
+function diffBoards(prev, next) {
+  const counts = { kept: 0, added: 0, removed: 0, imageChanged: 0 };
+  const frames = alignById(
+    prev.frames.map((f) => f.id),
+    next.frames.map((f) => f.id)
+  ).map(({ id, prev: pi, next: ni }) => {
+    if (ni === null) {
+      counts.removed++;
+      return { id, kind: "removed", fields: [], imageChanged: false, prev: pi, next: null };
+    }
+    if (pi === null) {
+      counts.added++;
+      return { id, kind: "added", fields: [], imageChanged: false, prev: null, next: ni };
+    }
+    const a = prev.frames[pi];
+    const b = next.frames[ni];
+    const fields = BOARD_FRAME_FIELDS.filter((k) => a[k] !== b[k]);
+    const imageChanged = a.image !== b.image || !!a.asset && !!b.asset && a.asset.sha !== b.asset.sha;
+    counts.kept++;
+    if (imageChanged) counts.imageChanged++;
+    return { id, kind: fields.length ? "changed" : "same", fields, imageChanged, prev: pi, next: ni };
+  });
+  const prevIds = new Set(prev.frames.map((f) => f.id));
+  const nextIds = new Set(next.frames.map((f) => f.id));
+  const order2 = (b, other) => b.frames.filter((f) => other.has(f.id)).map((f) => f.id).join("\n");
+  return {
+    frames,
+    counts,
+    reordered: order2(prev, nextIds) !== order2(next, prevIds),
+    aspectChanged: prev.aspect !== next.aspect
+  };
+}
+
 // src/shared/types.ts
 var PAGE_ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
@@ -296,18 +742,18 @@ var FLOW_DERIVED_ID = new RegExp(`^${ID_BODY}>${ID_BODY}(?:#(?:[2-9]|[1-9][0-9]{
 var FLOW_KINDS = ["start", "step", "decision", "end"];
 var FLOW_TONES = ["neutral", "info", "good", "warn", "bad"];
 var FLOW_DIRECTIONS = ["LR", "TB"];
-var isObj2 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
-var own = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
-var cpLength = (s) => Array.from(s.replace(SHOWN_ESCAPE, ".")).length;
-var RAW_FACTOR = 12;
+var isObj4 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var own3 = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
+var cpLength3 = (s) => Array.from(s.replace(SHOWN_ESCAPE, ".")).length;
+var RAW_FACTOR3 = 12;
 var CARD_KEYS = ["id", "kind", "title", "summary", "tag", "tone", "page"];
 var EDGE_KEYS = ["id", "from", "to", "label", "condition"];
 var FLOW_KEYS = ["direction", "cards", "edges"];
-var GEOMETRY_KEYS = /* @__PURE__ */ new Set(["x", "y", "w", "h", "pos", "position", "width", "height", "left", "top", "size"]);
-function unknownKey(w2, key, allowed) {
+var GEOMETRY_KEYS2 = /* @__PURE__ */ new Set(["x", "y", "w", "h", "pos", "position", "width", "height", "left", "top", "size"]);
+function unknownKey2(w2, key, allowed) {
   const shown = Array.from(flat(reveal(key))).slice(0, 40).join("");
   const lower = key.toLowerCase();
-  if (GEOMETRY_KEYS.has(lower))
+  if (GEOMETRY_KEYS2.has(lower))
     return `${w2}.${shown} \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF08\u5EA7\u6A19\u30FB\u5927\u304D\u3055\u306F\u66F8\u3051\u307E\u305B\u3093\u3002rikai \u304C\u81EA\u52D5\u3067\u914D\u7F6E\u3057\u307E\u3059\uFF09`;
   let best = null;
   let score = 0.5;
@@ -322,10 +768,10 @@ function unknownKey(w2, key, allowed) {
 }
 function checkKeys(o, allowed, w2, errs, lenient2) {
   if (lenient2) return;
-  for (const k of Object.keys(o)) if (!allowed.includes(k)) errs.push(unknownKey(w2, k, allowed));
+  for (const k of Object.keys(o)) if (!allowed.includes(k)) errs.push(unknownKey2(w2, k, allowed));
 }
-function textOf(o, key, max, w2, errs, required2 = false) {
-  const v2 = own(o, key);
+function textOf2(o, key, max, w2, errs, required2 = false) {
+  const v2 = own3(o, key);
   if (v2 == null) {
     if (required2) errs.push(`${w2}.${key} \u304C\u5FC5\u8981\u3067\u3059`);
     return void 0;
@@ -334,7 +780,7 @@ function textOf(o, key, max, w2, errs, required2 = false) {
     errs.push(`${w2}.${key} \u306F\u6587\u5B57\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
     return void 0;
   }
-  if (v2.length > max * RAW_FACTOR) {
+  if (v2.length > max * RAW_FACTOR3) {
     errs.push(`${w2}.${key} \u306F ${max} \u5B57\u307E\u3067`);
     return void 0;
   }
@@ -343,21 +789,21 @@ function textOf(o, key, max, w2, errs, required2 = false) {
     if (required2) errs.push(`${w2}.${key} \u304C\u7A7A`);
     return void 0;
   }
-  if (cpLength(s) > max) {
+  if (cpLength3(s) > max) {
     errs.push(`${w2}.${key} \u306F ${max} \u5B57\u307E\u3067`);
     return void 0;
   }
   return s;
 }
 function enumOf(o, key, values, fallback, w2, errs) {
-  const v2 = own(o, key);
+  const v2 = own3(o, key);
   if (v2 == null) return fallback;
   if (typeof v2 === "string" && values.includes(v2)) return v2;
   errs.push(`${w2}.${key} \u306F ${values.join(" / ")} \u306E\u3069\u308C\u304B`);
   return fallback;
 }
 function idOf(o, key, w2, errs, required2) {
-  const v2 = own(o, key);
+  const v2 = own3(o, key);
   if (v2 == null) {
     if (required2) errs.push(`${w2}.${key} \u304C\u5FC5\u8981\u3067\u3059`);
     return void 0;
@@ -369,7 +815,7 @@ function idOf(o, key, w2, errs, required2) {
   return v2;
 }
 function listOf(o, key, max, w2, errs) {
-  const v2 = own(o, key);
+  const v2 = own3(o, key);
   if (v2 == null) return [];
   if (!Array.isArray(v2)) {
     errs.push(`${w2}.${key} \u306F\u914D\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
@@ -384,7 +830,7 @@ function listOf(o, key, max, w2, errs) {
 function normFlow(raw2, w2, errs, opts = {}) {
   const lenient2 = opts.lenient === true;
   const before = errs.length;
-  if (!isObj2(raw2)) {
+  if (!isObj4(raw2)) {
     errs.push(
       typeof raw2 === "string" ? `${w2} \u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08JSON \u3092\u6587\u5B57\u306B\u3057\u305F\u3082\u306E\u306F\u4E0D\u53EF\uFF09` : `${w2} \u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
     );
@@ -393,13 +839,13 @@ function normFlow(raw2, w2, errs, opts = {}) {
   checkKeys(raw2, FLOW_KEYS, w2, errs, lenient2);
   const direction = enumOf(raw2, "direction", FLOW_DIRECTIONS, "TB", w2, errs);
   const rawCards = listOf(raw2, "cards", FLOW_CARDS_MAX, w2, errs);
-  if (rawCards && rawCards.length === 0 && own(raw2, "cards") != null) errs.push(`${w2}.cards \u306F 1 \u500B\u4EE5\u4E0A`);
-  else if (own(raw2, "cards") == null) errs.push(`${w2}.cards \u304C\u5FC5\u8981\u3067\u3059`);
+  if (rawCards && rawCards.length === 0 && own3(raw2, "cards") != null) errs.push(`${w2}.cards \u306F 1 \u500B\u4EE5\u4E0A`);
+  else if (own3(raw2, "cards") == null) errs.push(`${w2}.cards \u304C\u5FC5\u8981\u3067\u3059`);
   const cards = [];
   const cardIds = /* @__PURE__ */ new Set();
   (rawCards ?? []).forEach((c, i) => {
     const cw = `${w2}.cards[${i}]`;
-    if (!isObj2(c)) {
+    if (!isObj4(c)) {
       errs.push(`${cw} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
       return;
     }
@@ -410,11 +856,11 @@ function normFlow(raw2, w2, errs, opts = {}) {
       cardIds.add(id);
     }
     const kind = enumOf(c, "kind", FLOW_KINDS, "step", cw, errs);
-    const title = textOf(c, "title", FLOW_TITLE_MAX, cw, errs, true);
-    const summary = textOf(c, "summary", FLOW_SUMMARY_MAX, cw, errs);
-    const tag = textOf(c, "tag", FLOW_TAG_MAX, cw, errs);
+    const title = textOf2(c, "title", FLOW_TITLE_MAX, cw, errs, true);
+    const summary = textOf2(c, "summary", FLOW_SUMMARY_MAX, cw, errs);
+    const tag = textOf2(c, "tag", FLOW_TAG_MAX, cw, errs);
     const tone = enumOf(c, "tone", FLOW_TONES, "neutral", cw, errs);
-    const rawPage = own(c, "page");
+    const rawPage = own3(c, "page");
     let page;
     if (rawPage != null) {
       if (typeof rawPage === "string" && PAGE_ID.test(rawPage)) page = rawPage;
@@ -434,7 +880,7 @@ function normFlow(raw2, w2, errs, opts = {}) {
   const edges = [];
   (rawEdges ?? []).forEach((e, i) => {
     const ew = `${w2}.edges[${i}]`;
-    if (!isObj2(e)) {
+    if (!isObj4(e)) {
       errs.push(`${ew} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
       return;
     }
@@ -445,8 +891,8 @@ function normFlow(raw2, w2, errs, opts = {}) {
     if (from !== void 0 && !cardIds.has(from)) errs.push(`${ew}.from \u304C\u3001\u5B58\u5728\u3057\u306A\u3044\u30AB\u30FC\u30C9\u3092\u6307\u3057\u3066\u3044\u307E\u3059`);
     if (to !== void 0 && !cardIds.has(to)) errs.push(`${ew}.to \u304C\u3001\u5B58\u5728\u3057\u306A\u3044\u30AB\u30FC\u30C9\u3092\u6307\u3057\u3066\u3044\u307E\u3059`);
     if (from !== void 0 && from === to) errs.push(`${ew} \u306F\u81EA\u5DF1\u30EB\u30FC\u30D7\uFF08from \u3068 to \u304C\u540C\u3058\uFF09\u306B\u3067\u304D\u307E\u305B\u3093`);
-    const label = textOf(e, "label", FLOW_LABEL_MAX, ew, errs);
-    const condition = textOf(e, "condition", FLOW_CONDITION_MAX, ew, errs);
+    const label = textOf2(e, "label", FLOW_LABEL_MAX, ew, errs);
+    const condition = textOf2(e, "condition", FLOW_CONDITION_MAX, ew, errs);
     edges.push({
       ...id ? { id } : {},
       from: from ?? "",
@@ -3424,6 +3870,32 @@ function whereOf(doc, a, version2) {
   return null;
 }
 
+// src/shared/where-board.ts
+function indexBoard(text) {
+  const lines = text.split("\n");
+  const frames = [];
+  let inside = false;
+  let start = 0;
+  lines.forEach((line, i) => {
+    if (line === '  "frames": [') inside = true;
+    else if (line === "  ]," || line === "  ]") inside = false;
+    else if (inside && line === "    {") start = i + 1;
+    else if (inside && (line === "    }" || line === "    },") && start > 0) {
+      frames.push([start, i + 1]);
+      start = 0;
+    }
+  });
+  return { frames, lines };
+}
+function whereOfBoard(text, board, frameId, version2) {
+  const idx = indexBoard(text);
+  if (idx.frames.length !== board.frames.length) return null;
+  const at2 = board.frames.findIndex((f) => f.id === frameId);
+  const range = idx.frames[at2];
+  if (!range || idx.lines[range[0]] !== `      "id": ${JSON.stringify(frameId)},`) return null;
+  return { headings: [], lines: [range[0], range[1]], version: version2 };
+}
+
 // src/shared/where-flow.ts
 function indexFlow(text) {
   const lines = text.split("\n");
@@ -3555,12 +4027,12 @@ function select(idx, sel) {
 }
 var compact = (s) => s.replace(/\s+/g, "");
 function related(idx, node2, hints, strict) {
-  const own4 = idx.cs.slice(node2.cFrom, node2.cTo);
+  const own6 = idx.cs.slice(node2.cFrom, node2.cTo);
   const hs = hints.map(compact).filter(Boolean);
-  if (!own4 || !hs.length) return true;
-  const head = own4.slice(0, EXCERPT);
+  if (!own6 || !hs.length) return true;
+  const head = own6.slice(0, EXCERPT);
   return hs.some(
-    (h) => own4.includes(h) || h.includes(own4) || !strict && similarity(head, h.slice(0, EXCERPT)) >= SIMILAR
+    (h) => own6.includes(h) || h.includes(own6) || !strict && similarity(head, h.slice(0, EXCERPT)) >= SIMILAR
   );
 }
 function elementOf(idx, sel, hints) {
@@ -3657,8 +4129,8 @@ function whereOfHtml(idx, a, version2, hints = []) {
 }
 
 // src/server/apply.ts
-var import_node_fs4 = __toESM(require("node:fs"), 1);
-var import_node_path2 = __toESM(require("node:path"), 1);
+var import_node_fs5 = __toESM(require("node:fs"), 1);
+var import_node_path3 = __toESM(require("node:path"), 1);
 
 // src/server/util.ts
 var import_node_fs = __toESM(require("node:fs"), 1);
@@ -3705,13 +4177,13 @@ function normRect(r) {
   const h = c(raw2[3], 0, 1e3);
   return w2 < 5e-4 || h < 5e-4 ? null : { x: c(raw2[0], -100, 100), y: c(raw2[1], -100, 100), w: w2, h };
 }
-var own2 = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
+var own4 = (o, k) => Object.hasOwn(o, k) ? o[k] : void 0;
 function normSlide(v2) {
   if (!v2 || typeof v2 !== "object" || Array.isArray(v2)) return null;
-  const id = own2(v2, "id");
+  const id = own4(v2, "id");
   if (typeof id !== "string" || !SLIDE_ID.test(id)) return null;
-  const n = own2(v2, "n");
-  const rawTitle = own2(v2, "title");
+  const n = own4(v2, "n");
+  const rawTitle = own4(v2, "title");
   const title = typeof rawTitle === "string" && rawTitle.length <= SLIDE_TITLE_MAX * 10 ? flat(reveal(rawTitle)) : "";
   return {
     id,
@@ -3726,17 +4198,17 @@ var hint = (v2, max) => {
 };
 function normFlowRef(v2) {
   if (!v2 || typeof v2 !== "object" || Array.isArray(v2)) return null;
-  const kind = own2(v2, "kind");
-  const id = own2(v2, "id");
+  const kind = own4(v2, "kind");
+  const id = own4(v2, "id");
   if (kind !== "card" && kind !== "edge") return null;
   if (typeof id !== "string" || !(kind === "card" ? FLOW_ID.test(id) : isEdgeRefId(id))) return null;
   if (kind === "card") {
-    const title = hint(own2(v2, "title"), FLOW_REF_TITLE_MAX);
+    const title = hint(own4(v2, "title"), FLOW_REF_TITLE_MAX);
     return { kind, id, ...title ? { title } : {} };
   }
-  const from = own2(v2, "from");
-  const to = own2(v2, "to");
-  const label = hint(own2(v2, "label"), FLOW_LABEL_MAX);
+  const from = own4(v2, "from");
+  const to = own4(v2, "to");
+  const label = hint(own4(v2, "label"), FLOW_LABEL_MAX);
   return {
     kind,
     id,
@@ -3745,13 +4217,68 @@ function normFlowRef(v2) {
     ...label ? { label } : {}
   };
 }
-function normAnchor(a) {
+var BOARD_EXCLUSIVE = ["rect", "sel", "slide", "flow"];
+function normBoardRef(v2, ctx) {
+  const errs = ctx?.errs ?? [];
+  const w2 = ctx?.w ?? "anchor.board";
+  const before = errs.length;
+  if (!v2 || typeof v2 !== "object" || Array.isArray(v2)) {
+    errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return null;
+  }
+  const rawFrame = own4(v2, "frame");
+  const id = rawFrame && typeof rawFrame === "object" ? own4(rawFrame, "id") : void 0;
+  const rawImage = rawFrame && typeof rawFrame === "object" ? own4(rawFrame, "image") : void 0;
+  const image = boardImageName(rawImage);
+  if (typeof id !== "string" || !BOARD_ID.test(id)) errs.push(`${w2}.frame.id \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u30DC\u30FC\u30C9\u306E\u30D5\u30EC\u30FC\u30E0\u306E id\uFF09`);
+  if (image === null)
+    errs.push(
+      typeof rawImage === "string" && rawImage.includes("%") ? `${w2}.frame.image \u304C\u4E0D\u6B63\u3067\u3059: ${imageNameError(rawImage)}` : `${w2}.frame.image \u304C\u4E0D\u6B63\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u3001\u753B\u50CF\u306E\u540D\u524D\uFF09`
+    );
+  const marks = normMarks(own4(v2, "marks"), `${w2}.marks`, errs);
+  if (errs.length > before || typeof id !== "string" || image === null || !marks) return null;
+  const f = rawFrame;
+  const n = int(own4(f, "n"), 1, 999);
+  const rev = int(own4(f, "rev"), 1, 9999);
+  const title = hint(own4(f, "title"), BOARD_REF_TITLE_MAX);
+  const frame = {
+    id,
+    image,
+    ...n !== null ? { n } : {},
+    ...title ? { title } : {},
+    ...rev !== null ? { rev } : {}
+  };
+  return { frame, ...marks.length ? { marks } : {} };
+}
+function normBoardAnchor(v2, w2, errs) {
+  const before = errs.length;
+  if (!v2 || typeof v2 !== "object" || Array.isArray(v2)) {
+    errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return null;
+  }
+  for (const k of Object.keys(v2))
+    if (k !== "frame" && k !== "marks")
+      errs.push(`${w2}.${flat(reveal(k)).slice(0, 40)} \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF08\u4F7F\u3048\u308B\u30AD\u30FC\uFF1Aframe\u30FBmarks\uFF09`);
+  const frame = own4(v2, "frame");
+  const id = frame && typeof frame === "object" && !Array.isArray(frame) ? own4(frame, "id") : void 0;
+  if (typeof id !== "string" || !BOARD_ID.test(id)) errs.push(`${w2}.frame.id \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u30DC\u30FC\u30C9\u306E\u30D5\u30EC\u30FC\u30E0\u306E id\uFF09`);
+  const marks = normMarks(own4(v2, "marks"), `${w2}.marks`, errs, { ai: true });
+  return errs.length > before || typeof id !== "string" || !marks ? null : { id, marks };
+}
+var boardConflict = (o) => {
+  if (o.board == null) return null;
+  return BOARD_EXCLUSIVE.find((k) => o[k] != null) ?? null;
+};
+function normAnchor(a, ctx) {
   if (!a || typeof a !== "object") return null;
   const o = a;
-  const rect = normRect(o.rect);
-  const sel = normSel(o.sel);
-  const slide = normSlide(o.slide);
-  const flow = normFlowRef(o.flow);
+  const conflict = boardConflict(o);
+  if (conflict && ctx) ctx.errs.push(`${ctx.w} \u3068 anchor.${conflict} \u306F\u3001\u540C\u6642\u306B\u6307\u5B9A\u3067\u304D\u307E\u305B\u3093`);
+  const board = o.board != null ? normBoardRef(o.board, ctx) : null;
+  const rect = board ? null : normRect(o.rect);
+  const sel = board ? "" : normSel(o.sel);
+  const slide = board ? null : normSlide(o.slide);
+  const flow = board ? null : normFlowRef(o.flow);
   return {
     blockId: str(o.blockId, 40),
     blockHash: str(o.blockHash, 40),
@@ -3764,7 +4291,8 @@ function normAnchor(a) {
     ...rect ? { rect } : {},
     ...sel ? { sel } : {},
     ...slide ? { slide } : {},
-    ...flow ? { flow } : {}
+    ...flow ? { flow } : {},
+    ...board ? { board } : {}
   };
 }
 
@@ -3898,6 +4426,211 @@ function normAnswer(ask, a) {
   }
 }
 
+// src/server/board.ts
+var import_node_crypto2 = __toESM(require("node:crypto"), 1);
+var import_node_fs2 = __toESM(require("node:fs"), 1);
+var import_node_path = __toESM(require("node:path"), 1);
+
+// src/server/image.ts
+var import_node_crypto = __toESM(require("node:crypto"), 1);
+var IMG_NAME_RE = /^c-[0-9a-f]{16}\.(png|jpg|gif|webp)$/;
+function sniffImageExt(buf) {
+  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
+    return "png";
+  if (buf.length >= 3 && buf[0] === 255 && buf[1] === 216 && buf[2] === 255) return "jpg";
+  if (buf.length >= 6 && (buf.toString("latin1", 0, 6) === "GIF87a" || buf.toString("latin1", 0, 6) === "GIF89a"))
+    return "gif";
+  if (buf.length >= 12 && buf.toString("latin1", 0, 4) === "RIFF" && buf.toString("latin1", 8, 12) === "WEBP")
+    return "webp";
+  return null;
+}
+function decodeImage(data) {
+  if (typeof data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(data))
+    throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
+  const buf = Buffer.from(data, "base64");
+  if (!buf.length) throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
+  if (buf.length > IMG_MAX_BYTES) throw new HttpError(400, `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${IMG_MAX_MB}MB \u307E\u3067\uFF09`);
+  const ext = sniffImageExt(buf);
+  if (!ext) throw new HttpError(400, "\u753B\u50CF\u306F\u3001png\u30FBjpeg\u30FBgif\u30FBwebp \u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059");
+  const name = `c-${import_node_crypto.default.createHash("sha256").update(buf).digest("hex").slice(0, 16)}.${ext}`;
+  return { buf, name };
+}
+
+// src/server/imageSize.ts
+var size = (w2, h) => w2 > 0 && h > 0 ? { w: w2, h } : null;
+function pngSize(b) {
+  if (b.length < 24 || b.readUInt32BE(8) !== 13 || b.toString("latin1", 12, 16) !== "IHDR") return null;
+  return size(b.readUInt32BE(16), b.readUInt32BE(20));
+}
+function gifSize(b) {
+  return b.length < 10 ? null : size(b.readUInt16LE(6), b.readUInt16LE(8));
+}
+function jpegSize(b) {
+  let i = 2;
+  while (i + 4 <= b.length) {
+    if (b[i] !== 255) return null;
+    const marker = b[i + 1];
+    if (marker === 255) {
+      i += 1;
+      continue;
+    }
+    if (marker === 216 || marker === 1 || marker >= 208 && marker <= 215) {
+      i += 2;
+      continue;
+    }
+    if (marker === 217 || marker === 218) return null;
+    const len = b.readUInt16BE(i + 2);
+    if (len < 2) return null;
+    const sof = marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204;
+    if (sof) return i + 9 <= b.length ? size(b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)) : null;
+    i += 2 + len;
+  }
+  return null;
+}
+function webpSize(b) {
+  if (b.length < 30) return null;
+  const chunk = b.toString("latin1", 12, 16);
+  if (chunk === "VP8 ") {
+    if (b[23] !== 157 || b[24] !== 1 || b[25] !== 42) return null;
+    return size(b.readUInt16LE(26) & 16383, b.readUInt16LE(28) & 16383);
+  }
+  if (chunk === "VP8L") {
+    if (b[20] !== 47) return null;
+    const bits = b.readUInt32LE(21);
+    return size((bits & 16383) + 1, (bits >>> 14 & 16383) + 1);
+  }
+  if (chunk === "VP8X") return size(b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1);
+  return null;
+}
+function imageSize(b) {
+  if (b.length >= 8 && b[0] === 137 && b.toString("latin1", 1, 4) === "PNG") return pngSize(b);
+  if (b.length >= 3 && b[0] === 255 && b[1] === 216 && b[2] === 255) return jpegSize(b);
+  if (b.length >= 6 && b.toString("latin1", 0, 3) === "GIF") return gifSize(b);
+  if (b.length >= 12 && b.toString("latin1", 0, 4) === "RIFF" && b.toString("latin1", 8, 12) === "WEBP")
+    return webpSize(b);
+  return null;
+}
+
+// src/server/board.ts
+var cache = /* @__PURE__ */ new Map();
+var CACHE_MAX = 512;
+var HASH_LEN = 16;
+function inspect(file2, st2) {
+  const key = `${file2}\0${st2.size}\0${st2.mtimeMs}\0${st2.ctimeMs}\0${st2.ino}`;
+  const hit = cache.get(key);
+  if (hit !== void 0) return hit;
+  const res = inspectUncached(file2, st2);
+  if (cache.size >= CACHE_MAX) cache.clear();
+  cache.set(key, res);
+  return res;
+}
+function inspectUncached(file2, st2) {
+  if (st2.size > BOARD_IMAGE_MAX_BYTES) return `${BOARD_IMAGE_MAX_BYTES / 1024 / 1024}MB \u3092\u8D85\u3048\u3066\u3044\u307E\u3059`;
+  let buf;
+  try {
+    buf = import_node_fs2.default.readFileSync(file2);
+  } catch {
+    return "\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093";
+  }
+  if (buf.length > BOARD_IMAGE_MAX_BYTES) return `${BOARD_IMAGE_MAX_BYTES / 1024 / 1024}MB \u3092\u8D85\u3048\u3066\u3044\u307E\u3059`;
+  const kind = sniffImageExt(buf);
+  if (!kind) return "\u753B\u50CF\u306E\u5F62\u5F0F\u304C\u8AAD\u3081\u307E\u305B\u3093\uFF08png\u30FBjpeg\u30FBgif\u30FBwebp \u3060\u3051\u3002SVG \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF09";
+  const size2 = imageSize(buf);
+  if (!size2) return "\u753B\u50CF\u306E\u5927\u304D\u3055\u3092\u8AAD\u3081\u307E\u305B\u3093";
+  if (Math.max(size2.w, size2.h) > BOARD_IMAGE_MAX_SIDE || size2.w * size2.h > BOARD_IMAGE_MAX_PIXELS)
+    return `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08\u9577\u3044\u8FBA ${BOARD_IMAGE_MAX_SIDE}px\u30FB${BOARD_IMAGE_MAX_PIXELS / 1e4} \u4E07\u753B\u7D20\u307E\u3067\u3002${size2.w}\xD7${size2.h}\uFF09`;
+  return { ...size2, sha: import_node_crypto2.default.createHash("sha256").update(buf).digest("hex").slice(0, HASH_LEN), kind };
+}
+function deriveBoard(board, prev, assetsDir, w2, errs, missingOk = false) {
+  const before = errs.length;
+  const where = (i) => `${w2}.frames[${i}].image`;
+  const found = /* @__PURE__ */ new Map();
+  let total = 0;
+  board.frames.forEach((f, i) => {
+    if (found.has(f.image)) return;
+    const file2 = import_node_path.default.join(assetsDir, f.image);
+    let st2 = null;
+    try {
+      st2 = import_node_fs2.default.lstatSync(file2);
+    } catch {
+    }
+    if (!st2) {
+      if (!missingOk) errs.push(`${where(i)}: assets/${shownName(f.image)} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      return;
+    }
+    if (!st2.isFile()) {
+      errs.push(
+        `${where(i)}: assets/${shownName(f.image)} \u306F\u3001\u3075\u3064\u3046\u306E\u30D5\u30A1\u30A4\u30EB\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u30B7\u30F3\u30DC\u30EA\u30C3\u30AF\u30EA\u30F3\u30AF\u30FB\u30D5\u30A9\u30EB\u30C0\u306F\u4F7F\u3048\u307E\u305B\u3093\uFF09`
+      );
+      return;
+    }
+    found.set(f.image, { file: file2, st: st2 });
+    total += st2.size;
+  });
+  if (total > BOARD_IMAGE_TOTAL_MAX_BYTES) {
+    errs.push(`${w2}.frames: \u753B\u50CF\u306E\u5408\u8A08\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${BOARD_IMAGE_TOTAL_MAX_BYTES / 1024 / 1024}MB \u307E\u3067\uFF09`);
+    return null;
+  }
+  const known = /* @__PURE__ */ new Map();
+  for (const f of prev?.frames ?? []) {
+    if (f.asset) known.set(f.image, f.asset.sha);
+    for (const h of f.asset?.hist ?? []) if (!known.has(h.image)) known.set(h.image, h.sha);
+  }
+  const prevById = new Map((prev?.frames ?? []).map((f) => [f.id, f]));
+  const frames = [];
+  board.frames.forEach((f, i) => {
+    const hit = found.get(f.image);
+    if (!hit) {
+      frames.push(f);
+      return;
+    }
+    const info = inspect(hit.file, hit.st);
+    if (typeof info === "string") {
+      errs.push(`${where(i)}: ${info}\uFF08${shownName(f.image)}\uFF09`);
+      frames.push(f);
+      return;
+    }
+    if (info.kind !== imageExtKind(f.image)) {
+      errs.push(`${where(i)}: \u753B\u50CF\u306E\u5F62\u5F0F\u304C\u3001\u62E1\u5F35\u5B50\u3068\u5408\u3044\u307E\u305B\u3093\uFF08${shownName(f.image)}\uFF09`);
+      frames.push(f);
+      return;
+    }
+    const was = known.get(f.image);
+    if (was !== void 0 && was !== info.sha) {
+      errs.push(
+        `${where(i)}: \u524D\u306E\u7248\u304B\u3089\u3001\u540C\u3058\u540D\u524D\u3067\u4E2D\u8EAB\u304C\u5909\u308F\u3063\u3066\u3044\u307E\u3059\u3002\u65B0\u3057\u3044\u540D\u524D\u3067\u4FDD\u5B58\u3057\u3066\u304F\u3060\u3055\u3044\uFF08${shownName(f.image)}\uFF09`
+      );
+      frames.push(f);
+      return;
+    }
+    const old = prevById.get(f.id)?.asset;
+    let rev = 1;
+    let hist = [];
+    if (old) {
+      if (old.sha === info.sha) {
+        rev = old.rev;
+        hist = old.hist;
+      } else {
+        rev = old.rev + 1;
+        const prevFrame = prevById.get(f.id);
+        hist = [{ image: prevFrame.image, w: old.w, h: old.h, sha: old.sha, rev: old.rev }, ...old.hist].slice(
+          0,
+          BOARD_HIST_MAX
+        );
+      }
+    }
+    if (rev > 9999) errs.push(`${where(i)}: \u753B\u50CF\u306E\u7248\u304C\u4E0A\u9650\uFF089999\uFF09\u3092\u8D85\u3048\u307E\u3059`);
+    frames.push({ ...f, asset: { w: info.w, h: info.h, sha: info.sha, rev, hist } });
+  });
+  if (errs.length > before) return null;
+  const out2 = { aspect: board.aspect, frames };
+  if (byteLength(serializeBoard(out2)) > BOARD_JSON_MAX) {
+    errs.push(`${w2} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08\u4FDD\u5B58\u3059\u308B\u5F62\u3067 ${BOARD_JSON_MAX / 1024}KB \u307E\u3067\uFF09`);
+    return null;
+  }
+  return out2;
+}
+
 // src/server/follow.ts
 var EXCERPT2 = 120;
 function plainDocOf(markdown) {
@@ -3935,8 +4668,8 @@ function followOut(doc, anchor2, budget) {
 }
 
 // src/server/store.ts
-var import_node_fs3 = __toESM(require("node:fs"), 1);
-var import_node_path = __toESM(require("node:path"), 1);
+var import_node_fs4 = __toESM(require("node:fs"), 1);
+var import_node_path2 = __toESM(require("node:path"), 1);
 
 // src/shared/fresh.ts
 var FRESH_MAX = 200;
@@ -3989,35 +4722,35 @@ function freshOf(threads, pages, max = Number.POSITIVE_INFINITY) {
 }
 
 // src/server/written.ts
-var import_node_fs2 = __toESM(require("node:fs"), 1);
+var import_node_fs3 = __toESM(require("node:fs"), 1);
 function trackWrites() {
   const undo = [];
   const remember = (file2) => {
     let prior = null;
     try {
-      prior = import_node_fs2.default.readFileSync(file2);
+      prior = import_node_fs3.default.readFileSync(file2);
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
     }
     undo.push(() => {
-      if (prior === null) return import_node_fs2.default.rmSync(file2, { force: true });
+      if (prior === null) return import_node_fs3.default.rmSync(file2, { force: true });
       let current = null;
       try {
-        current = import_node_fs2.default.readFileSync(file2);
+        current = import_node_fs3.default.readFileSync(file2);
       } catch (e) {
         if (e.code !== "ENOENT") throw e;
       }
-      if (current === null || !current.equals(prior)) import_node_fs2.default.writeFileSync(file2, prior);
+      if (current === null || !current.equals(prior)) import_node_fs3.default.writeFileSync(file2, prior);
     });
   };
   return {
     makeDir(dir) {
-      const first = import_node_fs2.default.mkdirSync(dir, { recursive: true });
-      if (first) undo.push(() => import_node_fs2.default.rmSync(first, { recursive: true, force: true }));
+      const first = import_node_fs3.default.mkdirSync(dir, { recursive: true });
+      if (first) undo.push(() => import_node_fs3.default.rmSync(first, { recursive: true, force: true }));
     },
     save(file2, data) {
       remember(file2);
-      import_node_fs2.default.writeFileSync(file2, data);
+      import_node_fs3.default.writeFileSync(file2, data);
     },
     saveJson(file2, v2) {
       remember(file2);
@@ -4043,10 +4776,10 @@ function checkSlug(s, what = "\u30C8\u30D4\u30C3\u30AF\u540D") {
     throw new HttpError(400, `${what}\u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u306748\u5B57\u4EE5\u5185\u306B\u3057\u3066\u304F\u3060\u3055\u3044: ${s}`);
   return s;
 }
-var SCHEMA = 3;
+var SCHEMA = 4;
 var schemaFor = (m) => {
   const kinds = new Set(Object.values(m.pages ?? {}).map((p) => p.kind));
-  const needed = kinds.has("flow") ? 3 : kinds.has("html") ? 2 : 1;
+  const needed = kinds.has("board") ? 4 : kinds.has("flow") ? 3 : kinds.has("html") ? 2 : 1;
   return Math.max(Number.isInteger(m.schema) ? m.schema : 1, needed);
 };
 var schemaOf = (m) => m.schema === void 0 ? 1 : m.schema;
@@ -4073,6 +4806,8 @@ function pageExt(kind) {
       return "html";
     case "flow":
       return "flow.json";
+    case "board":
+      return "board.json";
     default: {
       const unknown3 = kind;
       throw new HttpError(409, `\u77E5\u3089\u306A\u3044\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u3067\u3059\uFF08${JSON.stringify(unknown3)}\uFF09\u3002meta.json \u304C\u58CA\u308C\u3066\u3044\u307E\u3059`);
@@ -4093,27 +4828,41 @@ function flowBodyOf(text, self) {
   if (!flow || errs.length) throw new HttpError(400, errs.join("\n"));
   return serializeFlow(flow);
 }
+function boardBodyOf(text, assetsDir) {
+  let raw2;
+  try {
+    raw2 = JSON.parse(text);
+  } catch (e) {
+    throw new HttpError(400, `Board JSON \u304C\u4E0D\u6B63\u3067\u3059: ${e.message}`);
+  }
+  const errs = [];
+  const board = normBoard(raw2, "board", errs);
+  if (!board || errs.length) throw new HttpError(400, errs.join("\n"));
+  const derived2 = deriveBoard(board, null, assetsDir, "board", errs, true);
+  if (!derived2 || errs.length) throw new HttpError(400, errs.join("\n"));
+  return serializeBoard(derived2);
+}
 var htmlTooBigMessage = (body, subject) => Buffer.byteLength(body, "utf8") > PAGE_HTML_MAX ? `${subject} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF081 \u3064\u306E\u7248\u306F ${PAGE_HTML_MAX / 1024 / 1024}MB \u307E\u3067\uFF09` : null;
 function createStore(root) {
-  const base = import_node_path.default.join(root, ".rikai");
+  const base = import_node_path2.default.join(root, ".rikai");
   function ensureBase() {
-    import_node_fs3.default.mkdirSync(base, { recursive: true });
-    const gi = import_node_path.default.join(base, ".gitignore");
-    if (!import_node_fs3.default.existsSync(gi)) import_node_fs3.default.writeFileSync(gi, "*\n");
+    import_node_fs4.default.mkdirSync(base, { recursive: true });
+    const gi = import_node_path2.default.join(base, ".gitignore");
+    if (!import_node_fs4.default.existsSync(gi)) import_node_fs4.default.writeFileSync(gi, "*\n");
   }
-  const tdir = (slug) => import_node_path.default.join(base, slug);
-  const serverFile = () => import_node_path.default.join(base, ".server.json");
+  const tdir = (slug) => import_node_path2.default.join(base, slug);
+  const serverFile = () => import_node_path2.default.join(base, ".server.json");
   function withLock(slug, fn) {
-    const dir = import_node_path.default.join(tdir(slug), ".lock");
+    const dir = import_node_path2.default.join(tdir(slug), ".lock");
     const start = Date.now();
     for (; ; ) {
       try {
-        import_node_fs3.default.mkdirSync(dir);
+        import_node_fs4.default.mkdirSync(dir);
         break;
       } catch (e) {
         if (e.code !== "EEXIST") throw e;
         try {
-          if (Date.now() - import_node_fs3.default.statSync(dir).mtimeMs > 15e3) import_node_fs3.default.rmdirSync(dir);
+          if (Date.now() - import_node_fs4.default.statSync(dir).mtimeMs > 15e3) import_node_fs4.default.rmdirSync(dir);
         } catch {
         }
         if (Date.now() - start > 8e3)
@@ -4125,14 +4874,14 @@ function createStore(root) {
       return fn();
     } finally {
       try {
-        import_node_fs3.default.rmdirSync(dir);
+        import_node_fs4.default.rmdirSync(dir);
       } catch {
       }
     }
   }
   function loadMeta(slug) {
     checkSlug(slug);
-    const m = readJSON(import_node_path.default.join(tdir(slug), "meta.json"), null);
+    const m = readJSON(import_node_path2.default.join(tdir(slug), "meta.json"), null);
     if (!m) throw new HttpError(404, `\u30C8\u30D4\u30C3\u30AF\u304C\u3042\u308A\u307E\u305B\u3093: ${slug}`);
     if (!isSupported(m)) {
       const v2 = schemaOf(m);
@@ -4152,9 +4901,9 @@ function createStore(root) {
   function saveMeta(m) {
     m.schema = schemaFor(m);
     m.rev = (m.rev || 0) + 1;
-    writeJSON(import_node_path.default.join(tdir(m.slug), "meta.json"), m);
+    writeJSON(import_node_path2.default.join(tdir(m.slug), "meta.json"), m);
   }
-  const threadsFile = (slug) => import_node_path.default.join(tdir(slug), "threads.json");
+  const threadsFile = (slug) => import_node_path2.default.join(tdir(slug), "threads.json");
   const loadThreads = (slug) => readJSON(threadsFile(slug), { seq: 0, threads: [] });
   const saveThreads = (slug, t) => writeJSON(threadsFile(slug), t);
   const pageOf = (meta3, page) => typeof page === "string" && Object.hasOwn(meta3.pages, page) ? meta3.pages[page] ?? null : null;
@@ -4163,7 +4912,7 @@ function createStore(root) {
     const pg = pageOf(meta3, page);
     return pg && v2 >= 1 && v2 <= pg.versions ? { meta: meta3, pg } : null;
   };
-  const pageFileOf = (meta3, page, v2) => import_node_path.default.join(tdir(meta3.slug), "pages", page, `v${v2}.${pageExt(meta3.pages[page]?.kind)}`);
+  const pageFileOf = (meta3, page, v2) => import_node_path2.default.join(tdir(meta3.slug), "pages", page, `v${v2}.${pageExt(meta3.pages[page]?.kind)}`);
   function mutate(slug, fn) {
     loadMeta(slug);
     return withLock(slug, () => {
@@ -4184,11 +4933,11 @@ function createStore(root) {
     });
   }
   function listTopics() {
-    if (!import_node_fs3.default.existsSync(base)) return [];
+    if (!import_node_fs4.default.existsSync(base)) return [];
     const topics = [];
-    for (const d of import_node_fs3.default.readdirSync(base, { withFileTypes: true })) {
-      if (!(d.isDirectory() && PAGE_ID.test(d.name) && import_node_fs3.default.existsSync(import_node_path.default.join(base, d.name, "meta.json")))) continue;
-      const m = readJSON(import_node_path.default.join(base, d.name, "meta.json"), null);
+    for (const d of import_node_fs4.default.readdirSync(base, { withFileTypes: true })) {
+      if (!(d.isDirectory() && PAGE_ID.test(d.name) && import_node_fs4.default.existsSync(import_node_path2.default.join(base, d.name, "meta.json")))) continue;
+      const m = readJSON(import_node_path2.default.join(base, d.name, "meta.json"), null);
       if (m) topics.push({ ...m, slug: d.name });
     }
     return topics;
@@ -4200,18 +4949,18 @@ function createStore(root) {
   }
   function newTopic(slug, title, source, body, kind = "md") {
     checkSlug(slug);
-    const what = { md: "Markdown", html: "HTML", flow: "Flow JSON" }[kind];
+    const what = { md: "Markdown", html: "HTML", flow: "Flow JSON", board: "Board JSON" }[kind];
     if (!String(body || "").trim()) throw new HttpError(400, `\u8CC7\u6599(${what})\u304C\u7A7A\u3067\u3059\u3002\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044`);
     const tooBig = kind === "html" ? htmlTooBigMessage(body, "HTML") : null;
     if (tooBig) throw new HttpError(400, tooBig);
-    const text = kind === "flow" ? flowBodyOf(body, "root") : body;
+    const text = kind === "flow" ? flowBodyOf(body, "root") : kind === "board" ? boardBodyOf(body, import_node_path2.default.join(tdir(slug), "assets")) : body;
     ensureBase();
-    import_node_fs3.default.mkdirSync(tdir(slug), { recursive: true });
+    import_node_fs4.default.mkdirSync(tdir(slug), { recursive: true });
     return withLock(slug, () => {
-      if (import_node_fs3.default.existsSync(import_node_path.default.join(tdir(slug), "meta.json"))) {
+      if (import_node_fs4.default.existsSync(import_node_path2.default.join(tdir(slug), "meta.json"))) {
         throw new HttpError(409, `\u30C8\u30D4\u30C3\u30AF\u306F\u65E2\u306B\u3042\u308A\u307E\u3059: ${slug}\u3002\u7248\u3092\u9032\u3081\u308B\u306B\u306F apply \u306E revisions \u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044`);
       }
-      for (const d of ["pages/root", "assets", "rounds"]) import_node_fs3.default.mkdirSync(import_node_path.default.join(tdir(slug), d), { recursive: true });
+      for (const d of ["pages/root", "assets", "rounds"]) import_node_fs4.default.mkdirSync(import_node_path2.default.join(tdir(slug), d), { recursive: true });
       const rootPage = {
         title: String(title || slug),
         parent: null,
@@ -4230,7 +4979,7 @@ function createStore(root) {
         pending: [],
         pages: { root: rootPage }
       };
-      import_node_fs3.default.writeFileSync(pageFileOf(meta3, "root", 1), text);
+      import_node_fs4.default.writeFileSync(pageFileOf(meta3, "root", 1), text);
       saveMeta(meta3);
       saveThreads(slug, { seq: 0, threads: [] });
       return meta3;
@@ -4239,10 +4988,10 @@ function createStore(root) {
   const warnedThreads = /* @__PURE__ */ new Set();
   const summaries = /* @__PURE__ */ new Map();
   function summaryOrNull(m, window = FRESH_MAX) {
-    const file2 = import_node_path.default.join(tdir(m.slug), "threads.json");
+    const file2 = import_node_path2.default.join(tdir(m.slug), "threads.json");
     let key = `${m.rev}:${window}:none`;
     try {
-      const st2 = import_node_fs3.default.statSync(file2);
+      const st2 = import_node_fs4.default.statSync(file2);
       key = `${m.rev}:${window}:${st2.mtimeMs}:${st2.size}`;
     } catch {
     }
@@ -4263,7 +5012,7 @@ function createStore(root) {
   }
   function updatedAt(slug) {
     try {
-      return import_node_fs3.default.statSync(import_node_path.default.join(tdir(slug), "meta.json")).mtimeMs;
+      return import_node_fs4.default.statSync(import_node_path2.default.join(tdir(slug), "meta.json")).mtimeMs;
     } catch {
       return 0;
     }
@@ -4290,7 +5039,7 @@ function createStore(root) {
 }
 
 // src/server/apply.ts
-var isObj3 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var isObj5 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 function itemsOf(v2, key, errs) {
   if (v2 == null) return [];
   if (!Array.isArray(v2)) {
@@ -4298,51 +5047,83 @@ function itemsOf(v2, key, errs) {
     return [];
   }
   return v2.map((x2, i) => {
-    if (isObj3(x2)) return x2;
+    if (isObj5(x2)) return x2;
     errs.push(`${key}[${i}] \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
     return null;
   });
 }
-function textOf2(o, key, w2, errs) {
+function textOf3(o, key, w2, errs) {
   const v2 = o[key];
   if (v2 == null) return "";
   if (typeof v2 === "string") return v2;
   errs.push(`${w2}.${key} \u306F\u6587\u5B57\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
   return void 0;
 }
-var KEY_OF = { md: "markdown", html: "html", flow: "flow" };
-var NAME_OF = { md: "Markdown", html: "HTML", flow: "\u30D5\u30ED\u30FC" };
+var KEY_OF = { md: "markdown", html: "html", flow: "flow", board: "board" };
+var NAME_OF = { md: "Markdown", html: "HTML", flow: "\u30D5\u30ED\u30FC", board: "\u30DC\u30FC\u30C9" };
 function bodyOf(o, w2, want, errs) {
-  const given = ["md", "html", "flow"].filter((k) => o[KEY_OF[k]] != null);
+  const given = ["md", "html", "flow", "board"].filter((k) => o[KEY_OF[k]] != null);
   const kind = want ?? given[0] ?? "md";
   if (given.length > 1) {
     errs.push(
-      given.includes("flow") ? `${w2} \u306F\u3001markdown\u30FBhtml\u30FBflow \u306E\u3001\u3069\u308C\u304B 1 \u3064\u3060\u3051\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044` : `${w2} \u306F\u3001markdown \u3068 html \u306E\u3001\u3069\u3061\u3089\u304B 1 \u3064\u3060\u3051\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
+      given.includes("board") ? `${w2} \u306F\u3001markdown\u30FBhtml\u30FBflow\u30FBboard \u306E\u3001\u3069\u308C\u304B 1 \u3064\u3060\u3051\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044` : given.includes("flow") ? `${w2} \u306F\u3001markdown\u30FBhtml\u30FBflow \u306E\u3001\u3069\u308C\u304B 1 \u3064\u3060\u3051\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044` : `${w2} \u306F\u3001markdown \u3068 html \u306E\u3001\u3069\u3061\u3089\u304B 1 \u3064\u3060\u3051\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
     );
-    return { kind, body: "", flow: null };
+    return { kind, body: "", flow: null, board: null };
   }
   const key = KEY_OF[kind];
   const wrong = given.filter((k) => k !== kind);
   if (wrong.length) {
     for (const k of wrong)
       errs.push(`${w2}.${KEY_OF[k]} \u306F\u6E21\u305B\u307E\u305B\u3093\u3002\u3053\u306E\u30DA\u30FC\u30B8\u306F ${NAME_OF[kind]} \u306E\u30DA\u30FC\u30B8\u3067\u3059\u3002${key} \u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044`);
-    return { kind, body: "", flow: null };
+    return { kind, body: "", flow: null, board: null };
   }
   if (kind === "flow") {
     if (o.flow == null) {
       errs.push(`${w2}.flow \u304C\u7A7A`);
-      return { kind, body: "", flow: null };
+      return { kind, body: "", flow: null, board: null };
     }
     const flow = normFlow(o.flow, `${w2}.flow`, errs);
-    return { kind, body: flow ? serializeFlow(flow) : "", flow };
+    return { kind, body: flow ? serializeFlow(flow) : "", flow, board: null };
   }
-  const body = textOf2(o, key, w2, errs);
+  if (kind === "board") {
+    if (o.board == null) {
+      errs.push(`${w2}.board \u304C\u7A7A`);
+      return { kind, body: "", flow: null, board: null };
+    }
+    const board = normBoard(o.board, `${w2}.board`, errs);
+    return { kind, body: board ? serializeBoard(board) : "", flow: null, board };
+  }
+  const body = textOf3(o, key, w2, errs);
   if (body !== void 0 && !body.trim()) errs.push(`${w2}.${key} \u304C\u7A7A`);
   else if (kind === "html" && body !== void 0) {
     const tooBig = htmlTooBigMessage(body, `${w2}.html`);
     if (tooBig) errs.push(tooBig);
   }
-  return { kind, body: body ?? "", flow: null };
+  return { kind, body: body ?? "", flow: null, board: null };
+}
+function readBoardAt(pageFileOf, meta3, page, v2) {
+  try {
+    return readBoard(import_node_fs5.default.readFileSync(pageFileOf(meta3, page, v2), "utf8"));
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+    return null;
+  }
+}
+function boardSummaryOf(next, page, version2, prev, th) {
+  if (!prev) return null;
+  const d = diffBoards(prev, next);
+  const commented = [];
+  for (const t of th.threads) {
+    const ref = t.anchor?.board;
+    if (t.page !== page || t.resolved || !ref) continue;
+    const now2 = next.frames.find((f) => f.id === ref.frame.id);
+    commented.push({
+      thread: t.id,
+      frame: ref.frame.id,
+      state: !now2 ? "removed" : now2.image !== ref.frame.image ? "imageChanged" : "kept"
+    });
+  }
+  return { page, version: version2, frames: { ...d.counts, reordered: d.reordered }, commented };
 }
 function flowSummaryOf(next, page, version2, prev, th) {
   if (!prev) return null;
@@ -4365,7 +5146,7 @@ function anchorTargets(env) {
     const created = newPages.find((x2) => x2.id === page);
     if (created) return created.body;
     try {
-      return import_node_fs4.default.readFileSync(pageFileOf(meta3, page, meta3.pages[page]?.versions ?? 1), "utf8");
+      return import_node_fs5.default.readFileSync(pageFileOf(meta3, page, meta3.pages[page]?.versions ?? 1), "utf8");
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
       return null;
@@ -4373,7 +5154,7 @@ function anchorTargets(env) {
   };
   const slideIndex = /* @__PURE__ */ new Map();
   const slideErrors = (raw2, page, w2) => {
-    if (!isObj3(raw2)) {
+    if (!isObj5(raw2)) {
       errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
       return;
     }
@@ -4406,7 +5187,7 @@ function anchorTargets(env) {
     return latestFlows.get(page) ?? null;
   };
   const flowErrors = (raw2, page, w2) => {
-    if (!isObj3(raw2)) {
+    if (!isObj5(raw2)) {
       errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
       return;
     }
@@ -4428,10 +5209,32 @@ function anchorTargets(env) {
         `${w2}.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${ref.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E\u6700\u65B0\u7248\u306E ${ref.kind === "card" ? "cards[].id" : "edges[].id \u304B\u3001\u5C0E\u3044\u305F ID"}\uFF09`
       );
   };
-  return { slideErrors, flowErrors, latestFlow };
+  const latestBoards = /* @__PURE__ */ new Map();
+  const latestBoard = (page) => {
+    if (!latestBoards.has(page)) {
+      const next = revisions.find((x2) => x2.page === page)?.board ?? newPages.find((x2) => x2.id === page)?.board;
+      const src = next ? null : latestSource(page);
+      latestBoards.set(page, next ?? (src === null ? null : readBoard(src)));
+    }
+    return latestBoards.get(page) ?? null;
+  };
+  const boardRefFor = (raw2, page, w2) => {
+    const ai = normBoardAnchor(raw2, w2, errs);
+    if (!ai || !hasPage(page)) return null;
+    if (pageKind(page) !== "board") {
+      errs.push(`${w2} \u306F\u3001\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF08${page} \u306F ${NAME_OF[pageKind(page)]} \u306E\u30DA\u30FC\u30B8\u3067\u3059\uFF09`);
+      return null;
+    }
+    const board = latestBoard(page);
+    const ref = board ? boardRefOf(board, { frame: { id: ai.id }, marks: ai.marks }) : null;
+    if (board && !ref) errs.push(`${w2}.frame.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${ai.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E\u6700\u65B0\u7248\u306E frames[].id\uFF09`);
+    return ref;
+  };
+  return { slideErrors, flowErrors, latestFlow, boardRefFor };
 }
-function validate({ pageFileOf, listRounds }, slug, payload, meta3, th) {
-  if (payload != null && !isObj3(payload)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
+function validate({ tdir, pageFileOf, listRounds }, slug, payload, meta3, th) {
+  const assetsDir = import_node_path3.default.join(tdir(slug), "assets");
+  if (payload != null && !isObj5(payload)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
   const P2 = payload ?? {};
   const errs = [];
   const known = new Set(Object.keys(meta3.pages));
@@ -4439,21 +5242,24 @@ function validate({ pageFileOf, listRounds }, slug, payload, meta3, th) {
   const hasPage = (id) => known.has(id) || created.has(id);
   const newPages = [];
   const flows = [];
+  const boards = [];
   itemsOf(P2.pages, "pages", errs).forEach((p, i) => {
     if (!p) return;
     const w2 = `pages[${i}]`;
     const id = typeof p.id === "string" ? p.id : "";
     if (!PAGE_ID.test(id)) errs.push(`${w2}.id \u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3`);
     else if (hasPage(id)) errs.push(`${w2}.id \u304C\u65E2\u5B58: ${id}`);
-    const title = textOf2(p, "title", w2, errs);
+    const title = textOf3(p, "title", w2, errs);
     if (title !== void 0 && !title.trim()) errs.push(`${w2}.title \u304C\u7A7A`);
-    const { kind, body, flow } = bodyOf(p, w2, null, errs);
+    const { kind, body, flow, board } = bodyOf(p, w2, null, errs);
     if (flow && PAGE_ID.test(id)) flows.push({ w: `${w2}.flow`, flow, self: id });
     const rawParent = p.parent || "root";
     const parent = typeof rawParent === "string" ? rawParent : null;
     if (parent === null || !hasPage(parent)) errs.push(`${w2}.parent \u304C\u5B58\u5728\u3057\u306A\u3044: ${rawParent}`);
     if (PAGE_ID.test(id)) created.add(id);
-    newPages.push({ id, title: (title ?? "").trim(), kind, body, flow, parent: parent ?? "root" });
+    const item = { id, title: (title ?? "").trim(), kind, body, flow, board, parent: parent ?? "root" };
+    newPages.push(item);
+    if (board) boards.push({ w: `${w2}.board`, item, prev: null });
   });
   const revised = /* @__PURE__ */ new Map();
   const revisions = [];
@@ -4464,19 +5270,34 @@ function validate({ pageFileOf, listRounds }, slug, payload, meta3, th) {
     if (!known.has(page)) errs.push(`${w2}.page \u304C\u65E2\u5B58\u30DA\u30FC\u30B8\u3067\u306F\u306A\u3044: ${r.page}`);
     else if (revised.has(page)) errs.push(`${w2}.page \u30921\u56DE\u306E apply \u30672\u56DE\u76F4\u305B\u306A\u3044: ${r.page}`);
     else revised.set(page, (meta3.pages[page]?.versions ?? 0) + 1);
-    const { body, flow } = bodyOf(r, w2, known.has(page) ? meta3.pages[page]?.kind ?? "md" : null, errs);
+    const { body, flow, board } = bodyOf(r, w2, known.has(page) ? meta3.pages[page]?.kind ?? "md" : null, errs);
     if (flow) flows.push({ w: `${w2}.flow`, flow, self: page });
-    const title = textOf2(r, "title", w2, errs);
-    revisions.push({ page, body, flow, title: title ? title.trim() : null });
+    const title = textOf3(r, "title", w2, errs);
+    const item = { page, body, flow, board, title: title ? title.trim() : null };
+    revisions.push(item);
+    if (board)
+      boards.push({
+        w: `${w2}.board`,
+        item,
+        prev: readBoardAt(pageFileOf, meta3, page, meta3.pages[page]?.versions ?? 1)
+      });
   });
   for (const f of flows) errs.push(...flowPageErrors(f.flow, f.w, hasPage, f.self));
+  for (const b of boards) {
+    if (!b.item.board) continue;
+    const derived2 = deriveBoard(b.item.board, b.prev, assetsDir, b.w, errs);
+    if (derived2) {
+      b.item.board = derived2;
+      b.item.body = serializeBoard(derived2);
+    }
+  }
   const replies = [];
   itemsOf(P2.replies, "replies", errs).forEach((r, i) => {
     if (!r) return;
     const w2 = `replies[${i}]`;
     const thread2 = typeof r.thread === "string" ? r.thread : "";
     if (!th.threads.some((t) => t.id === thread2)) errs.push(`${w2}.thread \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.thread}`);
-    const body = textOf2(r, "body", w2, errs);
+    const body = textOf3(r, "body", w2, errs);
     if (body !== void 0 && !body.trim()) errs.push(`${w2}.body \u304C\u7A7A`);
     if (r.page != null && !(typeof r.page === "string" && hasPage(r.page)))
       errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
@@ -4487,7 +5308,7 @@ function validate({ pageFileOf, listRounds }, slug, payload, meta3, th) {
       ask: normAsk(r.ask, w2, errs)
     });
   });
-  const { slideErrors, flowErrors, latestFlow } = anchorTargets({
+  const { slideErrors, flowErrors, latestFlow, boardRefFor } = anchorTargets({
     meta: meta3,
     pageFileOf,
     newPages,
@@ -4501,16 +5322,26 @@ function validate({ pageFileOf, listRounds }, slug, payload, meta3, th) {
     const w2 = `threads[${i}]`;
     const page = typeof r.page === "string" ? r.page : "";
     if (!hasPage(page)) errs.push(`${w2}.page \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.page}`);
-    const body = textOf2(r, "body", w2, errs);
+    const body = textOf3(r, "body", w2, errs);
     if (body !== void 0 && !body.trim()) errs.push(`${w2}.body \u304C\u7A7A`);
     if (r.link != null && !(typeof r.link === "string" && hasPage(r.link)))
       errs.push(`${w2}.link \u304C\u5B58\u5728\u3057\u306A\u3044: ${r.link}`);
-    if (r.anchor != null && !isObj3(r.anchor)) errs.push(`${w2}.anchor \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    if (r.anchor != null && !isObj5(r.anchor)) errs.push(`${w2}.anchor \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
     else {
       if (r.anchor?.slide != null) slideErrors(r.anchor.slide, page, `${w2}.anchor.slide`);
       if (r.anchor?.flow != null) flowErrors(r.anchor.flow, page, `${w2}.anchor.flow`);
     }
-    const anchor2 = normAnchor(r.anchor);
+    let boardRef = null;
+    let rawAnchor = r.anchor;
+    if (isObj5(r.anchor) && r.anchor.board != null) {
+      const conflict = boardConflict(r.anchor);
+      if (conflict) errs.push(`${w2}.anchor.board \u3068 anchor.${conflict} \u306F\u3001\u540C\u6642\u306B\u6307\u5B9A\u3067\u304D\u307E\u305B\u3093`);
+      else boardRef = boardRefFor(r.anchor.board, page, `${w2}.anchor.board`);
+      const { board: _board, ...rest } = r.anchor;
+      rawAnchor = rest;
+    }
+    const anchor2 = normAnchor(rawAnchor);
+    if (anchor2 && boardRef) anchor2.board = boardRef;
     const flow = anchor2?.flow && hasPage(page) && latestFlow(page);
     if (anchor2?.flow && flow) anchor2.flow = flowRefOf(flow, anchor2.flow);
     newThreads.push({
@@ -4536,7 +5367,7 @@ function validate({ pageFileOf, listRounds }, slug, payload, meta3, th) {
 }
 function commit({ tdir, pageFileOf }, slug, { newPages, revisions, revised, replies, newThreads, handle }, meta3, th, written) {
   for (const p of newPages) {
-    written.makeDir(import_node_path2.default.join(tdir(slug), "pages", p.id));
+    written.makeDir(import_node_path3.default.join(tdir(slug), "pages", p.id));
     meta3.pages[p.id] = {
       title: p.title,
       parent: p.parent,
@@ -4548,19 +5379,30 @@ function commit({ tdir, pageFileOf }, slug, { newPages, revisions, revised, repl
   }
   const readFlowVersion = (page, v2) => {
     try {
-      return readFlow(import_node_fs4.default.readFileSync(pageFileOf(meta3, page, v2), "utf8"));
+      return readFlow(import_node_fs5.default.readFileSync(pageFileOf(meta3, page, v2), "utf8"));
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
       return null;
     }
   };
   const flowSummaries = [];
+  const boardSummaries = [];
   for (const r of revisions) {
     const pg = meta3.pages[r.page];
     if (!pg) continue;
     if (r.flow) {
       const summary = flowSummaryOf(r.flow, r.page, pg.versions + 1, readFlowVersion(r.page, pg.versions), th);
       if (summary) flowSummaries.push(summary);
+    }
+    if (r.board) {
+      const summary = boardSummaryOf(
+        r.board,
+        r.page,
+        pg.versions + 1,
+        readBoardAt(pageFileOf, meta3, r.page, pg.versions),
+        th
+      );
+      if (summary) boardSummaries.push(summary);
     }
     pg.versions += 1;
     if (r.title) pg.title = r.title;
@@ -4617,7 +5459,7 @@ function commit({ tdir, pageFileOf }, slug, { newPages, revisions, revised, repl
   for (const r of handle) {
     r.status = "handled";
     r.handledAt = now();
-    written.saveJson(import_node_path2.default.join(tdir(slug), "rounds", `${String(r.round).padStart(3, "0")}.json`), r);
+    written.saveJson(import_node_path3.default.join(tdir(slug), "rounds", `${String(r.round).padStart(3, "0")}.json`), r);
     for (const it2 of r.items)
       if (!replied.includes(it2.thread) && (it2.new.length || it2.userMarked === "reopened")) unanswered.push(it2.thread);
   }
@@ -4643,6 +5485,7 @@ function commit({ tdir, pageFileOf }, slug, { newPages, revisions, revised, repl
     newThreads: started,
     ...followed.length ? { follow: followed } : {},
     ...flowSummaries.length ? { flow: flowSummaries } : {},
+    ...boardSummaries.length ? { board: boardSummaries } : {},
     ...unanswered.length ? { unansweredThreads: unanswered, warning: "\u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308A\u307E\u3059" } : {}
   };
 }
@@ -4652,11 +5495,11 @@ function applyChanges(deps, slug, payload, meta3, th, written) {
 
 // src/server/agent.ts
 function memo2(compute) {
-  const cache = /* @__PURE__ */ new Map();
+  const cache2 = /* @__PURE__ */ new Map();
   return (page, version2) => {
     const key = `${page}@${version2}`;
-    if (!cache.has(key)) cache.set(key, compute(page, version2));
-    return cache.get(key);
+    if (!cache2.has(key)) cache2.set(key, compute(page, version2));
+    return cache2.get(key);
   };
 }
 var POLL_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3057\u3001rikai apply \u3067\u53CD\u6620\u3059\u308B\u3002Claude Code \u306F\u3001\u305D\u306E\u3042\u3068\u3001\u3082\u3046\u4E00\u5EA6 rikai poll \u3092\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u3067\u8D77\u52D5\u3059\u308B";
@@ -4664,9 +5507,9 @@ var WATCH_NEXT_STEP = "\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306B\u8FD4\u4FE1\u3
 function createAgent(store) {
   const { tdir, pageFileOf, mutate, loadMeta, loadThreads, listTopics } = store;
   function listRounds(slug) {
-    const dir = import_node_path3.default.join(tdir(slug), "rounds");
-    if (!import_node_fs5.default.existsSync(dir)) return [];
-    return import_node_fs5.default.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => readJSON(import_node_path3.default.join(dir, f), null)).filter((r) => !!r);
+    const dir = import_node_path4.default.join(tdir(slug), "rounds");
+    if (!import_node_fs6.default.existsSync(dir)) return [];
+    return import_node_fs6.default.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => readJSON(import_node_path4.default.join(dir, f), null)).filter((r) => !!r);
   }
   function withWhere(slug, items2, pages) {
     const meta3 = loadMeta(slug);
@@ -4674,7 +5517,7 @@ function createAgent(store) {
     for (const t of loadThreads(slug).threads) if (!threadById.has(t.id)) threadById.set(t.id, t);
     const sourceOf = memo2((page, version2) => {
       try {
-        return import_node_fs5.default.readFileSync(pageFileOf(meta3, page, version2), "utf8");
+        return import_node_fs6.default.readFileSync(pageFileOf(meta3, page, version2), "utf8");
       } catch (e) {
         if (e.code !== "ENOENT") throw e;
         return null;
@@ -4693,6 +5536,23 @@ function createAgent(store) {
       const flow = text === null ? null : readFlow(text);
       return text !== null && flow ? { text, flow } : null;
     });
+    const boardOf = memo2((page, version2) => {
+      const text = sourceOf(page, version2);
+      const board = text === null ? null : readBoard(text);
+      return text !== null && board ? { text, board } : null;
+    });
+    const boardOut = (it2) => {
+      const ref = it2.anchor?.board;
+      if (!ref) return void 0;
+      const latest = boardOf(it2.page, it2.latestVersion)?.board.frames.find((f) => f.id === ref.frame.id);
+      return {
+        frame: ref.frame,
+        ...latest && latest.image !== ref.frame.image ? { olderImage: true } : {},
+        ...ref.no !== void 0 ? { no: ref.no } : {},
+        ...ref.composite !== void 0 ? { composite: ref.composite } : {},
+        ...ref.marks?.length ? { marks: ref.marks.map(feedbackMark) } : {}
+      };
+    };
     const plains = /* @__PURE__ */ new Map();
     const budget = newBudget();
     return items2.map((it2) => {
@@ -4717,6 +5577,11 @@ function createAgent(store) {
             where = src && full.flow ? whereOfFlow(src.text, src.flow, full.flow, it2.createdOnVersion) : null;
             break;
           }
+          case "board": {
+            const src = full.board ? boardOf(it2.page, it2.createdOnVersion) : null;
+            where = src && full.board ? whereOfBoard(src.text, src.board, full.board.frame.id, it2.createdOnVersion) : null;
+            break;
+          }
           case "md": {
             const doc = docOf(it2.page, it2.createdOnVersion);
             where = doc ? whereOf(doc, full, it2.createdOnVersion) : null;
@@ -4737,10 +5602,13 @@ function createAgent(store) {
         }
       }
       const re = thread2?.reanchor;
+      const board = boardOut(it2);
+      const { board: _stored, ...base } = it2.anchor;
       return {
         ...it2,
         anchor: {
-          ...it2.anchor,
+          ...base,
+          ...board ? { board } : {},
           ...where ? { where } : {},
           ...follow ? { follow } : {},
           ...re ? { reanchored: { fromVersion: re.fromVersion, quote: re.from.quote } } : {}
@@ -4860,10 +5728,10 @@ function createProgressBoard(onChange, ttlMs = PROGRESS_TTL_MS) {
 }
 
 // src/server/serve.ts
-var import_node_crypto5 = __toESM(require("node:crypto"), 1);
-var import_node_fs11 = __toESM(require("node:fs"), 1);
+var import_node_crypto6 = __toESM(require("node:crypto"), 1);
+var import_node_fs12 = __toESM(require("node:fs"), 1);
 var import_node_http3 = __toESM(require("node:http"), 1);
-var import_node_path8 = __toESM(require("node:path"), 1);
+var import_node_path9 = __toESM(require("node:path"), 1);
 
 // ../node_modules/.pnpm/@hono+node-server@2.1.11_hono@4.13.19/node_modules/@hono/node-server/dist/constants-BLSFu_RU.mjs
 var X_ALREADY_SENT = "x-hono-already-sent";
@@ -5528,8 +6396,8 @@ var Response$1 = class Response$12 {
     return Function.prototype[Symbol.hasInstance].call(this, instance);
   }
   [getResponseCache]() {
-    const cache = this[cacheKey];
-    const liveHeaders = cache && cache[2] instanceof Headers ? cache[2] : void 0;
+    const cache2 = this[cacheKey];
+    const liveHeaders = cache2 && cache2[2] instanceof Headers ? cache2[2] : void 0;
     delete this[cacheKey];
     return this[responseCache] ||= new GlobalResponse(this.#body, liveHeaders ? {
       status: this.#init?.status,
@@ -5557,10 +6425,10 @@ var Response$1 = class Response$12 {
     ];
   }
   get headers() {
-    const cache = this[cacheKey];
-    if (cache) {
-      if (!(cache[2] instanceof Headers)) cache[2] = new Headers(cache[2] || (cache[1] === null ? void 0 : { "content-type": defaultContentType }));
-      return cache[2];
+    const cache2 = this[cacheKey];
+    if (cache2) {
+      if (!(cache2[2] instanceof Headers)) cache2[2] = new Headers(cache2[2] || (cache2[1] === null ? void 0 : { "content-type": defaultContentType }));
+      return cache2[2];
     }
     return this[getResponseCache]().headers;
   }
@@ -6093,38 +6961,13 @@ var upgradeWebSocket = defineWebSocketHelper(async (c, events, options) => {
 });
 
 // src/server/actions.ts
-var import_node_crypto2 = require("node:crypto");
-var import_node_fs6 = __toESM(require("node:fs"), 1);
-var import_node_path4 = __toESM(require("node:path"), 1);
+var import_node_crypto3 = require("node:crypto");
+var import_node_fs7 = __toESM(require("node:fs"), 1);
+var import_node_path5 = __toESM(require("node:path"), 1);
 
 // src/shared/undo.ts
 var UNDO_WINDOW_MS = 8e3;
 var UNDO_GRACE_MS = 1500;
-
-// src/server/image.ts
-var import_node_crypto = __toESM(require("node:crypto"), 1);
-var IMG_NAME_RE = /^c-[0-9a-f]{16}\.(png|jpg|gif|webp)$/;
-function sniffExt(buf) {
-  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))
-    return "png";
-  if (buf.length >= 3 && buf[0] === 255 && buf[1] === 216 && buf[2] === 255) return "jpg";
-  if (buf.length >= 6 && (buf.toString("latin1", 0, 6) === "GIF87a" || buf.toString("latin1", 0, 6) === "GIF89a"))
-    return "gif";
-  if (buf.length >= 12 && buf.toString("latin1", 0, 4) === "RIFF" && buf.toString("latin1", 8, 12) === "WEBP")
-    return "webp";
-  return null;
-}
-function decodeImage(data) {
-  if (typeof data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(data))
-    throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
-  const buf = Buffer.from(data, "base64");
-  if (!buf.length) throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
-  if (buf.length > IMG_MAX_BYTES) throw new HttpError(400, `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${IMG_MAX_MB}MB \u307E\u3067\uFF09`);
-  const ext = sniffExt(buf);
-  if (!ext) throw new HttpError(400, "\u753B\u50CF\u306F\u3001png\u30FBjpeg\u30FBgif\u30FBwebp \u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059");
-  const name = `c-${import_node_crypto.default.createHash("sha256").update(buf).digest("hex").slice(0, 16)}.${ext}`;
-  return { buf, name };
-}
 
 // src/server/actions.ts
 function assertOpen(meta3) {
@@ -6163,23 +7006,83 @@ function compactMessage(m, assetsDir) {
     ...to != null ? { to } : {},
     ...page != null ? { page } : {},
     ...revision != null ? { revision } : {},
-    ...images?.length ? { images: images.map((n) => import_node_path4.default.join(assetsDir, n)) } : {}
+    ...images?.length ? { images: images.map((n) => import_node_path5.default.join(assetsDir, n)) } : {}
   };
 }
 var isSlideWide = (a) => !!a.slide && !a.quote && !a.sel && !a.rect;
+var isFrameWide = (a) => !!a.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
+function sameFrameComment(t, page, a, text) {
+  const m = t.messages[0];
+  const ok = BOARD_LABELS.find((l3) => l3.id === "ok")?.text;
+  return t.page === page && t.origin === "user" && (!t.resolved || text === ok) && !!t.anchor && isFrameWide(t.anchor) && t.anchor.board?.frame.id === a.board?.frame.id && t.anchor.board?.frame.image === a.board?.frame.image && t.messages.length === 1 && m?.author === "user" && !m.sent && !m.images?.length && m.text === text;
+}
 function sameSlideComment(t, page, a, text) {
   const m = t.messages[0];
   return t.page === page && t.origin === "user" && !t.resolved && !!t.anchor && isSlideWide(t.anchor) && t.anchor.slide?.id === a.slide?.id && t.messages.length === 1 && m?.author === "user" && !m.sent && !m.images?.length && m.text === text;
 }
 function createActions(store, hooks = {}) {
   const { tdir, pageFileOf, mutate } = store;
+  function latestBoard(meta3, page) {
+    const pg = store.pageOf(meta3, page);
+    if (!pg) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
+    const board = readBoard(import_node_fs7.default.readFileSync(pageFileOf(meta3, page, pg.versions), "utf8"));
+    if (!board) throw new HttpError(500, "\u30DC\u30FC\u30C9\u306E\u7248\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u3081\u307E\u305B\u3093\uFF08\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09");
+    return board;
+  }
+  function assertMarksRoom(th, page, frame, add, except) {
+    const used = th.threads.filter(
+      (t) => t.id !== except && t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frame.id && t.anchor.board.frame.image === frame.image
+    ).reduce((n, t) => n + (t.anchor?.board?.marks?.length ?? 0), 0);
+    if (used + add > MARKS_PER_FRAME)
+      throw new HttpError(400, `\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u3001\u3053\u306E\u753B\u50CF\u3078\u306E\u5370\u306F\u3001${MARKS_PER_FRAME} \u500B\u307E\u3067\u3067\u3059\uFF08\u3044\u307E ${used} \u500B\uFF09`);
+  }
+  function boardAnchorOf(meta3, th, page, ref, except) {
+    if (store.pageOf(meta3, page)?.kind !== "board")
+      throw new HttpError(
+        400,
+        `${page} \u306F\u3001\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u30D5\u30EC\u30FC\u30E0\u3078\u306E\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF09`
+      );
+    const board = latestBoard(meta3, page);
+    const frame = board.frames.find((f) => f.id === ref.frame.id);
+    if (!frame) throw new HttpError(400, "\u30D5\u30EC\u30FC\u30E0\u304C\u3001\u6700\u65B0\u7248\u306E\u30DC\u30FC\u30C9\u306B\u3042\u308A\u307E\u305B\u3093");
+    if (frame.image !== ref.frame.image)
+      throw new HttpError(400, "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u753B\u50CF\u306F\u3001\u65B0\u3057\u304F\u306A\u3063\u3066\u3044\u307E\u3059\u3002\u6700\u65B0\u306E\u753B\u50CF\u306B\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044");
+    if (ref.marks?.length) assertMarksRoom(th, page, frame, ref.marks.length, except);
+    return boardRefOf(board, ref);
+  }
+  function normBoardSends(slug, list) {
+    if (list == null) return [];
+    if (!Array.isArray(list) || list.length > BOARD_FRAMES_MAX)
+      throw new HttpError(400, `\u9001\u308B\u753B\u50CF\u306F\u3001\u914D\u5217\u3067\u3001${BOARD_FRAMES_MAX} \u4EF6\u307E\u3067\u3067\u3059`);
+    const seen = /* @__PURE__ */ new Set();
+    return list.map((x2, i) => {
+      const w2 = `boards[${i}]`;
+      if (!x2 || typeof x2 !== "object" || Array.isArray(x2))
+        throw new HttpError(400, `${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      const o = x2;
+      const page = Object.hasOwn(o, "page") ? o.page : void 0;
+      const frame = Object.hasOwn(o, "frame") ? o.frame : void 0;
+      const image = Object.hasOwn(o, "image") ? boardImageName(o.image) : null;
+      const composite = Object.hasOwn(o, "composite") ? o.composite : void 0;
+      if (typeof page !== "string" || typeof frame !== "string" || !BOARD_ID.test(frame) || image === null)
+        throw new HttpError(400, `${w2} \u306F { page, frame, image, composite } \u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      if (typeof composite !== "string" || !IMG_NAME_RE.test(composite))
+        throw new HttpError(400, `${w2}.composite \u306E\u753B\u50CF\u306E\u540D\u524D\u304C\u4E0D\u6B63\u3067\u3059`);
+      if (!import_node_fs7.default.existsSync(import_node_path5.default.join(tdir(slug), "assets", composite)))
+        throw new HttpError(400, `${w2}.composite \u306E\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093`);
+      const key = `${page}\0${frame}\0${image}`;
+      if (seen.has(key)) throw new HttpError(400, `${w2}: \u540C\u3058\u30D5\u30EC\u30FC\u30E0\u30FB\u540C\u3058\u753B\u50CF\u306E\u3001\u9001\u308B\u753B\u50CF\u304C\u30012 \u679A\u3042\u308A\u307E\u3059`);
+      seen.add(key);
+      return { page, frame, image, composite };
+    });
+  }
   function normImages(slug, list) {
     if (list == null) return [];
     if (!Array.isArray(list) || list.length > IMG_MAX_N) throw new HttpError(400, `\u753B\u50CF\u306F ${IMG_MAX_N} \u679A\u307E\u3067\u3067\u3059`);
     const names = [...new Set(list)];
     for (const n of names) {
       if (typeof n !== "string" || !IMG_NAME_RE.test(n)) throw new HttpError(400, "\u753B\u50CF\u306E\u540D\u524D\u304C\u4E0D\u6B63\u3067\u3059");
-      if (!import_node_fs6.default.existsSync(import_node_path4.default.join(tdir(slug), "assets", n))) throw new HttpError(400, "\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093");
+      if (!import_node_fs7.default.existsSync(import_node_path5.default.join(tdir(slug), "assets", n))) throw new HttpError(400, "\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093");
     }
     return names;
   }
@@ -6201,12 +7104,12 @@ function createActions(store, hooks = {}) {
       const { buf, name } = decodeImage(b.data);
       return mutate(b.topic, (meta3) => {
         assertOpen(meta3);
-        const file2 = import_node_path4.default.join(tdir(meta3.slug), "assets", name);
-        if (!import_node_fs6.default.existsSync(file2)) {
-          import_node_fs6.default.mkdirSync(import_node_path4.default.dirname(file2), { recursive: true });
+        const file2 = import_node_path5.default.join(tdir(meta3.slug), "assets", name);
+        if (!import_node_fs7.default.existsSync(file2)) {
+          import_node_fs7.default.mkdirSync(import_node_path5.default.dirname(file2), { recursive: true });
           const tmp = `${file2}.${process.pid}.tmp`;
-          import_node_fs6.default.writeFileSync(tmp, buf);
-          import_node_fs6.default.renameSync(tmp, file2);
+          import_node_fs7.default.writeFileSync(tmp, buf);
+          import_node_fs7.default.renameSync(tmp, file2);
         }
         return { name };
       });
@@ -6219,10 +7122,15 @@ function createActions(store, hooks = {}) {
         if (Number(b.version) !== pg.versions) throw new HttpError(400, "\u6700\u65B0\u7248\u306B\u3060\u3051\u30B3\u30E1\u30F3\u30C8\u3067\u304D\u307E\u3059");
         const text = str(b.text).trim();
         const images = normImages(meta3.slug, b.images);
-        if (!text && !images.length) throw new HttpError(400, "\u30B3\u30E1\u30F3\u30C8\u304C\u7A7A\u3067\u3059");
+        const boardErrs = [];
+        const anchor2 = normAnchor(b.anchor, { errs: boardErrs, w: "anchor.board" });
+        if (boardErrs.length) throw new HttpError(400, boardErrs.join("\n"));
+        if (!text && !images.length && !hasMarks(anchor2)) throw new HttpError(400, "\u30B3\u30E1\u30F3\u30C8\u304C\u7A7A\u3067\u3059");
         const frameMeta = normFrameMeta(b.frameMeta);
-        const anchor2 = normAnchor(b.anchor);
-        const same = anchor2 && isSlideWide(anchor2) && !images.length ? th.threads.find((x2) => sameSlideComment(x2, b.page, anchor2, text)) : void 0;
+        if (anchor2?.board) anchor2.board = boardAnchorOf(meta3, th, b.page, anchor2.board);
+        const same = anchor2 && !images.length ? th.threads.find(
+          (x2) => isSlideWide(anchor2) ? sameSlideComment(x2, b.page, anchor2, text) : isFrameWide(anchor2) && sameFrameComment(x2, b.page, anchor2, text)
+        ) : void 0;
         if (same) return { thread: same.id };
         const t = {
           id: nextId(th, "t"),
@@ -6307,9 +7215,36 @@ function createActions(store, hooks = {}) {
         const m = findUnsentUserMsg(t, b.msg);
         if (m.kind === "answer") throw new HttpError(400, "\u56DE\u7B54\u306F\u9078\u3073\u76F4\u3057\u3066\u304F\u3060\u3055\u3044");
         const text = str(b.text).trim();
-        if (!text && !m.images?.length) throw new HttpError(400, "\u7A7A\u306B\u306F\u3067\u304D\u307E\u305B\u3093");
+        if (!text && !m.images?.length && !(m === t.messages[0] && hasMarks(t.anchor)))
+          throw new HttpError(400, "\u7A7A\u306B\u306F\u3067\u304D\u307E\u305B\u3093");
         m.text = text;
         return {};
+      });
+    },
+    // 未送信のコメントの、書き込みの印（F79）を置き換える：まとめる（前のコメントの印に足す）・消しゴム（残す印だけを渡す）・全部消す（空の配列）。
+    // 人が作った・すべての発言が未送信・ボードのフレームに付いたコメントだけ（**送信済みの印は、消せない**：履歴）。最新版のボードの、同じ画像のフレームにだけ。印は、`normMarks` が検査し、同じ `(page, frame, image)` の合計 60 まで（いまのスレッドの分は、置き換える）
+    marks(b) {
+      return mutate(b.topic, (meta3, th) => {
+        assertOpen(meta3);
+        const t = findThread(th, b.thread);
+        const ref = t.anchor?.board;
+        if (t.origin !== "user" || !t.anchor || !ref)
+          throw new HttpError(
+            400,
+            "\u3053\u306E\u30B3\u30E1\u30F3\u30C8\u306B\u306F\u3001\u66F8\u304D\u8FBC\u307F\u306E\u5370\u3092\u4ED8\u3051\u3089\u308C\u307E\u305B\u3093\uFF08\u4EBA\u304C\u4F5C\u3063\u305F\u3001\u30DC\u30FC\u30C9\u306E\u30D5\u30EC\u30FC\u30E0\u3078\u306E\u30B3\u30E1\u30F3\u30C8\u3060\u3051\uFF09"
+          );
+        if (!t.messages.every((m) => m.author === "user" && !m.sent))
+          throw new HttpError(400, "\u9001\u4FE1\u6E08\u307F\u306E\u30B3\u30E1\u30F3\u30C8\u306E\u5370\u306F\u3001\u5909\u3048\u3089\u308C\u307E\u305B\u3093");
+        if (!Array.isArray(b.marks))
+          throw new HttpError(400, "marks \u306F\u914D\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u5370\u3092\u6D88\u3059\u3068\u304D\u306F\u3001\u7A7A\u306E\u914D\u5217\uFF09");
+        const errs = [];
+        const marks = normMarks(b.marks, "marks", errs);
+        if (errs.length || !marks) throw new HttpError(400, errs.join("\n"));
+        boardAnchorOf(meta3, th, t.page, { frame: ref.frame, marks }, t.id);
+        if (!marks.length && t.messages.every((m) => !m.text && !m.images?.length))
+          throw new HttpError(400, "\u5370\u3092\u6D88\u3059\u3068\u3001\u30B3\u30E1\u30F3\u30C8\u304C\u7A7A\u306B\u306A\u308A\u307E\u3059\u3002\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u3001\u524A\u9664\u3057\u3066\u304F\u3060\u3055\u3044");
+        t.anchor = { ...t.anchor, board: { frame: ref.frame, ...marks.length ? { marks } : {} } };
+        return { thread: t.id };
       });
     },
     // 未送信の自分の発言を消す。最後の発言なら、スレッドごと。**戻せるように、消したものを、サーバーが覚える**（`restore`）。画像のファイル（assets/）は、消さない（どの操作も、消さない）
@@ -6327,7 +7262,7 @@ function createActions(store, hooks = {}) {
       });
       const at2 = Date.now();
       sweep(at2);
-      const undo = (0, import_node_crypto2.randomUUID)();
+      const undo = (0, import_node_crypto3.randomUUID)();
       journal.set(undo, { topic: b.topic, at: at2, round, what });
       return { undo, round };
     },
@@ -6346,6 +7281,8 @@ function createActions(store, hooks = {}) {
         if (w2.kind === "thread") {
           if (!meta3.pages[w2.thread.page]) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
           if (th.threads.some((t2) => t2.id === w2.thread.id)) throw new HttpError(409, "\u3053\u306E\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u3059\u3067\u306B\u3042\u308A\u307E\u3059");
+          const ref = w2.thread.origin === "user" ? w2.thread.anchor?.board : void 0;
+          if (ref?.marks?.length) assertMarksRoom(th, w2.thread.page, ref.frame, ref.marks.length);
           th.threads.splice(Math.min(w2.index, th.threads.length), 0, w2.thread);
           return { thread: w2.thread.id };
         }
@@ -6366,11 +7303,12 @@ function createActions(store, hooks = {}) {
         assertOpen(meta3);
         const t = findThread(th, b.thread);
         if (!t.anchor) throw new HttpError(400, "\u3053\u306E\u30B3\u30E1\u30F3\u30C8\u306B\u306F\u3001\u4ED8\u3051\u76F4\u3059\u4F4D\u7F6E\u304C\u3042\u308A\u307E\u305B\u3093");
+        if (t.anchor.board) throw new HttpError(400, "\u30DC\u30FC\u30C9\u306E\u30D5\u30EC\u30FC\u30E0\u3078\u306E\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u4ED8\u3051\u76F4\u305B\u307E\u305B\u3093");
         const pg = meta3.pages[t.page];
         if (!pg) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
         if (Number(b.version) !== pg.versions) throw new HttpError(400, "\u6700\u65B0\u7248\u306B\u3060\u3051\u4ED8\u3051\u76F4\u305B\u307E\u3059");
         const anchor2 = normAnchor(b.anchor);
-        if (!anchor2 || !(anchor2.quote || anchor2.blockHash || anchor2.blockId))
+        if (!anchor2 || !(anchor2.quote || anchor2.blockHash || anchor2.blockId) || anchor2.board)
           throw new HttpError(400, "\u4ED8\u3051\u76F4\u3059\u4F4D\u7F6E\u304C\u4E0D\u6B63\u3067\u3059");
         t.reanchor = { from: t.anchor, fromVersion: t.version, at: now() };
         t.anchor = anchor2;
@@ -6401,8 +7339,11 @@ function createActions(store, hooks = {}) {
     submit(b) {
       return mutate(b.topic, (meta3, th, written) => {
         assertOpen(meta3);
-        const compact2 = (m) => compactMessage(m, import_node_path4.default.join(tdir(meta3.slug), "assets"));
+        const assets = import_node_path5.default.join(tdir(meta3.slug), "assets");
+        const compact2 = (m) => compactMessage(m, assets);
+        const sends = normBoardSends(meta3.slug, b.boards);
         const items2 = [];
+        const sending = [];
         const files = {};
         for (const t of th.threads) {
           const fresh = t.messages.filter((m) => m.author === "user" && !m.sent);
@@ -6415,6 +7356,7 @@ function createActions(store, hooks = {}) {
             file: pageFileOf(meta3, t.page, pg.versions),
             ...kindEntry(pg.kind ?? "md")
           };
+          sending.push(t);
           items2.push({
             thread: t.id,
             page: t.page,
@@ -6428,13 +7370,17 @@ function createActions(store, hooks = {}) {
               ...t.anchor.rect ? { region: t.anchor.rect } : {},
               ...t.anchor.sel ? { sel: t.anchor.sel } : {},
               ...t.anchor.slide ? { slide: t.anchor.slide } : {},
-              ...t.anchor.flow ? { flow: t.anchor.flow } : {}
+              ...t.anchor.flow ? { flow: t.anchor.flow } : {},
+              ...t.anchor.board ? { board: roundBoardOf(t, th, sends, assets) } : {}
             } : null,
             ...resolveChange ? { userMarked: t.resolved ? "resolved" : "reopened" } : {},
             history: t.messages.filter((m) => !fresh.includes(m)).map(compact2),
             new: fresh.map(compact2)
           });
         }
+        for (const s of sends)
+          if (!sending.some((t) => matchesSend(t, s)))
+            throw new HttpError(400, `\u9001\u308B\u753B\u50CF\u304C\u3001\u9001\u308B\u30B3\u30E1\u30F3\u30C8\u3068\u5408\u3044\u307E\u305B\u3093\uFF08${s.page}\u30FB${s.frame}\uFF09`);
         const note = str(b.note, 5e3).trim();
         if (!items2.length && !note) throw new HttpError(400, "\u9001\u308B\u30B3\u30E1\u30F3\u30C8\u304C\u3042\u308A\u307E\u305B\u3093");
         const round = ++meta3.round;
@@ -6456,9 +7402,9 @@ function createActions(store, hooks = {}) {
           pages: files,
           items: items2
         };
-        const rounds = import_node_path4.default.join(tdir(meta3.slug), "rounds");
+        const rounds = import_node_path5.default.join(tdir(meta3.slug), "rounds");
         written.makeDir(rounds);
-        written.saveJson(import_node_path4.default.join(rounds, `${String(round).padStart(3, "0")}.json`), rec);
+        written.saveJson(import_node_path5.default.join(rounds, `${String(round).padStart(3, "0")}.json`), rec);
         return { round };
       });
     },
@@ -6472,11 +7418,23 @@ function createActions(store, hooks = {}) {
     }
   };
 }
+var matchesSend = (t, s) => sendsMarks(t) && t.page === s.page && t.anchor?.board?.frame.id === s.frame && t.anchor.board.frame.image === s.image;
+function roundBoardOf(t, th, sends, assets) {
+  const ref = t.anchor?.board;
+  const no = sendsMarks(t) ? boardNo(th.threads, t.page, ref.frame.id, t.id) : null;
+  const send = sends.find((s) => matchesSend(t, s));
+  return {
+    frame: ref.frame,
+    ...ref.marks?.length ? { marks: ref.marks } : {},
+    ...no !== null ? { no } : {},
+    ...send ? { composite: import_node_path5.default.join(assets, send.composite) } : {}
+  };
+}
 
 // src/server/app.ts
-var import_node_crypto3 = __toESM(require("node:crypto"), 1);
-var import_node_fs9 = __toESM(require("node:fs"), 1);
-var import_node_path7 = __toESM(require("node:path"), 1);
+var import_node_crypto4 = __toESM(require("node:crypto"), 1);
+var import_node_fs10 = __toESM(require("node:fs"), 1);
+var import_node_path8 = __toESM(require("node:path"), 1);
 var import_node_stream2 = require("node:stream");
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/http-exception.js
@@ -6513,26 +7471,26 @@ var bufferToFormData = (arrayBuffer, contentType2) => {
 };
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/utils/url.js
-var splitPath = (path12) => {
-  const paths = path12.split("/");
+var splitPath = (path13) => {
+  const paths = path13.split("/");
   if (paths[0] === "") paths.shift();
   return paths;
 };
 var splitRoutingPath = (routePath2) => {
-  const { groups, path: path12 } = extractGroupsFromPath(routePath2);
-  const paths = splitPath(path12);
+  const { groups, path: path13 } = extractGroupsFromPath(routePath2);
+  const paths = splitPath(path13);
   return replaceGroupMarks(paths, groups);
 };
-var extractGroupsFromPath = (path12) => {
+var extractGroupsFromPath = (path13) => {
   const groups = [];
-  path12 = path12.replace(/\{[^}]+\}/g, (match2, index2) => {
+  path13 = path13.replace(/\{[^}]+\}/g, (match2, index2) => {
     const mark = `@${index2}`;
     groups.push([mark, match2]);
     return mark;
   });
   return {
     groups,
-    path: path12
+    path: path13
   };
 };
 var replaceGroupMarks = (paths, groups) => {
@@ -6595,12 +7553,12 @@ var getPath = (request) => {
       const queryIndex = url2.indexOf("?", i);
       const hashIndex = url2.indexOf("#", i);
       const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
-      const path12 = url2.slice(start, end);
-      const decoded = tryDecode(path12, decodeURIWithPreservedPercent);
-      if (/%(?![0-9A-Fa-f]{2})/.test(path12)) {
+      const path13 = url2.slice(start, end);
+      const decoded = tryDecode(path13, decodeURIWithPreservedPercent);
+      if (/%(?![0-9A-Fa-f]{2})/.test(path13)) {
         const rewritten = new URL("http://localhost");
         rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
-        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path12.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
+        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path13.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
       }
       return decoded;
     } else if (charCode === 63 || charCode === 35) break;
@@ -6615,9 +7573,9 @@ var mergePath = (base, sub, ...rest) => {
   if (rest.length) sub = mergePath(sub, ...rest);
   return `${base?.[0] === "/" ? "" : "/"}${base}${sub === "/" ? "" : `${base?.at(-1) === "/" ? "" : "/"}${sub?.[0] === "/" ? sub.slice(1) : sub}`}`;
 };
-var checkOptionalParameter = (path12) => {
-  if (path12.charCodeAt(path12.length - 1) !== 63 || !path12.includes(":")) return null;
-  const segments = path12.split("/");
+var checkOptionalParameter = (path13) => {
+  if (path13.charCodeAt(path13.length - 1) !== 63 || !path13.includes(":")) return null;
+  const segments = path13.split("/");
   const results = [];
   let basePath = "";
   segments.forEach((segment) => {
@@ -6931,9 +7889,9 @@ var HonoRequest = class {
   */
   path;
   bodyCache = {};
-  constructor(request, path12 = "/", matchResult = [[]]) {
+  constructor(request, path13 = "/", matchResult = [[]]) {
     this.raw = request;
-    this.path = path12;
+    this.path = path13;
     this.#matchResult = matchResult;
   }
   param(key) {
@@ -7628,14 +8586,14 @@ var UnsupportedPathError = class extends Error {
 var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/utils/mount.js
-var countTrailingSlashes = (path12) => {
-  let index2 = path12.length;
-  while (index2 > 0 && path12.charCodeAt(index2 - 1) === 47) index2--;
-  return path12.length - index2;
+var countTrailingSlashes = (path13) => {
+  let index2 = path13.length;
+  while (index2 > 0 && path13.charCodeAt(index2 - 1) === 47) index2--;
+  return path13.length - index2;
 };
 var getPathPrefixLength = (c, pathPrefix, routePath2) => {
   if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
-  const path12 = c.req.path;
+  const path13 = c.req.path;
   const matchResult = c.req[GET_MATCH_RESULT];
   const paramNames = /* @__PURE__ */ new Set();
   let length = 0;
@@ -7651,8 +8609,8 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
       const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern[1]]] : matchResult[0][c.req.routeIndex][1][pattern[1]];
       length += value.length + 1;
     } else if (pattern || part.endsWith("*")) {
-      const end = path12.indexOf("/", length + 1);
-      length = end === -1 ? path12.length : end;
+      const end = path13.indexOf("/", length + 1);
+      length = end === -1 ? path13.length : end;
     } else length += part.length + 1;
   }
   return length;
@@ -7660,16 +8618,16 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
 var createMountedRequest = (c, pathPrefix, routePath2) => {
   if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
   const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
-  const path12 = c.req.path.slice(prefixLength) || "/";
-  if (prefixLength > c.req.path.length || path12[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path12)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const path13 = c.req.path.slice(prefixLength) || "/";
+  if (prefixLength > c.req.path.length || path13[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path13)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawUrl = c.req.raw.url;
   if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawPathEnd = rawUrl.search(/[?#]/);
   const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
   if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
   const url2 = new URL(rawUrl);
-  url2.pathname = path12.replace(/[\\\t\n\r]/g, encodeURIComponent);
-  if (path12.includes("%")) {
+  url2.pathname = path13.replace(/[\\\t\n\r]/g, encodeURIComponent);
+  if (path13.includes("%")) {
   }
   return new Request(url2, c.req.raw);
 };
@@ -7714,8 +8672,8 @@ var Hono = class Hono2 {
         return this;
       };
     });
-    this.on = (method, path12, ...handlers) => {
-      for (const p of [path12].flat()) {
+    this.on = (method, path13, ...handlers) => {
+      for (const p of [path13].flat()) {
         this.#path = p;
         for (const m of [method].flat()) {
           const methodName = m.toUpperCase();
@@ -7769,8 +8727,8 @@ var Hono = class Hono2 {
   * app.route("/api", app2) // GET /api/user
   * ```
   */
-  route(path12, app) {
-    const subApp = this.basePath(path12);
+  route(path13, app) {
+    const subApp = this.basePath(path13);
     app.routes.map((r) => {
       let handler;
       if (app.errorHandler === errorHandler) handler = r.handler;
@@ -7795,9 +8753,9 @@ var Hono = class Hono2 {
   * const api = new Hono().basePath('/api')
   * ```
   */
-  basePath(path12) {
+  basePath(path13) {
     const subApp = this.#clone();
-    subApp._basePath = mergePath(this._basePath, path12);
+    subApp._basePath = mergePath(this._basePath, path13);
     return subApp;
   }
   /**
@@ -7875,7 +8833,7 @@ var Hono = class Hono2 {
   * })
   * ```
   */
-  mount(path12, applicationHandler, options) {
+  mount(path13, applicationHandler, options) {
     let replaceRequest;
     let optionHandler;
     if (options) {
@@ -7906,18 +8864,18 @@ var Hono = class Hono2 {
       if (res) return res;
       await next();
     };
-    this.#addRoute("ALL", mergePath(path12, "*"), handler);
+    this.#addRoute("ALL", mergePath(path13, "*"), handler);
     return this;
   }
-  #addRoute(method, path12, handler, baseRoutePath) {
-    path12 = mergePath(this._basePath, path12);
+  #addRoute(method, path13, handler, baseRoutePath) {
+    path13 = mergePath(this._basePath, path13);
     const r = {
       basePath: baseRoutePath !== void 0 ? mergePath(this._basePath, baseRoutePath) : this._basePath,
-      path: path12,
+      path: path13,
       method,
       handler
     };
-    this.router.add(method, path12, [handler, r]);
+    this.router.add(method, path13, [handler, r]);
     this.routes.push(r);
   }
   #handleError(err, c) {
@@ -7926,10 +8884,10 @@ var Hono = class Hono2 {
   }
   #dispatch(request, executionCtx, env, method) {
     if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request, executionCtx, env, "GET")))();
-    const path12 = this.getPath(request, { env });
-    const matchResult = this.router.match(method, path12);
+    const path13 = this.getPath(request, { env });
+    const matchResult = this.router.match(method, path13);
     const c = new Context(request, {
-      path: path12,
+      path: path13,
       matchResult,
       env,
       executionCtx,
@@ -8017,19 +8975,19 @@ var createNullObject = () => /* @__PURE__ */ Object.create(null);
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/router/reg-exp-router/matcher.js
 var emptyParam = [];
-function match(method, path12) {
+function match(method, path13) {
   const matchers = this.buildAllMatchers();
-  const match2 = ((method2, path13) => {
+  const match2 = ((method2, path14) => {
     const matcher = matchers[method2] || matchers["ALL"];
-    const staticMatch = matcher[2][path13];
+    const staticMatch = matcher[2][path14];
     if (staticMatch) return staticMatch;
-    const match3 = path13.match(matcher[0]);
+    const match3 = path14.match(matcher[0]);
     if (!match3) return [[], emptyParam];
     const index2 = match3.indexOf("", 1);
     return [matcher[1][index2], match3];
   });
   this.match = match2;
-  return match2(method, path12);
+  return match2(method, path13);
 }
 
 // ../node_modules/.pnpm/hono@4.13.19/node_modules/hono/dist/router/reg-exp-router/node.js
@@ -8122,11 +9080,11 @@ var Trie = class {
   #root = new Node();
   #index = 0;
   paths = createNullObject();
-  insert(path12, isStatic) {
+  insert(path13, isStatic) {
     const keys = [];
     if (isStatic) {
-      this.#root.insert(path12.split(""), -1, [], this.#context, keys);
-      this.paths[path12] = [
+      this.#root.insert(path13.split(""), -1, [], this.#context, keys);
+      this.paths[path13] = [
         -1,
         [],
         keys
@@ -8135,7 +9093,7 @@ var Trie = class {
     }
     const paramAssoc = [];
     const groups = [];
-    let markedPath = path12;
+    let markedPath = path13;
     for (let i = 0; ; ) {
       let replaced = false;
       markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
@@ -8156,7 +9114,7 @@ var Trie = class {
       }
     }
     this.#root.insert(tokens, this.#index, paramAssoc, this.#context, keys);
-    this.paths[path12] = [
+    this.paths[path13] = [
       this.#index++,
       paramAssoc,
       keys
@@ -8209,14 +9167,14 @@ var RegExpRouter = class {
     this.#handlers = { ["ALL"]: [] };
     this.#tries = { ["ALL"]: new Trie() };
   }
-  #insertPath(method, path12) {
+  #insertPath(method, path13) {
     try {
-      this.#tries[method].insert(path12, !/\*|\/:/.test(path12));
+      this.#tries[method].insert(path13, !/\*|\/:/.test(path13));
     } catch (e) {
-      throw e === PATH_ERROR ? new UnsupportedPathError(path12) : e;
+      throw e === PATH_ERROR ? new UnsupportedPathError(path13) : e;
     }
   }
-  add(method, path12, handler) {
+  add(method, path13, handler) {
     const handlers = this.#handlers;
     if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     const tries = this.#tries;
@@ -8225,12 +9183,12 @@ var RegExpRouter = class {
       handlers[method] = [...handlers["ALL"]];
       for (const p in tries["ALL"].paths) this.#insertPath(method, p);
     }
-    if (path12 === "/*") path12 = "*";
+    if (path13 === "/*") path13 = "*";
     const methods = method === "ALL" ? Object.keys(handlers) : [method];
-    const paths = checkOptionalParameter(path12) || [path12];
-    for (const path13 of paths) for (const m of methods) {
-      if (!tries[m].paths[path13]) this.#insertPath(m, path13);
-      handlers[m].push([handler, path13]);
+    const paths = checkOptionalParameter(path13) || [path13];
+    for (const path14 of paths) for (const m of methods) {
+      if (!tries[m].paths[path14]) this.#insertPath(m, path14);
+      handlers[m].push([handler, path14]);
     }
   }
   match = match;
@@ -8246,23 +9204,23 @@ var RegExpRouter = class {
     const staticMap = createNullObject();
     const handlerData = [];
     const [regexp, indexReplacementMap, paramReplacementMap] = trie.buildRegExp();
-    const own4 = createNullObject();
+    const own6 = createNullObject();
     const entries = handlers.map(([h, p], i) => {
-      (own4[p] ??= []).push(i);
+      (own6[p] ??= []).push(i);
       return [h, trie.paths[p][1].reduceRight((map2, [key, varIndex]) => {
         map2[key] = paramReplacementMap[varIndex];
         return map2;
       }, createNullObject())];
     });
-    const wildcards = Object.keys(own4).filter((p) => endsWithWildcard(trie.paths[p][2]));
-    for (const path12 in trie.paths) {
-      const [index2, , keys] = trie.paths[path12];
-      const indexes = [...own4[path12]];
-      for (const p of wildcards) if (p !== path12 && covers(trie.paths[p][2], keys)) indexes.push(...own4[p]);
+    const wildcards = Object.keys(own6).filter((p) => endsWithWildcard(trie.paths[p][2]));
+    for (const path13 in trie.paths) {
+      const [index2, , keys] = trie.paths[path13];
+      const indexes = [...own6[path13]];
+      for (const p of wildcards) if (p !== path13 && covers(trie.paths[p][2], keys)) indexes.push(...own6[p]);
       const data = indexes.sort((a, b) => a - b).map((i) => entries[i]);
       if (index2 === -1) {
         const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
-        staticMap[path12] = [data, last === -1 ? emptyParam : path12.match(regexp).slice(0, last + 1)];
+        staticMap[path13] = [data, last === -1 ? emptyParam : path13.match(regexp).slice(0, last + 1)];
       } else handlerData[index2] = data;
     }
     return [
@@ -8281,15 +9239,15 @@ var SmartRouter = class {
   constructor(init) {
     this.#routers = init.routers;
   }
-  add(method, path12, handler) {
+  add(method, path13, handler) {
     if (!this.#routes) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     this.#routes.push([
       method,
-      path12,
+      path13,
       handler
     ]);
   }
-  match(method, path12) {
+  match(method, path13) {
     if (!this.#routes) throw new Error("Fatal error");
     const routers = this.#routers;
     const routes = this.#routes;
@@ -8300,7 +9258,7 @@ var SmartRouter = class {
       const router = routers[i];
       try {
         for (let i2 = 0, len2 = routes.length; i2 < len2; i2++) router.add(...routes[i2]);
-        res = router.match(method, path12);
+        res = router.match(method, path13);
       } catch (e) {
         if (e instanceof UnsupportedPathError) continue;
         throw e;
@@ -8329,9 +9287,9 @@ var Node3 = class Node4 {
   #patterns = [];
   #pattern;
   #params = emptyParams;
-  insert(method, path12, handler) {
+  insert(method, path13, handler) {
     let curNode = this;
-    const parts = splitRoutingPath(path12);
+    const parts = splitRoutingPath(path13);
     const possibleKeys = /* @__PURE__ */ new Set();
     let i = 0;
     for (const p of parts) {
@@ -8367,11 +9325,11 @@ var Node3 = class Node4 {
       }
     }
   }
-  search(method, path12) {
+  search(method, path13) {
     const handlerSets = [];
     this.#params = emptyParams;
     let curNodes = [this];
-    const parts = splitPath(path12);
+    const parts = splitPath(path13);
     const curNodesQueue = [];
     const len = parts.length;
     let partOffsets = null;
@@ -8407,13 +9365,13 @@ var Node3 = class Node4 {
           if (matcher !== true) {
             if (!partOffsets) {
               partOffsets = [];
-              let offset = path12[0] === "/" ? 1 : 0;
+              let offset = path13[0] === "/" ? 1 : 0;
               for (let p = 0; p < len; p++) {
                 partOffsets[p] = offset;
                 offset += parts[p].length + 1;
               }
             }
-            const restPathString = path12.slice(partOffsets[i]);
+            const restPathString = path13.slice(partOffsets[i]);
             const m = matcher.exec(restPathString);
             if (m) {
               if (!Object.hasOwn(params, name)) params[name] = m[0];
@@ -8454,11 +9412,11 @@ var Node3 = class Node4 {
 var TrieRouter = class {
   name = "TrieRouter";
   #node = new Node3();
-  add(method, path12, handler) {
-    for (const result of checkOptionalParameter(path12) || [path12]) this.#node.insert(method, result, handler);
+  add(method, path13, handler) {
+    for (const result of checkOptionalParameter(path13) || [path13]) this.#node.insert(method, result, handler);
   }
-  match(method, path12) {
-    return this.#node.search(method, path12);
+  match(method, path13) {
+    return this.#node.search(method, path13);
   }
 };
 
@@ -9285,7 +10243,7 @@ __export(util_exports, {
   objectClone: () => objectClone,
   omit: () => omit,
   optionalKeys: () => optionalKeys,
-  own: () => own3,
+  own: () => own5,
   parsedType: () => parsedType,
   partial: () => partial,
   pick: () => pick,
@@ -9464,10 +10422,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path12) {
-  if (!path12)
+function getElementAtPath(obj, path13) {
+  if (!path13)
     return obj;
-  return path12.reduce((acc, key) => acc?.[key], obj);
+  return path13.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -9807,11 +10765,11 @@ function explicitlyAborted(x2, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path12, issues) {
+function prefixIssues(path13, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path12);
+    iss.path.unshift(path13);
     return iss;
   });
 }
@@ -9978,12 +10936,12 @@ function members(proto, table2) {
       defineBound(proto, key, desc.value);
   }
 }
-function own3(inst, key, value, enumerable = true) {
+function own5(inst, key, value, enumerable = true) {
   Object.defineProperty(inst, key, { configurable: true, writable: true, enumerable, value });
   return value;
 }
 function hide(inst, key, value) {
-  return own3(inst, key, value, false);
+  return own5(inst, key, value, false);
 }
 // @__NO_SIDE_EFFECTS__
 function derived(computes, table2) {
@@ -9993,10 +10951,10 @@ function derived(computes, table2) {
       configurable: true,
       enumerable: true,
       get() {
-        return own3(this, key, compute(this));
+        return own5(this, key, compute(this));
       },
       set(value) {
-        own3(this, key, value);
+        own5(this, key, value);
       }
     });
   }
@@ -10006,10 +10964,10 @@ function defineBound(proto, key, fn) {
   Object.defineProperty(proto, key, {
     configurable: true,
     get() {
-      return this == null ? fn : own3(this, key, fn.bind(this));
+      return this == null ? fn : own5(this, key, fn.bind(this));
     },
     set(value) {
-      own3(this, key, value);
+      own5(this, key, value);
     }
   });
 }
@@ -10135,12 +11093,12 @@ function $constructor(name, initializer3, proto, params) {
     inst._zod.traits.add(name);
     initializer3(inst, def);
     if (initialized) {
-      const own4 = Object.getPrototypeOf(inst);
+      const own6 = Object.getPrototypeOf(inst);
       const ctorProto = inst._zod.constr.prototype;
-      let up = own4;
+      let up = own6;
       while (up && up !== ctorProto)
         up = Object.getPrototypeOf(up);
-      const target = up ?? own4;
+      const target = up ?? own6;
       if (!initialized.has(target)) {
         initialized.add(target);
         members(target, protoMembers);
@@ -10273,16 +11231,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path12 = []) => {
+  const processError = (error63, path13 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path12, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path13, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path12, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path12, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
       } else {
-        const fullpath = [...path12, ...issue2.path];
+        const fullpath = [...path13, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -10321,17 +11279,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path12 = []) => {
+  const processError = (error63, path13 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path12, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path13, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path12, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path12, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path13, ...issue2.path]);
       } else {
-        const fullpath = [...path12, ...issue2.path];
+        const fullpath = [...path13, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -10370,8 +11328,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path12 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path12) {
+  const path13 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path13) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -10912,8 +11870,8 @@ var $ZodCheckMaxSize = /* @__PURE__ */ $constructor("$ZodCheckMaxSize", (inst, d
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasSize);
   inst._zod.check = (payload) => {
     const input2 = payload.value;
-    const size = input2.size;
-    if (size <= def.maximum)
+    const size2 = input2.size;
+    if (size2 <= def.maximum)
       return;
     payload.issues.push({
       origin: getSizableOrigin(input2),
@@ -10932,8 +11890,8 @@ var $ZodCheckMinSize = /* @__PURE__ */ $constructor("$ZodCheckMinSize", (inst, d
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasSize);
   inst._zod.check = (payload) => {
     const input2 = payload.value;
-    const size = input2.size;
-    if (size >= def.minimum)
+    const size2 = input2.size;
+    if (size2 >= def.minimum)
       return;
     payload.issues.push({
       origin: getSizableOrigin(input2),
@@ -10952,10 +11910,10 @@ var $ZodCheckSizeEquals = /* @__PURE__ */ $constructor("$ZodCheckSizeEquals", (i
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasSize);
   inst._zod.check = (payload) => {
     const input2 = payload.value;
-    const size = input2.size;
-    if (size === def.size)
+    const size2 = input2.size;
+    if (size2 === def.size)
       return;
-    const tooBig = size > def.size;
+    const tooBig = size2 > def.size;
     payload.issues.push({
       origin: getSizableOrigin(input2),
       ...tooBig ? { code: "too_big", maximum: def.size } : { code: "too_small", minimum: def.size },
@@ -11360,7 +12318,7 @@ var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
     return hide(this, "~standard", standardProps(this));
   },
   set "~standard"(value) {
-    own3(this, "~standard", value);
+    own5(this, "~standard", value);
   }
 });
 var toStandardResult = (r, ctx) => r.issues.length ? { issues: r.issues.map((iss) => finalizeIssue(iss, ctx, config())) } : { value: r.value };
@@ -12006,14 +12964,14 @@ var $ZodDate = /* @__PURE__ */ $constructor("$ZodDate", (inst, def) => {
     return payload;
   };
 });
-function capSize(inst, size) {
+function capSize(inst, size2) {
   const caps = sizeCaps(inst._zod.def.checks);
   if (!caps.length)
     return;
   const cap = Math.min(...caps.map((c) => c[0]));
   const parse4 = inst._zod.parse;
   inst._zod.parse = (payload, ctx) => {
-    const n = size(payload.value);
+    const n = size2(payload.value);
     if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
       for (const [max, ch] of sizeCaps(inst._zod.def.checks)) {
         if (n > max && ch._zod.def.when(payload)) {
@@ -13498,20 +14456,20 @@ function leafPattern(schema) {
     return "(?!)";
   if (minimum !== void 0 || maximum !== void 0)
     return string({ minimum, maximum }).source;
-  const own4 = schema._zod.pattern;
-  return (isInt && own4 === number ? integer : own4)?.source;
+  const own6 = schema._zod.pattern;
+  return (isInt && own6 === number ? integer : own6)?.source;
 }
 function partPattern(schema) {
   const def = schema._zod.def;
-  const own4 = schema._zod.pattern?.source;
+  const own6 = schema._zod.pattern?.source;
   const inner = def.innerType ?? schema._zod.innerType;
   if (inner) {
     const before = inner._zod.pattern?.source;
     const after = partPattern(inner);
-    if (own4 && before && after && after !== before) {
-      return own4.replace(cleanRegex(before), () => cleanRegex(after));
+    if (own6 && before && after && after !== before) {
+      return own6.replace(cleanRegex(before), () => cleanRegex(after));
     }
-    return own4;
+    return own6;
   }
   if (def.options) {
     const sources = def.options.map(partPattern);
@@ -14384,8 +15342,8 @@ var error3 = () => {
         const sizing = getSizing(issue2.origin);
         if (sizing) {
           const maxValue = Number(issue2.maximum);
-          const unit = getBelarusianPlural(maxValue, sizing.unit.one, sizing.unit.few, sizing.unit.many);
-          return `\u0417\u0430\u043D\u0430\u0434\u0442\u0430 \u0432\u044F\u043B\u0456\u043A\u0456: \u0447\u0430\u043A\u0430\u043B\u0430\u0441\u044F, \u0448\u0442\u043E ${issue2.origin ?? "\u0437\u043D\u0430\u0447\u044D\u043D\u043D\u0435"} \u043F\u0430\u0432\u0456\u043D\u043D\u0430 ${sizing.verb} ${adj}${issue2.maximum.toString()} ${unit}`;
+          const unit2 = getBelarusianPlural(maxValue, sizing.unit.one, sizing.unit.few, sizing.unit.many);
+          return `\u0417\u0430\u043D\u0430\u0434\u0442\u0430 \u0432\u044F\u043B\u0456\u043A\u0456: \u0447\u0430\u043A\u0430\u043B\u0430\u0441\u044F, \u0448\u0442\u043E ${issue2.origin ?? "\u0437\u043D\u0430\u0447\u044D\u043D\u043D\u0435"} \u043F\u0430\u0432\u0456\u043D\u043D\u0430 ${sizing.verb} ${adj}${issue2.maximum.toString()} ${unit2}`;
         }
         return `\u0417\u0430\u043D\u0430\u0434\u0442\u0430 \u0432\u044F\u043B\u0456\u043A\u0456: \u0447\u0430\u043A\u0430\u043B\u0430\u0441\u044F, \u0448\u0442\u043E ${issue2.origin ?? "\u0437\u043D\u0430\u0447\u044D\u043D\u043D\u0435"} \u043F\u0430\u0432\u0456\u043D\u043D\u0430 \u0431\u044B\u0446\u044C ${adj}${issue2.maximum.toString()}`;
       }
@@ -14394,8 +15352,8 @@ var error3 = () => {
         const sizing = getSizing(issue2.origin);
         if (sizing) {
           const minValue = Number(issue2.minimum);
-          const unit = getBelarusianPlural(minValue, sizing.unit.one, sizing.unit.few, sizing.unit.many);
-          return `\u0417\u0430\u043D\u0430\u0434\u0442\u0430 \u043C\u0430\u043B\u044B: \u0447\u0430\u043A\u0430\u043B\u0430\u0441\u044F, \u0448\u0442\u043E ${issue2.origin} \u043F\u0430\u0432\u0456\u043D\u043D\u0430 ${sizing.verb} ${adj}${issue2.minimum.toString()} ${unit}`;
+          const unit2 = getBelarusianPlural(minValue, sizing.unit.one, sizing.unit.few, sizing.unit.many);
+          return `\u0417\u0430\u043D\u0430\u0434\u0442\u0430 \u043C\u0430\u043B\u044B: \u0447\u0430\u043A\u0430\u043B\u0430\u0441\u044F, \u0448\u0442\u043E ${issue2.origin} \u043F\u0430\u0432\u0456\u043D\u043D\u0430 ${sizing.verb} ${adj}${issue2.minimum.toString()} ${unit2}`;
         }
         return `\u0417\u0430\u043D\u0430\u0434\u0442\u0430 \u043C\u0430\u043B\u044B: \u0447\u0430\u043A\u0430\u043B\u0430\u0441\u044F, \u0448\u0442\u043E ${issue2.origin} \u043F\u0430\u0432\u0456\u043D\u043D\u0430 \u0431\u044B\u0446\u044C ${adj}${issue2.minimum.toString()}`;
       }
@@ -17022,8 +17980,8 @@ var error24 = () => {
         const sizing = getSizing(issue2.origin);
         if (sizing) {
           const maxValue = Number(issue2.maximum);
-          const unit = getArmenianPlural(maxValue, sizing.unit.one, sizing.unit.many);
-          return `\u0549\u0561\u0583\u0561\u0566\u0561\u0576\u0581 \u0574\u0565\u056E \u0561\u0580\u056A\u0565\u0584\u2024 \u057D\u057A\u0561\u057D\u057E\u0578\u0582\u0574 \u0567, \u0578\u0580 ${withDefiniteArticle(issue2.origin ?? "\u0561\u0580\u056A\u0565\u0584")} \u056F\u0578\u0582\u0576\u0565\u0576\u0561 ${adj}${issue2.maximum.toString()} ${unit}`;
+          const unit2 = getArmenianPlural(maxValue, sizing.unit.one, sizing.unit.many);
+          return `\u0549\u0561\u0583\u0561\u0566\u0561\u0576\u0581 \u0574\u0565\u056E \u0561\u0580\u056A\u0565\u0584\u2024 \u057D\u057A\u0561\u057D\u057E\u0578\u0582\u0574 \u0567, \u0578\u0580 ${withDefiniteArticle(issue2.origin ?? "\u0561\u0580\u056A\u0565\u0584")} \u056F\u0578\u0582\u0576\u0565\u0576\u0561 ${adj}${issue2.maximum.toString()} ${unit2}`;
         }
         return `\u0549\u0561\u0583\u0561\u0566\u0561\u0576\u0581 \u0574\u0565\u056E \u0561\u0580\u056A\u0565\u0584\u2024 \u057D\u057A\u0561\u057D\u057E\u0578\u0582\u0574 \u0567, \u0578\u0580 ${withDefiniteArticle(issue2.origin ?? "\u0561\u0580\u056A\u0565\u0584")} \u056C\u056B\u0576\u056B ${adj}${issue2.maximum.toString()}`;
       }
@@ -17032,8 +17990,8 @@ var error24 = () => {
         const sizing = getSizing(issue2.origin);
         if (sizing) {
           const minValue = Number(issue2.minimum);
-          const unit = getArmenianPlural(minValue, sizing.unit.one, sizing.unit.many);
-          return `\u0549\u0561\u0583\u0561\u0566\u0561\u0576\u0581 \u0583\u0578\u0584\u0580 \u0561\u0580\u056A\u0565\u0584\u2024 \u057D\u057A\u0561\u057D\u057E\u0578\u0582\u0574 \u0567, \u0578\u0580 ${withDefiniteArticle(issue2.origin)} \u056F\u0578\u0582\u0576\u0565\u0576\u0561 ${adj}${issue2.minimum.toString()} ${unit}`;
+          const unit2 = getArmenianPlural(minValue, sizing.unit.one, sizing.unit.many);
+          return `\u0549\u0561\u0583\u0561\u0566\u0561\u0576\u0581 \u0583\u0578\u0584\u0580 \u0561\u0580\u056A\u0565\u0584\u2024 \u057D\u057A\u0561\u057D\u057E\u0578\u0582\u0574 \u0567, \u0578\u0580 ${withDefiniteArticle(issue2.origin)} \u056F\u0578\u0582\u0576\u0565\u0576\u0561 ${adj}${issue2.minimum.toString()} ${unit2}`;
         }
         return `\u0549\u0561\u0583\u0561\u0566\u0561\u0576\u0581 \u0583\u0578\u0584\u0580 \u0561\u0580\u056A\u0565\u0584\u2024 \u057D\u057A\u0561\u057D\u057E\u0578\u0582\u0574 \u0567, \u0578\u0580 ${withDefiniteArticle(issue2.origin)} \u056C\u056B\u0576\u056B ${adj}${issue2.minimum.toString()}`;
       }
@@ -17947,18 +18905,18 @@ var error32 = () => {
         const adj = issue2.inclusive ? "\uC774\uD558" : "\uBBF8\uB9CC";
         const suffix = adj === "\uBBF8\uB9CC" ? "\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4" : "\uC5EC\uC57C \uD569\uB2C8\uB2E4";
         const sizing = getSizing(issue2.origin);
-        const unit = sizing?.unit ?? "\uC694\uC18C";
+        const unit2 = sizing?.unit ?? "\uC694\uC18C";
         if (sizing)
-          return `${issue2.origin ?? "\uAC12"}\uC774 \uB108\uBB34 \uD07D\uB2C8\uB2E4: ${issue2.maximum.toString()}${unit} ${adj}${suffix}`;
+          return `${issue2.origin ?? "\uAC12"}\uC774 \uB108\uBB34 \uD07D\uB2C8\uB2E4: ${issue2.maximum.toString()}${unit2} ${adj}${suffix}`;
         return `${issue2.origin ?? "\uAC12"}\uC774 \uB108\uBB34 \uD07D\uB2C8\uB2E4: ${issue2.maximum.toString()} ${adj}${suffix}`;
       }
       case "too_small": {
         const adj = issue2.inclusive ? "\uC774\uC0C1" : "\uCD08\uACFC";
         const suffix = adj === "\uC774\uC0C1" ? "\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4" : "\uC5EC\uC57C \uD569\uB2C8\uB2E4";
         const sizing = getSizing(issue2.origin);
-        const unit = sizing?.unit ?? "\uC694\uC18C";
+        const unit2 = sizing?.unit ?? "\uC694\uC18C";
         if (sizing) {
-          return `${issue2.origin ?? "\uAC12"}\uC774 \uB108\uBB34 \uC791\uC2B5\uB2C8\uB2E4: ${issue2.minimum.toString()}${unit} ${adj}${suffix}`;
+          return `${issue2.origin ?? "\uAC12"}\uC774 \uB108\uBB34 \uC791\uC2B5\uB2C8\uB2E4: ${issue2.minimum.toString()}${unit2} ${adj}${suffix}`;
         }
         return `${issue2.origin ?? "\uAC12"}\uC774 \uB108\uBB34 \uC791\uC2B5\uB2C8\uB2E4: ${issue2.minimum.toString()} ${adj}${suffix}`;
       }
@@ -19771,8 +20729,8 @@ var error46 = () => {
         const sizing = getSizing(issue2.origin);
         if (sizing) {
           const maxValue = Number(issue2.maximum);
-          const unit = getRussianPlural(maxValue, sizing.unit.one, sizing.unit.few, sizing.unit.many);
-          return `\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435: \u043E\u0436\u0438\u0434\u0430\u043B\u043E\u0441\u044C, \u0447\u0442\u043E ${issue2.origin ?? "\u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435"} \u0431\u0443\u0434\u0435\u0442 \u0438\u043C\u0435\u0442\u044C ${adj}${issue2.maximum.toString()} ${unit}`;
+          const unit2 = getRussianPlural(maxValue, sizing.unit.one, sizing.unit.few, sizing.unit.many);
+          return `\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435: \u043E\u0436\u0438\u0434\u0430\u043B\u043E\u0441\u044C, \u0447\u0442\u043E ${issue2.origin ?? "\u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435"} \u0431\u0443\u0434\u0435\u0442 \u0438\u043C\u0435\u0442\u044C ${adj}${issue2.maximum.toString()} ${unit2}`;
         }
         return `\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435: \u043E\u0436\u0438\u0434\u0430\u043B\u043E\u0441\u044C, \u0447\u0442\u043E ${issue2.origin ?? "\u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435"} \u0431\u0443\u0434\u0435\u0442 ${adj}${issue2.maximum.toString()}`;
       }
@@ -19781,8 +20739,8 @@ var error46 = () => {
         const sizing = getSizing(issue2.origin);
         if (sizing) {
           const minValue = Number(issue2.minimum);
-          const unit = getRussianPlural(minValue, sizing.unit.one, sizing.unit.few, sizing.unit.many);
-          return `\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u0430\u043B\u0435\u043D\u044C\u043A\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435: \u043E\u0436\u0438\u0434\u0430\u043B\u043E\u0441\u044C, \u0447\u0442\u043E ${issue2.origin} \u0431\u0443\u0434\u0435\u0442 \u0438\u043C\u0435\u0442\u044C ${adj}${issue2.minimum.toString()} ${unit}`;
+          const unit2 = getRussianPlural(minValue, sizing.unit.one, sizing.unit.few, sizing.unit.many);
+          return `\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u0430\u043B\u0435\u043D\u044C\u043A\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435: \u043E\u0436\u0438\u0434\u0430\u043B\u043E\u0441\u044C, \u0447\u0442\u043E ${issue2.origin} \u0431\u0443\u0434\u0435\u0442 \u0438\u043C\u0435\u0442\u044C ${adj}${issue2.minimum.toString()} ${unit2}`;
         }
         return `\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u0430\u043B\u0435\u043D\u044C\u043A\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435: \u043E\u0436\u0438\u0434\u0430\u043B\u043E\u0441\u044C, \u0447\u0442\u043E ${issue2.origin} \u0431\u0443\u0434\u0435\u0442 ${adj}${issue2.minimum.toString()}`;
       }
@@ -22629,9 +23587,9 @@ function generateNullableCheck(doc, ctx, schema, accessor, buildsValue = true) {
   doc.write(`}`);
   return outputVar;
 }
-function generateSizeGate(doc, schema, size) {
+function generateSizeGate(doc, schema, size2) {
   for (const [max, check2] of sizeCaps(schema._zod.def.checks)) {
-    doc.write(`if (${size} > ${numericOperand(max, check2._zod.def.check)}) return INVALID;`);
+    doc.write(`if (${size2} > ${numericOperand(max, check2._zod.def.check)}) return INVALID;`);
   }
 }
 function generateArrayCheck(doc, ctx, schema, accessor, buildsValue = true) {
@@ -23767,11 +24725,11 @@ function _minSize(minimum, params) {
   });
 }
 // @__NO_SIDE_EFFECTS__
-function _size(size, params) {
+function _size(size2, params) {
   return new $ZodCheckSizeEquals({
     check: "size_equals",
     ...normalizeParams(params),
-    size
+    size: size2
   });
 }
 // @__NO_SIDE_EFFECTS__
@@ -27020,8 +27978,8 @@ var ZodFile = /* @__PURE__ */ $constructor("ZodFile", (inst, def) => {
   $ZodFile.init(inst, def);
   ZodType.init(inst, def);
   inst._zod.processJSONSchema = (ctx, json3, params) => fileProcessor(inst, ctx, json3, params);
-  inst.min = (size, params) => inst.check(_minSize(size, params));
-  inst.max = (size, params) => inst.check(_maxSize(size, params));
+  inst.min = (size2, params) => inst.check(_minSize(size2, params));
+  inst.max = (size2, params) => inst.check(_maxSize(size2, params));
   inst.mime = (types, params) => inst.check(_mime(Array.isArray(types) ? types : [types], params));
 });
 function file(params) {
@@ -27509,13 +28467,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path12 = ref.slice(1).split("/").filter(Boolean);
-  if (path12.length === 0) {
+  const path13 = ref.slice(1).split("/").filter(Boolean);
+  if (path13.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path12[0] === defsKey) {
-    const key = path12[1] === void 0 ? void 0 : decodeJSONPointerSegment(path12[1]);
+  if (path13[0] === defsKey) {
+    const key = path13[1] === void 0 ? void 0 : decodeJSONPointerSegment(path13[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -28149,21 +29107,21 @@ function visit(schema, fnOrHandlers) {
     const h = fnOrHandlers[node2._zod.def.type];
     return h ? h(node2, rewritten) : node2;
   };
-  const cache = /* @__PURE__ */ new Map();
+  const cache2 = /* @__PURE__ */ new Map();
   function run3(s) {
-    const cached2 = cache.get(s);
+    const cached2 = cache2.get(s);
     if (cached2 === RESOLVING) {
       return new $ZodLazy({
         type: "lazy",
-        getter: () => cache.get(s)
+        getter: () => cache2.get(s)
       });
     }
     if (cached2 !== void 0)
       return cached2;
-    cache.set(s, RESOLVING);
+    cache2.set(s, RESOLVING);
     const inner = mapInner(s);
     const mapped = fn(inner, inner !== s);
-    cache.set(s, mapped);
+    cache2.set(s, mapped);
     return mapped;
   }
   function mapInner(s) {
@@ -28391,7 +29349,8 @@ var reanchorBody = external_exports.object({
 });
 var unreanchorBody = external_exports.object({ topic, thread });
 var resolveBody = external_exports.object({ topic, thread, resolved: external_exports.unknown().optional() });
-var submitBody = external_exports.object({ topic, note: external_exports.unknown().optional() });
+var submitBody = external_exports.object({ topic, note: external_exports.unknown().optional(), boards: external_exports.unknown().optional() });
+var marksBody = external_exports.object({ topic, thread, marks: external_exports.unknown().optional() });
 var endBody = external_exports.object({ topic });
 var progressBody = external_exports.object({ topic, text: external_exports.unknown().optional() });
 var progressClearBody = external_exports.object({ topic });
@@ -28407,6 +29366,7 @@ var apiBodies = {
   unreanchor: unreanchorBody,
   resolve: resolveBody,
   submit: submitBody,
+  marks: marksBody,
   end: endBody,
   progress: progressBody,
   progressClear: progressClearBody
@@ -28443,10 +29403,10 @@ function normProgress(raw2) {
 }
 
 // src/server/appframe.ts
-var import_node_fs7 = __toESM(require("node:fs"), 1);
+var import_node_fs8 = __toESM(require("node:fs"), 1);
 
 // src/server/htmlapp.ts
-var import_node_path5 = __toESM(require("node:path"), 1);
+var import_node_path6 = __toESM(require("node:path"), 1);
 var import_node_worker_threads = require("node:worker_threads");
 var APP_MAX = 200 * 1024;
 var DOC_MAX = 4 * 1024 * 1024;
@@ -28458,7 +29418,7 @@ var AppsError = class extends Error {
   }
   reason;
 };
-var workerFile = () => process.env.RIKAI_HTMLAPP_WORKER || import_node_path5.default.join(__dirname, "rikai-htmlapp-worker.js");
+var workerFile = () => process.env.RIKAI_HTMLAPP_WORKER || import_node_path6.default.join(__dirname, "rikai-htmlapp-worker.js");
 function appsOfAsync(markdown, timeoutMs = TIMEOUT_MS) {
   const { promise: promise2, resolve, reject } = Promise.withResolvers();
   const w2 = new import_node_worker_threads.Worker(workerFile(), {
@@ -28487,7 +29447,7 @@ function appsOfAsync(markdown, timeoutMs = TIMEOUT_MS) {
 var APP_FAIL_MS = 60 * 1e3;
 var APP_WORKERS = 2;
 function createAppFrames(store) {
-  const cache = /* @__PURE__ */ new Map();
+  const cache2 = /* @__PURE__ */ new Map();
   const pending = /* @__PURE__ */ new Map();
   let workers = 0;
   const waiters = [];
@@ -28507,10 +29467,10 @@ function createAppFrames(store) {
   }
   async function appsOfPage(slug, page, v2) {
     const file2 = store.pageFileOf(store.loadMeta(slug), page, v2);
-    const st2 = import_node_fs7.default.statSync(file2);
+    const st2 = import_node_fs8.default.statSync(file2);
     if (st2.size > DOC_MAX) throw new HttpError(413, "\u8CC7\u6599\u304C\u5927\u304D\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093");
     const key = `${slug}/${page}/${v2}`;
-    const hit = cache.get(key);
+    const hit = cache2.get(key);
     if (hit && hit.mtimeMs === st2.mtimeMs && hit.size === st2.size) {
       if (hit.error === void 0) return hit.apps;
       if (Date.now() - hit.at < APP_FAIL_MS) throw new HttpError(422, hit.error);
@@ -28518,7 +29478,7 @@ function createAppFrames(store) {
     const pendingKey = `${key}#${st2.mtimeMs}/${st2.size}`;
     let job = pending.get(pendingKey);
     if (!job) {
-      job = withWorkerSlot(() => appsOfAsync(import_node_fs7.default.readFileSync(file2, "utf8"))).then(
+      job = withWorkerSlot(() => appsOfAsync(import_node_fs8.default.readFileSync(file2, "utf8"))).then(
         (apps) => ({ apps }),
         (e) => ({
           error: e instanceof AppsError && e.reason === "timeout" ? "\u8CC7\u6599\u304C\u8907\u96D1\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093\uFF08\u6642\u9593\u5207\u308C\uFF09" : "\u8CC7\u6599\u304C\u8907\u96D1\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093"
@@ -28529,11 +29489,11 @@ function createAppFrames(store) {
     const r = await job;
     const small = r.error !== void 0 || r.apps.reduce((n, a) => n + a.length, 0) <= 1024 * 1024;
     if (small) {
-      if (cache.size >= 32) {
-        const oldest = cache.keys().next();
-        if (!oldest.done) cache.delete(oldest.value);
+      if (cache2.size >= 32) {
+        const oldest = cache2.keys().next();
+        if (!oldest.done) cache2.delete(oldest.value);
       }
-      cache.set(
+      cache2.set(
         key,
         r.error !== void 0 ? { mtimeMs: st2.mtimeMs, size: st2.size, error: r.error, at: Date.now() } : { mtimeMs: st2.mtimeMs, size: st2.size, apps: r.apps }
       );
@@ -30274,12 +31234,12 @@ var PRINT_FRAME_DOC = `<!doctype html>
 `;
 
 // src/server/watch.ts
-var import_node_fs8 = __toESM(require("node:fs"), 1);
-var import_node_path6 = __toESM(require("node:path"), 1);
+var import_node_fs9 = __toESM(require("node:fs"), 1);
+var import_node_path7 = __toESM(require("node:path"), 1);
 var POLL_MS = 300;
 var DEBOUNCE_MS = 30;
 function createChangeFeed(store, opts = {}) {
-  const watchFn = opts.watch === void 0 ? import_node_fs8.default.watch : opts.watch;
+  const watchFn = opts.watch === void 0 ? import_node_fs9.default.watch : opts.watch;
   const pollMs = opts.pollMs ?? POLL_MS;
   const debounceMs = opts.debounceMs ?? DEBOUNCE_MS;
   const subs = /* @__PURE__ */ new Set();
@@ -30291,15 +31251,15 @@ function createChangeFeed(store, opts = {}) {
     const now2 = /* @__PURE__ */ new Map();
     let dirs = [];
     try {
-      dirs = import_node_fs8.default.readdirSync(store.base, { withFileTypes: true });
+      dirs = import_node_fs9.default.readdirSync(store.base, { withFileTypes: true });
     } catch {
     }
     for (const d of dirs) {
       if (!(d.isDirectory() && PAGE_ID.test(d.name))) continue;
-      const file2 = import_node_path6.default.join(store.base, d.name, "meta.json");
+      const file2 = import_node_path7.default.join(store.base, d.name, "meta.json");
       const prev = known?.get(d.name);
       try {
-        const st2 = import_node_fs8.default.statSync(file2);
+        const st2 = import_node_fs9.default.statSync(file2);
         const sig = `${st2.mtimeMs}:${st2.size}:${st2.ino}`;
         if (prev && prev.sig === sig) {
           now2.set(d.name, prev);
@@ -30411,16 +31371,16 @@ var INDEX_DENIED_TEXT = [
 function serveFile(file2, extra = {}) {
   let st2;
   try {
-    st2 = import_node_fs9.default.statSync(file2);
+    st2 = import_node_fs10.default.statSync(file2);
   } catch {
     return notFoundText();
   }
   if (!st2.isFile()) return notFoundText();
-  const body = import_node_stream2.Readable.toWeb(import_node_fs9.default.createReadStream(file2));
+  const body = import_node_stream2.Readable.toWeb(import_node_fs10.default.createReadStream(file2));
   return new Response(body, {
     status: 200,
     headers: {
-      "Content-Type": MIME[import_node_path7.default.extname(file2).toLowerCase()] ?? "application/octet-stream",
+      "Content-Type": MIME[import_node_path8.default.extname(file2).toLowerCase()] ?? "application/octet-stream",
       "Content-Length": String(st2.size),
       ...BASE_HEADERS,
       ...extra
@@ -30445,14 +31405,14 @@ function decode3(s) {
 function jsonBody(max) {
   return async (c, next) => {
     const chunks = [];
-    let size = 0;
+    let size2 = 0;
     const reader = c.req.raw.body?.getReader();
     if (reader) {
       for (; ; ) {
         const { done, value } = await reader.read();
         if (done) break;
-        size += value.length;
-        if (size > max) {
+        size2 += value.length;
+        if (size2 > max) {
           void reader.cancel();
           throw new HttpError(413, "\u5927\u304D\u3059\u304E\u307E\u3059");
         }
@@ -30487,13 +31447,13 @@ function createApp(opts) {
   const pingMs = opts.pingMs ?? PING_MS;
   const progressTtlMs = opts.progressTtlMs ?? PROGRESS_TTL_MS;
   const progress = createProgressBoard(() => feed.publish({ topics: true }), progressTtlMs);
-  const publicDir = import_node_path7.default.resolve(opts.publicDir);
+  const publicDir = import_node_path8.default.resolve(opts.publicDir);
   const frames = createAppFrames(store);
   const tokenBuf = Buffer.from(token);
   const cookieName = `rikai_t_${port}`;
   const tokenOk = (given) => {
     const g2 = Buffer.from(String(given || ""));
-    return g2.length === tokenBuf.length && import_node_crypto3.default.timingSafeEqual(g2, tokenBuf);
+    return g2.length === tokenBuf.length && import_node_crypto4.default.timingSafeEqual(g2, tokenBuf);
   };
   const hostOf = (c) => (c.req.header("host") ?? "").trim();
   const hostOk = (host) => host === `127.0.0.1:${port}` || host === `localhost:${port}`;
@@ -30590,7 +31550,7 @@ function createApp(opts) {
     const found = store.pageVersionOf(slug, page, v2);
     if (!found) throw new HttpError(404, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
     const { meta: meta3, pg } = found;
-    const text = import_node_fs9.default.readFileSync(store.pageFileOf(meta3, page, v2), "utf8");
+    const text = import_node_fs10.default.readFileSync(store.pageFileOf(meta3, page, v2), "utf8");
     const kind = pg.kind ?? "md";
     switch (kind) {
       case "md":
@@ -30602,12 +31562,17 @@ function createApp(opts) {
         if (!flow) throw new HttpError(500, "\u30D5\u30ED\u30FC\u306E\u7248\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u3081\u307E\u305B\u3093\uFF08\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09");
         return c.json({ kind: "flow", flow }, 200, JSON_HEADERS);
       }
+      case "board": {
+        const board = readBoard(text);
+        if (!board) throw new HttpError(500, "\u30DC\u30FC\u30C9\u306E\u7248\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u3081\u307E\u305B\u3093\uFF08\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09");
+        return c.json({ kind: "board", board }, 200, JSON_HEADERS);
+      }
       default: {
         const unknown3 = kind;
         throw new HttpError(500, `\u77E5\u3089\u306A\u3044\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u3067\u3059: ${String(unknown3)}`);
       }
     }
-  }).post("/attach", ...action(apiBodies.attach, actions.attach, MAX_ATTACH_BODY)).post("/comment", ...action(apiBodies.comment, actions.comment)).post("/reply", ...action(apiBodies.reply, actions.reply)).post("/answer", ...action(apiBodies.answer, actions.answer)).post("/edit", ...action(apiBodies.edit, actions.edit)).post("/delete", ...action(apiBodies.delete, actions.delete)).post("/restore", ...action(apiBodies.restore, actions.restore)).post("/reanchor", ...action(apiBodies.reanchor, actions.reanchor)).post("/unreanchor", ...action(apiBodies.unreanchor, actions.unreanchor)).post("/resolve", ...action(apiBodies.resolve, actions.resolve)).post("/submit", ...action(apiBodies.submit, actions.submit)).post("/end", ...action(apiBodies.end, endTopic)).post("/progress", ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY)).post("/progress/clear", ...action(apiBodies.progressClear, clearProgress2, MAX_PROGRESS_BODY));
+  }).post("/attach", ...action(apiBodies.attach, actions.attach, MAX_ATTACH_BODY)).post("/comment", ...action(apiBodies.comment, actions.comment)).post("/reply", ...action(apiBodies.reply, actions.reply)).post("/answer", ...action(apiBodies.answer, actions.answer)).post("/edit", ...action(apiBodies.edit, actions.edit)).post("/delete", ...action(apiBodies.delete, actions.delete)).post("/restore", ...action(apiBodies.restore, actions.restore)).post("/reanchor", ...action(apiBodies.reanchor, actions.reanchor)).post("/unreanchor", ...action(apiBodies.unreanchor, actions.unreanchor)).post("/resolve", ...action(apiBodies.resolve, actions.resolve)).post("/submit", ...action(apiBodies.submit, actions.submit)).post("/marks", ...action(apiBodies.marks, actions.marks)).post("/end", ...action(apiBodies.end, endTopic)).post("/progress", ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY)).post("/progress/clear", ...action(apiBodies.progressClear, clearProgress2, MAX_PROGRESS_BODY));
   const indexPage = (c) => {
     const host = hostOf(c);
     if (!hostOk(host)) return textResponse(403, "forbidden");
@@ -30619,15 +31584,15 @@ function createApp(opts) {
       });
     }
     if (!tokenOk(parseCookies(c.req.header("cookie")).get(cookieName))) return textResponse(403, INDEX_DENIED_TEXT);
-    return serveFile(import_node_path7.default.join(publicDir, "index.html"), { "Content-Security-Policy": indexCsp(host) });
+    return serveFile(import_node_path8.default.join(publicDir, "index.html"), { "Content-Security-Policy": indexCsp(host) });
   };
   const staticFile = (c) => {
     const p = c.req.path;
-    if (p === FAVICON_PATH) return serveFile(import_node_path7.default.join(publicDir, "favicon.svg"));
+    if (p === FAVICON_PATH) return serveFile(import_node_path8.default.join(publicDir, "favicon.svg"));
     if (!p.startsWith(ASSETS_PREFIX)) return notFoundText();
-    const dir = import_node_path7.default.join(publicDir, "assets");
-    const file2 = import_node_path7.default.resolve(dir, p.slice(ASSETS_PREFIX.length));
-    if (file2 !== dir && !file2.startsWith(dir + import_node_path7.default.sep)) return textResponse(403, "forbidden");
+    const dir = import_node_path8.default.join(publicDir, "assets");
+    const file2 = import_node_path8.default.resolve(dir, p.slice(ASSETS_PREFIX.length));
+    if (file2 !== dir && !file2.startsWith(dir + import_node_path8.default.sep)) return textResponse(403, "forbidden");
     return serveFile(file2);
   };
   const app = new Hono3({
@@ -30671,9 +31636,9 @@ function createApp(opts) {
     const slug = decode3(m[1]);
     checkSlug(slug);
     store.loadMeta(slug);
-    const dir = import_node_path7.default.resolve(store.tdir(slug), "assets");
-    const file2 = import_node_path7.default.resolve(dir, decode3(m[2]));
-    if (!file2.startsWith(dir + import_node_path7.default.sep)) return textResponse(403, "forbidden");
+    const dir = import_node_path8.default.resolve(store.tdir(slug), "assets");
+    const file2 = import_node_path8.default.resolve(dir, decode3(m[2]));
+    if (!file2.startsWith(dir + import_node_path8.default.sep)) return textResponse(403, "forbidden");
     return serveFile(file2, { "Content-Security-Policy": "sandbox" });
   });
   const frameResponse = (doc, csp = APP_CSP) => new Response(doc, {
@@ -30709,8 +31674,8 @@ function createApp(opts) {
       const file2 = store.pageFileOf(meta3, page, v2);
       let html;
       try {
-        if (import_node_fs9.default.statSync(file2).size > PAGE_HTML_MAX) return textResponse(413, "\u30DA\u30FC\u30B8\u304C\u5927\u304D\u3059\u304E\u307E\u3059");
-        html = import_node_fs9.default.readFileSync(file2, "utf8");
+        if (import_node_fs10.default.statSync(file2).size > PAGE_HTML_MAX) return textResponse(413, "\u30DA\u30FC\u30B8\u304C\u5927\u304D\u3059\u304E\u307E\u3059");
+        html = import_node_fs10.default.readFileSync(file2, "utf8");
       } catch (e) {
         if (e.code === "ENOENT") return notFoundText();
         throw e;
@@ -30728,23 +31693,23 @@ function createApp(opts) {
 }
 
 // src/server/port.ts
-var import_node_crypto4 = __toESM(require("node:crypto"), 1);
+var import_node_crypto5 = __toESM(require("node:crypto"), 1);
 var PORT_MIN = 2e4;
 var PORT_MAX = 32767;
 var SPAN = PORT_MAX - PORT_MIN + 1;
 var PORT_TRIES = 8;
 function portCandidates(realRoot, tries = PORT_TRIES) {
-  const start = import_node_crypto4.default.createHash("sha256").update(realRoot).digest().readUInt32BE(0) % SPAN;
+  const start = import_node_crypto5.default.createHash("sha256").update(realRoot).digest().readUInt32BE(0) % SPAN;
   return Array.from({ length: tries }, (_2, i) => PORT_MIN + (start + i) % SPAN);
 }
 
 // src/server/serveInfo.ts
-var import_node_fs10 = __toESM(require("node:fs"), 1);
+var import_node_fs11 = __toESM(require("node:fs"), 1);
 var readServerInfo = (store) => readJSON(store.serverFile(), null);
 var writeServerInfo = (store, info) => writeJSON(store.serverFile(), info, 384);
 function removeServerInfo(store) {
   try {
-    import_node_fs10.default.unlinkSync(store.serverFile());
+    import_node_fs11.default.unlinkSync(store.serverFile());
   } catch {
   }
 }
@@ -30808,11 +31773,11 @@ function listenOn(server, port) {
   return promise2;
 }
 async function startServer(store, options = {}) {
-  const { hooks = {}, publicDir = import_node_path8.default.join(__dirname, "public"), feed = createChangeFeed(store), onRequest } = options;
+  const { hooks = {}, publicDir = import_node_path9.default.join(__dirname, "public"), feed = createChangeFeed(store), onRequest } = options;
   store.ensureBase();
-  const token = import_node_crypto5.default.randomBytes(24).toString("hex");
+  const token = import_node_crypto6.default.randomBytes(24).toString("hex");
   const server = import_node_http3.default.createServer();
-  const port = await listenFirstFree(server, portCandidates(import_node_fs11.default.realpathSync.native(store.root)));
+  const port = await listenFirstFree(server, portCandidates(import_node_fs12.default.realpathSync.native(store.root)));
   const app = createApp({ store, token, port, publicDir, actions: createActions(store, hooks), feed });
   const listener = getRequestListener((req, env) => app.fetch(req, env));
   server.on("request", (incoming, outgoing) => {
@@ -30839,13 +31804,13 @@ function shutdown(store) {
 
 // src/cli/args.ts
 var import_node_child_process = __toESM(require("node:child_process"), 1);
-var import_node_path9 = __toESM(require("node:path"), 1);
+var import_node_path10 = __toESM(require("node:path"), 1);
 var WAIT_TIMEOUT_SEC = 43200;
 var TOPIC_COMMANDS = /* @__PURE__ */ new Set(["new", "open", "poll", "pull", "apply", "progress"]);
 function requireTopic(cmd, slug) {
   if (!slug) throw new HttpError(400, `\u30C8\u30D4\u30C3\u30AF\u540D\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B\uFF1Arikai ${cmd} <topic>\uFF09`);
 }
-var BOOLEAN_FLAGS = /* @__PURE__ */ new Set(["no-open", "view", "html", "flow", "help", "version"]);
+var BOOLEAN_FLAGS = /* @__PURE__ */ new Set(["no-open", "view", "html", "flow", "board", "help", "version"]);
 var SHORT_FLAGS = { "-h": "help", "-v": "version" };
 function parseArgs(argv) {
   const pos = [];
@@ -30868,7 +31833,7 @@ function pollTimeoutSec(flags) {
   return n || WAIT_TIMEOUT_SEC;
 }
 function projectRoot(flags) {
-  if (typeof flags.root === "string" && flags.root) return import_node_path9.default.resolve(flags.root);
+  if (typeof flags.root === "string" && flags.root) return import_node_path10.default.resolve(flags.root);
   try {
     return import_node_child_process.default.execFileSync("git", ["rev-parse", "--show-toplevel"], {
       cwd: process.cwd(),
@@ -30880,7 +31845,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.4.1";
+var VERSION = "0.5.0";
 
 // src/cli/help.ts
 var ROOT_OPT = {
@@ -30897,6 +31862,11 @@ var HTML_OPT = {
 var FLOW_OPT = {
   flag: "--flow",
   text: "\u6A19\u6E96\u5165\u529B\u3092\u3001\u30D5\u30ED\u30FC\uFF08\u30AB\u30FC\u30C9\u3068\u7DDA\u306E\u3064\u306A\u304C\u308A\uFF09\u306E JSON \u3068\u3057\u3066\u8AAD\u3080\uFF08\u5206\u5C90\u30FB\u696D\u52D9\u306E\u6D41\u308C\u30FB\u753B\u9762\u306E\u9077\u79FB\u3002\u5EA7\u6A19\u306F\u66F8\u304B\u306A\u3044\uFF1Arikai \u304C\u81EA\u52D5\u3067\u914D\u7F6E\u3059\u308B\u3002\u30AB\u30FC\u30C9\u306F 200 \u500B\u30FB\u7DDA\u306F 400 \u672C\u307E\u3067\u3002\u65E2\u5B9A: Markdown\uFF09",
+  only: "new"
+};
+var BOARD_OPT = {
+  flag: "--board",
+  text: "\u6A19\u6E96\u5165\u529B\u3092\u3001\u30B9\u30C8\u30FC\u30EA\u30FC\u30DC\u30FC\u30C9\uFF08\u753B\u50CF\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u4E26\u3073\uFF09\u306E JSON \u3068\u3057\u3066\u8AAD\u3080\uFF08\u753B\u9762\u306E\u9077\u79FB\u30FB\u7D75\u30B3\u30F3\u30C6\u30FB\u30C7\u30B6\u30A4\u30F3\u6848\u306E\u4E00\u89A7\u3002\u753B\u50CF\u306F `assets/` \u306B\u7F6E\u304F\uFF1Apng\u30FBjpg\u30FBgif\u30FBwebp\u3002SVG \u306F\u4E0D\u53EF\u3002\u30D5\u30EC\u30FC\u30E0\u306F 100 \u500B\u307E\u3067\u3002\u753B\u50CF\u306F\u3001\u307E\u3060\u306A\u304F\u3066\u3082\u3088\u3044\u3002\u65E2\u5B9A: Markdown\uFF09",
   only: "new"
 };
 var NO_OPEN_OPT = { flag: "--no-open", text: "\u30D6\u30E9\u30A6\u30B6\u3092\u81EA\u52D5\u3067\u958B\u304B\u306A\u3044\uFF08URL \u3060\u3051\u51FA\u3059\uFF09", only: "open" };
@@ -30929,21 +31899,22 @@ var COMMANDS = [
     name: "new",
     group: "make",
     synopsis: "new <topic>",
-    summary: "\u6A19\u6E96\u5165\u529B\u306E Markdown\uFF08--html \u306A\u3089 HTML\u30FB--flow \u306A\u3089\u30D5\u30ED\u30FC\u306E JSON\uFF09\u304B\u3089\u3001\u65B0\u3057\u3044\u30C8\u30D4\u30C3\u30AF\uFF08\u8CC7\u6599\uFF09\u3092\u4F5C\u308B",
-    usage: "new <topic> [--title <\u984C\u540D>] [--source <\u5BFE\u8C61>] [--html | --flow] [--root <dir>]",
+    summary: "\u6A19\u6E96\u5165\u529B\u306E Markdown\uFF08--html \u306A\u3089 HTML\u30FB--flow \u306A\u3089\u30D5\u30ED\u30FC\u306E JSON\u30FB--board \u306A\u3089\u30DC\u30FC\u30C9\u306E JSON\uFF09\u304B\u3089\u3001\u65B0\u3057\u3044\u30C8\u30D4\u30C3\u30AF\uFF08\u8CC7\u6599\uFF09\u3092\u4F5C\u308B",
+    usage: "new <topic> [--title <\u984C\u540D>] [--source <\u5BFE\u8C61>] [--html | --flow | --board] [--root <dir>]",
     detail: [
       "topic \u306F\u3001\u30C8\u30D4\u30C3\u30AF\u306E\u540D\u524D\uFF08\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u300148 \u5B57\u4EE5\u5185\uFF09\u3002\u540C\u3058\u540D\u524D\u304C\u3001\u3059\u3067\u306B\u3042\u308B\u3068\u304D\u30FB\u8CC7\u6599\u304C\u7A7A\u306E\u3068\u304D\u306F\u3001\u5931\u6557\u3059\u308B\u3002",
       "`--html` \u3092\u4ED8\u3051\u308B\u3068\u3001\u6A19\u6E96\u5165\u529B\u306F\u3001\u5B8C\u5168\u306A HTML\uFF08`<!doctype html>` \u304B\u3089\uFF09\u306E\u30DA\u30FC\u30B8\u3068\u3057\u3066\u8AAD\u3080\u3002\u753B\u9762\u3067\u306F\u3001\u9694\u96E2\u3057\u305F\u67A0\u306B\u3001\u30DA\u30FC\u30B8\u5168\u4F53\u304C\u51FA\u308B\uFF08\u67A0\u306E\u4E2D\u306E JavaScript \u306F\u52D5\u304F\u304C\u3001\u5916\u3078\u901A\u4FE1\u3067\u304D\u305A\u3001\u753B\u9762\u306B\u3082\u89E6\u308C\u306A\u3044\uFF09\u3002\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u306F\u3001\u4F5C\u3063\u305F\u3068\u304D\u306B\u6C7A\u307E\u308A\u3001\u5909\u3048\u3089\u308C\u306A\u3044\uFF08\u76F4\u3059\u3068\u304D\u306F\u3001`apply` \u306E `revisions[].html` \u306B\u5168\u6587\u3092\u6E21\u3059\uFF09\u3002",
       '`--flow` \u3092\u4ED8\u3051\u308B\u3068\u3001\u6A19\u6E96\u5165\u529B\u306F\u3001\u30D5\u30ED\u30FC\uFF08\u30AB\u30FC\u30C9\u3068\u7DDA\u306E\u3064\u306A\u304C\u308A\uFF09\u306E JSON `{"direction": "TB"\uFF08\u7701\u7565\u53EF\u3002\u65E2\u5B9A\u306F TB\uFF1D\u4E0A\u304B\u3089\u4E0B\u3002LR \u306F\u77ED\u3044\u76F4\u7DDA\u306E\u624B\u9806\u5411\u3051\uFF09, "cards": [{"id", "kind"?, "title", "summary"?, "tag"?, "tone"?, "page"?}], "edges": [{"from", "to", "label"?, "condition"?, "id"?}]}` \u3068\u3057\u3066\u8AAD\u3080\u3002\u5EA7\u6A19\u306F\u66F8\u304B\u306A\u3044\uFF08rikai \u304C\u81EA\u52D5\u3067\u914D\u7F6E\u3059\u308B\uFF09\u3002\u691C\u67FB\u3057\u3066\u3001\u4FDD\u5B58\u3059\u308B\u5F62\uFF08`v1.flow.json`\uFF09\u3067\u66F8\u304F\u3002\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u306F\u3001\u4F5C\u3063\u305F\u3068\u304D\u306B\u6C7A\u307E\u308A\u3001\u5909\u3048\u3089\u308C\u306A\u3044\uFF08\u76F4\u3059\u3068\u304D\u306F\u3001`apply` \u306E `revisions[].flow` \u306B\u5168\u6587\u3092\u6E21\u3059\uFF09\u3002`--html` \u3068\u306F\u3001\u540C\u6642\u306B\u6307\u5B9A\u3067\u304D\u306A\u3044\u3002',
+      '`--board` \u3092\u4ED8\u3051\u308B\u3068\u3001\u6A19\u6E96\u5165\u529B\u306F\u3001\u30B9\u30C8\u30FC\u30EA\u30FC\u30DC\u30FC\u30C9\uFF08\u753B\u50CF\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u4E26\u3073\uFF09\u306E JSON `{"aspect"?: "4:3"\uFF08\u65E2\u5B9A\uFF09\u304B "16:9"\u30FB"3:4"\u30FB"9:16"\u30FB"1:1", "frames": [{"id", "image", "title", "caption"?, "note"?, "change"?}]}` \u3068\u3057\u3066\u8AAD\u3080\u3002`image` \u306F\u3001`assets/` \u306E\u76F4\u4E0B\u306E\u753B\u50CF\u306E\u540D\u524D\uFF08png\u30FBjpg\u30FBgif\u30FBwebp\u3002SVG \u306F\u4F7F\u3048\u306A\u3044\uFF09\u3002\u5EA7\u6A19\u30FB\u5370\u306F\u66F8\u3051\u306A\u3044\uFF08\u5370\u306F\u3001\u4EBA\u304C\u753B\u9762\u3067\u66F8\u304F\uFF09\u3002**`new` \u306F\u3001\u753B\u50CF\u304C\u307E\u3060\u306A\u304F\u3066\u3088\u3044**\uFF08`assets/` \u306B\u3042\u308B\u3082\u306E\u306F\u3001`apply` \u3068\u540C\u3058\u306B\u691C\u67FB\u3057\u3066\u3001v1 \u304B\u3089\u51FA\u3059\u3002\u306A\u3044\u3082\u306E\u306F\u3001\u540D\u524D\u306E\u898F\u5247\u3060\u3051\u3092\u691C\u67FB\u3059\u308B\uFF09\uFF1A\u753B\u50CF\u3092\u5148\u306B `.rikai/<topic>/assets/` \u306B\u7F6E\u3044\u3066\u304B\u3089 `new` \u3059\u308C\u3070\u3001v1 \u304B\u3089\u753B\u50CF\u304C\u51FA\u308B\u3002\u3042\u3068\u304B\u3089\u7F6E\u3044\u305F\u753B\u50CF\u306F\u3001`apply` \u306E `revisions[].board` \u306B\u5168\u6587\u3092\u6E21\u3057\u3066\u3001\u65B0\u3057\u3044\u7248\u306B\u3059\u308B\uFF08`apply` \u306F\u3001\u753B\u50CF\u306E\u5B58\u5728\u30FB\u5F62\u5F0F\u30FB\u5927\u304D\u3055\u3092\u3001\u3059\u3079\u3066\u691C\u67FB\u3057\u3066\u3001\u30B5\u30FC\u30D0\u30FC\u304C `asset` \u3092\u4ED8\u3051\u308B\uFF09\u3002\u691C\u67FB\u3057\u3066\u3001\u4FDD\u5B58\u3059\u308B\u5F62\uFF08`v1.board.json`\uFF09\u3067\u66F8\u304F\u3002\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u306F\u3001\u4F5C\u3063\u305F\u3068\u304D\u306B\u6C7A\u307E\u308A\u3001\u5909\u3048\u3089\u308C\u306A\u3044\u3002`--html`\u30FB`--flow` \u3068\u306F\u3001\u540C\u6642\u306B\u6307\u5B9A\u3067\u304D\u306A\u3044\u3002',
       "\u4F5C\u3063\u305F\u3042\u3068\u3001`rikai open <topic>` \u3067\u3001\u30D6\u30E9\u30A6\u30B6\u306B\u51FA\u3059\u3002"
     ],
-    options: [TITLE_OPT, SOURCE_OPT, HTML_OPT, FLOW_OPT, ROOT_OPT],
+    options: [TITLE_OPT, SOURCE_OPT, HTML_OPT, FLOW_OPT, BOARD_OPT, ROOT_OPT],
     input: [
-      "\u6A19\u6E96\u5165\u529B\uFF1A\u8CC7\u6599\u306E Markdown\uFF08`--html` \u306A\u3089 HTML\u30FB`--flow` \u306A\u3089 Flow JSON\uFF09\uFF08\u5FC5\u9808\u3002\u30D2\u30A2\u30C9\u30AD\u30E5\u30E1\u30F3\u30C8\u304B\u3001\u30EA\u30C0\u30A4\u30EC\u30AF\u30C8\u3067\u6E21\u3059\uFF09"
+      "\u6A19\u6E96\u5165\u529B\uFF1A\u8CC7\u6599\u306E Markdown\uFF08`--html` \u306A\u3089 HTML\u30FB`--flow` \u306A\u3089 Flow JSON\u30FB`--board` \u306A\u3089 Board JSON\uFF09\uFF08\u5FC5\u9808\u3002\u30D2\u30A2\u30C9\u30AD\u30E5\u30E1\u30F3\u30C8\u304B\u3001\u30EA\u30C0\u30A4\u30EC\u30AF\u30C8\u3067\u6E21\u3059\uFF09"
     ],
     output: [
-      '{"ok": true, "topic", "dir", "rootPage", "assets"}   --html \u306E\u3068\u304D\u306F "kind": "html"\u30FB--flow \u306E\u3068\u304D\u306F "kind": "flow" \u3082\u4ED8\u304F',
-      "  dir \u2026 \u30C8\u30D4\u30C3\u30AF\u306E\u4FDD\u5B58\u5148\uFF08.rikai/<topic>/\uFF09  rootPage \u2026 \u6700\u521D\u306E\u30DA\u30FC\u30B8\uFF08v1.md\u3002--html \u306A\u3089 v1.html\u30FB--flow \u306A\u3089 v1.flow.json\uFF09  assets \u2026 \u753B\u50CF\u306A\u3069\u3092\u7F6E\u304F\u5834\u6240",
+      '{"ok": true, "topic", "dir", "rootPage", "assets"}   --html \u306E\u3068\u304D\u306F "kind": "html"\u30FB--flow \u306E\u3068\u304D\u306F "kind": "flow"\u30FB--board \u306E\u3068\u304D\u306F "kind": "board" \u3082\u4ED8\u304F',
+      "  dir \u2026 \u30C8\u30D4\u30C3\u30AF\u306E\u4FDD\u5B58\u5148\uFF08.rikai/<topic>/\uFF09  rootPage \u2026 \u6700\u521D\u306E\u30DA\u30FC\u30B8\uFF08v1.md\u3002--html \u306A\u3089 v1.html\u30FB--flow \u306A\u3089 v1.flow.json\u30FB--board \u306A\u3089 v1.board.json\uFF09  assets \u2026 \u753B\u50CF\u306A\u3069\u3092\u7F6E\u304F\u5834\u6240",
       FAIL
     ],
     examples: [
@@ -30956,6 +31927,10 @@ var COMMANDS = [
       {
         note: "\u30D5\u30ED\u30FC\uFF08\u30AB\u30FC\u30C9\u3068\u7DDA\u306E\u3064\u306A\u304C\u308A\uFF09\u3068\u3057\u3066\u6E21\u3059",
         cmd: ['rikai new expense-flow --title "\u7D4C\u8CBB\u306E\u7533\u8ACB" --flow < flow.json']
+      },
+      {
+        note: "\u30B9\u30C8\u30FC\u30EA\u30FC\u30DC\u30FC\u30C9\uFF08\u753B\u50CF\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u4E26\u3073\uFF09\u3068\u3057\u3066\u6E21\u3059",
+        cmd: ['rikai new onboarding --title "\u6700\u521D\u306E\u8D77\u52D5" --board < board.json']
       }
     ],
     see: "open"
@@ -31031,7 +32006,7 @@ var COMMANDS = [
     options: [POLL_TIMEOUT_OPT, ROOT_OPT],
     output: [
       "1 \u3064\u306E JSON\u3002status \u3067\u3001\u6B21\u306E 3 \u3064\u306B\u5206\u304B\u308C\u308B\uFF1A",
-      '  "feedback" \u2026 \u30B3\u30E1\u30F3\u30C8\u304C\u5C4A\u3044\u305F\u3002round\u30FBitems\uFF08\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306E\u3001\u30B9\u30EC\u30C3\u30C9\u30FB\u6587\u8108\u30FB\u65B0\u3057\u3044\u767A\u8A00\u3002anchor.where \u306F\u3001\u30B3\u30E1\u30F3\u30C8\u3092\u4ED8\u3051\u305F\u7248\u306E vN.md \u306E\u884C\u306A\u3069\u306E\u3001\u4F4D\u7F6E\u306E\u624B\u304C\u304B\u308A\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F vN.html \u306E\u884C\u3014block \u306F\u4ED8\u304B\u306A\u3044\u3002\u898B\u3064\u304B\u3089\u306A\u3051\u308C\u3070\u4ED8\u304B\u306A\u3044\u3015\u30FB\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306F vN.flow.json \u306E\u3001\u4ED8\u3051\u5148\u306E\u30AB\u30FC\u30C9\u30FB\u7DDA\u306E\u884C\u3002anchor.flow \u306F\u3001\u4ED8\u3051\u5148\uFF1A{kind: card \u304B edge, id, \u2026}\uFF09\u30FBpages\uFF08\u30DA\u30FC\u30B8\u3054\u3068\u306E\u984C\u30FB\u7248\u30FB\u30D5\u30A1\u30A4\u30EB\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u304C vN.html \u3067\u3001kind: "html" \u304C\u4ED8\u304F\u3002\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306F vN.flow.json \u3067\u3001kind: "flow"\uFF09\u30FBoverallNote\uFF08\u5168\u4F53\u3078\u306E\u4F1D\u8A00\uFF09\u306A\u3069\u3092\u542B\u3080',
+      '  "feedback" \u2026 \u30B3\u30E1\u30F3\u30C8\u304C\u5C4A\u3044\u305F\u3002round\u30FBitems\uFF08\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u306E\u3001\u30B9\u30EC\u30C3\u30C9\u30FB\u6587\u8108\u30FB\u65B0\u3057\u3044\u767A\u8A00\u3002anchor.where \u306F\u3001\u30B3\u30E1\u30F3\u30C8\u3092\u4ED8\u3051\u305F\u7248\u306E vN.md \u306E\u884C\u306A\u3069\u306E\u3001\u4F4D\u7F6E\u306E\u624B\u304C\u304B\u308A\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F vN.html \u306E\u884C\u3014block \u306F\u4ED8\u304B\u306A\u3044\u3002\u898B\u3064\u304B\u3089\u306A\u3051\u308C\u3070\u4ED8\u304B\u306A\u3044\u3015\u30FB\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306F vN.flow.json \u306E\u3001\u4ED8\u3051\u5148\u306E\u30AB\u30FC\u30C9\u30FB\u7DDA\u306E\u884C\u3002anchor.flow \u306F\u3001\u4ED8\u3051\u5148\uFF1A{kind: card \u304B edge, id, \u2026}\u30FB\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u306F vN.board.json \u306E\u3001\u4ED8\u3051\u5148\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u884C\u3002anchor.board \u306F\u3001\u4ED8\u3051\u5148\u306E\u30D5\u30EC\u30FC\u30E0\u3068\u66F8\u304D\u8FBC\u307F\u306E\u5370\uFF1A{frame: {id, image, n, title, rev}, olderImage?\uFF08\u5370\u304C\u3001\u524D\u306E\u753B\u50CF\u306E\u3082\u306E\uFF09, no?\uFF08\u305D\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u3001\u5370\u306E\u3042\u308B\u30B3\u30E1\u30F3\u30C8\u306E\u756A\u53F7\uFF09, composite?\uFF08\u5370\u3068\u756A\u53F7\u3092\u91CD\u306D\u305F\u753B\u50CF\u306E\u7D76\u5BFE\u30D1\u30B9\u3002\u753B\u50CF\u3068\u3057\u3066\u958B\u3044\u3066\u8AAD\u3080\uFF09, marks?: [{kind: pen\u30FBarrow\u30FBrect\u30FBellipse\u30FBpin, color, width, points\u30140\u301C1\u3002\u5DE6\u4E0A\u304C (0,0)\u3015, bbox, at\u30143\xD73 \u306E\u4F4D\u7F6E\u306E\u8A00\u8449\u3015, text?\u3014pin\u3015}]}\u3002\u30DA\u30F3\u306F\u3001points \u306E\u4EE3\u308F\u308A\u306B pointsCount\u30FBpath\uFF088 \u70B9\u307E\u3067\uFF09\u304C\u4ED8\u304F\uFF09\u30FBpages\uFF08\u30DA\u30FC\u30B8\u3054\u3068\u306E\u984C\u30FB\u7248\u30FB\u30D5\u30A1\u30A4\u30EB\u3002HTML \u306E\u30DA\u30FC\u30B8\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u304C vN.html \u3067\u3001kind: "html" \u304C\u4ED8\u304F\u3002\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306F vN.flow.json \u3067\u3001kind: "flow"\u3002\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u306F vN.board.json \u3067\u3001kind: "board"\uFF09\u30FBoverallNote\uFF08\u5168\u4F53\u3078\u306E\u4F1D\u8A00\uFF09\u306A\u3069\u3092\u542B\u3080',
       '  "closed"   \u2026 \u30E6\u30FC\u30B6\u30FC\u304C\u300C\u7D42\u4E86\u300D\u3092\u62BC\u3057\u305F',
       '  "timeout"  \u2026 --timeout \u306E\u9593\u306B\u3001\u5C4A\u304B\u306A\u304B\u3063\u305F\u3002\u3082\u3046\u4E00\u5EA6 poll \u3059\u308B',
       FAIL
@@ -31105,15 +32080,16 @@ var COMMANDS = [
       "\u6A19\u6E96\u5165\u529B\uFF1AJSON\uFF08\u30AD\u30FC\u306F\u3001\u3059\u3079\u3066\u7701\u7565\u3067\u304D\u308B\uFF09",
       "  round        \u51E6\u7406\u3059\u308B round \u306E\u756A\u53F7\uFF08\u672A\u51E6\u7406\u306E round \u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001\u5FC5\u9808\uFF09",
       "  replies[]    \u30B9\u30EC\u30C3\u30C9\u3078\u306E\u8FD4\u4FE1\uFF1A{thread, body, page?, ask?}",
-      "  revisions[]  \u8CC7\u6599\u306E\u65B0\u3057\u3044\u7248\uFF08\u5168\u6587\uFF09\uFF1A{page, markdown, title?}\uFF08HTML \u306E\u30DA\u30FC\u30B8\u306F {page, html, title?}\u30FB\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306F {page, flow, title?}\uFF1Aflow \u306F\u3001JSON \u306E\u300C\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u300D\uFF09",
-      "  pages[]      \u5B50\u30DA\u30FC\u30B8\uFF1A{id, title, markdown, parent?}\uFF08HTML \u306E\u30DA\u30FC\u30B8\u306F {id, title, html, parent?}\u30FB\u30D5\u30ED\u30FC\u306F {id, title, flow, parent?}\uFF09\u3002markdown\u30FBhtml\u30FBflow \u306F\u3001\u3069\u308C\u304B 1 \u3064\u3002\u30D5\u30ED\u30FC\u306E\u30AB\u30FC\u30C9\u306E page \u306F\u3001\u65E2\u5B58\u306E\u30DA\u30FC\u30B8\u304B\u3001\u540C\u3058\u5165\u529B\u3067\u4F5C\u308B\u30DA\u30FC\u30B8\u306E ID",
-      '  threads[]    AI \u304B\u3089\u59CB\u3081\u308B\u30B9\u30EC\u30C3\u30C9\uFF08\u78BA\u8A8D\u306E\u8CEA\u554F\u306A\u3069\uFF09\uFF1A{page, body, anchor?, ask?, link?}\uFF08\u30D5\u30ED\u30FC\u306E\u30AB\u30FC\u30C9\u30FB\u7DDA\u3092\u6307\u3059\u306A\u3089 anchor: {flow: {kind: "card" \u304B "edge", id}}\uFF09'
+      "  revisions[]  \u8CC7\u6599\u306E\u65B0\u3057\u3044\u7248\uFF08\u5168\u6587\uFF09\uFF1A{page, markdown, title?}\uFF08HTML \u306E\u30DA\u30FC\u30B8\u306F {page, html, title?}\u30FB\u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u306F {page, flow, title?}\u30FB\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u306F {page, board, title?}\uFF1Aflow\u30FBboard \u306F\u3001JSON \u306E\u300C\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u300D\u3002\u30DC\u30FC\u30C9\u306E\u753B\u50CF\u306F\u3001\u5148\u306B `assets/` \u306B\u7F6E\u304F\u3002\u540C\u3058\u540D\u524D\u306E\u753B\u50CF\u306E\u4E2D\u8EAB\u306F\u5909\u3048\u306A\u3044\uFF1A\u5909\u3048\u308B\u3068\u304D\u306F\u3001\u65B0\u3057\u3044\u540D\u524D\u3067\u51FA\u3059\u3014\u30D5\u30EC\u30FC\u30E0\u306E id \u306F\u540C\u3058\u307E\u307E\u3015\uFF09",
+      "  pages[]      \u5B50\u30DA\u30FC\u30B8\uFF1A{id, title, markdown, parent?}\uFF08HTML \u306E\u30DA\u30FC\u30B8\u306F {id, title, html, parent?}\u30FB\u30D5\u30ED\u30FC\u306F {id, title, flow, parent?}\u30FB\u30DC\u30FC\u30C9\u306F {id, title, board, parent?}\uFF09\u3002markdown\u30FBhtml\u30FBflow\u30FBboard \u306F\u3001\u3069\u308C\u304B 1 \u3064\u3002\u30D5\u30ED\u30FC\u306E\u30AB\u30FC\u30C9\u306E page \u306F\u3001\u65E2\u5B58\u306E\u30DA\u30FC\u30B8\u304B\u3001\u540C\u3058\u5165\u529B\u3067\u4F5C\u308B\u30DA\u30FC\u30B8\u306E ID",
+      '  threads[]    AI \u304B\u3089\u59CB\u3081\u308B\u30B9\u30EC\u30C3\u30C9\uFF08\u78BA\u8A8D\u306E\u8CEA\u554F\u306A\u3069\uFF09\uFF1A{page, body, anchor?, ask?, link?}\uFF08\u30D5\u30ED\u30FC\u306E\u30AB\u30FC\u30C9\u30FB\u7DDA\u3092\u6307\u3059\u306A\u3089 anchor: {flow: {kind: "card" \u304B "edge", id}}\u30FB\u30DC\u30FC\u30C9\u306E\u30D5\u30EC\u30FC\u30E0\u3092\u6307\u3059\u306A\u3089 anchor: {board: {frame: {id}, marks?: [{kind, points, color?, width?, text?}]}}\u3002\u5370\u306F 4 \u3064\u307E\u3067\u30FBpen \u306F\u4F7F\u3048\u306A\u3044\uFF09'
     ],
     output: [
       '{"ok": true, "handledRounds", "newPages", "revised", "repliedThreads", "newThreads"}',
       "  \u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308B\u3068\u304D\u306F\u3001unansweredThreads \u3068 warning \u3082\u4ED8\u304F",
       "  \u8CC7\u6599\u3092\u76F4\u3057\u305F\uFF08revisions\uFF09\u30DA\u30FC\u30B8\u3067\u3001\u30B3\u30E1\u30F3\u30C8\u306E\u4F4D\u7F6E\u304C\u3001\u65B0\u3057\u3044\u7248\u3067\u305D\u306E\u307E\u307E\u898B\u3064\u304B\u3089\u306A\u304F\u306A\u3063\u305F\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308B\u3068\u304D\u306F\u3001follow[]\uFF08{thread, page, state, reason, score}\uFF09\u3082\u4ED8\u304F",
       "  \u30D5\u30ED\u30FC\u306E\u30DA\u30FC\u30B8\u3092\u76F4\u3057\u305F\u3068\u304D\u306F\u3001flow[]\uFF08{page, version, cards:{kept, added, removed}, edges:{\u2026}, commented:[{thread, kind, id, state: kept \u304B removed}]}\uFF09\u3082\u4ED8\u304F\u3002\u30B3\u30E1\u30F3\u30C8\u306E\u3042\u308B\u30AB\u30FC\u30C9\u30FB\u7DDA\u304C removed \u306A\u3089\u3001\u8FD4\u4FE1\u3067\u7406\u7531\u3092\u66F8\u304F",
+      "  \u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u3092\u76F4\u3057\u305F\u3068\u304D\u306F\u3001board[]\uFF08{page, version, frames:{kept, added, removed, imageChanged, reordered}, commented:[{thread, frame, state: kept\u30FBimageChanged\u30FBremoved \u306E\u3069\u308C\u304B}]}\uFF09\u3082\u4ED8\u304F\u3002removed\u30FBimageChanged \u306A\u3089\u3001\u8FD4\u4FE1\u3067\u3001\u7406\u7531\u30FB\u76F4\u3057\u305F\u3053\u3068\u3092\u66F8\u304F",
       '\u691C\u67FB\u306B\u5931\u6557\u3057\u305F\u3068\u304D\u306F\u3001\u4F55\u3082\u66F8\u304B\u305A\u306B {"ok": false, "errors": [\u7406\u7531\u2026]} \u3092\u51FA\u3057\u3066\u3001\u7D42\u4E86\u30B3\u30FC\u30C9 1 \u3067\u7D42\u308F\u308B\u3002'
     ],
     examples: [
@@ -31204,6 +32180,7 @@ function topHelp(color) {
         SOURCE_OPT,
         HTML_OPT,
         FLOW_OPT,
+        BOARD_OPT,
         NO_OPEN_OPT,
         VIEW_OPT,
         TIMEOUT_OPT,
@@ -31295,9 +32272,9 @@ async function readStdin(input2 = process.stdin) {
 
 // src/cli/viewer.ts
 var import_node_child_process2 = __toESM(require("node:child_process"), 1);
-var import_node_fs12 = __toESM(require("node:fs"), 1);
+var import_node_fs13 = __toESM(require("node:fs"), 1);
 var import_node_http4 = __toESM(require("node:http"), 1);
-var import_node_path10 = __toESM(require("node:path"), 1);
+var import_node_path11 = __toESM(require("node:path"), 1);
 var SELF = process.argv[1];
 function pingServer(info) {
   return new Promise((resolve) => {
@@ -31369,7 +32346,7 @@ async function ensureServer(store) {
   const cur = await runningServer(store);
   if (cur) return cur;
   removeServerInfo(store);
-  const log = import_node_fs12.default.openSync(import_node_path10.default.join(store.base, ".server.log"), "a");
+  const log = import_node_fs13.default.openSync(import_node_path11.default.join(store.base, ".server.log"), "a");
   const child = import_node_child_process2.default.spawn(process.execPath, [SELF, "serve", "--root", store.root], {
     detached: true,
     stdio: ["ignore", log, log]
@@ -31380,7 +32357,7 @@ async function ensureServer(store) {
     const info = readServerInfo(store);
     if (info && await pingServer(info)) return info;
   }
-  throw new Error(`\u30B5\u30FC\u30D0\u30FC\u3092\u8D77\u52D5\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002${import_node_path10.default.join(store.base, ".server.log")} \u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044`);
+  throw new Error(`\u30B5\u30FC\u30D0\u30FC\u3092\u8D77\u52D5\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002${import_node_path11.default.join(store.base, ".server.log")} \u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044`);
 }
 async function stopServer(store) {
   const info = await runningServer(store);
@@ -31404,7 +32381,7 @@ function openBrowser(url2) {
 }
 
 // src/cli/watch.ts
-var import_node_fs13 = __toESM(require("node:fs"), 1);
+var import_node_fs14 = __toESM(require("node:fs"), 1);
 function timeoutSec(flags) {
   if (!Object.hasOwn(flags, "timeout")) return WAIT_TIMEOUT_SEC;
   const v2 = flags.timeout;
@@ -31434,7 +32411,7 @@ function diag(msg2) {
 }
 function stdoutIsPipe() {
   try {
-    const s = import_node_fs13.default.fstatSync(1);
+    const s = import_node_fs14.default.fstatSync(1);
     return s.isFIFO() || s.isSocket();
   } catch {
     return false;
@@ -31577,14 +32554,16 @@ async function main() {
         return cmdServe(store);
       case "new": {
         if (flags.html && flags.flow) throw new HttpError(400, "--html \u3068 --flow \u306F\u3001\u540C\u6642\u306B\u6307\u5B9A\u3067\u304D\u307E\u305B\u3093");
-        const kind = flags.flow ? "flow" : flags.html ? "html" : "md";
+        if (flags.board && (flags.html || flags.flow))
+          throw new HttpError(400, `--board \u306F\u3001${flags.html ? "--html" : "--flow"} \u3068\u540C\u6642\u306B\u6307\u5B9A\u3067\u304D\u307E\u305B\u3093`);
+        const kind = flags.board ? "board" : flags.flow ? "flow" : flags.html ? "html" : "md";
         const meta3 = store.newTopic(slug, flags.title, flags.source, await readStdin(), kind);
         return out({
           ok: true,
           topic: meta3.slug,
           dir: store.tdir(meta3.slug),
           rootPage: store.pageFileOf(meta3, "root", 1),
-          assets: import_node_path11.default.join(store.tdir(meta3.slug), "assets"),
+          assets: import_node_path12.default.join(store.tdir(meta3.slug), "assets"),
           ...kind === "md" ? {} : { kind }
         });
       }

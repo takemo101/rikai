@@ -12,6 +12,7 @@ import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import type { ZodType, z } from 'zod';
 import { apiBodies, type EndBody, type ProgressBody, type ProgressClearBody, topicQuery } from '../shared/api';
+import { readBoard } from '../shared/board';
 import { readFlow } from '../shared/flow';
 import { FRESH_TOPICS_MAX, freshWindow } from '../shared/fresh';
 import { APP_CSP, PRINT_CSP } from '../shared/htmlapp-csp';
@@ -337,7 +338,7 @@ export function createApp(opts: AppOptions) {
       const { meta, pg } = found;
       const text = fs.readFileSync(store.pageFileOf(meta, page, v), 'utf8');
       // Markdown のページは、従来のまま（`{ markdown }`）。完全な HTML のページは、`{ kind: 'html', html }`（保存・ソースの差分が使う。枠の表示は、`/appframe/…/page`）。
-      // フローのページは、`{ kind: 'flow', flow }`（保存した文字を、`readFlow` で読み直した検査済みの形。座標は持たない：画面が配置する）。**種類の分岐は、網羅（`never`）**：種類を足すと、ここが型エラーになる
+      // フローのページは、`{ kind: 'flow', flow }`（保存した文字を、`readFlow` で読み直した検査済みの形。座標は持たない：画面が配置する）。ボードのページは、`{ kind: 'board', board }`（同じ：`readBoard`）。**種類の分岐は、網羅（`never`）**：種類を足すと、ここが型エラーになる
       const kind = pg.kind ?? 'md';
       switch (kind) {
         case 'md':
@@ -348,6 +349,11 @@ export function createApp(opts: AppOptions) {
           const flow = readFlow(text);
           if (!flow) throw new HttpError(500, 'フローの版のファイルを読めません（壊れています）');
           return c.json({ kind: 'flow' as const, flow }, 200, JSON_HEADERS);
+        }
+        case 'board': {
+          const board = readBoard(text);
+          if (!board) throw new HttpError(500, 'ボードの版のファイルを読めません（壊れています）');
+          return c.json({ kind: 'board' as const, board }, 200, JSON_HEADERS);
         }
         default: {
           const unknown: never = kind;
@@ -367,6 +373,7 @@ export function createApp(opts: AppOptions) {
     .post('/unreanchor', ...action(apiBodies.unreanchor, actions.unreanchor))
     .post('/resolve', ...action(apiBodies.resolve, actions.resolve))
     .post('/submit', ...action(apiBodies.submit, actions.submit))
+    .post('/marks', ...action(apiBodies.marks, actions.marks))
     .post('/end', ...action(apiBodies.end, endTopic))
     // AI の進捗メッセージ（`rikai progress`・`rikai apply` が呼ぶ。画面からは呼ばない）
     .post('/progress', ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY))

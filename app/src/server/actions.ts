@@ -10,6 +10,7 @@ import type {
   DeleteBody,
   EditBody,
   EndBody,
+  MarksBody,
   ReanchorBody,
   ReplyBody,
   ResolveBody,
@@ -17,14 +18,28 @@ import type {
   SubmitBody,
   UnreanchorBody,
 } from '../shared/api';
+import {
+  BOARD_FRAMES_MAX,
+  BOARD_ID,
+  BOARD_LABELS,
+  type Board,
+  boardImageName,
+  boardNo,
+  boardRefOf,
+  readBoard,
+  sendsMarks,
+} from '../shared/board';
+import { hasMarks, MARKS_PER_FRAME, normMarks } from '../shared/boardMarks';
 import { parseFrameMeta } from '../shared/htmlapp-bridge';
 import { IMG_MAX_N } from '../shared/image';
 import type {
   Anchor,
+  BoardRef,
   FrameMeta,
   Message,
   Meta,
   Round,
+  RoundBoardRef,
   RoundItem,
   RoundMessage,
   RoundPage,
@@ -110,6 +125,32 @@ function compactMessage(m: Message, assetsDir: string): RoundMessage {
 /** スライド全体を指す位置（ラベル・確認問題）：`slide` だけで、文・要素・範囲を持たない */
 const isSlideWide = (a: Anchor): boolean => !!a.slide && !a.quote && !a.sel && !a.rect;
 
+/** ボードのフレーム全体を指す位置（ラベル・全体へのコメント）：`board` があり、印（`marks`）がなく、文・要素・範囲を持たない */
+const isFrameWide = (a: Anchor): boolean => !!a.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
+
+/**
+ * `t` は、このページのこのフレーム（同じ画像）に、人が作った、同じ文の、未送信・メッセージ 1 つ（画像なし）のスレッドか（ラベルの重複）。
+ * 未解決に限る。**ただし「わかった」は、作ってすぐ解決にする**ので、解決済みでも、同じものと見る
+ */
+function sameFrameComment(t: Thread, page: string, a: Anchor, text: string): boolean {
+  const m = t.messages[0];
+  const ok = BOARD_LABELS.find((l) => l.id === 'ok')?.text;
+  return (
+    t.page === page &&
+    t.origin === 'user' &&
+    (!t.resolved || text === ok) &&
+    !!t.anchor &&
+    isFrameWide(t.anchor) &&
+    t.anchor.board?.frame.id === a.board?.frame.id &&
+    t.anchor.board?.frame.image === a.board?.frame.image &&
+    t.messages.length === 1 &&
+    m?.author === 'user' &&
+    !m.sent &&
+    !m.images?.length &&
+    m.text === text
+  );
+}
+
 /** `t` は、このページのこのスライドに、人が作った、同じ文の、未解決・未送信・メッセージ 1 つ（画像なし）のスレッドか（ラベルの重複：Q7） */
 function sameSlideComment(t: Thread, page: string, a: Anchor, text: string): boolean {
   const m = t.messages[0];
@@ -128,8 +169,94 @@ function sameSlideComment(t: Thread, page: string, a: Anchor, text: string): boo
   );
 }
 
+/** `submit` の `boards[]` の 1 件（検査済み）：ボードの、送る画像 */
+interface BoardSend {
+  page: string;
+  frame: string;
+  image: string;
+  composite: string;
+}
+
 export function createActions(store: Store, hooks: ActionHooks = {}) {
   const { tdir, pageFileOf, mutate } = store;
+
+  /** ボードのページの、最新版のボード（読めなければ 500：壊れたファイル） */
+  function latestBoard(meta: Meta, page: string): Board {
+    const pg = store.pageOf(meta, page);
+    if (!pg) throw new HttpError(400, 'ページがありません');
+    const board = readBoard(fs.readFileSync(pageFileOf(meta, page, pg.versions), 'utf8'));
+    if (!board) throw new HttpError(500, 'ボードの版のファイルを読めません（壊れています）');
+    return board;
+  }
+
+  /** 同じ `(page, frame, image)` の、人の印（全コメントの合計。`except` のスレッドは数えない）に、`add` 個を足しても、`MARKS_PER_FRAME` 以内か。超えるなら 400。`comment`・`marks`・`restore` が、同じ数え方を使う */
+  function assertMarksRoom(
+    th: ThreadsFile,
+    page: string,
+    frame: { id: string; image: string },
+    add: number,
+    except?: string,
+  ): void {
+    const used = th.threads
+      .filter(
+        (t) =>
+          t.id !== except &&
+          t.page === page &&
+          t.origin === 'user' &&
+          t.anchor?.board?.frame.id === frame.id &&
+          t.anchor.board.frame.image === frame.image,
+      )
+      .reduce((n, t) => n + (t.anchor?.board?.marks?.length ?? 0), 0);
+    if (used + add > MARKS_PER_FRAME)
+      throw new HttpError(400, `このフレームの、この画像への印は、${MARKS_PER_FRAME} 個までです（いま ${used} 個）`);
+  }
+
+  /**
+   * ボードのフレームへのコメント（`anchor.board`）の検査：ボードのページで・フレームが最新版にあり・画像が現在の画像と同じ（最新の画像にだけ付けられる）・同じ `(page, frame, image)` の人の印が、合計 60 まで
+   * （`except`：その数から除く、いまのスレッド。**ロックの下で数える**：同時の 2 つのコメントが、上限を競って越えない）。手がかり（`n`・`title`・`rev`）は、最新のボードの値で付け直した印を返す
+   */
+  function boardAnchorOf(meta: Meta, th: ThreadsFile, page: string, ref: BoardRef, except?: string): BoardRef {
+    if (store.pageOf(meta, page)?.kind !== 'board')
+      throw new HttpError(
+        400,
+        `${page} は、ボードのページではありません（フレームへのコメントは、ボードのページにだけ付けられます）`,
+      );
+    const board = latestBoard(meta, page);
+    const frame = board.frames.find((f) => f.id === ref.frame.id);
+    if (!frame) throw new HttpError(400, 'フレームが、最新版のボードにありません');
+    if (frame.image !== ref.frame.image)
+      throw new HttpError(400, 'このフレームの画像は、新しくなっています。最新の画像に付けてください');
+    if (ref.marks?.length) assertMarksRoom(th, page, frame, ref.marks.length, except);
+    return boardRefOf(board, ref) as BoardRef; // フレームは、上で見つかっている
+  }
+
+  /** `submit` の `boards[]` の検査（形・名前・`assets/` にあること・同じ `(page, frame, image)` が 1 枚）。送るコメントとの対応は、呼ぶ側が見る */
+  function normBoardSends(slug: string, list: unknown): BoardSend[] {
+    if (list == null) return [];
+    if (!Array.isArray(list) || list.length > BOARD_FRAMES_MAX)
+      throw new HttpError(400, `送る画像は、配列で、${BOARD_FRAMES_MAX} 件までです`);
+    const seen = new Set<string>();
+    return list.map((x, i) => {
+      const w = `boards[${i}]`;
+      if (!x || typeof x !== 'object' || Array.isArray(x))
+        throw new HttpError(400, `${w} はオブジェクトで指定してください`);
+      const o = x as Record<string, unknown>;
+      const page = Object.hasOwn(o, 'page') ? o.page : undefined;
+      const frame = Object.hasOwn(o, 'frame') ? o.frame : undefined;
+      const image = Object.hasOwn(o, 'image') ? boardImageName(o.image) : null;
+      const composite = Object.hasOwn(o, 'composite') ? o.composite : undefined;
+      if (typeof page !== 'string' || typeof frame !== 'string' || !BOARD_ID.test(frame) || image === null)
+        throw new HttpError(400, `${w} は { page, frame, image, composite } で指定してください`);
+      if (typeof composite !== 'string' || !IMG_NAME_RE.test(composite))
+        throw new HttpError(400, `${w}.composite の画像の名前が不正です`);
+      if (!fs.existsSync(path.join(tdir(slug), 'assets', composite)))
+        throw new HttpError(400, `${w}.composite の画像がありません`);
+      const key = `${page}\0${frame}\0${image}`;
+      if (seen.has(key)) throw new HttpError(400, `${w}: 同じフレーム・同じ画像の、送る画像が、2 枚あります`);
+      seen.add(key);
+      return { page, frame, image, composite };
+    });
+  }
 
   // 添付の画像の名前の一覧を検査する（形式・枚数・assets/ にあること）。名前は、サーバーが決めたもの（attach の返り値）だけを受ける
   function normImages(slug: string, list: unknown): string[] {
@@ -183,13 +310,21 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         if (Number(b.version) !== pg.versions) throw new HttpError(400, '最新版にだけコメントできます');
         const text = str(b.text).trim();
         const images = normImages(meta.slug, b.images);
-        if (!text && !images.length) throw new HttpError(400, 'コメントが空です');
+        const boardErrs: string[] = [];
+        const anchor = normAnchor(b.anchor, { errs: boardErrs, w: 'anchor.board' });
+        if (boardErrs.length) throw new HttpError(400, boardErrs.join('\n'));
+        if (!text && !images.length && !hasMarks(anchor)) throw new HttpError(400, 'コメントが空です');
         const frameMeta = normFrameMeta(b.frameMeta);
-        const anchor = normAnchor(b.anchor);
+        if (anchor?.board) anchor.board = boardAnchorOf(meta, th, b.page, anchor.board);
         // スライド全体を指すコメント（ラベル：F73）の重複（Q7）：同じスライド・同じ文の、人が作った・未解決・未送信のスレッドがあれば、新しく作らず、その ID を返す（冪等：連打・2 つのタブで、画面の判断が間に合わないときの保険）
+        // ボードのフレーム全体を指すコメント（ラベル：F78）も、同じ（同じフレーム・同じ画像）
         const same =
-          anchor && isSlideWide(anchor) && !images.length
-            ? th.threads.find((x) => sameSlideComment(x, b.page, anchor, text))
+          anchor && !images.length
+            ? th.threads.find((x) =>
+                isSlideWide(anchor)
+                  ? sameSlideComment(x, b.page, anchor, text)
+                  : isFrameWide(anchor) && sameFrameComment(x, b.page, anchor, text),
+              )
             : undefined;
         if (same) return { thread: same.id };
         const t: Thread = {
@@ -275,9 +410,37 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         const m = findUnsentUserMsg(t, b.msg);
         if (m.kind === 'answer') throw new HttpError(400, '回答は選び直してください');
         const text = str(b.text).trim();
-        if (!text && !m.images?.length) throw new HttpError(400, '空にはできません');
+        // 印のあるコメントは、印だけでも、コメントになる（最初の発言の本文を、空にできる）
+        if (!text && !m.images?.length && !(m === t.messages[0] && hasMarks(t.anchor)))
+          throw new HttpError(400, '空にはできません');
         m.text = text;
         return {};
+      });
+    },
+    // 未送信のコメントの、書き込みの印（F79）を置き換える：まとめる（前のコメントの印に足す）・消しゴム（残す印だけを渡す）・全部消す（空の配列）。
+    // 人が作った・すべての発言が未送信・ボードのフレームに付いたコメントだけ（**送信済みの印は、消せない**：履歴）。最新版のボードの、同じ画像のフレームにだけ。印は、`normMarks` が検査し、同じ `(page, frame, image)` の合計 60 まで（いまのスレッドの分は、置き換える）
+    marks(b: MarksBody): { thread: string } {
+      return mutate(b.topic, (meta, th) => {
+        assertOpen(meta);
+        const t = findThread(th, b.thread);
+        const ref = t.anchor?.board;
+        if (t.origin !== 'user' || !t.anchor || !ref)
+          throw new HttpError(
+            400,
+            'このコメントには、書き込みの印を付けられません（人が作った、ボードのフレームへのコメントだけ）',
+          );
+        if (!t.messages.every((m) => m.author === 'user' && !m.sent))
+          throw new HttpError(400, '送信済みのコメントの印は、変えられません');
+        if (!Array.isArray(b.marks))
+          throw new HttpError(400, 'marks は配列で指定してください（印を消すときは、空の配列）');
+        const errs: string[] = [];
+        const marks = normMarks(b.marks, 'marks', errs);
+        if (errs.length || !marks) throw new HttpError(400, errs.join('\n'));
+        boardAnchorOf(meta, th, t.page, { frame: ref.frame, marks }, t.id);
+        if (!marks.length && t.messages.every((m) => !m.text && !m.images?.length))
+          throw new HttpError(400, '印を消すと、コメントが空になります。コメントごと、削除してください');
+        t.anchor = { ...t.anchor, board: { frame: ref.frame, ...(marks.length ? { marks } : {}) } };
+        return { thread: t.id };
       });
     },
     // 未送信の自分の発言を消す。最後の発言なら、スレッドごと。**戻せるように、消したものを、サーバーが覚える**（`restore`）。画像のファイル（assets/）は、消さない（どの操作も、消さない）
@@ -314,6 +477,9 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         if (w.kind === 'thread') {
           if (!meta.pages[w.thread.page]) throw new HttpError(400, 'ページがありません');
           if (th.threads.some((t) => t.id === w.thread.id)) throw new HttpError(409, 'このコメントは、すでにあります');
+          // 削除のあとに、別のコメントが、空いた分を使っていれば、戻すと上限（1 フレーム・1 画像で 60 個）を超える：戻さない
+          const ref = w.thread.origin === 'user' ? w.thread.anchor?.board : undefined;
+          if (ref?.marks?.length) assertMarksRoom(th, w.thread.page, ref.frame, ref.marks.length);
           th.threads.splice(Math.min(w.index, th.threads.length), 0, w.thread);
           return { thread: w.thread.id };
         }
@@ -334,11 +500,12 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         assertOpen(meta);
         const t = findThread(th, b.thread);
         if (!t.anchor) throw new HttpError(400, 'このコメントには、付け直す位置がありません');
+        if (t.anchor.board) throw new HttpError(400, 'ボードのフレームへのコメントは、付け直せません');
         const pg = meta.pages[t.page];
         if (!pg) throw new HttpError(400, 'ページがありません');
         if (Number(b.version) !== pg.versions) throw new HttpError(400, '最新版にだけ付け直せます');
         const anchor = normAnchor(b.anchor);
-        if (!anchor || !(anchor.quote || anchor.blockHash || anchor.blockId))
+        if (!anchor || !(anchor.quote || anchor.blockHash || anchor.blockId) || anchor.board)
           throw new HttpError(400, '付け直す位置が不正です');
         t.reanchor = { from: t.anchor, fromVersion: t.version, at: now() };
         t.anchor = anchor;
@@ -369,8 +536,11 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
     submit(b: SubmitBody): { round: number } {
       return mutate(b.topic, (meta, th, written) => {
         assertOpen(meta);
-        const compact = (m: Message): RoundMessage => compactMessage(m, path.join(tdir(meta.slug), 'assets'));
+        const assets = path.join(tdir(meta.slug), 'assets');
+        const compact = (m: Message): RoundMessage => compactMessage(m, assets);
+        const sends = normBoardSends(meta.slug, b.boards);
         const items: RoundItem[] = [];
+        const sending: Thread[] = []; // 今回送るスレッド（`items` の元）
         const files: Record<string, RoundPage> = {};
         for (const t of th.threads) {
           const fresh = t.messages.filter((m) => m.author === 'user' && !m.sent);
@@ -383,6 +553,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
             file: pageFileOf(meta, t.page, pg.versions),
             ...kindEntry(pg.kind ?? 'md'),
           };
+          sending.push(t);
           items.push({
             thread: t.id,
             page: t.page,
@@ -398,6 +569,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
                   ...(t.anchor.sel ? { sel: t.anchor.sel } : {}),
                   ...(t.anchor.slide ? { slide: t.anchor.slide } : {}),
                   ...(t.anchor.flow ? { flow: t.anchor.flow } : {}),
+                  ...(t.anchor.board ? { board: roundBoardOf(t, th, sends, assets) } : {}),
                 }
               : null,
             ...(resolveChange ? { userMarked: t.resolved ? ('resolved' as const) : ('reopened' as const) } : {}),
@@ -405,6 +577,10 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
             new: fresh.map(compact),
           });
         }
+        // 送る画像は、送るコメント（印のあるもの）の、フレーム・画像と、そろうものだけ（画面の不具合・無関係な画像を、別のフレームの `composite` にしない）
+        for (const s of sends)
+          if (!sending.some((t) => matchesSend(t, s)))
+            throw new HttpError(400, `送る画像が、送るコメントと合いません（${s.page}・${s.frame}）`);
         const note = str(b.note, 5000).trim();
         if (!items.length && !note) throw new HttpError(400, '送るコメントがありません');
         const round = ++meta.round;
@@ -440,6 +616,30 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
       if (allTopicsClosed(store)) hooks.allClosed?.();
       return r;
     },
+  };
+}
+
+/**
+ * 送る画像（`s`）は、このスレッドの位置（`board`）の、フレーム・画像か：**送る画像に入る印を持つコメントだけ**（`sendsMarks`：人が作った・印のある・最初の発言が未送信・未解決。画面の合成と、同じ条件。
+ * AI が付けた印・送信済みへの続報だけ・解決の変更だけのコメントには、付かない）
+ */
+const matchesSend = (t: Thread, s: BoardSend): boolean =>
+  sendsMarks(t) && t.page === s.page && t.anchor?.board?.frame.id === s.frame && t.anchor.board.frame.image === s.image;
+
+/**
+ * 送った round に残る、ボードの位置：`frame`・`marks`（保存したとおり）・`no`（`boardNo`：印のあるコメントだけ）・`composite`（送る画像の絶対パス：同じフレーム・同じ画像の、印のあるコメントすべてに、同じもの）。
+ * キーの順は `frame,marks,no,composite`
+ */
+function roundBoardOf(t: Thread, th: ThreadsFile, sends: readonly BoardSend[], assets: string): RoundBoardRef {
+  const ref = t.anchor?.board as BoardRef; // 呼ぶ側が、`anchor.board` を見ている
+  // 番号・送る画像は、送る画像に入る印だけ（`sendsMarks`：画面の合成と同じ条件）。続報だけ・解決の変更だけのコメントの `marks` は、保存したとおり付くが、番号・画像は付かない
+  const no = sendsMarks(t) ? boardNo(th.threads, t.page, ref.frame.id, t.id) : null;
+  const send = sends.find((s) => matchesSend(t, s));
+  return {
+    frame: ref.frame,
+    ...(ref.marks?.length ? { marks: ref.marks } : {}),
+    ...(no !== null ? { no } : {}),
+    ...(send ? { composite: path.join(assets, send.composite) } : {}),
   };
 }
 

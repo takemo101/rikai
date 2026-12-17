@@ -1,0 +1,60 @@
+/* ボードのコメント（F78・BD2）：フレームの札（カード・左の一覧）・札の行・画像の上の印の層（番号の丸・付箋ピン）・書きかけの対象の枠。
+   **色だけにしない**：数・アイコン・文字・`aria-label` を添える。状態の色：未送信＝琥珀・送信済み＝青・解決済み＝灰（白い文字が読める濃さ：ライト・ダークで同じ）。
+   **アニメーション・`transition` を入れない**（`board.css` と同じ：書き出しと、見え方・動きの差を作らない。この CSS は、書き出しには入らない：コメントは、書き出さない）。 */
+:root { --bd-unsent: #b45309; --bd-sent: #2563eb; --bd-done: #52525b; }
+
+/* 画像の角の札：吹き出し＋数（✓＋数）。押せる（最初のコメントを開く）ものと、押せないものがある */
+.bd-fb { position: absolute; right: 8px; top: 8px; z-index: 3; display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 26px; height: 24px; padding: 0 7px; border: 0; border-radius: 12px; font: inherit; font-size: 12px; font-weight: 700; line-height: 24px; color: #fff; background: var(--bd-sent); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); font-variant-numeric: tabular-nums; }
+button.bd-fb { cursor: pointer; }
+.bd-fb.unsent { background: var(--bd-unsent); }
+.bd-fb.sent { background: var(--bd-sent); }
+.bd-fb.done { background: var(--bd-done); }
+.bd-fb.yours { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent); } /* あなたの番：青の太い縁（既存の意味） */
+.bd-fb svg.lucide { width: 12px; height: 12px; }
+.bd-fb.s { right: 4px; top: 4px; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; line-height: 18px; }
+.bd-fb.s svg.lucide { width: 10px; height: 10px; }
+.bd-lthumb .bd-fb.s { z-index: 2; }
+
+/* カードの右下の 2 つのボタン：「書き込み」（`.bd-quick`：`board.css`）と、その左の「コメント」。見え方は、同じ（マウスを置く・フォーカスが入ると出る） */
+.bd-qrow { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; flex-direction: row-reverse; gap: 4px; }
+.bd-qrow > .bd-quick { position: static; }
+.bd-qcomment { display: flex; visibility: hidden; }
+.bd-card:hover .bd-qcomment, .bd-card:focus-within .bd-qcomment { visibility: visible; }
+@media (hover: none) { .bd-qcomment { visibility: visible; } }
+.bd-qcomment button { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; font-size: var(--fs-s); color: var(--tip-ink); background: var(--tip-bg); border: 1px solid var(--tip-edge); border-radius: var(--r); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer; }
+.bd-qcomment button:hover { background: light-dark(#3f3f46, #52525b); }
+.bd-qcomment button svg.lucide { width: 13px; height: 13px; }
+@media (max-width: 560px) { .bd-qcomment button span { display: none; } .bd-qcomment button { padding: 0 6px; } }
+
+/* 札の行（文字）：「1 件（未送信 1）」「✓ わかった」「わからない」「AI の質問」 */
+.bd-chip.tone-unsent { color: var(--warn); }
+.bd-chip.tone-sent { color: var(--accent-ink); }
+.bd-chip.tone-done { color: var(--muted); }
+.bd-chip.ok { color: var(--ok); }
+.bd-chip.confused, .bd-chip.ask { color: var(--warn); }
+
+/* 左の一覧：「わからない」の札（縮小図の左下） */
+.bd-lconf { position: absolute; left: 4px; bottom: 3px; z-index: 2; padding: 0 6px; font-size: 10px; line-height: 16px; font-weight: 600; color: var(--warn); background: var(--card); border: 1px solid var(--warn); border-radius: 8px; pointer-events: none; }
+
+/* 書きかけの対象（入力欄を開いている：点線の枠）。カード・舞台の大きな 1 枚 */
+.bd-card.pending { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.bd-world.pending { outline: calc(2px * var(--fr, 1)) dashed var(--accent); outline-offset: calc(2px * var(--fr, 1)); }
+/* 右のカードにマウスを置いた：そのフレームが光る（`interact/hoverLink.ts` の `.linked`）。印を隠している間も、フレームの枠は出す（枠だけ：印ではない） */
+.bd-card.linked { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-a22); }
+.bd-world.linked { outline: calc(2px * var(--fr, 1)) solid var(--accent); }
+.bd-si.linked .bd-thumb { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-a22); }
+
+/* ---- 画像の上の印の層（`BoardMarkLayer`）：画像と同じ箱（世界の座標）。ポインターは通す（丸だけ押せる） ---- */
+.bd-marks { position: absolute; z-index: 3; pointer-events: none; }
+.bd-marks > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.bd-selbox { stroke: var(--accent); stroke-width: 1.5px; }
+.bd-mpos { position: absolute; width: 0; height: 0; }
+.bd-mno { --s: calc(26px * var(--fz, 1)); position: absolute; left: calc(var(--s) / -2); top: calc(var(--s) / -2); z-index: 4; display: grid; place-items: center; width: var(--s); height: var(--s); padding: 0; border: calc(2px * var(--fz, 1)) solid #fff; border-radius: 50%; font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 700; line-height: 1; color: #fff; background: var(--bd-sent); box-shadow: 0 calc(1px * var(--fz, 1)) calc(4px * var(--fz, 1)) rgba(0, 0, 0, 0.35); cursor: pointer; pointer-events: auto; font-variant-numeric: tabular-nums; }
+.bd-mno.unsent { background: var(--bd-unsent); }
+.bd-mno.sent { background: var(--bd-sent); }
+.bd-mno.done { background: var(--bd-done); }
+.bd-mno.yours { box-shadow: 0 0 0 calc(2px * var(--fz, 1)) var(--accent), 0 calc(1px * var(--fz, 1)) calc(4px * var(--fz, 1)) rgba(0, 0, 0, 0.35); }
+.bd-mno.on, .bd-mno.linked { outline: calc(2px * var(--fz, 1)) solid var(--accent); outline-offset: calc(2px * var(--fz, 1)); }
+.bd-mno:focus-visible { outline: calc(2px * var(--fz, 1)) solid var(--accent); outline-offset: calc(2px * var(--fz, 1)); }
+/* 付箋ピンの文：丸の右（読み上げは、丸の `aria-label`・右のパネル。見た目の文だけ） */
+.bd-pin { position: absolute; width: max-content; left: calc(18px * var(--fz, 1)); top: calc(-12px * var(--fz, 1)); max-width: calc(200px * var(--fz, 1)); padding: calc(2px * var(--fz, 1)) calc(7px * var(--fz, 1)); border-radius: calc(4px * var(--fz, 1)); font-size: calc(12px * var(--fz, 1)); line-height: 1.4; color: #18181b; background: #fef08a; border: calc(1px * var(--fz, 1)) solid #ca8a04; box-shadow: 0 calc(1px * var(--fz, 1)) calc(4px * var(--fz, 1)) rgba(0, 0, 0, 0.3); overflow-wrap: anywhere; pointer-events: none; }

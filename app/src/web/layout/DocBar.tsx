@@ -9,7 +9,7 @@
 import { ArrowRight, ChevronRight, History } from 'lucide-react';
 import { Fragment, useEffect, useRef } from 'react';
 import { hrefOf, navigate } from '../lib/route';
-import { isFlowPage, isHtmlPage, type View } from '../lib/view';
+import { isBoardPage, isFlowPage, isHtmlPage, type View } from '../lib/view';
 import { useDocFor } from '../store/doc';
 import { useUi } from '../store/ui';
 
@@ -40,9 +40,11 @@ export function DocBar({ view }: { view: View | null }) {
   const isHtml = isHtmlPage(view);
   // フローのページ（F77）：「通常｜変更を重ねる」だけ（「並べて比べる」は出さない）。v1 は、重ねる相手（前の版）がないので、切り替え自体を出さない
   const isFlow = isFlowPage(view);
+  // ボードのページ（F78）：変更の見せ方の切り替えは出さない（前の版の本文を、重ねられない・並べられない。画像の版の見比べは、ボードの比較 view：`board/BoardCompare`）。版の選択は、そのまま
+  const isBoard = isBoardPage(view);
   const kind: DocKind = isFlow ? 'flow' : isHtml ? 'html' : 'md';
-  const canOverlay = version > 1 && !isHtml;
-  const canSide = !isFlow;
+  const canOverlay = version > 1 && !isHtml && !isBoard;
+  const canSide = !isFlow && !isBoard;
   const overlay = !isHtml && showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
   const mode: ChangeMode = compare ? 'side' : overlay ? 'overlay' : 'normal';
 

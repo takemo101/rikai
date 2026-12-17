@@ -1,0 +1,257 @@
+/* ボードの書き込み（F79・BD3）：道具の帯・描く層・印の入力カード・送る画像のプレビュー・送るダイアログの、フレームごとの内容。
+   **アニメーション・`transition` を入れない**（`board.css` と同じ）。**色だけにしない**：道具・色・太さは、名前（`aria-label`）と押している状態（`aria-pressed`）。描く色は、画像の上に描くので、ライト・ダークで変えない（白い縁取りで、読める）。 */
+
+/* 送る画像のプレビュー（右のパネル）・送るダイアログのフレームごとの内容 */
+.bd-prev {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--card);
+}
+.bd-prev-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-s);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.bd-prev-h svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.bd-prev-h .bd-prev-tone {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--warn);
+}
+.bd-prev-img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  margin-top: 8px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+button.bd-prev-zoom {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.bd-prev-note {
+  margin-top: 6px;
+  font-size: var(--fs-s);
+  color: var(--muted);
+}
+.bd-prev-err {
+  margin-top: 8px;
+  font-size: var(--fs-s);
+  color: var(--err, #b91c1c);
+}
+.bd-sendlist {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 10px 0;
+  max-height: 46vh;
+  overflow: auto;
+}
+.bd-sendframe {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.bd-sendframe h4 {
+  margin: 0 0 4px;
+  font-size: var(--fs-m, 14px);
+}
+.bd-sendframe ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+.bd-sendframe .bd-sendchip {
+  margin-top: 4px;
+  font-size: var(--fs-s);
+  color: var(--muted);
+}
+.bd-sendthumb {
+  width: 150px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.bd-sendthumb img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--r);
+}
+.bd-sendthumb .bd-sendbusy {
+  padding: 24px 8px;
+  font-size: var(--fs-s);
+  color: var(--muted);
+  text-align: center;
+}
+@media (min-width: 561px) {
+  .bd-sendframe.big {
+    grid-template-columns: 1fr;
+  }
+  .bd-sendframe.big .bd-sendthumb {
+    width: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .bd-sendframe {
+    grid-template-columns: 1fr;
+  }
+  .bd-sendthumb {
+    width: 100%;
+    max-width: 220px;
+  }
+}
+
+/* 道具の帯：窓の上。狭い窓では、横にスクロールする（折り返さない：押せる場所 24px 以上を保つ） */
+.bd-tools {
+  position: relative;
+  z-index: 4;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  font-size: var(--fs-s);
+  color: var(--muted);
+}
+.bd-tgroup {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.bd-tsep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+}
+.bd-tools button.iconbtn {
+  width: 28px;
+  height: 28px;
+}
+.bd-tools button.iconbtn svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.bd-tools button.iconbtn[aria-pressed="true"] {
+  background: var(--accent-a10);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.bd-tools button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.bd-swatch {
+  box-sizing: border-box;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line-strong);
+  cursor: pointer;
+}
+.bd-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.bd-wbtn i {
+  display: block;
+  width: 16px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.bd-thint {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  padding-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 描く層：画像と同じ箱（世界の座標）。印の層（`.bd-marks`：z-index 3）の下：どの道具のときも、番号の丸を押せる（コメントを選ぶ）。「選択」のときは、ポインターを通す（窓の移動・番号の丸）。選択以外のときだけ、受ける（`touch-action: none`：描いている間、スクロール・移動を止める） */
+.bd-draw {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.bd-draw[data-tool="select"] {
+  pointer-events: none;
+}
+.bd-draw:not([data-tool="select"]) {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+.bd-draw[data-tool="eraser"] {
+  cursor: cell;
+}
+.bd-draw > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.bd-erase {
+  stroke: #6b7280;
+  opacity: 0.6;
+}
+.bd-mno.draft {
+  cursor: default;
+  pointer-events: none;
+}
+
+/* 印の入力カード（`MarkComposer`）。付箋ピンの文の欄・ボタンの行 */
+.bd-mcomp .th-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bd-mhead {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+.bd-pinfield {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+.bd-pinfield input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.bd-mrow .bd-msp {
+  flex: 1 1 auto;
+}

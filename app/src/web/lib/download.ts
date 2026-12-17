@@ -1,4 +1,4 @@
-// ファイルの保存（ダウンロード：Markdown・HTML・フロー〔JSON〕・PowerPoint・PDF）：ブラウザの中で完結する（サーバー・外への通信は、使わない）。画面がすでに持っている本文（`usePage` の Markdown。コメントは含まない・差分の装飾も入らない元の文字列）を、そのままファイルにする。
+// ファイルの保存（ダウンロード：Markdown・HTML・フロー〔JSON〕・ボード〔JSON〕・PowerPoint・PDF）：ブラウザの中で完結する（サーバー・外への通信は、使わない）。画面がすでに持っている本文（`usePage` の Markdown。コメントは含まない・差分の装飾も入らない元の文字列）を、そのままファイルにする。
 // 内容は、文字列を UTF-8 にしただけ（改行・BOM を変えない）。`Blob` の URL は、`click()` の直後に解く（リークさせない）。DOM は、非表示の `<a download>` を 1 つ、ごく短く足すだけ（`innerHTML` を使わない）。
 
 /**
@@ -31,6 +31,10 @@ export const standaloneFileName = (slug: string, page: string, version: number):
 /** フローの原本（JSON）の保存の名前：`<トピック>-<ページ>-v<版>.flow.json`（規則は、`markdownFileName` と同じ）。フローの HTML の書き出しは、`htmlFileName` を使う */
 export const flowFileName = (slug: string, page: string, version: number): string =>
   `${fileStem(slug, page, version)}.flow.json`;
+
+/** ボードの原本（JSON）の保存の名前：`<トピック>-<ページ>-v<版>.board.json`（規則は、`markdownFileName` と同じ）。ボードの HTML の書き出しは、`htmlFileName` を使う */
+export const boardFileName = (slug: string, page: string, version: number): string =>
+  `${fileStem(slug, page, version)}.board.json`;
 
 /** PowerPoint の保存の名前：`<トピック>-<ページ>-v<版>.pptx`（規則は、`markdownFileName` と同じ） */
 export const pptxFileName = (slug: string, page: string, version: number): string =>

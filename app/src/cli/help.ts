@@ -62,6 +62,11 @@ const FLOW_OPT: Opt = {
   text: '標準入力を、フロー（カードと線のつながり）の JSON として読む（分岐・業務の流れ・画面の遷移。座標は書かない：rikai が自動で配置する。カードは 200 個・線は 400 本まで。既定: Markdown）',
   only: 'new',
 };
+const BOARD_OPT: Opt = {
+  flag: '--board',
+  text: '標準入力を、ストーリーボード（画像のフレームの並び）の JSON として読む（画面の遷移・絵コンテ・デザイン案の一覧。画像は `assets/` に置く：png・jpg・gif・webp。SVG は不可。フレームは 100 個まで。画像は、まだなくてもよい。既定: Markdown）',
+  only: 'new',
+};
 const NO_OPEN_OPT: Opt = { flag: '--no-open', text: 'ブラウザを自動で開かない（URL だけ出す）', only: 'open' };
 const VIEW_OPT: Opt = {
   flag: '--view',
@@ -95,21 +100,23 @@ const COMMANDS: CommandDoc[] = [
     name: 'new',
     group: 'make',
     synopsis: 'new <topic>',
-    summary: '標準入力の Markdown（--html なら HTML・--flow ならフローの JSON）から、新しいトピック（資料）を作る',
-    usage: 'new <topic> [--title <題名>] [--source <対象>] [--html | --flow] [--root <dir>]',
+    summary:
+      '標準入力の Markdown（--html なら HTML・--flow ならフローの JSON・--board ならボードの JSON）から、新しいトピック（資料）を作る',
+    usage: 'new <topic> [--title <題名>] [--source <対象>] [--html | --flow | --board] [--root <dir>]',
     detail: [
       'topic は、トピックの名前（英小文字・数字・ハイフン、48 字以内）。同じ名前が、すでにあるとき・資料が空のときは、失敗する。',
       '`--html` を付けると、標準入力は、完全な HTML（`<!doctype html>` から）のページとして読む。画面では、隔離した枠に、ページ全体が出る（枠の中の JavaScript は動くが、外へ通信できず、画面にも触れない）。ページの種類は、作ったときに決まり、変えられない（直すときは、`apply` の `revisions[].html` に全文を渡す）。',
       '`--flow` を付けると、標準入力は、フロー（カードと線のつながり）の JSON `{"direction": "TB"（省略可。既定は TB＝上から下。LR は短い直線の手順向け）, "cards": [{"id", "kind"?, "title", "summary"?, "tag"?, "tone"?, "page"?}], "edges": [{"from", "to", "label"?, "condition"?, "id"?}]}` として読む。座標は書かない（rikai が自動で配置する）。検査して、保存する形（`v1.flow.json`）で書く。ページの種類は、作ったときに決まり、変えられない（直すときは、`apply` の `revisions[].flow` に全文を渡す）。`--html` とは、同時に指定できない。',
+      '`--board` を付けると、標準入力は、ストーリーボード（画像のフレームの並び）の JSON `{"aspect"?: "4:3"（既定）か "16:9"・"3:4"・"9:16"・"1:1", "frames": [{"id", "image", "title", "caption"?, "note"?, "change"?}]}` として読む。`image` は、`assets/` の直下の画像の名前（png・jpg・gif・webp。SVG は使えない）。座標・印は書けない（印は、人が画面で書く）。**`new` は、画像がまだなくてよい**（`assets/` にあるものは、`apply` と同じに検査して、v1 から出す。ないものは、名前の規則だけを検査する）：画像を先に `.rikai/<topic>/assets/` に置いてから `new` すれば、v1 から画像が出る。あとから置いた画像は、`apply` の `revisions[].board` に全文を渡して、新しい版にする（`apply` は、画像の存在・形式・大きさを、すべて検査して、サーバーが `asset` を付ける）。検査して、保存する形（`v1.board.json`）で書く。ページの種類は、作ったときに決まり、変えられない。`--html`・`--flow` とは、同時に指定できない。',
       '作ったあと、`rikai open <topic>` で、ブラウザに出す。',
     ],
-    options: [TITLE_OPT, SOURCE_OPT, HTML_OPT, FLOW_OPT, ROOT_OPT],
+    options: [TITLE_OPT, SOURCE_OPT, HTML_OPT, FLOW_OPT, BOARD_OPT, ROOT_OPT],
     input: [
-      '標準入力：資料の Markdown（`--html` なら HTML・`--flow` なら Flow JSON）（必須。ヒアドキュメントか、リダイレクトで渡す）',
+      '標準入力：資料の Markdown（`--html` なら HTML・`--flow` なら Flow JSON・`--board` なら Board JSON）（必須。ヒアドキュメントか、リダイレクトで渡す）',
     ],
     output: [
-      '{"ok": true, "topic", "dir", "rootPage", "assets"}   --html のときは "kind": "html"・--flow のときは "kind": "flow" も付く',
-      '  dir … トピックの保存先（.rikai/<topic>/）  rootPage … 最初のページ（v1.md。--html なら v1.html・--flow なら v1.flow.json）  assets … 画像などを置く場所',
+      '{"ok": true, "topic", "dir", "rootPage", "assets"}   --html のときは "kind": "html"・--flow のときは "kind": "flow"・--board のときは "kind": "board" も付く',
+      '  dir … トピックの保存先（.rikai/<topic>/）  rootPage … 最初のページ（v1.md。--html なら v1.html・--flow なら v1.flow.json・--board なら v1.board.json）  assets … 画像などを置く場所',
       FAIL,
     ],
     examples: [
@@ -122,6 +129,10 @@ const COMMANDS: CommandDoc[] = [
       {
         note: 'フロー（カードと線のつながり）として渡す',
         cmd: ['rikai new expense-flow --title "経費の申請" --flow < flow.json'],
+      },
+      {
+        note: 'ストーリーボード（画像のフレームの並び）として渡す',
+        cmd: ['rikai new onboarding --title "最初の起動" --board < board.json'],
       },
     ],
     see: 'open',
@@ -197,7 +208,7 @@ const COMMANDS: CommandDoc[] = [
     options: [POLL_TIMEOUT_OPT, ROOT_OPT],
     output: [
       '1 つの JSON。status で、次の 3 つに分かれる：',
-      '  "feedback" … コメントが届いた。round・items（コメントごとの、スレッド・文脈・新しい発言。anchor.where は、コメントを付けた版の vN.md の行などの、位置の手がかり。HTML のページは vN.html の行〔block は付かない。見つからなければ付かない〕・フローのページは vN.flow.json の、付け先のカード・線の行。anchor.flow は、付け先：{kind: card か edge, id, …}）・pages（ページごとの題・版・ファイル。HTML のページは、ファイルが vN.html で、kind: "html" が付く。フローのページは vN.flow.json で、kind: "flow"）・overallNote（全体への伝言）などを含む',
+      '  "feedback" … コメントが届いた。round・items（コメントごとの、スレッド・文脈・新しい発言。anchor.where は、コメントを付けた版の vN.md の行などの、位置の手がかり。HTML のページは vN.html の行〔block は付かない。見つからなければ付かない〕・フローのページは vN.flow.json の、付け先のカード・線の行。anchor.flow は、付け先：{kind: card か edge, id, …}・ボードのページは vN.board.json の、付け先のフレームの行。anchor.board は、付け先のフレームと書き込みの印：{frame: {id, image, n, title, rev}, olderImage?（印が、前の画像のもの）, no?（そのフレームの、印のあるコメントの番号）, composite?（印と番号を重ねた画像の絶対パス。画像として開いて読む）, marks?: [{kind: pen・arrow・rect・ellipse・pin, color, width, points〔0〜1。左上が (0,0)〕, bbox, at〔3×3 の位置の言葉〕, text?〔pin〕}]}。ペンは、points の代わりに pointsCount・path（8 点まで）が付く）・pages（ページごとの題・版・ファイル。HTML のページは、ファイルが vN.html で、kind: "html" が付く。フローのページは vN.flow.json で、kind: "flow"。ボードのページは vN.board.json で、kind: "board"）・overallNote（全体への伝言）などを含む',
       '  "closed"   … ユーザーが「終了」を押した',
       '  "timeout"  … --timeout の間に、届かなかった。もう一度 poll する',
       FAIL,
@@ -271,15 +282,16 @@ const COMMANDS: CommandDoc[] = [
       '標準入力：JSON（キーは、すべて省略できる）',
       '  round        処理する round の番号（未処理の round が複数あるときは、必須）',
       '  replies[]    スレッドへの返信：{thread, body, page?, ask?}',
-      '  revisions[]  資料の新しい版（全文）：{page, markdown, title?}（HTML のページは {page, html, title?}・フローのページは {page, flow, title?}：flow は、JSON の「オブジェクト」）',
-      '  pages[]      子ページ：{id, title, markdown, parent?}（HTML のページは {id, title, html, parent?}・フローは {id, title, flow, parent?}）。markdown・html・flow は、どれか 1 つ。フローのカードの page は、既存のページか、同じ入力で作るページの ID',
-      '  threads[]    AI から始めるスレッド（確認の質問など）：{page, body, anchor?, ask?, link?}（フローのカード・線を指すなら anchor: {flow: {kind: "card" か "edge", id}}）',
+      '  revisions[]  資料の新しい版（全文）：{page, markdown, title?}（HTML のページは {page, html, title?}・フローのページは {page, flow, title?}・ボードのページは {page, board, title?}：flow・board は、JSON の「オブジェクト」。ボードの画像は、先に `assets/` に置く。同じ名前の画像の中身は変えない：変えるときは、新しい名前で出す〔フレームの id は同じまま〕）',
+      '  pages[]      子ページ：{id, title, markdown, parent?}（HTML のページは {id, title, html, parent?}・フローは {id, title, flow, parent?}・ボードは {id, title, board, parent?}）。markdown・html・flow・board は、どれか 1 つ。フローのカードの page は、既存のページか、同じ入力で作るページの ID',
+      '  threads[]    AI から始めるスレッド（確認の質問など）：{page, body, anchor?, ask?, link?}（フローのカード・線を指すなら anchor: {flow: {kind: "card" か "edge", id}}・ボードのフレームを指すなら anchor: {board: {frame: {id}, marks?: [{kind, points, color?, width?, text?}]}}。印は 4 つまで・pen は使えない）',
     ],
     output: [
       '{"ok": true, "handledRounds", "newPages", "revised", "repliedThreads", "newThreads"}',
       '  返信していないスレッドがあるときは、unansweredThreads と warning も付く',
       '  資料を直した（revisions）ページで、コメントの位置が、新しい版でそのまま見つからなくなったスレッドがあるときは、follow[]（{thread, page, state, reason, score}）も付く',
       '  フローのページを直したときは、flow[]（{page, version, cards:{kept, added, removed}, edges:{…}, commented:[{thread, kind, id, state: kept か removed}]}）も付く。コメントのあるカード・線が removed なら、返信で理由を書く',
+      '  ボードのページを直したときは、board[]（{page, version, frames:{kept, added, removed, imageChanged, reordered}, commented:[{thread, frame, state: kept・imageChanged・removed のどれか}]}）も付く。removed・imageChanged なら、返信で、理由・直したことを書く',
       '検査に失敗したときは、何も書かずに {"ok": false, "errors": [理由…]} を出して、終了コード 1 で終わる。',
     ],
     examples: [
@@ -388,6 +400,7 @@ export function topHelp(color: boolean): string {
         SOURCE_OPT,
         HTML_OPT,
         FLOW_OPT,
+        BOARD_OPT,
         NO_OPEN_OPT,
         VIEW_OPT,
         TIMEOUT_OPT,

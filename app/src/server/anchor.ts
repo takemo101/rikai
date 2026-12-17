@@ -1,10 +1,12 @@
 // アンカー（コメントの範囲）の整形：外から来た値を、境界で一度だけ、型のある形にする（文字数を切る・範囲を丸める）。
 import { ANCHOR_CONTEXT_MAX, ANCHOR_LABEL_MAX, ANCHOR_QUOTE_MAX } from '../shared/anchor';
+import { BOARD_ID, BOARD_REF_TITLE_MAX, boardImageName, imageNameError } from '../shared/board';
+import { normMarks } from '../shared/boardMarks';
 import { FLOW_ID, FLOW_LABEL_MAX, FLOW_REF_TITLE_MAX, isEdgeRefId } from '../shared/flow';
-import { flat } from '../shared/frame-check';
+import { flat, int } from '../shared/frame-check';
 import { normSel, reveal, shownLength } from '../shared/reveal';
 import { SLIDE_ID, SLIDE_TITLE_MAX } from '../shared/slides';
-import type { Anchor, FlowRef, Rect, SlideRef } from '../shared/types';
+import type { Anchor, BoardFrameRef, BoardMark, BoardRef, FlowRef, Rect, SlideRef } from '../shared/types';
 import { str } from './util';
 
 type Loose = Record<string, unknown>;
@@ -76,13 +78,91 @@ export function normFlowRef(v: unknown): FlowRef | null {
   };
 }
 
-export function normAnchor(a: unknown): Anchor | null {
+/** ボードの位置（`anchor.board`）の誤りの集め先：`errs`（呼ぶ側が、まとめて 400）・`w`＝文言の頭（`anchor.board`・`threads[0].anchor.board`）。なければ（`ctx` なし）、誤りは、`board` ごと持たない */
+export interface BoardCtx {
+  errs: string[];
+  w: string;
+}
+
+/** ボードの位置は、文・要素・範囲・スライド・フローの位置と、一緒に持てない（`Anchor.rect` は使わない：印の外接は、`marks` から求める） */
+const BOARD_EXCLUSIVE = ['rect', 'sel', 'slide', 'flow'] as const;
+
+/**
+ * ボードのフレームを指す印（`Anchor.board`：F78・F79）の整形（画面からのコメント）：`frame`（`id`＝`BOARD_ID`・`image`＝`assets/` の中の画像の名前〔必須〕。手がかり：`n`・`title`・`rev`）と、`marks`（`normMarks`）。
+ * 誤りは `ctx.errs` に積む（`ctx` がなければ、積まず、null）。手がかりは、保存するとき、サーバーが、最新のボードの値で付け直す（`boardRefOf`）
+ */
+export function normBoardRef(v: unknown, ctx?: BoardCtx): BoardRef | null {
+  const errs = ctx?.errs ?? [];
+  const w = ctx?.w ?? 'anchor.board';
+  const before = errs.length;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) {
+    errs.push(`${w} はオブジェクトで指定してください`);
+    return null;
+  }
+  const rawFrame = own(v, 'frame');
+  const id = rawFrame && typeof rawFrame === 'object' ? own(rawFrame, 'id') : undefined;
+  const rawImage = rawFrame && typeof rawFrame === 'object' ? own(rawFrame, 'image') : undefined;
+  const image = boardImageName(rawImage);
+  if (typeof id !== 'string' || !BOARD_ID.test(id)) errs.push(`${w}.frame.id が不正です（ボードのフレームの id）`);
+  if (image === null)
+    errs.push(
+      typeof rawImage === 'string' && rawImage.includes('%')
+        ? `${w}.frame.image が不正です: ${imageNameError(rawImage)}`
+        : `${w}.frame.image が不正です（assets/ の中の、画像の名前）`,
+    );
+  const marks = normMarks(own(v, 'marks'), `${w}.marks`, errs);
+  if (errs.length > before || typeof id !== 'string' || image === null || !marks) return null;
+  const f = rawFrame as object;
+  const n = int(own(f, 'n'), 1, 999);
+  const rev = int(own(f, 'rev'), 1, 9999);
+  const title = hint(own(f, 'title'), BOARD_REF_TITLE_MAX);
+  const frame: BoardFrameRef = {
+    id,
+    image,
+    ...(n !== null ? { n } : {}),
+    ...(title ? { title } : {}),
+    ...(rev !== null ? { rev } : {}),
+  };
+  return { frame, ...(marks.length ? { marks } : {}) };
+}
+
+/**
+ * AI の `threads[].anchor.board`（`{ frame: { id }, marks? }`）の整形：フレームの `id` と、印（`normMarks`：4 つまで・ペンなし）だけを取る（`image`・手がかりは、`apply` が、最新のボードから付ける：`boardRefOf`）。
+ * 未知のキーは、断る。誤りは `errs` に積む（なければ null）
+ */
+export function normBoardAnchor(v: unknown, w: string, errs: string[]): { id: string; marks: BoardMark[] } | null {
+  const before = errs.length;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) {
+    errs.push(`${w} はオブジェクトで指定してください`);
+    return null;
+  }
+  for (const k of Object.keys(v))
+    if (k !== 'frame' && k !== 'marks')
+      errs.push(`${w}.${flat(reveal(k)).slice(0, 40)} は使えません（使えるキー：frame・marks）`);
+  const frame = own(v, 'frame');
+  const id = frame && typeof frame === 'object' && !Array.isArray(frame) ? own(frame, 'id') : undefined;
+  if (typeof id !== 'string' || !BOARD_ID.test(id)) errs.push(`${w}.frame.id が不正です（ボードのフレームの id）`);
+  const marks = normMarks(own(v, 'marks'), `${w}.marks`, errs, { ai: true });
+  return errs.length > before || typeof id !== 'string' || !marks ? null : { id, marks };
+}
+
+/** ボードの位置と一緒に持てない位置（`BOARD_EXCLUSIVE`）を、持っているか：持っていれば、その名前 */
+export const boardConflict = (o: Loose): string | null => {
+  if (o.board == null) return null;
+  return BOARD_EXCLUSIVE.find((k) => o[k] != null) ?? null;
+};
+
+/** `ctx`：ボードの位置（`anchor.board`）の誤りの集め先（画面からのコメント。なければ、誤りのボードの位置は、持たない）。AI の `threads[].anchor`（`apply`）は、`board` を除いて渡す（`normBoardAnchor` が別に検査する） */
+export function normAnchor(a: unknown, ctx?: BoardCtx): Anchor | null {
   if (!a || typeof a !== 'object') return null;
   const o = a as Loose;
-  const rect = normRect(o.rect);
-  const sel = normSel(o.sel);
-  const slide = normSlide(o.slide);
-  const flow = normFlowRef(o.flow);
+  const conflict = boardConflict(o);
+  if (conflict && ctx) ctx.errs.push(`${ctx.w} と anchor.${conflict} は、同時に指定できません`);
+  const board = o.board != null ? normBoardRef(o.board, ctx) : null;
+  const rect = board ? null : normRect(o.rect);
+  const sel = board ? '' : normSel(o.sel);
+  const slide = board ? null : normSlide(o.slide);
+  const flow = board ? null : normFlowRef(o.flow);
   return {
     blockId: str(o.blockId, 40),
     blockHash: str(o.blockHash, 40),
@@ -96,5 +176,6 @@ export function normAnchor(a: unknown): Anchor | null {
     ...(sel ? { sel } : {}),
     ...(slide ? { slide } : {}),
     ...(flow ? { flow } : {}),
+    ...(board ? { board } : {}),
   };
 }

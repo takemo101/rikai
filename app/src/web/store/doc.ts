@@ -1,5 +1,5 @@
 // DocModel：本文（命令的な島）を描いたあとの、「どこに何があるか」。
-// **書くのは Article（Markdown の本文）・`htmlpage/pageComments.ts`（完全な HTML のページ：枠の中の位置）・`flow/useFlowComments.ts`（フローのページ：カード・線の位置）。`App.tsx` は、本文がない案内のとき、`setModel(null)` で消すだけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
+// **書くのは Article（Markdown の本文）・`htmlpage/pageComments.ts`（完全な HTML のページ：枠の中の位置）・`flow/useFlowComments.ts`（フローのページ：カード・線の位置）・`board/useBoardComments.ts`（ボードのページ：フレームの位置）。`App.tsx` は、本文がない案内のとき、`setModel(null)` で消すだけ**。パネル・番号の層と範囲の枠（`overlay/`）・入口のバー（`interact/`）は、読むだけ。
 // 本文の DOM は、React が差分更新しない島なので、要素への参照は、ここ経由で受け渡す（古いものは、epoch で見分ける）。枠の中の位置は、DOM を持てないので、枠の座標の矩形で持つ（`'frame'`）。
 import { create } from 'zustand';
 import type { FollowReason } from '../../shared/reanchor';
@@ -67,6 +67,12 @@ export type ThreadLoc =
    * `order`：フローの中の順（カードは、原本の順・線は、その後ろに、原本の順）。**位置の印は、キャンバスが、カード・線に直接描く**（`#badges` の層は使わない）
    */
   | { kind: 'flow'; target: 'card' | 'edge'; id: string; el: BlockEl; order: number }
+  /**
+   * ボードのフレーム（`board/`：F78）：位置は、フレームの `id` で決まる（文字の索引・矩形の測定は、ない）。`frame`：付け先のフレームの `id`（`locateBoard` が見つけた：`found`・`moved`）・
+   * `el`：そのフレームの、いまの view での要素（グリッド＝カードの画像・ストリップ／フォーカス＝大きな 1 枚・ストリップの別のフレーム＝帯の縮小図）。要素が見えていないとき（`placed` が偽）は、ボードの本体（`#article`）。
+   * `order`：ボードの中の順（フレームの順 × 10 万＋スレッドの作った順）。`image`：付けた画像が、いまの画像と同じ（`same`）か、新しくなった（`older`：印は、前の画像のもの）か
+   */
+  | { kind: 'board'; frame: string; el: BlockEl; placed: boolean; order: number; image: 'same' | 'older' }
   /** 見つからない（修正で文が変わった） */
   | { kind: 'none' };
 
@@ -125,6 +131,44 @@ export interface FlowFollowView {
   candidates: { kind: 'card' | 'edge'; id: string; title: string }[];
 }
 
+/**
+ * ボードのフレームを指すスレッド（`anchor.board`）の、付け先（`locateBoard` が見つけた：`same`・`older`・`moved`）。`index`：フレームの位置（0 始まり）・
+ * `image`：付けた画像が、いまの画像と同じか・`rev`：付けた画像の版（`asset.hist` にあるときだけ。「v1 への印」。なければ null：「前の画像への印」で、比較はない）
+ */
+export interface BoardAtView {
+  frame: string;
+  index: number;
+  image: 'same' | 'older';
+  rev: number | null;
+}
+
+/**
+ * ボードのフレームを指すスレッドの、探し直しの結果（`locateBoard`）。見つかった（`id` が一致）ものは、入らない。
+ * `moved`：題が同じ 1 つのフレームに、自動で付け替えた（`candidates[0]`）・`review`：題が近いフレームがある（付け替えない：`candidates`）・`orphan`：見つからない
+ */
+export interface BoardFollowView {
+  state: 'moved' | 'review' | 'orphan';
+  /** 保存した手がかり（題・位置。文言に使う） */
+  was: string;
+  /** moved：付け替えた先 / review：近いフレーム（近い順。最大 3 件）。`n`：位置（1 始まり） */
+  candidates: { id: string; n: number; title: string }[];
+}
+
+/**
+ * フレーム 1 つぶんの、コメントの数（グリッドのカード・左の一覧・フィルム・フォーカスの札）：`open`＝未解決・`unsent`＝そのうち、未送信の発言があるもの・`done`＝解決済み・`yours`＝あなたの番（AI の返信・未回答の質問）がある・
+ * `first`＝最初に開くスレッド（未解決の最初・なければ、解決済みの最初）・`confused`＝未解決の「わからない」がある・`ok`＝「わかった」がある・`ask`＝未回答の AI の質問がある
+ */
+export interface BoardFrameMark {
+  open: number;
+  unsent: number;
+  done: number;
+  yours: boolean;
+  first: string;
+  confused: boolean;
+  ok: boolean;
+  ask: boolean;
+}
+
 /** 前の版との差分の件数（v2 以降で、「前の版からの変更を表示」が入っているときだけ） */
 export interface DiffSummary {
   changed: number;
@@ -165,6 +209,14 @@ export interface DocModel {
   flowFollow?: Map<string, FlowFollowView>;
   /** フローのページ：入力中の対象（`composer.anchor.flow`）の、キャンバスの上の要素（なければ null）。`pending` は、フローでは使わない：`#badges` の層が、本文の上に「新」を置くため */
   pendingFlow?: BlockEl | null;
+  /** ボードのページ（F78）：スレッド ID → 付け先（フレーム）。**`id`、なければ題から導く**（見つからないものは、入らない）。ボードのページでなければ、なし */
+  boardAt?: Map<string, BoardAtView>;
+  /** ボードのページ：付け先が、そのままは見つからないスレッドの、探し直しの結果（`BoardFollowView`）。なければ、なし */
+  boardFollow?: Map<string, BoardFollowView>;
+  /** ボードのページ：フレームの `id` → コメントの数（左の一覧・カード・フィルムの札）。コメントのないフレームは入らない */
+  boardFrames?: ReadonlyMap<string, BoardFrameMark>;
+  /** ボードのページ：入力中の対象（`composer.anchor.board`）の、フレームの要素（なければ null）。`pending` は、ボードでは使わない */
+  pendingBoard?: BlockEl | null;
 }
 
 interface DocStore {
@@ -204,6 +256,7 @@ export function locEl(loc: ThreadLoc | undefined): HTMLElement | SVGElement | nu
     case 'block':
     case 'region':
     case 'flow':
+    case 'board':
       return loc.el;
     case 'frame':
     case 'none':
@@ -220,6 +273,7 @@ export function locEls(loc: ThreadLoc | undefined): (HTMLElement | SVGElement)[]
     case 'block':
     case 'region':
     case 'flow':
+    case 'board':
       return [loc.el];
     case 'frame':
     case 'none':
@@ -237,6 +291,7 @@ export function locBlockEl(loc: ThreadLoc | undefined): BlockEl | null {
     case 'text':
     case 'frame':
     case 'flow':
+    case 'board':
     case 'none':
       return null;
   }
@@ -253,13 +308,14 @@ export function locRatio(loc: ThreadLoc | undefined): Rect | null {
     case 'text':
     case 'block':
     case 'flow':
+    case 'board':
     case 'none':
       return null;
   }
 }
 
 /** 位置の形（文・ブロック・範囲・なし）。枠の中の位置は、枠が持つ形（`shape`）。種類（`locKind`）が `frame` でも、線の端点・矩形の読み方は、形で決める */
-export type LocShape = 'text' | 'block' | 'region' | 'slide' | 'flow' | 'none';
+export type LocShape = 'text' | 'block' | 'region' | 'slide' | 'flow' | 'board' | 'none';
 export function locShape(loc: ThreadLoc | undefined): LocShape {
   if (!loc) return 'none';
   switch (loc.kind) {
@@ -267,6 +323,7 @@ export function locShape(loc: ThreadLoc | undefined): LocShape {
     case 'block':
     case 'region':
     case 'flow':
+    case 'board':
     case 'none':
       return loc.kind;
     case 'frame':
@@ -280,6 +337,7 @@ export function locOrder(loc: ThreadLoc | undefined): number | null {
   switch (loc.kind) {
     case 'frame':
     case 'flow':
+    case 'board':
       return loc.order;
     case 'text':
     case 'block':
