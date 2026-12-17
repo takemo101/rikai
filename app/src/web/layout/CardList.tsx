@@ -6,7 +6,7 @@ import { Check, CircleStop, Diamond, FileText, type LucideIcon, Play, Square } f
 import { useEffect, useMemo } from 'react';
 import type { FlowKind } from '../../shared/flow';
 import { locateThreads, openCountsByCard } from '../flow/flowThreads';
-import { FLOW_TEXT, KIND_LABEL } from '../lib/flowNames';
+import { childOpenLabel, FLOW_TEXT, KIND_LABEL } from '../lib/flowNames';
 import { hrefOf } from '../lib/route';
 import type { View } from '../lib/view';
 import { useFlowSel } from '../store/flowSel';
@@ -101,8 +101,8 @@ export function CardList({ view }: { view: View }) {
                       className="toc-nb fl-open"
                       href={hrefOf(view.slug, c.page)}
                       {...linkProps(i)}
-                      title={`子ページ「${child.title}」を開く`}
-                      aria-label={`子ページ「${child.title}」を開く`}
+                      title={childOpenLabel(child.title)}
+                      aria-label={childOpenLabel(child.title)}
                     >
                       <FileText aria-hidden="true" focusable="false" />
                     </a>

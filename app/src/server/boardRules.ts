@@ -10,6 +10,7 @@ import {
   boardLabelOfText,
   boardNo,
   boardRefOf,
+  isFrameWide,
   readBoard,
   sendsMarks,
 } from '../shared/board';
@@ -18,9 +19,6 @@ import type { Anchor, BoardRef, Meta, RoundBoardRef, Thread, ThreadsFile } from 
 import { IMG_NAME_RE } from './image';
 import type { Store } from './store';
 import { HttpError } from './util';
-
-/** ボードのフレーム全体を指す位置（ラベル・全体へのコメント）：`board` があり、印（`marks`）がなく、文・要素・範囲を持たない */
-export const isFrameWide = (a: Anchor): boolean => !!a.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
 
 /** `t` は、このページに、人が作った、同じ文の、未送信・メッセージ 1 つ（画像なし）のスレッドか（ラベルの重複。スライド全体の `sameSlideComment` と共通の部分：解決の扱いと、付け先の比べ方は、呼ぶ側） */
 export function loneUnsentNote(t: Thread, page: string, text: string): boolean {

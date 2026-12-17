@@ -1,8 +1,9 @@
 // 書き込みの道具（F79）の、純粋な部分：座標の正規化（ポインター → 画像の 0〜1）・ジェスチャー → 印・上限・入力欄の対象（`Anchor`）。DOM・React・ストアに触れない。
 // **座標の正規化**：画像の表示の箱（`getBoundingClientRect`：拡大縮小・移動・窓の大きさを含めた、いまの箱）に対する比率。同じ画像の同じ点は、拡大・移動・窓の大きさを変えても、同じ座標（4 桁）になる。画像の外は、0〜1 に丸める。
 // **上限**（サーバーの検査と同じ定数：`shared/boardMarks.ts`）：1 コメントに印 12・点 256・ペン 64 点・同じ `(page, フレーム, 画像)` に人の印 60。超えるものは、画面が、作らない（サーバーは、400 にする）。
-import { BOARD_REF_TITLE_MAX } from '../../../shared/board';
+import { BOARD_REF_TITLE_MAX, threadSeq } from '../../../shared/board';
 import {
+  hasMarks,
   MARK_KIND_NAME,
   MARK_MIN,
   MARKS_PER_COMMENT,
@@ -106,13 +107,47 @@ export function markCountOnFrame(threads: readonly Thread[], page: string, frame
 
 export type LimitReason = 'perComment' | 'points' | 'perFrame';
 
+const pointsOf = (marks: readonly BoardMark[]): number => marks.reduce((n, m) => n + m.points.length, 0);
+
+/** 1 コメントの上限（印 12・点 256）を、`count` 個・`points` 点が超えるか。超えるなら、その理由（印の数が先） */
+const overComment = (count: number, points: number): 'perComment' | 'points' | null =>
+  count > MARKS_PER_COMMENT ? 'perComment' : points > POINTS_PER_COMMENT ? 'points' : null;
+
 /** 印 `add` を、いまの組 `group` に足せるか。足せなければ、理由（画面が、描けないことを示す）。`onFrame`：すでにあるほかのコメントの印の数（`markCountOnFrame`。組の分は含まない） */
 export function limitOf(group: readonly BoardMark[], add: BoardMark, onFrame: number): LimitReason | null {
-  if (group.length + 1 > MARKS_PER_COMMENT) return 'perComment';
-  if (group.reduce((n, m) => n + m.points.length, 0) + add.points.length > POINTS_PER_COMMENT) return 'points';
+  const over = overComment(group.length + 1, pointsOf(group) + add.points.length);
+  if (over) return over;
   if (onFrame + group.length + 1 > MARKS_PER_FRAME) return 'perFrame';
   return null;
 }
+
+// ---- まとめる ----
+
+/** 消せるコメントか（消しゴム）・まとめる先か：人が作った・すべての発言が、自分の未送信のもの（サーバーの `marks` と同じ条件） */
+export const ownUnsent = (t: Pick<Thread, 'origin' | 'messages'>): boolean =>
+  t.origin === 'user' && t.messages.every((m) => m.author === 'user' && !m.sent);
+
+/** まとめる先：同じフレーム・同じ画像の、人が作った・すべての発言が未送信・印のある、いちばん新しいコメント（なければ null） */
+export function mergeTarget(threads: readonly Thread[], page: string, frameId: string, image: string): Thread | null {
+  let best: Thread | null = null;
+  for (const t of threads) {
+    const ref = t.anchor?.board;
+    if (
+      t.page !== page ||
+      !ownUnsent(t) ||
+      !hasMarks(t.anchor) ||
+      ref?.frame.id !== frameId ||
+      ref.frame.image !== image
+    )
+      continue;
+    if (!best || (threadSeq(t.id) ?? 0) > (threadSeq(best.id) ?? 0)) best = t;
+  }
+  return best;
+}
+
+/** まとめられるか：足したあとの印が、1 コメントの上限（12・点 256）に収まる */
+export const canMerge = (prev: readonly BoardMark[], add: readonly BoardMark[]): boolean =>
+  !overComment(prev.length + add.length, pointsOf(prev) + pointsOf(add));
 
 // ---- 入力欄の対象 ----
 

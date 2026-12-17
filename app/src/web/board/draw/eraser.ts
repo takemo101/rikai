@@ -2,19 +2,18 @@
 // 送信済み（返信・AI の返信が付いたものを含む）の印・AI が付けた印は、消せない（履歴）：呼ぶ側が、`erasable` で見分けて、通知する。入力欄の組（まだ、コメントにしていない印）は、`store/boardDraw.ts` の `eraseDraft`。
 import type { BoardMark, Thread } from '../../../shared/types';
 import type { Mutations } from '../../api/mutations';
-import { deletedMessage } from '../../lib/messages';
-import { nextCardTid } from '../../panel/UndoStrip';
+import { deleteThreadWithUndo } from '../../lib/undoDelete';
 import { eraseDraft, type FrameCtx } from '../../store/boardDraw';
-import { toast, useUi } from '../../store/ui';
+import { toast } from '../../store/ui';
 import type { MarkEntry } from '../boardThreads';
 import { DRAW_TEXT } from './drawText';
 import { hitIndexes } from './hit';
+import { ownUnsent } from './tools';
 
-/** 消せるコメントか：人が作った・すべての発言が、自分の未送信のもの（サーバーの `marks` と同じ条件） */
+/** 消せるコメントか：人が作った・すべての発言が、自分の未送信のもの（サーバーの `marks` と同じ条件：`ownUnsent`） */
 export const erasable = (
   t: Pick<Thread, 'origin' | 'messages'> | undefined,
-): t is Pick<Thread, 'origin' | 'messages'> =>
-  !!t && t.origin === 'user' && t.messages.every((m) => m.author === 'user' && !m.sent);
+): t is Pick<Thread, 'origin' | 'messages'> => !!t && ownUnsent(t);
 
 /** 印だけのコメントか（本文も画像もない）：印をすべて消すと空になる（コメントごと、削除する） */
 const isBare = (t: Pick<Thread, 'messages'>): boolean => t.messages.every((m) => !m.text && !m.images?.length);
@@ -65,31 +64,13 @@ export async function applyErase(job: EraseJob): Promise<number> {
     const rest = marks.filter((_, i) => !idx.has(i));
     const first = t.messages[0];
     if (!rest.length && isBare(t) && first) {
-      const card = document.querySelector<HTMLElement>(`#threads .thread[data-tid="${CSS.escape(tid)}"]`);
-      const place = {
-        where: 'panel' as const,
-        before: card ? nextCardTid(card) : null,
-        beforeMsg: null,
-        height: card?.getBoundingClientRect().height ?? 0,
-      };
-      const r = await job.actions.delete(
-        { topic: job.slug, thread: tid, msg: first.id },
-        {
-          onOk: (res) => {
-            const s = useUi.getState();
-            s.showUndo(deletedMessage('comment', s.undoStrip !== null), {
-              topic: job.slug,
-              page: job.page,
-              undo: res.undo,
-              round: res.round,
-              thread: tid,
-              msg: first.id,
-              ...place,
-              focus: false,
-            });
-          },
-        },
-      );
+      const r = await deleteThreadWithUndo({
+        remove: job.actions.delete,
+        slug: job.slug,
+        page: job.page,
+        thread: tid,
+        msg: first.id,
+      });
       if (r) erased += idx.size;
     } else {
       const r = await job.actions.marks({ topic: job.slug, thread: tid, marks: rest });

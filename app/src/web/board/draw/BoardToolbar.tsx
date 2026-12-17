@@ -21,7 +21,6 @@ import { canRedo, canUndo, type FrameCtx, frameKeyOf, redoDraft, undoDraft, useB
 import { toast, useUi } from '../../store/ui';
 import type { MarkEntry } from '../boardThreads';
 import { DRAW_TEXT } from './drawText';
-import './draw.css';
 import { erasable, eraseMarks } from './eraser';
 import { DRAW_TOOLS, type DrawTool, groupOf } from './tools';
 

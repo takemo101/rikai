@@ -21,7 +21,7 @@ import {
   shownName,
 } from '../shared/board';
 import { byteLength } from '../shared/frame-check';
-import { sniffImageExt } from './image';
+import { type ImageExt, sniffImage } from '../shared/image';
 import { imageSize } from './imageSize';
 
 /** 1 つの画像ファイルから求めた、`asset` の元（大きさ・ハッシュ・実際の形式） */
@@ -29,7 +29,7 @@ interface ImageInfo {
   w: number;
   h: number;
   sha: string;
-  kind: 'png' | 'jpg' | 'gif' | 'webp';
+  kind: ImageExt;
 }
 
 const HASH_LEN = 16;
@@ -44,9 +44,9 @@ function inspect(file: string, st: fs.Stats): ImageInfo | string {
     return '読み込めません';
   }
   if (buf.length > BOARD_IMAGE_MAX_BYTES) return `${BOARD_IMAGE_MAX_BYTES / 1024 / 1024}MB を超えています`;
-  const kind = sniffImageExt(buf);
+  const kind = sniffImage(buf);
   if (!kind) return '画像の形式が読めません（png・jpeg・gif・webp だけ。SVG は使えません）';
-  const size = imageSize(buf);
+  const size = imageSize(buf, kind);
   if (!size) return '画像の大きさを読めません';
   if (Math.max(size.w, size.h) > BOARD_IMAGE_MAX_SIDE || size.w * size.h > BOARD_IMAGE_MAX_PIXELS)
     return `画像が大きすぎます（長い辺 ${BOARD_IMAGE_MAX_SIDE}px・${BOARD_IMAGE_MAX_PIXELS / 10_000} 万画素まで。${size.w}×${size.h}）`;

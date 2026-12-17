@@ -8,7 +8,7 @@ import { useMemo } from 'react';
 import type { Board } from '../../shared/board';
 import type { Thread } from '../../shared/types';
 import { assetSrcOfRef } from '../lib/assetUrl';
-import { BOARD_TEXT } from '../lib/boardText';
+import { BOARD_TEXT, revTitle } from '../lib/boardText';
 import { useBoardDraw } from '../store/boardDraw';
 import { useBoardSel, useCurFrame, verOf } from '../store/boardSel';
 import type { BoardFrameMark } from '../store/doc';
@@ -139,7 +139,7 @@ export function BoardStage({
                 type="button"
                 key={p.image}
                 aria-pressed={p.image === pic.image}
-                title={`画像の版：${picRevText(p)}${p.current ? '（最新）' : ''}`}
+                title={`${revTitle(p.rev ?? 1)}${p.current ? '（最新）' : ''}`}
                 onClick={() => useBoardSel.getState().setVer(frame.id, p.current ? null : p.rev)}
               >
                 {picRevText(p)}

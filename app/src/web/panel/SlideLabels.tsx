@@ -6,13 +6,13 @@
 import { Check } from 'lucide-react';
 import { LABELS, type LabelId } from '../../shared/slides';
 import { useMutations } from '../api/mutations';
-import { deletedMessage, SLIDE_LABEL_SENT, slideLabelAdded } from '../lib/messages';
+import { LABEL_SENT, labelAdded } from '../lib/messages';
+import { deleteThreadWithUndo } from '../lib/undoDelete';
 import { useView, type View } from '../lib/view';
 import { useDocFor } from '../store/doc';
 import { useSlides } from '../store/slides';
-import { toast, useUi } from '../store/ui';
+import { toast } from '../store/ui';
 import { labelThreadOf, labelUndoable, slideLabelAnchor } from './slideLogic';
-import { nextCardTid } from './UndoStrip';
 import { useLabelBusy } from './useLabelBusy';
 
 /**
@@ -56,38 +56,16 @@ export function SlideLabels({ view }: { view: View }) {
     enter(id);
     if (pressed) {
       // もう一度押した：未送信なら、スレッドごと削除（F60：削除した場所に、「元に戻す」の帯）
-      const card = document.querySelector<HTMLElement>(`#threads .thread[data-tid="${CSS.escape(pressed.id)}"]`);
-      const place = {
-        where: 'panel' as const,
-        before: card ? nextCardTid(card) : null,
-        beforeMsg: null,
-        height: card?.getBoundingClientRect().height ?? 0,
-      };
       const msg = pressed.messages[0];
       if (!msg) {
         release(id);
         return;
       }
-      void remove(
-        { topic: view.slug, thread: pressed.id, msg: msg.id },
-        {
-          onOk: (r) => {
-            const s = useUi.getState();
-            s.showUndo(deletedMessage('comment', s.undoStrip !== null), {
-              topic: view.slug,
-              page: view.page,
-              undo: r.undo,
-              round: r.round,
-              thread: pressed.id,
-              msg: msg.id,
-              ...place,
-              focus: false,
-            });
-          },
+      void deleteThreadWithUndo({ remove, slug: view.slug, page: view.page, thread: pressed.id, msg: msg.id }).then(
+        (r) => {
+          if (!r) release(id);
         },
-      ).then((r) => {
-        if (!r) release(id);
-      });
+      );
       return;
     }
     void comment(
@@ -98,7 +76,7 @@ export function SlideLabels({ view }: { view: View }) {
         anchor: slideLabelAnchor({ id: slide.id, n: cur + 1, title: slide.title }),
         text: label.text,
       },
-      { onOk: () => toast(slideLabelAdded(label.label)) },
+      { onOk: () => toast(labelAdded(label.label)) },
     ).then((r) => {
       if (!r) release(id);
     });
@@ -112,7 +90,7 @@ export function SlideLabels({ view }: { view: View }) {
         const locked = !!t && !labelUndoable(t);
         const on = !!t;
         const title = locked
-          ? SLIDE_LABEL_SENT
+          ? LABEL_SENT
           : on
             ? `「${l.text}」（もう一度押すと、取り消します）`
             : `「${l.text}」というコメントを、1 クリックで作ります（まだ AI には送られません）`;

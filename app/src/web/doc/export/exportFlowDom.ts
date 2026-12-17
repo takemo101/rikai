@@ -8,13 +8,18 @@ import { edgeIdsOf, type Flow, type FlowCard, type FlowEdge } from '../../../sha
 import { edgePath, isBackEdge, type Pt } from '../../flow/edgePath';
 import { ARROW, CARD_H, CARD_W, DECISION_POINTS, type FlowLayout, MARKER_SIZE, type Rect } from '../../flow/laid';
 import {
+  cardDetailLabel,
+  childOpenLabel,
   countText,
   directionText,
+  edgeDetailLabel,
+  edgeDetailName,
   edgeName,
   FLOW_TEXT,
   KIND_CLASS,
   KIND_LABEL,
   LINKS_MAX,
+  moreLinks,
   TONE_CLASS,
   TONE_LABEL,
 } from '../../lib/flowNames';
@@ -22,7 +27,7 @@ import { type Attrs, barEl as chromeBarEl, type ExportInfo, el, foldHeadEl, LUCI
 import { icon, type Shape } from './exportCommon';
 import { DOC_NOTES } from './exportFlowClasses';
 import type { FlowDocPage } from './exportFlowPages';
-import { DETAIL_HASH_SUFFIX, FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
+import { CARD_HASH_PREFIX, DETAIL_HASH_SUFFIX, FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
 import { FLOW_CSP, FLOW_SCREEN_STYLE_ID, FLOW_STYLE, FLOW_STYLE_ID } from './exportFlowStyle';
 import { newExportDoc } from './exportShell';
 
@@ -282,10 +287,10 @@ export function listEl(doc: Document, flow: Flow, pages: readonly FlowDocPage[])
     const childTitle = c.page ? titles.get(c.page) : undefined;
     if (childTitle !== undefined) {
       const ns = el(doc, 'span', { class: 'toc-ns' });
-      const label = `子ページ「${childTitle}」を開く`;
+      const label = childOpenLabel(childTitle);
       const open = el(doc, 'a', {
         class: 'toc-nb fl-open',
-        href: `#card=${c.id}${DETAIL_HASH_SUFFIX}`,
+        href: `${CARD_HASH_PREFIX}${c.id}${DETAIL_HASH_SUFFIX}`,
         tabindex: '-1',
         title: label,
         'aria-label': label,
@@ -373,14 +378,14 @@ function linkSection(
           type: 'button',
           class: 'flm-linkedge',
           'data-go-edge': id,
-          'aria-label': `線の詳細：${t(edge.from)} から ${t(edge.to)}`,
+          'aria-label': edgeDetailLabel(t(edge.from), t(edge.to)),
         },
         TEXT.edge,
       ),
     );
     ul.append(li);
   }
-  if (items.length > LINKS_MAX) ul.append(el(doc, 'li', { class: 'flm-more' }, `ほか ${items.length - LINKS_MAX} 本`));
+  if (items.length > LINKS_MAX) ul.append(el(doc, 'li', { class: 'flm-more' }, moreLinks(items.length - LINKS_MAX)));
   sec.append(h, ul);
   return sec;
 }
@@ -397,7 +402,7 @@ function cardDetailEl(
     class: 'flm-body',
     'data-detail': `card:${card.id}`,
     'data-name': card.title,
-    'data-label': `カードの詳細：${card.title}`,
+    'data-label': cardDetailLabel(card.title),
   });
   const chips = el(doc, 'div', { class: 'flm-chips' });
   chips.append(el(doc, 'span', { class: 'flm-chip flm-kind' }, KIND_LABEL[card.kind]));
@@ -428,7 +433,7 @@ function edgeDetailEl(doc: Document, id: string, edge: FlowEdge, flow: Flow, t: 
     class: 'flm-body',
     'data-detail': `edge:${id}`,
     'data-name': edgeName(flow, edge),
-    'data-label': `線の詳細：${edge.label || `${t(edge.from)} → ${t(edge.to)}`}`,
+    'data-label': edgeDetailName(edge.label, t(edge.from), t(edge.to)),
   });
   const chips = el(doc, 'div', { class: 'flm-chips' });
   chips.append(el(doc, 'span', { class: 'flm-chip flm-kind' }, TEXT.edge));

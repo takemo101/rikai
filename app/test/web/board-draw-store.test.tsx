@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// ボードの書き込みの状態（F79：`store/boardDraw.ts`）と、入力カード（`board/draw/MarkComposer.tsx`）・Esc の段（`board/boardEsc.ts`）・浮かぶ入力カードを出す条件（`composerPopoverOn`）。
+// ボードの書き込みの状態（F79：`store/boardDraw.ts`）と、入力カード（`panel/MarkComposer.tsx`）・Esc の段（`board/boardEsc.ts`）・浮かぶ入力カードを出す条件（`composerPopoverOn`）。
 // 見ること：描いた印は、入力欄の組（`composer.anchor.board.marks`）に入る・続けて描くと同じ組・上限は足さない・元に戻す／やり直す（空に戻すと入力欄が閉じ、やり直すと開き直す）・消しゴム（組の印）・付箋ピンの文・
 // Esc は 1 回で 1 段（線 → 入力カード〔空なら印も捨てる〕→ 選び → 道具 → ひとつ前の view）・付箋の文がないと送れない・まとめる先（未送信の、印のある、いちばん新しいコメント）。
 // ポインターの座標・合成・実際のマウス・タッチは、`e2e/board-draw.spec.ts`（実際の Chrome）。
@@ -10,8 +10,9 @@ import type { BoardMark, Thread } from '../../src/shared/types';
 import { topicKey } from '../../src/web/api/queries';
 import { queryClient } from '../../src/web/api/queryClient';
 import { boardDrawEscStep } from '../../src/web/board/boardEsc';
-import { canMerge, MarkComposer, mergeTarget } from '../../src/web/board/draw/MarkComposer';
+import { canMerge, mergeTarget } from '../../src/web/board/draw/tools';
 import { getView } from '../../src/web/lib/view';
+import { MarkComposer } from '../../src/web/panel/MarkComposer';
 import { PanelContext } from '../../src/web/panel/panelContext';
 import {
   addDraftMark,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // フローの HTML に入る、ただ 1 つのスクリプト（`exportFlowScript.ts` の `STANDALONE_FLOW_SCRIPT`）：**書き出すものと同じ文字列を、そのまま実行して**試す。
-// (1) 計算（`FLOW_MATH_SOURCE`）・左の一覧の矢印キー（`FLOW_NAV_SOURCE`）は、画面の純粋関数（`focus/zoom.ts`・`flow/viewport.ts`・`layout/cardNav.ts`）と、ランダムな入力・すべてのキーで、答えが一致する（食い違えば、落ちる）。
+// (1) 計算（`FLOW_MATH_SOURCE`）・左の一覧の矢印キー（`FLOW_NAV_SOURCE`）は、画面の純粋関数（`lib/zoom.ts`・`flow/viewport.ts`・`layout/cardNav.ts`）と、ランダムな入力・すべてのキーで、答えが一致する（食い違えば、落ちる）。
 // (2) 動き（**画面と同じ操作**）：開いたときの倍率・ボタン・ホイール＝移動／Ctrl＋ホイール＝拡大縮小・ダブルクリック・ドラッグ・ピンチ・**1 回押す＝選ぶだけ／もう一度（ダブルクリック・「詳細を見る」）＝詳細のモーダル**・線の選び・
 //     図の下の操作帯（選択中・詳細を見る・外す）・左のカード一覧（選ぶ・もう一度で詳細・矢印キー・Tab の止まり 1 つ・畳む・開閉・ドロワー）・モーダル（つながる線・「線」・子ページ・焦点・Tab の閉じ込め・inert・Esc は、モーダル → ドロワー）・
 //     `#card=<id>`（選ぶ）・`#card=<id>&detail`（詳細まで）・ハッシュの検査・外観の切り替え（アイコン 1 つ：ライト⇄ダーク・data-theme・localStorage・保存できないときの印・描く前に付く・OS がダークなら最初の一押しはライト）・AI の文字は、文字のまま（要素にならない）。
@@ -18,63 +18,44 @@ import { layoutFlow } from '../../../src/web/flow/layout';
 import {
   centerOn,
   fitOf,
-  frOf,
-  fzOf,
-  isZoomWheel,
   lodOf,
   natOf,
   openPose,
-  panByWheel,
   READ_SCALE,
   readableScale,
-  resizedPose,
   screenOf,
   transformOf,
-  wheelPx,
-  zoomWheelFactor,
 } from '../../../src/web/flow/viewport';
 import { isNavKey, nextInRow, nextRow, stopIndex } from '../../../src/web/layout/cardNav';
+import type { Size } from '../../../src/web/lib/geom';
 import { stepIndex } from '../../../src/web/lib/keys';
 import {
-  clampPan,
-  clampScale,
   fitPose,
   fitScale,
-  isClickGesture,
   type Pose,
-  toggleScale,
-  wheelFactor,
+  panByWheel,
+  resizedPose,
+  wheelPx,
   ZOOM_STEP,
   zoomAt,
+  zoomWheelFactor,
 } from '../../../src/web/lib/zoom';
 
 // ---- (1) 計算：画面の関数と突き合わせる ----
 
 interface Math2 {
-  clampPan: typeof clampPan;
   fitOf: typeof fitOf;
-  zoomAt: typeof zoomAt;
-  toggleScale: typeof toggleScale;
-  wheelFactor: typeof wheelFactor;
-  isClickGesture: typeof isClickGesture;
   lodOf: typeof lodOf;
   readableScale: typeof readableScale;
   screenOf: typeof screenOf;
   transformOf: typeof transformOf;
   centerOn: typeof centerOn;
   openPose: typeof openPose;
-  resizedPose: typeof resizedPose;
-  fzOf: typeof fzOf;
-  frOf: typeof frOf;
+  resizedPose: (pose: Pose, nat: Size, prev: Size, view: Size) => Pose;
   natOf: typeof natOf;
-  clampScale: typeof clampScale;
-  zoomWheelFactor: typeof zoomWheelFactor;
-  wheelPx: typeof wheelPx;
-  isZoomWheel: typeof isZoomWheel;
-  panByWheel: typeof panByWheel;
 }
 const M = new Function(
-  `${FLOW_MATH_SOURCE}; return { clampPan, fitOf, zoomAt, toggleScale, wheelFactor, isClickGesture, lodOf, readableScale, screenOf, transformOf, centerOn, openPose, resizedPose, fzOf, frOf, natOf, clampScale, zoomWheelFactor, wheelPx, isZoomWheel, panByWheel };`,
+  `${FLOW_MATH_SOURCE}; return { fitOf, lodOf, readableScale, screenOf, transformOf, centerOn, openPose, resizedPose, natOf };`,
 )() as Math2;
 
 /** 決まった乱数（試験が、毎回同じ入力で走る） */
@@ -99,13 +80,6 @@ test('計算：画面の関数と、答えが一致する（ランダムな 400 
     expect(M.fitOf(nat, view)).toBe(fit);
     const pose: Pose = { scale: between(0.05, 8), x: between(-3000, 3000), y: between(-3000, 3000) };
     const cursor = { x: between(-800, 800), y: between(-500, 500) };
-    expect(M.clampPan(pose, nat, view)).toEqual(clampPan(pose, nat, view));
-    expect(M.clampScale(pose.scale, fit)).toBe(clampScale(pose.scale, fit));
-    const next = pose.scale * between(0.3, 3);
-    expect(M.zoomAt(pose, nat, view, fit, next, cursor)).toEqual(zoomAt(pose, nat, view, fit, next, cursor));
-    expect(M.toggleScale(pose.scale, fit)).toBe(toggleScale(pose.scale, fit));
-    const dy = between(-900, 900);
-    for (const mode of [0, 1, 2]) expect(M.wheelFactor(dy, mode)).toBe(wheelFactor(dy, mode));
     expect(M.lodOf(pose.scale)).toBe(lodOf(pose.scale));
     expect(M.readableScale(fit)).toBe(readableScale(fit));
     expect(M.screenOf(pose, bounds, view, cursor)).toEqual(screenOf(pose, bounds, view, cursor));
@@ -114,26 +88,7 @@ test('計算：画面の関数と、答えが一致する（ランダムな 400 
     const start = R() < 0.2 ? null : { x: bounds.x + between(0, 200), y: bounds.y + between(0, 200), w: 240, h: 108 };
     for (const dir of ['LR', 'TB'] as const)
       expect(M.openPose(bounds, view, dir, start)).toEqual(openPose(bounds, view, dir, start));
-    expect(M.resizedPose(pose, nat, prev, view)).toEqual(resizedPose(pose, nat, prev, view));
-    expect(M.fzOf(pose.scale)).toBe(fzOf(pose.scale));
-    expect(M.frOf(pose.scale)).toBe(frOf(pose.scale));
-    const down = R() < 0.1 ? null : { x: between(0, 20), y: between(0, 20) };
-    const up = { x: between(0, 20), y: between(0, 20) };
-    expect(M.isClickGesture(down, up)).toBe(isClickGesture(down, up));
-    // ホイール：移動（`panByWheel`・`wheelPx`）・Ctrl／⌘ ＋ ホイールの拡大縮小（`zoomWheelFactor`：つまむ動きは強め）
-    const small = between(-19, 19);
-    for (const mode of [0, 1, 2]) {
-      expect(M.zoomWheelFactor(dy, mode)).toBe(zoomWheelFactor(dy, mode));
-      expect(M.zoomWheelFactor(small, mode)).toBe(zoomWheelFactor(small, mode));
-      expect(M.wheelPx(dy, mode, view.w)).toBe(wheelPx(dy, mode, view.w));
-    }
-    expect(M.panByWheel(pose, dy, small, nat, view)).toEqual(panByWheel(pose, dy, small, nat, view));
-    for (const [ctrlKey, metaKey] of [
-      [false, false],
-      [true, false],
-      [false, true],
-    ] as const)
-      expect(M.isZoomWheel({ ctrlKey, metaKey })).toBe(isZoomWheel({ ctrlKey, metaKey }));
+    expect(M.resizedPose(pose, nat, prev, view)).toEqual(resizedPose(pose, nat, prev, view, fitOf));
   }
   expect(M.fitOf({ w: 0, h: 0 }, { w: 100, h: 100 })).toBe(fitOf({ w: 0, h: 0 }, { w: 100, h: 100 }));
   expect(fitScale({ w: 1, h: 1 }, { w: 1, h: 1 })).toBeGreaterThan(0); // 画面側の全体表示の規則（FIT_W・FIT_H）を、参照している

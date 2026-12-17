@@ -5,6 +5,7 @@
 import { FileDown, Maximize2, Presentation, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
+import { useOutsideClose } from '../lib/outside';
 import { VIEW_CHOICES, VIEW_LABEL, type ViewPrefs } from '../lib/viewPrefs';
 import { useUi } from '../store/ui';
 import { busyOf, type ExportButton } from './exportButton';
@@ -41,15 +42,11 @@ export function ViewMenu({
     if (open) pop.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
   }, [open]);
 
-  // 外を押したら閉じる（焦点は、押した先のまま）
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: PointerEvent): void => {
-      if (e.target instanceof Node && !wrap.current?.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', down, true);
-    return () => document.removeEventListener('pointerdown', down, true);
-  }, [open]);
+  useOutsideClose(
+    open,
+    () => setOpen(false),
+    (t) => !!wrap.current?.contains(t),
+  );
 
   const close = (refocus: boolean): void => {
     setOpen(false);

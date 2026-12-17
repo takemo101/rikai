@@ -7,9 +7,7 @@ import {
   centerOn,
   FIT_CAP,
   fitOf,
-  isFitted,
   isShown,
-  isZoomWheel,
   LOD_SUMMARY,
   LOD_TITLE,
   lodOf,
@@ -17,21 +15,30 @@ import {
   OPEN_FIT_MIN,
   openPose,
   PAD,
-  panByWheel,
   READ_SCALE,
   readableScale,
-  resizedPose,
   screenOf,
   startCard,
   transformOf,
-  wheelPx,
-  zoomWheelFactor,
 } from '../../src/web/flow/viewport';
 import { isNavKey, type NavKey, nextInRow, nextRow, stopIndex } from '../../src/web/layout/cardNav';
-import { clampPan, fitPose, type Pose } from '../../src/web/lib/zoom';
+import type { Size } from '../../src/web/lib/geom';
+import {
+  clampPan,
+  fitPose,
+  isFitted,
+  isZoomWheel,
+  type Pose,
+  panByWheel,
+  resizedPose as resizedPoseWith,
+  wheelPx,
+  zoomWheelFactor,
+} from '../../src/web/lib/zoom';
 
 const BOUNDS: Rect = { x: 100, y: -40, w: 2000, h: 1200 };
 const VIEW = { w: 800, h: 600 };
+const resizedPose = (pose: Pose, nat: Size, prev: Size, view: Size): Pose =>
+  resizedPoseWith(pose, nat, prev, view, fitOf);
 
 describe('密度（LOD）・全体表示', () => {
   test('縮小が進むと、あらすじ→題の順に、出さない（境界の値を含む）', () => {

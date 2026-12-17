@@ -2,14 +2,14 @@
 // **固定の定数の文字列**で、AI の文字（カードの題・あらすじ・子ページ）を、1 字も含まない。`auditFlowExport` が、この定数と完全に一致する `<script>` を、`<head>` に、ちょうど 1 つだけ許す。
 // さらに、書き出した文書の CSP（`FLOW_CSP`）は、**このスクリプトの SHA-256 だけ**に、スクリプトの実行を許す（`FLOW_SCRIPT_SHA256`）：書き出した文書に、あとから足されたスクリプト・イベント属性は、ブラウザが動かさない。
 // 通信しない・`eval` しない・外部の参照なし・`innerHTML` なし。DOM は、属性・class・`textContent`・`createElement` だけ。**文字は、すべて、文書の DOM から読み、`textContent` で書く**（HTML を組み立てない）：
-// カードの詳細（種類・題・あらすじ・つながる線・線の詳細）は、書き出すときに、**すべて、文書の DOM として作ってある**（`exportFlowDom.ts` の `detailEl`）。このスクリプトは、どれを見せるか（`hidden`）を決めるだけ。
+// カードの詳細（種類・題・あらすじ・つながる線・線の詳細）は、書き出すときに、**すべて、文書の DOM として作ってある**（`exportFlowDom.ts` の `cardDetailEl`・`edgeDetailEl`）。このスクリプトは、どれを見せるか（`hidden`）を決めるだけ。
 //
 // ## 役目（**画面（`flow/FlowCanvas.tsx`・`FlowStrip.tsx`・`FlowModal.tsx`・`layout/CardList.tsx`）と、同じ操作**）
 //   0. **外観（ライト／ダーク）の切り替え**（上のバーの右端のアイコン 1 つ：標準の書き出しと同じ `#rk-theme`）：押すたびに、いま見えている外観の反対（ライト⇄ダーク）を、`<html data-theme="light|dark">` で明示する（選ぶ前は、付けない＝OS の設定に従う：CSS が、`data-theme` と `prefers-color-scheme` で、文書・図・カード・モーダルの色と、ライト／ダークの両方で描いた図と、アイコンの絵〔太陽・月〕を、切り替える）。「自動に戻す」操作は、ない（標準の書き出し・ほかの書き出しと同じ）。
 //      選びは `localStorage`（キーは、標準の書き出しと同じ：1 度選べば、どの書き出しにも効く）に保存する。保存できなければ（`file://` など）、選びは、この文書を開いている間だけ有効（`data-unsaved`・説明を付ける：黙って握り潰さない）。保存した選びは、**描く前に**（`<head>` の中で）付ける。
 //   1. **図の拡大縮小・移動**（画面の `FlowCanvas` と同じ操作・同じ規則）：**ホイール・2 本指のスクロール＝移動**・**Ctrl／⌘ ＋ ホイール（トラックパッドのピンチ）＝カーソルを中心に拡大縮小**・2 本指のピンチ（タッチ）・ドラッグ＝移動・ダブルクリック（背景：全体 ↔ 等倍）・ボタン（縮小・拡大・全体に合わせる）。
 //      倍率の下限は「全体に合わせる」・上限は 800%。**開いたときの倍率**：全体が収まる倍率が OPEN_FIT_MIN（0.75）以上なら全体・未満なら READ_SCALE（0.9） で、開始カードを左寄り（`TB` は上寄り）・中央に見せる。密度（LOD）：縮小が進むと、あらすじ・題を出さない（`data-lod`）。
-//      計算（`FLOW_MATH_SOURCE`）は、画面の純粋関数（`lib/zoom.ts`・`flow/viewport.ts`）と同じ式：**単体テストが、同じ文字列を実行して、画面の関数と、答えを突き合わせる**（食い違えば、落ちる）。
+//      計算（`FLOW_MATH_SOURCE`）は、画面の純粋関数（`lib/zoom.ts`・`flow/viewport.ts`）と同じ式（共通部は `exportScriptParts.ts` の `ZOOM_SOURCE`）：**単体テストが、同じ文字列を実行して、画面の関数と、答えを突き合わせる**（食い違えば、落ちる）。
 //   2. **選ぶ（1 回押す）／詳細を開く（もう一度押す・ダブルクリック・「詳細を見る」）**：カード・線・線の札を押すと、**選ぶだけ**（図は動かない）：カードに `sel`・つながる線に `fe-rel`（線の札に `fe-label-rel`）・つながるカードに `rel`（線を選べば、線に `fe-sel`・両端のカードに `rel`）・選んだカードに「✓」（`.fc-check`）。
 //      図の下の操作帯（`.flowstrip`）が、「✓ 選択中・種類・題・詳細を見る・外す」に変わる。選んでいるものを**もう一度押す**（ダブルクリック・「詳細を見る」）と、**詳細のモーダル**（`role="dialog"`・`aria-modal="true"`：このスクリプトが付ける）が開く：
 //      種類・題・あらすじ・つながる線（押すと、そのカードの詳細へ移る＝モーダルの中で前後に移れる。「線」で、線の詳細）・子ページ（書き出した文書に、描いて入れてある `section.rk-doc`）。子ページ内の `a[href="#card=<id>"]`（`page:` のリンク）を押すと、そのカードの詳細へ移る。
@@ -25,8 +25,8 @@
 import { FLOW_ID } from '../../../shared/flow';
 import { FIT_CAP, LOD_SUMMARY, LOD_TITLE, OPEN_FIT_MIN, PAD, READ_SCALE } from '../../flow/viewport';
 import { SIDE_WIDE_MIN } from '../../lib/breakpoints';
-import { CLICK_SLOP, FIT_H, FIT_W, ZOOM_MAX, ZOOM_STEP } from '../../lib/zoom';
-import { THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
+import { THEME_BUTTON_ID } from './exportCommon';
+import { LIST_NAV_SOURCE, SIDE_SOURCE, THEME_SOURCE, ZOOM_SOURCE } from './exportScriptParts';
 
 /** 書き出した文書の、要素の `id`（実行部が、`getElementById` で探す）。`side`：左の一覧（画面の `#side` と同じ id：画面の CSS が、そのまま当たる） */
 export const FLOW_IDS = {
@@ -56,35 +56,17 @@ export const CARD_HASH_PREFIX = '#card=';
 export const DETAIL_HASH_SUFFIX = '&detail';
 
 /**
- * 拡大縮小・移動の計算：`lib/zoom.ts`・`flow/viewport.ts` の純粋関数と、**同じ式**（定数は、画面の値を、そのまま埋める）。引数の形も同じ：姿勢 `{scale, x, y}`・外接 `{x, y, w, h}`・窓 `{w, h}`。
+ * 拡大縮小・移動の計算：共通部（`ZOOM_SOURCE`：`lib/zoom.ts` の純粋関数と同じ式）と、フローだけの部分（全体表示の倍率・外接・開いたときの姿勢・密度：`flow/viewport.ts` の純粋関数と、**同じ式**）。定数は、画面の値を、そのまま埋める。引数の形も同じ：姿勢 `{scale, x, y}`・外接 `{x, y, w, h}`・窓 `{w, h}`。
  * 単体テストが、同じ文字列を実行して、画面の関数と、ランダムな入力で突き合わせる。
  */
 export const FLOW_MATH_SOURCE = `
-  var FIT_W = ${FIT_W};
-  var FIT_H = ${FIT_H};
-  var ZOOM_MAX = ${ZOOM_MAX};
-  var ZOOM_STEP = ${ZOOM_STEP};
-  var CLICK_SLOP = ${CLICK_SLOP};
   var PAD = ${PAD};
   var FIT_CAP = ${FIT_CAP};
   var OPEN_FIT_MIN = ${OPEN_FIT_MIN};
   var READ_SCALE = ${READ_SCALE};
   var LOD_SUMMARY = ${LOD_SUMMARY};
   var LOD_TITLE = ${LOD_TITLE};
-  function clamp(v, lo, hi) {
-    return Math.min(Math.max(v, lo), hi);
-  }
-  function fitPose(fit) {
-    return { scale: fit, x: 0, y: 0 };
-  }
-  function clampScale(scale, fit) {
-    return clamp(scale, fit, Math.max(ZOOM_MAX, fit));
-  }
-  function clampPan(pose, nat, view) {
-    var mx = Math.max(0, (nat.w * pose.scale - view.w) / 2);
-    var my = Math.max(0, (nat.h * pose.scale - view.h) / 2);
-    return { scale: pose.scale, x: clamp(pose.x, -mx, mx) + 0, y: clamp(pose.y, -my, my) + 0 };
-  }
+  ${ZOOM_SOURCE}
   function natOf(bounds) {
     return { w: bounds.w + PAD * 2, h: bounds.h + PAD * 2 };
   }
@@ -93,39 +75,6 @@ export const FLOW_MATH_SOURCE = `
     if (nat.w > 0 && nat.h > 0 && view.w > 0 && view.h > 0)
       fit = Math.min((view.w * FIT_W) / nat.w, (view.h * FIT_H) / nat.h);
     return Math.min(fit, FIT_CAP);
-  }
-  function zoomAt(pose, nat, view, fit, next, cursor) {
-    var scale = clampScale(next, fit);
-    var k = scale / pose.scale;
-    var moved = { scale: scale, x: cursor.x - (cursor.x - pose.x) * k, y: cursor.y - (cursor.y - pose.y) * k };
-    return scale <= fit ? fitPose(fit) : clampPan(moved, nat, view);
-  }
-  function toggleScale(current, fit) {
-    var atFit = Math.abs(current - fit) < 1e-6;
-    if (!atFit) return fit;
-    return fit < 1 ? 1 : fit * 2;
-  }
-  function wheelFactor(deltaY, deltaMode) {
-    var px = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * 400 : deltaY;
-    return Math.exp(-Math.max(-300, Math.min(300, px)) * 0.0015);
-  }
-  function zoomWheelFactor(deltaY, mode) {
-    return mode === 0 && Math.abs(deltaY) < 20
-      ? Math.exp(-Math.max(-20, Math.min(20, deltaY)) * 0.008)
-      : wheelFactor(deltaY, mode);
-  }
-  function wheelPx(delta, mode, page) {
-    return mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta;
-  }
-  function isZoomWheel(e) {
-    return !!(e.ctrlKey || e.metaKey);
-  }
-  function panByWheel(pose, dx, dy, nat, view) {
-    return clampPan({ scale: pose.scale, x: pose.x - dx, y: pose.y - dy }, nat, view);
-  }
-  function isClickGesture(down, up) {
-    if (!down) return true;
-    return Math.hypot(up.x - down.x, up.y - down.y) <= CLICK_SLOP;
   }
   function lodOf(scale) {
     return scale < LOD_TITLE ? 'box' : scale < LOD_SUMMARY ? 'title' : 'full';
@@ -162,22 +111,6 @@ export const FLOW_MATH_SOURCE = `
         : { scale: scale, x: edge - view.w / 2 - (qx - bounds.w / 2) * scale, y: -(qy + start.h / 2 - bounds.h / 2) * scale };
     return clampPan(pose, nat, view);
   }
-  function isFitted(pose, fit) {
-    return pose.scale <= fit + 1e-6;
-  }
-  function resizedPose(pose, nat, prev, view) {
-    if (view.w <= 0 || view.h <= 0) return pose;
-    var fit = fitOf(nat, view);
-    var known = prev.w > 0 && prev.h > 0;
-    if (known && isFitted(pose, fitOf(nat, prev))) return fitPose(fit);
-    return clampPan({ scale: Math.max(pose.scale, fit), x: pose.x, y: pose.y }, nat, view);
-  }
-  function fzOf(scale) {
-    return Math.min(4, Math.max(0.4, 1 / scale));
-  }
-  function frOf(scale) {
-    return Math.min(10, Math.max(0.6, 1 / scale));
-  }
 `;
 
 /**
@@ -185,88 +118,18 @@ export const FLOW_MATH_SOURCE = `
  * 単体テストが、同じ文字列を実行して、画面の関数と、すべてのキーの組み合わせで突き合わせる。
  */
 export const FLOW_NAV_SOURCE = `
-  var NAV_COLUMN = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
-  var NAV_ROW = ['ArrowLeft', 'ArrowRight'];
-  function stepIndex(key, i, count) {
-    switch (key) {
-      case 'ArrowDown':
-      case 'ArrowRight':
-        return Math.min(count - 1, i + 1);
-      case 'ArrowUp':
-      case 'ArrowLeft':
-        return Math.max(0, i - 1);
-      case 'Home':
-        return 0;
-      case 'End':
-        return count - 1;
-      default:
-        return null;
-    }
-  }
-  function isNavKey(e) {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || e.keyCode === 229) return null;
-    if (NAV_COLUMN.indexOf(e.key) >= 0) return 'column';
-    return NAV_ROW.indexOf(e.key) >= 0 ? 'row' : null;
-  }
-  function nextRow(key, i, count) {
-    return NAV_COLUMN.indexOf(key) >= 0 && count > 0 ? stepIndex(key, i, count) : null;
-  }
+  ${LIST_NAV_SOURCE}
   function nextInRow(key, at, count) {
     if (NAV_ROW.indexOf(key) < 0 || at < 0 || count <= 0) return null;
     var to = stepIndex(key, at, count);
     return to === null || to === at ? null : to;
   }
-  function stopIndex(focused, selected, count) {
-    return Math.max(0, Math.min(focused === null ? Math.max(selected, 0) : focused, count - 1));
-  }
 `;
 
-// `ID`：カードの `id` の形（`shared/flow.ts` の `FLOW_ID`）。ハッシュ（`#card=<id>`）を、これで検査する
+/** 書き出す、ただ 1 つのスクリプト。中の `ID`：カードの `id` の形（`shared/flow.ts` の `FLOW_ID`）。ハッシュ（`#card=<id>`）を、これで検査する */
 export const STANDALONE_FLOW_SCRIPT = `(function () {
   'use strict';
-  var KEY = '${THEME_KEY}';
-  var root = document.documentElement;
-  root.classList.add('rk-js');
-  function explicit() {
-    var t = root.getAttribute('data-theme');
-    return t === 'light' || t === 'dark' ? t : null;
-  }
-  function load() {
-    try {
-      var v = window.localStorage.getItem(KEY);
-      return v === 'light' || v === 'dark' ? v : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  function store(mode) {
-    try {
-      window.localStorage.setItem(KEY, mode);
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-  var saved = load();
-  if (saved) root.setAttribute('data-theme', saved);
-  var dark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  function effective() {
-    return explicit() || (dark && dark.matches ? 'dark' : 'light');
-  }
-  function wireTheme(button) {
-    var note = button.getAttribute('title');
-    button.addEventListener('click', function () {
-      var next = effective() === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
-      if (store(next)) {
-        button.removeAttribute('data-unsaved');
-        button.setAttribute('title', note);
-      } else {
-        button.setAttribute('data-unsaved', '');
-        button.setAttribute('title', note + '\\uff08\\u3053\\u306e\\u74b0\\u5883\\u3067\\u306f\\u3001\\u9078\\u3073\\u3092\\u4fdd\\u5b58\\u3067\\u304d\\u307e\\u305b\\u3093\\uff09');
-      }
-    });
-  }
+  ${THEME_SOURCE}
   ${FLOW_MATH_SOURCE}
   ${FLOW_NAV_SOURCE}
   var ID = /${FLOW_ID.source}/;
@@ -679,21 +542,7 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
     }
 
     // ---- list toggle: wide = side by side, narrow = drawer ----
-    function wide() {
-      return window.innerWidth >= SIDE_WIDE_MIN;
-    }
-    function syncSide() {
-      if (wideClosed) app.setAttribute('data-side', 'closed');
-      else app.removeAttribute('data-side');
-      if (drawer && !wide()) app.setAttribute('data-drawer', 'open');
-      else app.removeAttribute('data-drawer');
-      sideBtn.setAttribute('aria-expanded', String(wide() ? !wideClosed : drawer));
-    }
-    function closeDrawer() {
-      if (!drawer) return;
-      drawer = false;
-      syncSide();
-    }
+  ${SIDE_SOURCE}
     sideBtn.addEventListener('click', function () {
       if (open) return;
       if (wide()) wideClosed = !wideClosed;
@@ -702,21 +551,7 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
     });
     window.addEventListener('resize', syncSide);
     syncSide();
-    if (foldBtn) {
-      foldBtn.addEventListener('click', function () {
-        var ul = list.querySelector('ul');
-        var count = foldBtn.querySelector('.side-hn');
-        var wasOpen = foldBtn.getAttribute('aria-expanded') === 'true';
-        foldBtn.setAttribute('aria-expanded', String(!wasOpen));
-        var alt = foldBtn.getAttribute('data-alt');
-        foldBtn.setAttribute('data-alt', foldBtn.getAttribute('title') || '');
-        foldBtn.setAttribute('title', alt || '');
-        var chevrons = foldBtn.querySelectorAll('svg');
-        for (var k = 0; k < chevrons.length; k++) chevrons[k].toggleAttribute('hidden', chevrons[k].getAttribute('data-fold') === (wasOpen ? 'open' : 'closed'));
-        if (ul) ul.hidden = wasOpen;
-        if (count) count.hidden = !wasOpen;
-      });
-    }
+    wireFold();
     // ---- list: click and keyboard ----
     if (list) {
       list.addEventListener('click', function (ev) {
@@ -983,4 +818,4 @@ export const STANDALONE_FLOW_SCRIPT = `(function () {
  * `STANDALONE_FLOW_SCRIPT` の SHA-256（base64）。書き出した文書の CSP が、この値のスクリプトだけを許す（`FLOW_CSP`）。
  * **スクリプトを変えたら、この値も変える**：単体テストが、スクリプトから求めた値と比べ、食い違えば、正しい値を示して落ちる
  */
-export const FLOW_SCRIPT_SHA256 = 'NqwdxcOpFKG8i0IMO+dUYj6flvF2vDbue8j06UFgvfk=';
+export const FLOW_SCRIPT_SHA256 = 'JJ7y7NVH4AU+ilGIIm01iqSQT+6zjsLW/nymSE3c/e0=';

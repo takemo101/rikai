@@ -1,7 +1,7 @@
 // ボードのコメントの付け先（F78：`web/board/boardThreads.ts`）：スレッドの付け先を、いまの版のボードから探し直す（`locateThreads`：`same`・`older`〔「v1 への印」〕・`moved`・`review`・`orphan`）／
 // フレームごとの札（未解決・未送信・解決済み・あなたの番・「わからない」「わかった」・AI の質問）／画像の上に描く印の一覧（画像の名前ごと）／「このフレーム」の絞り込み／ワンクリックのラベルの押した状態／コメントの対象（`Anchor`）／状態の色。
 import { describe, expect, test } from 'vitest';
-import type { Board, BoardFrame, BoardHistItem } from '../../src/shared/board';
+import { type Board, type BoardFrame, type BoardHistItem, isFrameWide } from '../../src/shared/board';
 import type { Anchor, Ask, BoardMark, Message, Thread } from '../../src/shared/types';
 import { frameStatus } from '../../src/web/board/boardStatus';
 import {
@@ -9,7 +9,6 @@ import {
   frameAnchor,
   frameTone,
   isAsking,
-  isFrameWide,
   labelOf,
   labelThreadOf,
   labelUndoable,
@@ -360,15 +359,6 @@ describe('コメントの対象（Anchor）', () => {
     expect(noAsset.board?.frame.rev).toBeUndefined();
     expect(Array.from(noAsset.board?.frame.title ?? '')).toHaveLength(120);
     expect(Array.from(noAsset.label)).toHaveLength(120);
-  });
-
-  test('isFrameWide：印・文・要素・範囲があれば、フレーム全体ではない', () => {
-    expect(isFrameWide(anchor('a', 'a.png'))).toBe(true);
-    expect(isFrameWide(anchor('a', 'a.png', { marks: [rect] }))).toBe(false);
-    expect(isFrameWide({ ...anchor('a', 'a.png'), quote: 'x' })).toBe(false);
-    expect(isFrameWide({ ...anchor('a', 'a.png'), sel: 'p' })).toBe(false);
-    expect(isFrameWide({ ...anchor('a', 'a.png'), rect: { x: 0, y: 0, w: 1, h: 1 } })).toBe(false);
-    expect(isFrameWide(null)).toBe(false);
   });
 
   test('refLabel：手がかり（位置・題）から。なければ id', () => {

@@ -14,9 +14,20 @@ import {
   useRef,
   useState,
 } from 'react';
-import { frOf, fzOf, isFitted } from '../flow/viewport';
 import type { Size } from '../lib/geom';
-import { clampPan, clampScale, fitPose, isClickGesture, type Pose, toggleScale, ZOOM_STEP, zoomAt } from '../lib/zoom';
+import { usePanDrag } from '../lib/usePanDrag';
+import {
+  clampPan,
+  clampScale,
+  fitPose,
+  frOf,
+  fzOf,
+  isFitted,
+  type Pose,
+  toggleScale,
+  ZOOM_STEP,
+  zoomAt,
+} from '../lib/zoom';
 import { recallPose, rememberPose } from '../store/boardSel';
 import { fitOf, pctOf, refitted, resizedPose, transformOf, wheelPose } from './viewport';
 
@@ -65,8 +76,6 @@ export function useStageViewport({
   dragOnRef.current = dragOn;
   const opened = useRef(false);
   const shown = useRef({ key: resetKey, w: nat.w, h: nat.h }); // 姿勢を合わせた、見せるもの・大きさ
-  const drag = useRef<{ x: number; y: number; pose: Pose; id: number } | null>(null);
-  const dragged = useRef(false);
   const [pct, setPct] = useState(100);
 
   /** 姿勢を決める：`transform`・`--fz`・`--fr`・倍率の表示・覚え（メモリ） */
@@ -153,36 +162,20 @@ export function useStageViewport({
     commit(zoomAt(pose.current, n, view, fitOf(n, view), pose.current.scale * factor, { x: 0, y: 0 }));
   };
 
+  // ドラッグ（4px 超）＝移動。書き込みの道具が選ばれているとき（`dragOn` が偽）は、始めない
+  const panDrag = usePanDrag({
+    vp,
+    pose,
+    commit,
+    bounds: () => ({ nat: natRef.current, view: size.current }),
+    enabled: dragOnRef,
+  });
+
   const handlers: StageViewport['handlers'] = {
-    onPointerDown: (e) => {
-      if (e.button !== 0 || !dragOnRef.current) return;
-      dragged.current = false;
-      drag.current = { x: e.clientX, y: e.clientY, pose: pose.current, id: e.pointerId };
-    },
-    onPointerMove: (e) => {
-      const d = drag.current;
-      if (!d) return;
-      if (!dragged.current) {
-        if (isClickGesture(d, { x: e.clientX, y: e.clientY })) return;
-        dragged.current = true;
-        vp.current?.setPointerCapture(d.id);
-      }
-      commit(
-        clampPan(
-          { ...d.pose, x: d.pose.x + e.clientX - d.x, y: d.pose.y + e.clientY - d.y },
-          natRef.current,
-          size.current,
-        ),
-      );
-    },
-    onPointerUp: (e) => {
-      if (drag.current && vp.current?.hasPointerCapture(e.pointerId)) vp.current.releasePointerCapture(e.pointerId);
-      drag.current = null;
-    },
-    onPointerCancel: (e) => {
-      if (drag.current && vp.current?.hasPointerCapture(e.pointerId)) vp.current.releasePointerCapture(e.pointerId);
-      drag.current = null;
-    },
+    onPointerDown: panDrag.onPointerDown,
+    onPointerMove: panDrag.onPointerMove,
+    onPointerUp: panDrag.onPointerUp,
+    onPointerCancel: panDrag.onPointerCancel,
     onDoubleClick: (e) => {
       const el = vp.current;
       if (!el || !dragOnRef.current) return;

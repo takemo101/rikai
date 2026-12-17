@@ -10,7 +10,9 @@ import {
   type BoardLabelId,
   boardLabelOfText,
   boardNo,
+  isFrameWide,
   locateBoard,
+  threadSeq,
 } from '../../shared/board';
 import { hasMarks } from '../../shared/boardMarks';
 import { awaitsAnswer } from '../../shared/fresh';
@@ -34,14 +36,9 @@ const cut = (s: string, n: number): string => {
   return cs.length <= n ? s : `${cs.slice(0, n - 1).join('')}…`;
 };
 
-const seqOf = (id: string): number => {
-  const m = /^t(\d+)$/.exec(id);
-  return m ? Number(m[1]) : ORDER_STEP - 2;
-};
-
 /** フレームの中の、スレッドの順（作った順） */
 export const orderOf = (index: number, tid: string): number =>
-  index * ORDER_STEP + Math.min(seqOf(tid), ORDER_STEP - 2);
+  index * ORDER_STEP + Math.min(threadSeq(tid) ?? ORDER_STEP - 2, ORDER_STEP - 2);
 
 /** 入力中の対象の順：そのフレームの、既存のスレッドの後ろ */
 const pendingOrderOf = (index: number): number => index * ORDER_STEP + ORDER_STEP - 1;
@@ -121,10 +118,6 @@ export function frameTargetOf(
 }
 
 // ---- スレッドの種類・状態 ----
-
-/** フレーム全体を指す位置（ラベル・全体へのコメント）：`board` があり、印（`marks`）がなく、文・要素・範囲を持たない（`server/actions.ts` の `isFrameWide` と同じ） */
-export const isFrameWide = (a: Anchor | null | undefined): boolean =>
-  !!a?.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
 
 const hasUnsent = (t: Pick<Thread, 'messages'>): boolean => t.messages.some((m) => m.author === 'user' && !m.sent);
 

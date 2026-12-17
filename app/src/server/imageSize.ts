@@ -1,6 +1,8 @@
 // 画像の大きさ（幅・高さ）を、ファイルの中身から読む：PNG の IHDR・JPEG の SOF・WebP の VP8／VP8L／VP8X・GIF の画面記述。**ライブラリは足さない**（N5）。
 // ボードの画像の検査（`server/boardImages.ts`）が、画素の爆弾（小さなファイルが、巨大な大きさを宣言する）を、画面・合成に持ち込まない前に、断るために使う。
-// 形式の決定は、`image.ts` の `sniffImageExt`（先頭のバイト）。ここは、その形式の、大きさの置き場だけを読む：**宣言を読むだけで、画像を展開しない**。読めなければ null（呼ぶ側が、断る）。
+// 形式の決定は、`shared/image.ts` の `sniffImage`（先頭のバイト）。ここは、その形式の、大きさの置き場だけを読む：**宣言を読むだけで、画像を展開しない**。読めなければ null（呼ぶ側が、断る）。
+import type { ImageExt } from '../shared/image';
+
 export interface ImageSize {
   w: number;
   h: number;
@@ -64,12 +66,16 @@ function webpSize(b: Buffer): ImageSize | null {
   return null;
 }
 
-/** 画像（PNG・JPEG・GIF・WebP）の大きさ。形式は、中身の先頭で決める。どれでもない・読めない・0 は null */
-export function imageSize(b: Buffer): ImageSize | null {
-  if (b.length >= 8 && b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG') return pngSize(b);
-  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return jpegSize(b);
-  if (b.length >= 6 && b.toString('latin1', 0, 3) === 'GIF') return gifSize(b);
-  if (b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP')
-    return webpSize(b);
-  return null;
+/** 画像の大きさ。`kind`＝形式（呼ぶ側が、先頭のバイトで決めたもの：`shared/image.ts` の `sniffImage`）。読めない・0 は null */
+export function imageSize(b: Buffer, kind: ImageExt): ImageSize | null {
+  switch (kind) {
+    case 'png':
+      return pngSize(b);
+    case 'jpg':
+      return jpegSize(b);
+    case 'gif':
+      return gifSize(b);
+    case 'webp':
+      return webpSize(b);
+  }
 }

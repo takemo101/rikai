@@ -23,16 +23,6 @@ export function useStripFor(surface: 'panel' | 'dock'): Strip | null {
   });
 }
 
-/** カード（またはカードを包む行）の、次にあるカードのスレッド ID。なければ null（末尾）。入力欄・案内は、飛ばす */
-export function nextCardTid(card: HTMLElement): string | null {
-  const host = card.parentElement?.classList.contains('rowopen') ? card.parentElement : card;
-  for (let el = host.nextElementSibling; el; el = el.nextElementSibling) {
-    const tid = (el as HTMLElement).dataset.tid ?? el.querySelector<HTMLElement>('.thread[data-tid]')?.dataset.tid;
-    if (tid) return tid;
-  }
-  return null;
-}
-
 /** 戻したスレッドのカードの「削除」へ、フォーカスを移す（カードは、取り直しのあとに届くので、少し待つ。拡大表示のドックが開いていれば、そのカード）。同じカードに、未送信の発言が複数あるときは、いちばん下（足した返信） */
 function focusRestored(thread: string): void {
   const scope = document.querySelector('#lightbox .fv-dock') ?? document.querySelector('#threads');

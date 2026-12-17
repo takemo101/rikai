@@ -5,39 +5,11 @@
 // 変換中（IME）・Ctrl／Alt／Meta／Shift つき・ほかの処理が `preventDefault` したあと・スライドが 0 枚・枠が読み込み中。押しっぱなし（`repeat`）は 200ms に 1 回まで・どの経路も 1 秒に 20 回まで（超えた分は捨てる）。
 // 最大表示・全画面でも効く。帯（`useIdle`）は、画面のキー入力では、これまでどおり戻る（`keydown` の監視）：枠の中のキーでは、出さない。
 import { useEffect } from 'react';
-import { SLIDE_KEY_RATE, SLIDE_KEY_REPEAT_MS, SLIDE_KEY_ROLES, SLIDE_KEY_TAGS } from '../../shared/slides';
-import { isImeKey } from '../lib/keys';
+import { SLIDE_KEY_RATE, SLIDE_KEY_REPEAT_MS } from '../../shared/slides';
+import { arrowDir, keyTargetBlocked, openLayerPresent } from '../lib/arrowKeys';
 import { rateWindow } from '../lib/rate';
 import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';
-
-const TAGS: ReadonlySet<string> = new Set(SLIDE_KEY_TAGS);
-const ROLES: ReadonlySet<string> = new Set(SLIDE_KEY_ROLES);
-/** 開いているダイアログ・ポップオーバー（`<dialog open>`・`role="dialog"`・`aria-modal`・`popover` が開いている：`hidden` のまま置いてある拡大表示の枠〔`#lightbox`〕は、数えない） */
-const OPEN_LAYER =
-  'dialog[open], [role="dialog"]:not([hidden]), [role="alertdialog"]:not([hidden]), [aria-modal="true"]:not([hidden]), [popover]:popover-open';
-/** 最大表示の浮かぶカード（入力欄・スレッド）：中のボタン（添付・閉じる…）にフォーカスがあるときも、動かさない */
-const FLOAT_CARD = '.max-pop';
-
-/** そのキー（← →）の向き。修飾キーつき・変換中・ほかの処理が `preventDefault` 済みのものは null */
-export function slideKeyDir(e: KeyboardEvent): 'prev' | 'next' | null {
-  if (e.defaultPrevented) return null;
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isImeKey(e)) return null;
-  if (e.key === 'ArrowLeft') return 'prev';
-  if (e.key === 'ArrowRight') return 'next';
-  return null;
-}
-
-/** フォーカスのある要素が、← → を自分で使う（標準を優先する）か */
-export function keyTargetBlocked(el: EventTarget | null): boolean {
-  if (!(el instanceof Element)) return false;
-  if (TAGS.has(el.localName)) return true;
-  if (el instanceof HTMLElement && el.isContentEditable) return true;
-  if (['', 'true', 'plaintext-only'].includes(el.getAttribute('contenteditable') ?? 'false')) return true; // `isContentEditable` を持たない環境（jsdom）
-  const role = el.getAttribute('role')?.trim().split(/\s+/, 1)[0]?.toLowerCase();
-  if (role && ROLES.has(role)) return true;
-  return el.closest(FLOAT_CARD) !== null;
-}
 
 /** 画面の状態が、スライドを動かしてよいか（動かしてはいけない：スライドがない・読み込み中・概観・ダイアログ・拡大表示・比べる画面・浮かぶスレッド） */
 export function slideKeysBlocked(): boolean {
@@ -45,7 +17,7 @@ export function slideKeysBlocked(): boolean {
   if (s.key === null || !s.ready || s.items.length === 0 || !s.move) return true;
   const u = useUi.getState();
   if (u.overview || u.dialog !== null || u.compare !== null || u.lightbox !== null || u.pop !== null) return true;
-  return document.querySelector(OPEN_LAYER) !== null;
+  return openLayerPresent();
 }
 
 /** 頻度の絞り込み：どの経路も 1 秒に `SLIDE_KEY_RATE` 回まで・押しっぱなし（`repeat`）は `SLIDE_KEY_REPEAT_MS` に 1 回まで。通したら true。捨てるときは、数えない */
@@ -69,7 +41,7 @@ export function useSlideKeys(active: boolean): void {
     if (!active) return;
     const gate = createKeyGate();
     const onKey = (e: KeyboardEvent): void => {
-      const dir = slideKeyDir(e);
+      const dir = arrowDir(e);
       if (!dir || keyTargetBlocked(e.target) || keyTargetBlocked(document.activeElement) || slideKeysBlocked()) return;
       e.preventDefault(); // 横スクロールなどの標準は、ここでは起こさない（捨てる回も同じ）
       if (gate.admit(e.repeat)) useSlides.getState().move?.(dir);

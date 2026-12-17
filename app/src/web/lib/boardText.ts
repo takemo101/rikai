@@ -10,8 +10,8 @@ export const BOARD_TEXT = {
   sideHint: '一覧（☰）から、フレームを選べます',
   // グリッド
   gridLabel: 'フレームの一覧（グリッド）',
-  focusOpen: '書き込み',
-  focusOpenTitle: 'このフレームに、書き込みます（ペン・矢印などの印。ダブルクリック・Enter でも開けます）',
+  drawOpen: '書き込み',
+  drawOpenTitle: 'このフレームに、書き込みます（ペン・矢印などの印。ダブルクリック・Enter でも開けます）',
   noNote: '（メモなし）',
   // 画像
   noImage: '画像がありません',
@@ -65,5 +65,7 @@ export const frameName = (n: number, title: string): string => `フレーム ${n
 export const countText = (n: number): string => `フレーム ${n}`;
 /** 画像の版の札：「v2」 */
 export const revText = (rev: number): string => `v${rev}`;
+/** 画像の版の札の `title`：「画像の版：v2」（画面の札・一覧・書き出しが、同じ文を出す） */
+export const revTitle = (rev: number): string => `画像の版：${revText(rev)}`;
 /** 読み込めない画像の札：名前を添える（AI が置いた名前。React の文字として出す） */
 export const missingText = (name: string): string => `${BOARD_TEXT.noImage}（assets/${name}）`;

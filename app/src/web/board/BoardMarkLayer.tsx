@@ -9,7 +9,6 @@ import type { MarkEntry } from './boardThreads';
 import { kindsText, noLabel } from './commentText';
 import { MarkPaths, SelBox } from './MarkPaths';
 import { containBox, markAnchor, marksBox, pct } from './markGeom';
-import './boardComments.css';
 
 interface Props {
   /** このフレームの、コメントの印（全部の画像のもの：ここで、`image` で選ぶ） */

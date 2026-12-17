@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 // スライド表示の矢印キー（← → ＝ 前へ・次へ：`htmlpage/slideKeys.ts`・枠の `key`：`pageSlides.ts`）。
-// 上：部品（向き・フォーカスのある要素・画面の状態・頻度の絞り込み）。下：画面全体（App）：画面の `keydown`・枠から届く `key` が、◀ ▶ と同じ `goto` になる／ならない場面の表。
+// 上：部品（画面の状態・頻度の絞り込み。向き・フォーカスのある要素の規則は `lib/arrow-keys.test.ts`）。下：画面全体（App）：画面の `keydown`・枠から届く `key` が、◀ ▶ と同じ `goto` になる／ならない場面の表。
 // 枠の中の実際のキー（橋）は `test/server/appframe-deck-bridge.test.ts`、実際の Chrome は `e2e/slide-keys.spec.ts`。
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type PageDoc, parsePageDoc } from '../../../src/shared/htmlpage-bridge';
 import { App } from '../../../src/web/App';
 import { createPageSlides } from '../../../src/web/htmlpage/pageSlides';
-import { createKeyGate, keyTargetBlocked, slideKeyDir, slideKeysBlocked } from '../../../src/web/htmlpage/slideKeys';
+import { createKeyGate, slideKeysBlocked } from '../../../src/web/htmlpage/slideKeys';
 import { createSlidesStore, useSlides } from '../../../src/web/store/slides';
 import { useUi } from '../../../src/web/store/ui';
 import { deckFixture, keyMessage, slideStateMessage } from '../../support/page-frame';
@@ -59,100 +59,6 @@ const kd = (init: KeyboardEventInit & { keyCode?: number } = {}): KeyboardEvent 
   if (keyCode !== undefined) Object.defineProperty(e, 'keyCode', { value: keyCode });
   return e;
 };
-
-describe('slideKeyDir：← → だけ。修飾キー・変換中・抑止済みは、向きなし', () => {
-  test('← ＝ prev・→ ＝ next', () => {
-    expect(slideKeyDir(kd({ key: 'ArrowLeft' }))).toBe('prev');
-    expect(slideKeyDir(kd({ key: 'ArrowRight' }))).toBe('next');
-  });
-  test.each([
-    'ArrowUp',
-    'ArrowDown',
-    'Home',
-    'End',
-    'PageUp',
-    'PageDown',
-    ' ',
-    'Enter',
-    'Escape',
-    'Tab',
-    'h',
-    'l',
-    'Left',
-  ])('%s：向きなし（足さない）', (key) => expect(slideKeyDir(kd({ key }))).toBeNull());
-  test.each([
-    { shiftKey: true },
-    { ctrlKey: true },
-    { altKey: true },
-    { metaKey: true },
-    { isComposing: true },
-    { keyCode: 229 },
-  ])('%j：向きなし', (extra) => expect(slideKeyDir(kd(extra))).toBeNull());
-  test('ほかの処理が `preventDefault` 済み：向きなし', () => {
-    const e = kd();
-    e.preventDefault();
-    expect(slideKeyDir(e)).toBeNull();
-  });
-});
-
-describe('keyTargetBlocked：← → を自分で使う要素', () => {
-  const mk = (html: string): Element => {
-    const host = document.createElement('div');
-    host.innerHTML = html;
-    holder().append(host);
-    return host.firstElementChild as Element;
-  };
-  test.each([
-    '<input>',
-    '<input type="range">',
-    '<textarea></textarea>',
-    '<select><option>a</option></select>',
-    '<div contenteditable="true">x</div>',
-    '<div contenteditable>x</div>',
-    '<div contenteditable="plaintext-only">x</div>',
-    '<video controls></video>',
-    '<audio controls></audio>',
-    ...[
-      'slider',
-      'tab',
-      'tablist',
-      'radio',
-      'radiogroup',
-      'menu',
-      'menuitem',
-      'listbox',
-      'option',
-      'combobox',
-      'spinbutton',
-      'textbox',
-      'scrollbar',
-      'separator',
-    ].map((r) => `<div role="${r}" tabindex="0"></div>`),
-    '<div role="SLIDER" tabindex="0"></div>',
-    '<div role="slider presentation" tabindex="0"></div>',
-    '<div class="max-pop"><button type="button">添付</button></div>',
-  ])('%s：使う', (html) => {
-    const root = mk(html);
-    const target = root.querySelector('button') ?? root;
-    expect(keyTargetBlocked(target)).toBe(true);
-  });
-  test.each([
-    '<button type="button">b</button>',
-    '<a href="#x">a</a>',
-    '<p>本文</p>',
-    '<div contenteditable="false">x</div>',
-    '<div role="group" aria-label="スライドの操作"></div>',
-    '<div role="progressbar"></div>',
-    '<div role="toolbar"><span>最大表示の操作</span></div>',
-  ])('%s：使わない（動かす）', (html) => {
-    expect(keyTargetBlocked(mk(html))).toBe(false);
-  });
-  test('要素でないもの（窓・文書・null）：使わない', () => {
-    expect(keyTargetBlocked(null)).toBe(false);
-    expect(keyTargetBlocked(document)).toBe(false);
-    expect(keyTargetBlocked(window)).toBe(false);
-  });
-});
 
 describe('slideKeysBlocked：画面の状態', () => {
   const ready = () =>

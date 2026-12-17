@@ -9,7 +9,7 @@ import { memo } from 'react';
 import type { BoardAspect, BoardFrame } from '../../shared/board';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { ASPECT_CLASS } from '../lib/boardNames';
-import { BOARD_TEXT, frameName, revText } from '../lib/boardText';
+import { BOARD_TEXT, frameName, revText, revTitle } from '../lib/boardText';
 import { isImeKey } from '../lib/keys';
 import type { BoardFrameMark } from '../store/doc';
 import { frameStatus } from './boardStatus';
@@ -88,7 +88,7 @@ export const FrameCard = memo(function FrameCard({
           <span className="bd-chips">
             <FrameChips mark={mark} />
             {rev > 1 ? (
-              <span className="bd-chip acc" title={`画像の版：${revText(rev)}`}>
+              <span className="bd-chip acc" title={revTitle(rev)}>
                 <Layers aria-hidden="true" focusable="false" />
                 {revText(rev)}
               </span>
@@ -113,9 +113,9 @@ export const FrameCard = memo(function FrameCard({
         {/* 右下の 2 つのボタン：「書き込み」（`.bd-quick`）が先（Tab の順）・「コメント」は、その左に見せる（`row-reverse`） */}
         <span className="bd-qrow">
           <span className="bd-quick">
-            <button type="button" title={BOARD_TEXT.focusOpenTitle} onClick={() => onOpen(id)}>
+            <button type="button" title={BOARD_TEXT.drawOpenTitle} onClick={() => onOpen(id)}>
               <Pencil aria-hidden="true" focusable="false" />
-              <span>{BOARD_TEXT.focusOpen}</span>
+              <span>{BOARD_TEXT.drawOpen}</span>
             </button>
           </span>
           {canComment ? (

@@ -8,7 +8,6 @@ import type { BoardFrameMark } from '../store/doc';
 import { useUi } from '../store/ui';
 import { frameTone } from './boardThreads';
 import { badgeLabel, COMMENT_TEXT } from './commentText';
-import './boardComments.css';
 
 /** 札の数：未解決があれば、その数・なければ、解決済みの数（✓つき） */
 const countOf = (m: BoardFrameMark): { n: number; done: boolean } =>

@@ -8,7 +8,11 @@ import { applyTheme } from './lib/theme';
 import { getView } from './lib/view';
 import { applyViewPrefs } from './lib/viewPrefs';
 import { bindView } from './store/ui';
-// 順序は意図：詳しさが同じ規則の勝ち負けが、読み込みの順で決まる。フローの 3 つ（部品が持っていたとき、`App` の部品として先に束ねられていた順）は、`app.css` より前
+// 順序は意図：詳しさが同じ規則の勝ち負けが、読み込みの順で決まる。フローの 3 つとボードの 3 つ（部品が持っていたとき、`App` の部品として先に束ねられていた順）は、`app.css` より前。
+// ボードの 3 つは、`.thread .no.unsent`・`.chip.bdchip-older`・`.follow-note.older` のように、`app.css` の既存のクラスへの上書きを持つ：`app.css` の後ろへ動かすと、勝ち負けが変わる
+import './board/boardComments.css';
+import './board/draw/draw.css';
+import './panel/boardPanel.css';
 import './flow/flow-comments.css';
 import './flow/flow-modal.css';
 import './flow/flowdiff.css';

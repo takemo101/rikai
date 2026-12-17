@@ -63,17 +63,6 @@ export function useFloatPlace(ref: RefObject<HTMLElement | null>, spot: () => Sp
   return place;
 }
 
-/** カードの外（カード・小さな帯・取っ手・重なる欄の、どれの中でもない）を押したら、`close` する。`active` が偽の間は、何も付けない */
-export function useOutsideClose(active: boolean, close: () => void): void {
-  const latest = useRef(close);
-  latest.current = close;
-  useEffect(() => {
-    if (!active) return;
-    const onDown = (e: PointerEvent): void => {
-      if (e.target instanceof Element && e.target.closest('.max-pop, .max-bar, .max-handle, #side, #threads')) return;
-      latest.current();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    return () => document.removeEventListener('pointerdown', onDown, true);
-  }, [active]);
-}
+/** カードの「内」：カード・小さな帯・取っ手・重なる欄。この外を押したら閉じる（`lib/outside.ts` の `useOutsideClose` に渡す） */
+export const isInsideFloat = (target: Element): boolean =>
+  !!target.closest('.max-pop, .max-bar, .max-handle, #side, #threads');

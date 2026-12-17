@@ -23,3 +23,15 @@ export function openComposer(anchor: Anchor, frameMeta?: FrameMeta): ComposerSta
   getSelection()?.removeAllRanges();
   return useUi.getState().composer;
 }
+
+/**
+ * 入力欄の対象を、新しい版で確かめる（`moveComposer` が付けた `verify`）：見つかれば、確かめ済みに・見つからなければ、入力欄を閉じて、書きかけを「対象を失った下書き」へ（別の対象に付けない）。
+ * `verify` がなければ、何もしない
+ */
+export function verifyComposer(found: boolean, lostReason = '新しい版でなくなりました'): void {
+  const ui = useUi.getState();
+  const c = ui.composer;
+  if (!c?.verify) return;
+  if (found) ui.confirmComposer(c.id);
+  else ui.loseComposerDraft(lostReason);
+}

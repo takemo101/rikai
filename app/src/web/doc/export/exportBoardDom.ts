@@ -7,7 +7,7 @@
 import type { Board, BoardFrame } from '../../../shared/board';
 import { natOfFrame } from '../../board/viewport';
 import { ASPECT_CLASS, type BoardView } from '../../lib/boardNames';
-import { countText, frameName, missingText, posText, revText } from '../../lib/boardText';
+import { countText, frameName, missingText, posText, revText, revTitle } from '../../lib/boardText';
 import {
   BOARD_EXPORT_VIEWS,
   BOARD_EXPORT_TEXT as TEXT,
@@ -146,9 +146,7 @@ export function listEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 
     );
     const rev = f.asset?.rev ?? 1;
     if (rev > 1)
-      thumb.append(
-        el(doc, 'span', { class: 'bd-rev', title: `画像の版：${revText(rev)}`, 'aria-hidden': 'true' }, revText(rev)),
-      );
+      thumb.append(el(doc, 'span', { class: 'bd-rev', title: revTitle(rev), 'aria-hidden': 'true' }, revText(rev)));
     item.append(thumb, el(doc, 'span', { class: 't' }, f.title));
     li.append(item);
     ul.append(li);
@@ -206,7 +204,7 @@ export function cardEl(
   nt.append(lucide(doc, 'volume2'), el(doc, 'span', {}, note ?? TEXT.noNote));
   const chips = el(doc, 'span', { class: 'bd-chips' });
   if (rev > 1) {
-    const chip = el(doc, 'span', { class: 'bd-chip acc', title: `画像の版：${revText(rev)}` });
+    const chip = el(doc, 'span', { class: 'bd-chip acc', title: revTitle(rev) });
     chip.append(lucide(doc, 'layers'), doc.createTextNode(revText(rev)));
     chips.append(chip);
   }
@@ -306,7 +304,7 @@ export function captionEl(doc: Document, frame: BoardFrame, n: number, hidden: b
   const h = el(doc, 'h5');
   h.append(el(doc, 'span', { class: 'bd-fno' }, String(n)), el(doc, 'span', { class: 'bd-cap-title' }, title));
   if (rev !== null) {
-    const chip = el(doc, 'span', { class: 'bd-chip acc', title: `画像の版：${revText(rev)}` });
+    const chip = el(doc, 'span', { class: 'bd-chip acc', title: revTitle(rev) });
     chip.append(lucide(doc, 'layers'), doc.createTextNode(revText(rev)));
     h.append(chip);
   }

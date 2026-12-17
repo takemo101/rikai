@@ -4,55 +4,23 @@
 // 入力欄の対象（`ui.composer.anchor`）・書きかけの文（`ui.drafts.composer`）は、パネルの入力欄と同じ状態：カードを閉じても（Esc・×）残り、右のパネルの入力欄に出る。コメントにしたあとの処理（入力欄を閉じる・追加したカードを選ぶ）は、`PanelContext.afterComment`。
 import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { boardNo } from '../../../shared/board';
-import {
-  hasMarks,
-  MARK_KIND_NAME,
-  MARKS_PER_COMMENT,
-  PIN_TEXT_MAX,
-  POINTS_PER_COMMENT,
-} from '../../../shared/boardMarks';
-import type { BoardMark, Thread } from '../../../shared/types';
-import { useMutations } from '../../api/mutations';
-import { isModEnter } from '../../lib/keys';
-import type { View } from '../../lib/view';
-import { usePanel } from '../../panel/panelContext';
-import { type FrameCtx, setPinText } from '../../store/boardDraw';
-import { useBoardSel } from '../../store/boardSel';
-import { type ComposerState, toast, useUi } from '../../store/ui';
-import { kindsText } from '../commentText';
-import { DRAW_TEXT } from './drawText';
+import { boardNo } from '../../shared/board';
+import { hasMarks, MARK_KIND_NAME, PIN_TEXT_MAX } from '../../shared/boardMarks';
+import { useMutations } from '../api/mutations';
+import { kindsText } from '../board/commentText';
+import { DRAW_TEXT } from '../board/draw/drawText';
+import { canMerge, mergeTarget } from '../board/draw/tools';
+import { isModEnter } from '../lib/keys';
+import type { View } from '../lib/view';
+import { type FrameCtx, setPinText } from '../store/boardDraw';
+import { useBoardSel } from '../store/boardSel';
+import { type ComposerState, toast, useUi } from '../store/ui';
+import { usePanel } from './panelContext';
 
 interface Props {
   view: View;
   composer: ComposerState;
 }
-
-const seqOf = (t: Thread): number => Number(/^t(\d+)$/.exec(t.id)?.[1] ?? 0);
-
-/** まとめる先：同じフレーム・同じ画像の、人が作った・すべての発言が未送信・印のある、いちばん新しいコメント（なければ null） */
-export function mergeTarget(threads: readonly Thread[], page: string, frameId: string, image: string): Thread | null {
-  let best: Thread | null = null;
-  for (const t of threads) {
-    const ref = t.anchor?.board;
-    if (
-      t.page !== page ||
-      t.origin !== 'user' ||
-      !hasMarks(t.anchor) ||
-      ref?.frame.id !== frameId ||
-      ref.frame.image !== image ||
-      !t.messages.every((m) => m.author === 'user' && !m.sent)
-    )
-      continue;
-    if (!best || seqOf(t) > seqOf(best)) best = t;
-  }
-  return best;
-}
-
-/** まとめられるか：足したあとの印が、1 コメントの上限（12・点 256）に収まる */
-export const canMerge = (prev: readonly BoardMark[], add: readonly BoardMark[]): boolean =>
-  prev.length + add.length <= MARKS_PER_COMMENT &&
-  [...prev, ...add].reduce((n, m) => n + m.points.length, 0) <= POINTS_PER_COMMENT;
 
 export function MarkComposer({ view, composer }: Props) {
   const { comment, marks: saveMarks, edit } = useMutations();

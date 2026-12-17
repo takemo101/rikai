@@ -37,6 +37,18 @@ export function edgeName(flow: Pick<Flow, 'cards'>, e: Pick<FlowEdge, 'from' | '
   return `${t(e.from)} → ${t(e.to)}${e.label ? `（${e.label}）` : ''}`;
 }
 
+/** 子ページのカードの「開く」リンクの名前（`title`・`aria-label`）：一覧（画面の `CardList`・書き出し）が出す */
+export const childOpenLabel = (title: string): string => `子ページ「${title}」を開く`;
+/** つながる線の「線」ボタンの名前（`aria-label`）：始点・終点のカードの題 */
+export const edgeDetailLabel = (from: string, to: string): string => `線の詳細：${from} から ${to}`;
+/** 線の詳細の名前（`aria-label`・`data-label`）：ラベルがあればラベル、なければ `始点の題 → 終点の題` */
+export const edgeDetailName = (label: string | undefined, from: string, to: string): string =>
+  `線の詳細：${label || `${from} → ${to}`}`;
+/** カードの詳細の名前（`aria-label`・`data-label`） */
+export const cardDetailLabel = (title: string): string => `カードの詳細：${title}`;
+/** つながる線が `LINKS_MAX` を超えたときの、末尾の 1 行 */
+export const moreLinks = (n: number): string => `ほか ${n} 本`;
+
 /** 上のバーの、向き・数の表示 */
 export const directionText = (direction: FlowDirection): string => `向き：${DIRECTION_LABEL[direction]}`;
 export const countText = (cards: number, edges: number): string => `カード ${cards}・線 ${edges}`;

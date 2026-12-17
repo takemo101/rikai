@@ -3,19 +3,17 @@
 // **元の画像は、変えない**：その 1 行を、常に出す。失敗（画像を読めない・巨大・canvas が使えない）は、成功に見える代用品にせず、理由を出す。印のないフレームは、「画像は送りません（印がないため）」。
 import { Image as ImageIcon, Send } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { frameName } from '../../lib/boardText';
 import { readDataUrl } from '../../lib/image';
 import type { View } from '../../lib/view';
 import { useBoardSel } from '../../store/boardSel';
 import { type CompositeRequest, compositeFor, compositeKey } from './composite';
 import { DRAW_TEXT } from './drawText';
-import { type SendGroup, type SendImage, sendKey, sendPlan } from './sendPlan';
-import './draw.css';
+import { type SendImage, sendKey, sendPlan } from './sendPlan';
 
 /** 印が変わってから、作り直すまでの間（ms：描いている間・続けて直す間に、何度も合成しない） */
 const PREVIEW_DEBOUNCE_MS = 150;
 
-interface CompositeState {
+export interface CompositeState {
   status: 'busy' | 'ok' | 'err';
   /** `data:` URL（`ok` のとき） */
   url: string | null;
@@ -23,8 +21,17 @@ interface CompositeState {
   error: string | null;
 }
 
-const BUSY: CompositeState = { status: 'busy', url: null, error: null };
+export const BUSY: CompositeState = { status: 'busy', url: null, error: null };
 const reason = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** 要求の PNG を作り、`data:` URL にして、結果の状態にする（失敗は、理由つきの `err`：成功に見える代用品にしない） */
+export const settle = (req: CompositeRequest): Promise<CompositeState> =>
+  compositeFor(req)
+    .then(readDataUrl)
+    .then(
+      (url): CompositeState => ({ status: 'ok', url, error: null }),
+      (e): CompositeState => ({ status: 'err', url: null, error: reason(e) }),
+    );
 
 /** 要求の PNG を作り、`data:` URL にする。要求が変わる・外れたら、前の結果を捨てる。`delay`：作り始めるまでの間（ms） */
 export function useCompositeUrl(req: CompositeRequest | null, delay: number): CompositeState {
@@ -36,12 +43,7 @@ export function useCompositeUrl(req: CompositeRequest | null, delay: number): Co
     setState(BUSY);
     let alive = true;
     const timer = setTimeout(() => {
-      compositeFor(req)
-        .then(readDataUrl)
-        .then(
-          (url) => alive && setState({ status: 'ok', url, error: null }),
-          (e) => alive && setState({ status: 'err', url: null, error: reason(e) }),
-        );
+      void settle(req).then((s) => alive && setState(s));
     }, delay);
     return () => {
       alive = false;
@@ -101,137 +103,5 @@ export function SendPreview({ view }: { view: View }) {
       )}
       <p className="bd-prev-note">{images.length ? DRAW_TEXT.previewNote : DRAW_TEXT.previewOrig}</p>
     </section>
-  );
-}
-
-// ---- 送るダイアログ ----
-
-/** ダイアログを開いている間、送る画像のすべてを作り、状態（`sendKey` → `CompositeState`）を返す。閉じる・内容が変わると、結果を捨てる */
-export function useSendImages(
-  slug: string,
-  groups: readonly SendGroup[],
-  on: boolean,
-): ReadonlyMap<string, CompositeState> {
-  const images = useMemo(() => groups.flatMap((g) => g.images), [groups]);
-  const sig = images.map((i) => compositeKey({ slug, image: i.image, entries: i.entries })).join('\n');
-  const [states, setStates] = useState<ReadonlyMap<string, CompositeState>>(new Map());
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 内容（署名）が変わったときだけ作り直す
-  useEffect(() => {
-    if (!on || !images.length) {
-      setStates(new Map());
-      return;
-    }
-    let alive = true;
-    setStates(new Map(images.map((i) => [sendKey(i), BUSY])));
-    for (const img of images) {
-      const k = sendKey(img);
-      compositeFor({ slug, image: img.image, entries: img.entries })
-        .then(readDataUrl)
-        .then(
-          (url) => alive && setStates((m) => new Map(m).set(k, { status: 'ok', url, error: null })),
-          (e) => alive && setStates((m) => new Map(m).set(k, { status: 'err', url: null, error: reason(e) })),
-        );
-    }
-    return () => {
-      alive = false;
-    };
-  }, [on, sig]);
-  return states;
-}
-
-interface SummaryProps {
-  slug: string;
-  groups: readonly SendGroup[];
-  states: ReadonlyMap<string, CompositeState>;
-  /** 「この画像なしで送る」を選んだ画像（`sendKey`） */
-  skipped: ReadonlySet<string>;
-  onSkip: (key: string, skip: boolean) => void;
-}
-
-/** 送るダイアログの、フレームごとの内容：送る画像（押すと、大きくなる）・コメントの一覧・画像を送る／送らない。作れなかった画像は、理由と「この画像なしで送る」 */
-export function SendSummary({ groups, states, skipped, onSkip }: SummaryProps) {
-  const [big, setBig] = useState<string | null>(null);
-  return (
-    <div className="bd-sendlist" data-bd-sendlist="">
-      {groups.map((g) => (
-        <div
-          className={`bd-sendframe${g.images.some((i) => sendKey(i) === big) ? ' big' : ''}`}
-          key={`${g.page}\0${g.frame}`}
-          data-bd-sendframe={g.frame}
-        >
-          <div className="bd-sendthumb">
-            {g.images.length === 0 ? (
-              <div className="bd-sendbusy">{DRAW_TEXT.noImage}</div>
-            ) : (
-              g.images.map((img) => {
-                const k = sendKey(img);
-                const st = states.get(k);
-                if (!st || st.status === 'busy')
-                  return (
-                    <div className="bd-sendbusy" key={k}>
-                      {DRAW_TEXT.imageBusy}
-                    </div>
-                  );
-                if (st.status === 'err')
-                  return (
-                    <div className="bd-sendbusy bd-prev-err" key={k} role="alert">
-                      {DRAW_TEXT.imageFail(st.error ?? '')}
-                    </div>
-                  );
-                return (
-                  <button
-                    type="button"
-                    className="bd-prev-zoom"
-                    key={k}
-                    aria-label={DRAW_TEXT.zoomImage}
-                    title={DRAW_TEXT.zoomImage}
-                    aria-pressed={big === k}
-                    onClick={() => setBig(big === k ? null : k)}
-                  >
-                    <img data-bd-send-img={g.frame} src={st.url ?? ''} alt={frameName(g.n ?? 0, g.title)} />
-                  </button>
-                );
-              })
-            )}
-          </div>
-          <div>
-            <h4>{DRAW_TEXT.frameHead(g.n, g.title)}</h4>
-            <ul>
-              {g.comments.map((c) => (
-                <li key={c.tid}>
-                  {c.ai ? `${DRAW_TEXT.aiAnswer}` : c.marks ? `${DRAW_TEXT.marksCount(c.marks)} ＋ ` : ''}
-                  {c.ai ? '' : c.text || (c.marks ? DRAW_TEXT.onlyMarks : DRAW_TEXT.elementsOnly)}
-                </li>
-              ))}
-            </ul>
-            {g.images.length ? (
-              g.images.map((img) => {
-                const k = sendKey(img);
-                const st = states.get(k);
-                const skip = skipped.has(k);
-                return (
-                  <div className="bd-sendchip" key={k}>
-                    {skip ? DRAW_TEXT.skipImageOn : DRAW_TEXT.sendsImage}
-                    {st?.status === 'err' || skip ? (
-                      <button
-                        type="button"
-                        className="ghost small"
-                        data-act="skip-image"
-                        aria-pressed={skip}
-                        onClick={() => onSkip(k, !skip)}
-                      >
-                        {DRAW_TEXT.skipImage}
-                      </button>
-                    ) : null}
-                  </div>
-                );
-              })
-            ) : (
-              <div className="bd-sendchip">{DRAW_TEXT.noImage}</div>
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }

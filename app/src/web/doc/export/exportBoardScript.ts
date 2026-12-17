@@ -8,7 +8,7 @@
 //      選びは `localStorage`（キーは、標準の書き出しと同じ）に保存する。保存できなければ（`file://` など）、選びは、この文書を開いている間だけ有効（`data-unsaved`・説明を付ける：黙って握り潰さない）。保存した選びは、**描く前に**（`<head>` の中で）付ける。
 //   1. **view の切り替え**（グリッド・ストリップ・フォーカス：上のバーのアイコンのボタン。`aria-pressed`）。フォーカス（書き込み）に入るとき、いまの view（グリッド・ストリップ）を覚え、**Esc で戻る**（ストリップ → グリッド・フォーカス → 入る前の view：`backView`）。
 //   2. **グリッド**：カードを 1 回押す＝そのフレームを選ぶ（`cur`）・ダブルクリック・Enter・「フォーカスで開く」＝フォーカスで開く。**← →は、グリッドでは、効かない**。
-//   3. **ストリップ・フォーカス**：◀ ▶（前・次のフレーム）・進み具合の線（押すと、そのあたりのフレームへ）・縮小・拡大・全体に合わせる・フィルムの帯（ストリップだけ）。**← ＝前・→ ＝次のフレーム**（`boardKeyDir`・`keyTargetBlocked`：画面の `boardNav.ts` と同じ式。押しっぱなしは 200ms に 1 回）。
+//   3. **ストリップ・フォーカス**：◀ ▶（前・次のフレーム）・進み具合の線（押すと、そのあたりのフレームへ）・縮小・拡大・全体に合わせる・フィルムの帯（ストリップだけ）。**← ＝前・→ ＝次のフレーム**（`boardKeyDir`・`keyTargetBlocked`：画面の `lib/arrowKeys.ts` の `arrowDir`・`keyTargetBlocked` と同じ式。押しっぱなしは 200ms に 1 回）。
 //      **拡大縮小・移動**（画面の `useStageViewport.ts` と同じ操作・同じ式）：**ふつうのホイール＝移動**（拡大していなければ、何もしない：`preventDefault` しない）・**Ctrl／⌘ ＋ ホイール（つまむ動きも）＝カーソルを中心に拡大縮小**・4px 超のドラッグ＝移動・ダブルクリック（全体 ↔ 等倍）・ボタン。下限は「全体に合わせる」・上限は 800%。
 //      フレームを移ると、全体に戻る。グリッドへ出て、同じフレームで戻ると、姿勢を戻す（メモリだけ）。
 //   4. **左のフレーム一覧**（画面の `FrameList` と同じ：`aside#side` の `nav.bd-list`）：押す＝選ぶ（グリッドなら、見える所へ寄せる）。**キーボード**：Tab の止まりは 1 つ・↑↓・Home・End でフレームの間（`BOARD_NAV_SOURCE`：画面の `frameNav.ts`・`cardNav.ts` と同じ式）。見出し「フレーム」を押すと、一覧を畳む・開く。
@@ -16,11 +16,11 @@
 //   5. スクリプトが動かない（`rk-js` が付かない）とき：グリッドだけが、ふつうに縦に並ぶ（CSS：`exportBoardStyle.ts`）。
 // 付けるのは、`<html>` の class（`rk-js`）・`data-theme`・要素の class（`cur`）・`aria-pressed`・`aria-current`・`aria-expanded`・`tabindex`・`hidden`・`disabled`・`transform`・`data-view`・`data-mode`・`data-zoomed`・`data-side`・`data-drawer`・`--fz`・`--fr`・進み具合の幅・位置の文字・倍率の文字だけ。
 
-import { SLIDE_KEY_ROLES, SLIDE_KEY_TAGS } from '../../../shared/slides';
-import { BOARD_KEY_REPEAT_MS } from '../../board/boardNav';
+import { SLIDE_KEY_REPEAT_MS, SLIDE_KEY_ROLES, SLIDE_KEY_TAGS } from '../../../shared/slides';
 import { SIDE_WIDE_MIN } from '../../lib/breakpoints';
-import { CLICK_SLOP, FIT_H, FIT_W, RASTER_FIT_CAP, ZOOM_MAX, ZOOM_STEP } from '../../lib/zoom';
-import { THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
+import { RASTER_FIT_CAP } from '../../lib/zoom';
+import { THEME_BUTTON_ID } from './exportCommon';
+import { LIST_NAV_SOURCE, SIDE_SOURCE, THEME_SOURCE, ZOOM_SOURCE } from './exportScriptParts';
 
 /** 書き出した文書の、要素の `id`（実行部が、`getElementById` で探す）。`side`・`article`・`docscroll` は、画面と同じ id（画面の CSS が、そのまま当たる） */
 export const BOARD_IDS = {
@@ -41,80 +41,19 @@ export const BOARD_IDS = {
   side: 'side',
 } as const;
 
-/** 文字列を、ASCII だけの JS の文字列リテラル（`'…'`）にする（日本語は `\uXXXX`。スクリプトの定数に、日本語を直に置かない） */
-const jsString = (s: string): string =>
-  `'${Array.from(s, (c) => {
-    const code = c.charCodeAt(0);
-    return code >= 0x20 && code < 0x7f && c !== "'" && c !== '\\' ? c : `\\u${code.toString(16).padStart(4, '0')}`;
-  }).join('')}'`;
-
 /**
- * 拡大縮小・移動の計算：`lib/zoom.ts`・`flow/viewport.ts`・`board/viewport.ts` の純粋関数と、**同じ式**（定数は、画面の値を、そのまま埋める）。引数の形も同じ：姿勢 `{scale, x, y}`・中身 `{w, h}`・窓 `{w, h}`。
+ * 拡大縮小・移動の計算：共通部（`ZOOM_SOURCE`：`lib/zoom.ts` の純粋関数と同じ式）と、ボードだけの部分（`board/viewport.ts` の純粋関数と、**同じ式**）。定数は、画面の値を、そのまま埋める。引数の形も同じ：姿勢 `{scale, x, y}`・中身 `{w, h}`・窓 `{w, h}`。
  * 単体テストが、同じ文字列を実行して、画面の関数と、ランダムな入力で突き合わせる。
  */
 export const BOARD_MATH_SOURCE = `
-  var FIT_W = ${FIT_W};
-  var FIT_H = ${FIT_H};
   var RASTER_FIT_CAP = ${RASTER_FIT_CAP};
-  var ZOOM_MAX = ${ZOOM_MAX};
-  var ZOOM_STEP = ${ZOOM_STEP};
-  var CLICK_SLOP = ${CLICK_SLOP};
-  function clamp(v, lo, hi) {
-    return Math.min(Math.max(v, lo), hi);
-  }
-  function fitPose(fit) {
-    return { scale: fit, x: 0, y: 0 };
-  }
+  ${ZOOM_SOURCE}
   function fitScale(nat, view) {
     if (nat.w <= 0 || nat.h <= 0 || view.w <= 0 || view.h <= 0) return 1;
     return Math.min((view.w * FIT_W) / nat.w, (view.h * FIT_H) / nat.h);
   }
   function fitOf(nat, view) {
     return Math.min(fitScale(nat, view), RASTER_FIT_CAP);
-  }
-  function clampScale(scale, fit) {
-    return clamp(scale, fit, Math.max(ZOOM_MAX, fit));
-  }
-  function clampPan(pose, nat, view) {
-    var mx = Math.max(0, (nat.w * pose.scale - view.w) / 2);
-    var my = Math.max(0, (nat.h * pose.scale - view.h) / 2);
-    return { scale: pose.scale, x: clamp(pose.x, -mx, mx) + 0, y: clamp(pose.y, -my, my) + 0 };
-  }
-  function zoomAt(pose, nat, view, fit, next, cursor) {
-    var scale = clampScale(next, fit);
-    var k = scale / pose.scale;
-    var moved = { scale: scale, x: cursor.x - (cursor.x - pose.x) * k, y: cursor.y - (cursor.y - pose.y) * k };
-    return scale <= fit ? fitPose(fit) : clampPan(moved, nat, view);
-  }
-  function toggleScale(current, fit) {
-    var atFit = Math.abs(current - fit) < 1e-6;
-    if (!atFit) return fit;
-    return fit < 1 ? 1 : fit * 2;
-  }
-  function wheelFactor(deltaY, deltaMode) {
-    var px = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * 400 : deltaY;
-    return Math.exp(-Math.max(-300, Math.min(300, px)) * 0.0015);
-  }
-  function zoomWheelFactor(deltaY, mode) {
-    return mode === 0 && Math.abs(deltaY) < 20
-      ? Math.exp(-Math.max(-20, Math.min(20, deltaY)) * 0.008)
-      : wheelFactor(deltaY, mode);
-  }
-  function wheelPx(delta, mode, page) {
-    return mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta;
-  }
-  function isZoomWheel(e) {
-    return !!(e.ctrlKey || e.metaKey);
-  }
-  function isFitted(pose, fit) {
-    return pose.scale <= fit + 1e-6;
-  }
-  function panByWheel(pose, dx, dy, nat, view) {
-    return clampPan({ scale: pose.scale, x: pose.x - dx, y: pose.y - dy }, nat, view);
-  }
-  function isClickGesture(down, up) {
-    if (!down) return true;
-    return Math.hypot(up.x - down.x, up.y - down.y) <= CLICK_SLOP;
   }
   function wheelPose(pose, e, rect, nat, view, fit) {
     if (isZoomWheel(e)) {
@@ -132,63 +71,22 @@ export const BOARD_MATH_SOURCE = `
   function refitted(nat, view) {
     return fitPose(fitOf(nat, view));
   }
-  function resizedPose(pose, nat, prev, view) {
-    if (view.w <= 0 || view.h <= 0) return pose;
-    var fit = fitOf(nat, view);
-    var known = prev.w > 0 && prev.h > 0;
-    if (known && isFitted(pose, fitOf(nat, prev))) return fitPose(fit);
-    return clampPan({ scale: Math.max(pose.scale, fit), x: pose.x, y: pose.y }, nat, view);
-  }
   function pctOf(scale) {
     return Math.round(scale * 100);
-  }
-  function fzOf(scale) {
-    return Math.min(4, Math.max(0.4, 1 / scale));
-  }
-  function frOf(scale) {
-    return Math.min(10, Math.max(0.6, 1 / scale));
   }
 `;
 
 /**
- * キーボードの式：左のフレーム一覧の ↑↓・Home・End（`layout/frameNav.ts`・`layout/cardNav.ts`・`lib/keys.ts` の `stepIndex`）・フレームの ← →（`board/boardNav.ts` の `boardKeyDir`・`keyTargetBlocked`）・Esc で戻る先（`board/boardEsc.ts` の `backView`）と、**同じ式**。
+ * キーボードの式：左のフレーム一覧の ↑↓・Home・End（`layout/frameNav.ts`・`layout/cardNav.ts`・`lib/keys.ts` の `stepIndex`）・フレームの ← →（`lib/arrowKeys.ts` の `arrowDir`・`keyTargetBlocked`）・Esc で戻る先（`board/boardEsc.ts` の `backView`）と、**同じ式**。
  * 単体テストが、同じ文字列を実行して、画面の関数と、すべてのキーの組み合わせで突き合わせる。
  */
 export const BOARD_NAV_SOURCE = `
-  var NAV_COLUMN = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
-  var NAV_ROW = ['ArrowLeft', 'ArrowRight'];
   var KEY_TAGS = ${JSON.stringify(SLIDE_KEY_TAGS)};
   var KEY_ROLES = ${JSON.stringify(SLIDE_KEY_ROLES)};
-  var KEY_REPEAT_MS = ${BOARD_KEY_REPEAT_MS};
-  function stepIndex(key, i, count) {
-    switch (key) {
-      case 'ArrowDown':
-      case 'ArrowRight':
-        return Math.min(count - 1, i + 1);
-      case 'ArrowUp':
-      case 'ArrowLeft':
-        return Math.max(0, i - 1);
-      case 'Home':
-        return 0;
-      case 'End':
-        return count - 1;
-      default:
-        return null;
-    }
-  }
-  function isNavKey(e) {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || e.keyCode === 229) return null;
-    if (NAV_COLUMN.indexOf(e.key) >= 0) return 'column';
-    return NAV_ROW.indexOf(e.key) >= 0 ? 'row' : null;
-  }
-  function nextRow(key, i, count) {
-    return NAV_COLUMN.indexOf(key) >= 0 && count > 0 ? stepIndex(key, i, count) : null;
-  }
+  var KEY_REPEAT_MS = ${SLIDE_KEY_REPEAT_MS};
+  ${LIST_NAV_SOURCE}
   function nextFrameIndex(e, i, count) {
     return isNavKey(e) === 'column' ? nextRow(e.key, i, count) : null;
-  }
-  function stopIndex(focused, selected, count) {
-    return Math.max(0, Math.min(focused === null ? Math.max(selected, 0) : focused, count - 1));
   }
   function boardKeyDir(e) {
     if (e.defaultPrevented) return null;
@@ -215,49 +113,7 @@ export const BOARD_NAV_SOURCE = `
 
 export const STANDALONE_BOARD_SCRIPT = `(function () {
   'use strict';
-  var KEY = '${THEME_KEY}';
-  var root = document.documentElement;
-  root.classList.add('rk-js');
-  function explicit() {
-    var t = root.getAttribute('data-theme');
-    return t === 'light' || t === 'dark' ? t : null;
-  }
-  function load() {
-    try {
-      var v = window.localStorage.getItem(KEY);
-      return v === 'light' || v === 'dark' ? v : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  function store(mode) {
-    try {
-      window.localStorage.setItem(KEY, mode);
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-  var saved = load();
-  if (saved) root.setAttribute('data-theme', saved);
-  var dark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  function effective() {
-    return explicit() || (dark && dark.matches ? 'dark' : 'light');
-  }
-  function wireTheme(button) {
-    var note = button.getAttribute('title');
-    button.addEventListener('click', function () {
-      var next = effective() === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
-      if (store(next)) {
-        button.removeAttribute('data-unsaved');
-        button.setAttribute('title', note);
-      } else {
-        button.setAttribute('data-unsaved', '');
-        button.setAttribute('title', note + ${jsString('（この環境では、選びを保存できません）')});
-      }
-    });
-  }
+  ${THEME_SOURCE}
   ${BOARD_MATH_SOURCE}
   ${BOARD_NAV_SOURCE}
   var SIDE_WIDE_MIN = ${SIDE_WIDE_MIN};
@@ -431,21 +287,7 @@ export const STANDALONE_BOARD_SCRIPT = `(function () {
     }
 
     // ---- list toggle: wide = side by side, narrow = drawer ----
-    function wide() {
-      return window.innerWidth >= SIDE_WIDE_MIN;
-    }
-    function syncSide() {
-      if (wideClosed) app.setAttribute('data-side', 'closed');
-      else app.removeAttribute('data-side');
-      if (drawer && !wide()) app.setAttribute('data-drawer', 'open');
-      else app.removeAttribute('data-drawer');
-      sideBtn.setAttribute('aria-expanded', String(wide() ? !wideClosed : drawer));
-    }
-    function closeDrawer() {
-      if (!drawer) return;
-      drawer = false;
-      syncSide();
-    }
+  ${SIDE_SOURCE}
     sideBtn.addEventListener('click', function () {
       if (wide()) wideClosed = !wideClosed;
       else drawer = !drawer;
@@ -453,21 +295,7 @@ export const STANDALONE_BOARD_SCRIPT = `(function () {
     });
     window.addEventListener('resize', syncSide);
     syncSide();
-    if (foldBtn) {
-      foldBtn.addEventListener('click', function () {
-        var ul = list.querySelector('ul');
-        var count = foldBtn.querySelector('.side-hn');
-        var wasOpen = foldBtn.getAttribute('aria-expanded') === 'true';
-        foldBtn.setAttribute('aria-expanded', String(!wasOpen));
-        var alt = foldBtn.getAttribute('data-alt');
-        foldBtn.setAttribute('data-alt', foldBtn.getAttribute('title') || '');
-        foldBtn.setAttribute('title', alt || '');
-        var chevrons = foldBtn.querySelectorAll('svg');
-        for (var k = 0; k < chevrons.length; k++) chevrons[k].toggleAttribute('hidden', chevrons[k].getAttribute('data-fold') === (wasOpen ? 'open' : 'closed'));
-        if (ul) ul.hidden = wasOpen;
-        if (count) count.hidden = !wasOpen;
-      });
-    }
+    wireFold();
     // ---- list: click and keyboard ----
     if (list) {
       list.addEventListener('click', function (ev) {
@@ -645,4 +473,4 @@ export const STANDALONE_BOARD_SCRIPT = `(function () {
  * `STANDALONE_BOARD_SCRIPT` の SHA-256（base64）。書き出した文書の CSP が、この値のスクリプトだけを許す（`BOARD_CSP`）。
  * **スクリプトを変えたら、この値も変える**：単体テストが、スクリプトから求めた値と比べ、食い違えば、正しい値を示して落ちる
  */
-export const BOARD_SCRIPT_SHA256 = 'MY7h2ZIN2uj1tZePEN2Lo3cWuJGtRGC4i90RjAwiCkU=';
+export const BOARD_SCRIPT_SHA256 = 'vO4m/53HI2pygwmjMmMUPGwbOgu8YxAbr+x+jlx554g=';

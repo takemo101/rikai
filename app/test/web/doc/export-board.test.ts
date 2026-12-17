@@ -29,7 +29,7 @@ import {
   BOARD_STYLE,
   imagesCss,
   parseImagesCss,
-  sniffImage,
+  sniffImageKind,
 } from '../../../src/web/doc/export/exportBoardStyle';
 import { assertExportable, ExportError, serialize } from '../../../src/web/doc/export/exportCommon';
 
@@ -450,17 +450,17 @@ test('検査の、順序を変える・版を変える：<head> の子の順序�
 
 // ---- 画像の形式・画像の <style> ----
 
-test('sniffImage：先頭のバイトで決める（PNG・JPEG・GIF・WebP）。SVG・HTML・不明・短すぎるものは null', () => {
-  for (const kind of ['png', 'jpeg', 'gif', 'webp'] as const) expect(sniffImage(bytesOf(kind))).toBe(kind);
+test('sniffImageKind：先頭のバイトで決める（PNG・JPEG・GIF・WebP）。SVG・HTML・不明・短すぎるものは null', () => {
+  for (const kind of ['png', 'jpeg', 'gif', 'webp'] as const) expect(sniffImageKind(bytesOf(kind))).toBe(kind);
   const text = (s: string): Uint8Array => new TextEncoder().encode(s);
-  expect(sniffImage(text('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toBeNull();
-  expect(sniffImage(text('<!doctype html><script>alert(1)</script>'))).toBeNull();
-  expect(sniffImage(text('<?xml version="1.0"?><svg/>'))).toBeNull();
-  expect(sniffImage(new Uint8Array([0x89, 0x50]))).toBeNull();
-  expect(sniffImage(new Uint8Array())).toBeNull();
+  expect(sniffImageKind(text('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))).toBeNull();
+  expect(sniffImageKind(text('<!doctype html><script>alert(1)</script>'))).toBeNull();
+  expect(sniffImageKind(text('<?xml version="1.0"?><svg/>'))).toBeNull();
+  expect(sniffImageKind(new Uint8Array([0x89, 0x50]))).toBeNull();
+  expect(sniffImageKind(new Uint8Array())).toBeNull();
   const riffWave = bytesOf('webp');
   riffWave.set(text('WAVE'), 8);
-  expect(sniffImage(riffWave)).toBeNull(); // RIFF でも、WebP でない
+  expect(sniffImageKind(riffWave)).toBeNull(); // RIFF でも、WebP でない
 });
 
 test('imagesCss・parseImagesCss：書いたものを、読み戻せる（番号・形式）。空は、空', () => {

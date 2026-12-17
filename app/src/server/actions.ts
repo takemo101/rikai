@@ -18,6 +18,7 @@ import type {
   SubmitBody,
   UnreanchorBody,
 } from '../shared/api';
+import { isFrameWide } from '../shared/board';
 import { hasMarks, normMarks } from '../shared/boardMarks';
 import { parseFrameMeta } from '../shared/htmlapp-bridge';
 import { IMG_MAX_N } from '../shared/image';
@@ -36,14 +37,7 @@ import type {
 import { UNDO_GRACE_MS, UNDO_WINDOW_MS } from '../shared/undo';
 import { normAnchor } from './anchor';
 import { normAnswer } from './ask';
-import {
-  createBoardRules,
-  isFrameWide,
-  loneUnsentNote,
-  matchesSend,
-  roundBoardOf,
-  sameFrameComment,
-} from './boardRules';
+import { createBoardRules, loneUnsentNote, matchesSend, roundBoardOf, sameFrameComment } from './boardRules';
 import { decodeImage, IMG_NAME_RE } from './image';
 import { allTopicsClosed, kindEntry, nextId, type Store } from './store';
 import { HttpError, now, str } from './util';

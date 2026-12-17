@@ -10,7 +10,13 @@ import type { View } from '../../lib/view';
 import { auditBoardExport } from './auditBoardExport';
 import { BOARD_BROKEN, BOARD_EXPORT_BYTES_MAX, boardTooLarge, lostFrame } from './boardExportText';
 import { buildBoardDocument, embedPlan } from './exportBoardDom';
-import { BOARD_SCREEN_STYLE_ID, type EmbeddedImage, type ImageKind, imagesCss, sniffImage } from './exportBoardStyle';
+import {
+  BOARD_SCREEN_STYLE_ID,
+  type EmbeddedImage,
+  type ImageKind,
+  imagesCss,
+  sniffImageKind,
+} from './exportBoardStyle';
 import type { ExportInfo } from './exportChrome';
 import { checkedBlob, ExportError, FETCH_TIMEOUT_MS, serialize } from './exportCommon';
 import { pageRules, pruneCss } from './exportCss';
@@ -60,7 +66,7 @@ async function loadImage(slug: string, name: string): Promise<LoadedImage | null
     const r = await fetch(assetSrcOfRef(slug, name), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!r.ok) return null;
     const blob = await r.blob();
-    const kind = sniffImage(new Uint8Array(await blob.slice(0, HEAD_BYTES).arrayBuffer()));
+    const kind = sniffImageKind(new Uint8Array(await blob.slice(0, HEAD_BYTES).arrayBuffer()));
     if (!kind) return null; // SVG・不明な形式は、入れない（サーバーも、ボードの画像として、受け付けない）
     return { kind, b64: await readBase64(blob) };
   } catch {

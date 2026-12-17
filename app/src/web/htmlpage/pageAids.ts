@@ -155,15 +155,3 @@ export function createPageAids({ frame, key, schedule }: PageAidsDeps): PageAids
     },
   };
 }
-
-/**
- * 入力欄の対象を、新しい版で確かめる（`moveComposer` が付けた `verify`）：見つかれば、確かめ済みに・見つからなければ、入力欄を閉じて、書きかけを「対象を失った下書き」へ（別の対象に付けない）。
- * 本文（Markdown）は、描き終えたあとに `doc/Article.tsx` が行う：枠は、新しい版の文字の索引が届いたあと。`verify` がなければ、何もしない
- */
-export function verifyComposer(found: boolean): void {
-  const ui = useUi.getState();
-  const c = ui.composer;
-  if (!c?.verify) return;
-  if (found) ui.confirmComposer(c.id);
-  else ui.loseComposerDraft('新しい版でなくなりました');
-}

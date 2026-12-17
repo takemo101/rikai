@@ -8,7 +8,7 @@ import { ListMark } from '../board/FrameBadge';
 import { FrameImage } from '../board/FrameImage';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { ASPECT_CLASS } from '../lib/boardNames';
-import { BOARD_TEXT, frameName, revText } from '../lib/boardText';
+import { BOARD_TEXT, frameName, revText, revTitle } from '../lib/boardText';
 import type { View } from '../lib/view';
 import { useBoardSel } from '../store/boardSel';
 import { useDocFor } from '../store/doc';
@@ -77,7 +77,7 @@ export function FrameList({ view }: { view: View }) {
                   </span>
                   <ListMark mark={marks?.get(f.id)} />
                   {rev > 1 ? (
-                    <span className="bd-rev" title={`画像の版：${revText(rev)}`} aria-hidden="true">
+                    <span className="bd-rev" title={revTitle(rev)} aria-hidden="true">
                       {revText(rev)}
                     </span>
                   ) : null}

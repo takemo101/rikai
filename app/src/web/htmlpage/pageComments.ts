@@ -28,6 +28,7 @@ import {
   parsePageSel,
 } from '../../shared/htmlpage-bridge';
 import type { Anchor, Rect, Thread } from '../../shared/types';
+import { verifyComposer } from '../interact/compose';
 import { selBarSpot } from '../interact/geometry';
 import { linkThread } from '../interact/hoverLink';
 import { holdLast, rateWindow } from '../lib/rate';
@@ -35,7 +36,7 @@ import { type DocModel, nextEpoch, useDoc } from '../store/doc';
 import { usePageSel } from '../store/pageSel';
 import { useSlides } from '../store/slides';
 import { useUi } from '../store/ui';
-import { createPageAids, verifyComposer } from './pageAids';
+import { createPageAids } from './pageAids';
 import { type FrameMessage, makeFrameRef, postToFrame } from './pageFrameRef';
 import { clearPageMarks, type MarkItem, paintPageMarks } from './pageMarks';
 import {

@@ -8,7 +8,7 @@ import { useMutations } from '../api/mutations';
 import { type TopicState, topicKey } from '../api/queries';
 import { queryClient } from '../api/queryClient';
 import { DRAW_TEXT } from '../board/draw/drawText';
-import { SendSummary, useSendImages } from '../board/draw/SendPreview';
+import { SendSummary, useSendImages } from '../board/draw/SendSummary';
 import { sendKey, sendPlan } from '../board/draw/sendPlan';
 import { uploadSendImages } from '../board/draw/sendUpload';
 import { toast, useUi } from '../store/ui';

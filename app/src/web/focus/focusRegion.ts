@@ -4,7 +4,6 @@
 //     図（SVG）は、自然な大きさの最大 2 倍（ズームで、画像の大きさが変わらない）。
 //   - html-app の枠：枠の画像（`snapshot-req`。F42）を、選んだ範囲で切る。撮れなければ（時間切れ・不合格・枠が消えた）、0.22.1 の「枠の箱」。
 //     比率は、本文の枠（ブロック）の側の幾何に写して決める（本文で、同じ相対位置を、ドラッグしたのと同じ：範囲の枠が、本文でも、同じ場所に重なる）。
-import { IMG_OUT_MAX_SIDE } from '../../shared/image';
 import type { Rect } from '../../shared/types';
 import { blockAnchor, frameOf, mediaOf } from '../doc/render/blocks';
 import type { AppFrame } from '../htmlapp/frameRegistry';
@@ -16,6 +15,7 @@ import {
   cropMedia,
   FRAME_PLACEHOLDER_TEXT,
   loadImage,
+  outScale,
   placeholderColors,
 } from '../interact/regionImage';
 import { regionLabel, regionTitle } from '../interact/selection';
@@ -66,7 +66,7 @@ function drawPlaceholder(ctx: CanvasRenderingContext2D, w: number, h: number, k:
 export async function frameShotFile(png: string | null, frame: Box, sel: Box, paper: string): Promise<File | null> {
   const W = Math.max(1, Math.round(sel.width));
   const H = Math.max(1, Math.round(sel.height));
-  const k = Math.min(2, IMG_OUT_MAX_SIDE / Math.max(W, H));
+  const k = outScale(W, H);
   const { cv, ctx } = canvas2d(Math.round(W * k), Math.round(H * k), paper);
   if (png) {
     const im = await loadImage(png, '枠の画像を読めません');

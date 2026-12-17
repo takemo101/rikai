@@ -7,13 +7,13 @@ import { useMutations } from '../api/mutations';
 import { fillDiagrams, mdToFragment } from '../doc/render';
 import { FrameMetaChip } from '../htmlapp/FrameMetaChip';
 import { deletedMessage } from '../lib/messages';
+import { nextCardTid } from '../lib/undoDelete';
 import type { View } from '../lib/view';
 import { useUi } from '../store/ui';
 import { AskView } from './AskView';
 import { caretAtEnd } from './caret';
 import { InlineText } from './InlineText';
 import { imgUrl, latestRevisionId } from './logic';
-import { nextCardTid } from './UndoStrip';
 
 interface Props {
   view: View;

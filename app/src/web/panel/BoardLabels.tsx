@@ -9,14 +9,13 @@ import { useMutations } from '../api/mutations';
 import { frameAnchor, labelThreadOf, labelUndoable } from '../board/boardThreads';
 import { COMMENT_TEXT } from '../board/commentText';
 import { commentOnFrame } from '../board/frameComment';
-import { deletedMessage } from '../lib/messages';
+import { LABEL_SENT, labelAdded } from '../lib/messages';
+import { deleteThreadWithUndo } from '../lib/undoDelete';
 import type { View } from '../lib/view';
 import { useBoardSel } from '../store/boardSel';
 import { useDocFor } from '../store/doc';
-import { toast, useUi } from '../store/ui';
-import { nextCardTid } from './UndoStrip';
+import { toast } from '../store/ui';
 import { useLabelBusy } from './useLabelBusy';
-import './boardPanel.css';
 
 const ICON = { ok: Check, confused: CircleHelp } as const;
 
@@ -52,38 +51,16 @@ export function BoardLabels({ view }: { view: View }) {
     enter(id);
     if (pressed) {
       // もう一度押した：未送信なら、スレッドごと削除（F60：削除した場所に、「元に戻す」の帯）
-      const card = document.querySelector<HTMLElement>(`#threads .thread[data-tid="${CSS.escape(pressed.id)}"]`);
-      const place = {
-        where: 'panel' as const,
-        before: card ? nextCardTid(card) : null,
-        beforeMsg: null,
-        height: card?.getBoundingClientRect().height ?? 0,
-      };
       const msg = pressed.messages[0];
       if (!msg) {
         release(id);
         return;
       }
-      void remove(
-        { topic: view.slug, thread: pressed.id, msg: msg.id },
-        {
-          onOk: (r) => {
-            const s = useUi.getState();
-            s.showUndo(deletedMessage('comment', s.undoStrip !== null), {
-              topic: view.slug,
-              page: view.page,
-              undo: r.undo,
-              round: r.round,
-              thread: pressed.id,
-              msg: msg.id,
-              ...place,
-              focus: false,
-            });
-          },
+      void deleteThreadWithUndo({ remove, slug: view.slug, page: view.page, thread: pressed.id, msg: msg.id }).then(
+        (r) => {
+          if (!r) release(id);
         },
-      ).then((r) => {
-        if (!r) release(id);
-      });
+      );
       return;
     }
     void (async () => {
@@ -100,7 +77,7 @@ export function BoardLabels({ view }: { view: View }) {
       }
       // 「わかった」：作ったあと、続けて解決にする（失敗して、未解決のまま残っても、無害：押した状態は、そのまま）
       if (id === 'ok') await resolve({ topic: view.slug, thread: made.thread, resolved: true });
-      toast(COMMENT_TEXT.labelAdded(label.label));
+      toast(labelAdded(label.label));
     })();
   };
 
@@ -114,7 +91,7 @@ export function BoardLabels({ view }: { view: View }) {
           const on = !!t;
           const Icon = ICON[l.id];
           const title = locked
-            ? COMMENT_TEXT.labelSent
+            ? LABEL_SENT
             : on
               ? `「${l.text}」（もう一度押すと、取り消します）`
               : `「${l.text}」というコメントを、1 クリックで作ります${l.id === 'ok' ? '（解決済みになります）' : ''}。まだ AI には送られません`;
