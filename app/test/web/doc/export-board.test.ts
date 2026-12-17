@@ -606,3 +606,28 @@ test('1 フレームのボード・100 フレームのボードでも、組み�
   expect(serialize(doc)).toContain('1 / 1');
   expect(auditBoardExport(build(one).html, one, INFO)).toEqual([]);
 });
+
+test('書き出しには、書き込みがない：カードのボタン・上のバーの 3 つ目の view は「大きく見る」（拡大の絵）。「書き込み」の名前・鉛筆の絵は出ない。検査は、新しい名前を見る', () => {
+  const doc = parse(HTML);
+  const quick = $(doc, 'li.bd-card[data-frame=a] .bd-quick button');
+  expect(quick.textContent).toBe('大きく見る');
+  expect(quick.getAttribute('title')).toBe('このフレームを、大きく見ます（ダブルクリック・Enter でも開けます）');
+  const view = $(doc, '.bd-seg [data-view=draw]');
+  expect(view.getAttribute('aria-label')).toBe('大きく見る');
+  expect(view.getAttribute('title')).toContain('大きく見る');
+  for (const btn of [quick, view]) {
+    expect(btn.querySelector('svg path')?.getAttribute('d')).toBe('M15 3h6v6'); // lucide maximize-2（鉛筆は M21.174 …）
+  }
+  expect(doc.body.textContent).not.toContain('書き込み');
+  expect(doc.body.innerHTML).not.toContain('M21.174');
+  expect(audit(HTML)).toEqual([]);
+  // 古い名前（画面の「書き込み」）に戻した文書は、拒む
+  const old = broken((d) => {
+    $(d, '.bd-seg [data-view=draw]').setAttribute('aria-label', '書き込み');
+  });
+  expect(audit(old).length).toBeGreaterThan(0);
+  const oldCard = broken((d) => {
+    ($(d, 'li.bd-card[data-frame=a] .bd-quick button span') as HTMLElement).textContent = '書き込み';
+  });
+  expect(audit(oldCard).length).toBeGreaterThan(0);
+});

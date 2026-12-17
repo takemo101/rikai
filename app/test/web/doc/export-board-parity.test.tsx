@@ -12,9 +12,9 @@ import {
   Layers,
   LayoutGrid,
   Maximize,
+  Maximize2,
   Minus,
   PanelLeft,
-  Pencil,
   Plus,
   Volume2,
 } from 'lucide-react';
@@ -131,6 +131,25 @@ function sig(n: Node, key = ''): string {
 /** 画面の部品を、描く（jsdom：ストアの状態も読む。`renderToStaticMarkup` は、ストアの初期値しか読まず、画像は `<link>` になる） */
 const screen = (node: React.ReactElement): Element => render(node).container.firstElementChild as Element;
 
+/**
+ * **明示的な例外**：画面の「書き込み」（鉛筆・ペン・矢印などの印）は、書き出しにない（読むだけ）。書き出しは、この 2 か所だけ、意図して違う名前・絵にする（誤解を招かない）：カードの「開く」ボタン・上のバーの 3 つ目の view。
+ * 画面の部品が描いた要素の、この 2 か所だけを、書き出しの名前・絵に置き換えてから比べる。**それ以外の構造・属性・文字は、置き換えない**（今までどおり、一致を見る）。
+ */
+const EXPORT_NAMES = {
+  open: { label: '大きく見る', title: 'このフレームを、大きく見ます（ダブルクリック・Enter でも開けます）' },
+  view: { label: '大きく見る', title: '大きく見る（1 枚を、大きく見る）' },
+};
+function swapForExport(root: Element, target: Element | null, label: string, title: string, aria: boolean): void {
+  expect(target, '例外の対象が、画面にある').not.toBeNull();
+  if (!target) return;
+  // 絵：鉛筆 → 拡大（画面の lucide-react が描く Maximize2）
+  target.querySelector('svg')?.replaceWith(html(renderToStaticMarkup(<Maximize2 />)).querySelector('svg') as Element);
+  target.setAttribute('title', title);
+  if (aria) target.setAttribute('aria-label', label);
+  else (target.querySelector('span') as Element).textContent = label;
+  expect(root).toBeTruthy();
+}
+
 test('グリッドのカード：画面の FrameCard と、同じ作り（画像の版の札あり・なし／メモあり・なし／選んでいる・いない）', () => {
   BOARD.frames.forEach((f, i) => {
     for (const selected of [false, true]) {
@@ -150,6 +169,13 @@ test('グリッドのカード：画面の FrameCard と、同じ作り（画像
           onBadge={() => {}}
           reg={() => {}}
         />,
+      );
+      swapForExport(
+        want,
+        want.querySelector('.bd-quick button'),
+        EXPORT_NAMES.open.label,
+        EXPORT_NAMES.open.title,
+        false,
       );
       const got = cardEl(doc, BOARD, f, i, 1, selected); // 画像は、どれも入った姿（札は、下の `FrameImage` の試験）
       expect(sig(got), f.id).toBe(sig(want));
@@ -190,6 +216,13 @@ test('上のバー：画面の BoardBar の、比較以外の view の切り替�
   const wantButtons = [...want.querySelectorAll('.bd-seg button')];
   expect(wantButtons.map((b) => b.getAttribute('data-view'))).toEqual(['grid', 'strip', 'draw', 'compare']);
   wantButtons.find((b) => b.getAttribute('data-view') === 'compare')?.remove();
+  swapForExport(
+    want,
+    want.querySelector('.bd-seg [data-view=draw]'),
+    EXPORT_NAMES.view.label,
+    EXPORT_NAMES.view.title,
+    true,
+  );
   expect(sig(topEl(doc, { ...BOARD, frames: BOARD.frames }))).toBe(sig(want));
 });
 
@@ -224,7 +257,7 @@ test('絵：書き出しの線の形は、画面の lucide-react が描く絵と
   const pairs: Array<[keyof typeof ICONS, React.ReactElement]> = [
     ['layoutGrid', <LayoutGrid key="1" />],
     ['film', <Film key="2" />],
-    ['pencil', <Pencil key="3" />],
+    ['maximize2', <Maximize2 key="3" />],
     ['layers', <Layers key="4" />],
     ['volume2', <Volume2 key="5" />],
     ['chevronLeft', <ChevronLeft key="6" />],

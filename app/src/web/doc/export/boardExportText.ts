@@ -1,7 +1,7 @@
 // ボードの「HTML を保存」「ボード（JSON）を保存」（F80）の、書き出しだけの言葉・上限・トーストの文。**画面と書き出しが、両方出す文は、`lib/boardText.ts`（`BOARD_TEXT`・`VIEW_LABEL`）に 1 つだけ置いてある**（書き出しは、それを、そのまま読む：手で同じにしない）。ここに足すのは、書き出しだけの文・上限。
 // 用語：ここの「フレーム」は、ボードのフレーム（画像 1 枚のコマ）。html-app の枠ではない。
 import { BOARD_VIEWS, type BoardView } from '../../lib/boardNames';
-import { BOARD_TEXT } from '../../lib/boardText';
+import { BOARD_TEXT, VIEW_LABEL } from '../../lib/boardText';
 
 /** 書き出す view：グリッド・ストリップ・フォーカス（読むだけ）。**比較・書き込みは、書き出さない**（比較は、前の画像を入れると、大きさが、ほぼ 2 倍になる：設計書 §5.2・Q2。印・コメントは、標準の書き出しと同じく、含めない） */
 export const BOARD_EXPORT_VIEWS: readonly BoardView[] = BOARD_VIEWS.filter((v) => v !== 'compare');
@@ -9,15 +9,27 @@ export const BOARD_EXPORT_VIEWS: readonly BoardView[] = BOARD_VIEWS.filter((v) =
 /** 書き出す HTML の大きさの上限（バイト）。画像は、`data:`（base64）で、HTML に入る（元の 4/3 倍）。超えたら、保存しない（黙って、一部を落とさない） */
 export const BOARD_EXPORT_BYTES_MAX = 60 * 1024 * 1024;
 
-/** 書き出し専用の文（上のバー・左の一覧）。画面の言葉（`BOARD_TEXT`）に足す */
+/**
+ * 書き出し専用の文（上のバー・左の一覧）。画面の言葉（`BOARD_TEXT`）に足す。
+ * **名前だけは、画面と、意図して違う**：画面の「書き込み」（ペン・矢印などの印）は、書き出しにない（読むだけ）。書き出しは、「大きく見る」にする（誤解を招かない。アイコンも、鉛筆でなく、拡大：`exportBoardDom.ts`）。
+ */
 export const BOARD_EXPORT_TEXT = {
   ...BOARD_TEXT,
+  /** カードの「開く」ボタン（画面：「書き込み」） */
+  focusOpen: '大きく見る',
+  focusOpenTitle: 'このフレームを、大きく見ます（ダブルクリック・Enter でも開けます）',
   /** 左の一覧の開閉（☰） */
   sideToggle: '左の一覧を、しまう／出す',
   /** 見出し「フレーム」の畳む・開く */
   listFold: `「${BOARD_TEXT.listHead}」を畳む`,
   listOpen: `「${BOARD_TEXT.listHead}」を開く`,
 } as const;
+
+/** 上のバーの view の切り替えの名前（`aria-label`・`title`）。3 つ目（フォーカス）だけ、書き出しの名前（画面：「書き込み」） */
+export const BOARD_EXPORT_VIEW_LABEL: typeof VIEW_LABEL = {
+  ...VIEW_LABEL,
+  draw: { label: '大きく見る', title: '大きく見る（1 枚を、大きく見る）' },
+};
 
 /** ボタンの名前（`aria-label`・押せない理由の `title` の先頭） */
 export const BOARD_JSON_LABEL = 'ボード（JSON）を保存';

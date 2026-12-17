@@ -8,8 +8,12 @@ import type { Board, BoardFrame } from '../../../shared/board';
 import { VERSION } from '../../../shared/version';
 import { natOfFrame } from '../../board/viewport';
 import { ASPECT_CLASS, type BoardView } from '../../lib/boardNames';
-import { countText, frameName, missingText, posText, revText, VIEW_LABEL } from '../../lib/boardText';
-import { BOARD_EXPORT_VIEWS, BOARD_EXPORT_TEXT as TEXT } from './boardExportText';
+import { countText, frameName, missingText, posText, revText } from '../../lib/boardText';
+import {
+  BOARD_EXPORT_VIEWS,
+  BOARD_EXPORT_TEXT as TEXT,
+  BOARD_EXPORT_VIEW_LABEL as VIEW_LABEL,
+} from './boardExportText';
 import { BOARD_IDS, STANDALONE_BOARD_SCRIPT } from './exportBoardScript';
 import {
   BOARD_CSP,
@@ -66,7 +70,7 @@ export function el(doc: Document, tag: string, attrs: Attrs = {}, text?: string)
 type IconName =
   | 'layoutGrid'
   | 'film'
-  | 'pencil'
+  | 'maximize2'
   | 'layers'
   | 'volume2'
   | 'chevronLeft'
@@ -95,14 +99,11 @@ export const ICONS: Record<IconName, Shape[]> = {
     ['path', { d: 'M17 7.5h4' }],
     ['path', { d: 'M17 16.5h4' }],
   ],
-  pencil: [
-    [
-      'path',
-      {
-        d: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z',
-      },
-    ],
-    ['path', { d: 'm15 5 4 4' }],
+  maximize2: [
+    ['path', { d: 'M15 3h6v6' }],
+    ['path', { d: 'm21 3-7 7' }],
+    ['path', { d: 'm3 21 7-7' }],
+    ['path', { d: 'M9 21H3v-6' }],
   ],
   layers: [
     [
@@ -146,8 +147,8 @@ export const ICONS: Record<IconName, Shape[]> = {
 
 const lucide = (doc: Document, name: IconName): SVGSVGElement => icon(doc, 'lucide', ICONS[name]);
 
-/** view の切り替えボタンの絵（画面の `BoardBar.tsx` の `VIEW_ICON` と同じ） */
-const VIEW_ICON: Partial<Record<BoardView, IconName>> = { grid: 'layoutGrid', strip: 'film', draw: 'pencil' };
+/** view の切り替えボタンの絵（画面の `BoardBar.tsx` の `VIEW_ICON` と同じ。**フォーカスだけは、書き出しの絵**：画面の鉛筆〔書き込み〕でなく、拡大） */
+const VIEW_ICON: Partial<Record<BoardView, IconName>> = { grid: 'layoutGrid', strip: 'film', draw: 'maximize2' };
 
 /**
  * フレームの画像（画面の `FrameImage.tsx`）：入れた画像（`k`）は、`role="img"`＋`aria-label`（`alt` が空なら、飾り：`aria-hidden`）の `span`。画像は、クラス `rk-im-<k>` の背景（`<style id="rk-board-images">`）。
@@ -309,7 +310,7 @@ export function cardEl(
   const im = el(doc, 'div', { class: `bd-im ${ASPECT_CLASS[board.aspect]}` });
   const quick = el(doc, 'span', { class: 'bd-quick' });
   const open = el(doc, 'button', { type: 'button', title: TEXT.focusOpenTitle });
-  open.append(lucide(doc, 'pencil'), el(doc, 'span', {}, TEXT.focusOpen));
+  open.append(lucide(doc, 'maximize2'), el(doc, 'span', {}, TEXT.focusOpen));
   quick.append(open);
   const qrow = el(doc, 'span', { class: 'bd-qrow' }); // 画面の `FrameCard` は、「コメント」と並べるために包む（書き出しは、コメントがないので 1 つだけ）
   qrow.append(quick);

@@ -199,6 +199,11 @@ test.describe('書き出した HTML', () => {
     try {
       const p = o.page;
       await expect(p.locator('.bd-seg [data-view]')).toHaveCount(3);
+      // 書き出しは読むだけ：「書き込み」でなく「大きく見る」（拡大の絵）
+      await expect(p.locator('.bd-seg [data-view=draw]')).toHaveAttribute('aria-label', '大きく見る');
+      await p.locator('li.bd-card[data-frame=splash]').hover();
+      await expect(p.locator('li.bd-card[data-frame=splash] .bd-quick button')).toHaveText('大きく見る');
+      await expect(p.locator('body')).not.toContainText('書き込み');
       await expect(
         p.locator('.bd-seg [data-view=compare], .bd-vseg, .bd-div, textarea, input, #threads, .composer'),
       ).toHaveCount(0);
@@ -520,7 +525,8 @@ for (const [width, scheme] of [
       await shot(page, `board-export-app-grid-${width}-${scheme}`);
       await shot(x, `board-export-html-grid-${width}-${scheme}`);
       // ---- ストリップ（画像の版のないフレーム）・フォーカス ----
-      for (const view of ['strip', 'draw'] as const) {
+      // 画面の「書き込み」（draw）は、道具の帯があり（BD3）、書き出しの「大きく見る」には、ない：見た目を比べるのは、ストリップだけ（大きな 1 枚・操作帯・解説の作りは、同じ部品）
+      for (const view of ['strip'] as const) {
         for (const p of [page, x]) {
           await p
             .locator(`${ART} li.bd-card[data-frame=splash] .bd-card-main, ${ART} .bd-seg [data-view=${view}]`)
@@ -600,9 +606,10 @@ const obs = (page: Page): Promise<Obs> =>
           ? ((a.querySelector('li.bd-card.cur') as HTMLElement | null)?.dataset.frame ?? null)
           : t(visible('.bd-cap .bd-cap-title')),
       pos: t(visible('.bd-pos')),
-      pct: t(visible('.bd-pct')),
-      tf: world ? world.style.transform : null,
-      zoomed: visible('.bd-vp')?.dataset.zoomed ?? null,
+      // 画面の「書き込み」は、道具の帯の分だけ、窓の大きさが違う：位置・倍率・変形は、比べない（view・選びだけ）
+      pct: view === 'draw' ? null : t(visible('.bd-pct')),
+      tf: view === 'draw' || !world ? null : world.style.transform,
+      zoomed: view === 'draw' ? null : (visible('.bd-vp')?.dataset.zoomed ?? null),
       stop: [...document.querySelectorAll('#side .bd-item')].findIndex((e) => e.getAttribute('tabindex') === '0'),
     };
   });
@@ -636,6 +643,8 @@ async function ops(page: Page, sideBtn: string): Promise<string[]> {
   await page.keyboard.press('Enter');
   await rec('task で Enter');
   await page.keyboard.press('Escape');
+  // 画面の「書き込み」は、窓の高さが違う（道具の帯）：そこで覚えた姿勢は、ストリップで、同じにならない。書き込みで見ていない frame へ、先に移る
+  await a('li.bd-card[data-frame=account] .bd-card-main').click();
   await a('.bd-seg [data-view=strip]').click();
   await rec('ストリップ');
   // ← →・ボタン・フィルム
