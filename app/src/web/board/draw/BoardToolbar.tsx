@@ -17,21 +17,12 @@ import {
 } from 'lucide-react';
 import { MARK_COLOR_VALUE, MARK_COLORS, MARK_WIDTHS } from '../../../shared/boardMarks';
 import { useMutations } from '../../api/mutations';
-import {
-  canRedo,
-  canUndo,
-  eraseDraft,
-  type FrameCtx,
-  frameKeyOf,
-  redoDraft,
-  undoDraft,
-  useBoardDraw,
-} from '../../store/boardDraw';
+import { canRedo, canUndo, type FrameCtx, frameKeyOf, redoDraft, undoDraft, useBoardDraw } from '../../store/boardDraw';
 import { toast, useUi } from '../../store/ui';
 import type { MarkEntry } from '../boardThreads';
 import { DRAW_TEXT } from './drawText';
 import './draw.css';
-import { applyErase, erasable } from './eraser';
+import { erasable, eraseMarks } from './eraser';
 import { DRAW_TOOLS, type DrawTool, groupOf } from './tools';
 
 const TOOL_ICON: Record<DrawTool, LucideIcon> = {
@@ -69,14 +60,19 @@ export function BoardToolbar({ slug, ctx, entries, blocked }: Props) {
       if (e.image === ctx.image && erasable(ctx.threads.find((t) => t.id === e.tid)))
         hits.set(e.tid, new Set(e.marks.map((_, i) => i)));
     const draft = group?.length ?? 0;
-    if (draft) eraseDraft(ctx, new Set(group?.map((_, i) => i)));
-    if (!hits.size) {
-      toast(draft ? DRAW_TEXT.erased(draft) : DRAW_TEXT.eraseNone);
+    if (!draft && !hits.size) {
+      toast(DRAW_TEXT.eraseNone);
       return;
     }
-    void applyErase({ hits, threads: ctx.threads, slug, page: ctx.page, actions: { marks, delete: remove } }).then(
-      (saved) => toast(DRAW_TEXT.erased(draft + saved)),
-    );
+    void eraseMarks({
+      ctx,
+      draft: draft ? new Set(group?.map((_, i) => i)) : undefined,
+      hits,
+      threads: ctx.threads,
+      slug,
+      page: ctx.page,
+      actions: { marks, delete: remove },
+    });
   };
 
   return (

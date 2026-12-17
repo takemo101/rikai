@@ -1,23 +1,23 @@
 // ストリップ・フォーカス（書き込み）の舞台（F78）：窓（`.bd-vp`）に、大きな 1 枚（`.bd-world`：`transform` だけで動く）・その下に操作帯（◀ ▶・進み具合・画像の版・拡大縮小）・解説欄・（ストリップだけ）フィルムの帯。
-// **ストリップとフォーカスは、同じ部品**（同じ場所に描く：切り替えても、拡大縮小・移動の姿勢を保つ）。BD1 では、フォーカスは、読むだけ（道具の帯・印の層は、BD3）。
+// **ストリップとフォーカスは、同じ部品**（同じ場所に描く：切り替えても、拡大縮小・移動の姿勢を保つ）。フォーカス（`mode='draw'`）だけ、道具の帯と描く層を足す。
 // 拡大縮小・移動は、`useStageViewport`（純粋な計算：`viewport.ts`・`lib/zoom.ts`）。フレームを移ると、全体に戻る。画像の版（`v1`・`v2`）は、`asset.hist` から（`compareMath.picsOf`）：ストリップ・フォーカスで、前の画像も見られる。
-// 画像の上（`.bd-world` の中。`FrameImage` の次）に、印の層：BD2＝コメントの印・番号の丸（読むだけ：`BoardMarkLayer`）・BD3（書き込み）＝その次に、描く層（道具・描いている線：`BoardDrawLayer`）。
+// 画像の上（`.bd-world` の中。`FrameImage` の次）に、印の層：コメントの印・番号の丸（読むだけ：`BoardMarkLayer`）・その次に、書き込みの描く層（道具・描いている線：`BoardDrawLayer`）。
 // 書き込み（`mode='draw'`）：窓の上に、道具の帯（`BoardToolbar`）。道具が「選択」以外のとき、窓のドラッグ移動・ダブルクリックは止める（描く：`useStageViewport` の `drag`）。**描けるのは、いまの画像・最新版・開いているトピックだけ**（過去の画像・終了したトピックでは、帯を無効にして理由を出す）。丸・印は、`--fz`・`--fr`（`useStageViewport`）で、画面の上で一定の大きさにする。
 // 見せている画像（`pic`：いまの画像か、前の画像〔v1〕）と同じ名前のコメントの印だけを描く（`BoardMarkLayer`）：前の画像を選ぶと、前の画像への印が出る。フレームのコメントの札は、窓の右上（押すと、最初のコメントを開く）。
 import { useMemo } from 'react';
-import type { Board, BoardFrame } from '../../shared/board';
+import type { Board } from '../../shared/board';
 import type { Thread } from '../../shared/types';
 import { assetSrcOfRef } from '../lib/assetUrl';
-import { BOARD_TEXT, revText } from '../lib/boardText';
+import { BOARD_TEXT } from '../lib/boardText';
 import { useBoardDraw } from '../store/boardDraw';
-import { useBoardSel, verOf } from '../store/boardSel';
+import { useBoardSel, useCurFrame, verOf } from '../store/boardSel';
 import type { BoardFrameMark } from '../store/doc';
 import { useUi } from '../store/ui';
 import { BoardControls } from './BoardControls';
 import { BoardMarkLayer } from './BoardMarkLayer';
 import { BoardStrip } from './BoardStrip';
 import type { MarkEntry } from './boardThreads';
-import { type Pic, picOf, picsOf } from './compareMath';
+import { jumpIndex, type Pic, picOf, picRevText, picsOf } from './compareMath';
 import { BoardDrawLayer } from './draw/BoardDrawLayer';
 import { BoardToolbar } from './draw/BoardToolbar';
 import { DRAW_TEXT } from './draw/drawText';
@@ -60,11 +60,7 @@ export function BoardStage({
   const cur = useBoardSel((s) => s.cur);
   const ver = useBoardSel((s) => s.ver);
   const pending = useUi((s) => s.composer?.anchor.board?.frame.id === cur);
-  const i = Math.max(
-    0,
-    board.frames.findIndex((f) => f.id === cur),
-  );
-  const frame = board.frames[i] as BoardFrame; // ボードは、1 つ以上のフレームを持つ（検査済み）
+  const { i, frame, n } = useCurFrame(board);
   const pics = picsOf(frame);
   const pic: Pic = picOf(pics, verOf(ver, frame.id));
   const nat = pic.w && pic.h ? { w: pic.w, h: pic.h } : natOfFrame(frame, board.aspect);
@@ -88,7 +84,6 @@ export function BoardStage({
     page,
     drag: !(drawing && !blocked && tool !== 'select'),
   });
-  const n = board.frames.length;
   const step = (dir: 'prev' | 'next'): void => useBoardSel.getState().step(dir);
 
   return (
@@ -132,7 +127,7 @@ export function BoardStage({
         onPrev={() => step('prev')}
         onNext={() => step('next')}
         onJump={(f) => {
-          const to = board.frames[Math.min(n - 1, Math.max(0, Math.floor(f * n)))];
+          const to = board.frames[jumpIndex(f, n)];
           if (to) useBoardSel.getState().select(to.id);
         }}
       >
@@ -144,10 +139,10 @@ export function BoardStage({
                 type="button"
                 key={p.image}
                 aria-pressed={p.image === pic.image}
-                title={`画像の版：${revText(p.rev ?? 1)}${p.current ? '（最新）' : ''}`}
+                title={`画像の版：${picRevText(p)}${p.current ? '（最新）' : ''}`}
                 onClick={() => useBoardSel.getState().setVer(frame.id, p.current ? null : p.rev)}
               >
-                {revText(p.rev ?? 1)}
+                {picRevText(p)}
               </button>
             ))}
           </span>

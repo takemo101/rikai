@@ -23,7 +23,7 @@ import {
   SVG,
 } from '../support/board';
 import { solidPng } from '../support/png';
-import { makeTopic, type Project, removeProject, tempProject } from './helpers';
+import { makeTopic, type Project, removeProject, tempProject, treeText } from './helpers';
 
 let p: Project;
 beforeEach(() => {
@@ -36,19 +36,7 @@ const dir = () => path.join(p.dir, '.rikai', 'demo');
 const boardFile = (v: number, page = 'root') => path.join(dir(), 'pages', page, `v${v}.board.json`);
 const boardAt = (v: number, page = 'root'): Board => readBoard(fs.readFileSync(boardFile(v, page), 'utf8')) as Board;
 /** トピックの全ファイル（相対パス → 中身の文字）。何も書かれなかったことの確認に使う */
-const snapshot = (): Record<string, string> => {
-  const out: Record<string, string> = {};
-  const walk = (d: string): void => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      if (e.name === '.lock') continue;
-      const f = path.join(d, e.name);
-      if (e.isDirectory()) walk(f);
-      else if (e.isFile()) out[path.relative(dir(), f)] = fs.readFileSync(f, 'latin1');
-    }
-  };
-  walk(dir());
-  return out;
-};
+const snapshot = (): Record<string, string> => treeText(dir(), 'latin1');
 const errorsOf = (payload: unknown): string[] => {
   const before = snapshot();
   try {
@@ -182,7 +170,7 @@ test('rev は、フレームの id ごと：別のフレームが、前の画像
 
 // ---- 上書きの拒否 ----
 
-test('同じ名前・同じ大きさ・更新時刻を元に戻した上書きも、検査のキャッシュに騙されず、400（鍵に、ctime・inode も含める）', () => {
+test('同じ名前・同じ大きさ・更新時刻を元に戻した上書きも、400（更新時刻ではなく、中身のハッシュで見る）', () => {
   putBoard3Images(p, 'demo');
   const file = path.join(p.dir, '.rikai', 'demo', 'assets', 's1.png');
   fs.utimesSync(file, 1_700_000_000, 1_700_000_000); // 秒の整数：あとで、同じ値に、正確に戻せる

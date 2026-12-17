@@ -15,7 +15,7 @@ type Katex = typeof KatexApi;
 /** ソースの長さの上限（文字）。超えたら、描かずに、失敗として出す */
 export const MATH_MAX_SOURCE = 20_000;
 /** KaTeX の出力（HTML）の大きさの上限（文字）。超えたら、失敗として出す（無害化・DOM への追加で、止まらないように） */
-export const MATH_MAX_OUTPUT = 1_500_000;
+const MATH_MAX_OUTPUT = 1_500_000;
 /** マクロの展開の上限（KaTeX の既定と同じ。再帰するマクロで、止まらないように） */
 const MAX_EXPAND = 1000;
 /** ユーザーが指定する大きさ（`\rule`・`\kern` など）の上限（em） */
@@ -119,7 +119,7 @@ const ATTRS = [
 ];
 
 /** 数式の無害化の設定：許可リストだけ（リンク・画像・フォーム・foreignObject・イベントハンドラは、タグにも属性にも、ない）。`style` 属性は、`isSafeStyle` を通ったものだけ */
-export const MATH_PURIFY: Config = {
+const MATH_PURIFY: Config = {
   ALLOWED_TAGS: TAGS,
   ALLOWED_ATTR: ATTRS,
   ALLOW_DATA_ATTR: false,

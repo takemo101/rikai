@@ -9,11 +9,11 @@ import {
   compareNat,
   DIVIDER_DEFAULT,
   dividerAt,
+  jumpIndex,
   pairOf,
   picOf,
   picsOf,
   SIDE_GAP,
-  stepDivider,
 } from '../../src/web/board/compareMath';
 import { fitOf, natOfFrame, pctOf, refitted, resizedPose, transformOf, wheelPose } from '../../src/web/board/viewport';
 import { nextFrameIndex } from '../../src/web/layout/frameNav';
@@ -198,17 +198,19 @@ describe('画像の版（compareMath）', () => {
     expect([mid?.left.image, mid?.right.image]).toEqual(['v1.png', 'v2.png']);
   });
 
-  test('仕切り：画面の x → 0〜1（箱の外は端・幅 0 は既定）。キーで 0.05 ずつ・0〜1 に収める・丸める。clip-path は、左の版を、仕切りまで見せる', () => {
+  test('進み具合の線：位置（0〜1）が指すフレームの添字。切り捨て・両端は、0 と最後に収める', () => {
+    expect([0, 0.24, 0.25, 0.5, 0.999].map((f) => jumpIndex(f, 4))).toEqual([0, 0, 1, 2, 3]);
+    expect([jumpIndex(1, 4), jumpIndex(-0.2, 4), jumpIndex(7, 4)]).toEqual([3, 0, 3]);
+    expect(jumpIndex(0.5, 1)).toBe(0);
+  });
+
+  test('仕切り：画面の x → 0〜1（箱の外は端・幅 0 は既定）。0〜1 に収める・丸める。clip-path は、左の版を、仕切りまで見せる', () => {
     expect(dividerAt(250, { left: 0, width: 1000 })).toBe(0.25);
     expect(dividerAt(-40, { left: 0, width: 1000 })).toBe(0);
     expect(dividerAt(5000, { left: 0, width: 1000 })).toBe(1);
     expect(dividerAt(300, { left: 100, width: 400 })).toBe(0.5);
     expect(dividerAt(300, { left: 100, width: 0 })).toBe(DIVIDER_DEFAULT);
     expect(dividerAt(Number.NaN, { left: 0, width: 100 })).toBe(DIVIDER_DEFAULT);
-    expect(stepDivider(0.5, 1)).toBe(0.55);
-    expect(stepDivider(0.5, -1)).toBe(0.45);
-    expect(stepDivider(0.98, 1)).toBe(1);
-    expect(stepDivider(0.02, -1)).toBe(0);
     expect(clipOf(0.5)).toBe('inset(0 50% 0 0)');
     expect(clipOf(0)).toBe('inset(0 100% 0 0)');
     expect(clipOf(1)).toBe('inset(0 0% 0 0)');

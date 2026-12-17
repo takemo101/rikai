@@ -8,7 +8,7 @@ import type { Thread } from '../../../shared/types';
 import type { CompositeEntry } from './compositePlan';
 
 /** 送るコメント 1 件（ダイアログの 1 行） */
-export interface SendComment {
+interface SendComment {
   tid: string;
   /** 番号（印のある、人のコメントだけ） */
   no: number | null;

@@ -5,11 +5,11 @@ import { boardNo, sendsMarks } from '../../src/shared/board';
 import type { BoardMark, Thread } from '../../src/shared/types';
 import {
   BADGE_FILL,
-  badgeLabel,
   COMPOSITE_SIDES,
   compositePlan,
   compositeSize,
   noteOf,
+  numberText,
 } from '../../src/web/board/draw/compositePlan';
 import { sendKey, sendPlan } from '../../src/web/board/draw/sendPlan';
 import { markShape } from '../../src/web/board/markGeom';
@@ -103,9 +103,9 @@ describe('compositePlan', () => {
   });
 
   test('99 番まで：100 番以降は「99+」', () => {
-    expect(badgeLabel(1)).toBe('1');
-    expect(badgeLabel(99)).toBe('99');
-    expect(badgeLabel(100)).toBe('99+');
+    expect(numberText(1)).toBe('1');
+    expect(numberText(99)).toBe('99');
+    expect(numberText(100)).toBe('99+');
   });
 
   test('付箋ピンの文：14 字まで（超えたら 13 字＋…）・幅は見積もり（ASCII 0.55em・それ以外 1em）・右が足りなければ左に置く', () => {

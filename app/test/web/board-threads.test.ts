@@ -1,4 +1,4 @@
-// ボードのコメントの付け先（F78・BD2：`web/board/boardThreads.ts`）：スレッドの付け先を、いまの版のボードから探し直す（`locateThreads`：`same`・`older`〔「v1 への印」〕・`moved`・`review`・`orphan`）／
+// ボードのコメントの付け先（F78：`web/board/boardThreads.ts`）：スレッドの付け先を、いまの版のボードから探し直す（`locateThreads`：`same`・`older`〔「v1 への印」〕・`moved`・`review`・`orphan`）／
 // フレームごとの札（未解決・未送信・解決済み・あなたの番・「わからない」「わかった」・AI の質問）／画像の上に描く印の一覧（画像の名前ごと）／「このフレーム」の絞り込み／ワンクリックのラベルの押した状態／コメントの対象（`Anchor`）／状態の色。
 import { describe, expect, test } from 'vitest';
 import type { Board, BoardFrame, BoardHistItem } from '../../src/shared/board';

@@ -35,6 +35,20 @@ describe('publish・retract', () => {
     expect([sel().cur, sel().view, sel().cmpMode]).toEqual(['x', 'grid', 'slider']);
   });
 
+  test('同じページの版が進んでも、`subscribe` が見る状態は、いつも `cur` が `board` の中にある（古い `board` に `cur` がない途中の状態を見せない）', () => {
+    sel().publish('d/root', 'd/root/1', board('b', 'c'));
+    sel().select('c');
+    const seen: boolean[] = [];
+    const off = useBoardSel.subscribe((s) => {
+      if (s.board && s.cur) seen.push(s.board.frames.some((f) => f.id === s.cur));
+    });
+    sel().publish('d/root', 'd/root/2', board('a', 'b')); // c が消えた：先頭の a（古い board にはない）へ
+    off();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(Boolean)).toBe(true);
+    expect(sel().cur).toBe('a');
+  });
+
   test('同じページの版が進んだ：状態を保つ。いまのフレームがなくなったら、先頭へ。覚えたフレームが、もうなければ、使わない', () => {
     sel().publish('d/root', 'd/root/1', board('a', 'b', 'c'));
     sel().select('c');

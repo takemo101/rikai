@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 // 「HTML を保存」の CSS（F71）：画面の CSS から、書き出す文書の要素に当たる規則だけを取る（画面にだけ要る規則・印刷・カーソルは、取らない）。
 import { afterEach, expect, test } from 'vitest';
+import { BOARD_IDS } from '../../../src/web/doc/export/exportBoardScript';
 import { EXPORT_CSS, pageRules, pruneCss } from '../../../src/web/doc/export/exportCss';
+import { FLOW_IDS } from '../../../src/web/doc/export/exportFlowScript';
+import { SHELL_CSS } from '../../../src/web/doc/export/exportShellCss';
 
 afterEach(() => {
   document.head.replaceChildren();
@@ -104,4 +107,10 @@ test('書き出し専用の CSS：本文の幅（720px）。図・太陽／月�
   expect(EXPORT_CSS).toContain('.rk-theme:focus-visible{outline:2px solid var(--accent)');
   expect(EXPORT_CSS.match(/@media print/g)).toHaveLength(1);
   expect(EXPORT_CSS).toContain('@media print{.rk-theme,.rk-mdbtn{display:none!important}}');
+});
+
+test('フロー・ボードの共通の規則（SHELL_CSS）が当てる一覧の id は、両方の実行部の id と同じ（片方だけ変えると、一覧の幅・開閉が効かなくなる）', () => {
+  expect(FLOW_IDS.side).toBe('side');
+  expect(BOARD_IDS.side).toBe('side');
+  expect(SHELL_CSS.some((r) => r.startsWith('#side{'))).toBe(true);
 });

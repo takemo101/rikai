@@ -8,7 +8,11 @@
 // ここは、**定数の文字列 1 か所**：単体テスト（`test/web/doc/export-standalone.test.ts`）が、同じ文字列を実行して検証する。
 import { SLIDE_H, SLIDE_W } from '../../../shared/slide-stage';
 import { SLIDES_MAX } from '../../../shared/slides';
-import { DECK_BAR_H, DECK_CARD_MAX, THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
+import { THEME_BUTTON_ID, THEME_KEY } from './exportCommon';
+
+/** スライドのあるページの書き出しの寸法（px）：操作帯の高さ・縦に並べるカードの最大の幅。実行部（下の `STANDALONE_DECK_SCRIPT`）と CSS（`exportStandaloneDoc.ts`）が、同じ値を読む */
+export const DECK_BAR_H = 44;
+export const DECK_CARD_MAX = 1100;
 
 export const STANDALONE_HOST_SCRIPT = `(function () {
   'use strict';

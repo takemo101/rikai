@@ -12,7 +12,7 @@ export const BADGE_FILL = '#b45309';
 /** 99 番まで：それ以上は「99+」 */
 export const BADGE_MAX = 99;
 /** 付箋の文の長さ（これを超えたら、`…` に切り詰める） */
-export const NOTE_CHARS = 14;
+const NOTE_CHARS = 14;
 
 export interface CompositeEntry {
   /** 番号（`boardNo`：画面の丸・右のパネルのカード・`poll` の `no` と同じ） */
@@ -20,7 +20,7 @@ export interface CompositeEntry {
   marks: readonly BoardMark[];
 }
 
-export type DrawOp =
+type DrawOp =
   | { op: 'path'; d: string; stroke: string; width: number; halo: number; fill: string | null }
   | { op: 'note'; x: number; y: number; w: number; h: number; radius: number; font: number; pad: number; text: string }
   | { op: 'badge'; x: number; y: number; r: number; ring: number; font: number; fill: string; label: string };
@@ -50,7 +50,7 @@ export function noteOf(text: string, font: number, pad: number): { text: string;
 const round = (n: number): number => Math.round(n * 100) / 100;
 
 /** 番号の丸の文字：99 番まで・それ以上は「99+」 */
-export const badgeLabel = (no: number): string => (no > BADGE_MAX ? `${BADGE_MAX}+` : String(no));
+export const numberText = (no: number): string => (no > BADGE_MAX ? `${BADGE_MAX}+` : String(no));
 
 /**
  * 合成の計画。順：すべての印（白い縁取り → 色）→ 付箋の文 → 番号の丸（丸が、いちばん上：印に隠れない）。
@@ -99,7 +99,7 @@ export function compositePlan(w: number, h: number, entries: readonly CompositeE
         ring: round(Math.max(1.5, r * 0.15)),
         font,
         fill: BADGE_FILL,
-        label: badgeLabel(e.no),
+        label: numberText(e.no),
       });
   }
   return { width: w, height: h, ops: [...ops, ...notes, ...badges] };

@@ -1,6 +1,5 @@
 // apply（AI の返信・新しい版・子ページを反映する）：入力の検査と、書き込み。入力の形は SKILL.md の「apply」の節と 1 対 1（`agent.ts` は、届いた round の出力・待ち方で、変わる理由が違う）。
 // 標準出力には書かない：値を返す（出すのは cli/main.ts）。ロックの下（`store.mutate` の中）で呼ぶ。
-import fs from 'node:fs';
 import path from 'node:path';
 import { type Board, boardRefOf, diffBoards, normBoard, readBoard, serializeBoard } from '../shared/board';
 import {
@@ -32,7 +31,7 @@ import {
 import { hasSlideSection } from '../shared/where-html';
 import { boardConflict, normAnchor, normBoardAnchor, normFlowRef, normSlide } from './anchor';
 import { normAsk } from './ask';
-import { deriveBoard } from './board';
+import { deriveBoard } from './boardImages';
 import { followOut, plainDocOf } from './follow';
 import { htmlTooBigMessage, kindEntry, nextId, type Store } from './store';
 import { HttpError, now } from './util';
@@ -77,9 +76,9 @@ type Loose = Record<string, unknown>;
 interface NewPage {
   id: string;
   title: string;
-  /** ページの種類：`html` を渡せば `html`・`flow` を渡せば `flow`・`markdown`（または、どれもなし）なら `md`。本文の項目は、どれか 1 つ（`bodyOf`） */
+  /** ページの種類：本文の項目（`KEY_OF`：markdown・html・flow・board）のどれを渡したかで決まる（どれもなければ `md`）。本文の項目は、どれか 1 つ（`bodyOf`） */
   kind: PageKind;
-  /** 資料の本文：`kind` が `md` なら Markdown・`html` なら HTML・`flow` なら、保存する形（`serializeFlow`）の JSON の文字 */
+  /** 資料の本文：`kind` に合う、保存する形の文字（Markdown・HTML・`serializeFlow`／`serializeBoard` の JSON） */
   body: string;
   /** `kind` が `flow` のときだけ：検査済みのフロー（`body` の元） */
   flow: Flow | null;
@@ -89,12 +88,14 @@ interface NewPage {
 }
 interface Revision {
   page: string;
-  /** 資料の新しい版の全文：ページの種類（`meta.pages[page].kind`）に合う形（Markdown・HTML・保存する形のフロー JSON） */
+  /** 資料の新しい版の全文：ページの種類（`meta.pages[page].kind`）に合う、保存する形の文字 */
   body: string;
   /** フローのページのときだけ：検査済みのフロー（`body` の元） */
   flow: Flow | null;
   /** ボードのページのときだけ：検査済みのボード（`body` の元。画像を検査して `asset` を付けたあと） */
   board: Board | null;
+  /** ボードのページのときだけ：`validate` が読んだ、前の版のボード（読めなければ null）。`commit` の要約が、もう一度読まずに使う */
+  prev: Board | null;
   title: string | null;
 }
 interface Reply {
@@ -195,14 +196,16 @@ function bodyOf(
   return { kind, body: body ?? '', flow: null, board: null };
 }
 
-/** 保存した版のボード（ファイルがない・壊れていれば null）。前の版との突き合わせ・最新版のフレームの検査が使う */
-function readBoardAt(pageFileOf: ApplyDeps['pageFileOf'], meta: Meta, page: string, v: number): Board | null {
-  try {
-    return readBoard(fs.readFileSync(pageFileOf(meta, page, v), 'utf8'));
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    return null;
-  }
+/** 保存した版を `read` で解釈したもの（版のファイルがない・壊れていれば null）。前の版との突き合わせ・最新版の検査が使う */
+function parsedAt<T>(
+  readPageText: ApplyDeps['readPageText'],
+  read: (text: string) => T | null,
+  meta: Meta,
+  page: string,
+  v: number,
+): T | null {
+  const text = readPageText(meta, page, v);
+  return text === null ? null : read(text);
 }
 
 /** ボードのページの新しい版の要約（前の版が読めなければ null）：前の版との突き合わせの数と、未解決のスレッドの付け先（`anchor.board`）が、新しい版でどうなったか */
@@ -250,7 +253,7 @@ function flowSummaryOf(
 }
 
 /** applyChanges が、ストアから使うもの。`listRounds` は、agent が peek・watch と共有する */
-export type ApplyDeps = Pick<Store, 'tdir' | 'pageFileOf'> & { listRounds(slug: string): Round[] };
+export type ApplyDeps = Pick<Store, 'tdir' | 'pageFileOf' | 'readPageText'> & { listRounds(slug: string): Round[] };
 
 /** 検査を終えた入力：`commit` が書き込むものだけ（検査のあとに、入力の元の形には戻らない） */
 interface Plan {
@@ -270,13 +273,13 @@ interface Plan {
  */
 function anchorTargets(env: {
   meta: Meta;
-  pageFileOf: ApplyDeps['pageFileOf'];
+  readPageText: ApplyDeps['readPageText'];
   newPages: NewPage[];
   revisions: Revision[];
   hasPage: (id: string) => boolean;
   errs: string[];
 }) {
-  const { meta, pageFileOf, newPages, revisions, hasPage, errs } = env;
+  const { meta, readPageText, newPages, revisions, hasPage, errs } = env;
   const pageKind = (page: string): PageKind =>
     newPages.find((x) => x.id === page)?.kind ?? meta.pages[page]?.kind ?? 'md';
   /** ページの、この apply のあとの最新の版の本文（読めなければ null） */
@@ -285,12 +288,21 @@ function anchorTargets(env: {
     if (rev) return rev.body;
     const created = newPages.find((x) => x.id === page);
     if (created) return created.body;
-    try {
-      return fs.readFileSync(pageFileOf(meta, page, meta.pages[page]?.versions ?? 1), 'utf8');
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-      return null;
-    }
+    return readPageText(meta, page, meta.pages[page]?.versions ?? 1);
+  };
+  /** この apply で作る・直すページの検査済みのもの（`pick`）。なければ、保存した最新版（`latestSource`）を `read` で解釈する。ページごとに 1 度だけ */
+  const latestOf = <T>(pick: (x: NewPage | Revision) => T | null, read: (src: string) => T | null) => {
+    const memo = new Map<string, T | null>();
+    return (page: string): T | null => {
+      if (!memo.has(page)) {
+        const rev = revisions.find((x) => x.page === page);
+        const created = newPages.find((x) => x.id === page);
+        const next = (rev && pick(rev)) ?? (created && pick(created)) ?? null;
+        const src = next ? null : latestSource(page);
+        memo.set(page, next ?? (src === null ? null : read(src)));
+      }
+      return memo.get(page) ?? null;
+    };
   };
   // スライド全体を指す位置（確認問題：F73）：`{ id }`。HTML のページの、この apply のあとの最新の版にある `section.slide` の `id` だけ（自動の ID `a-…` は、ソースにないので、確かめられない：通す）
   const slideIndex = new Map<string, HtmlIndex | null>();
@@ -319,15 +331,7 @@ function anchorTargets(env: {
       errs.push(`${w}.id が存在しない: ${slide.id}（このページの section.slide の data-slide-id か id）`);
   };
   // フローのカード・線を指す位置（確認問題：F77）：`{ kind, id }`。フローのページの、この apply のあとの最新の版にある `id` だけ（導いた線の ID `a>b`・`a>b#2` を含む）。手がかり（題・端点）は、その版から付ける
-  const latestFlows = new Map<string, Flow | null>();
-  const latestFlow = (page: string): Flow | null => {
-    if (!latestFlows.has(page)) {
-      const next = revisions.find((x) => x.page === page)?.flow ?? newPages.find((x) => x.id === page)?.flow;
-      const src = next ? null : latestSource(page); // この apply で作る・直すフローは、検査済みのもの。なければ、保存した最新版
-      latestFlows.set(page, next ?? (src === null ? null : readFlow(src)));
-    }
-    return latestFlows.get(page) ?? null;
-  };
+  const latestFlow = latestOf((x) => x.flow, readFlow);
   const flowErrors = (raw: unknown, page: string, w: string): void => {
     if (!isObj(raw)) {
       errs.push(`${w} はオブジェクトで指定してください`);
@@ -352,15 +356,7 @@ function anchorTargets(env: {
       );
   };
   // ボードのフレームを指す位置（確認問題：F78）：`{ frame: { id }, marks? }`。ボードのページの、この apply のあとの最新の版にある `id` だけ。画像・手がかり（位置・題・画像の版）は、その版から付ける（AI の印は、4 つまで・ペンなし：`normBoardAnchor`）
-  const latestBoards = new Map<string, Board | null>();
-  const latestBoard = (page: string): Board | null => {
-    if (!latestBoards.has(page)) {
-      const next = revisions.find((x) => x.page === page)?.board ?? newPages.find((x) => x.id === page)?.board;
-      const src = next ? null : latestSource(page); // この apply で作る・直すボードは、検査済み（画像も検査して、`asset` を付けたもの）。なければ、保存した最新版
-      latestBoards.set(page, next ?? (src === null ? null : readBoard(src)));
-    }
-    return latestBoards.get(page) ?? null;
-  };
+  const latestBoard = latestOf((x) => x.board, readBoard); // この apply で作る・直すボードは、検査済み（画像も検査して、`asset` を付けたもの）
   const boardRefFor = (raw: unknown, page: string, w: string): BoardRef | null => {
     const ai = normBoardAnchor(raw, w, errs);
     if (!ai || !hasPage(page)) return null; // page の誤りは、別に出す
@@ -378,7 +374,7 @@ function anchorTargets(env: {
 
 /** 入力を検査して、書き込む内容（`Plan`）にする。誤りは、すべて集めて、あれば 400（何も書かない：書くのは `commit`）。誤りの並びは、入力の節の順（pages・revisions・replies・threads・round） */
 function validate(
-  { tdir, pageFileOf, listRounds }: ApplyDeps,
+  { tdir, readPageText, listRounds }: ApplyDeps,
   slug: string,
   payload: unknown,
   meta: Meta,
@@ -427,14 +423,10 @@ function validate(
     const { body, flow, board } = bodyOf(r, w, known.has(page) ? (meta.pages[page]?.kind ?? 'md') : null, errs);
     if (flow) flows.push({ w: `${w}.flow`, flow, self: page });
     const title = textOf(r, 'title', w, errs);
-    const item: Revision = { page, body, flow, board, title: title ? title.trim() : null };
+    const prev = board ? parsedAt(readPageText, readBoard, meta, page, meta.pages[page]?.versions ?? 1) : null;
+    const item: Revision = { page, body, flow, board, prev, title: title ? title.trim() : null };
     revisions.push(item);
-    if (board)
-      boards.push({
-        w: `${w}.board`,
-        item,
-        prev: readBoardAt(pageFileOf, meta, page, meta.pages[page]?.versions ?? 1),
-      });
+    if (board) boards.push({ w: `${w}.board`, item, prev });
   });
   for (const f of flows) errs.push(...flowPageErrors(f.flow, f.w, hasPage, f.self));
   // ボードの画像：存在・形式・大きさ・画素数・上書きを検査して、`asset`（サーバーが付ける）を付ける。以降（スレッドの付け先）は、この検査済みのボードを見る
@@ -467,7 +459,7 @@ function validate(
 
   const { slideErrors, flowErrors, latestFlow, boardRefFor } = anchorTargets({
     meta,
-    pageFileOf,
+    readPageText,
     newPages,
     revisions,
     hasPage,
@@ -528,7 +520,7 @@ function validate(
 
 /** 検査済みの `Plan` を書き込む（書き込みは、written を通す）。ここでは、もう誤りで止まらない。最後に、資料を直したページの `follow` を計算して、結果を返す */
 function commit(
-  { tdir, pageFileOf }: ApplyDeps,
+  { tdir, pageFileOf, readPageText }: ApplyDeps,
   slug: string,
   { newPages, revisions, revised, replies, newThreads, handle }: Plan,
   meta: Meta,
@@ -546,31 +538,23 @@ function commit(
     };
     written.save(pageFileOf(meta, p.id, 1), p.body);
   }
-  const readFlowVersion = (page: string, v: number): Flow | null => {
-    try {
-      return readFlow(fs.readFileSync(pageFileOf(meta, page, v), 'utf8'));
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-      return null; // 前の版のファイルがない：要約を出さない
-    }
-  };
   const flowSummaries: FlowSummary[] = [];
   const boardSummaries: BoardSummary[] = [];
   for (const r of revisions) {
     const pg = meta.pages[r.page];
     if (!pg) continue; // 検証済み（known にある）ので、ここには来ない
     if (r.flow) {
-      const summary = flowSummaryOf(r.flow, r.page, pg.versions + 1, readFlowVersion(r.page, pg.versions), th);
+      const summary = flowSummaryOf(
+        r.flow,
+        r.page,
+        pg.versions + 1,
+        parsedAt(readPageText, readFlow, meta, r.page, pg.versions), // 前の版のファイルがない：要約を出さない
+        th,
+      );
       if (summary) flowSummaries.push(summary);
     }
     if (r.board) {
-      const summary = boardSummaryOf(
-        r.board,
-        r.page,
-        pg.versions + 1,
-        readBoardAt(pageFileOf, meta, r.page, pg.versions),
-        th,
-      );
+      const summary = boardSummaryOf(r.board, r.page, pg.versions + 1, r.prev, th);
       if (summary) boardSummaries.push(summary);
     }
     pg.versions += 1;

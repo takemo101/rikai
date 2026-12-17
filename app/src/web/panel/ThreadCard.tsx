@@ -17,7 +17,7 @@ import { MARK_KIND_NAME } from '../../shared/boardMarks';
 import { isLegacyFromFrame } from '../../shared/htmlapp-bridge';
 import type { Thread } from '../../shared/types';
 import { useMutations } from '../api/mutations';
-import { refLabel, threadTone } from '../board/boardThreads';
+import { threadTone } from '../board/boardThreads';
 import { COMMENT_TEXT, kindsText } from '../board/commentText';
 import { isModEnter } from '../lib/keys';
 import type { View } from '../lib/view';
@@ -104,8 +104,8 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
   const approx = model?.approx.get(t.id);
   const marks = board?.marks ?? [];
   const markedBoard = marks.length > 0;
-  // ボードのコメントの「対象」の行：手がかりから（AI のスレッドは、ラベルを持たない）。印の種類は、札（`bd-kinds`）
-  const quoteText = board && !t.anchor?.quote && !t.anchor?.label ? refLabel(board) : quoteOf(t);
+  // ボードのコメントの「対象」の行は、`quoteOf` が手がかりから出す（AI のスレッドは、ラベルを持たない）。印の種類は、札（`bd-kinds`）
+  const quoteText = quoteOf(t);
 
   const cls = ['thread', stCls, active && 'active', fresh && 'fresh', linked && 'linked'].filter(Boolean).join(' ');
   const segments = foldMessages(t, { full, seen, editing });

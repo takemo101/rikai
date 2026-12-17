@@ -11,7 +11,7 @@ export interface DragRect {
 }
 
 /** ドラッグで選べる範囲の、最小の幅・高さ（これ未満は断る） */
-export const MIN_DRAG = 8;
+const MIN_DRAG = 8;
 /** 範囲の比率の、最小（0.05%）。これ未満は無効（サーバーと同じ） */
 export const MIN_RATIO = 0.0005;
 /** 範囲の画像にする、本文のブロックの要素の合計の上限（子孫を含む） */
@@ -125,7 +125,7 @@ export function selBarSpot(sel: Pick<DOMRect, 'right' | 'top'>): { right: number
 export const POPOVER_GAP = 10;
 export const POPOVER_MARGIN = 8;
 
-export type PopoverPlacement = 'below' | 'above';
+type PopoverPlacement = 'below' | 'above';
 
 /**
  * 浮かぶカードの位置：対象（`target`：画面の座標の箱。点なら幅・高さ 0）の左端にそろえて、**下**に置く。下にはみ出すとき（窓の下端 − 余白）は、**上向き**（対象の上）に置く。

@@ -5,7 +5,6 @@
 // 文字は、すべて `textContent`・`setAttribute` で入れる（`innerHTML` を使わない：AI の文字は、エスケープされた文字になる）。クラス名は、列挙の表（`lib/boardNames.ts`）から引く。画像は、**クラス（`rk-im-<番号>`）だけ**を付ける（データは、画像の `<style>` に 1 回だけ：`exportBoardStyle.ts`）。
 // 全フレームの舞台の要素（画像の窓・解説）は、**書き出すときに、すべて文書の DOM として作る**：実行部（`exportBoardScript.ts`）は、どれを見せるか（`hidden`）を決めるだけで、文字を作らない。
 import type { Board, BoardFrame } from '../../../shared/board';
-import { VERSION } from '../../../shared/version';
 import { natOfFrame } from '../../board/viewport';
 import { ASPECT_CLASS, type BoardView } from '../../lib/boardNames';
 import { countText, frameName, missingText, posText, revText } from '../../lib/boardText';
@@ -22,23 +21,15 @@ import {
   BOARD_STYLE,
   BOARD_STYLE_ID,
 } from './exportBoardStyle';
-import { icon, metaTag, type Shape, themeButton } from './exportCommon';
-
-type Attrs = Record<string, string>;
-
-/** 書き出す文書の、題・版 */
-export interface BoardExportInfo {
-  /** `<title>`・上のバーの題：ページの題 */
-  title: string;
-  /** ボードの版（`vN`） */
-  version: number;
-}
+import { type Attrs, barEl as chromeBarEl, type ExportInfo, el, foldHeadEl, LUCIDE } from './exportChrome';
+import { icon, type Shape } from './exportCommon';
+import { newExportDoc } from './exportShell';
 
 /**
  * 画像を入れる計画：`ks[i]`＝フレーム `i` の画像の番号（1 から：クラス名 `rk-im-<k>`）。画像を入れなかった（読めない・まだない）フレームは null（画面と同じ「画像がありません」の札）。
  * `css`：画像の `<style>` の中身（`imagesCss`）
  */
-export interface BoardEmbed {
+interface BoardEmbed {
   ks: ReadonlyArray<number | null>;
   css: string;
 }
@@ -59,30 +50,11 @@ export function embedPlan(board: Board, present: readonly boolean[]): Array<numb
   });
 }
 
-/** HTML の要素：属性は `setAttribute`・文字は `textContent`（文字列から HTML を作らない） */
-export function el(doc: Document, tag: string, attrs: Attrs = {}, text?: string): HTMLElement {
-  const e = doc.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
+type IconName = keyof typeof LUCIDE | 'layoutGrid' | 'film' | 'layers' | 'volume2' | 'chevronLeft';
 
-type IconName =
-  | 'layoutGrid'
-  | 'film'
-  | 'maximize2'
-  | 'layers'
-  | 'volume2'
-  | 'chevronLeft'
-  | 'chevronRight'
-  | 'chevronDown'
-  | 'minus'
-  | 'plus'
-  | 'maximize'
-  | 'panelLeft';
-
-/** ボタン・札の絵（lucide）。画面の `lucide-react` と同じ線（試験が、画面の部品が描く絵と、突き合わせる） */
+/** ボタン・札の絵（lucide）。画面の `lucide-react` と同じ線（試験が、画面の部品が描く絵と、突き合わせる）。フローと同じ分は、`exportChrome.ts` の `LUCIDE` */
 export const ICONS: Record<IconName, Shape[]> = {
+  ...LUCIDE,
   layoutGrid: [
     ['rect', { width: '7', height: '7', x: '3', y: '3', rx: '1' }],
     ['rect', { width: '7', height: '7', x: '14', y: '3', rx: '1' }],
@@ -98,12 +70,6 @@ export const ICONS: Record<IconName, Shape[]> = {
     ['path', { d: 'M17 3v18' }],
     ['path', { d: 'M17 7.5h4' }],
     ['path', { d: 'M17 16.5h4' }],
-  ],
-  maximize2: [
-    ['path', { d: 'M15 3h6v6' }],
-    ['path', { d: 'm21 3-7 7' }],
-    ['path', { d: 'm3 21 7-7' }],
-    ['path', { d: 'M9 21H3v-6' }],
   ],
   layers: [
     [
@@ -126,23 +92,6 @@ export const ICONS: Record<IconName, Shape[]> = {
     ['path', { d: 'M19.364 18.364a9 9 0 0 0 0-12.728' }],
   ],
   chevronLeft: [['path', { d: 'm15 18-6-6 6-6' }]],
-  chevronRight: [['path', { d: 'm9 18 6-6-6-6' }]],
-  chevronDown: [['path', { d: 'm6 9 6 6 6-6' }]],
-  minus: [['path', { d: 'M5 12h14' }]],
-  plus: [
-    ['path', { d: 'M5 12h14' }],
-    ['path', { d: 'M12 5v14' }],
-  ],
-  maximize: [
-    ['path', { d: 'M8 3H5a2 2 0 0 0-2 2v3' }],
-    ['path', { d: 'M21 8V5a2 2 0 0 0-2-2h-3' }],
-    ['path', { d: 'M3 16v3a2 2 0 0 0 2 2h3' }],
-    ['path', { d: 'M16 21h3a2 2 0 0 0 2-2v-3' }],
-  ],
-  panelLeft: [
-    ['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
-    ['path', { d: 'M9 3v18' }],
-  ],
 };
 
 const lucide = (doc: Document, name: IconName): SVGSVGElement => icon(doc, 'lucide', ICONS[name]);
@@ -164,34 +113,9 @@ export function frameImageEl(doc: Document, k: number | null, name: string, alt:
   return el(doc, 'span', { class: `bd-fimg rk-im rk-im-${k}`, ...named(alt) });
 }
 
-/** 外観の切り替え（アイコンのボタン 1 つ）：標準の書き出し（Markdown・スライド・フロー）の `themeButton` と同じ（同じ絵・太陽と月・`aria-label`・`title`「ライトとダークを切り替える」・保存先 `THEME_KEY`）。見た目は、画面の上のバーの外観のボタンと同じ `button.iconbtn` */
-function appearanceEl(doc: Document): HTMLButtonElement {
-  const b = themeButton(doc);
-  b.className = 'iconbtn rk-theme';
-  return b;
-}
-
 /** 上のバー（画面の `#top` と同じ並び）：左の一覧の開閉（☰）・題・版（`vN`）。右の端に、外観の切り替え（アイコン 1 つ） */
-export function barEl(doc: Document, info: BoardExportInfo): HTMLElement {
-  const bar = el(doc, 'header', { class: 'rk-bar' });
-  const side = el(doc, 'button', {
-    type: 'button',
-    id: BOARD_IDS.sideBtn,
-    class: 'iconbtn',
-    title: TEXT.sideToggle,
-    'aria-label': TEXT.sideToggle,
-    'aria-expanded': 'true',
-    'aria-controls': BOARD_IDS.side,
-  });
-  side.append(lucide(doc, 'panelLeft'));
-  bar.append(
-    side,
-    el(doc, 'h1', { class: 'rk-title' }, info.title),
-    el(doc, 'span', { class: 'rk-ver', title: `v${info.version}` }, `v${info.version}`),
-    appearanceEl(doc),
-  );
-  return bar;
-}
+export const barEl = (doc: Document, info: ExportInfo): HTMLElement =>
+  chromeBarEl(doc, info, { sideBtn: BOARD_IDS.sideBtn, side: BOARD_IDS.side, sideToggle: TEXT.sideToggle });
 
 /**
  * 左のフレーム一覧（画面の `layout/FrameList.tsx` と同じ：`aside#side` の `nav.toc.bd-list`）：見出し「フレーム」（押すと畳む）・1 フレーム 1 行（縮小図・番号の丸・画像の版の札・題）。
@@ -200,26 +124,7 @@ export function barEl(doc: Document, info: BoardExportInfo): HTMLElement {
 export function listEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 0): HTMLElement {
   const aside = el(doc, 'aside', { id: BOARD_IDS.side, class: 'rk-side' });
   const nav = el(doc, 'nav', { class: 'toc bd-list', 'aria-label': TEXT.listLabel });
-  const head = el(doc, 'div', { class: 'side-h' });
-  const fold = el(doc, 'button', {
-    type: 'button',
-    class: 'side-hb',
-    'aria-expanded': 'true',
-    title: TEXT.listFold,
-    'data-alt': TEXT.listOpen,
-  });
-  const opened = lucide(doc, 'chevronDown');
-  opened.setAttribute('data-fold', 'open');
-  const closed = icon(doc, 'lucide', ICONS.chevronRight);
-  closed.setAttribute('data-fold', 'closed');
-  closed.setAttribute('hidden', '');
-  fold.append(
-    opened,
-    closed,
-    el(doc, 'span', {}, TEXT.listHead),
-    el(doc, 'span', { class: 'side-hn', hidden: '' }, String(board.frames.length)),
-  );
-  head.append(fold);
+  const head = foldHeadEl(doc, { fold: TEXT.listFold, open: TEXT.listOpen, head: TEXT.listHead }, board.frames.length);
   const ul = el(doc, 'ul');
   board.frames.forEach((f, i) => {
     const here = i === cur;
@@ -324,7 +229,7 @@ export function cardEl(
 }
 
 /** グリッド（画面の `BoardGrid.tsx`）：縦にスクロールする入れ物の中の、カードの格子 */
-export function gridEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 0): HTMLElement {
+function gridEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 0): HTMLElement {
   const scroll = el(doc, 'div', { id: BOARD_IDS.grid, class: 'bd-scroll' });
   const ul = el(doc, 'ul', { class: 'bd-grid', 'aria-label': TEXT.gridLabel });
   for (const [i, f] of board.frames.entries()) ul.append(cardEl(doc, board, f, i, ks[i] ?? null, i === cur));
@@ -476,7 +381,7 @@ export function stageEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur =
 }
 
 /** 本文（画面の `#docscroll` の中の `article#article.board`）：上のバー・グリッド・舞台。`data-view`：いまの view（初めは、グリッド） */
-export function articleEl(doc: Document, board: Board, ks: BoardEmbed['ks']): HTMLElement {
+function articleEl(doc: Document, board: Board, ks: BoardEmbed['ks']): HTMLElement {
   const scroll = el(doc, 'div', { id: BOARD_IDS.docscroll });
   const article = el(doc, 'article', { id: BOARD_IDS.article, class: 'board', 'data-view': 'grid' });
   article.append(topEl(doc, board), gridEl(doc, board, ks), stageEl(doc, board, ks));
@@ -488,24 +393,12 @@ export function articleEl(doc: Document, board: Board, ks: BoardEmbed['ks']): HT
  * 書き出す文書（`Document`）を作る：検査済みのボードと、画像を入れる計画から。`serialize` する前の形。
  * 画面から取る規則（`<style id="rk-board-screen">`：トークン・本文の枠・共通の部品）は、空で置く：書き出すとき（`exportBoard.ts` の `assembleBoardDoc`）に、この文書の要素に当たるものを、入れる
  */
-export function buildBoardDocument(board: Board, info: BoardExportInfo, embed: BoardEmbed): Document {
-  const doc = new DOMParser().parseFromString(
-    '<!doctype html><html lang="ja"><head></head><body></body></html>',
-    'text/html',
-  );
-  const script = el(doc, 'script');
-  script.textContent = STANDALONE_BOARD_SCRIPT;
-  doc.head.append(
-    metaTag(doc, { 'http-equiv': 'Content-Security-Policy', content: BOARD_CSP }),
-    metaTag(doc, { charset: 'utf-8' }),
-    metaTag(doc, { name: 'viewport', content: 'width=device-width, initial-scale=1' }),
-    metaTag(doc, { name: 'generator', content: `rikai ${VERSION}` }),
-    el(doc, 'title', {}, info.title),
-    script,
-    el(doc, 'style', { id: BOARD_SCREEN_STYLE_ID }),
-    el(doc, 'style', { id: BOARD_STYLE_ID }, BOARD_STYLE),
-    el(doc, 'style', { id: BOARD_IMAGES_STYLE_ID }, embed.css),
-  );
+export function buildBoardDocument(board: Board, info: ExportInfo, embed: BoardEmbed): Document {
+  const doc = newExportDoc(BOARD_CSP, info.title, STANDALONE_BOARD_SCRIPT, [
+    [BOARD_SCREEN_STYLE_ID],
+    [BOARD_STYLE_ID, BOARD_STYLE],
+    [BOARD_IMAGES_STYLE_ID, embed.css],
+  ]);
   const cols = el(doc, 'div', { class: 'rk-cols' });
   const main = el(doc, 'div', { class: 'rk-main' });
   main.append(articleEl(doc, board, embed.ks));

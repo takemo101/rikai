@@ -7,7 +7,7 @@ import { HttpError } from './util';
 
 export const IMG_NAME_RE = /^c-[0-9a-f]{16}\.(png|jpg|gif|webp)$/;
 
-/** 中身の先頭のバイトから、形式（拡張子）を決める。SVG・そのほかは null（スクリプトを持てる SVG は、受けない）。添付（`decodeImage`）とボードの画像（`server/board.ts`）が、同じ 1 つを使う */
+/** 中身の先頭のバイトから、形式（拡張子）を決める。SVG・そのほかは null（スクリプトを持てる SVG は、受けない）。添付（`decodeImage`）とボードの画像（`server/boardImages.ts`）が、同じ 1 つを使う */
 export function sniffImageExt(buf: Buffer): 'png' | 'jpg' | 'gif' | 'webp' | null {
   if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
     return 'png';

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// ボードのページ（F78。BD1：表示）の画面（jsdom）：グリッド・ストリップ・フォーカス（読むだけ）・比較が出る・AI の文字は文字として出る・view の切り替え・カードを押す／ダブルクリック／Enter・← →・Esc で戻る・
+// ボードのページ（F78：表示）の画面（jsdom）：グリッド・ストリップ・フォーカス（読むだけ）・比較が出る・AI の文字は文字として出る・view の切り替え・カードを押す／ダブルクリック／Enter・← →・Esc で戻る・
 // 左のフレーム一覧（矢印キー・Tab の止まりは 1 つ）・画像の読み込みの失敗の札・記録と違う大きさの札・画像の版（v1・v2）・比較（仕切り・← → は仕切りを動かし、フレームを移さない）・Markdown の保存を出さない・前の版を取りにいかない。Markdown のページは、変わらない。
 // 配置・拡大縮小・実際の画像の読み込み・最大表示・狭い窓は、実際のブラウザ（`e2e/board.spec.ts`）で確かめる。
 import { act, fireEvent, waitFor } from '@testing-library/react';
@@ -133,7 +133,7 @@ test('ボードのページを開く：グリッドに、カードと番号・�
   // DocModel：ボードの書き手（`useBoardComments`）が、コメントの位置の表を書く（コメントがなくても：key と空の表）
   expect(useDoc.getState().model).toMatchObject({ key: 'demo/root/2', pending: null });
   expect(useDoc.getState().model?.locs.size).toBe(0);
-  // 保存のボタン：「ボード（JSON）を保存」「HTML を保存」だけ（BD4：`SaveBoard`）。Markdown・HTML のソース・PDF・PowerPoint・フローは、出さない
+  // 保存のボタン：「ボード（JSON）を保存」「HTML を保存」だけ（`SaveBoard`）。Markdown・HTML のソース・PDF・PowerPoint・フローは、出さない
   for (const id of ['btn-save-md', 'btn-save-pdf', 'btn-save-pptx', 'btn-save-flow']) expect(byId(id), id).toBeNull();
   expect(byId('btn-save-board')).not.toBeNull();
   expect(byId('btn-save-html')).not.toBeNull();

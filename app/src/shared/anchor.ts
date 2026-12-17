@@ -237,6 +237,31 @@ export const LOCATE_NEAR = 0.6;
 /** `review`・`orphan` のときの候補の数の上限 */
 export const CANDIDATES_MAX = 3;
 
+/** 近い順（同じ近さは、添字の小さい順）に、`CANDIDATES_MAX` 個まで */
+export function nearest(scored: Array<{ i: number; score: number }>): number[] {
+  return scored
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, CANDIDATES_MAX)
+    .map((x) => x.i);
+}
+
+/**
+ * 版をまたぐ「題で探し直す」手順（`locateFlow` のカード・`locateBoard`・`locateSlide`）：`refTitle`（付けたときの題。文字列でなければ・空なら、両方空）と、いまの版の題の並びから、
+ * `same`（題が一致する添字。ちょうど 1 つなら、自動で付け替えてよい）・`near`（題の近さが `LOCATE_NEAR` 以上の添字。近い順・同点は添字順・`CANDIDATES_MAX` まで）を返す
+ */
+export function titleMatches(refTitle: unknown, titles: readonly string[]): { same: number[]; near: number[] } {
+  const title = typeof refTitle === 'string' ? normTitle(refTitle) : '';
+  const same: number[] = [];
+  const scored: Array<{ i: number; score: number }> = [];
+  if (!title) return { same, near: [] };
+  titles.forEach((t, i) => {
+    if (normTitle(t) === title) same.push(i);
+    const score = titleNear(title, t);
+    if (score >= LOCATE_NEAR) scored.push({ i, score });
+  });
+  return { same, near: nearest(scored) };
+}
+
 /** 「同じブロック・同じ要素」と見なす、文字の近さ（`similarity`）の下限。ブロックの探し直し（`locateBlock`）・ブロックの対応づけ（`diff.ts`）・位置の計算（`where.ts`・`where-html.ts`）が、同じ値を使う */
 export const SIMILAR = 0.5;
 /** 見出しの題の長さの上限（文字数。`where.ts`・`html-index.ts` が、同じ値で切る。`marked` を引かない場所に置くため、ここ） */

@@ -13,7 +13,7 @@ export const mathBlockHtml = (tex: string): string => `<div class="math-block" d
  * 文中の数式の置き場：**元の文字（`$…$`）を、本文の文字として持つ**（`.math-src`。描いたあとは、見えなくする。コメントの引用・ブロックの内容のハッシュ・差分・コピーが、元のソースで動く）。
  * 描いた結果は、`fillMath` が、`.math-out` に入れる
  */
-export const mathInlineHtml = (m: InlineMath): string =>
+const mathInlineHtml = (m: InlineMath): string =>
   `<span class="math-inline" data-math="${encSrc(m.tex)}"><span class="math-src">${m.raw.replace(/[&<>"]/g, (c) => HTML_ESC[c] ?? c)}</span></span>`;
 
 export interface MathExtensions {

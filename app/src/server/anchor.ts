@@ -91,7 +91,7 @@ const BOARD_EXCLUSIVE = ['rect', 'sel', 'slide', 'flow'] as const;
  * ボードのフレームを指す印（`Anchor.board`：F78・F79）の整形（画面からのコメント）：`frame`（`id`＝`BOARD_ID`・`image`＝`assets/` の中の画像の名前〔必須〕。手がかり：`n`・`title`・`rev`）と、`marks`（`normMarks`）。
  * 誤りは `ctx.errs` に積む（`ctx` がなければ、積まず、null）。手がかりは、保存するとき、サーバーが、最新のボードの値で付け直す（`boardRefOf`）
  */
-export function normBoardRef(v: unknown, ctx?: BoardCtx): BoardRef | null {
+function normBoardRef(v: unknown, ctx?: BoardCtx): BoardRef | null {
   const errs = ctx?.errs ?? [];
   const w = ctx?.w ?? 'anchor.board';
   const before = errs.length;

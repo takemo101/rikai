@@ -38,7 +38,7 @@ const BLOCK = new Set([
 ]);
 
 /** ラベルの文字の長さの上限（これを超える分は捨てる） */
-export const LABEL_MAX = 2000;
+const LABEL_MAX = 2000;
 
 /** HTML のラベルを、文字だけにする。`<br>`→改行・ブロック要素→改行・その他のタグは捨てる */
 export function htmlToText(html: string): string {

@@ -13,9 +13,9 @@ import { type SendGroup, type SendImage, sendKey, sendPlan } from './sendPlan';
 import './draw.css';
 
 /** 印が変わってから、作り直すまでの間（ms：描いている間・続けて直す間に、何度も合成しない） */
-export const PREVIEW_DEBOUNCE_MS = 150;
+const PREVIEW_DEBOUNCE_MS = 150;
 
-export interface CompositeState {
+interface CompositeState {
   status: 'busy' | 'ok' | 'err';
   /** `data:` URL（`ok` のとき） */
   url: string | null;

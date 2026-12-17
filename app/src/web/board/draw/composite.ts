@@ -14,8 +14,8 @@ import {
 import { DRAW_TEXT } from './drawText';
 
 /** サーバーが受ける画像の上限（`apply` の検査と同じ）：これを超える画像は、合成しない */
-export const SOURCE_MAX_SIDE = 6000;
-export const SOURCE_MAX_PIXELS = 24_000_000;
+const SOURCE_MAX_SIDE = 6000;
+const SOURCE_MAX_PIXELS = 24_000_000;
 
 export class CompositeError extends Error {
   constructor(message: string) {
@@ -153,6 +153,3 @@ export function compositeFor(req: CompositeRequest): Promise<Blob> {
   }
   return p;
 }
-
-/** 試験用：キャッシュを空にする */
-export const clearCompositeCache = (): void => cache.clear();

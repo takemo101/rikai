@@ -6,9 +6,7 @@
 // **嘘の位置は出さない**：文字が決まった形でない（手で書き換えた）・数が合わない・`id` の行が合わないなら、null（`where` を出さない）。
 import type { Board } from './board';
 import type { Where } from './types';
-
-/** 配列の中の、1 つの項目（オブジェクト）の行の範囲（1 始まり・開始と終了を含む） */
-type LineRange = [number, number];
+import { indexJsonItems, type LineRange } from './where-flow';
 
 /** `frames` の各項目の行（保存した形の `vN.board.json`）。配列の順 */
 export interface BoardIndex {
@@ -18,20 +16,8 @@ export interface BoardIndex {
 
 /** 保存した文字から、フレームの行を求める（1 回だけ走査） */
 export function indexBoard(text: string): BoardIndex {
-  const lines = text.split('\n');
-  const frames: LineRange[] = [];
-  let inside = false;
-  let start = 0;
-  lines.forEach((line, i) => {
-    if (line === '  "frames": [') inside = true;
-    else if (line === '  ],' || line === '  ]') inside = false;
-    else if (inside && line === '    {') start = i + 1;
-    else if (inside && (line === '    }' || line === '    },') && start > 0) {
-      frames.push([start, i + 1]);
-      start = 0;
-    }
-  });
-  return { frames, lines };
+  const { items, lines } = indexJsonItems(text, ['frames']);
+  return { frames: items.frames, lines };
 }
 
 /**

@@ -3,9 +3,8 @@
 // **書き出し（`exportFlow.ts`）と、検査（`auditFlowExport.ts`）が、同じ部品を使う**：検査は、同じ関数で作り直した要素と、書き出した文書の要素を、文字で突き合わせる（位置の数値だけは、文書から読む）。
 // 文字は、すべて `textContent`・`setAttribute` で入れる（`innerHTML` を使わない：AI の文字は、エスケープされた文字になる）。クラス名は、列挙の表（`lib/flowNames.ts`）から引く。SVG は、数値と列挙だけから作る
 // （`foreignObject`・`<image>`・`href`・`marker`〔`url(#…)`〕を作らない：矢じりも、数値から作った `<path>`）。
-// 詳細（カード・線）は、**書き出すときに、すべて文書の DOM として作る**（`detailEl`）：実行部（`exportFlowScript.ts`）は、どれを見せるかを決めるだけで、文字を作らない。
+// 詳細（カード・線）は、**書き出すときに、すべて文書の DOM として作る**（`cardDetailEl`・`edgeDetailEl`）：実行部（`exportFlowScript.ts`）は、どれを見せるかを決めるだけで、文字を作らない。
 import { edgeIdsOf, type Flow, type FlowCard, type FlowEdge } from '../../../shared/flow';
-import { VERSION } from '../../../shared/version';
 import { edgePath, isBackEdge, type Pt } from '../../flow/edgePath';
 import { ARROW, CARD_H, CARD_W, DECISION_POINTS, type FlowLayout, MARKER_SIZE, type Rect } from '../../flow/laid';
 import {
@@ -19,24 +18,16 @@ import {
   TONE_CLASS,
   TONE_LABEL,
 } from '../../lib/flowNames';
-import { icon, metaTag, type Shape, themeButton } from './exportCommon';
+import { type Attrs, barEl as chromeBarEl, type ExportInfo, el, foldHeadEl, LUCIDE, svg } from './exportChrome';
+import { icon, type Shape } from './exportCommon';
 import { DOC_NOTES } from './exportFlowClasses';
 import type { FlowDocPage } from './exportFlowPages';
 import { DETAIL_HASH_SUFFIX, FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
 import { FLOW_CSP, FLOW_SCREEN_STYLE_ID, FLOW_STYLE, FLOW_STYLE_ID } from './exportFlowStyle';
+import { newExportDoc } from './exportShell';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-/** 書き出す文書の、題・版 */
-export interface FlowExportInfo {
-  /** `<title>`・上のバーの題：ページの題 */
-  title: string;
-  /** フローの版（`vN`） */
-  version: number;
-}
-
-/** 文書の中の、固定の文言（検査が、同じ定数と比べる）。画面と両方出す文は、`lib/flowNames.ts` の `FLOW_TEXT`。ここに足すのは、書き出しだけの文・画面と文が違うもの */
-export const TEXT = {
+/** 文書の中の、固定の文言。画面と両方出す文は、`lib/flowNames.ts` の `FLOW_TEXT`。ここに足すのは、書き出しだけの文・画面と文が違うもの */
+const TEXT = {
   ...FLOW_TEXT,
   sideToggle: '左の一覧を、しまう／出す',
   listFold: '「カード」を畳む',
@@ -46,7 +37,7 @@ export const TEXT = {
 } as const;
 
 /** 数値 → 文字（小数 1 桁まで。画面の経路と同じ丸め） */
-export const num = (v: number): string => String(Math.round(v * 10) / 10);
+const num = (v: number): string => String(Math.round(v * 10) / 10);
 
 /**
  * 線の終わりの矢じり（`d`）：画面の `marker`（`flow/laid.ts` の `ARROW`：10×10 の絵・基準点 9,5・`orient=auto`）と同じ大きさ・向き：先端は、終点の 1 先・底は、9 手前の両側 4。
@@ -73,38 +64,15 @@ export function arrowHead(points: readonly Pt[], size: number = ARROW.box): stri
   return `M${at(ARROW.tip, 0)}L${at(ARROW.back, -ARROW.half)}L${at(ARROW.back, ARROW.half)}z`;
 }
 
-export type Attrs = Record<string, string>;
-
-/** HTML の要素：属性は `setAttribute`・文字は `textContent`（文字列から HTML を作らない） */
-export function html(doc: Document, tag: string, attrs: Attrs = {}, text?: string): HTMLElement {
-  const e = doc.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
-/** SVG の要素（名前空間つき） */
-export function svg(doc: Document, tag: string, attrs: Attrs = {}): SVGElement {
-  const e = doc.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  return e;
-}
-
 /** 位置・大きさの `style`（数値だけ。検査が、この形だけを許す） */
-export const box = (x: number, y: number, w: number, h: number): string =>
+const box = (x: number, y: number, w: number, h: number): string =>
   `left:${num(x)}px;top:${num(y)}px;width:${num(w)}px;height:${num(h)}px`;
 
 type IconName =
-  | 'minus'
-  | 'plus'
-  | 'maximize'
-  | 'maximize2'
+  | keyof typeof LUCIDE
   | 'x'
   | 'fileText'
   | 'check'
-  | 'panelLeft'
-  | 'chevronDown'
-  | 'chevronRight'
   | 'play'
   | 'square'
   | 'diamond'
@@ -114,36 +82,14 @@ type IconName =
   | 'arrowLeft'
   | 'arrowRight';
 
-/** 操作帯・一覧・詳細のボタンの絵（lucide）。画面の `lucide-react` と同じ線 */
+/** 操作帯・一覧・詳細のボタンの絵（lucide）。画面の `lucide-react` と同じ線。ボードと同じ分は、`exportChrome.ts` の `LUCIDE` */
 const ICONS: Record<IconName, Shape[]> = {
-  minus: [['path', { d: 'M5 12h14' }]],
-  plus: [
-    ['path', { d: 'M5 12h14' }],
-    ['path', { d: 'M12 5v14' }],
-  ],
-  maximize: [
-    ['path', { d: 'M8 3H5a2 2 0 0 0-2 2v3' }],
-    ['path', { d: 'M21 8V5a2 2 0 0 0-2-2h-3' }],
-    ['path', { d: 'M3 16v3a2 2 0 0 0 2 2h3' }],
-    ['path', { d: 'M16 21h3a2 2 0 0 0 2-2v-3' }],
-  ],
-  maximize2: [
-    ['path', { d: 'M15 3h6v6' }],
-    ['path', { d: 'm21 3-7 7' }],
-    ['path', { d: 'm3 21 7-7' }],
-    ['path', { d: 'M9 21H3v-6' }],
-  ],
+  ...LUCIDE,
   x: [
     ['path', { d: 'M18 6 6 18' }],
     ['path', { d: 'm6 6 12 12' }],
   ],
   check: [['path', { d: 'M20 6 9 17l-5-5' }]],
-  panelLeft: [
-    ['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }],
-    ['path', { d: 'M9 3v18' }],
-  ],
-  chevronDown: [['path', { d: 'm6 9 6 6 6-6' }]],
-  chevronRight: [['path', { d: 'm9 18 6-6-6-6' }]],
   play: [['path', { d: 'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z' }]],
   square: [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }]],
   diamond: [
@@ -199,7 +145,7 @@ const KIND_ICON: Record<FlowCard['kind'], IconName> = {
 };
 
 const button = (doc: Document, id: string, cls: string, label: string, title: string): HTMLElement =>
-  html(doc, 'button', { type: 'button', id, class: cls, title, 'aria-label': label });
+  el(doc, 'button', { type: 'button', id, class: cls, title, 'aria-label': label });
 
 /** カードのホバーの文字（画面と同じ：題・あらすじ） */
 const cardTitleAttr = (card: FlowCard): string => (card.summary ? `${card.title}\n${card.summary}` : card.title);
@@ -215,7 +161,7 @@ export function cardEl(doc: Document, card: FlowCard, x: number, y: number, hasD
     style: box(x, y, CARD_W, CARD_H),
   };
   if (hasDoc && card.page) attrs['data-page'] = card.page;
-  const el = html(doc, 'button', attrs);
+  const node = el(doc, 'button', attrs);
   if (card.kind === 'decision') {
     const shape = svg(doc, 'svg', {
       class: 'fc-shape',
@@ -225,25 +171,25 @@ export function cardEl(doc: Document, card: FlowCard, x: number, y: number, hasD
       focusable: 'false',
     });
     shape.append(svg(doc, 'polygon', { points: DECISION_POINTS }));
-    el.append(shape);
+    node.append(shape);
   }
-  const head = html(doc, 'span', { class: 'fc-head' });
-  head.append(html(doc, 'span', { class: 'fc-kind' }, KIND_LABEL[card.kind]));
-  if (card.tag) head.append(html(doc, 'span', { class: 'fc-tag' }, card.tag));
+  const head = el(doc, 'span', { class: 'fc-head' });
+  head.append(el(doc, 'span', { class: 'fc-kind' }, KIND_LABEL[card.kind]));
+  if (card.tag) head.append(el(doc, 'span', { class: 'fc-tag' }, card.tag));
   if (hasDoc) {
-    const mark = html(doc, 'span', { class: 'fc-page', title: TEXT.hasDoc });
-    mark.append(lucide(doc, 'fileText'), html(doc, 'span', { class: 'turn-sr' }, TEXT.hasDocSr));
+    const mark = el(doc, 'span', { class: 'fc-page', title: TEXT.hasDoc });
+    mark.append(lucide(doc, 'fileText'), el(doc, 'span', { class: 'turn-sr' }, TEXT.hasDocSr));
     head.append(mark);
   }
-  el.append(head, html(doc, 'span', { class: 'fc-title' }, card.title));
-  if (card.summary) el.append(html(doc, 'span', { class: 'fc-sum' }, card.summary));
-  return el;
+  node.append(head, el(doc, 'span', { class: 'fc-title' }, card.title));
+  if (card.summary) node.append(el(doc, 'span', { class: 'fc-sum' }, card.summary));
+  return node;
 }
 
 /** 線の札（`r`：図の左上が原点の矩形）。`label`・`condition` のない線には、ない。**Tab の止まりにしない**（画面と同じ） */
 export function labelEl(doc: Document, id: string, edge: FlowEdge, r: Rect): HTMLElement {
   const { label, condition } = edge;
-  const el = html(doc, 'button', {
+  const node = el(doc, 'button', {
     type: 'button',
     class: label ? 'fe-label fe-label-plain has-lt' : 'fe-label fe-label-plain',
     'data-edge-label': id,
@@ -251,9 +197,9 @@ export function labelEl(doc: Document, id: string, edge: FlowEdge, r: Rect): HTM
     title: [label, condition].filter(Boolean).join('\n'),
     style: box(r.x, r.y, r.w, r.h),
   });
-  if (label) el.append(html(doc, 'span', { class: 'fe-lt' }, label));
-  if (condition) el.append(html(doc, 'span', { class: 'fe-ct' }, condition));
-  return el;
+  if (label) node.append(el(doc, 'span', { class: 'fe-lt' }, label));
+  if (condition) node.append(el(doc, 'span', { class: 'fe-ct' }, condition));
+  return node;
 }
 
 /**
@@ -282,56 +228,29 @@ export function edgeEl(
   return g;
 }
 
-/**
- * 外観の切り替え（アイコンのボタン 1 つ）：標準の書き出し（Markdown・スライド）の `themeButton`（`exportCommon.ts`）と同じ（同じ絵・太陽と月・`aria-label`・`title`「ライトとダークを切り替える」・保存先 `THEME_KEY`）。
- * 見た目は、画面の上のバーの外観のボタン（`layout/TopBar.tsx` の `#btn-theme`）と同じ `button.iconbtn`。いま見えている外観の絵を出し（CSS が `data-theme`・OS の設定で決める）、押すたびに、ライト⇄ダークを切り替える（動作は、実行部）
- */
-function appearanceEl(doc: Document): HTMLButtonElement {
-  const b = themeButton(doc);
-  b.className = 'iconbtn rk-theme';
-  return b;
-}
-
 /** 上のバー（画面の `#top` と同じ並び）：左の一覧の開閉（☰）・題・版（`vN`）。右の端に、外観の切り替え（アイコン 1 つ：画面の上のバーと同じ置き場） */
-export function barEl(doc: Document, info: FlowExportInfo): HTMLElement {
-  const bar = html(doc, 'header', { class: 'rk-bar' });
-  const side = button(doc, FLOW_IDS.sideBtn, 'iconbtn', TEXT.sideToggle, TEXT.sideToggle);
-  side.setAttribute('aria-expanded', 'true');
-  side.setAttribute('aria-controls', FLOW_IDS.side);
-  side.append(lucide(doc, 'panelLeft'));
-  bar.append(
-    side,
-    html(doc, 'h1', { class: 'rk-title' }, info.title),
-    html(doc, 'span', { class: 'rk-ver', title: `v${info.version}` }, `v${info.version}`),
-    appearanceEl(doc),
-  );
-  return bar;
-}
+export const barEl = (doc: Document, info: ExportInfo): HTMLElement =>
+  chromeBarEl(doc, info, { sideBtn: FLOW_IDS.sideBtn, side: FLOW_IDS.side, sideToggle: TEXT.sideToggle });
 
 /** 図の上の操作帯（画面の `FlowBar` と同じ作り）：縮小・倍率・拡大・全体に合わせる・向き・数・（狭い窓の）一覧の案内 */
 export function flowtopEl(doc: Document, flow: Flow): HTMLElement {
-  const top = html(doc, 'div', { class: 'flowtop' });
-  const tools = html(doc, 'div', { class: 'flowbar', role: 'toolbar', 'aria-label': TEXT.toolbar });
+  const top = el(doc, 'div', { class: 'flowtop' });
+  const tools = el(doc, 'div', { class: 'flowbar', role: 'toolbar', 'aria-label': TEXT.toolbar });
   const out = button(doc, FLOW_IDS.zoomOut, 'iconbtn', TEXT.zoomOut, TEXT.zoomOut);
   out.append(lucide(doc, 'minus'));
-  const pct = html(
-    doc,
-    'span',
-    { id: FLOW_IDS.pct, class: 'fb-pct', 'aria-live': 'off', title: TEXT.zoomLevel },
-    '100%',
-  );
+  const pct = el(doc, 'span', { id: FLOW_IDS.pct, class: 'fb-pct', 'aria-live': 'off', title: TEXT.zoomLevel }, '100%');
   const zin = button(doc, FLOW_IDS.zoomIn, 'iconbtn', TEXT.zoomIn, TEXT.zoomIn);
   zin.append(lucide(doc, 'plus'));
-  const fit = html(doc, 'button', { type: 'button', id: FLOW_IDS.fit, class: 'fb-fit', title: TEXT.fitTitle });
+  const fit = el(doc, 'button', { type: 'button', id: FLOW_IDS.fit, class: 'fb-fit', title: TEXT.fitTitle });
   fit.append(lucide(doc, 'maximize'), doc.createTextNode(TEXT.fit));
   tools.append(
     out,
     pct,
     zin,
     fit,
-    html(doc, 'span', { class: 'fb-info', title: TEXT.directionTitle }, directionText(flow.direction)),
-    html(doc, 'span', { class: 'fb-info' }, countText(flow.cards.length, flow.edges.length)),
-    html(doc, 'span', { class: 'fb-hint' }, TEXT.sideHint),
+    el(doc, 'span', { class: 'fb-info', title: TEXT.directionTitle }, directionText(flow.direction)),
+    el(doc, 'span', { class: 'fb-info' }, countText(flow.cards.length, flow.edges.length)),
+    el(doc, 'span', { class: 'fb-hint' }, TEXT.sideHint),
   );
   top.append(tools);
   return top;
@@ -342,33 +261,14 @@ export function flowtopEl(doc: Document, flow: Flow): HTMLElement {
  * Tab の止まりは 1 つ（先頭：実行部が、選んでいる行へ動かす）。子ページのしるしは、その詳細を開く（画面の、子ページを開くリンクの代わり）。
  */
 export function listEl(doc: Document, flow: Flow, pages: readonly FlowDocPage[]): HTMLElement {
-  const aside = html(doc, 'aside', { id: FLOW_IDS.side, class: 'rk-side' });
-  const nav = html(doc, 'nav', { class: 'toc fl-list', 'aria-label': TEXT.listLabel });
-  const head = html(doc, 'div', { class: 'side-h' });
-  const fold = html(doc, 'button', {
-    type: 'button',
-    class: 'side-hb',
-    'aria-expanded': 'true',
-    title: TEXT.listFold,
-    'data-alt': TEXT.listOpen,
-  });
-  const opened = lucide(doc, 'chevronDown');
-  opened.setAttribute('data-fold', 'open');
-  const closed = lucide(doc, 'chevronRight');
-  closed.setAttribute('data-fold', 'closed');
-  closed.setAttribute('hidden', '');
-  fold.append(
-    opened,
-    closed,
-    html(doc, 'span', {}, TEXT.listHead),
-    html(doc, 'span', { class: 'side-hn', hidden: '' }, String(flow.cards.length)),
-  );
-  head.append(fold);
-  const ul = html(doc, 'ul');
+  const aside = el(doc, 'aside', { id: FLOW_IDS.side, class: 'rk-side' });
+  const nav = el(doc, 'nav', { class: 'toc fl-list', 'aria-label': TEXT.listLabel });
+  const head = foldHeadEl(doc, { fold: TEXT.listFold, open: TEXT.listOpen, head: TEXT.listHead }, flow.cards.length);
+  const ul = el(doc, 'ul');
   const titles = new Map(pages.map((p) => [p.page, p.title]));
   flow.cards.forEach((c, i) => {
-    const li = html(doc, 'li', { class: 'toc-row' });
-    const item = html(doc, 'button', {
+    const li = el(doc, 'li', { class: 'toc-row' });
+    const item = el(doc, 'button', {
       type: 'button',
       class: 'toc-item fl-item',
       'data-lv': '0',
@@ -377,13 +277,13 @@ export function listEl(doc: Document, flow: Flow, pages: readonly FlowDocPage[])
       tabindex: i === 0 ? '0' : '-1',
       'aria-label': `${KIND_LABEL[c.kind]}：${c.title}`,
     });
-    item.append(lucide(doc, KIND_ICON[c.kind], 'lucide fl-kind'), html(doc, 'span', { class: 't' }, c.title));
+    item.append(lucide(doc, KIND_ICON[c.kind], 'lucide fl-kind'), el(doc, 'span', { class: 't' }, c.title));
     li.append(item);
     const childTitle = c.page ? titles.get(c.page) : undefined;
     if (childTitle !== undefined) {
-      const ns = html(doc, 'span', { class: 'toc-ns' });
+      const ns = el(doc, 'span', { class: 'toc-ns' });
       const label = `子ページ「${childTitle}」を開く`;
-      const open = html(doc, 'a', {
+      const open = el(doc, 'a', {
         class: 'toc-nb fl-open',
         href: `#card=${c.id}${DETAIL_HASH_SUFFIX}`,
         tabindex: '-1',
@@ -406,7 +306,7 @@ export function listEl(doc: Document, flow: Flow, pages: readonly FlowDocPage[])
  * 「コメント」は、書き出しにはない（出さない）
  */
 export function stripEl(doc: Document): HTMLElement {
-  const sec = html(doc, 'section', {
+  const sec = el(doc, 'section', {
     id: FLOW_IDS.strip,
     class: 'flowstrip',
     'aria-label': TEXT.stripNone,
@@ -415,7 +315,7 @@ export function stripEl(doc: Document): HTMLElement {
     'data-l-edge': TEXT.stripEdge,
   });
   const sel = (tag: string, attrs: Attrs, text?: string): HTMLElement =>
-    html(doc, tag, { ...attrs, 'data-fs': 'sel', hidden: '' }, text);
+    el(doc, tag, { ...attrs, 'data-fs': 'sel', hidden: '' }, text);
   const chosen = sel('span', { class: 'fs-sel' });
   chosen.append(lucide(doc, 'check'), doc.createTextNode(TEXT.selected));
   const detail = sel('button', { type: 'button', id: FLOW_IDS.stripDetail, class: 'fs-btn fs-detail' });
@@ -429,7 +329,7 @@ export function stripEl(doc: Document): HTMLElement {
   });
   off.append(lucide(doc, 'x'), doc.createTextNode(TEXT.off));
   sec.append(
-    html(doc, 'span', { class: 'fs-hint', 'data-fs': 'hint' }, TEXT.stripHint),
+    el(doc, 'span', { class: 'fs-hint', 'data-fs': 'hint' }, TEXT.stripHint),
     chosen,
     sel('span', { id: FLOW_IDS.stripKind, class: 'fs-kind' }),
     sel('strong', { id: FLOW_IDS.stripTitle, class: 'fs-title' }),
@@ -454,19 +354,19 @@ function linkSection(
   dir: 'out' | 'in',
   t: (id: string) => string,
 ): HTMLElement {
-  const sec = html(doc, 'section', { class: 'flm-links', 'aria-label': name });
-  const h = html(doc, 'h3', { class: 'flm-h' });
+  const sec = el(doc, 'section', { class: 'flm-links', 'aria-label': name });
+  const h = el(doc, 'h3', { class: 'flm-h' });
   h.append(lucide(doc, iconName), doc.createTextNode(name));
-  const ul = html(doc, 'ul');
+  const ul = el(doc, 'ul');
   for (const { id, edge } of items.slice(0, LINKS_MAX)) {
     const other = dir === 'out' ? edge.to : edge.from;
-    const li = html(doc, 'li');
-    const go = html(doc, 'button', { type: 'button', class: 'flm-link', 'data-go': other });
-    go.append(html(doc, 'span', { class: 'flm-link-t' }, t(other)));
-    if (edge.label) go.append(html(doc, 'span', { class: 'flm-link-l' }, edge.label));
+    const li = el(doc, 'li');
+    const go = el(doc, 'button', { type: 'button', class: 'flm-link', 'data-go': other });
+    go.append(el(doc, 'span', { class: 'flm-link-t' }, t(other)));
+    if (edge.label) go.append(el(doc, 'span', { class: 'flm-link-l' }, edge.label));
     li.append(
       go,
-      html(
+      el(
         doc,
         'button',
         {
@@ -480,8 +380,7 @@ function linkSection(
     );
     ul.append(li);
   }
-  if (items.length > LINKS_MAX)
-    ul.append(html(doc, 'li', { class: 'flm-more' }, `ほか ${items.length - LINKS_MAX} 本`));
+  if (items.length > LINKS_MAX) ul.append(el(doc, 'li', { class: 'flm-more' }, `ほか ${items.length - LINKS_MAX} 本`));
   sec.append(h, ul);
   return sec;
 }
@@ -494,28 +393,26 @@ function cardDetailEl(
   direction: Flow['direction'],
   t: (id: string) => string,
 ): HTMLElement {
-  const block = html(doc, 'div', {
+  const block = el(doc, 'div', {
     class: 'flm-body',
     'data-detail': `card:${card.id}`,
     'data-name': card.title,
     'data-label': `カードの詳細：${card.title}`,
   });
-  const chips = html(doc, 'div', { class: 'flm-chips' });
-  chips.append(html(doc, 'span', { class: 'flm-chip flm-kind' }, KIND_LABEL[card.kind]));
-  if (card.tag) chips.append(html(doc, 'span', { class: 'flm-chip' }, card.tag));
+  const chips = el(doc, 'div', { class: 'flm-chips' });
+  chips.append(el(doc, 'span', { class: 'flm-chip flm-kind' }, KIND_LABEL[card.kind]));
+  if (card.tag) chips.append(el(doc, 'span', { class: 'flm-chip' }, card.tag));
   if (card.tone && card.tone !== 'neutral')
-    chips.append(html(doc, 'span', { class: 'flm-chip' }, `色：${TONE_LABEL[card.tone]}`));
+    chips.append(el(doc, 'span', { class: 'flm-chip' }, `色：${TONE_LABEL[card.tone]}`));
   block.append(
     chips,
-    html(doc, 'h2', { class: 'flm-title', tabindex: '-1' }, card.title),
-    card.summary
-      ? html(doc, 'p', { class: 'flm-sum' }, card.summary)
-      : html(doc, 'p', { class: 'flm-nosum' }, TEXT.noSum),
+    el(doc, 'h2', { class: 'flm-title', tabindex: '-1' }, card.title),
+    card.summary ? el(doc, 'p', { class: 'flm-sum' }, card.summary) : el(doc, 'p', { class: 'flm-nosum' }, TEXT.noSum),
   );
   const outs = edges.filter((e) => e.edge.from === card.id);
   const ins = edges.filter((e) => e.edge.to === card.id);
   if (outs.length || ins.length) {
-    const wrap = html(doc, 'div', { class: 'flm-linkwrap' });
+    const wrap = el(doc, 'div', { class: 'flm-linkwrap' });
     // 矢印は、図の向きに合わせる（上から下なら、出る線は下向き・入る線は上向き）
     const tb = direction === 'TB';
     if (outs.length) wrap.append(linkSection(doc, TEXT.outLinks, tb ? 'arrowDown' : 'arrowRight', outs, 'out', t));
@@ -527,27 +424,27 @@ function cardDetailEl(
 
 /** 線の詳細（画面の `EdgeBody`）：「線」の札／ラベル／両端のカード（押すと、そのカードの詳細へ）／条件 */
 function edgeDetailEl(doc: Document, id: string, edge: FlowEdge, flow: Flow, t: (id: string) => string): HTMLElement {
-  const block = html(doc, 'div', {
+  const block = el(doc, 'div', {
     class: 'flm-body',
     'data-detail': `edge:${id}`,
     'data-name': edgeName(flow, edge),
     'data-label': `線の詳細：${edge.label || `${t(edge.from)} → ${t(edge.to)}`}`,
   });
-  const chips = html(doc, 'div', { class: 'flm-chips' });
-  chips.append(html(doc, 'span', { class: 'flm-chip flm-kind' }, TEXT.edge));
-  const ends = html(doc, 'p', { class: 'flm-ends' });
+  const chips = el(doc, 'div', { class: 'flm-chips' });
+  chips.append(el(doc, 'span', { class: 'flm-chip flm-kind' }, TEXT.edge));
+  const ends = el(doc, 'p', { class: 'flm-ends' });
   ends.append(
-    html(doc, 'button', { type: 'button', class: 'flm-end', 'data-go': edge.from }, t(edge.from)),
-    html(doc, 'span', { 'aria-hidden': 'true' }, '→'),
-    html(doc, 'button', { type: 'button', class: 'flm-end', 'data-go': edge.to }, t(edge.to)),
+    el(doc, 'button', { type: 'button', class: 'flm-end', 'data-go': edge.from }, t(edge.from)),
+    el(doc, 'span', { 'aria-hidden': 'true' }, '→'),
+    el(doc, 'button', { type: 'button', class: 'flm-end', 'data-go': edge.to }, t(edge.to)),
   );
   block.append(
     chips,
-    html(doc, 'h2', { class: 'flm-title', tabindex: '-1' }, edge.label || TEXT.noLabel),
+    el(doc, 'h2', { class: 'flm-title', tabindex: '-1' }, edge.label || TEXT.noLabel),
     ends,
     edge.condition
-      ? html(doc, 'p', { class: 'flm-cond' }, edge.condition)
-      : html(doc, 'p', { class: 'flm-nosum' }, TEXT.noCond),
+      ? el(doc, 'p', { class: 'flm-cond' }, edge.condition)
+      : el(doc, 'p', { class: 'flm-nosum' }, TEXT.noCond),
   );
   return block;
 }
@@ -562,29 +459,29 @@ export function modalEl(doc: Document, flow: Flow, pages: readonly FlowDocPage[]
   const t = titleOf(flow);
   const ids = edgeIdsOf(flow.edges);
   const edges = flow.edges.map((edge, i) => ({ id: ids[i] ?? '', edge }));
-  const back = html(doc, 'div', { id: FLOW_IDS.modal, class: 'flmodal-back rk-modal' });
-  const dlg = html(doc, 'div', { id: FLOW_IDS.pane, class: 'flmodal' });
+  const back = el(doc, 'div', { id: FLOW_IDS.modal, class: 'flmodal-back rk-modal' });
+  const dlg = el(doc, 'div', { id: FLOW_IDS.pane, class: 'flmodal' });
   const close = button(doc, FLOW_IDS.paneClose, 'iconbtn flm-close', TEXT.close, TEXT.close);
   close.append(lucide(doc, 'x'));
-  const scroll = html(doc, 'div', { id: FLOW_IDS.paneScroll, class: 'flm-scroll', tabindex: '-1' });
+  const scroll = el(doc, 'div', { id: FLOW_IDS.paneScroll, class: 'flm-scroll', tabindex: '-1' });
   for (const card of flow.cards) scroll.append(cardDetailEl(doc, card, edges, flow.direction, t));
   for (const { id, edge } of edges) scroll.append(edgeDetailEl(doc, id, edge, flow, t));
-  const docs = html(doc, 'div', { class: 'rk-docs' });
+  const docs = el(doc, 'div', { class: 'rk-docs' });
   for (const p of pages) {
-    const sec = html(doc, 'section', {
+    const sec = el(doc, 'section', {
       class: 'flm-child rk-doc',
       'data-doc': p.page,
       'aria-label': `子ページ「${p.title}」`,
     });
-    const h = html(doc, 'h3', { class: 'flm-h' });
+    const h = el(doc, 'h3', { class: 'flm-h' });
     h.append(lucide(doc, 'fileText'), doc.createTextNode(`子ページ「${p.title}」`));
     sec.append(h);
     if (p.body) {
       // 置き場（画面の外の `article`）の属性は、持ち込まない（位置・`inert`・`aria-hidden`）：新しい `article` に、子だけを移す
-      const art = html(doc, 'article', { class: 'flm-md md' });
+      const art = el(doc, 'article', { class: 'flm-md md' });
       art.append(...Array.from(p.body.childNodes, (n) => doc.importNode(n, true)));
       sec.append(art);
-    } else sec.append(html(doc, 'p', { class: 'flm-nosum rk-note' }, DOC_NOTES[p.note ?? 'omitted']));
+    } else sec.append(el(doc, 'p', { class: 'flm-nosum rk-note' }, DOC_NOTES[p.note ?? 'omitted']));
     docs.append(sec);
   }
   scroll.append(docs);
@@ -595,7 +492,7 @@ export function modalEl(doc: Document, flow: Flow, pages: readonly FlowDocPage[]
 
 /** 図の中身の入れ物（`transform` で動く）：大きさは、外接 */
 export const worldEl = (doc: Document, b: Rect): HTMLElement =>
-  html(doc, 'div', { id: FLOW_IDS.world, class: 'flowworld', style: `width:${num(b.w)}px;height:${num(b.h)}px` });
+  el(doc, 'div', { id: FLOW_IDS.world, class: 'flowworld', style: `width:${num(b.w)}px;height:${num(b.h)}px` });
 
 /** 線の SVG（外接の左上を、世界の座標の原点に） */
 export const edgesSvg = (doc: Document, b: Rect): SVGElement =>
@@ -610,7 +507,7 @@ export const edgesSvg = (doc: Document, b: Rect): SVGElement =>
 
 /** 図の窓（はみ出しは隠す・ポインター操作）：向きは、`data-direction`（実行部が、開いたときの姿勢に使う） */
 export const viewportEl = (doc: Document, direction: Flow['direction']): HTMLElement =>
-  html(doc, 'div', {
+  el(doc, 'div', {
     id: FLOW_IDS.viewport,
     class: 'flowvp',
     role: 'group',
@@ -620,19 +517,18 @@ export const viewportEl = (doc: Document, direction: Flow['direction']): HTMLEle
   });
 
 /** 図と、その下の操作帯の入れ物（画面の `.flowbody`） */
-export const bodyEl = (doc: Document): HTMLElement =>
-  html(doc, 'div', { id: FLOW_IDS.body, class: 'rk-body flowbody' });
+export const bodyEl = (doc: Document): HTMLElement => el(doc, 'div', { id: FLOW_IDS.body, class: 'rk-body flowbody' });
 
 /** 左の一覧と、図の列の入れ物 */
-export const colsEl = (doc: Document): HTMLElement => html(doc, 'div', { class: 'rk-cols' });
+export const colsEl = (doc: Document): HTMLElement => el(doc, 'div', { class: 'rk-cols' });
 
 /** 図の列（操作帯・図・図の下の操作帯：画面の `.flowstage`） */
-export const stageEl = (doc: Document): HTMLElement => html(doc, 'div', { class: 'rk-main flowstage' });
+export const stageEl = (doc: Document): HTMLElement => el(doc, 'div', { class: 'rk-main flowstage' });
 
 /** 読み上げ用：線の一覧（図の線は、`aria-hidden`）。見えない */
 export function linksEl(doc: Document, flow: Flow): HTMLElement {
-  const links = html(doc, 'ul', { class: 'rk-links', 'aria-label': TEXT.edgeList });
-  for (const e of flow.edges) links.append(html(doc, 'li', {}, edgeName(flow, e)));
+  const links = el(doc, 'ul', { class: 'rk-links', 'aria-label': TEXT.edgeList });
+  for (const e of flow.edges) links.append(el(doc, 'li', {}, edgeName(flow, e)));
   return links;
 }
 
@@ -643,25 +539,13 @@ export function linksEl(doc: Document, flow: Flow): HTMLElement {
 export function buildFlowDocument(
   flow: Flow,
   layout: FlowLayout,
-  info: FlowExportInfo,
+  info: ExportInfo,
   pages: readonly FlowDocPage[] = [],
 ): Document {
-  const doc = new DOMParser().parseFromString(
-    '<!doctype html><html lang="ja"><head></head><body></body></html>',
-    'text/html',
-  );
-  const script = html(doc, 'script');
-  script.textContent = STANDALONE_FLOW_SCRIPT;
-  doc.head.append(
-    metaTag(doc, { 'http-equiv': 'Content-Security-Policy', content: FLOW_CSP }),
-    metaTag(doc, { charset: 'utf-8' }),
-    metaTag(doc, { name: 'viewport', content: 'width=device-width, initial-scale=1' }),
-    metaTag(doc, { name: 'generator', content: `rikai ${VERSION}` }),
-    html(doc, 'title', {}, info.title),
-    script,
-    html(doc, 'style', { id: FLOW_SCREEN_STYLE_ID }),
-    html(doc, 'style', { id: FLOW_STYLE_ID }, FLOW_STYLE),
-  );
+  const doc = newExportDoc(FLOW_CSP, info.title, STANDALONE_FLOW_SCRIPT, [
+    [FLOW_SCREEN_STYLE_ID],
+    [FLOW_STYLE_ID, FLOW_STYLE],
+  ]);
 
   const { bounds } = layout;
   const withDoc = new Set(pages.map((p) => p.page));
@@ -700,7 +584,7 @@ export function buildFlowDocument(
   stage.append(flowtopEl(doc, flow), body);
   const cols = colsEl(doc);
   cols.append(listEl(doc, flow, pages), stage);
-  const main = html(doc, 'main', { class: 'rk-app' });
+  const main = el(doc, 'main', { class: 'rk-app' });
   main.append(barEl(doc, info), cols, modalEl(doc, flow, pages), linksEl(doc, flow));
   doc.body.append(main);
   return doc;

@@ -234,10 +234,8 @@ test('Esc の段：描いている線 → 入力カード（空なら印も捨�
   // 描いている最中の線
   let cancelled = 0;
   setDragHook(() => cancelled++);
-  expect(useBoardDraw.getState().dragging).toBe(true);
   expect(boardDrawEscStep()).toBe(true);
   expect(cancelled).toBe(1);
-  expect(useBoardDraw.getState().dragging).toBe(false);
   expect(cancelDragging()).toBe(false);
   // 入力カード（空）：印も捨てる
   addDraftMark(ctx, mark());

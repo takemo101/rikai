@@ -1,7 +1,7 @@
-// ボードの書き込み（F79）の、画面の状態の置き場（Zustand）：道具・色・太さ・描いている最中か・「元に戻す／やり直す」の履歴。**書き込みは、このファイルの関数だけ**（`boardSel.ts` と同じ流儀）。
+// ボードの書き込み（F79）の、画面の状態の置き場（Zustand）：道具・色・太さ・「元に戻す／やり直す」の履歴。**書き込みは、このファイルの関数だけ**（`boardSel.ts` と同じ流儀）。
 // 描いた印は、**入力欄の対象（`ui.composer.anchor.board.marks`）が持つ**（組＝1 つのコメントになる印）：描くたびに、入力欄を開く（開いていれば、足す）。保存は、「コメントする」「印だけ」「前の印にまとめる」で、サーバーへ（`board/draw/MarkComposer.tsx`）。
 // 「元に戻す／やり直す」は、**コメントにする前の組**だけ（コメントにしたあとは、`UndoStrip`〔削除の取り消し〕・消しゴム）：履歴は、組の印の配列のスナップショット（上限 60）。組を空に戻すと、入力欄を閉じる（書きかけの文は、残す）。
-// 組に足せる上限は、`board/draw/tools.ts` の `limitOf`（サーバーと同じ定数）。**付箋ピンの文は、組の中の印が持つ**（`text`）：入力カードの欄で入れる（空のままは、送れない）。
+// 組に足せる上限は、`board/draw/tools.ts` の `limitOf`（サーバーと同じ定数）。読むのは `board/` の純粋な計算（向き：store → board。`board/` は値で `store/boardDraw` を読むが、循環しない）。**付箋ピンの文は、組の中の印が持つ**（`text`）：入力カードの欄で入れる（空のままは、送れない）。
 import { create } from 'zustand';
 import type { BoardFrame } from '../../shared/board';
 import type { BoardMark, BoardMarkColor, BoardMarkWidth, Thread } from '../../shared/types';
@@ -39,8 +39,6 @@ interface BoardDrawStore {
   tool: DrawTool;
   color: BoardMarkColor;
   width: BoardMarkWidth;
-  /** 線を描いている最中（Esc で捨てる） */
-  dragging: boolean;
   hist: History;
   setTool: (tool: DrawTool) => void;
   setColor: (color: BoardMarkColor) => void;
@@ -51,7 +49,6 @@ export const useBoardDraw = create<BoardDrawStore>()((set) => ({
   tool: 'select',
   color: 'red',
   width: 2,
-  dragging: false,
   hist: NO_HISTORY,
   setTool: (tool) => set((s) => (s.tool === tool ? s : { tool })),
   setColor: (color) => set({ color }),
@@ -68,7 +65,6 @@ let cancelHook: (() => void) | null = null;
 /** 描く層が、描き始めたときに登録する（Esc が、その線を捨てる）。`null`：描き終えた */
 export function setDragHook(cancel: (() => void) | null): void {
   cancelHook = cancel;
-  useBoardDraw.setState({ dragging: cancel !== null });
 }
 
 /** 描いている最中なら、その線を捨てて true（Esc の最初の段） */
@@ -192,5 +188,5 @@ export function redoDraft(ctx: FrameCtx): void {
 /** 試験用：道具と履歴を、初期値に戻す */
 export function resetBoardDraw(): void {
   cancelHook = null;
-  useBoardDraw.setState({ tool: 'select', color: 'red', width: 2, dragging: false, hist: NO_HISTORY });
+  useBoardDraw.setState({ tool: 'select', color: 'red', width: 2, hist: NO_HISTORY });
 }

@@ -86,6 +86,20 @@ test('newTopic（flow）：検査して、保存する形（キーの順・2 字
   expect(fs.existsSync(path.join(dirOf('fl'), 'pages', 'root', 'v1.md'))).toBe(false);
   expect(metaOf('fl').schema).toBe(3);
   expect(metaOf('fl').pages.root.kind).toBe('flow');
+  // 保存形のキーの順（Markdown・HTML・ボードのトピックの保存形は、board-golden が 1 バイト単位で固定している）
+  expect(Object.keys(metaOf('fl'))).toEqual([
+    'slug',
+    'title',
+    'source',
+    'createdAt',
+    'rev',
+    'round',
+    'closed',
+    'pending',
+    'pages',
+    'schema',
+  ]);
+  expect(Object.keys(metaOf('fl').pages.root)).toEqual(['title', 'parent', 'versions', 'createdAt', 'kind']);
 });
 
 test('newTopic（flow）：誤りは、400 で、フォルダも作らない（検査が先）。JSON でない・空・フローでない・未知のキー・子ページ（new は、ページが root だけ）', () => {

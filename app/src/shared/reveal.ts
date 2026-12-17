@@ -3,7 +3,7 @@
 // 利用者に見えない文を、コメントの下書きに入れて、AI に読ませないように。取り除かず、`\uXXXX`（BMP の外は `\u{XXXXX}`）にして、利用者が気づけるようにする。
 // 検査の段階（`parsePick`・`parseState`）で、**枠から来た文字列（selector・text・styles の値・state の文字列とキー）に、一度だけ**かける。保存・送信の形の検査（`parseFrameMeta`）も、同じ関数を通す
 // （すでに見える形のものは、そのまま：何度かけても同じ。サーバーは、画面を信用せず、もう一度かける）。長さの上限は、置き換えの前の長さで測る（`shownLength`）。
-// 検査（`htmlapp-bridge.ts`・`htmlpage-bridge.ts`）・コメントの位置の検査（`server/anchor.ts` の `normAnchor`）・比較画面・ページの要素の選択が、同じ関数を使う（DOM に触れない純粋な関数だけ）。
+// 複数の検査・位置の計算（枠の橋・コメントの位置・AI が書く入力）・比較画面・ページの要素の選択が、同じ関数を使う（DOM に触れない純粋な関数だけ）。
 import { flat } from './frame-check';
 
 /** `pick` の `selector`・`text` の長さの上限。橋のスクリプト（`server/appframe-bridge.ts`）が、送る前に、この値で切る（送り側と受け側が、同じ値を使う） */

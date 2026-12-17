@@ -34,7 +34,7 @@ export function loadImage(src: string, failure: string): Promise<HTMLImageElemen
 }
 
 /** 要素の、見えている背景色（親をたどって、最初の不透明でない色。なければ白）。ダークでも、画像の地を、画面の紙の色にする（暗い文字が、暗い地に沈まないように） */
-export function paperOf(el: Element): string {
+function paperOf(el: Element): string {
   for (let e: Element | null = el; e; e = e.parentElement) {
     const c = getComputedStyle(e).backgroundColor;
     if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c;

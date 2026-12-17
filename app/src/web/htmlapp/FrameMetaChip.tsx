@@ -8,7 +8,7 @@ import { frameMetaSummary } from '../../shared/htmlapp-bridge';
 import type { FrameMeta, FramePick } from '../../shared/types';
 
 /** 「枠から」の札：枠の中のコードが作った情報（要素・状態・画像）が入っているコメント。AI の文章・あなたの文章と、見分ける（F42・F45）。色だけに頼らず、文字で書く */
-export function FromFrame() {
+function FromFrame() {
   return (
     <span
       className="chip small fromframe"

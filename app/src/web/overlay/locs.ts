@@ -126,15 +126,10 @@ export function locBoxes(loc: ThreadLoc | undefined): Box[] {
     }
     case 'frame':
       return loc.shape === 'region' ? [] : frameRects(loc); // 範囲の枠は、基準の箱と比率で決まる（`locRegion`）
-    case 'flow': {
-      // フローのカード・線：キャンバスの上の要素の箱（同じ文書なので、そのまま測る）。窓の外へ動かした・隠れた・大きさのないものは、空
-      if (!loc.el.isConnected) return [];
-      const r = loc.el.getBoundingClientRect();
-      return visible(r) ? [r] : [];
-    }
+    case 'flow':
     case 'board': {
-      // ボードのフレーム：そのフレームの、いまの view での要素の箱（見えない・大きさのないもの、要素のない〔`placed` が偽〕ものは、空：最大表示の浮かぶカードは、窓の中央に出る）
-      if (!loc.placed || !loc.el.isConnected) return [];
+      // フローのカード・線／ボードのフレーム：キャンバスの上の要素の箱（同じ文書なので、そのまま測る）。窓の外へ動かした・隠れた・大きさのないものは、空。ボードは、要素のない〔`placed` が偽〕ものも空（最大表示の浮かぶカードは、窓の中央に出る）
+      if ((loc.kind === 'board' && !loc.placed) || !loc.el.isConnected) return [];
       const r = loc.el.getBoundingClientRect();
       return visible(r) ? [r] : [];
     }

@@ -4,7 +4,7 @@
 //
 // **位置**：現在のスライドの番号（0 始まり）だけ。スライドは、静止した 1 枚の絵：段階表示・動きはない。親が計算し（`nextSlide`・`prevSlide`）、`goto`（絶対の番号）で枠へ頼む。橋は、位置を計算しない。
 
-import { blockIndexAt, CANDIDATES_MAX, LOCATE_NEAR, normTitle, titleNear } from './anchor';
+import { blockIndexAt, titleMatches } from './anchor';
 import { alignById } from './diff';
 import { flat } from './frame-check';
 import { SLIDE_H, SLIDE_W } from './slide-stage';
@@ -168,23 +168,11 @@ export function locateSlide(ref: SlideRef, items: ReadonlyArray<Pick<SlideItem, 
     if (it.id === ref.id) ids.push(i);
   });
   if (ids.length === 1) return { state: 'found', index: ids[0] as number, candidates: [] };
-  const title = typeof ref.title === 'string' ? normTitle(ref.title) : '';
-  if (title) {
-    const same: number[] = [];
-    items.forEach((it, i) => {
-      if (normTitle(it.title) === title) same.push(i);
-    });
-    if (same.length === 1) return { state: 'moved', index: same[0] as number, candidates: [] };
-  }
-  const near: Array<{ i: number; score: number }> = [];
-  if (title) {
-    items.forEach((it, i) => {
-      const score = titleNear(title, it.title);
-      if (score >= LOCATE_NEAR) near.push({ i, score });
-    });
-  }
-  near.sort((a, b) => b.score - a.score || a.i - b.i);
-  const candidates = near.slice(0, CANDIDATES_MAX).map((x) => x.i);
+  const { same, near: candidates } = titleMatches(
+    ref.title,
+    items.map((it) => it.title),
+  );
+  if (same.length === 1) return { state: 'moved', index: same[0] as number, candidates: [] };
   const at = typeof ref.n === 'number' && Number.isInteger(ref.n) ? ref.n - 1 : -1;
   if (candidates.length > 0) {
     const byPos = candidates.includes(at) ? at : (candidates[0] as number);

@@ -5,7 +5,7 @@
 // `e.source` が、**この画面が置いた枠の `contentWindow` のどれか**でなければ、捨てる（ほかの窓・別のタブ・添付画像のプレビューなどの iframe は、受けない）。
 // その枠の高さだけを変える（1 つの枠が、別の枠の高さを、変えられない）。値は、厳密な形・数・上下限を確かめる。固定の高さ（`height=480`）の枠は、報告を無視する。
 // メッセージの受け口は、ドキュメントで 1 つ（枠が 1 つ以上あるあいだだけ、付ける：参照カウント）。後始末は、`releaseApps`（本文を描き直す前・本文が消えるとき）。
-// 書き戻し（F42）：枠 → 画面の `pick`（利用者が、要素を選んだとき）・`state`（`rikai.state(obj)`）・`pick-cancel`・`esc`（F43・F44 の画面の枠だけ）は、検査して受ける。**`pick` は、その枠が、選択モード（利用者が、ボタンを押した）のときだけ**受ける
+// 書き戻し（F42）：枠 → 画面の `pick`（利用者が、要素を選んだとき）・`state`（`rikai.state(obj)`）・`pick-cancel`・`esc`（個別表示 F43・比べる画面 F44・HTML ページの枠だけ）は、検査して受ける。**`pick` は、その枠が、選択モード（利用者が、ボタンを押した）のときだけ**受ける
 // （枠のコードが、利用者の操作なしに、下書きを作れない）。値は、`shared/htmlapp-bridge.ts` の検査を通ったものだけ。枠ごとの最新の `state` は、メモリだけに持つ（保存しない）。
 // 枠の画像（`snapshot-req` → `snapshot`）：範囲選択の画像（F25）に枠が入るとき、枠自身に、自分の見た目を画像にさせる。応答は、**こちらが出した id の、その枠からの、1 回だけ**を受ける
 // 以下、状態は `frameState.ts`・登録簿は `frameRegistry.ts`・選択モードの Esc は `framePick.ts`・画像の検査は `frameSnapshot.ts`。
@@ -42,7 +42,7 @@ export interface FrameHandlers {
    */
   pagePick?: (data: unknown) => { pick: PickInfo; block: PickBlock | null } | null;
   /**
-   * 枠の中の Esc（検査済み。頻度の上限つき）。**個別表示の枠（F43）と、版を並べて比べる画面の枠（F44）だけが渡す**：本文の枠は、渡さない（枠の Esc は、何もしない）。
+   * 枠の中の Esc（検査済み。頻度の上限つき）。**個別表示の枠（F43）・版を並べて比べる画面の枠（F44）・HTML ページの枠（`PageFrame.tsx` の `pageHandlers`：最大表示のときだけ効く）が渡す**：HTML アプリの本文の枠は、渡さない（枠の Esc は、何もしない）。
    * 枠のコードが、偽の `esc` を送れば、その画面が閉じる（閉じるだけ：データには触れない。個別表示と同じ）
    * 選択モードの Esc は、橋が `pick-cancel` で知らせる（ここへは、来ない）
    */
@@ -341,7 +341,7 @@ export function registerFrame(
         setPicking(false); // 1 つ選ぶと、終わる（続けて届いても、受けない：洪水で、下書きが増えない）
         handlers.onPick?.(pick, stateJson);
       } else if (type === 'esc') {
-        if (!handlers.onEsc || !parseEsc(data)) return; // 個別表示・比べる画面の枠だけ。形の検査
+        if (!handlers.onEsc || !parseEsc(data)) return; // 個別表示・比べる画面・HTML ページの枠だけ。形の検査
         if (!escRate.allow()) return; // 頻度の上限
         handlers.onEsc();
       } else if (type === 'pick-cancel') {

@@ -116,3 +116,17 @@ export function cliResult(
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
+
+/** `dir` の下の全ファイル（相対パス → 中身の文字。名前順）。「何も書かれなかった」ことの確認・保存形の golden が使う。画像などの中身を、文字に直して失わないよう比べるときは、`encoding` に `latin1` */
+export function treeText(dir: string, encoding: BufferEncoding = 'utf8'): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (d: string): void => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (e.isFile()) out[path.relative(dir, f)] = fs.readFileSync(f, encoding);
+    }
+  };
+  walk(dir);
+  return out;
+}

@@ -2,8 +2,8 @@
 // マウスを置く（フォーカスが入る）と、画像の右下に「書き込み」のボタンが出る（タッチ端末では、いつも出ている）。
 // **作り**：押せる本体（`.bd-card-main`）は、題・説明・メモ・札の部分。カード全体は、その `::after` が覆う（ボタンの中に、ボタンを入れない：画像の上の「フォーカスで開く」は、画像の箱の中の、別のボタン）。
 // 題・説明・メモは、**React の文字**として出す（`innerHTML` を使わない：AI の文字）。クラス名は、列挙の表から引く（`lib/boardNames.ts`）。
-// コメント（BD2）：画像の右上に、コメントの数の札（`FrameBadge`：未送信＝琥珀・送信済み＝青・解決済み＝灰。押すと、そのフレームの最初のコメントを開く）・札の行（`.bd-chips`）に「3 件」「わかった」「AI の質問」・マウスを置くと、「コメント」（フレーム全体へ）。
-// 入力欄を開いている対象のカードは、点線の枠（`pending`）。BD3：書き込み（`draw`）の view を開くボタンは、「書き込み」。
+// コメント：画像の右上に、コメントの数の札（`FrameBadge`：未送信＝琥珀・送信済み＝青・解決済み＝灰。押すと、そのフレームの最初のコメントを開く）・札の行（`.bd-chips`）に「3 件」「わかった」「AI の質問」・マウスを置くと、「コメント」（フレーム全体へ）。
+// 入力欄を開いている対象のカードは、点線の枠（`pending`）。書き込み（`draw`）の view を開くボタンは、「書き込み」。
 import { Layers, MessageSquare, Pencil, Volume2 } from 'lucide-react';
 import { memo } from 'react';
 import type { BoardAspect, BoardFrame } from '../../shared/board';
@@ -110,7 +110,7 @@ export const FrameCard = memo(function FrameCard({
           {n}
         </span>
         <FrameBadge mark={mark} onOpen={(tid) => onBadge(id, tid)} />
-        {/* 右下の 2 つのボタン：「書き込み」（BD1：`.bd-quick`）が先（Tab の順）・「コメント」（BD2）は、その左に見せる（`row-reverse`） */}
+        {/* 右下の 2 つのボタン：「書き込み」（`.bd-quick`）が先（Tab の順）・「コメント」は、その左に見せる（`row-reverse`） */}
         <span className="bd-qrow">
           <span className="bd-quick">
             <button type="button" title={BOARD_TEXT.focusOpenTitle} onClick={() => onOpen(id)}>

@@ -17,7 +17,7 @@ import { barPosition, blockBarSpot, inBand, probeX, selBarSpot } from './geometr
 import { anchorFromSelection } from './selection';
 
 /** ブロックのバーが、ポインターが帯を出てから、消えるまでの遅れ（ms） */
-export const BLOCK_BAR_HIDE_MS = 350;
+const BLOCK_BAR_HIDE_MS = 350;
 
 type BarMode = 'sel' | 'blk';
 interface Bar {

@@ -29,8 +29,8 @@
 import { APP_CSP } from '../../../shared/htmlapp-csp';
 import { BASE_STYLE } from '../../../shared/htmlapp-theme';
 import { SLIDE_H, SLIDE_W } from '../../../shared/slide-stage';
-import { DECK_BAR_H, DECK_CARD_MAX, isCspMeta, metaCsp, metaTag, THEME_BUTTON_ID, themeButton } from './exportCommon';
-import { STANDALONE_DECK_SCRIPT, STANDALONE_HOST_SCRIPT } from './exportStandaloneScript';
+import { auditCharsetWindow, isCspMeta, metaCsp, metaTag, THEME_BUTTON_ID, themeButton } from './exportCommon';
+import { DECK_BAR_H, DECK_CARD_MAX, STANDALONE_DECK_SCRIPT, STANDALONE_HOST_SCRIPT } from './exportStandaloneScript';
 
 /** 書き出した文書の最初の子の CSP：サーバーが枠に付ける CSP（`APP_CSP`）から、`<meta>` で効く指示だけ（`sandbox`・`frame-ancestors`・報告先を除く） */
 export const STANDALONE_CSP = metaCsp(APP_CSP);
@@ -68,7 +68,7 @@ export interface StandaloneParts {
 }
 
 /** スライドの CSS の `<style>` の `id`・操作帯の `id`（実行部が、`getElementById` で探す） */
-export const DECK_STYLE_ID = 'rk-deck';
+const DECK_STYLE_ID = 'rk-deck';
 export const DECK_BAR_ID = 'rk-deck-bar';
 
 const DECK_K = 'var(--rk-k,1)';
@@ -143,7 +143,7 @@ export const STANDALONE_DECK_STYLE = [
  * スライドの操作帯（`<div id="rk-deck-bar">`）：◀ 戻る・「n / N」・次へ ▶・全部を縦に並べる（縦に並べている間は「1 枚ずつ見る」：実行部が、文言・`aria-label`・`aria-pressed` を変える）。ボタンは、文字で名前を持つ（`aria-label`）。動作は、実行部（`STANDALONE_DECK_SCRIPT`）。
  * 実行部が動くまで、見えない（CSS：`html[data-rk-deck]` が付くまで `display:none`）。**文書の骨組み（`auditStandaloneExport`）が、この形と完全に一致することを求める**
  */
-export function deckBar(doc: Document): HTMLElement {
+function deckBar(doc: Document): HTMLElement {
   const bar = doc.createElement('div');
   bar.id = DECK_BAR_ID;
   bar.setAttribute('role', 'group');
@@ -208,11 +208,6 @@ export function buildStandaloneDocument(source: string, parts: StandaloneParts):
   return doc;
 }
 
-/** ファイルの先頭から、文字コードの `<meta>` までの上限（バイト）。これを超えると、ブラウザが、文字コードを見つけられない（HTML の仕様：先頭の 1024 バイト） */
-const CHARSET_WINDOW = 1024;
-/** 書き出した文字列の中の、`<head>` の最初の 2 つの子（CSP・文字コード）の、シリアライズした形：この終わりが、ファイルの先頭の 1024 バイト以内にあること（資料の `<html>` の属性が、先頭を押し下げていない） */
-const HEAD_START = `<head><meta http-equiv="Content-Security-Policy" content="${STANDALONE_CSP}"><meta charset="utf-8">`;
-
 /**
  * 書き出した HTML（文字列）の検査。問題の説明を返す（空なら、安全）。**説明に、文書の中身を入れない**（N6）。見るもの（資料自身の `<script>`・属性・CSS は、見ない）：
  *   - `<head>` の最初の子が、CSP の `<meta>`（`STANDALONE_CSP` と完全に一致・属性は `http-equiv` と `content` だけ）・2 番目が、文字コード（`utf-8`）で、ファイルの先頭の 1024 バイト以内
@@ -240,9 +235,7 @@ export function auditStandaloneExport(html: string, follows: boolean, deck = fal
   const charset = kids[1];
   if (charset?.tagName !== 'META' || charset.getAttribute('charset') !== 'utf-8' || charset.attributes.length !== 1)
     problems.add('文字コードの <meta> が、2 番目の子ではありません');
-  const start = html.indexOf(HEAD_START);
-  if (start < 0 || new TextEncoder().encode(html.slice(0, start + HEAD_START.length)).length > CHARSET_WINDOW)
-    problems.add('文字コードの <meta> が、ファイルの先頭の 1024 バイト以内にありません');
+  auditCharsetWindow(html, STANDALONE_CSP, (s) => void problems.add(s)); // 資料の `<html>` の属性が、先頭を押し下げていない
   const hosts = [...doc.querySelectorAll('script')].filter((s) => s.textContent === STANDALONE_HOST_SCRIPT);
   if (hosts.length !== (follows ? 1 : 0)) problems.add('外観のスクリプトの数が、想定と違います');
   if (follows) {

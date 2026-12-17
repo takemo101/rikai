@@ -1,4 +1,5 @@
-// コメントの範囲のタブ（スライドの「このスライド／すべて」・フローの「選んだもの／すべて」・ボードの「このフレーム／すべて」）。`dataAttr`：e2e が選ぶ印（`data-slfilter`・`data-flfilter`・`data-bdfilter`）。
+// コメントの範囲のタブ：3 種類のページ（スライド・フロー・ボード）で共通。クラス名 `slfilter` は、スライド専用だった頃の名残（試験・e2e が選ぶので改名しない）。
+// （スライドの「このスライド／すべて」・フローの「選んだもの／すべて」・ボードの「このフレーム／すべて」）。`dataAttr`：e2e が選ぶ印（`data-slfilter`・`data-flfilter`・`data-bdfilter`）。
 import type { ReactNode } from 'react';
 
 export interface ScopeTab<K extends string> {

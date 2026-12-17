@@ -63,6 +63,17 @@ test('quoteOf：選んだ文があれば、それ。なければ位置の名前�
   expect(quoteOf({ anchor: { ...base, quote: '', label: '範囲：実行できる枠 1' } })).toBe('範囲：実行できる枠 1');
 });
 
+test('quoteOf：文もラベルもないボードのコメント（AI 起点）は、フレームの手がかり。文・ラベルがあれば、そちらが先', () => {
+  const base = { blockId: 'b', blockHash: 'h', blockTag: 'DIV', blockText: '', prefix: '', suffix: '', label: '' };
+  const board = { frame: { id: 'f1', n: 2, title: '導入', image: 'a.png' } };
+  expect(quoteOf({ anchor: { ...base, quote: '', board } })).toBe('フレーム 2：導入');
+  expect(quoteOf({ anchor: { ...base, quote: '', board: { frame: { id: 'f9', image: 'a.png' } } } })).toBe(
+    'フレーム：f9',
+  );
+  expect(quoteOf({ anchor: { ...base, quote: '', label: '手書き', board } })).toBe('手書き');
+  expect(quoteOf({ anchor: { ...base, quote: '選んだ文', board } })).toBe('選んだ文');
+});
+
 test('answerOf：質問への、いちばん新しい回答。別の質問への回答は、返さない', () => {
   const q1 = ask('q1');
   const t = T([q1, ask('q2'), ans('a1', 'q1', false), ans('a2', 'q1', true), ans('a3', 'q2', true)]);

@@ -1,10 +1,10 @@
 // ボード（F78）の、クラス名と大きさの表。**枠の縦横比（`aspect`）は、検査済みの列挙**（`shared/board.ts`）：画面は、**表から引く**（AI の文字から、クラス名・属性・CSS を作らない。`lib/flowNames.ts` と同じ流儀）。
-// 画面（`board/`・`layout/FrameList`）と、書き出し（BD4）が、同じ表を使う。
+// 画面（`board/`・`layout/FrameList`）と、書き出しが、同じ表を使う。
 import type { BoardAspect } from '../../shared/board';
 
 /**
- * ボードの view：`grid`＝グリッド・`strip`＝ストリップ・`draw`＝フォーカス（書き込み：BD3 が道具を足す。BD1 では読むだけ）・`compare`＝比較（画像の版の見比べ）。メモリだけ（再読み込みで、グリッドに戻る）。
- * 画面（`board/`・`store/boardSel.ts`）と書き出し（BD4：グリッド・ストリップ・フォーカスだけ）が、同じ名前を使う
+ * ボードの view：`grid`＝グリッド・`strip`＝ストリップ・`draw`＝フォーカス（書き込み：道具の帯と描く層がある）・`compare`＝比較（画像の版の見比べ）。メモリだけ（再読み込みで、グリッドに戻る）。
+ * 画面（`board/`・`store/boardSel.ts`）と書き出し（グリッド・ストリップ・フォーカスだけ）が、同じ名前を使う
  */
 export const BOARD_VIEWS = ['grid', 'strip', 'draw', 'compare'] as const;
 export type BoardView = (typeof BOARD_VIEWS)[number];

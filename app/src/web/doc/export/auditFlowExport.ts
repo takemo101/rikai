@@ -16,7 +16,7 @@ import { PAGE_ID } from '../../../shared/types';
 import { CARD_H, CARD_W, type Rect } from '../../flow/laid';
 import { PURIFY } from '../render/markdown';
 import { sanitizeMath } from '../render/math';
-import { isCspMeta } from './exportCommon';
+import { type ExportInfo, el } from './exportChrome';
 import { DOC_ISLAND, DOC_NOTES, type DocNote, isDocClass, isIslandClass } from './exportFlowClasses';
 import {
   barEl,
@@ -25,8 +25,6 @@ import {
   colsEl,
   edgeEl,
   edgesSvg,
-  html as el,
-  type FlowExportInfo,
   flowtopEl,
   labelEl,
   linksEl,
@@ -39,6 +37,7 @@ import {
 } from './exportFlowDom';
 import { CARD_HASH_PREFIX, FLOW_IDS, STANDALONE_FLOW_SCRIPT } from './exportFlowScript';
 import { FLOW_CSP, FLOW_SCREEN_STYLE_ID, FLOW_STYLE, FLOW_STYLE_ID } from './exportFlowStyle';
+import { auditHeadMeta, auditHeadStart, auditTail, CSS_BAD, kidsOf } from './exportShell';
 import { IMAGE_DATA_URL } from './exportZip';
 
 /** 書き出した子ページ 1 つぶんの、検査の材料：ページの ID・題・本文を入れなかった理由（入れたなら null） */
@@ -48,19 +47,12 @@ export interface FlowDocMeta {
   note: DocNote | null;
 }
 
-/** ファイルの先頭から、文字コードの `<meta>` までの上限（バイト）：これを超えると、ブラウザが、文字コードを見つけられない */
-const CHARSET_WINDOW = 1024;
-const HEAD_START = `<head><meta http-equiv="Content-Security-Policy" content="${FLOW_CSP}"><meta charset="utf-8">`;
-
 const NUM = '-?\\d+(?:\\.\\d+)?';
 const BOX_RE = new RegExp(`^left:(${NUM})px;top:(${NUM})px;width:(${NUM})px;height:(${NUM})px$`);
 const VB_RE = new RegExp(`^(${NUM}) (${NUM}) (${NUM}) (${NUM})$`);
 const PATH_RE = /^[MLCz0-9 .,-]*$/;
 const CARD_LINK_RE = new RegExp(`^${CARD_HASH_PREFIX}(${FLOW_ID.source.slice(1, -1)})$`); // `FLOW_ID` の `^`・`$` を除いた本体
 
-/** 外へ読みに行く CSS の記述（`url(` は、`#`・`data:` の先だけ許す）・古い実行の記述 */
-const CSS_BAD =
-  /@import|expression\(|javascript:|(?<![\w-])behavior\s*:|-moz-binding|url\(\s*(?!["']?(?:data:|#))|(?<![\w-])(?:-webkit-)?(?:image-set|image|src|cross-fade|element|paint)\(/i;
 /** 子ページの図の CSS（`<style>`・`style` 属性）：上に加えて、`\`（CSS のエスケープ：`u\72l(`・`@\69mport` は、`url(`・`@import` と同じ意味になり、上の文字の検査をすり抜ける）は、持たせない */
 const CSS_BAD_DOC = new RegExp(`${CSS_BAD.source}|\\\\`, 'i');
 
@@ -84,7 +76,6 @@ const nameOf = (s: string): string =>
     .replace(/[^a-z0-9:-]/g, '')
     .slice(0, 24);
 
-const kidsOf = (e: Element): Element[] => [...e.children];
 const nums = (m: RegExpExecArray | null): number[] | null => (m ? m.slice(1).map(Number) : null);
 
 /** 子ページの領域で、あってはならない要素（小文字）。`style`・`foreignobject` は、図の中だけ（別に調べる） */
@@ -225,7 +216,7 @@ function auditDocBody(root: Element, linkable: ReadonlySet<string>, report: (s: 
 export function auditFlowExport(
   html: string,
   flow: Flow,
-  info: FlowExportInfo,
+  info: ExportInfo,
   docs: readonly FlowDocMeta[] = [],
 ): string[] {
   const problems = new Set<string>();
@@ -243,37 +234,9 @@ export function auditFlowExport(
     bad(
       '<head> の子が、想定の 8 つ（CSP・文字コード・viewport・generator・題・スクリプト・規則・定数のスタイル）ではありません',
     );
-  const [csp, charset, viewport, generator, title, script, screen, style] = kids;
-  if (
-    !csp ||
-    doc.head.firstChild !== csp ||
-    csp.localName !== 'meta' ||
-    !isCspMeta(csp) ||
-    csp.getAttribute('content') !== FLOW_CSP ||
-    csp.getAttributeNames().sort().join() !== 'content,http-equiv'
-  )
-    bad('CSP の <meta> が、<head> の最初の子ではないか、定数と一致しません');
-  if (charset?.localName !== 'meta' || charset.getAttribute('charset') !== 'utf-8' || charset.attributes.length !== 1)
-    bad('文字コードの <meta> が、2 番目の子ではありません');
-  const start = html.indexOf(HEAD_START);
-  if (start < 0 || new TextEncoder().encode(html.slice(0, start + HEAD_START.length)).length > CHARSET_WINDOW)
-    bad('文字コードの <meta> が、ファイルの先頭の 1024 バイト以内にありません');
-  if (
-    viewport?.localName !== 'meta' ||
-    viewport.getAttributeNames().sort().join() !== 'content,name' ||
-    viewport.getAttribute('name') !== 'viewport' ||
-    viewport.getAttribute('content') !== 'width=device-width, initial-scale=1'
-  )
-    bad('viewport の <meta> が、想定と違います');
-  if (
-    generator?.localName !== 'meta' ||
-    generator.getAttributeNames().sort().join() !== 'content,name' ||
-    generator.getAttribute('name') !== 'generator' ||
-    !/^rikai \S{1,40}$/.test(generator.getAttribute('content') ?? '')
-  )
-    bad('generator の <meta> が、想定と違います');
-  if (title?.localName !== 'title' || title.attributes.length || title.textContent !== info.title)
-    bad('<title> が、想定と違います');
+  const [, , , , , script, screen, style] = kids;
+  auditHeadStart(doc, html, FLOW_CSP, bad);
+  auditHeadMeta(kids, info, bad);
   // スクリプト：定数と完全に一致する 1 つだけ（`<head>` の 6 番目・属性なし）
   const scripts = [...doc.querySelectorAll('script')];
   if (scripts.length !== 1) bad('スクリプトが、1 つではありません');
@@ -293,14 +256,9 @@ export function auditFlowExport(
     bad('定数の <style> が、8 番目の子ではないか、定数と一致しません');
   if (doc.querySelectorAll('style').length !== 2 + doc.querySelectorAll('svg style').length)
     bad('<style> の数が、想定と違います');
-  if (doc.querySelector('base, link, meta[http-equiv="refresh" i]')) bad('<base>・<link>・<meta refresh> があります');
-  const comments = doc.createTreeWalker(doc, NodeFilter.SHOW_COMMENT);
-  if (comments.nextNode()) bad('コメントがあります');
+  const main = auditTail(doc, bad);
 
   // ---- フローの領域：同じ関数で作り直した要素と、突き合わせる ----
-  const stray = [...doc.body.childNodes].some((n) => n.nodeType !== 1 && !(n.nodeType === 3 && !n.textContent?.trim())); // `</html>` のあとの改行は、パーサーが `<body>` の末尾に入れる：空白だけの文字は、許す
-  if (doc.body.attributes.length) bad('<body> の属性が、想定と違います');
-  const main = doc.body.children.length === 1 && !stray ? doc.body.children[0] : undefined;
   const [header, cols, modal, links] = main ? kidsOf(main) : [];
   if (
     main?.localName !== 'main' ||

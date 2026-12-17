@@ -256,7 +256,7 @@ export function FlowCanvas({
   }, []);
   const pickCard = useCallback((id: string) => pick({ kind: 'card', id }), [pick]);
   const pickEdge = useCallback((id: string) => pick({ kind: 'edge', id }), [pick]);
-  // 番号の丸を押した：そのカード・線を選び、最初のコメントを開く（最大表示では、その場の浮かぶカードで）
+  // 番号の丸を押した：そのカード・線を選び、最初のコメントを開く（最大表示・ボードの書き込みでは、その場の浮かぶカードで。通常の表示では何もしない）
   const pickMark = useCallback((key: FlowKey, first: string): void => {
     if (dragged.current) return;
     useFlowSel.getState().select(key);
@@ -264,7 +264,7 @@ export function FlowCanvas({
     if (!t) return;
     const ui = useUi.getState();
     ui.focusThread(t);
-    if (ui.max) ui.openPop(t.id);
+    ui.openPop(t.id);
   }, []);
   const regCard = useCallback((id: string, el: HTMLElement | null): void => {
     if (el) els.current.card.set(id, el);

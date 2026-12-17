@@ -1,10 +1,10 @@
 // ボードのページ（F78）の、画面の状態の置き場（Zustand）：描いているボード（検査済み）・いまのフレーム（`cur`）・view・前の view（Esc で戻る先）・左の一覧から「見える所へ」と頼まれたフレーム（`reveal`）・比較の選び・仕切りの位置・ストリップで見せる画像の版・ページごとの覚え（メモリ：保存しない）。
 // 置き場の理由（`docs/architecture.md`〔状態の所有〕）：**書き込みは、このファイルの関数だけ**（外から `setState` で書かない：`reveal` の連番を、1 か所で保つ）。読むのは、本文（`board/`）・左の一覧（`layout/FrameList`）。
-// 左の一覧は、本文の純粋な計算（`board/`）を読む：向きは 1 方向（`board/` は `layout/`・`panel/` を import しない）。このストアが、状態をつなぐ（`flowSel.ts` と同じ）。
-// 書き込みの状態（道具・色・太さ・描いている線・元に戻す／やり直す）は、BD3 の別のストア（`store/boardDraw.ts`）。右のパネルの絞り込み（`filter`：BD2）はここ。選んでいるコメント・印は、`ui.active`（既存：Markdown・フローと同じ）。
+// 左の一覧は、本文の純粋な計算（`board/`）を読む：向きは 1 方向（`board/` は `layout/`・`panel/` を import しない）。このストアは `board/` の純粋な計算（型・`compareMath`）を読む（向き：store → board。`board/` は値で `store/boardDraw` を読むが、循環しない）。このストアが、状態をつなぐ（`flowSel.ts` と同じ）。
+// 書き込みの状態（道具・色・太さ・元に戻す／やり直す）は、別のストア（`store/boardDraw.ts`）。右のパネルの絞り込み（`filter`）はここ。選んでいるコメント・印は、`ui.active`（既存：Markdown・フローと同じ）。
 // **覚え**（`slug/page` ごと・メモリ）：view・いまのフレーム・比べ方・選びを、別のページへ移って戻ったときに戻す。保存しない（再読み込みで、グリッドに戻る）。
 import { create } from 'zustand';
-import type { Board } from '../../shared/board';
+import type { Board, BoardFrame } from '../../shared/board';
 import type { PairSel } from '../board/compareMath';
 import { DIVIDER_DEFAULT } from '../board/compareMath';
 import type { BoardView } from '../lib/boardNames';
@@ -148,8 +148,10 @@ export const useBoardSel = create<BoardStore>()((set, get) => {
         });
         return;
       }
-      commit({ cur: hasFrame(board, s.cur) ? s.cur : first });
-      set({ key, board });
+      // `cur` は、いまの版の `board` にあるものだけ：`subscribe` が、古い `board` に `cur` がない状態を見ないよう、1 回の `set` で書く
+      const cur = hasFrame(board, s.cur) ? s.cur : first;
+      remember(page, { cur });
+      set({ cur, key, board });
     },
     retract: (page) => {
       if (get().page === page) set(EMPTY);
@@ -221,3 +223,13 @@ export const resetBoardSel = (): void => {
   revealSeq = 0;
   useBoardSel.setState({ ...EMPTY, filter: 'frame' });
 };
+
+/** いまのフレーム：添字・フレーム・数。`cur` がボードになければ（まだ入っていない）先頭。ボードは、1 つ以上のフレームを持つ（検査済み） */
+export function useCurFrame(board: Board): { i: number; frame: BoardFrame; n: number } {
+  const cur = useBoardSel((s) => s.cur);
+  const i = Math.max(
+    0,
+    board.frames.findIndex((f) => f.id === cur),
+  );
+  return { i, frame: board.frames[i] as BoardFrame, n: board.frames.length };
+}

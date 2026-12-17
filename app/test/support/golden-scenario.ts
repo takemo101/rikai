@@ -1,11 +1,11 @@
 // 保存形の golden の場面：Markdown・HTML のトピックを、決まった時刻・決まった操作で作り、保存したファイルの文字を、そのまま返す。
-// **フローモード（F77）を足す前の実装が出した文字**を、`test/server/flow-golden.test.ts` が、1 バイトも変わらないことの基準にする（基準の文字は、足す前の実装で、この関数を動かして得た）。
+// **フローモード（F77）を足す前の実装が出した文字**を、`test/server/board-golden.test.ts`（`golden-board-scenario.ts` 経由）が、1 バイトも変わらないことの基準にする（基準の文字は、足す前の実装で、この関数を動かして得た）。
 // 資料・コメントは、作り物。時刻は、呼ぶ側が固定する（`vi.setSystemTime`）。
-import fs from 'node:fs';
 import path from 'node:path';
 import { createActions } from '../../src/server/actions';
 import { createAgent } from '../../src/server/agent';
 import { createStore } from '../../src/server/store';
+import { treeText } from '../server/helpers';
 
 const DECK =
   '<!doctype html><html><head><title>図解</title></head><body>\n<section class="slide" data-slide-id="s1"><h1>題</h1><p>本文です。</p></section>\n</body></html>\n';
@@ -24,17 +24,9 @@ const anchor = (over: Record<string, unknown> = {}) => ({
 
 /** 保存したファイルの、相対パス → 文字（一時のプロジェクトの場所は `<ROOT>` に置き換える：round に、絶対パスが入るため） */
 export function goldenFiles(root: string, slug: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  const base = path.join(root, '.rikai', slug);
-  const walk = (dir: string): void => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else out[path.relative(base, p)] = fs.readFileSync(p, 'utf8').split(root).join('<ROOT>');
-    }
-  };
-  walk(base);
-  return out;
+  const files = treeText(path.join(root, '.rikai', slug));
+  for (const [file, text] of Object.entries(files)) files[file] = text.split(root).join('<ROOT>');
+  return files;
 }
 
 /** Markdown のトピックと、HTML のトピック（スライドのコメント・要素のコメント）を作り、操作する。`root` の下の `.rikai/` に書く */

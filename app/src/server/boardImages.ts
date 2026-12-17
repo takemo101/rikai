@@ -32,26 +32,10 @@ interface ImageInfo {
   kind: 'png' | 'jpg' | 'gif' | 'webp';
 }
 
-/**
- * 画像の検査の結果を、プロセスの中で覚える：鍵は、実体のパス・大きさ・更新時刻・状態の変更時刻（`ctime`：`utimes` で偽装できない）・inode（同じ画像を、続けて `apply` するとき、ハッシュを計算し直さない）。
- * 読んだ結果だけで、ファイルの中身は持たない。数が増えすぎたら、全部捨てる
- */
-const cache = new Map<string, ImageInfo | string>();
-const CACHE_MAX = 512;
 const HASH_LEN = 16;
 
-/** 画像 1 つを検査して、`asset` の元を返す。断る理由は、文字（呼ぶ側が、位置を付けて `errs` に積む） */
+/** 画像 1 つを検査して、`asset` の元を返す。断る理由は、文字（呼ぶ側が、位置を付けて `errs` に積む）。呼ぶのは `rikai apply`／`rikai new` の 1 回きりのプロセスだけなので、結果は覚えない */
 function inspect(file: string, st: fs.Stats): ImageInfo | string {
-  const key = `${file}\0${st.size}\0${st.mtimeMs}\0${st.ctimeMs}\0${st.ino}`;
-  const hit = cache.get(key);
-  if (hit !== undefined) return hit;
-  const res = inspectUncached(file, st);
-  if (cache.size >= CACHE_MAX) cache.clear();
-  cache.set(key, res);
-  return res;
-}
-
-function inspectUncached(file: string, st: fs.Stats): ImageInfo | string {
   if (st.size > BOARD_IMAGE_MAX_BYTES) return `${BOARD_IMAGE_MAX_BYTES / 1024 / 1024}MB を超えています`;
   let buf: Buffer;
   try {

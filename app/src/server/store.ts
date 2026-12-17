@@ -8,7 +8,7 @@ import { FRESH_MAX, type Fresh, freshOf } from '../shared/fresh'; // 新着の�
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページの、1 版の大きさの上限（UTF-8 のバイト数）
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import { type Meta, PAGE_ID, type PageInfo, type PageKind, type Thread, type ThreadsFile } from '../shared/types';
-import { deriveBoard } from './board'; // ボード（F78）の検査と、保存する文字
+import { deriveBoard } from './boardImages'; // ボード（F78）の検査と、保存する文字
 import { HttpError, now, readJSON, sleepSync, writeJSON } from './util';
 import { trackWrites, type Written } from './written';
 
@@ -64,6 +64,8 @@ export interface Store {
   saveThreads(slug: string, t: ThreadsFile): void;
   /** ページの、ある版のファイル：Markdown のページは `vN.md`・HTML のページは `vN.html`・フローのページは `vN.flow.json`・ボードのページは `vN.board.json`（`meta.pages[page].kind`） */
   pageFileOf(meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string;
+  /** ページの、ある版のファイルの文字（ファイルがなければ null：ほかの失敗は、握り潰さずに投げる）。読んだあとの解釈（`readBoard`・`readFlow`・`indexHtml`）は、呼ぶ側 */
+  readPageText(meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string | null;
   /** ページの情報（なければ null）。ページ名は、外から来る：`Object.prototype` の名前（`constructor` など）は、ページではない */
   pageOf(meta: Pick<Meta, 'pages'>, page: string): PageInfo | null;
   /** 「トピック→ページ→版の範囲」の検査（読む経路が共通で使う）：読める版なら `{ meta, pg }`・ページか版がなければ null（見つからないときの見せ方は、呼ぶ側が決める）。トピックがなければ、`loadMeta` が 404 を投げる */
@@ -125,7 +127,7 @@ export const kindEntry = (kind: PageKind): { kind?: Exclude<PageKind, 'md'> } =>
  * フロー（`flow`）のページの、新しい版の本文：Flow JSON の**文字**を検査して、保存する形にする（境界は、ここ。`new`）。
  * 誤りは、すべて集めて 400（ページの種類は `flow`・子ページ `cards[].page` は、まだ存在しない：`new` は、ページが `root` だけ）
  */
-export function flowBodyOf(text: string, self: string): string {
+function flowBodyOf(text: string, self: string): string {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -143,7 +145,7 @@ export function flowBodyOf(text: string, self: string): string {
  * ボード（`board`）のページの、新しい版の本文：Board JSON の**文字**を検査して、保存する形にする（境界は、ここ。`new`）。
  * **画像は、`assets/`（`assetsDir`）に、すでにあるものだけ、`apply` と同じに検査して、`asset` を付ける**（`deriveBoard`：不正な画像は 400）。**まだない画像は許す**（`asset` なし：あとで置いて、`apply` で付く）。誤りは、すべて集めて 400
  */
-export function boardBodyOf(text: string, assetsDir: string): string {
+function boardBodyOf(text: string, assetsDir: string): string {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -246,6 +248,14 @@ export function createStore(root: string): Store {
   };
   const pageFileOf = (meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string =>
     path.join(tdir(meta.slug), 'pages', page, `v${v}.${pageExt(meta.pages[page]?.kind)}`);
+  const readPageText = (meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string | null => {
+    try {
+      return fs.readFileSync(pageFileOf(meta, page, v), 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+      return null;
+    }
+  };
 
   // 変更はすべてここを通す。fn が投げても、保存が失敗しても、書いたもの（`fn` が `written` で書いたファイル・保存済みの threads.json）を戻す：何も書かない。
   // meta.json は、最後に置く（置けなければ、元のまま：writeJSON は、一時ファイルを rename する）
@@ -381,6 +391,7 @@ export function createStore(root: string): Store {
     loadThreads,
     saveThreads,
     pageFileOf,
+    readPageText,
     pageOf,
     pageVersionOf,
     mutate,
