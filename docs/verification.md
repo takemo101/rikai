@@ -2660,6 +2660,84 @@ F73〜F77 の行は、2026-12-16（5 回目の見直し）に足した（出ど�
 
 **未確認**：実機の Chrome 以外・スクリーンリーダーでの `inert` の聞こえ方・本物の IME での Esc。波 3 の e2e で削った試験（`F2`・`F5`）は、壊して残した試験が落ちることを確かめてから削った（`flow-export` の守られていない固定だけ）が、**全体の e2e を、実際の AI の利用で流してはいない**。
 
+### ボード（F78〜F80）の実装の検証（BD0〜BD5a。ブランチ `feat/board`）（2026-12-17）
+
+**対象**：F78（ストーリーボード：種別 `board`・表示・コメント）・F79（書き込み・送る画像）・F80（書き出し）。段階 BD0（契約）・BD1（表示）・BD2（コメント）・BD3（書き込み）・BD4（書き出し）・BD5a（AI の指示・eval）。要件：[board.md](features/board.md)。**環境**：macOS・実際の Chrome（Chrome for Testing 150）・Node 22 以上。**進め方**：各担当が、**複製**（`/tmp/<名前>`。基準 `/tmp/<名前>-base`）で作業し、自分の範囲の検査（`biome check`・`tsc --noEmit`・Vitest・必要な e2e）を流し、**実装を壊して、テストが落ちることを確かめた**（壊して確認）。パッチは、別の基準の複製に `git apply --check`・`git apply` を通し、`diff -rq` で差がないことを確かめた。**この節の件数は、各担当の報告（複製での値）**。**この節の書き手は、統合後の作業ツリー全体の Vitest・e2e・build を、観測していない**（統合の担当が流す。**結果は、別に追記する**：全体の e2e は**確認中**）。生成物（`skills/rikai/rikai.js`・`public/`）は、各段階では作らず（e2e のために、複製の中で `build` したものはある）、パッチに含めていない。
+
+#### BD0（契約：型・検査・保存・`apply`／`new`／`poll`／`submit`／`marks`）
+
+- **パッチ**：37 ファイル（新規 20）。画面は、描いていない。
+- **実行**：`biome check` エラー 0（info 1 件は、既存の `DensityStrip.tsx`）・`tsc --noEmit` エラーなし・`vitest run`（既定）3566 件通過・2 件失敗（`test/build.test.ts` の 2 件：コミット済みの `skills/rikai/rikai.js` と `public/` が古いため。生成物は、最後の統合で 1 回だけ作る決まり）。**検証用の複製 `/tmp/BD0-built` で build してから流すと、既定が 281 ファイル・3569 件、`vitest.web.config.ts` が 186 ファイル・2300 件、すべて通過**。`tsx eval/run.ts --dry`：20 ケース OK。
+- **golden**：`golden-before-board.json` は、ボードを足す前の実装（`/tmp/BD0-base` の複製）で出した。Markdown・HTML・フローのトピックの保存ファイルと、`GET /api/page`・`/api/topic` の応答が、**1 バイトも変わらない**ことを見る（`board-golden.test.ts`）。
+- **実画像・敵意のある入力**：ffmpeg・sips・cwebp で書き出した PNG・JPEG（EXIF つき）・GIF・WebP を base64 で埋め込んだ。**寸法だけを偽った** PNG・JPEG・GIF・WebP（画素数の爆弾）・疎なファイルで合計 400MB の境界（**40 枚は通り、41 枚は 400**）・SVG・拡張子の偽装・シンボリックリンク・`__proto__`・継承キー・NaN・巨大配列。
+- **並行**：別プロセスの `rikai apply` を 2 つ同時に走らせると、v2・v3 が重複しない。別プロセスの `comment` を 2 つ同時に走らせて 60 本の上限を競わせると、通るのは 1 つだけ（`tsx` の子プロセス）。
+- **壊して確認**：**変異 64 回**。最初の 48 回のうち **3 つが生き残った**：定数を使った比較のテスト → リテラルに直して解決／到達できない `realpath` の検査 → 削除／無意味だった変異 → 本物の変異（手がかりを画面の値のままにする）に差し替えて、落ちることを確認。**最終的に、全変異が落ちた**。
+- **計測**：疎なファイル 10MB × 40 枚（合計 400MB）の `deriveBoard`：初回 149ms・2 回目 0ms。実ディスクでは、もっと遅いかもしれない（**未確認**）。
+- **未確認**：Chrome・e2e（画面がないので、していない）・Windows のシンボリックリンク・実ディスクでの速度。
+
+#### BD1（表示：グリッド・ストリップ・フォーカス・比較）
+
+- **パッチ**：34 ファイル（4262 行）。
+- **Vitest 50 件を足した**：`board-viewport.test.ts` 22 件（純粋関数）・`board-select.test.ts` 12 件（ストア）・`board-page.test.tsx` 16 件（jsdom）。**e2e `board.spec.ts` 20 件**（うち 1 件は `RIKAI_SHOTS` 用で、なければ skip）：グリッドの列数・hover／dblclick／Enter・ストリップ・画像の版・ホイール・ドラッグ・dblclick・姿勢・比較（仕切りのドラッグ／キー・並べる・狭い窓で上下）・最大表示と Esc・狭い窓（1100・760・560・390）・ライト／ダークのコントラスト・画像の失敗／不一致／`asset` なし・SVG は `apply` が失敗・XSS（題・説明などに HTML）・100 フレームの遅延読み込み・Markdown との往復・版の追従。
+- **壊して確認**：ユニット／jsdom の変異 **23 種はすべて落ちた**（拡大していなくてもホイールが効く・Ctrl 判定の反転・入力欄での ← →・Esc の戻り先・保存ボタンを出す・画像失敗の札を外す・版が進むと先頭へ戻る、など）。e2e の変異は **4 種**で落ちた（遅延読み込みを外す・「開く」ボタンを常時表示・解説欄の高さを可変にする・dblclick を外す）。**「並べる比較を常に左右」の変異だけは、e2e では落ちず、ユニットで落ちる**。
+- **実行**：`biome check --write .` クリーン（既存の info 1 件）・`tsc --noEmit` エラーなし・`vitest run` 284 ファイル・3619 件全合格。**触れた箇所の e2e**（`board`・`shell`・`view-prefs`・`max-view`・`slides`・`flow*`・`download`・`save-html*`・`turn`・`security`・`docbar-layout`・`side-nav`・`side-fit`・`theme`・`hide-marks`・`bars-and-frames`）：**306 件中 303 通過・1 skip・2 失敗**。失敗の 1 件目は、`board.spec` の比較の期待値の書き方の誤りで、直した。2 件目は `max-view` の HTML ページのテスト：単独で 3 回、あとの `board`＋`max-view` の再実行（47 通過）でも通った。並列負荷での不安定と見ている（原因までは追っていない）。`phase3a*` は、そのような spec がなかったので、流していない。
+- **スクショ**：Chrome で 36 枚（`/tmp` に置いた。リポジトリには入れていない）。
+- **未確認**：実際のマウス・ペン・タッチ・ピンチ・Safari・Firefox・スクリーンリーダー・Chrome 以外での `content-visibility` と `loading=lazy` の併用・100 フレームの実メモリ（リクエスト数だけ確認）・6000px 級の画像の描画負荷・EXIF の回転つき JPEG で「記録と違います」の札が誤って出ないか・窓 540px では、操作帯が 2 行に折り返し、版ボタンのあるフレームだけ窓が約 40px 縮む（倍率は追従する）。
+
+#### BD2（コメント）
+
+- **パッチ**：35 ファイル（新規 17）。
+- **新規 Vitest**：`board-threads.test.ts` 19 件・`board-mark-geom.test.ts` 10 件・`board-comments.test.tsx` 20 件（jsdom）。**新規 e2e `board-comments.spec.ts` 15 件**：コメント付与・再読み込み・`poll` の `anchor.board`・解決・ラベルの重複排除と `userMarked`・AI の質問と回答・版の追従・比較・書きかけ・印を隠す・最大表示と Esc の段・過去の版／終了・ライト／ダーク・560px・複数トピック。**番号の丸の位置は、実機（Chrome）で確かめた**。
+- **壊して確認**：**31 種のうち 30 種で落ちた**（older 判定を外す・`ok` を件数に入れる・ラベルの画像判定を外す・印の画像フィルタを外す・隠す判定を外す・確認の条件を外す・`composerSpot` の分岐を外す、など）。**生き残った 1 件**は、`App.tsx` で `setModel(null)` を戻す変異：子が書くより前に走るため、挙動が変わらない等価な変異で、テストでは区別できない。**最大表示の入力カードの位置と、ホバーで光る影の e2e は、最初の版では、壊しても通ったので、検査を強めた**。
+- **実行**：`biome check` エラー 0（既存の info 1 件）・`tsc --noEmit` エラーなし・`vitest run`（既定）289 ファイル・3715 件通過・`vitest run --config vitest.web.config.ts` 192 ファイル・2399 件通過・`eval --dry` 25 ケース OK。**e2e 全体（Chrome）：1234 件中 1230 通過・1 skip・3 失敗**：`compare` と `max-view` は、単独で通る（負荷による）。**`svg-fit` は、BD2 を入れていない基準の複製でも、8 回中 2 回落ちる**ので、BD2 とは無関係。
+- **スクショ**：9 枚で、見本と見比べた（`/tmp`。リポジトリには入れていない）。
+- **事故（記録）**：担当が、共通の指示で禁止されている `pkill -f "playwright test"` を、誤って 1 回実行した。並行中の BD4 の e2e が中断された可能性があるので、BD4 に再実行を頼んだ。そのほかの `.rikai/`・利用者の環境・git には、触れていない。
+- **未確認**：実際のマウスの描き心地とタッチ・Safari・Firefox・スクリーンリーダー・100 フレームでの札の再描画コスト（`marksOf` が毎回新しいオブジェクトを作り、全カードが再描画される）。`hide-marks.spec.ts` には、足していない（ボード用は `board-comments.spec.ts` の「印を隠す」）。
+
+#### BD3（書き込み・送る画像）
+
+- **パッチ**：37 ファイル（新規 15）。
+- **新規 Vitest**：`board-draw-simplify` 7 件・`board-draw-tools` 18 件・`board-composite-plan` 12 件・`board-draw-store` 13 件。**新規 e2e `board-draw.spec.ts` 16 件**：各道具で描く・座標の正規化（窓の大きさ・拡大・移動・画像の外）・元に戻す／やり直す・印だけ／まとめる／やめる・Esc の段・消しゴム（送信済みは通知）・上限・2 つ目のポインターで線を捨てる・**タッチ（Playwright の CDP でタッチ入力）**・過去の画像／最新版でない／終了したトピック・送信（`poll` の `composite`・`no`・`marks`・**画素・番号の丸・元の画像が不変・プレビューと同じ**）・画像を作れないとき・6000×4000 と 5MB 超・最大表示の入力カード・ライト／ダーク・390px。
+- **壊して確認**：Vitest 側で **44 種の変異**を流し、**最初の 4 種が生き残った**。テストを足して、4 種とも落ちることを確認した（間引き・座標の丸め・誤クリック・各上限〔12・256・60〕・画像の外・番号の丸の順と 99+・付箋の文・画像に入るコメントの条件・元に戻す／やり直す・Esc の各段・まとめる先・付箋が空だと送れない・`settleComposerSend`、など）。**e2e では、変異を流していない**。
+- **実行**：`biome check` エラー 0（既存の info 1 件）・`tsc --noEmit` エラーなし・`vitest run`（既定）293 ファイル・3765 件通過（**この複製で `build` した生成物を使っている**）・`vitest run --config vitest.web.config.ts` 196 ファイル・2448 件通過。**e2e 全体（Chrome）：1246 件が通過・1 skip・2 失敗**（`max-view` の 1 件と `slide-region` の 1 件。どちらも単独で流し直すと通り、2 spec をまとめて流すと 35 件が通過した。並列負荷によるものと見ている）。**この全体の実行のあとに、大きな画像のテストを足し、描く層の `z-index`（5→2）を直し、CSS の import を 1 行足した**（全体の e2e は、そのあとは流していない）。最終の確認：`board-draw`・`board`・`board-comments`・`hide-marks` の 4 spec で、60 通過・1 skip。
+- **合成の計測**：6000×4000 の画像で、プレビューが約 300ms で出て、1600×1067 になった。1600×1100 のノイズ画像（5MB 超）では、1200 に縮み、5MB 以下になった。
+- **スクショ**：9 枚で、見本の 06・07・10 と見比べた（`/tmp`。リポジトリには入れていない）。
+- **未確認**：**実際の手・実機のペンタブレットでの描き心地・遅延**（タッチは CDP の合成入力まで）・Safari・Firefox・スクリーンリーダー・EXIF の回転つき JPEG に合成するとき、`createImageBitmap` の向きが `<img>` と同じか（Chrome の既定は同じと見ている）・100 フレームでの札・丸の再描画コスト・「全部消す」で、本文つきのコメントから印だけを消したとき、その印の復元はできない（削除だけが F60 で戻せる）。
+
+#### BD4（書き出し：JSON と HTML）
+
+- **パッチ**：17 ファイル（252KB）。
+- **新規 Vitest**：`export-board.test.ts` 71 件・`export-board-parity.test.tsx` 8 件・`export-board-script.test.ts` 24 件・`save-board.test.tsx` 9 件。**新規 e2e `board-export.spec.ts` 24 件**（実際の Chrome）：**画面を最大表示にして、書き出しを同じ本文の大きさで開き、位置・大きさ・書体・色・縁を比べる**（窓 1360〔ライト／ダーク〕・760・390、枠の縦横比 1:1／9:16／16:9 で一致。**撮影の画素差は、画像を除くと 0.2% 未満・画像込みで 3% 未満**）・同じ操作を画面と書き出しで 1 手ずつ行い、view・選び・位置・倍率・変形・Tab の止まりが 1360／390 で一致・JSON が、サーバーの `vN.board.json` と**バイト単位で一致**（最新版と過去の版）・外への要求 0・コンソールエラー 0・スクリプトなし・印刷・外観・書き換えた文書を CSP が動かさない・画像のないフレーム・上限・100 フレーム。
+- **壊して確認**：検査（`auditBoardExport`）が拒む変異 **51 件**を 1 つずつ確認した（拒む理由の語も一致。検査の説明に資料の中身が入らないことも確認）。スクリプトの動作を **14 通り壊して、すべて落ちた**。e2e 側の変異：クラス名を変える・余計な CSS を足す・`cover` に変える、の **3 つで落ちた**。**Ctrl＋ホイールの無効化も落ちたが、タイムアウトで落ちたもので、状態の不一致を直接検出したわけではない**（jsdom のテストでは検出する）。
+- **実行**：`biome check` 通過（info 1 件は、既存の `DensityStrip.tsx`）・`tsc --noEmit` エラーなし・**全 Vitest 290 ファイル・3778 件が通過**（`export-golden` を含む：他の書き出しは変わらない。凍結ハッシュ〔`FLOW_SCRIPT_SHA256`・`page-bridge-freeze`・`export-standalone-deck`・`export-golden`〕には触れていない）・`board-export.spec.ts` 24 件通過・既存 e2e（`download`・`save-html*`・`flow-export*`・`shell`・`turn`・`board.spec`・`hide-marks`・`max-view`・`html-page-standalone`・`slide-export*`）**235 件通過・1 skip・1 失敗**：失敗は `html-page-standalone` の「OS がダークなら…」で、他の担当の e2e が並行で動いていた最中に落ち、単独でも、ファイル全体（23 件）でも通った（負荷による揺らぎと見ているが、再現条件までは追っていない）。
+- **未確認**：**設計が求めた独立レビュー（安全性）は、未実施**（確認中）・Safari・Firefox・実機の印刷（PDF）・スクリーンリーダー・**60MB に近い実物でのブラウザのメモリと時間**（e2e は、59MB 超で拒むところまで。上限ぎりぎりで成功する経路は、実測していない）。
+
+#### BD5a（AI の指示・eval）
+
+- **パッチ**：19 ファイル（2914 行）。新規：`skills/rikai/references/board.md`（163 行）・`app/eval/{board.ts,board-assets.ts}`・`cases/board-{sample,create,revise,marks,label,keep-md}.ts`・`test/eval/{board,board-skill-examples}.test.ts`。既存の編集：`SKILL.md`（追加 8 行・削除 6 行）・`poll-output.md`（203 行追加）・`eval/{types,score,fixture,prompt,README}`・`cases/index.ts`。
+- **実行**：`biome check eval test/eval` エラーなし・`tsc --noEmit` エラーなし・複製の `vitest run` 全体 283 ファイル・3616 件通過（この複製は、生成物を一度ビルドしたので、`build.test.ts` も通る）・**`eval:dry` 25 ケースすべて OK**（ボードのケース 5 件を足した）。
+- **壊して確認**：検査を 1 つずつ外す変異を **32 回**流し、**生き残った 1 件**（Markdown の欄の JSON 検査）は、テストを足して、落ちるようにした。docs の例の変異は、**9 回すべて落ちた**。
+- **画像を用意する手段**（この環境で実際に試し、`apply` を通ったものだけを `board.md` に書いた）：**使えた**：既存画像の `cp`・ヘッドレス Chrome の画面撮影（HTML・SVG。日本語も描けた。確認したのは Chrome for Testing 150 だけ）・`sips`（形式変換・縮小・SVG→PNG）・`ffmpeg`（lavfi の単色 PNG・JPEG）・`cwebp`（PNG→WebP）・Python・Node 標準の `zlib` による PNG・添付画像 `assets/c-….png` をそのまま `image` に書くこと。**使えなかった**：`rsvg-convert`・ImageMagick・PIL・`inkscape`・`screencapture`（display なし）・`ffmpeg` の `drawtext`。**SVG**：`.svg` のファイル・SVG を `.png` と名乗らせたファイル・外部 URL・座標・印のキー・同じ名前で中身が変わった画像は、すべて `apply` が 400 で断ることを確かめた。
+- **実際の AI の実行**：理由＝`references/board.md` の指示だけで、AI が規約どおりにボードを作り、画像を新しい名前で出すかを見るため。**`board-create`・`board-revise` を各 1 回**：**どちらも満点**（1 回ずつ。合格とは言えない）。`SKILL.md` の「どの形にするか」を触ったので、**既存の 5 ケースを `--runs 1` で流した**：4 件は満点（`html-keep-md`・`slides-keep-md`・`flow-create`・`flow-keep-md`）、**`explain` だけが 0 点**（質問なのに新版を作っていた：`revision` 軸）。**1 回だけの結果で、今回の変更が原因かは確認していない**（既存のばらつきと見ている）。**費用の見込み**：1 回の入力は約 2.9〜3.1 万字（約 2.5〜4 万トークン [推測]）。金額は測っていない。結果は `app/eval/out/` にある（`.gitignore`・パッチには入っていない）。
+- **未確認**：`viewer.md`（利用者の画面の案内）は未編集（BD1〜BD4 の画面の確定後に書く想定）・**実際の Claude Code が `/rikai` と `SKILL.md` だけでボードを作り、`composite` を読んで直すこと**（`poll` の再開）は、人の確認待ち・`board-marks`・`board-label`・`board-keep-md` は、実際の AI では流していない（`eval:dry` のみ）。
+
+#### 報告どうしの食い違いと、時系列の注意
+
+- **書き込みの view の呼び名**：BD1 の報告は、フォーカスの view のアイコンを鉛筆・ラベルを「フォーカス」・カードのボタンを「フォーカスで開く」とした。**BD3 が「書き込み」（内部名 `draw`）に直した**（後のものが現在）。書き出した HTML の 3 つ目の view とカードのボタンは「大きく見る」（読むだけ：BD4b の名前の修正。アプリ内は「書き込み」のまま）。
+- **比較の画面の書き込み**：BD2 は「`BoardCompare` に、右にだけ描く層を足す」と書いたが、**BD3 は採らなかった**（比較は読むだけ。印は、それぞれの画像の上に読むだけで出る）。
+- **`markPath.ts`**：設計の `board/draw/markPath.ts` は作られず、BD2 の `board/markGeom.ts` の `markShape` を、画面と合成が共有する。
+- **`App.tsx` の `DocModel`**：BD1 は、書き手が増えるまで、ボード表示中の `DocModel` を空にした。BD2 の書き手（`useBoardComments`）ができて、その前提は変わった（`board-page.test.tsx` を更新）。
+- **件数**：各段階の Vitest の件数は、それぞれの複製（積んだパッチが違う・生成物の有無が違う）での値で、互いに足し引きできない。**統合後の全体の件数は、この節にはない**。
+- 設計書からの変更点（理由つき）は [board.md の「設計からの変更点」](features/board.md#設計からの変更点実装で変えたところと理由)。
+
+#### 未確認・実施していないこと（まとめ）
+
+- **全体の e2e（統合後）**：**確認中**（統合の担当が流して、あとで数を知らせる）。
+- **独立レビュー（安全性）**：**未実施・確認中**（設計は、BD0・BD3・BD4 の完了時に求めた）。
+- **実際の Claude Code が `/rikai` を使った通し**（`poll` の再開・`composite` を読んで直す）：未確認（人の確認待ち）。
+- **実際の手・実機のペンタブレット・タッチ（ピンチを含む）**・**Safari・Firefox・Windows・Linux**・**スクリーンリーダー**・ズーム 110〜125%：未確認（人の確認待ち）。
+- 100 フレームの実メモリ・6000px 級の描画負荷・60MB に近い書き出し・実機の印刷（PDF）・EXIF の回転つき JPEG・実ディスクでの速度・古い rikai での 409：未確認。
+
 ## 更新の扱い
 
 - 新しい確認を足すときは、日付・環境・操作・観測・制約を書く。過去の記録は、書き換えず、新しい記録で結び付ける。

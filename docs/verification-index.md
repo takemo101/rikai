@@ -155,6 +155,8 @@
 - **2026-12-16**
   - [F77 の段階ごとの設計書からの変更点と実測（`flow.md` から移した）](verification.md#f77-の段階ごとの設計書からの変更点と実測flowmd-から移した)
   - [0.4.0 の見直し（5 回目の見直し：分析 10 担当・実施 19 ストリーム）](verification.md#040-の見直し5-回目の見直し分析-10-担当実施-19-ストリーム2026-12-16)
+- **2026-12-17**
+  - [ボード（F78〜F80）の実装の検証（BD0〜BD5a）（2026-12-17）](verification.md#ボードf78f80の実装の検証bd0bd5aブランチ-featboard2026-12-17)
 
 ## 版ごと
 
@@ -268,7 +270,12 @@
 - **F75**：[解説欄の固定の高さと、PowerPoint で保存（2026-12-12）](verification.md#解説欄の固定の高さとpowerpoint-で保存0302026-12-12pr-96-に積んだ-2-件コミット済み)・[親による全体の再確認（最終：F75・解説の固定の高さの後）（2026-12-12）](verification.md#親による全体の再確認最終f75解説の固定の高さの後2026-12-12この追記が最終上の確認中の記述よりこちらを優先する)・[PowerPoint の「文字を編集できる」方式（2026-12-12）](verification.md#2026-12-12-powerpoint-の文字を編集できる方式ハイブリッドの試作の確認chromekeynotepython-pptx)・[PowerPoint のハイブリッド一本化と、PDF で保存（2026-12-12）](verification.md#powerpoint-のハイブリッド一本化とpdf-で保存0302026-12-12pr-96-に積んだコミット済み)
 - **F76**：[PowerPoint のハイブリッド一本化と、PDF で保存（2026-12-12）](verification.md#powerpoint-のハイブリッド一本化とpdf-で保存0302026-12-12pr-96-に積んだコミット済み)
 - **F77**：[フローモード（F77。FL0〜FL5。0.4.0）（2026-12-15）](verification.md#フローモードf77fl0fl50402026-12-15)・[フローモードのデモで見つかった 4 件の修正（FlowFix）（2026-12-15）](verification.md#フローモードのデモで見つかった-4-件の修正flowfixf770402026-12-15)・[FlowUx と FlowExport2（2026-12-15）](verification.md#flowux見やすさ選択の強調と-flowexport2html-の書き出しf770402026-12-15)・[書き出しの独立した安全性レビューと、指摘の修正（2026-12-15）](verification.md#書き出しの独立した安全性レビューと指摘の修正f770402026-12-15)・[FlowUx2 と FlowExport3（2026-12-15）](verification.md#flowux2縦長配色詳細のモーダルと-flowexport3書き出しの外観モーダルf770402026-12-15)・[FlowModalUi と FlowExport4（2026-12-15）](verification.md#flowmodaluiモーダルの-ui-の整合と-flowexport4書き出しを画面と揃えるf770402026-12-15)・[FlowExport4b（2026-12-15）](verification.md#flowexport4b書き出しの外観の切り替えをアイコン-1-つにf770402026-12-15)・[F77 の段階ごとの設計書からの変更点と実測（2026-12-16。`flow.md` から移した）](verification.md#f77-の段階ごとの設計書からの変更点と実測flowmd-から移した)
+- **F78**：[ボード（F78〜F80）の実装の検証（BD0〜BD5a）（2026-12-17）](verification.md#ボードf78f80の実装の検証bd0bd5aブランチ-featboard2026-12-17)
+- **F79**：[ボード（F78〜F80）の実装の検証（BD0〜BD5a）（2026-12-17）](verification.md#ボードf78f80の実装の検証bd0bd5aブランチ-featboard2026-12-17)
+- **F80**：[ボード（F78〜F80）の実装の検証（BD0〜BD5a）（2026-12-17）](verification.md#ボードf78f80の実装の検証bd0bd5aブランチ-featboard2026-12-17)
 
 F73〜F76（スライド・最大表示・PowerPoint で保存・PDF で保存）の仕様は [features/slides.md](features/slides.md)・[appearance.md の F74](features/appearance.md#f74-最大表示)。0.3.0 の記録は、日付順の 2026-12-12 の各節。
 
 F77（フローモード）の仕様は [features/flow.md](features/flow.md)。0.4.0 の記録は、2026-12-15 の節と、2026-12-16 に `flow.md` から移した「段階ごとの設計書からの変更点と実測」の節。
+
+F78〜F80（ボード：ストーリーボード・書き込み・書き出し）の仕様は [features/board.md](features/board.md)。実装の検証の記録は、2026-12-17 の節（段階 BD0〜BD5a。統合後の全体の e2e は確認中）。
