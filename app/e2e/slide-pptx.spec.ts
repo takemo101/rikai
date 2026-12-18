@@ -347,6 +347,14 @@ test.describe('PowerPoint の書体（ページのまま｜Google スライド�
       [...xml.matchAll(new RegExp(`<a:${k} typeface="([^"]*)"/>`, 'g'))].map((m) => m[1] ?? '');
     return { latin: pick('latin'), ea: pick('ea'), cs: pick('cs') };
   };
+  /** 保存したファイルの、文字の箱の位置と幅（`a:off x`・`a:ext cx`：EMU）。スライドの番号順・行の順。画像（`p:pic`）は除く */
+  const geometry = (s: Saved, n: number): { x: number; cx: number }[] =>
+    Array.from({ length: n }, (_, i) => readText(s, `ppt/slides/slide${i + 1}.xml`)).flatMap((xml) =>
+      [...xml.matchAll(/<p:sp>.*?<a:off x="(-?\d+)" y="-?\d+"\/><a:ext cx="(\d+)"/g)].map((m) => ({
+        x: Number(m[1]),
+        cx: Number(m[2]),
+      })),
+    );
   const choose = async (page: Page, label: string): Promise<void> => {
     await page.locator('#btn-view').click();
     await page
@@ -385,6 +393,14 @@ test.describe('PowerPoint の書体（ページのまま｜Google スライド�
       ).toEqual([]);
     expect(f1.latin).toContain('Noto Sans JP');
     expect(google.size).toBeGreaterThan(0);
+    // 箱の余裕（Google スライドの折り返し対策）は、書体の選びと関係なく、同じ：どちらも、箱はスライド（0〜12192000 EMU）の中に収まる
+    const g0 = geometry(before, 2);
+    expect(g0.length).toBe(f0.latin.length);
+    expect(geometry(google, 2)).toEqual(g0);
+    for (const b of g0) {
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.cx).toBeLessThanOrEqual(12192000);
+    }
 
     await choose(page, 'ページのまま');
     const after = await saveAndUnzip(page);

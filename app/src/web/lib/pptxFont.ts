@@ -1,4 +1,4 @@
-// 「PowerPoint の書体」の選び（F75）：`ページのまま`（既定：ページの書体〔`ff`〕か `TEXT_FONTS`）と `Google スライド向け`（Noto Sans JP などの名前で書き出し、箱に余裕を足す：`doc/export/pptx.ts`）。
+// 「PowerPoint の書体」の選び（F75）：`ページのまま`（既定：ページの書体〔`ff`〕か `TEXT_FONTS`）と `Google スライド向け`（Noto Sans JP などの名前で書き出す：`doc/export/pptx.ts`）。箱の余裕は、書体の選びと関係なく、どちらにも足す（ADR-0103）。
 // 選んだ値は、`rikai-ui` の `pptxFont` に保存する（lib/storage.ts。サーバーには送らない）。**書体の名前を `.pptx` に書くだけ**：フォントのファイルは、同梱も取得もしない（N1）。
 // 保存した値の検査は、知らない値・型違いなら既定（`parsePptxFont`）。
 
@@ -12,7 +12,7 @@ export const PPTX_FONT_CHOICES = [
   [
     'google',
     'Google スライド向け',
-    'Noto Sans JP・Noto Serif JP・Roboto Mono の名前で書き出し、文字の箱の幅に余裕を持たせます（書体のファイルは入れません）。Google スライドで開いた結果は、未確認です',
+    'Noto Sans JP・Noto Serif JP・Roboto Mono の名前で書き出します（書体のファイルは入れません）。文字の箱の余裕は、どちらの選びでも足します。Google スライドで開いた結果は、未確認です',
   ],
 ] as const satisfies readonly (readonly [PptxFont, string, string])[];
 

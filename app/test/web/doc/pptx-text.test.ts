@@ -7,11 +7,14 @@ import type { SlideRun } from '../../../src/shared/slides';
 import {
   buildPptx,
   GOOGLE_FONTS,
-  GOOGLE_SLACK_EM,
-  GOOGLE_SLACK_RATIO,
   type PptxSlide,
   pptxEntries,
+  SLACK_EM,
+  SLACK_MIN_EM,
+  SLACK_MIN_RATIO,
+  SLACK_RATIO,
   slackBox,
+  slackBoxes,
   TEXT_FONTS,
   TEXT_TOP_EM,
 } from '../../../src/web/doc/export/pptx';
@@ -78,7 +81,7 @@ describe('テキストボックスの組み立て', () => {
     }),
     run({ t: '中央', x: 800, y: 300, w: 320, h: 90, fs: 72, al: 'c', ff: '' }),
     run({ t: '右', x: 1500, y: 900, w: 300, h: 60, al: 'r', ff: 'monospace' }),
-    run({ t: 'serif', ff: 'serif', fs: 33.3 }),
+    run({ t: 'serif', ff: 'serif', fs: 33.3, y: 700 }),
   ];
   const d = slideDoc([slide({ runs })]);
 
@@ -94,17 +97,17 @@ describe('テキストボックスの組み立て', () => {
     expect(first(first(d, 'pic'), 'cNvPr').getAttribute('descr')).toContain('題');
   });
 
-  test('位置・大きさ（EMU：1px＝6350）：上端は `TEXT_TOP_EM` だけずらす・幅・高さは、行の矩形のまま', () => {
+  test('位置・大きさ（EMU：1px＝6350）：上端は `TEXT_TOP_EM` だけずらす・高さは行の矩形のまま・左揃えの左端は動かず、幅は余裕ぶんだけ広い（余裕は書体の選びと関係なく、`ページのまま`にも）', () => {
     const b = boxes(d)[1] as Element;
     const off = first(b, 'off');
     const ext = first(b, 'ext');
     expect(Number(off.getAttribute('x'))).toBe(Math.round(100.4 * 6350));
     expect(Number(off.getAttribute('y'))).toBe(Math.round((200.6 + 40 * TEXT_TOP_EM) * 6350));
-    expect(Number(ext.getAttribute('cx'))).toBe(Math.round(300.25 * 6350));
+    expect(Number(ext.getAttribute('cx'))).toBe(Math.round((300.25 + 40 * SLACK_EM + 300.25 * SLACK_RATIO) * 6350));
     expect(Number(ext.getAttribute('cy'))).toBe(50 * 6350);
     const b0 = boxes(d)[0] as Element;
     expect(first(b0, 'off').getAttribute('x')).toBe(String(120 * 6350));
-    expect(first(b0, 'ext').getAttribute('cx')).toBe(String(400 * 6350));
+    expect(first(b0, 'ext').getAttribute('cx')).toBe(String((400 + 48 * SLACK_EM + 400 * SLACK_RATIO) * 6350));
   });
 
   test('本文の箱：折り返さない（wrap="none"）・余白 0・上寄せ・自動調整なし（`spAutoFit` を付けない）・塗りなし', () => {
@@ -227,34 +230,40 @@ describe('Google スライド向け', () => {
     expect(faces[0]).toEqual([...GOOGLE_FONTS.sans]);
   });
 
-  test('箱：左揃えは右へ・右揃えは左へ・中央は両側に等しく、同じ余裕（fs の倍数＋幅の割合）を足す。文字の基準（左端・右端・中心）は動かない。高さ・上端は同じ', () => {
+  test('箱は、書体の選び（`ページのまま`・省略・`Google スライド向け`）と関係なく、同じ：左揃えは右へ・右揃えは左へ・中央は両側に等しく、同じ余裕（fs の倍数＋幅の割合）を足す。文字の基準（左端・右端・中心）は動かない。高さ・上端は同じ', () => {
     const base = { x: 600, w: 400, fs: 40, h: 50, y: 200 };
-    const extra = base.fs * GOOGLE_SLACK_EM + base.w * GOOGLE_SLACK_RATIO;
-    const d = google([run({ ...base, al: 'l' }), run({ ...base, al: 'c' }), run({ ...base, al: 'r' })]);
-    const [l, c, r] = boxes(d).map(xfrm) as { x: number; w: number }[];
-    expect(l).toEqual({ x: 600, w: 400 + extra });
-    expect(r?.x).toBeCloseTo(600 - extra, 3);
-    expect((r?.x ?? 0) + (r?.w ?? 0)).toBeCloseTo(1000, 3);
-    expect((c?.x ?? 0) + (c?.w ?? 0) / 2).toBeCloseTo(800, 3);
-    expect(c?.w).toBeCloseTo(400 + extra, 3);
-    for (const b of boxes(d)) {
-      expect(first(b, 'off').getAttribute('y')).toBe(String(Math.round((200 + 40 * TEXT_TOP_EM) * 6350)));
-      expect(first(b, 'ext').getAttribute('cy')).toBe(String(50 * 6350));
+    const extra = base.fs * SLACK_EM + base.w * SLACK_RATIO;
+    // 3 つの行は、縦に離す（隣の箱として数えない）
+    const runs = (['l', 'c', 'r'] as const).map((al, i) => run({ ...base, al, y: 200 + i * 200 }));
+    for (const opts of [{ font: 'page' as const }, undefined, { font: 'google' as const }]) {
+      const e = pptxEntries(META, [slide({ runs })], opts).find((x) => x.name === 'ppt/slides/slide1.xml');
+      const d = parse(text(e as { data: Uint8Array }));
+      const [l, c, r] = boxes(d).map(xfrm) as { x: number; w: number }[];
+      expect(l).toEqual({ x: 600, w: 400 + extra });
+      expect(r?.x).toBeCloseTo(600 - extra, 3);
+      expect((r?.x ?? 0) + (r?.w ?? 0)).toBeCloseTo(1000, 3);
+      expect((c?.x ?? 0) + (c?.w ?? 0) / 2).toBeCloseTo(800, 3);
+      expect(c?.w).toBeCloseTo(400 + extra, 3);
+      boxes(d).forEach((b, i) => {
+        expect(first(b, 'off').getAttribute('y')).toBe(String(Math.round((200 + i * 200 + 40 * TEXT_TOP_EM) * 6350)));
+        expect(first(b, 'ext').getAttribute('cy')).toBe(String(50 * 6350));
+      });
     }
   });
 
-  test('`ページのまま`（`font: "page"`・省略）は、箱を広げない：揃えが何でも、行の矩形のまま', () => {
-    const runs = (['l', 'c', 'r'] as const).map((al) => run({ x: 600, w: 400, al }));
-    for (const opts of [{ font: 'page' as const }, undefined]) {
-      const e = pptxEntries(META, [slide({ runs })], opts).find((x) => x.name === 'ppt/slides/slide1.xml');
-      const d = parse(text(e as { data: Uint8Array }));
-      for (const b of boxes(d)) expect(xfrm(b)).toEqual({ x: 600, w: 400 });
-    }
+  test('同じ行の隣の箱へは食い込まない：左の「項目」と右の「A 現状」の間では、広げた箱が、隣の元の箱の手前で止まる', () => {
+    const left = run({ t: '項目', x: 100, w: 96, fs: 48, y: 300, h: 48, al: 'l' });
+    const right = run({ t: 'A', x: 260, w: 40, fs: 48, y: 300, h: 48, al: 'l' });
+    const d = google([left, right]);
+    const [l, r] = boxes(d).map(xfrm) as { x: number; w: number }[];
+    expect((l?.x ?? 0) + (l?.w ?? 0)).toBeLessThanOrEqual(260); // 左の箱は、右の元の箱の手前まで（右は左へ広がらないので、すき間を全部使える）
+    expect((l?.x ?? 0) + (l?.w ?? 0)).toBeCloseTo(260, 3);
+    expect(r?.x).toBe(260);
   });
 });
 
 describe('slackBox（箱の余裕）：スライドの外へは広げない', () => {
-  const extra = (r: { fs: number; w: number }): number => r.fs * GOOGLE_SLACK_EM + r.w * GOOGLE_SLACK_RATIO;
+  const extra = (r: { fs: number; w: number }): number => r.fs * SLACK_EM + r.w * SLACK_RATIO;
 
   test('左揃えは右の余白、右揃えは左の余白、中央は狭いほうの側に合わせて左右を等しく、収める（0〜1920）', () => {
     const r = { fs: 48, w: 400 };
@@ -282,5 +291,89 @@ describe('slackBox（箱の余裕）：スライドの外へは広げない', ()
     expect(slackBox({ x: -20, w: 100, fs: 30, al: 'r' })).toEqual({ x: -20, w: 100 });
     expect(slackBox({ x: 1900, w: 100, fs: 30, al: 'l' })).toEqual({ x: 1900, w: 100 });
     expect(slackBox({ x: 0, w: 1920, fs: 30, al: 'c' })).toEqual({ x: 0, w: 1920 });
+  });
+});
+
+describe('slackBoxes（箱の余裕）：同じ行の隣の箱の手前で止まる', () => {
+  type R = Parameters<typeof slackBoxes>[0][number];
+  const r = (over: Partial<R>): R => ({ x: 400, w: 200, y: 300, h: 50, fs: 50, al: 'l', ...over });
+  const edge = (b: { x: number; w: number }): number => b.x + b.w;
+
+  test('左揃えは、右隣の左端まで：右隣が左揃え（左へ広がらない）なら、すき間を全部・右隣が中央・右揃え（左へ広がる）なら、すき間の真ん中まで', () => {
+    const [a1] = slackBoxes([r({}), r({ x: 700, w: 100, al: 'l' })]);
+    expect(edge(a1 as { x: number; w: number })).toBe(700);
+    expect(a1?.x).toBe(400);
+    for (const al of ['c', 'r'] as const) {
+      const [a] = slackBoxes([r({}), r({ x: 700, w: 100, al })]);
+      expect(edge(a as { x: number; w: number })).toBe(650); // 600 と 700 の真ん中
+    }
+  });
+
+  test('右揃えは、左隣の右端まで（左隣が右揃えなら全部・そうでなければ真ん中）。右端は動かない', () => {
+    const [, b1] = slackBoxes([r({ x: 200, w: 100, al: 'r' }), r({ x: 400, al: 'r' })]);
+    expect(b1?.x).toBe(300);
+    expect(edge(b1 as { x: number; w: number })).toBe(600);
+    const [, b2] = slackBoxes([r({ x: 200, w: 100, al: 'l' }), r({ x: 400, al: 'r' })]);
+    expect(b2?.x).toBe(350); // 300 と 400 の真ん中
+    expect(edge(b2 as { x: number; w: number })).toBe(600);
+  });
+
+  test('向かい合って広がる 2 つの箱（左は左揃え・右は右揃え）は、広げたあとも重ならない', () => {
+    const [a, b] = slackBoxes([r({ x: 200, w: 300, al: 'l' }), r({ x: 700, w: 300, al: 'r' })]) as {
+      x: number;
+      w: number;
+    }[];
+    expect(edge(a as { x: number; w: number })).toBeLessThanOrEqual((b as { x: number }).x);
+    expect(a?.x).toBe(200);
+    expect(edge(b as { x: number; w: number })).toBe(1000);
+  });
+
+  test('中央は、狭いほうの側に合わせて左右を等しく：中心は動かない', () => {
+    const [, c] = slackBoxes([
+      r({ x: 100, w: 100, al: 'l' }),
+      r({ x: 300, w: 200, al: 'c' }),
+      r({ x: 900, w: 100, al: 'l' }),
+    ]);
+    // 左隣の右端 200 まで：左に 100 しか広げられない（左隣は右へ広がるので真ん中の 250 まで：50）
+    expect(c?.x).toBe(250);
+    expect((c?.x ?? 0) + (c?.w ?? 0) / 2).toBe(400);
+  });
+
+  test('縦に離れた行（重なりが低いほうの高さの半分以下）は、隣と数えない。半分を超えて重なれば、同じ行', () => {
+    const near = slackBoxes([r({}), r({ x: 650, y: 360, al: 'l' })]); // 縦の重なりなし
+    expect(edge(near[0] as { x: number; w: number })).toBeGreaterThan(650);
+    const touch = slackBoxes([r({}), r({ x: 650, y: 325, al: 'l' })]); // 重なり 25（高さ 50 の半分ちょうど）：同じ行ではない
+    expect(edge(touch[0] as { x: number; w: number })).toBeGreaterThan(650);
+    const same = slackBoxes([r({}), r({ x: 650, y: 320, al: 'l' })]); // 重なり 30
+    expect(edge(same[0] as { x: number; w: number })).toBe(650);
+  });
+
+  test('接している・重なっている隣（すき間 0・同じ矩形・食い込んだ矩形）がいる箱も、最小の余裕（`SLACK_MIN_EM`・`SLACK_MIN_RATIO`）までは足す：それ以上は、食い込まない', () => {
+    const min = 50 * SLACK_MIN_EM + 200 * SLACK_MIN_RATIO;
+    expect(min).toBeGreaterThan(0);
+    expect(min).toBeLessThan(50 * SLACK_EM + 200 * SLACK_RATIO);
+    const [abut] = slackBoxes([r({}), r({ x: 600, w: 100 })]); // 600 で接している（すき間 0）
+    expect(abut).toEqual({ x: 400, w: 200 + min });
+    const [a, b] = slackBoxes([r({}), r({})]); // 同じ矩形
+    expect(a).toEqual({ x: 400, w: 200 + min });
+    expect(b).toEqual(a);
+    const [over] = slackBoxes([r({}), r({ x: 550, w: 200 })]); // 食い込んでいる
+    expect(over).toEqual({ x: 400, w: 200 + min });
+    // 右揃え・中央も、同じ最小（中央は両側に半分ずつ：中心は動かない）
+    const [, left] = slackBoxes([r({ x: 200, w: 200 }), r({ x: 400, al: 'r' })]);
+    expect(left).toEqual({ x: 400 - min, w: 200 + min });
+    const [, mid] = slackBoxes([r({ x: 200, w: 200 }), r({ x: 400, al: 'c' }), r({ x: 600, w: 200 })]);
+    expect(mid).toEqual({ x: 400 - min / 2, w: 200 + min });
+  });
+
+  test('最小の余裕も、スライドの外へは出ない：右端に接した左揃えは、ある分（0）だけ', () => {
+    expect(slackBoxes([r({ x: 1720, w: 200, al: 'l' }), r({ x: 1000, w: 100 })])[0]).toEqual({ x: 1720, w: 200 });
+    expect(slackBoxes([r({ x: 1700, w: 200, al: 'l' }), r({ x: 1900, w: 20 })])[0]).toEqual({ x: 1700, w: 220 });
+  });
+
+  test('隣がいなければ、`slackBox` と同じ（スライドの外へは出ない）', () => {
+    const only = r({ x: 1700, w: 200, al: 'l' });
+    expect(slackBoxes([only])).toEqual([slackBox(only)]);
+    expect(edge(slackBoxes([only])[0] as { x: number; w: number })).toBe(1920);
   });
 });
