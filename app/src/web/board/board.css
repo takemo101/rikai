@@ -94,18 +94,18 @@
 .bd-sel { height: 24px; padding: 0 4px; font-size: var(--fs-s); }
 .bd-range { width: 120px; max-width: 30vw; accent-color: var(--accent); }
 
-/* 解説欄：番号の丸・題・（画像の版）・説明・変更の説明・メモ */
-/* 高さは固定（フレームによって、説明の長さが違っても、上の画像の窓が、伸び縮みしない：フレームを移したとき、画像が跳ねない・全体表示の倍率が変わらない）。あふれたら、中でスクロール */
-.bd-cap { flex: none; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px 18px; height: 104px; overflow: auto; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--paper); }
-.bd-c1 { flex: 2 1 300px; min-width: 0; }
-.bd-c2 { flex: 1 1 200px; min-width: 0; }
-.bd-cap h5 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs); font-weight: 600; }
+/* 説明欄：番号の丸・題・（画像の版）・説明・変更の説明・メモ。読む文字の大きさ・行間・段落の間・本文の幅（42em）・左右の余白は、スライドの解説欄（`.slide-notes .sn-body`：`layout/slide.css`）に合わせる。縦に積む（題 → 説明 → 変更の説明 → メモ）：メモを右に寄せると、画面が広いときに、説明と離れて読みにくい */
+/* 高さは固定（フレームによって、説明の長さが違っても、上の画像の窓が、伸び縮みしない：フレームを移したとき、画像が跳ねない・全体表示の倍率が変わらない）。あふれたら、中でスクロール。既定の高さ（168px・≤560px では 124px）は、仕切りで変えていないときだけ効く（`useCapHeight.ts`） */
+.bd-cap { flex: none; display: flex; flex-direction: column; gap: 6px; height: 168px; overflow: auto; overscroll-behavior: contain; padding: 10px 16px 14px; border-top: 1px solid var(--line); background: var(--paper); font-size: 15px; line-height: 1.8; }
+.bd-c1, .bd-c2 { flex: none; min-width: 0; }
+.bd-cap h5 { display: flex; align-items: center; gap: 8px; margin: 0 0 2px; font-size: 15px; font-weight: 600; line-height: 1.5; }
 .bd-cap-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bd-fno { display: inline-grid; place-items: center; flex: none; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--tip-bg); border: 1px solid var(--tip-edge); color: var(--tip-ink); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.bd-cap p { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.bd-fno { display: inline-grid; place-items: center; flex: none; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--tip-bg); border: 1px solid var(--tip-edge); color: var(--tip-ink); font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.bd-cap p { margin: 0 0 .4em; max-width: 42em; color: var(--ink-2); overflow-wrap: anywhere; word-break: auto-phrase; }
+.bd-c1 > :last-child { margin-bottom: 0; }
 .bd-cap .bd-change b { margin-right: 0.8em; font-weight: 600; color: var(--accent-ink); }
-.bd-memo { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-s); color: var(--muted); overflow-wrap: anywhere; }
-.bd-memo svg.lucide { flex: none; width: 13px; height: 13px; margin-top: 3px; }
+.bd-memo { display: flex; align-items: flex-start; gap: 8px; max-width: 42em; font-size: var(--fs); line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; word-break: auto-phrase; }
+.bd-memo svg.lucide { flex: none; width: 14px; height: 14px; margin-top: 4px; }
 
 /* フィルムの帯（ストリップ）：縮小図が横に並ぶ。上下の穴は飾り */
 .bd-film { flex: none; display: flex; gap: 10px; padding: 16px 12px; overflow-x: auto; border-top: 1px solid var(--line); background-color: var(--surface);
@@ -159,7 +159,8 @@
   .bd-controls { gap: 4px; padding: 4px 8px; }
   .bd-bar { display: none; }
   .bd-range { width: 90px; }
-  .bd-cap { height: 70px; padding: 6px 10px; }
+  .bd-cap { height: 124px; padding: 8px 12px 10px; font-size: 14px; line-height: 1.75; }
+  .bd-cap h5 { font-size: 14px; }
   .bd-c2 { display: none; }
   .bd-si { width: 96px; }
   .bd-film { padding: 14px 8px; }

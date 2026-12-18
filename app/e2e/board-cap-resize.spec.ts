@@ -1,5 +1,5 @@
 // ボードの説明欄の高さ（F78：舞台の下の、フレームの題・説明・メモの欄）：スライドの解説欄（F73）と同じ操作で、高さを変えられる。実際の Chrome・本物のマウス・キーで確かめる。画像・文は、作り物。
-// 確かめること：変えていないときの高さが、これまでと同じ（CSS の 104px・≤560px では 70px）・仕切りが説明欄の上端にある・ドラッグで、説明欄が上へ伸び、画像の窓が、同じ分だけ縮む・
+// 確かめること：変えていないときの高さが、既定の高さ（CSS の 168px・≤560px では 124px）・仕切りが説明欄の上端にある・ドラッグで、説明欄が上へ伸び、画像の窓が、同じ分だけ縮む・
 // フレームを移っても、高さも画像の窓の高さも変わらない（説明が長くても：あふれた分は、欄の中でスクロール）・キー（↑ ↓ PageUp PageDown Home End）・ダブルクリックでもとの高さ・再読み込みで戻る（`rikai-ui` の `boardCapH`）・
 // 保存した高さが大きすぎる窓では、範囲に収める（保存した値は書き換えない：画像の窓は 280px を割らない）・狭い窓（375px）・最大表示・ストリップ／書き込み／比較で共通・スライドの解説欄の高さ（`notesH`）とは別・ライト／ダーク・外への通信 0。
 import type { Locator, Page } from '@playwright/test';
@@ -59,16 +59,16 @@ async function openStrip(page: Page, view: 'strip' | 'draw' = 'strip'): Promise<
   await settled(vp(page));
 }
 
-test('変えていないとき：説明欄の高さは、これまでと同じ（104px・≤560px では 70px）。仕切りは、説明欄の上端にあり、値は、いまの高さ。保存は、まだない', async ({
+test('変えていないとき：説明欄の高さは、既定の高さ（168px・≤560px では 124px）。仕切りは、説明欄の上端にあり、値は、いまの高さ。保存は、まだない', async ({
   app,
   page,
 }) => {
   await makeBoard(app, { frames: MIXED });
   await openStrip(page);
-  expect(await cap(page).evaluate((e) => getComputedStyle(e).height)).toBe('104px');
+  expect(await cap(page).evaluate((e) => getComputedStyle(e).height)).toBe('168px');
   expect(await cap(page).evaluate((e) => (e as HTMLElement).style.height)).toBe(''); // 高さを、決めていない（CSS のまま）
   const a = await aria(page);
-  expect(a.now).toBe(104);
+  expect(a.now).toBe(168);
   expect(a.min).toBe(64);
   const [s, c] = [await sep(page).boundingBox(), await cap(page).boundingBox()];
   if (!s || !c) throw new Error('箱がありません');
@@ -77,8 +77,8 @@ test('変えていないとき：説明欄の高さは、これまでと同じ�
   expect((await stored(page)).boardCapH).toBeNull();
   // 仕切りは、場所を取らない：画像の窓の高さは、仕切りがなかったときと同じ（舞台 − 操作帯 − 説明欄）
   await page.setViewportSize({ width: 540, height: 800 });
-  await expect.poll(() => cap(page).evaluate((e) => getComputedStyle(e).height)).toBe('70px');
-  await expect.poll(async () => (await aria(page)).now).toBe(70); // 測りは、窓の大きさの変化のあとで追いつく
+  await expect.poll(() => cap(page).evaluate((e) => getComputedStyle(e).height)).toBe('124px');
+  await expect.poll(async () => (await aria(page)).now).toBe(124); // 測りは、窓の大きさの変化のあとで追いつく
 });
 
 test('ドラッグ：上へ動かすと、説明欄が伸び、画像の窓が、同じ分だけ縮む。離したとき保存。フレームを移っても（説明が長くても）、高さは動かない。長い説明は、欄の中でスクロール', async ({
@@ -128,13 +128,13 @@ test('キー：仕切りにフォーカスして、↑ ↓ で 16px・PageUp／P
   await openStrip(page);
   await sep(page).focus();
   await page.keyboard.press('ArrowUp');
-  await expect.poll(() => hOf(cap(page))).toBeCloseTo(120, 0);
-  await page.keyboard.press('PageUp');
   await expect.poll(() => hOf(cap(page))).toBeCloseTo(184, 0);
+  await page.keyboard.press('PageUp');
+  await expect.poll(() => hOf(cap(page))).toBeCloseTo(248, 0);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('PageDown');
-  await expect.poll(() => hOf(cap(page))).toBeCloseTo(104, 0);
-  expect((await stored(page)).boardCapH).toBe(104);
+  await expect.poll(() => hOf(cap(page))).toBeCloseTo(168, 0);
+  expect((await stored(page)).boardCapH).toBe(168);
   await page.keyboard.press('Home');
   await expect.poll(() => hOf(cap(page))).toBeCloseTo(64, 0);
   await page.keyboard.press('ArrowDown');
@@ -149,7 +149,7 @@ test('キー：仕切りにフォーカスして、↑ ↓ で 16px・PageUp／P
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#article .bd-pos')).toHaveText('1 / 3');
   await sep(page).dblclick();
-  await expect.poll(() => hOf(cap(page))).toBeCloseTo(104, 0);
+  await expect.poll(() => hOf(cap(page))).toBeCloseTo(168, 0);
   expect(await cap(page).evaluate((e) => (e as HTMLElement).style.height)).toBe('');
   expect((await stored(page)).boardCapH).toBeNull();
 });
@@ -177,7 +177,7 @@ test('再読み込み：変えた高さが戻る（`rikai-ui` の `boardCapH`）
     }, bad);
     await page.reload();
     await openStrip(page);
-    expect(Math.round(await settled(cap(page))), JSON.stringify(bad)).toBe(104);
+    expect(Math.round(await settled(cap(page))), JSON.stringify(bad)).toBe(168);
   }
 });
 
@@ -232,7 +232,7 @@ test('窓が小さい・狭い：保存した高さが大きすぎても、範�
   expect(a.max).toBeLessThan(900);
   expect(await settled(vp(page))).toBeGreaterThanOrEqual(279);
   expect((await stored(page)).boardCapH).toBe(900); // 読むだけでは、書き換えない
-  // 狭い窓：変えた高さが、そのまま効く（70px の既定ではなく）
+  // 狭い窓：変えた高さが、そのまま効く（124px の既定ではなく）
   await page.evaluate(() => {
     const cur = JSON.parse(localStorage.getItem('rikai-ui') ?? '{}') as Record<string, unknown>;
     localStorage.setItem('rikai-ui', JSON.stringify({ ...cur, boardCapH: null }));
@@ -240,15 +240,15 @@ test('窓が小さい・狭い：保存した高さが大きすぎても、範�
   await page.setViewportSize({ width: 375, height: 800 });
   await page.reload();
   await openStrip(page);
-  expect(Math.round(await settled(cap(page)))).toBe(70);
+  expect(Math.round(await settled(cap(page)))).toBe(124);
   await sep(page).focus();
-  await page.keyboard.press('PageUp');
-  await expect.poll(() => hOf(cap(page))).toBeCloseTo(134, 0); // 70 + 64
-  await drag(page, -20);
-  await expect.poll(() => hOf(cap(page))).toBeCloseTo(154, 0);
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => hOf(cap(page))).toBeCloseTo(140, 0); // 124 + 16（375×800 の窓の最大は 162px：PageUp の 64px は、最大で止まる）
+  await drag(page, -10);
+  await expect.poll(() => hOf(cap(page))).toBeCloseTo(150, 0);
   const box = await page.locator('#article .bd-stage').boundingBox();
   expect((box?.width ?? 0) <= 375).toBe(true); // はみ出さない
-  expect((await stored(page)).boardCapH).toBe(154);
+  expect((await stored(page)).boardCapH).toBe(150);
 });
 
 test.describe('見た目・通信', () => {

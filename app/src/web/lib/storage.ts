@@ -86,7 +86,7 @@ export interface UiPrefs {
   pptxFont: PptxFont;
   /** スライド表示の解説欄の高さ：**本文の領域（`#article.deck`）の高さに対する割合**（px ではない：窓の大きさが変わっても、割合を保つ。`lib/notesHeight.ts`）。仕切り（`layout/NotesResizer.tsx`）で変える。範囲外・数でない保存値は、既定（0.26）。最大表示の解説のシートも、この値 */
   notesH: number;
-  /** ボードの説明欄（ストリップ・フォーカス・比較の、舞台の下：F78）の高さ（**px**：`lib/boardCapHeight.ts`）。仕切り（`board/CapResizer.tsx`）で変える。null は、変えていない（CSS の高さのまま：104px・≤560px では 70px）。範囲外・数でない保存値は、null。スライドの解説欄の高さ（`notesH`）とは別 */
+  /** ボードの説明欄（ストリップ・フォーカス・比較の、舞台の下：F78）の高さ（**px**：`lib/boardCapHeight.ts`）。仕切り（`board/CapResizer.tsx`）で変える。null は、変えていない（CSS の高さのまま：168px・≤560px では 124px）。範囲外・数でない保存値は、null。スライドの解説欄の高さ（`notesH`）とは別 */
   boardCapH: number | null;
 }
 export const PANEL_MIN = 280;
