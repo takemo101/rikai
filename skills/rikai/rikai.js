@@ -335,9 +335,10 @@ var AI_MARKS_MAX = 4;
 var PIN_TEXT_MAX = 80;
 var MARK_MIN = 4e-3;
 var DIGITS = 1e4;
+var PRESSURE_DIGITS = 100;
 var PEN_PATH_POINTS = 8;
 var POINTS_OF = { arrow: 2, rect: 2, ellipse: 2, pin: 1 };
-var MARK_KEYS = ["kind", "color", "width", "points", "text"];
+var MARK_KEYS = ["kind", "color", "width", "points", "pressures", "text"];
 var unit = (v2) => Math.round(Math.min(1, Math.max(0, v2)) * DIGITS) / DIGITS;
 function pointOf(raw2) {
   if (!Array.isArray(raw2) || raw2.length !== 2) return null;
@@ -401,6 +402,17 @@ function normMark(raw2, w2, errs, ai) {
       if (pt2) points.push(pt2);
       else errs.push(`${w2}.points[${i}] \u306F [x, y]\uFF08\u6709\u9650\u306E\u6570 2 \u3064\u30020\u301C1\uFF1A\u753B\u50CF\u306E\u5DE6\u4E0A\u304C (0,0)\uFF09`);
     });
+  let pressures;
+  const rawPressures = own(raw2, "pressures");
+  if (rawPressures != null) {
+    if (k !== "pen") errs.push(`${w2}.pressures \u306F pen \u3060\u3051\u306B\u4ED8\u3051\u3089\u308C\u307E\u3059`);
+    else if (!Array.isArray(rawPressures) || !Array.isArray(rawPoints) || rawPressures.length !== rawPoints.length || !rawPressures.every((p) => typeof p === "number" && Number.isFinite(p)))
+      errs.push(`${w2}.pressures \u306F points \u3068\u540C\u3058\u9577\u3055\u306E\u6570\u306E\u914D\u5217\uFF08\u5404 0\u301C1\uFF09`);
+    else
+      pressures = rawPressures.map(
+        (p) => Math.round(Math.min(1, Math.max(0, p)) * PRESSURE_DIGITS) / PRESSURE_DIGITS
+      );
+  }
   let text;
   const rawText = own(raw2, "text");
   if (k === "pin") {
@@ -420,7 +432,14 @@ function normMark(raw2, w2, errs, ai) {
       errs.push(`${w2} \u304C\u5C0F\u3055\u3059\u304E\u307E\u3059\uFF08\u753B\u50CF\u306E ${MARK_MIN * 100}% \u4EE5\u4E0A\u306E\u5927\u304D\u3055\u304C\u8981\u308A\u307E\u3059\uFF09`);
   }
   if (errs.length > before) return null;
-  return { kind: k, color, width: width2, points, ...text !== void 0 ? { text } : {} };
+  return {
+    kind: k,
+    color,
+    width: width2,
+    points,
+    ...pressures ? { pressures } : {},
+    ...text !== void 0 ? { text } : {}
+  };
 }
 function normMarks(raw2, w2, errs, opts = {}) {
   if (raw2 == null) return [];
@@ -31800,7 +31819,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.5.2";
+var VERSION = "0.5.3";
 
 // src/cli/help.ts
 var ROOT_OPT = {

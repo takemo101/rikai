@@ -1,8 +1,9 @@
 // 書き込みの印（F79）の、画面の形（読むだけの印の層と、書き込みの層が共通）：印 1 つを、SVG の `<path>` の値（`d`・色・太さ・白い縁取り）にする、**純粋関数**。座標は、画像の左上 (0,0)・右下 (1,1) の正規化の座標（`shared/boardMarks.ts`）：
 // 画像の大きさ `W`×`H`（世界の px）を掛けて、描く。**色・太さは、固定の表から引く**（`MARK_COLOR_VALUE`・`MARK_WIDTH_RATIO`：AI の文字から、CSS・属性を作らない）。線の太さは、画像の幅に対する比率。
 // 画面の SVG は `<path d>`・送る画像の合成は `new Path2D(d)`：**同じ文字から描く**（画面と、送る画像が、ずれない）。付箋ピンの文字・番号の丸は、`d` ではない（別の描き方）。
-import { MARK_COLOR_VALUE, MARK_WIDTH_RATIO } from '../../shared/boardMarks';
+import { MARK_COLOR_VALUE, MARK_WIDTH_RATIO, pressureScale } from '../../shared/boardMarks';
 import type { BoardMark } from '../../shared/types';
+import { penOutline } from './penOutline';
 
 interface MarkShape {
   /** SVG の `d`（世界の px） */
@@ -15,6 +16,8 @@ interface MarkShape {
   halo: number;
   /** 塗り（付箋ピンの点だけ。ほかは null） */
   fill: string | null;
+  /** 白い縁取りを塗りでも描く（筆圧つきのペンの輪郭：F81。ほかは false） */
+  haloFill: boolean;
 }
 
 /** 正規化の座標（0〜1）を、CSS の百分率の文字に（小数 2 桁） */
@@ -33,12 +36,26 @@ export function markShape(mark: BoardMark, W: number, H: number): MarkShape {
   const pts = mark.points.map(([x, y]): [number, number] => [x * W, y * H]);
   const width = MARK_WIDTH_RATIO[mark.width] * W;
   const halo = width + Math.max(2, W * 0.004);
-  const base = { stroke: MARK_COLOR_VALUE[mark.color], width, halo, fill: null };
+  const base = { stroke: MARK_COLOR_VALUE[mark.color], width, halo, fill: null, haloFill: false };
   const [a, b] = pts;
   if (!a) return { ...base, d: '' };
   switch (mark.kind) {
-    case 'pen':
+    case 'pen': {
+      const ps = mark.pressures;
+      if (ps && ps.length === pts.length) {
+        // 筆圧つき（F81）：塗りの輪郭。縁取りは、塗り＋線（外への広がりは、今と同じ max(2, 0.004W) / 2）
+        const r = ps.map((p) => (width * pressureScale(p)) / 2);
+        return {
+          ...base,
+          d: penOutline(pts, r),
+          width: 0,
+          fill: base.stroke,
+          halo: Math.max(2, W * 0.004),
+          haloFill: true,
+        };
+      }
       return { ...base, d: pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${num(x)} ${num(y)}`).join(' ') };
+    }
     case 'arrow': {
       if (!b) return { ...base, d: '' };
       const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);

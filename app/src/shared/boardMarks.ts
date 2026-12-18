@@ -51,11 +51,19 @@ export const PIN_TEXT_MAX = 80;
 export const MARK_MIN = 0.004;
 /** 座標の桁（4 桁） */
 const DIGITS = 10000;
+/** 筆圧の桁（小数 2 桁） */
+const PRESSURE_DIGITS = 100;
+/** 筆圧 p（0〜1）→ 基準の太さに掛ける倍率：0.3 + 1.4p。p = 0.5 で 1（筆圧を送らないペンの 0.5 固定でも、今の太さになる） */
+export const PRESSURE_SCALE_MIN = 0.3;
+export const PRESSURE_SCALE_MAX = 1.7;
+export const pressureScale = (p: number): number => PRESSURE_SCALE_MIN + (PRESSURE_SCALE_MAX - PRESSURE_SCALE_MIN) * p;
+/** 筆圧の最大と最小の差がこれ未満の線は「筆圧なし」（入力側が `pressures` を持たせない判断に使う。サーバーは落とさない） */
+export const PRESSURE_FLAT = 0.02;
 /** `feedbackMark` が、ペンの要約に出す点の数（最大） */
 export const PEN_PATH_POINTS = 8;
 
 const POINTS_OF: Readonly<Record<Exclude<BoardMarkKind, 'pen'>, number>> = { arrow: 2, rect: 2, ellipse: 2, pin: 1 };
-const MARK_KEYS = ['kind', 'color', 'width', 'points', 'text'] as const;
+const MARK_KEYS = ['kind', 'color', 'width', 'points', 'pressures', 'text'] as const;
 // ---- 検査（境界で一度だけ） ----
 
 /** 0〜1 に丸め（範囲外は端へ）、4 桁にする。有限の数だけを渡す */
@@ -134,6 +142,24 @@ function normMark(raw: unknown, w: string, errs: string[], ai: boolean): BoardMa
       else errs.push(`${w}.points[${i}] は [x, y]（有限の数 2 つ。0〜1：画像の左上が (0,0)）`);
     });
 
+  // pressures：pen だけ・points（元の配列）と同じ長さ・有限の数（0〜1 に丸め、小数 2 桁）
+  let pressures: number[] | undefined;
+  const rawPressures = own(raw, 'pressures');
+  if (rawPressures != null) {
+    if (k !== 'pen') errs.push(`${w}.pressures は pen だけに付けられます`);
+    else if (
+      !Array.isArray(rawPressures) ||
+      !Array.isArray(rawPoints) ||
+      rawPressures.length !== rawPoints.length ||
+      !rawPressures.every((p) => typeof p === 'number' && Number.isFinite(p))
+    )
+      errs.push(`${w}.pressures は points と同じ長さの数の配列（各 0〜1）`);
+    else
+      pressures = (rawPressures as number[]).map(
+        (p) => Math.round(Math.min(1, Math.max(0, p)) * PRESSURE_DIGITS) / PRESSURE_DIGITS,
+      );
+  }
+
   let text: string | undefined;
   const rawText = own(raw, 'text');
   if (k === 'pin') {
@@ -154,7 +180,14 @@ function normMark(raw: unknown, w: string, errs: string[], ai: boolean): BoardMa
       errs.push(`${w} が小さすぎます（画像の ${MARK_MIN * 100}% 以上の大きさが要ります）`);
   }
   if (errs.length > before) return null;
-  return { kind: k, color, width, points, ...(text !== undefined ? { text } : {}) };
+  return {
+    kind: k,
+    color,
+    width,
+    points,
+    ...(pressures ? { pressures } : {}),
+    ...(text !== undefined ? { text } : {}),
+  };
 }
 
 /** `normMarks` の設定。`ai`：AI が付ける印（4 つまで・ペンは不可） */

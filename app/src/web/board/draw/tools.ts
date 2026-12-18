@@ -10,13 +10,14 @@ import {
   MARKS_PER_FRAME,
   markBBox,
   POINTS_PER_COMMENT,
+  PRESSURE_FLAT,
 } from '../../../shared/boardMarks';
 import type { Anchor, BoardMark, BoardMarkColor, BoardMarkKind, BoardMarkWidth, Thread } from '../../../shared/types';
 import { type Box, clamp, r4 } from '../../lib/geom';
 import { CLICK_SLOP } from '../../lib/zoom';
 import { frameAnchor } from '../boardThreads';
 import { kindsText } from '../commentText';
-import { simplifyPen } from './simplify';
+import { evenlyIndexes, simplifyPen, simplifyPenPressure } from './simplify';
 
 // ---- 道具 ----
 
@@ -64,6 +65,8 @@ interface Gesture {
   width: BoardMarkWidth;
   /** 画像の縦横比（`H / W`） */
   aspect: number;
+  /** ペンだけ：`pts` と同じ長さの筆圧（`pressuresOf` を通したもの。筆圧のない入力は、渡さない） */
+  pressures?: readonly number[];
   /** 画面の上で、動いた範囲（長い辺・px）。`CLICK_SLOP` 以下は、誤クリック（付箋ピンは、押すだけで置く：見ない） */
   travel: number;
 }
@@ -79,17 +82,74 @@ export function markFromGesture(g: Gesture): BoardMark | null {
   const base = { color: g.color, width: g.width } as const;
   if (g.tool === 'pin') return { kind: 'pin', ...base, points: [[first[0], first[1]]], text: '' };
   if (g.travel <= CLICK_SLOP) return null;
-  const points: [number, number][] =
-    g.tool === 'pen'
-      ? simplifyPen(g.pts, g.aspect)
-      : [
-          [first[0], first[1]],
-          [last[0], last[1]],
-        ];
+  let points: [number, number][];
+  let pressures: number[] | undefined;
+  if (g.tool === 'pen' && g.pressures && g.pressures.length === g.pts.length) {
+    const s = simplifyPenPressure(g.pts, g.pressures, g.aspect, g.width);
+    points = s.points;
+    pressures = s.pressures;
+  } else
+    points =
+      g.tool === 'pen'
+        ? simplifyPen(g.pts, g.aspect)
+        : [
+            [first[0], first[1]],
+            [last[0], last[1]],
+          ];
   if (points.length < 2) return null;
   const [x0, y0, x1, y1] = markBBox({ points });
   if (Math.max(x1 - x0, y1 - y0) < MARK_MIN) return null;
-  return { kind: g.tool, ...base, points };
+  return { kind: g.tool, ...base, points, ...(pressures ? { pressures } : {}) };
+}
+
+// ---- 筆圧（F81） ----
+
+/** 筆圧を 0〜1 に丸める（`NaN` は 0） */
+export const clamp01 = (p: number): number => (p > 0 ? Math.min(p, 1) : 0);
+
+/**
+ * 保存する筆圧：ペンで、最大と最小の差が `PRESSURE_FLAT` 以上のときだけ。マウス・指・筆圧を送らないペン（0.5 や 0 に固定）は `undefined`
+ * （＝キーを持たない印：保存も描画も、今と同じ）
+ */
+export function pressuresOf(pen: boolean, prs: readonly number[]): number[] | undefined {
+  if (!pen || prs.length === 0) return undefined;
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (const p of prs) {
+    lo = Math.min(lo, p);
+    hi = Math.max(hi, p);
+  }
+  return hi - lo >= PRESSURE_FLAT ? [...prs] : undefined;
+}
+
+/** 描き中のプレビューの点の上限（筆圧つきの輪郭は大きい：長い線でも、1 フレームの `d` を抑える） */
+export const PREVIEW_MAX = 512;
+
+/** 点と筆圧を、同じ添字で、等間隔に `max` 点まで減らす（始点・終点を残す。純粋） */
+export function previewPoints(
+  pts: readonly (readonly [number, number])[],
+  prs: readonly number[],
+  max: number = PREVIEW_MAX,
+): { points: [number, number][]; pressures: number[] } {
+  const idx = evenlyIndexes(pts.length, max);
+  return {
+    points: idx.map((i) => [(pts[i] as readonly [number, number])[0], (pts[i] as readonly [number, number])[1]]),
+    pressures: idx.map((i) => prs[i] as number),
+  };
+}
+
+// ---- ポインターの調停 ----
+
+export type Arbitration = 'start' | 'discard' | 'ignore' | 'replace';
+
+/**
+ * いまの線（`current`）があるとき、新しい `pointerdown`（`incoming`：`pointerType`）をどうするか。
+ * ペンの線の間の指は無視（パーム）・指やマウスの線の間のペンは、その線を捨てて始める・ほかは、いまの線を捨てる（2 つ目のポインター）
+ */
+export function arbitrate(current: { pen: boolean } | null, incoming: string): Arbitration {
+  if (!current) return 'start';
+  if (current.pen) return incoming === 'touch' ? 'ignore' : 'discard';
+  return incoming === 'pen' ? 'replace' : 'discard';
 }
 
 // ---- 上限 ----

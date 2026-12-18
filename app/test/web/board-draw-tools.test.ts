@@ -4,11 +4,15 @@ import { normMarks } from '../../src/shared/boardMarks';
 import type { Anchor, BoardMark, Thread } from '../../src/shared/types';
 import { hitIndexes, hitMark, markDistance } from '../../src/web/board/draw/hit';
 import {
+  arbitrate,
   groupOf,
   limitOf,
   markCountOnFrame,
   markFromGesture,
   marksAnchor,
+  PREVIEW_MAX,
+  pressuresOf,
+  previewPoints,
   sampleSegment,
   toNorm,
 } from '../../src/web/board/draw/tools';
@@ -306,5 +310,54 @@ describe('入力欄の対象', () => {
         'onb-task.png',
       ),
     ).toBeNull(); // 印のない（全体の）入力欄
+  });
+});
+
+describe('筆圧（F81）', () => {
+  const pts: [number, number][] = Array.from({ length: 30 }, (_, i): [number, number] => [
+    Math.round((0.1 + i * 0.02) * 10000) / 10000,
+    0.3,
+  ]);
+
+  test('筆圧つきのペン：pressures を持つ印になり、normMarks を通る。筆圧を渡さない（マウス・指・固定のペン）と、キーを持たない', () => {
+    const prs = pts.map((_, i) => i / 29);
+    const m = markFromGesture(gesture({ tool: 'pen', pts, pressures: prs }));
+    expect(m?.pressures?.length).toBe(m?.points.length);
+    expect(m?.pressures?.at(0)).toBe(0);
+    expect(m?.pressures?.at(-1)).toBe(1);
+    expect(normMarks(m ? [m] : [], 'm', [])).toEqual(m ? [m] : []);
+    expect(markFromGesture(gesture({ tool: 'pen', pts }))).not.toHaveProperty('pressures');
+  });
+
+  test('pressuresOf：ペンで、最大と最小の差が 0.02 以上のときだけ。0.5 固定・差が小さい・ペンでない・空は、持たない', () => {
+    expect(pressuresOf(true, [0.2, 0.5, 0.9])).toEqual([0.2, 0.5, 0.9]);
+    expect(pressuresOf(true, [0.5, 0.5, 0.5])).toBeUndefined();
+    expect(pressuresOf(true, [0.5, 0.51, 0.505])).toBeUndefined();
+    expect(pressuresOf(true, [0.5, 0.52])).toBeDefined();
+    expect(pressuresOf(false, [0.2, 0.9])).toBeUndefined();
+    expect(pressuresOf(true, [])).toBeUndefined();
+  });
+
+  test('arbitrate：いまの線とあとから来るポインターの 5 つの組み合わせ', () => {
+    expect(arbitrate(null, 'touch')).toBe('start');
+    expect(arbitrate({ pen: true }, 'touch')).toBe('ignore');
+    expect(arbitrate({ pen: true }, 'pen')).toBe('discard');
+    expect(arbitrate({ pen: true }, 'mouse')).toBe('discard');
+    expect(arbitrate({ pen: false }, 'pen')).toBe('replace');
+    expect(arbitrate({ pen: false }, 'touch')).toBe('discard');
+    expect(arbitrate({ pen: false }, 'mouse')).toBe('discard');
+  });
+
+  test('previewPoints：点と筆圧を、同じ添字で上限まで減らす（始点・終点を残す）。上限以下はそのまま', () => {
+    const many: [number, number][] = Array.from({ length: 4000 }, (_, i): [number, number] => [i / 4000, 0.5]);
+    const prs = many.map((_, i) => i / 4000);
+    const v = previewPoints(many, prs);
+    expect(v.points).toHaveLength(PREVIEW_MAX);
+    expect(v.points[0]).toEqual(many[0]);
+    expect(v.points.at(-1)).toEqual(many[3999]);
+    v.points.forEach(([x], i) => {
+      expect(v.pressures[i]).toBe(x);
+    });
+    expect(previewPoints(many.slice(0, 10), prs.slice(0, 10)).points).toHaveLength(10);
   });
 });

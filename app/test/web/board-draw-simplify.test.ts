@@ -1,7 +1,7 @@
 // ペンの線の間引き（F79：`board/draw/simplify.ts`）：64 点以下・始点と終点を残す・もう一度かけても同じ・形を保つ・誤差の上限。
 import { describe, expect, test } from 'vitest';
 import { PEN_POINTS_MAX } from '../../src/shared/boardMarks';
-import { douglasPeucker, simplifyPen } from '../../src/web/board/draw/simplify';
+import { douglasPeucker, simplifyPen, simplifyPenPressure } from '../../src/web/board/draw/simplify';
 
 type P = [number, number];
 const round4 = (n: number): number => Math.round(n * 10000) / 10000;
@@ -97,5 +97,60 @@ describe('simplifyPen', () => {
     const out = simplifyPen(circle(4096), 0.5);
     expect(out.length).toBeLessThanOrEqual(PEN_POINTS_MAX);
     expect(performance.now() - t0).toBeLessThan(500);
+  });
+});
+
+describe('simplifyPenPressure（F81）', () => {
+  const line = (n: number): P[] => Array.from({ length: n }, (_, i): P => [round4(0.1 + (0.8 * i) / (n - 1)), 0.5]);
+
+  test('筆圧が一定：simplifyPen と同じ点を残し、筆圧は同じ値のまま', () => {
+    const raw = circle(1000);
+    const out = simplifyPenPressure(raw, Array(raw.length).fill(0.6), 1, 2);
+    expect(out.points).toEqual(simplifyPen(raw, 1));
+    expect(out.pressures.every((p) => p === 0.6)).toBe(true);
+  });
+
+  test('直線でも、途中で筆圧が大きく膨らむ点は残す（筆圧の誤差を見ない間引きは、直線の 2 点だけにする）', () => {
+    const raw = line(101);
+    const prs = raw.map((_, i) => (i === 50 ? 1 : 0.1));
+    expect(simplifyPen(raw, 1)).toHaveLength(2);
+    const out = simplifyPenPressure(raw, prs, 1, 2);
+    expect(out.points.some(([x]) => x === raw[50]?.[0])).toBe(true);
+    expect(out.pressures).toContain(1);
+  });
+
+  test('64 点以下・始点と終点・points と pressures は同じ長さ・筆圧は小数 2 桁・もう一度かけても同じ', () => {
+    const raw = circle(1000);
+    const prs = raw.map((_, i) => 0.5 + 0.5 * Math.sin(i / 7) * Math.cos(i / 31));
+    const out = simplifyPenPressure(raw, prs, 1, 3);
+    expect(out.points.length).toBeLessThanOrEqual(PEN_POINTS_MAX);
+    expect(out.pressures).toHaveLength(out.points.length);
+    expect(out.points[0]).toEqual(raw[0]);
+    expect(out.points.at(-1)).toEqual(raw[999]);
+    for (const p of out.pressures) expect(Math.round(p * 100) / 100).toBe(p);
+    expect(simplifyPenPressure(out.points, out.pressures, 1, 3)).toEqual(out);
+  });
+
+  test('同じ位置の続く点：筆圧の大きい方を残す／等間隔に取り直しても、筆圧は同じ添字', () => {
+    const dup = simplifyPenPressure(
+      [
+        [0.1, 0.1],
+        [0.1, 0.1],
+        [0.5, 0.5],
+      ],
+      [0.2, 0.9, 0.4],
+      1,
+      2,
+    );
+    expect(dup.pressures).toEqual([0.9, 0.4]);
+    const raw = circle(1000, 0.4).map(
+      ([x, y], i): P => [round4(x + Math.sin(i * 3.1) * 0.03), round4(y + Math.cos(i * 2.3) * 0.03)],
+    );
+    const prs = raw.map((_, i) => round4(i / 999));
+    const out = simplifyPenPressure(raw, prs, 1, 2);
+    out.points.forEach((pt, i) => {
+      const at = raw.findIndex(([x, y]) => x === pt[0] && y === pt[1]);
+      expect(out.pressures[i]).toBe(Math.round((prs[at] as number) * 100) / 100);
+    });
   });
 });

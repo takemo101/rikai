@@ -1,6 +1,17 @@
 // 書き込みの印（F79。`shared/boardMarks.ts`）：`normMarks`（種類ごとの点の数・座標の丸め・NaN・文字の上限・色・太さ・上限・AI の印・最小の大きさ・べき等）・`markBBox`・`markAt`・`feedbackMark`。座標・文は、作り物。
 import { expect, test } from 'vitest';
-import { feedbackMark, hasMarks, markAt, markBBox, normMarks, penPath } from '../../src/shared/boardMarks';
+import {
+  feedbackMark,
+  hasMarks,
+  markAt,
+  markBBox,
+  normMarks,
+  PRESSURE_FLAT,
+  PRESSURE_SCALE_MAX,
+  PRESSURE_SCALE_MIN,
+  penPath,
+  pressureScale,
+} from '../../src/shared/boardMarks';
 import type { BoardMark } from '../../src/shared/types';
 
 const rect = (over: Record<string, unknown> = {}) => ({
@@ -37,7 +48,7 @@ function check(raw: unknown, opts: { ai?: boolean } = {}): { marks: BoardMark[] 
 }
 const errsOf = (raw: unknown, opts: { ai?: boolean } = {}): string[] => check(raw, opts).errs;
 
-test('normMarks：なければ空の配列。配列でないものは断る。正しい印は、新しいオブジェクトに整える（キーの順は kind・color・width・points・text）', () => {
+test('normMarks：なければ空の配列。配列でないものは断る。正しい印は、新しいオブジェクトに整える（キーの順は kind・color・width・points・pressures・text）', () => {
   expect(check(undefined)).toEqual({ marks: [], errs: [] });
   expect(check(null)).toEqual({ marks: [], errs: [] });
   expect(check([])).toEqual({ marks: [], errs: [] });
@@ -215,7 +226,7 @@ test('normMarks：ピンの文は必須（1〜80 字・コードポイント）�
 
 test('normMarks：未知のキー（bbox・at・継承・__proto__）は断る。継承したキーは、値として拾わない', () => {
   expect(errsOf([rect({ bbox: [0, 0, 1, 1] })])).toEqual([
-    'marks[0].bbox は使えません（使えるキー：kind・color・width・points・text）',
+    'marks[0].bbox は使えません（使えるキー：kind・color・width・points・pressures・text）',
   ]);
   const inherited = Object.create({
     kind: 'rect',
@@ -226,7 +237,9 @@ test('normMarks：未知のキー（bbox・at・継承・__proto__）は断る�
   });
   expect(errsOf([inherited])).toEqual(['marks[0].kind は pen / arrow / rect / ellipse / pin のどれか']);
   const proto = JSON.parse('{"kind":"rect","points":[[0.1,0.1],[0.5,0.5]],"__proto__":{"color":"blue"}}');
-  expect(errsOf([proto])).toEqual(['marks[0].__proto__ は使えません（使えるキー：kind・color・width・points・text）']);
+  expect(errsOf([proto])).toEqual([
+    'marks[0].__proto__ は使えません（使えるキー：kind・color・width・points・pressures・text）',
+  ]);
   expect(errsOf([null])).toEqual(['marks[0] はオブジェクトで指定してください']);
   expect(errsOf([[]])).toEqual(['marks[0] はオブジェクトで指定してください']);
   expect(errsOf(['rect'])).toEqual(['marks[0] はオブジェクトで指定してください']);
@@ -374,4 +387,46 @@ test('hasMarks：印が 1 つ以上あるか（なければ、本文が空のコ
   expect(hasMarks({})).toBe(false);
   expect(hasMarks({ board: { marks: [] } })).toBe(false);
   expect(hasMarks({ board: { marks: [{}] } })).toBe(true);
+});
+
+test('pressures：ペンだけ・points と同じ長さ・0〜1 に丸めて小数 2 桁・べき等・キーの順は points の次。持たない印は、今と同じ形', () => {
+  const raw = pen(3, { pressures: [0.123, 1.5, -1] });
+  const { marks, errs } = check([raw]);
+  expect(errs).toEqual([]);
+  expect(marks?.[0]?.pressures).toEqual([0.12, 1, 0]);
+  expect(Object.keys(marks?.[0] as object)).toEqual(['kind', 'color', 'width', 'points', 'pressures']);
+  expect(check(marks).marks).toEqual(marks); // べき等
+  expect(check([pen(3, { pressures: [0.5, 0.5, 0.5] })]).marks?.[0]?.pressures).toEqual([0.5, 0.5, 0.5]); // 一定でも落とさない
+  expect(check([pen(3), pin(), rect()]).marks?.every((m) => !('pressures' in m))).toBe(true);
+  expect(JSON.stringify(check([pen(2)]).marks)).toBe(
+    '[{"kind":"pen","color":"blue","width":1,"points":[[0.1,0.1],[0.11,0.12]]}]',
+  );
+  expect(feedbackMark(marks?.[0] as BoardMark)).not.toHaveProperty('pressures');
+  // pressures は点の数に数えない（256 点ちょうどまで通る）
+  const four = Array.from({ length: 4 }, () => pen(64, { pressures: Array(64).fill(0.4) }));
+  expect(errsOf(four)).toEqual([]);
+});
+
+test('pressures の誤り：長さ違い・数でない・NaN・配列でない・pen 以外・AI の印は断る（値を文言に入れない）', () => {
+  const bad = 'marks[0].pressures は points と同じ長さの数の配列（各 0〜1）';
+  expect(errsOf([pen(3, { pressures: [0.1, 0.2] })])).toEqual([bad]);
+  expect(errsOf([pen(3, { pressures: [0.1, 0.2, 0.3, 0.4] })])).toEqual([bad]);
+  expect(errsOf([pen(3, { pressures: [0.1, '0.2', 0.3] })])).toEqual([bad]);
+  expect(errsOf([pen(3, { pressures: [0.1, Number.NaN, 0.3] })])).toEqual([bad]);
+  expect(errsOf([pen(3, { pressures: [0.1, Number.POSITIVE_INFINITY, 0.3] })])).toEqual([bad]);
+  expect(errsOf([pen(3, { pressures: 'x' })])).toEqual([bad]);
+  expect(errsOf([rect({ pressures: [0.1, 0.2] })])).toEqual(['marks[0].pressures は pen だけに付けられます']);
+  expect(errsOf([pin({ pressures: [0.1] })])).toEqual(['marks[0].pressures は pen だけに付けられます']);
+  expect(errsOf([pen(3, { pressures: [0.1, 0.2, 0.3] })], { ai: true })).toEqual([
+    'marks[0].kind は、AI が付ける印には pen を使えません（pin・arrow・rect・ellipse）',
+  ]);
+});
+
+test('pressureScale：0.3 + 1.4p（p=0.5 で 1・0 で最小・1 で最大）', () => {
+  expect(PRESSURE_SCALE_MIN).toBe(0.3);
+  expect(PRESSURE_SCALE_MAX).toBe(1.7);
+  expect(pressureScale(0)).toBeCloseTo(0.3, 10);
+  expect(pressureScale(0.5)).toBeCloseTo(1, 10);
+  expect(pressureScale(1)).toBeCloseTo(1.7, 10);
+  expect(PRESSURE_FLAT).toBe(0.02);
 });

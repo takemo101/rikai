@@ -21,7 +21,7 @@ export interface CompositeEntry {
 }
 
 type DrawOp =
-  | { op: 'path'; d: string; stroke: string; width: number; halo: number; fill: string | null }
+  | { op: 'path'; d: string; stroke: string; width: number; halo: number; fill: string | null; haloFill: boolean }
   | { op: 'note'; x: number; y: number; w: number; h: number; radius: number; font: number; pad: number; text: string }
   | { op: 'badge'; x: number; y: number; r: number; ring: number; font: number; fill: string; label: string };
 
@@ -67,7 +67,15 @@ export function compositePlan(w: number, h: number, entries: readonly CompositeE
   for (const e of entries) {
     for (const m of e.marks) {
       const s = markShape(m, w, h);
-      ops.push({ op: 'path', d: s.d, stroke: s.stroke, width: round(s.width), halo: round(s.halo), fill: s.fill });
+      ops.push({
+        op: 'path',
+        d: s.d,
+        stroke: s.stroke,
+        width: round(s.width),
+        halo: round(s.halo),
+        fill: s.fill,
+        haloFill: s.haloFill,
+      });
       const p = m.points[0];
       if (m.kind === 'pin' && m.text && p) {
         const n = noteOf(m.text, noteFont, pad);

@@ -561,3 +561,25 @@ test('古い版のボードのコメントも、最新版のボードを読み�
     'ボードの版のファイルを読めません（壊れています）',
   );
 });
+
+test('筆圧つきのペン：comment は pressures を保存し（小数 2 桁）、marks（消しゴムで残す）でも残る。長さ違い・pen 以外は 400 で何も書かない', () => {
+  const prs = { pressures: [0.2, 0.456, 0.9, 0.5, 0.7] };
+  const t = comment(where('splash', 's1.png', [{ ...pen(), ...prs }, rect()]), '筆圧');
+  expect(marksOf(t)?.[0]?.pressures).toEqual([0.2, 0.46, 0.9, 0.5, 0.7]);
+  expect(marksOf(t)?.[1]).not.toHaveProperty('pressures');
+  const saved = marksOf(t) as BoardMark[];
+  setMarks(t, [saved[0]]); // 消しゴム：画面が保存済みの印を送り返す
+  expect(marksOf(t)).toEqual([saved[0]]);
+  const file = path.join(p.dir, '.rikai', 'demo', 'threads.json');
+  const before = fs.readFileSync(file, 'utf8');
+  expect(msg(() => setMarks(t, [{ ...pen(), pressures: [0.1, 0.2] }]))).toEqual([
+    'marks[0].pressures は points と同じ長さの数の配列（各 0〜1）',
+  ]);
+  expect(msg(() => setMarks(t, [rect(0.1, 0.1, 0.5, 0.5, { pressures: [0.1, 0.2] })]))).toEqual([
+    'marks[0].pressures は pen だけに付けられます',
+  ]);
+  expect(msg(() => comment(where('splash', 's1.png', [{ ...pen(), pressures: [0.1] }]), 'x'))).toEqual([
+    'anchor.board.marks[0].pressures は points と同じ長さの数の配列（各 0〜1）',
+  ]);
+  expect(fs.readFileSync(file, 'utf8')).toBe(before);
+});

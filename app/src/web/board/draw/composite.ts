@@ -42,10 +42,17 @@ export function drawPlan(ctx: CanvasRenderingContext2D, plan: CompositePlan): vo
       const p = new Path2D(o.d);
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = o.halo;
+      if (o.haloFill) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fill(p);
+      }
       ctx.stroke(p);
-      ctx.strokeStyle = o.stroke;
-      ctx.lineWidth = o.width;
-      ctx.stroke(p);
+      // canvas は lineWidth = 0 を無視して前の値（縁取りの太さ）のままにする：0 のときは stroke しない
+      if (o.width > 0) {
+        ctx.strokeStyle = o.stroke;
+        ctx.lineWidth = o.width;
+        ctx.stroke(p);
+      }
       if (o.fill) {
         ctx.fillStyle = o.fill;
         ctx.fill(p);
