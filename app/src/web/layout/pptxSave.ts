@@ -9,7 +9,7 @@ import { PPTX_CANCELLED, PPTX_NOT_READY, PPTX_SAVE_FAILED, pptxSaved } from '../
 import type { View } from '../lib/view';
 import { usePptxSave } from '../store/pptxSave';
 import { useSlides } from '../store/slides';
-import { toast } from '../store/ui';
+import { toast, useUi } from '../store/ui';
 
 /** この版は、いま、PowerPoint で保存できる状態か（枠が出ていて、スライドの一覧が届き、撮る口がある）。比べる画面は、呼ぶ側が除く */
 export const canSavePptx = (view: Pick<View, 'key'>): boolean => {
@@ -35,7 +35,11 @@ export function startPptxSave(view: View): void {
   void exportPptx(
     view,
     { items, bodies, capture },
-    { signal: ac.signal, onProgress: (current, total) => usePptxSave.getState().progress(current, total) },
+    {
+      signal: ac.signal,
+      onProgress: (current, total) => usePptxSave.getState().progress(current, total),
+      font: useUi.getState().ui.pptxFont, // 押した時点の選び（途中で変えても、この 1 回は変わらない）
+    },
   )
     .then(({ blob, name, slides, notes, lines }) => {
       saveBlob(name, blob);

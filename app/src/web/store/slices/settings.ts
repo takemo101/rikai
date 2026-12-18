@@ -1,6 +1,7 @@
 // スライス E：設定・一時の状態（画面の広さ・外観・通知・トースト・ダイアログ・SSE の接続）。ほかのスライスを知らない。
 import type { StateCreator } from 'zustand';
 import { clampNotesRatio, NOTES_RATIO_DEFAULT } from '../../lib/notesHeight';
+import type { PptxFont } from '../../lib/pptxFont';
 import { loadUi, SIDE_MAX, SIDE_MIN, type SideFoldKey, saveUi, type UiPrefs } from '../../lib/storage';
 import { applyTheme, type ThemeMode } from '../../lib/theme';
 import { applyViewPrefs, DEFAULT_VIEW, type ViewPrefs } from '../../lib/viewPrefs';
@@ -94,6 +95,8 @@ export interface SettingsActions {
   setView: (patch: Partial<ViewPrefs>) => void;
   /** 本文の見え方を、既定（ふつう・ゴシック・ふつう）に戻す */
   resetView: () => void;
+  /** 「PowerPoint で保存」の書体（F75）を選ぶ（保存する。本文の見え方ではないので、`resetView` では戻らない） */
+  setPptxFont: (font: PptxFont) => void;
   /** 右の幅を変える。save: false は、ドラッグの途中（離したとき、persistUi で保存する）。user: false は、「もとの幅」に戻す（利用者が決めた印を消す）。既定は、利用者が決めた幅（印を付ける） */
   setPanelW: (w: number, opts?: { save?: boolean; user?: boolean }) => void;
   /** スライド表示の解説欄の高さ（本文の領域に対する割合：`lib/notesHeight.ts`。範囲外は、範囲に収める）。`save: false` は、ドラッグの途中（離したとき、`persistUi` で保存する）。`ratio` を省くと、既定に戻す（ダブルクリック） */
@@ -179,6 +182,10 @@ export const createSettingsSlice: StateCreator<UiStore, [], [], SettingsSlice> =
     saveUi(get().ui);
   },
   resetView: () => get().setView(DEFAULT_VIEW),
+  setPptxFont: (pptxFont) => {
+    set((s) => (s.ui.pptxFont === pptxFont ? s : { ui: { ...s.ui, pptxFont } }));
+    saveUi(get().ui);
+  },
   toggleLinks: () => {
     set((s) => ({ ui: { ...s.ui, links: !s.ui.links } }));
     saveUi(get().ui);

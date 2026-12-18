@@ -49,6 +49,7 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
   saveUi({
@@ -62,6 +63,7 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
   expect(loadUi()).toEqual({
@@ -75,6 +77,7 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
   localStorage.setItem(UI_KEY, 'not json');
@@ -93,6 +96,7 @@ test('ui：既定・保存・読み戻し・壊れていたら既定', () => {
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
   // コメントの印（marks）：真偽値だけ。古い保存（なし）・壊れた値は、表示（既定）。ほかの設定は、読める
@@ -168,6 +172,7 @@ test('ui：外観のモード（theme）は、light・dark・system だけ。壊
       theme: t,
       notify: false,
       view: { width: 'normal', font: 'gothic', size: 'normal' },
+      pptxFont: 'page',
       notesH: 0.26,
     });
     expect(loadUi()).toEqual({
@@ -181,6 +186,7 @@ test('ui：外観のモード（theme）は、light・dark・system だけ。壊
       theme: t,
       notify: false,
       view: { width: 'normal', font: 'gothic', size: 'normal' },
+      pptxFont: 'page',
       notesH: 0.26,
     });
   }
@@ -197,6 +203,7 @@ test('ui：外観のモード（theme）は、light・dark・system だけ。壊
     theme: 'system',
     notify: false,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
   // 知らない値・型違い：system。ほかの設定は、読める
@@ -220,6 +227,7 @@ test('ui：通知（notify）は、真偽値だけ。既定・古い保存・壊
     theme: 'dark',
     notify: true,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
   expect(loadUi()).toEqual({
@@ -233,6 +241,7 @@ test('ui：通知（notify）は、真偽値だけ。既定・古い保存・壊
     theme: 'dark',
     notify: true,
     view: { width: 'normal', font: 'gothic', size: 'normal' },
+    pptxFont: 'page',
     notesH: 0.26,
   });
   localStorage.setItem(UI_KEY, JSON.stringify({ sideOpen: false, panelW: 420 })); // 古い保存
@@ -309,4 +318,17 @@ test('ui：解説欄の高さ（notesH）は、割合。範囲（0.03〜0.6）�
   expect(loadUi()).toMatchObject({ sideOpen: false, notesH: 0.26 });
   localStorage.setItem(UI_KEY, '{oops'); // 壊れている
   expect(loadUi().notesH).toBe(0.26);
+});
+
+// 「PowerPoint で保存」の書体（`pptxFont`）：既定は `page`（ページのまま）。`google` は保存して読み戻せる。知らない値・型違い・キーなし（古い保存）は、既定（ほかの設定は、そのまま）
+test('ui：PowerPoint の書体（pptxFont）は、page・google だけ。知らない値・キーなしは、page。ほかの設定は、そのまま', () => {
+  expect(DEFAULT_UI.pptxFont).toBe('page');
+  saveUi({ ...DEFAULT_UI, sideOpen: false, pptxFont: 'google' });
+  expect(loadUi()).toMatchObject({ sideOpen: false, pptxFont: 'google' });
+  for (const bad of ['Google', 'noto', '', 1, null, true, {}, []]) {
+    localStorage.setItem(UI_KEY, JSON.stringify({ sideOpen: false, pptxFont: bad }));
+    expect(loadUi(), JSON.stringify(bad)).toMatchObject({ sideOpen: false, pptxFont: 'page' });
+  }
+  localStorage.setItem(UI_KEY, JSON.stringify({ sideOpen: false })); // 古い保存：キーなし
+  expect(loadUi()).toMatchObject({ sideOpen: false, pptxFont: 'page' });
 });

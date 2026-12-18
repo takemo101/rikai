@@ -253,6 +253,64 @@ test('押すと、選択なしで、そのまま始まる（ポップオーバ�
   expect(zip.match(/txBox="1"/g)?.length).toBe(6);
 });
 
+test('「表示」のメニューの「PowerPoint の書体」：`pptx`（スライドのあるページ）があるときだけ出る。既定は「ページのまま」。選ぶと保存され、「既定に戻す」（本文の見え方）では戻らない', () => {
+  render(<ViewMenu pptx={{ show: true, running: false, title: '説明', start: () => {} }} />);
+  fireEvent.click(byId('btn-view'));
+  const group = document.querySelector('fieldset[data-key="pptxFont"]') as HTMLElement;
+  expect(group.querySelector('legend')?.textContent).toBe('PowerPoint の書体');
+  const radios = [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  expect(radios.map((r) => r.value)).toEqual(['page', 'google']);
+  expect(radios.map((r) => r.checked)).toEqual([true, false]);
+  expect([...group.querySelectorAll('label')].map((l) => l.textContent)).toEqual([
+    'ページのまま',
+    'Google スライド向け',
+  ]);
+  fireEvent.click(radios[1] as HTMLInputElement);
+  expect(useUi.getState().ui.pptxFont).toBe('google');
+  expect(JSON.parse(localStorage.getItem('rikai-ui') ?? '{}').pptxFont).toBe('google');
+  expect(radios.map((r) => r.checked)).toEqual([false, true]);
+  fireEvent.click(document.querySelector('.viewreset') as HTMLElement);
+  expect(useUi.getState().ui.pptxFont).toBe('google');
+  fireEvent.click(radios[0] as HTMLInputElement);
+  expect(useUi.getState().ui.pptxFont).toBe('page');
+});
+
+test('選んだ書体が、保存したファイルに効く：`ページのまま`は従来の書体（Arial）・`Google スライド向け`は Noto Sans JP（ページの書体 Hiragino Sans も）。選んでも、ボタンの押し方は同じ', async () => {
+  const run = {
+    t: '一枚目',
+    x: 10,
+    y: 20,
+    w: 100,
+    h: 40,
+    fs: 40,
+    fw: 400 as const,
+    it: false,
+    c: '#112233',
+    ff: '',
+    al: 'l' as const,
+    ul: false,
+    ls: 0,
+  };
+  await openPage();
+  arriveDeck(async () => ({ ok: true, png: OK_PNG, runs: [run, { ...run, ff: 'Hiragino Sans' }] }));
+  const saved = async (): Promise<string> => {
+    vi.mocked(saveBlob).mockClear();
+    fireEvent.click(btn() as HTMLButtonElement);
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(document.getElementById('pptx-progress')).toBeNull());
+    const [, blob] = vi.mocked(saveBlob).mock.calls[0] as [string, Blob];
+    return new TextDecoder('latin1').decode(new Uint8Array(await blob.arrayBuffer()));
+  };
+  /** 文字の実行（`a:rPr`）の latin の書体だけ（テーマの書体は、含めない） */
+  const latins = (zip: string): string[] =>
+    [...zip.matchAll(/<a:srgbClr val="[0-9A-F]{6}"\/><\/a:solidFill><a:latin typeface="([^"]*)"/g)].map(
+      (m) => m[1] as string,
+    );
+  expect(new Set(latins(await saved()))).toEqual(new Set(['Arial', 'Hiragino Sans']));
+  act(() => useUi.getState().setPptxFont('google'));
+  expect(new Set(latins(await saved()))).toEqual(new Set(['Noto Sans JP']));
+});
+
 test('`startPptxSave` を続けて呼んでも（メニューのボタンと上のバーのボタンなど）、実行は 1 つだけ。枠がないときは、始めずに、理由をトーストで言う', async () => {
   await openPage();
   const view = getView();
