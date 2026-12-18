@@ -148,7 +148,7 @@ export function BoardStage({
           </span>
         ) : null}
       </BoardControls>
-      <FrameCaption frame={frame} n={i + 1} rev={pics.length > 1 ? (pic.rev ?? 1) : null} />
+      <FrameCaption frame={frame} n={i + 1} rev={pics.length > 1 ? (pic.rev ?? 1) : null} vp={vpt.vp} />
       {mode === 'strip' ? <BoardStrip slug={slug} board={board} marks={marks} /> : null}
     </div>
   );

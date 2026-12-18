@@ -39,6 +39,13 @@ describe('notesBounds：高さの範囲（px）', () => {
   test('最大は整数', () => {
     expect(Number.isInteger(notesBounds(777, 91).max)).toBe(true);
   });
+  test('最小を渡せる（ボードの説明欄：64px）。最大の式は同じ・最大は、渡した最小を下回らない', () => {
+    expect(notesBounds(1000, 100, 64)).toEqual({ min: 64, max: 600 });
+    expect(notesBounds(700, 90, 64)).toEqual({ min: 64, max: 330 });
+    expect(notesBounds(300, 150, 64)).toEqual({ min: 64, max: 64 });
+    expect(clampNotesPx(10, 1000, 100, 64)).toBe(64);
+    expect(clampNotesPx(10, 1000, 100)).toBe(96);
+  });
 });
 
 describe('notesPx・clampNotesPx：割合 → 高さ', () => {

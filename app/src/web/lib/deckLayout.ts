@@ -20,10 +20,11 @@ export interface DeckBox {
   notes: HTMLElement;
 }
 
-/** 本文の領域の高さ（`total`）と、舞台・解説欄を除いた高さ（`other`：上のバー・操作帯・ラベルなど）。どちらも整数（px） */
+/** 本文の領域の高さ（`total`）と、舞台・解説欄を除いた高さ（`other`：上のバー・操作帯・ラベルなど）・解説欄のいまの高さ（`notes`）。どれも整数（px）。ボードの説明欄（`board/useCapHeight.ts`）は、`host`＝舞台（`.bd-stage`）・`stage`＝画像の窓・`notes`＝説明欄で、同じ測り方を使う */
 export interface DeckMetrics {
   total: number;
   other: number;
+  notes: number;
 }
 
 /**
@@ -32,7 +33,7 @@ export interface DeckMetrics {
 export function measureDeck({ host, stage, notes }: DeckBox): DeckMetrics | null {
   const total = host.clientHeight;
   if (total === 0) return null;
-  return { total, other: total - stage.offsetHeight - notes.offsetHeight };
+  return { total, other: total - stage.offsetHeight - notes.offsetHeight, notes: notes.offsetHeight };
 }
 
 /**

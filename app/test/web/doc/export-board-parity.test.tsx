@@ -67,6 +67,8 @@ const BOARD: Board = {
   ],
 };
 const doc = document;
+// 画面の解説欄の高さ（`vp`：測る窓）は、レイアウトのない jsdom では測れず、仕切りも高さも出ない（書き出しと同じ作りの比較）
+const NO_VP = { current: null };
 
 beforeEach(() => {
   resetAll();
@@ -187,7 +189,7 @@ test('解説欄：画面の FrameCaption と、同じ作り（変更の説明・
   BOARD.frames.forEach((f, i) => {
     const pics = picsOf(f);
     const rev = pics.length > 1 ? (pics[0]?.rev ?? 1) : null; // `BoardStage.tsx` と同じ式
-    const want = screen(<FrameCaption frame={f} n={i + 1} rev={rev} />);
+    const want = screen(<FrameCaption frame={f} n={i + 1} rev={rev} vp={NO_VP} />);
     expect(sig(captionEl(doc, f, i + 1, false)), f.id).toBe(sig(want));
   });
 });
@@ -195,7 +197,7 @@ test('解説欄：画面の FrameCaption と、同じ作り（変更の説明・
 test('画像の版の札の title は、画面（解説欄）と書き出しで、同じ文「画像の版：v3」', () => {
   const f = BOARD.frames[1] as (typeof BOARD.frames)[number];
   const title = (el: Element): string | null => el.querySelector('.bd-chip')?.getAttribute('title') ?? null;
-  expect(title(screen(<FrameCaption frame={f} n={2} rev={3} />))).toBe('画像の版：v3');
+  expect(title(screen(<FrameCaption frame={f} n={2} rev={3} vp={NO_VP} />))).toBe('画像の版：v3');
   expect(title(captionEl(doc, f, 2, false))).toBe('画像の版：v3');
 });
 

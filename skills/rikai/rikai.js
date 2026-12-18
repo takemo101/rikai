@@ -31819,7 +31819,7 @@ function projectRoot(flags) {
 }
 
 // src/shared/version.ts
-var VERSION = "0.5.3";
+var VERSION = "0.5.4";
 
 // src/cli/help.ts
 var ROOT_OPT = {

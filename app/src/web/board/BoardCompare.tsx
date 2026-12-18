@@ -275,7 +275,7 @@ export function BoardCompare({
           </>
         ) : null}
       </BoardControls>
-      <FrameCaption frame={frame} n={i + 1} rev={null} compare />
+      <FrameCaption frame={frame} n={i + 1} rev={null} compare vp={vpt.vp} />
     </div>
   );
 }

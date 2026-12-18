@@ -49,6 +49,7 @@ test('初期値：未解決のタブ・差分を表示・左の一覧は開い�
     view: { width: 'normal', font: 'gothic', size: 'normal' },
     pptxFont: 'page',
     notesH: 0.26,
+    boardCapH: null,
   });
   expect(s.regMode).toBe('idle');
   expect(s.composer).toBeNull();
@@ -217,6 +218,7 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
     view: { width: 'normal', font: 'gothic', size: 'normal' },
     pptxFont: 'page',
     notesH: 0.26,
+    boardCapH: null,
   });
   ui().setPanelW(500, { save: false });
   expect(JSON.parse(localStorage.getItem(UI_KEY) ?? '{}').panelW).toBe(380);
@@ -234,6 +236,7 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
     view: { width: 'normal', font: 'gothic', size: 'normal' },
     pptxFont: 'page',
     notesH: 0.26,
+    boardCapH: null,
   });
   ui().setPanelW(410);
   expect(initialUi().ui).toEqual({
@@ -249,10 +252,40 @@ test('画面の広さ：開閉・幅を localStorage に保存する。ドラッ
     view: { width: 'normal', font: 'gothic', size: 'normal' },
     pptxFont: 'page',
     notesH: 0.26,
+    boardCapH: null,
   });
 });
 
 // コメントの印を隠す（marks）：既定は表示。切り替えると、保存される（リロード後も、そのまま）
+test('ボードの説明欄の高さ（setBoardCapH）：px を、保存してよい範囲（64〜1000）に収めて持つ。省くと null（CSS の高さ）。ドラッグ中（save: false）は保存せず、persistUi で保存。解説欄の高さ（notesH）は、動かさない', () => {
+  const saved = (): { boardCapH?: number | null; notesH?: number } =>
+    JSON.parse(localStorage.getItem(UI_KEY) ?? '{}') as { boardCapH?: number | null; notesH?: number };
+  expect(ui().ui.boardCapH).toBeNull();
+  ui().setBoardCapH(150.4);
+  expect(ui().ui.boardCapH).toBe(150);
+  expect(saved().boardCapH).toBe(150);
+  ui().setBoardCapH(10);
+  expect(ui().ui.boardCapH).toBe(64);
+  ui().setBoardCapH(5000);
+  expect(ui().ui.boardCapH).toBe(1000);
+  ui().setBoardCapH(Number.NaN);
+  expect(ui().ui.boardCapH).toBeNull();
+  ui().setBoardCapH(200, { save: false });
+  expect(ui().ui.boardCapH).toBe(200);
+  expect(saved().boardCapH).toBeNull(); // 途中は、保存しない（直前に保存した null のまま）
+  ui().persistUi();
+  expect(saved().boardCapH).toBe(200);
+  ui().setBoardCapH();
+  expect(ui().ui.boardCapH).toBeNull();
+  expect(saved().boardCapH).toBeNull();
+  expect(ui().ui.notesH).toBe(0.26);
+  ui().setNotesH(0.4);
+  ui().setBoardCapH(120);
+  expect(ui().ui.notesH).toBe(0.4); // 別の項目
+  ui().setBoardCapH();
+  expect(ui().ui.notesH).toBe(0.4);
+});
+
 test('コメントの印：既定は表示。toggleMarks で、隠す・出す。そのつど localStorage に保存する', () => {
   expect(ui().ui.marks).toBe(true);
   ui().toggleMarks();

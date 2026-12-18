@@ -26,6 +26,7 @@ import './compare/compare.css';
 import './panel/lostdraft.css';
 import './flow/flow.css';
 import './board/board.css';
+import './board/capResizer.css';
 import './focus/focus.css';
 import './styles/connectors.css';
 

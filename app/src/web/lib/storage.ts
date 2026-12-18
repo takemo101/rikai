@@ -1,5 +1,6 @@
-// このブラウザの localStorage に覚えるもの：`rikai-seen`（見た AI のメッセージの ID）・`rikai-ui`（左の一覧の開閉・幅・折りたたみ、右の幅と、利用者が決めた印・関連の線の表示・コメントの印の表示・外観のモード・本文の幅／書体／文字サイズ・スライド表示の解説欄の高さ〔本文の領域に対する割合〕）・`rikai-send-hint`（送信後の案内を、見せたか）。
+// このブラウザの localStorage に覚えるもの：`rikai-seen`（見た AI のメッセージの ID）・`rikai-ui`（左の一覧の開閉・幅・折りたたみ、右の幅と、利用者が決めた印・関連の線の表示・コメントの印の表示・外観のモード・本文の幅／書体／文字サイズ・スライド表示の解説欄の高さ〔本文の領域に対する割合〕・ボードの説明欄の高さ〔px〕）・`rikai-send-hint`（送信後の案内を、見せたか）。
 // サーバーには送らない（資料・コメントとは別）。壊れていたら既定のまま・保存できなくても使える。**古い版が保存した `motion`・`transition`（スライドの動きの量・切り替え：0.3.0 の途中で廃止）は、読まずに捨てる**（`loadUi` は、知っている項目だけを読む。次に保存するとき、キーごと消える）。
+import { parseBoardCapH } from './boardCapHeight';
 import { NOTES_RATIO_DEFAULT, parseNotesH } from './notesHeight';
 import { DEFAULT_PPTX_FONT, type PptxFont, parsePptxFont } from './pptxFont';
 import { DEFAULT_THEME, parseTheme, type ThemeMode } from './theme';
@@ -85,6 +86,8 @@ export interface UiPrefs {
   pptxFont: PptxFont;
   /** スライド表示の解説欄の高さ：**本文の領域（`#article.deck`）の高さに対する割合**（px ではない：窓の大きさが変わっても、割合を保つ。`lib/notesHeight.ts`）。仕切り（`layout/NotesResizer.tsx`）で変える。範囲外・数でない保存値は、既定（0.26）。最大表示の解説のシートも、この値 */
   notesH: number;
+  /** ボードの説明欄（ストリップ・フォーカス・比較の、舞台の下：F78）の高さ（**px**：`lib/boardCapHeight.ts`）。仕切り（`board/CapResizer.tsx`）で変える。null は、変えていない（CSS の高さのまま：104px・≤560px では 70px）。範囲外・数でない保存値は、null。スライドの解説欄の高さ（`notesH`）とは別 */
+  boardCapH: number | null;
 }
 export const PANEL_MIN = 280;
 export const PANEL_DEFAULT = 380;
@@ -101,6 +104,7 @@ export const DEFAULT_UI: UiPrefs = {
   view: DEFAULT_VIEW,
   pptxFont: DEFAULT_PPTX_FONT,
   notesH: NOTES_RATIO_DEFAULT,
+  boardCapH: null,
 };
 
 export function loadSeen(): Set<string> {
@@ -154,6 +158,7 @@ export function loadUi(): UiPrefs {
       ui.view = parseView(o.view);
       ui.pptxFont = parsePptxFont(o.pptxFont);
       ui.notesH = parseNotesH(o.notesH);
+      ui.boardCapH = parseBoardCapH(o.boardCapH);
       if (typeof o.panelW === 'number' || typeof o.panelW === 'string') {
         const w = Number(o.panelW);
         if (w) {
