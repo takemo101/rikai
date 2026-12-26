@@ -5,11 +5,11 @@
 // コメント：画像の右上に、コメントの数の札（`FrameBadge`：未送信＝琥珀・送信済み＝青・解決済み＝灰。押すと、そのフレームの最初のコメントを開く）・札の行（`.bd-chips`）に「3 件」「わかった」「AI の質問」・マウスを置くと、「コメント」（フレーム全体へ）。
 // 入力欄を開いている対象のカードは、点線の枠（`pending`）。書き込み（`draw`）の view を開くボタンは、「書き込み」。
 
-import { Layers, MessageSquare, Pencil, Volume2 } from 'lucide-react';
+import { Layers, MessageSquare, Pencil, Play, SquarePlay, Volume2 } from 'lucide-react';
 import { memo } from 'react';
 import type { BoardAspect, BoardFrame } from '../../shared/board';
 import { shownSlot } from '../../shared/boardMedia';
-import { assetSrcOfRef } from '../lib/assetUrl';
+import type { FrameState } from '../../shared/types';
 import { ASPECT_CLASS } from '../lib/boardNames';
 import { BOARD_TEXT, frameName, revText, revTitle } from '../lib/boardText';
 import { isImeKey } from '../lib/keys';
@@ -17,11 +17,16 @@ import type { BoardFrameMark } from '../store/doc';
 import { frameStatus } from './boardStatus';
 import { COMMENT_TEXT } from './commentText';
 import { FrameBadge, FrameChips } from './FrameBadge';
-import { FrameImage } from './FrameImage';
+import { durBadge, PLAYER_TEXT, takeText } from './video/playerText';
+import { MediaThumb } from './video/VideoThumb';
 
 interface FrameCardProps {
   slug: string;
   frame: BoardFrame;
+  /** 動画ボードのカードか（尺の札・「詳細」） */
+  video?: boolean;
+  /** 人の状態（見せるテイク・版） */
+  state?: FrameState | undefined;
   /** 位置（1 から） */
   n: number;
   aspect: BoardAspect;
@@ -45,6 +50,8 @@ interface FrameCardProps {
 export const FrameCard = memo(function FrameCard({
   slug,
   frame,
+  video = false,
+  state,
   n,
   aspect,
   selected,
@@ -58,7 +65,8 @@ export const FrameCard = memo(function FrameCard({
   reg,
 }: FrameCardProps) {
   const { id, title, caption, note } = frame;
-  const rev = frame.asset?.rev ?? 1;
+  const slot = shownSlot(frame, state);
+  const rev = slot.asset?.rev ?? 1;
   return (
     <li
       className={`bd-card${selected ? ' cur' : ''}${pending ? ' pending' : ''}`}
@@ -88,6 +96,11 @@ export const FrameCard = memo(function FrameCard({
             <span>{note ?? BOARD_TEXT.noNote}</span>
           </span>
           <span className="bd-chips">
+            {slot.take !== undefined ? (
+              <span className="bd-chip" data-chip="take">
+                {takeText(slot.take)}
+              </span>
+            ) : null}
             <FrameChips mark={mark} />
             {rev > 1 ? (
               <span className="bd-chip acc" title={revTitle(rev)}>
@@ -100,14 +113,13 @@ export const FrameCard = memo(function FrameCard({
       </button>
       {/* 画像の箱：見た目は、本体の上（CSS の `order`）。Tab の順は、本体 → 「書き込み」 */}
       <div className={`bd-im ${ASPECT_CLASS[aspect]}`}>
-        <FrameImage
-          src={assetSrcOfRef(slug, shownSlot(frame).name)}
-          name={shownSlot(frame).name}
-          alt={title}
-          size={frame.asset ?? null}
-          lazy
-          quiet
-        />
+        <MediaThumb slug={slug} slot={slot} alt={title} sized />
+        {video ? (
+          <span className="vd-dur">
+            {slot.kind === 'video' ? <Play aria-hidden="true" focusable="false" /> : null}
+            {durBadge(frame, state)}
+          </span>
+        ) : null}
         <span className="bd-no" aria-hidden="true">
           {n}
         </span>
@@ -115,9 +127,17 @@ export const FrameCard = memo(function FrameCard({
         {/* 右下の 2 つのボタン：「書き込み」（`.bd-quick`）が先（Tab の順）・「コメント」は、その左に見せる（`row-reverse`） */}
         <span className="bd-qrow">
           <span className="bd-quick">
-            <button type="button" title={BOARD_TEXT.drawOpenTitle} onClick={() => onOpen(id)}>
-              <Pencil aria-hidden="true" focusable="false" />
-              <span>{BOARD_TEXT.drawOpen}</span>
+            <button
+              type="button"
+              title={video ? PLAYER_TEXT.detail.title : BOARD_TEXT.drawOpenTitle}
+              onClick={() => onOpen(id)}
+            >
+              {video ? (
+                <SquarePlay aria-hidden="true" focusable="false" />
+              ) : (
+                <Pencil aria-hidden="true" focusable="false" />
+              )}
+              <span>{video ? PLAYER_TEXT.detail.label : BOARD_TEXT.drawOpen}</span>
             </button>
           </span>
           {canComment ? (

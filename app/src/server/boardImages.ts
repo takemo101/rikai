@@ -133,7 +133,7 @@ function musicError(name: string, { file, st }: Found): string | null {
 /**
  * 素材 1 枠の `rev`・`hist`。`prev`：前の版の、同じ `id` のフレームの枠。
  * 同じ中身の素材（同じ名前の素材、または同じ枠で `sha` が同じ）があれば引き継ぐ → 同じ枠（テイクの `id`。テイクでなければ 1 つ）があれば `rev`＋1 で、前の素材を `hist` の先頭へ（最大 8）→ どちらでもなければ 1。
- * 枠の種類が変わった（画像 ↔ 動画）ときは、`hist` を持ち越さない（`hist` は、いまの素材と同じ種類だけ：`readBoard`）
+ * 枠の種類が変わった（画像 ↔ 動画）ときも、同じ枠なら持ち越す（`hist` の 1 件が、自分の種類〔`image`・`video`〕を持つ）
  */
 function versionOf(prev: readonly BoardSlot[], slot: BoardSlot, sha: string): Pick<BoardAsset, 'rev' | 'hist'> {
   const before = prev.find((s) => s.take === slot.take);
@@ -143,7 +143,7 @@ function versionOf(prev: readonly BoardSlot[], slot: BoardSlot, sha: string): Pi
   const { hist, ...old } = before.asset;
   return {
     rev: old.rev + 1,
-    hist: before.kind === slot.kind ? [{ [before.kind]: before.name, ...old }, ...hist].slice(0, BOARD_HIST_MAX) : [],
+    hist: [{ [before.kind]: before.name, ...old }, ...hist].slice(0, BOARD_HIST_MAX),
   };
 }
 

@@ -520,7 +520,7 @@ function shownSlot(frame, state) {
     const old = s.asset?.hist.find((h) => refMedia(h) === media);
     if (old) {
       const { image: _image, video: _video, ...asset } = old;
-      return { ...s, name: media, asset: { ...asset, hist: [] } };
+      return { ...s, kind: _video === void 0 ? "image" : "video", name: media, asset: { ...asset, hist: [] } };
     }
   }
   return chosen;
@@ -662,8 +662,9 @@ function assetCoreOf(raw2, kind) {
   const frames = int(own(raw2, "frames"), 2, BOARD_VIDEO_MAX_FRAMES);
   return typeof fps !== "number" || !(fps > 0 && fps <= 1e3) || frames === null ? null : { w: w2, h, sha, rev, fps, frames };
 }
-function histOf(raw2, kind) {
+function histOf(raw2) {
   if (!isObj(raw2)) return null;
+  const kind = own(raw2, "video") === void 0 ? "image" : "video";
   const name = (kind === "image" ? boardImageName : boardVideoName)(own(raw2, kind));
   const core = assetCoreOf(raw2, kind);
   return name === null || core === null ? null : { [kind]: name, ...core };
@@ -673,7 +674,7 @@ function assetOf(raw2, kind) {
   const core = assetCoreOf(raw2, kind);
   const list = own(raw2, "hist");
   if (core === null || !Array.isArray(list) || list.length > BOARD_HIST_MAX) return null;
-  const hist = list.map((x2) => histOf(x2, kind));
+  const hist = list.map(histOf);
   return hist.every((x2) => x2 !== null) ? { ...core, hist } : null;
 }
 function videoOf(raw2, w2, errs) {
@@ -4925,7 +4926,7 @@ function versionOf(prev, slot, sha) {
   const { hist, ...old } = before.asset;
   return {
     rev: old.rev + 1,
-    hist: before.kind === slot.kind ? [{ [before.kind]: before.name, ...old }, ...hist].slice(0, BOARD_HIST_MAX) : []
+    hist: [{ [before.kind]: before.name, ...old }, ...hist].slice(0, BOARD_HIST_MAX)
   };
 }
 function deriveBoard(board, prev, known, assetsDir, w2, errs, missingOk = false) {

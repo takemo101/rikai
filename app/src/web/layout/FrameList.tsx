@@ -7,8 +7,8 @@ import { useEffect } from 'react';
 import { shownSlot } from '../../shared/boardMedia';
 import { frameStatus } from '../board/boardStatus';
 import { ListMark } from '../board/FrameBadge';
-import { FrameImage } from '../board/FrameImage';
-import { assetSrcOfRef } from '../lib/assetUrl';
+import { pageStates, stateOf } from '../board/video/frameStates';
+import { MediaThumb } from '../board/video/VideoThumb';
 import { ASPECT_CLASS } from '../lib/boardNames';
 import { BOARD_TEXT, frameName, revText, revTitle } from '../lib/boardText';
 import type { View } from '../lib/view';
@@ -46,6 +46,7 @@ export function FrameList({ view }: { view: View }) {
 
   if (!shown || !board || board.frames.length === 0) return null;
   const frames = board.frames;
+  const states = pageStates(view.topic.frames, view.page);
 
   return (
     <nav ref={nav} className="toc bd-list" aria-label={BOARD_TEXT.listLabel} onKeyDown={onKeyDown} onBlur={onBlur}>
@@ -53,7 +54,8 @@ export function FrameList({ view }: { view: View }) {
       <ul hidden={folded}>
         {frames.map((f, i) => {
           const here = i === selected;
-          const rev = f.asset?.rev ?? 1;
+          const slot = shownSlot(f, stateOf(states, f.id));
+          const rev = slot.asset?.rev ?? 1;
           const open = marks?.get(f.id)?.open ?? 0;
           return (
             <li key={f.id} className={here ? 'toc-row cur' : 'toc-row'}>
@@ -73,14 +75,7 @@ export function FrameList({ view }: { view: View }) {
                 }}
               >
                 <span className={`bd-lthumb ${ASPECT_CLASS[board.aspect]}`}>
-                  <FrameImage
-                    src={assetSrcOfRef(view.slug, shownSlot(f).name)}
-                    name={shownSlot(f).name}
-                    alt=""
-                    size={null}
-                    lazy
-                    quiet
-                  />
+                  <MediaThumb slug={view.slug} slot={slot} alt="" />
                   <span className="bd-no s" aria-hidden="true">
                     {i + 1}
                   </span>

@@ -43,7 +43,7 @@ export function shownSlot(frame: BoardFrame, state?: FrameState): BoardSlot {
     const old = s.asset?.hist.find((h) => refMedia(h) === media);
     if (old) {
       const { image: _image, video: _video, ...asset } = old;
-      return { ...s, name: media, asset: { ...asset, hist: [] } };
+      return { ...s, kind: _video === undefined ? 'image' : 'video', name: media, asset: { ...asset, hist: [] } };
     }
   }
   return chosen;

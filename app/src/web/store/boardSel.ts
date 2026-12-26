@@ -5,9 +5,10 @@
 // **覚え**（`slug/page` ごと・メモリ）：view・いまのフレーム・比べ方・選びを、別のページへ移って戻ったときに戻す。保存しない（再読み込みで、グリッドに戻る）。
 import { create } from 'zustand';
 import type { Board, BoardFrame } from '../../shared/board';
+import { isVideoBoard } from '../../shared/boardMedia';
 import type { PairSel } from '../board/compareMath';
 import { DIVIDER_DEFAULT } from '../board/compareMath';
-import type { BoardView } from '../lib/boardNames';
+import { type BoardView, viewFor } from '../lib/boardNames';
 
 /** 比べ方：`slider`＝重ねて、仕切りを動かす・`side`＝並べる */
 export type CompareMode = 'slider' | 'side';
@@ -64,7 +65,7 @@ interface BoardStore {
   /** いまのフレームの `id`（ボードがあるとき、いつも、いまの版にあるもの） */
   cur: string | null;
   view: BoardView;
-  /** 書き込み（フォーカス）・比較に入る前の view（グリッドかストリップ）：Esc で戻る先 */
+  /** 書き込み（フォーカス）・比較・通し再生に入る前の view（グリッドかストリップ）：Esc で戻る先 */
   prevView: BackView;
   /** 左の一覧・操作帯から選んだフレーム：グリッドが、見える所へ寄せる。`n` は、選びが `null` に戻っても、進み続ける（処理済みの連番と、取り違えない） */
   reveal: { id: string; n: number } | null;
@@ -131,6 +132,7 @@ export const useBoardSel = create<BoardStore>()((set, get) => {
     publish: (page, key, board) => {
       const s = get();
       const first = board.frames[0]?.id ?? null;
+      const video = isVideoBoard(board);
       if (s.page !== page) {
         const m = recall(page);
         set({
@@ -138,8 +140,8 @@ export const useBoardSel = create<BoardStore>()((set, get) => {
           key,
           board,
           cur: hasFrame(board, m.cur) ? m.cur : first,
-          view: m.view,
-          prevView: m.prevView,
+          view: viewFor(video, m.view),
+          prevView: viewFor(video, m.prevView) === 'grid' ? 'grid' : m.prevView,
           reveal: null,
           cmpMode: m.cmpMode,
           pos: m.pos,
@@ -150,8 +152,10 @@ export const useBoardSel = create<BoardStore>()((set, get) => {
       }
       // `cur` は、いまの版の `board` にあるものだけ：`subscribe` が、古い `board` に `cur` がない状態を見ないよう、1 回の `set` で書く
       const cur = hasFrame(board, s.cur) ? s.cur : first;
-      remember(page, { cur });
-      set({ cur, key, board });
+      const view = viewFor(video, s.view);
+      const prevView = viewFor(video, s.prevView) === s.prevView ? s.prevView : 'grid';
+      remember(page, { cur, view, prevView });
+      set({ cur, key, board, view, prevView });
     },
     retract: (page) => {
       if (get().page === page) set(EMPTY);
@@ -172,7 +176,8 @@ export const useBoardSel = create<BoardStore>()((set, get) => {
       const s = get();
       if (view === s.view) return;
       // 書き込み・比較に入るとき、いまの view（グリッド・ストリップ）を、Esc で戻る先に覚える
-      const back = (view === 'draw' || view === 'compare') && (s.view === 'grid' || s.view === 'strip');
+      const back =
+        (view === 'draw' || view === 'compare' || view === 'play') && (s.view === 'grid' || s.view === 'strip');
       commit({ view, ...(back ? { prevView: s.view as BackView } : {}) });
     },
     open: (id, view) => {

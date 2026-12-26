@@ -5,16 +5,18 @@
 // 書き込み（`mode='draw'`）：窓の上に、道具の帯（`BoardToolbar`）。道具が「選択」以外のとき、窓のドラッグ移動・ダブルクリックは止める（描く：`useStageViewport` の `drag`）。**描けるのは、いまの画像・最新版・開いているトピックだけ**（過去の画像・終了したトピックでは、帯を無効にして理由を出す）。丸・印は、`--fz`・`--fr`（`useStageViewport`）で、画面の上で一定の大きさにする。
 // 見せている画像（`pic`：いまの画像か、前の画像〔v1〕）と同じ名前のコメントの印だけを描く（`BoardMarkLayer`）：前の画像を選ぶと、前の画像への印が出る。フレームのコメントの札は、窓の右上（押すと、最初のコメントを開く）。
 
-import { useMemo } from 'react';
+import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
 import type { Board } from '../../shared/board';
-import { shownSlot } from '../../shared/boardMedia';
+import { refMedia, shownSlot } from '../../shared/boardMedia';
 import type { Thread } from '../../shared/types';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { BOARD_TEXT, revTitle } from '../lib/boardText';
+import type { View } from '../lib/view';
 import { useBoardDraw } from '../store/boardDraw';
 import { useBoardSel, useCurFrame, verOf } from '../store/boardSel';
 import type { BoardFrameMark } from '../store/doc';
 import { useUi } from '../store/ui';
+import { videoScope } from '../store/videoSel';
 import { BoardControls } from './BoardControls';
 import { BoardMarkLayer } from './BoardMarkLayer';
 import { BoardStrip } from './BoardStrip';
@@ -27,9 +29,19 @@ import { FrameBadge } from './FrameBadge';
 import { FrameCaption } from './FrameCaption';
 import { FrameImage } from './FrameImage';
 import { useStageViewport } from './useStageViewport';
+import { type PageStates, stateOf } from './video/frameStates';
+import { PLAYER_TEXT } from './video/playerText';
+import { StatusBar } from './video/StatusBar';
+import { Timeline } from './video/Timeline';
+import { Transport } from './video/Transport';
+import { useDeck } from './video/useDeck';
+import { VideoFrame } from './video/VideoFrame';
 import { natOfFrame } from './viewport';
 
 export function BoardStage({
+  view,
+  video,
+  states,
   slug,
   page,
   board,
@@ -41,6 +53,11 @@ export function BoardStage({
   threads,
   drawState,
 }: {
+  view: View;
+  /** 動画ボードか（詳細の帯・再生の操作を出す） */
+  video: boolean;
+  /** ページの、人の状態（見せるテイク・版） */
+  states: PageStates;
   slug: string;
   /** `slug/page`（姿勢の覚え） */
   page: string;
@@ -63,8 +80,28 @@ export function BoardStage({
   const ver = useBoardSel((s) => s.ver);
   const pending = useUi((s) => s.composer?.anchor.board?.frame.id === cur);
   const { i, frame, n } = useCurFrame(board);
-  const pics = picsOf(frame);
+  const state = stateOf(states, frame.id);
+  const pics = picsOf(frame, state);
   const pic: Pic = picOf(pics, verOf(ver, frame.id));
+  const src = assetSrcOfRef(slug, pic.image);
+  // 動画：素材の情報（fps・コマ数）があるときだけ再生できる
+  const media =
+    pic.video?.fps && pic.video.frames && pic.w && pic.h
+      ? { fps: pic.video.fps, frames: pic.video.frames, w: pic.w, h: pic.h }
+      : null;
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const screen = useRef<HTMLDivElement>(null);
+  // 区間（F83）：入力欄の対象が、表示中の素材の区間なら、その間をループする
+  const at = useUi((s) => {
+    const ref = s.composer?.anchor.board;
+    return ref && ref.frame.id === frame.id && refMedia(ref.frame) === pic.image ? ref.at : undefined;
+  });
+  useDeck({
+    scope: videoScope(page, frame.id),
+    clips: media ? [{ ref: videoRef, src, fps: media.fps, frames: media.frames }] : [],
+    range: at?.to === undefined ? null : { from: at.from, to: at.to },
+  });
+  const image = shownSlot(frame, state).name;
   const nat = pic.w && pic.h ? { w: pic.w, h: pic.h } : natOfFrame(frame, board.aspect);
   const tool = useBoardDraw((s) => s.tool);
   const drawing = mode === 'draw';
@@ -77,48 +114,70 @@ export function BoardStage({
           ? null
           : DRAW_TEXT.cannotOlder;
   const ctx = useMemo(
-    () => ({ page: pageName, frame, n: i + 1, image: shownSlot(frame).name, threads }),
-    [pageName, frame, i, threads],
+    () => ({ page: pageName, frame, n: i + 1, image, threads }),
+    [pageName, frame, i, image, threads],
   );
   const vpt = useStageViewport({
     nat,
     resetKey: `${frame.id}|${pic.image}`,
     page,
-    drag: !(drawing && !blocked && tool !== 'select'),
+    drag: !(drawing && !blocked && !pic.video && tool !== 'select'),
   });
   const step = (dir: 'prev' | 'next'): void => useBoardSel.getState().step(dir);
 
   return (
     <div className="bd-stage" data-mode={mode}>
-      {drawing ? <BoardToolbar slug={slug} ctx={ctx} entries={entries.get(frame.id)} blocked={blocked} /> : null}
-      {/* biome-ignore lint/a11y/useSemanticElements: 画像の窓（ドラッグで移動・ホイールで拡大縮小・ダブルクリックで全体 ↔ 等倍）。名前を持つ入れ物（`fieldset` は、枠線・余白の、既定の見た目を持つ）。キーボードは、操作帯のボタンと ← → */}
-      <div
-        ref={vpt.vp}
-        className="bd-vp"
-        role="group"
-        aria-label={BOARD_TEXT.stageLabel}
-        data-zoomed="false"
-        {...vpt.handlers}
-      >
+      {video && drawing ? <StatusBar view={view} frame={frame} n={i + 1} state={state} /> : null}
+      {/* 動画の上の書き込み（F84）は、まだない：画像を見せているときだけ、道具と印の層を出す */}
+      {drawing && !pic.video ? (
+        <BoardToolbar slug={slug} ctx={ctx} entries={entries.get(frame.id)} blocked={blocked} />
+      ) : null}
+      <Screen video={video} screen={screen}>
+        {/* biome-ignore lint/a11y/useSemanticElements: 画像の窓（ドラッグで移動・ホイールで拡大縮小・ダブルクリックで全体 ↔ 等倍）。名前を持つ入れ物（`fieldset` は、枠線・余白の、既定の見た目を持つ）。キーボードは、操作帯のボタンと ← → */}
         <div
-          ref={vpt.world}
-          className={pending ? 'bd-world pending' : 'bd-world'}
-          data-frame={frame.id}
-          style={{ width: nat.w, height: nat.h }}
+          ref={vpt.vp}
+          className="bd-vp"
+          role="group"
+          aria-label={pic.video ? PLAYER_TEXT.stage : BOARD_TEXT.stageLabel}
+          data-zoomed="false"
+          {...vpt.handlers}
         >
-          <FrameImage
-            src={assetSrcOfRef(slug, pic.image)}
-            name={pic.image}
-            alt={frame.title}
-            size={pic.w && pic.h ? { w: pic.w, h: pic.h } : null}
-          />
-          <BoardMarkLayer entries={entries.get(frame.id)} image={pic.image} size={nat} onPick={onPickThread} />
-          {drawing && !blocked ? (
-            <BoardDrawLayer slug={slug} ctx={ctx} nat={nat} entries={entries.get(frame.id)} />
-          ) : null}
+          <div
+            ref={vpt.world}
+            className={pending ? 'bd-world pending' : 'bd-world'}
+            data-frame={frame.id}
+            style={{ width: nat.w, height: nat.h }}
+          >
+            {pic.video ? (
+              <VideoFrame videoRef={videoRef} src={src} name={pic.image} alt={frame.title} expect={media} />
+            ) : (
+              <>
+                <FrameImage
+                  src={src}
+                  name={pic.image}
+                  alt={frame.title}
+                  size={pic.w && pic.h ? { w: pic.w, h: pic.h } : null}
+                />
+                <BoardMarkLayer entries={entries.get(frame.id)} image={pic.image} size={nat} onPick={onPickThread} />
+                {drawing && !blocked ? (
+                  <BoardDrawLayer slug={slug} ctx={ctx} nat={nat} entries={entries.get(frame.id)} />
+                ) : null}
+              </>
+            )}
+          </div>
+          <FrameBadge mark={marks.get(frame.id)} onOpen={onPickThread} />
         </div>
-        <FrameBadge mark={marks.get(frame.id)} onOpen={onPickThread} />
-      </div>
+        {media ? (
+          <>
+            <Timeline
+              frames={media.frames}
+              fps={media.fps}
+              ctx={{ frameId: frame.id, media: pic.image, pageName, threads, onPickThread }}
+            />
+            <Transport frames={media.frames} fps={media.fps} screen={screen} />
+          </>
+        ) : null}
+      </Screen>
       <BoardControls
         i={i}
         n={n}
@@ -153,5 +212,24 @@ export function BoardStage({
       <FrameCaption frame={frame} n={i + 1} rev={pics.length > 1 ? (pic.rev ?? 1) : null} vp={vpt.vp} />
       {mode === 'strip' ? <BoardStrip slug={slug} board={board} marks={marks} /> : null}
     </div>
+  );
+}
+
+/** 動画ボードでは、窓とタイムライン・操作帯を、全画面にする 1 つの入れ物にまとめる。画像ボードは、そのまま */
+function Screen({
+  video,
+  screen,
+  children,
+}: {
+  video: boolean;
+  screen: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}) {
+  return video ? (
+    <div ref={screen} className="vd-screen">
+      {children}
+    </div>
+  ) : (
+    children
   );
 }

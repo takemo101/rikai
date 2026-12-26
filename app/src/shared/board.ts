@@ -207,9 +207,10 @@ function assetCoreOf(raw: Obj, kind: AssetKind): Omit<BoardAsset, 'hist'> | null
     : { w, h, sha, rev, fps, frames };
 }
 
-/** 前の素材（`hist` の 1 件）を、寛容に読む：形が合わなければ null */
-function histOf(raw: unknown, kind: AssetKind): BoardHistItem | null {
+/** 前の素材（`hist` の 1 件）を、寛容に読む：形が合わなければ null。種類は、項目ごと（同じ枠で、静止画と動画を差し替えられる） */
+function histOf(raw: unknown): BoardHistItem | null {
   if (!isObj(raw)) return null;
+  const kind: AssetKind = own(raw, 'video') === undefined ? 'image' : 'video';
   const name = (kind === 'image' ? boardImageName : boardVideoName)(own(raw, kind));
   const core = assetCoreOf(raw, kind);
   return name === null || core === null ? null : { [kind]: name, ...core };
@@ -221,7 +222,7 @@ function assetOf(raw: unknown, kind: AssetKind): BoardAsset | null {
   const core = assetCoreOf(raw, kind);
   const list = own(raw, 'hist');
   if (core === null || !Array.isArray(list) || list.length > BOARD_HIST_MAX) return null;
-  const hist = list.map((x) => histOf(x, kind));
+  const hist = list.map(histOf);
   return hist.every((x) => x !== null) ? { ...core, hist } : null;
 }
 

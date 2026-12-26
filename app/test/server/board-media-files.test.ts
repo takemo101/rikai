@@ -230,11 +230,20 @@ test('rev・hist：同じ素材は引き継ぎ、同じ枠の差し替えは rev
   ]);
 });
 
-test('rev・hist：静止画を動画に差し替えると rev＋1（hist は、同じ種類だけを持つ）。保存した版は、asset が読める', () => {
+test('rev・hist：静止画 ↔ 動画の差し替えでも、rev＋1 で前の素材を hist に保つ。保存した版は、asset が読める', () => {
   create({ frames: [{ id: 'a', image: 'a.png' }] });
   put('a.png', pngOf(40, 30));
   apply({ frames: [{ id: 'a', image: 'a.png' }] });
   put('a.mp4', A.data);
   apply({ frames: [video('a', 'a.mp4')] });
-  expect(saved(3)?.frames[0]?.asset).toMatchObject({ rev: 2, hist: [], frames: 48 });
+  expect(saved(3)?.frames[0]?.asset).toMatchObject({ rev: 2, frames: 48, hist: [{ image: 'a.png', rev: 1, w: 40 }] });
+  put('b.png', pngOf(20, 10));
+  apply({ frames: [{ id: 'a', image: 'b.png' }] });
+  expect(saved(4)?.frames[0]?.asset).toMatchObject({
+    rev: 3,
+    hist: [
+      { video: 'a.mp4', rev: 2, frames: 48 },
+      { image: 'a.png', rev: 1 },
+    ],
+  });
 });
