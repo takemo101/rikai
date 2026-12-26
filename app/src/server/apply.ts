@@ -1,7 +1,9 @@
 // apply（AI の返信・新しい版・子ページを反映する）：入力の検査と、書き込み。入力の形は SKILL.md の「apply」の節と 1 対 1（`agent.ts` は、届いた round の出力・待ち方で、変わる理由が違う）。
 // 標準出力には書かない：値を返す（出すのは cli/main.ts）。ロックの下（`store.mutate` の中）で呼ぶ。
+
 import path from 'node:path';
 import { type Board, boardRefOf, diffBoards, normBoard, readBoard, serializeBoard } from '../shared/board';
+import { refMedia, slotsOf } from '../shared/boardMedia';
 import {
   diffFlows,
   type Flow,
@@ -223,8 +225,10 @@ function knownImages(readPageText: ApplyDeps['readPageText'], meta: Meta): Map<s
     if (pg.kind !== 'board') continue;
     for (let v = pg.versions; v >= 1; v--) {
       for (const f of parsedAt(readPageText, readBoard, meta, page, v)?.frames ?? []) {
-        if (f.asset) add(f.image, f.asset.sha);
-        for (const h of f.asset?.hist ?? []) add(h.image, h.sha);
+        for (const s of slotsOf(f)) {
+          if (s.asset) add(s.name, s.asset.sha);
+          for (const h of s.asset?.hist ?? []) add(refMedia(h), h.sha);
+        }
       }
     }
   }
@@ -249,7 +253,7 @@ function boardSummaryOf(
     commented.push({
       thread: t.id,
       frame: ref.frame.id,
-      state: !now ? 'removed' : now.image !== ref.frame.image ? 'imageChanged' : 'kept',
+      state: !now ? 'removed' : !slotsOf(now).some((s) => s.name === refMedia(ref.frame)) ? 'imageChanged' : 'kept',
     });
   }
   return { page, version, frames: { ...d.counts, reordered: d.reordered }, commented };

@@ -1,5 +1,6 @@
 // ボード（F78・F79）のコメント・送る画像の、サーバー側の規則：印の上限・最新の画像だけに付ける・送る画像と印のあるコメントの対応・番号。
 // `actions.ts`（画面からの操作）が使う。ほかの操作とは状態を共有しない（`store` から、ページの情報・版のファイルを引くだけ）。
+
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -15,6 +16,7 @@ import {
   sendsMarks,
 } from '../shared/board';
 import { MARKS_PER_FRAME } from '../shared/boardMarks';
+import { refMedia, slotsOf } from '../shared/boardMedia';
 import type { Anchor, BoardRef, Meta, RoundBoardRef, Thread, ThreadsFile } from '../shared/types';
 import { IMG_NAME_RE } from './image';
 import type { Store } from './store';
@@ -45,7 +47,9 @@ export function sameFrameComment(t: Thread, page: string, a: Anchor, text: strin
     !!t.anchor &&
     isFrameWide(t.anchor) &&
     t.anchor.board?.frame.id === a.board?.frame.id &&
-    t.anchor.board?.frame.image === a.board?.frame.image
+    !!a.board &&
+    !!t.anchor.board &&
+    refMedia(t.anchor.board.frame) === refMedia(a.board.frame)
   );
 }
 
@@ -73,7 +77,8 @@ export function createBoardRules(store: Pick<Store, 'pageOf' | 'pageFileOf' | 't
   function assertMarksRoom(
     th: ThreadsFile,
     page: string,
-    frame: { id: string; image: string },
+    frameId: string,
+    media: string,
     add: number,
     except?: string,
   ): void {
@@ -83,8 +88,8 @@ export function createBoardRules(store: Pick<Store, 'pageOf' | 'pageFileOf' | 't
           t.id !== except &&
           t.page === page &&
           t.origin === 'user' &&
-          t.anchor?.board?.frame.id === frame.id &&
-          t.anchor.board.frame.image === frame.image,
+          t.anchor?.board?.frame.id === frameId &&
+          refMedia(t.anchor.board.frame) === media,
       )
       .reduce((n, t) => n + (t.anchor?.board?.marks?.length ?? 0), 0);
     if (used + add > MARKS_PER_FRAME)
@@ -104,9 +109,10 @@ export function createBoardRules(store: Pick<Store, 'pageOf' | 'pageFileOf' | 't
     const board = latestBoard(meta, page);
     const frame = board.frames.find((f) => f.id === ref.frame.id);
     if (!frame) throw new HttpError(400, 'フレームが、最新版のボードにありません');
-    if (frame.image !== ref.frame.image)
+    const media = refMedia(ref.frame);
+    if (!slotsOf(frame).some((s) => s.name === media))
       throw new HttpError(400, 'このフレームの画像は、新しくなっています。最新の画像に付けてください');
-    if (ref.marks?.length) assertMarksRoom(th, page, frame, ref.marks.length, except);
+    if (ref.marks?.length) assertMarksRoom(th, page, frame.id, media, ref.marks.length, except);
     return boardRefOf(board, ref) as BoardRef; // フレームは、上で見つかっている
   }
 
@@ -146,7 +152,10 @@ export function createBoardRules(store: Pick<Store, 'pageOf' | 'pageFileOf' | 't
  * AI が付けた印・送信済みへの続報だけ・解決の変更だけのコメントには、付かない）
  */
 export const matchesSend = (t: Thread, s: BoardSend): boolean =>
-  sendsMarks(t) && t.page === s.page && t.anchor?.board?.frame.id === s.frame && t.anchor.board.frame.image === s.image;
+  sendsMarks(t) &&
+  t.page === s.page &&
+  t.anchor?.board?.frame.id === s.frame &&
+  refMedia(t.anchor.board.frame) === s.image;
 
 /**
  * 送った round に残る、ボードの位置：`frame`・`marks`（保存したとおり）・`no`（`boardNo`：印のあるコメントだけ）・`composite`（送る画像の絶対パス：同じフレーム・同じ画像の、印のあるコメントすべてに、同じもの）。

@@ -231,7 +231,7 @@ test('同じ名前で中身が変わった画像は、いったん消して入�
 test('存在しない画像：位置と名前を示して 400。assets/ がなくても同じ。何も書かない（ほかの誤りと、一緒に集める）', () => {
   const missing = { frames: [frame('a', 'none.png', 'A'), frame('b', 'x.png', 'B', { zoom: 1 })] };
   expect(errorsOf({ revisions: [{ page: 'root', board: missing }] })).toEqual([
-    'revisions[0].board.frames[1].zoom は使えません（使えるキー：id・image・title・caption・note・change・asset）',
+    'revisions[0].board.frames[1].zoom は使えません（使えるキー：id・image・video・takes・title・caption・note・change・sec・asset）',
   ]); // 名前の規則・キーの誤りは、画像の検査より先（ファイルに触れない）
   expect(
     errorsOf({

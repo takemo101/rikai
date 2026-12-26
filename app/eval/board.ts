@@ -3,7 +3,9 @@
 // 形そのもの（`id` の形・一意・画像の名前の規則・SVG・座標や印のキー・未知のキー・上限・画像の存在・形式）は、本物の `cmdApply` が断る（通らなければ valid の軸が 0）：ここでは作り直さない。
 // ここで見るのは、`apply` が強制しない、**書き方の規約**：フレームの数・画像の使い回し・`id` の通し番号・版をまたぐ `id`・コメントのなかったフレームを直さない・
 // 画像を変えたら新しい名前で出し `change` を書く・頼まれていない並べ替えをしない。比べる前の版は、本物の `diffBoards` を使う（書き写さない）。
+
 import { type Board, type BoardFrame, diffBoards, normBoard, readBoard } from '../src/shared/board';
+import { shownSlot } from '../src/shared/boardMedia';
 
 /** 1 つのボードのフレームの数の目安（`board.md`：4〜30 個。少なすぎるなら Markdown の画像で足りる・多ければ、ボードを分ける） */
 export const BOARD_GUIDE_MIN = 4;
@@ -39,7 +41,7 @@ const dup = (xs: string[]): string[] => xs.filter((x, i) => xs.indexOf(x) !== i)
  */
 export function boardChecks(board: Board): [boolean, string][] {
   const n = board.frames.length;
-  const images = dup(board.frames.map((f) => f.image));
+  const images = dup(board.frames.map((f) => shownSlot(f).name));
   const serial = board.frames.filter((f) => SERIAL_ID.test(f.id)).map((f) => f.id);
   const titles = dup(board.frames.map((f) => f.title));
   return [

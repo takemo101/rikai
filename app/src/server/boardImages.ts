@@ -3,6 +3,7 @@
 // 画像は `assets/` の直下の、ラスタ画像だけ。**先頭のバイトで形式を決め**（SVG は、スクリプトを持てるので、受けない）・拡張子と合わなければ断る・1 枚 10MB・1 ボード 400MB・長い辺 6000px・2400 万画素。
 // **同じ名前の画像の中身は、変えない**：印の付け先の鍵が、画像の名前だから。このトピックのボードのページの、これまでのすべての版で使った名前と、同じ名前で `sha` が違えば、断る（新しい名前で出す。`id` は同じまま）。
 // **`new --board` は、画像がまだなくてよい**：呼ぶ側（`store.newTopic`）は、`missingOk` で呼ぶ（ない画像は、`asset` が付かない。ある画像は、`apply` と同じに検査する）。`apply` は、いつも、すべて検査する。
+
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +21,7 @@ import {
   serializeBoard,
   shownName,
 } from '../shared/board';
+import { shownSlot } from '../shared/boardMedia';
 import { byteLength } from '../shared/frame-check';
 import { type ImageExt, sniffImage } from '../shared/image';
 import { imageSize } from './imageSize';
@@ -74,8 +76,9 @@ export function deriveBoard(
   const found = new Map<string, { file: string; st: fs.Stats }>();
   let total = 0;
   board.frames.forEach((f, i) => {
-    if (found.has(f.image)) return;
-    const file = path.join(assetsDir, f.image);
+    const { name } = shownSlot(f);
+    if (found.has(name)) return;
+    const file = path.join(assetsDir, name);
     let st: fs.Stats | null = null;
     try {
       st = fs.lstatSync(file);
@@ -83,16 +86,16 @@ export function deriveBoard(
       // ない
     }
     if (!st) {
-      if (!missingOk) errs.push(`${where(i)}: assets/${shownName(f.image)} がありません`);
+      if (!missingOk) errs.push(`${where(i)}: assets/${shownName(name)} がありません`);
       return;
     }
     if (!st.isFile()) {
       errs.push(
-        `${where(i)}: assets/${shownName(f.image)} は、ふつうのファイルではありません（シンボリックリンク・フォルダは使えません）`,
+        `${where(i)}: assets/${shownName(name)} は、ふつうのファイルではありません（シンボリックリンク・フォルダは使えません）`,
       );
       return;
     }
-    found.set(f.image, { file, st });
+    found.set(name, { file, st });
     total += st.size;
   });
   if (total > BOARD_IMAGE_TOTAL_MAX_BYTES) {
@@ -104,26 +107,27 @@ export function deriveBoard(
 
   const frames: BoardFrame[] = [];
   board.frames.forEach((f, i) => {
-    const hit = found.get(f.image);
+    const { name } = shownSlot(f);
+    const hit = found.get(name);
     if (!hit) {
       frames.push(f); // 上で、誤りを積んだ（`missingOk` では、まだない画像：`asset` なし）
       return;
     }
     const info = inspect(hit.file, hit.st);
     if (typeof info === 'string') {
-      errs.push(`${where(i)}: ${info}（${shownName(f.image)}）`);
+      errs.push(`${where(i)}: ${info}（${shownName(name)}）`);
       frames.push(f);
       return;
     }
-    if (info.kind !== imageExtKind(f.image)) {
-      errs.push(`${where(i)}: 画像の形式が、拡張子と合いません（${shownName(f.image)}）`);
+    if (info.kind !== imageExtKind(name)) {
+      errs.push(`${where(i)}: 画像の形式が、拡張子と合いません（${shownName(name)}）`);
       frames.push(f);
       return;
     }
-    const was = known.get(f.image);
+    const was = known.get(name);
     if (was !== undefined && was !== info.sha) {
       errs.push(
-        `${where(i)}: 前の版から、同じ名前で中身が変わっています。新しい名前で保存してください（${shownName(f.image)}）`,
+        `${where(i)}: 前の版から、同じ名前で中身が変わっています。新しい名前で保存してください（${shownName(name)}）`,
       );
       frames.push(f);
       return;
@@ -138,10 +142,10 @@ export function deriveBoard(
       } else {
         rev = old.rev + 1;
         const prevFrame = prevById.get(f.id) as BoardFrame; // `old` は、このフレームの `asset`
-        hist = [{ image: prevFrame.image, w: old.w, h: old.h, sha: old.sha, rev: old.rev }, ...old.hist].slice(
-          0,
-          BOARD_HIST_MAX,
-        );
+        hist = [
+          { image: shownSlot(prevFrame).name, w: old.w, h: old.h, sha: old.sha, rev: old.rev },
+          ...old.hist,
+        ].slice(0, BOARD_HIST_MAX);
       }
     }
     if (rev > 9999) errs.push(`${where(i)}: 画像の版が上限（9999）を超えます`);

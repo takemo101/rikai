@@ -2,7 +2,9 @@
 // **キーボード**：Tab の止まりは 1 つ（`stopIndex`）・↑↓・Home・End でフレームの間（`useRovingRows.ts`・`frameNav.ts`）。部品の中の移動で、グローバルなショートカットではない。
 // 順は、原本（AI が書いた順）。選んでいるフレーム・描いているボードは、`store/boardSel.ts`（本文の側と、このストアでつなぐ：本文の `board/` は、この部品を import しない）。
 // 行の縮小図の上に、未解決のコメントの数の丸（未送信＝琥珀・送信済み＝青・解決済み＝灰）と「わからない」の札（`board/FrameBadge.tsx`。数は、`DocModel.boardFrames`〔`board/useBoardComments.ts` が書く〕から）。
+
 import { useEffect } from 'react';
+import { shownSlot } from '../../shared/boardMedia';
 import { frameStatus } from '../board/boardStatus';
 import { ListMark } from '../board/FrameBadge';
 import { FrameImage } from '../board/FrameImage';
@@ -71,7 +73,14 @@ export function FrameList({ view }: { view: View }) {
                 }}
               >
                 <span className={`bd-lthumb ${ASPECT_CLASS[board.aspect]}`}>
-                  <FrameImage src={assetSrcOfRef(view.slug, f.image)} name={f.image} alt="" size={null} lazy quiet />
+                  <FrameImage
+                    src={assetSrcOfRef(view.slug, shownSlot(f).name)}
+                    name={shownSlot(f).name}
+                    alt=""
+                    size={null}
+                    lazy
+                    quiet
+                  />
                   <span className="bd-no s" aria-hidden="true">
                     {i + 1}
                   </span>

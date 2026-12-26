@@ -1,6 +1,7 @@
 // 書き込みの道具（F79）の、純粋な部分：座標の正規化（ポインター → 画像の 0〜1）・ジェスチャー → 印・上限・入力欄の対象（`Anchor`）。DOM・React・ストアに触れない。
 // **座標の正規化**：画像の表示の箱（`getBoundingClientRect`：拡大縮小・移動・窓の大きさを含めた、いまの箱）に対する比率。同じ画像の同じ点は、拡大・移動・窓の大きさを変えても、同じ座標（4 桁）になる。画像の外は、0〜1 に丸める。
 // **上限**（サーバーの検査と同じ定数：`shared/boardMarks.ts`）：1 コメントに印 12・点 256・ペン 64 点・同じ `(page, フレーム, 画像)` に人の印 60。超えるものは、画面が、作らない（サーバーは、400 にする）。
+
 import { BOARD_REF_TITLE_MAX, threadSeq } from '../../../shared/board';
 import {
   hasMarks,
@@ -12,6 +13,7 @@ import {
   POINTS_PER_COMMENT,
   PRESSURE_FLAT,
 } from '../../../shared/boardMarks';
+import { refMedia } from '../../../shared/boardMedia';
 import type { Anchor, BoardMark, BoardMarkColor, BoardMarkKind, BoardMarkWidth, Thread } from '../../../shared/types';
 import { type Box, clamp, r4 } from '../../lib/geom';
 import { CLICK_SLOP } from '../../lib/zoom';
@@ -159,7 +161,7 @@ export function markCountOnFrame(threads: readonly Thread[], page: string, frame
   let n = 0;
   for (const t of threads) {
     const ref = t.anchor?.board;
-    if (t.page === page && t.origin === 'user' && ref?.frame.id === frameId && ref.frame.image === image)
+    if (t.page === page && t.origin === 'user' && ref?.frame.id === frameId && refMedia(ref.frame) === image)
       n += ref.marks?.length ?? 0;
   }
   return n;
@@ -197,7 +199,7 @@ export function mergeTarget(threads: readonly Thread[], page: string, frameId: s
       !ownUnsent(t) ||
       !hasMarks(t.anchor) ||
       ref?.frame.id !== frameId ||
-      ref.frame.image !== image
+      refMedia(ref.frame) !== image
     )
       continue;
     if (!best || (threadSeq(t.id) ?? 0) > (threadSeq(best.id) ?? 0)) best = t;
@@ -242,6 +244,6 @@ export function groupOf(
   image: string,
 ): readonly BoardMark[] | null {
   const ref = anchor?.board;
-  if (!ref?.marks?.length || ref.frame.id !== frameId || ref.frame.image !== image) return null;
+  if (!ref?.marks?.length || ref.frame.id !== frameId || refMedia(ref.frame) !== image) return null;
   return ref.marks;
 }

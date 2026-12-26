@@ -38,6 +38,16 @@ export const resolveBody = z.object({ topic, thread, resolved: z.unknown().optio
 export const submitBody = z.object({ topic, note: z.unknown().optional(), boards: z.unknown().optional() });
 /** 未送信のコメントの、書き込みの印を置き換える（F79）：`marks` は、印の配列（空なら、印を消す）。検査は `normMarks`（`actions.marks`） */
 export const marksBody = z.object({ topic, thread, marks: z.unknown().optional() });
+/** 動画ボードの、シーンの状態（F85）：望む状態の全体。`take`・`media` の検査は `actions.frameState` */
+export const frameStateBody = z.object({
+  topic,
+  page: z.string(),
+  version: z.union([z.number(), z.string()]),
+  frame: z.string(),
+  status: z.enum(['review', 'redo', 'adopted']),
+  take: z.string().optional(),
+  media: z.string().optional(),
+});
 export const endBody = z.object({ topic });
 /** AI の進捗メッセージ（`rikai progress`）。`text` の検査は、`shared/progressMsg.ts` の `normProgress`（サーバーが、境界で行う） */
 export const progressBody = z.object({ topic, text: z.unknown().optional() });
@@ -57,6 +67,7 @@ export const apiBodies = {
   resolve: resolveBody,
   submit: submitBody,
   marks: marksBody,
+  frameState: frameStateBody,
   end: endBody,
   progress: progressBody,
   progressClear: progressClearBody,
@@ -84,6 +95,7 @@ export type UnreanchorBody = z.infer<typeof unreanchorBody>;
 export type ResolveBody = z.infer<typeof resolveBody>;
 export type SubmitBody = z.infer<typeof submitBody>;
 export type MarksBody = z.infer<typeof marksBody>;
+export type FrameStateBody = z.infer<typeof frameStateBody>;
 export type EndBody = z.infer<typeof endBody>;
 export type ProgressBody = z.infer<typeof progressBody>;
 export type ProgressClearBody = z.infer<typeof progressClearBody>;

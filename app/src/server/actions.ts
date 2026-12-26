@@ -1,5 +1,6 @@
-// 画面（ブラウザ）からの操作：画像の添付（attach）・コメント・返信・回答・編集・書き込みの印の置き換え（marks）・削除・削除の取り消し・位置の付け直し（reanchor）とその取り消し（unreanchor）・解決・Submit・終了。HTTP の POST /api/<名前> と同じ名前。
+// 画面（ブラウザ）からの操作：画像の添付（attach）・コメント・返信・回答・編集・書き込みの印の置き換え（marks）・シーンの状態（frameState）・削除・削除の取り消し・位置の付け直し（reanchor）とその取り消し（unreanchor）・解決・Submit・終了。HTTP の POST /api/<名前> と同じ名前。
 // ストアと、フック（全トピックが閉じたときの動き）は、createActions の引数で渡す（モジュールの状態を持たない）。
+
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +11,7 @@ import type {
   DeleteBody,
   EditBody,
   EndBody,
+  FrameStateBody,
   MarksBody,
   ReanchorBody,
   ReplyBody,
@@ -20,6 +22,7 @@ import type {
 } from '../shared/api';
 import { isFrameWide } from '../shared/board';
 import { hasMarks, normMarks } from '../shared/boardMarks';
+import { refMedia } from '../shared/boardMedia';
 import { parseFrameMeta } from '../shared/htmlapp-bridge';
 import { IMG_MAX_N } from '../shared/image';
 import type {
@@ -350,7 +353,8 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
           if (th.threads.some((t) => t.id === w.thread.id)) throw new HttpError(409, 'このコメントは、すでにあります');
           // 削除のあとに、別のコメントが、空いた分を使っていれば、戻すと上限（1 フレーム・1 画像で 60 個）を超える：戻さない
           const ref = w.thread.origin === 'user' ? w.thread.anchor?.board : undefined;
-          if (ref?.marks?.length) assertMarksRoom(th, w.thread.page, ref.frame, ref.marks.length);
+          if (ref?.marks?.length)
+            assertMarksRoom(th, w.thread.page, ref.frame.id, refMedia(ref.frame), ref.marks.length);
           th.threads.splice(Math.min(w.index, th.threads.length), 0, w.thread);
           return { thread: w.thread.id };
         }
@@ -478,6 +482,10 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         written.saveJson(path.join(rounds, `${String(round).padStart(3, '0')}.json`), rec);
         return { round };
       });
+    },
+    // 動画ボードの、シーンの状態（F85）。まだ使えない
+    frameState(_b: FrameStateBody): Record<string, never> {
+      throw new HttpError(501, 'シーンの状態の操作は、まだ使えません');
     },
     end(b: EndBody): Record<string, never> {
       const r = mutate(b.topic, (meta) => {

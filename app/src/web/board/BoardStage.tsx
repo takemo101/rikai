@@ -4,8 +4,10 @@
 // 画像の上（`.bd-world` の中。`FrameImage` の次）に、印の層：コメントの印・番号の丸（読むだけ：`BoardMarkLayer`）・その次に、書き込みの描く層（道具・描いている線：`BoardDrawLayer`）。
 // 書き込み（`mode='draw'`）：窓の上に、道具の帯（`BoardToolbar`）。道具が「選択」以外のとき、窓のドラッグ移動・ダブルクリックは止める（描く：`useStageViewport` の `drag`）。**描けるのは、いまの画像・最新版・開いているトピックだけ**（過去の画像・終了したトピックでは、帯を無効にして理由を出す）。丸・印は、`--fz`・`--fr`（`useStageViewport`）で、画面の上で一定の大きさにする。
 // 見せている画像（`pic`：いまの画像か、前の画像〔v1〕）と同じ名前のコメントの印だけを描く（`BoardMarkLayer`）：前の画像を選ぶと、前の画像への印が出る。フレームのコメントの札は、窓の右上（押すと、最初のコメントを開く）。
+
 import { useMemo } from 'react';
 import type { Board } from '../../shared/board';
+import { shownSlot } from '../../shared/boardMedia';
 import type { Thread } from '../../shared/types';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { BOARD_TEXT, revTitle } from '../lib/boardText';
@@ -75,7 +77,7 @@ export function BoardStage({
           ? null
           : DRAW_TEXT.cannotOlder;
   const ctx = useMemo(
-    () => ({ page: pageName, frame, n: i + 1, image: frame.image, threads }),
+    () => ({ page: pageName, frame, n: i + 1, image: shownSlot(frame).name, threads }),
     [pageName, frame, i, threads],
   );
   const vpt = useStageViewport({

@@ -3,7 +3,9 @@
 // 文書の組み立ては `exportBoardDom.ts`・文書の決まりごと（CSP・CSS・画像の `<style>`）は `exportBoardStyle.ts`・**スクリプトは、固定の定数 1 つ**（`exportBoardScript.ts`：AI の文字を含まない）・検査は `auditBoardExport.ts`。
 // CSP は、そのスクリプトの SHA-256 だけに、実行を許す。**含めないもの**：コメント・印・書き込み・比較（view）・前の画像（`asset.hist`）。画像は、`data:` で入れる（外への要求は 0）。
 // 検査（`auditBoardExport`）を通らない・画像の合計が上限（`BOARD_EXPORT_BYTES_MAX`）を超える・原本が壊れているときは、`ExportError`（保存しない）。読み込めなかった画像（消された・まだ置かれていない）は、画面と同じ「画像がありません」の札にして、保存する（トーストで知らせる）。
+
 import { type Board, readBoard } from '../../../shared/board';
+import { shownSlot } from '../../../shared/boardMedia';
 import { assetSrcOfRef } from '../../lib/assetUrl';
 import { readBase64 } from '../../lib/image';
 import type { View } from '../../lib/view';
@@ -44,12 +46,12 @@ export function assembleBoardDoc(
   images: ReadonlyMap<string, LoadedImage>,
   screenCssOf?: (doc: Document) => string,
 ): { html: string; problems: string[]; lost: number[] } {
-  const present = board.frames.map((f) => images.has(f.image));
+  const present = board.frames.map((f) => images.has(shownSlot(f).name));
   const ks = embedPlan(board, present);
   const embedded = new Map<number, EmbeddedImage>();
   board.frames.forEach((f, i) => {
     const k = ks[i];
-    const img = images.get(f.image);
+    const img = images.get(shownSlot(f).name);
     if (k != null && img && !embedded.has(k)) embedded.set(k, { k, ...img });
   });
   const doc = buildBoardDocument(board, info, { ks, css: imagesCss([...embedded.values()]) });
@@ -82,7 +84,7 @@ export async function loadBoardImages(
   board: Board,
   load: (slug: string, name: string) => Promise<LoadedImage | null> = loadImage,
 ): Promise<Map<string, LoadedImage>> {
-  const names = [...new Set(board.frames.map((f) => f.image))];
+  const names = [...new Set(board.frames.map((f) => shownSlot(f).name))];
   const out = new Map<string, LoadedImage>();
   let bytes = OVERHEAD_BYTES;
   let next = 0;

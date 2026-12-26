@@ -2,8 +2,10 @@
 // **送る画像に入る印**：人が作った・印のある・**最初の発言が未送信**（印は、最初の発言と同時に作られる：送信済みの印は、入れない）・未解決のコメント。番号は `boardNo`（サーバー・画面の丸・`poll` の `no` と同じ関数）。
 //   印のないコメント（全体・ラベル）・AI の質問への答えだけのフレームは、画像を作らない（「印がないため、画像は送りません」）。
 // サーバー（`actions.submit`）は、`boards[]` が、送るコメントの `(page, フレーム, 画像)` と合うものだけを受ける：ここで作る要求は、その条件を満たす（送るコメントの部分集合）。
+
 import { boardNo, sendsMarks, threadSeq } from '../../../shared/board';
 import { hasMarks } from '../../../shared/boardMarks';
+import { refMedia } from '../../../shared/boardMedia';
 import type { Thread } from '../../../shared/types';
 import type { CompositeEntry } from './compositePlan';
 
@@ -72,10 +74,11 @@ export function sendPlan(threads: readonly Thread[]): SendGroup[] {
     if (!sendsMarks(t)) continue;
     const no = boardNo(threads, t.page, ref.frame.id, t.id);
     if (no === null || !ref.marks) continue;
-    const img = g.images.find((i) => i.image === ref.frame.image);
+    const media = refMedia(ref.frame);
+    const img = g.images.find((i) => i.image === media);
     const entry: CompositeEntry = { no, marks: ref.marks };
     if (img) img.entries.push(entry);
-    else g.images.push({ page: t.page, frame: ref.frame.id, image: ref.frame.image, entries: [entry] });
+    else g.images.push({ page: t.page, frame: ref.frame.id, image: media, entries: [entry] });
   }
   const pageOrder = [...new Set(sorted.map((t) => t.page))];
   return [...groups.values()].sort(

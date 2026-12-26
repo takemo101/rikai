@@ -11,6 +11,7 @@
 import { ANCHOR_LABEL_MAX, titleMatches } from './anchor';
 import { isSafeAssetName } from './assetName';
 import { hasMarks } from './boardMarks';
+import { refMedia, slotsOf } from './boardMedia';
 import { alignById } from './diff';
 import { byteLength, flat, int, isObj, type Obj } from './frame-check';
 import { own, textOf, unknownKey } from './norm';
@@ -38,6 +39,21 @@ export const BOARD_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const BOARD_IMAGE_TOTAL_MAX_BYTES = 400 * 1024 * 1024;
 export const BOARD_IMAGE_MAX_SIDE = 6000;
 export const BOARD_IMAGE_MAX_PIXELS = 24_000_000;
+/**
+ * 動画ボード（F82〜）の素材：動画は H.264 の MP4／MOV・1 本 200MB・1 ボードの合計 1GB・36000 コマまで。音楽は 30MB まで
+ */
+export const BOARD_VIDEO_EXTS = ['mp4', 'mov'] as const;
+export const BOARD_MUSIC_EXTS = ['mp3', 'm4a', 'wav'] as const;
+export const BOARD_VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+export const BOARD_VIDEO_TOTAL_MAX_BYTES = 1024 * 1024 * 1024;
+export const BOARD_VIDEO_MAX_FRAMES = 36_000;
+export const BOARD_MUSIC_MAX_BYTES = 30 * 1024 * 1024;
+/** 静止画のフレームの表示秒（`sec`）の範囲（小数 1 桁） */
+export const BOARD_SEC_MIN = 0.5;
+export const BOARD_SEC_MAX = 60;
+/** テイクの id の形・数 */
+export const BOARD_TAKE_ID = /^[A-Za-z0-9]{1,8}$/;
+export const BOARD_TAKES = 2;
 /** フレームの ID の形（`FLOW_ID`・`SLIDE_ID` と同じ）。`>`・`#` を含まない */
 export const BOARD_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 /** 画像の中身のハッシュ（SHA-256 の先頭 16 桁の 16 進：`assets/c-<16 桁>.png` の名前と同じ長さ） */
@@ -62,48 +78,68 @@ export const boardLabelOfText = (text: string | undefined): BoardLabelId | null 
 
 // ---- 型 ----
 
-/** 前の画像（`asset.hist` の 1 件）：`rev` が上がるとき、前の画像を、先頭に足す */
+/** 前の素材（`asset.hist` の 1 件）：`rev` が上がるとき、前の素材を、先頭に足す。画像は `image`・動画は `video`（`fps`・`frames` つき） */
 export interface BoardHistItem {
-  image: string;
+  image?: string;
+  video?: string;
   w: number;
   h: number;
   sha: string;
   rev: number;
+  fps?: number;
+  frames?: number;
 }
 
-/** サーバーが付ける、画像の情報：`w`・`h`＝画像の大きさ・`sha`＝中身のハッシュ・`rev`＝画像の版（1 から。同じフレームで、中身が変わるたびに 1 つ増える）・`hist`＝前の画像（新しい順・最大 8） */
+/**
+ * サーバーが付ける、素材の情報：`w`・`h`＝大きさ・`sha`＝中身のハッシュ・`rev`＝素材の版（1 から。同じ枠で、中身が変わるたびに 1 つ増える）・`hist`＝前の素材（新しい順・最大 8）。
+ * 動画だけ：`fps`（小数 6 桁）・`frames`（コマ数。尺は `frames / fps`）
+ */
 export interface BoardAsset {
   w: number;
   h: number;
   sha: string;
   rev: number;
+  fps?: number;
+  frames?: number;
   hist: BoardHistItem[];
 }
 
+/** テイク 1 つ（F86） */
+export interface BoardTake {
+  id: string;
+  video: string;
+  asset?: BoardAsset;
+}
+
 /**
- * ボードのフレーム。`image`：`assets/` の中の、名前だけ（`assets/` の接頭辞は、あっても落とす）。`caption`：1〜2 文の説明・`note`：音・触覚・メモなど、絵に載らない補足・
- * `change`：この版で、この画像が変わった理由（画像が変わったフレームだけ）。`asset`：サーバーが付ける（`new` で、画像がまだないときは、ない）
+ * ボードのフレーム。素材は `image`・`video`・`takes`（2 つ）の**ちょうど 1 つ**。名前は、`assets/` の中の、名前だけ（`assets/` の接頭辞は、あっても落とす）。`caption`：1〜2 文の説明・`note`：音・触覚・メモなど、絵に載らない補足・
+ * `change`：この版で、素材が変わった理由（変わったフレームだけ）。`sec`：`image` のフレームの、通し再生の表示秒。`asset`：サーバーが付ける（`new` で、素材がまだないときは、ない）
  */
 export interface BoardFrame {
   id: string;
-  image: string;
+  image?: string;
+  video?: string;
+  takes?: BoardTake[];
   title: string;
   caption?: string;
   note?: string;
   change?: string;
+  sec?: number;
   asset?: BoardAsset;
 }
 
-/** ボード：検査済みの形（`normBoard`・`readBoard` が作る）。`aspect`：グリッド・ストリップの、枠の縦横比 */
+/** ボード：検査済みの形（`normBoard`・`readBoard` が作る）。`aspect`：グリッド・ストリップの、枠の縦横比。`music`：通し再生の音楽（`assets/` の名前） */
 export interface Board {
   aspect: BoardAspect;
+  music?: string;
   frames: BoardFrame[];
 }
 
 // ---- 検査（境界で一度だけ） ----
 
-const BOARD_KEYS = ['aspect', 'frames'] as const;
-const FRAME_KEYS = ['id', 'image', 'title', 'caption', 'note', 'change', 'asset'] as const;
+const BOARD_KEYS = ['aspect', 'music', 'frames'] as const;
+const FRAME_KEYS = ['id', 'image', 'video', 'takes', 'title', 'caption', 'note', 'change', 'sec', 'asset'] as const;
+const TAKE_KEYS = ['id', 'video', 'asset'] as const;
 /** 座標・印・大きさのキー：書けない（印は、人が、画面で書く） */
 const GEOMETRY = {
   keys: ['x', 'y', 'w', 'h', 'pos', 'position', 'width', 'height', 'left', 'top', 'size', 'marks'],
@@ -119,18 +155,26 @@ const extOf = (name: string): string => (name.includes('.') ? name.slice(name.la
  * 戻されて別の名前になり、`apply` が検査したファイルと、画面・書き出し・合成が読むファイルが、食い違う。ボードは、名前を生のまま持つので、`%` を使えなくして、食い違いの余地をなくす（Markdown・ほかのページの名前の扱いは、変えない）。
  * 使えなければ null。画面・サーバーが、同じ関数を使う
  */
-export function boardImageName(v: unknown): string | null {
+export const boardImageName = (v: unknown): string | null => assetNameOf(v, BOARD_IMAGE_EXTS);
+/** 動画の名前（規則は `boardImageName` と同じ。拡張子は `mp4`・`mov`） */
+export const boardVideoName = (v: unknown): string | null => assetNameOf(v, BOARD_VIDEO_EXTS);
+/** 音楽の名前（同じ。拡張子は `mp3`・`m4a`・`wav`） */
+export const boardMusicName = (v: unknown): string | null => assetNameOf(v, BOARD_MUSIC_EXTS);
+
+function assetNameOf(v: unknown, exts: readonly string[]): string | null {
   if (typeof v !== 'string') return null;
   const name = v.startsWith('assets/') ? v.slice('assets/'.length) : v;
   if (name.includes('%') || !isSafeAssetName(name)) return null;
-  return (BOARD_IMAGE_EXTS as readonly string[]).includes(extOf(name)) ? name : null;
+  return exts.includes(extOf(name)) ? name : null;
 }
 
 /** 使えない画像の名前（`boardImageName` が null）の、理由：`%` を含むものは、別の名前にするよう伝える。AI が、直すのに要る */
-export const imageNameError = (v: unknown): string =>
+export const imageNameError = (v: unknown): string => nameError(v, 'png・jpg・gif・webp', '100pct.png');
+
+const nameError = (v: unknown, exts: string, example: string): string =>
   typeof v === 'string' && v.includes('%')
-    ? '名前に % は使えません。% を含まない別の名前で assets/ に置いてください（例 100pct.png）'
-    : '名前が使えません（assets/ の直下の、png・jpg・gif・webp だけ）';
+    ? `名前に % は使えません。% を含まない別の名前で assets/ に置いてください（例 ${example}）`
+    : `名前が使えません（assets/ の直下の、${exts} だけ）`;
 
 /** 名前の拡張子が表す形式（`jpeg` は `jpg`）。`boardImageName` を通った名前だけを渡す */
 export const imageExtKind = (name: string): 'png' | 'jpg' | 'gif' | 'webp' => {
@@ -146,33 +190,105 @@ export const shownName = (v: unknown): string =>
         .join('')
     : '';
 
-/** 画像の情報（`w`・`h`・`sha`・`rev`）を、寛容に読む（保存したファイル）：形が合わなければ null */
-function assetCoreOf(raw: Obj): Pick<BoardAsset, 'w' | 'h' | 'sha' | 'rev'> | null {
+type AssetKind = 'image' | 'video';
+
+/** 素材の情報（`w`・`h`・`sha`・`rev`。動画は `fps`・`frames` も）を、寛容に読む（保存したファイル）：形が合わなければ null */
+function assetCoreOf(raw: Obj, kind: AssetKind): Omit<BoardAsset, 'hist'> | null {
   const w = int(own(raw, 'w'), 1, 65535);
   const h = int(own(raw, 'h'), 1, 65535);
   const sha = own(raw, 'sha');
   const rev = int(own(raw, 'rev'), 1, 9999);
-  return w === null || h === null || rev === null || typeof sha !== 'string' || !BOARD_SHA.test(sha)
+  if (w === null || h === null || rev === null || typeof sha !== 'string' || !BOARD_SHA.test(sha)) return null;
+  if (kind === 'image') return { w, h, sha, rev };
+  const fps = own(raw, 'fps');
+  const frames = int(own(raw, 'frames'), 2, BOARD_VIDEO_MAX_FRAMES);
+  return typeof fps !== 'number' || !(fps > 0 && fps <= 1000) || frames === null
     ? null
-    : { w, h, sha, rev };
+    : { w, h, sha, rev, fps, frames };
 }
 
-/** 前の画像（`hist` の 1 件）を、寛容に読む：形が合わなければ null */
-function histOf(raw: unknown): BoardHistItem | null {
+/** 前の素材（`hist` の 1 件）を、寛容に読む：形が合わなければ null */
+function histOf(raw: unknown, kind: AssetKind): BoardHistItem | null {
   if (!isObj(raw)) return null;
-  const image = boardImageName(own(raw, 'image'));
-  const core = assetCoreOf(raw);
-  return image === null || core === null ? null : { image, ...core };
+  const name = (kind === 'image' ? boardImageName : boardVideoName)(own(raw, kind));
+  const core = assetCoreOf(raw, kind);
+  return name === null || core === null ? null : { [kind]: name, ...core };
 }
 
 /** `asset` を、寛容に読む（保存したファイル）：形が合わなければ null（読み捨てる） */
-function assetOf(raw: unknown): BoardAsset | null {
+function assetOf(raw: unknown, kind: AssetKind): BoardAsset | null {
   if (!isObj(raw)) return null;
-  const core = assetCoreOf(raw);
+  const core = assetCoreOf(raw, kind);
   const list = own(raw, 'hist');
   if (core === null || !Array.isArray(list) || list.length > BOARD_HIST_MAX) return null;
-  const hist = list.map(histOf);
+  const hist = list.map((x) => histOf(x, kind));
   return hist.every((x) => x !== null) ? { ...core, hist } : null;
+}
+
+/** 動画の名前の検査（誤りは `errs` に積み、'' を返す） */
+function videoOf(raw: unknown, w: string, errs: string[]): string {
+  const name = boardVideoName(raw);
+  if (name === null) errs.push(`${w}: ${nameError(raw, 'mp4・mov', '100pct.mp4')}: ${shownName(raw)}`);
+  return name ?? '';
+}
+
+/** `takes`（ちょうど 2 つ。`id` はフレーム内で一意）の検査 */
+function takesOf(raw: unknown, w: string, errs: string[], lenient: boolean): BoardTake[] {
+  if (!Array.isArray(raw) || raw.length !== BOARD_TAKES) {
+    errs.push(`${w} は、${BOARD_TAKES} つのテイクの配列で指定してください`);
+    return [];
+  }
+  const ids = new Set<string>();
+  return raw.flatMap((t, i): BoardTake[] => {
+    const tw = `${w}[${i}]`;
+    if (!isObj(t)) {
+      errs.push(`${tw} はオブジェクトで指定してください`);
+      return [];
+    }
+    if (!lenient)
+      for (const k of Object.keys(t))
+        if (!(TAKE_KEYS as readonly string[]).includes(k)) errs.push(unknownKey(tw, k, TAKE_KEYS, GEOMETRY));
+    const id = own(t, 'id');
+    if (typeof id !== 'string' || !BOARD_TAKE_ID.test(id)) errs.push(`${tw}.id は、英数字 8 字までの識別子`);
+    else if (ids.has(id)) errs.push(`${tw}.id が重複しています`);
+    else ids.add(id);
+    const video = videoOf(own(t, 'video'), `${tw}.video`, errs);
+    const asset = lenient ? assetOf(own(t, 'asset'), 'video') : null;
+    return [{ id: typeof id === 'string' ? id : '', video, ...(asset ? { asset } : {}) }];
+  });
+}
+
+/** 素材（`image`・`video`・`takes` のちょうど 1 つ）の検査 */
+function mediaOf(f: Obj, w: string, errs: string[], lenient: boolean): Pick<BoardFrame, 'image' | 'video' | 'takes'> {
+  const image = own(f, 'image');
+  const video = own(f, 'video');
+  const takes = own(f, 'takes');
+  const given = [image, video, takes].filter((v) => v != null).length;
+  if (given === 0) errs.push(`${w}.image が必要です（assets/ の中の画像の名前。動画は video か takes）`);
+  else if (given > 1) errs.push(`${w} は、image・video・takes のどれか 1 つだけを指定してください`);
+  else if (video != null) return { video: videoOf(video, `${w}.video`, errs) };
+  else if (takes != null) return { takes: takesOf(takes, `${w}.takes`, errs, lenient) };
+  else {
+    const name = boardImageName(image);
+    if (name === null) errs.push(`${w}.image: ${imageNameError(image)}: ${shownName(image)}`);
+    return { image: name ?? '' };
+  }
+  return {};
+}
+
+/** `sec`（`image` のフレームだけ）の検査 */
+function secOf(f: Obj, w: string, errs: string[]): number | undefined {
+  const sec = own(f, 'sec');
+  if (sec == null) return undefined;
+  if (own(f, 'video') != null || own(f, 'takes') != null) errs.push(`${w}.sec は、image のフレームだけに指定できます`);
+  else if (
+    typeof sec !== 'number' ||
+    !(sec >= BOARD_SEC_MIN && sec <= BOARD_SEC_MAX) ||
+    Math.abs(sec * 10 - Math.round(sec * 10)) > 1e-9
+  )
+    errs.push(`${w}.sec は ${BOARD_SEC_MIN}〜${BOARD_SEC_MAX} の秒（小数 1 桁まで）`);
+  else return sec;
+  return undefined;
 }
 
 /** `normBoard` の設定。`lenient`：読むとき（未知のキーを捨てる・`asset` を読む。保存したファイルを、寛容に読む） */
@@ -209,6 +325,15 @@ export function normBoard(raw: unknown, w: string, errs: string[], opts: NormBoa
     else errs.push(`${w}.aspect は ${BOARD_ASPECTS.join(' / ')} のどれか`);
   }
 
+  const rawMusic = own(raw, 'music');
+  let music: string | undefined;
+  if (rawMusic != null) {
+    const name = boardMusicName(rawMusic);
+    if (name === null)
+      errs.push(`${w}.music: ${nameError(rawMusic, 'mp3・m4a・wav', '100pct.mp3')}: ${shownName(rawMusic)}`);
+    else music = name;
+  }
+
   const rawFrames = own(raw, 'frames');
   const frames: BoardFrame[] = [];
   if (rawFrames == null) errs.push(`${w}.frames が必要です`);
@@ -236,33 +361,28 @@ export function normBoard(raw: unknown, w: string, errs: string[], opts: NormBoa
         if (ids.has(id)) errs.push(`${fw}.id が重複しています`);
         ids.add(id);
       }
-      const rawImage = own(f, 'image');
-      let image = '';
-      if (rawImage == null) errs.push(`${fw}.image が必要です（assets/ の中の画像の名前）`);
-      else {
-        const name = boardImageName(rawImage);
-        if (name === null) errs.push(`${fw}.image: ${imageNameError(rawImage)}: ${shownName(rawImage)}`);
-        else image = name;
-      }
+      const media = mediaOf(f, fw, errs, lenient);
       const title = textOf(f, 'title', BOARD_TITLE_MAX, fw, errs, true);
       const caption = textOf(f, 'caption', BOARD_CAPTION_MAX, fw, errs);
       const note = textOf(f, 'note', BOARD_NOTE_MAX, fw, errs);
       const change = textOf(f, 'change', BOARD_CHANGE_MAX, fw, errs);
-      const asset = lenient ? assetOf(own(f, 'asset')) : null;
+      const sec = secOf(f, fw, errs);
+      const asset = lenient && !media.takes ? assetOf(own(f, 'asset'), media.video ? 'video' : 'image') : null;
       frames.push({
         id,
-        image,
+        ...media,
         title: title ?? '',
         ...(caption ? { caption } : {}),
         ...(note ? { note } : {}),
         ...(change ? { change } : {}),
+        ...(sec !== undefined ? { sec } : {}),
         ...(asset ? { asset } : {}),
       });
     });
   }
 
   if (errs.length > before) return null;
-  const board: Board = { aspect, frames };
+  const board: Board = { aspect, ...(music ? { music } : {}), frames };
   if (byteLength(serializeBoard(board)) > BOARD_JSON_MAX) {
     errs.push(`${w} が大きすぎます（保存する形で ${BOARD_JSON_MAX / 1024}KB まで）`);
     return null;
@@ -272,7 +392,7 @@ export function normBoard(raw: unknown, w: string, errs: string[], opts: NormBoa
 
 // ---- 保存の形 ----
 
-/** 保存する文字：キーの順は、検査が作った順（board：`aspect,frames`・frame：`id,image,title,caption,note,change,asset`・asset：`w,h,sha,rev,hist`・hist：`image,w,h,sha,rev`）・2 字下げ・末尾の改行 */
+/** 保存する文字：キーの順は、検査が作った順（board：`aspect,music,frames`・frame：`id,image|video|takes,title,caption,note,change,sec,asset`・take：`id,video,asset`・asset：`w,h,sha,rev,fps,frames,hist`・hist：`image|video,w,h,sha,rev,fps,frames`）・2 字下げ・末尾の改行 */
 export const serializeBoard = (board: Board): string => `${JSON.stringify(board, null, 2)}\n`;
 
 /** 保存したファイルを読む（寛容に：未知のキーは捨てる・`asset` を読む。壊れていれば null）。画面・サーバーが、保存した版から、検査済みの形を作る */
@@ -289,25 +409,37 @@ export function readBoard(text: string): Board | null {
 // ---- 位置の手がかり・フレームへの印 ----
 
 /**
- * その印（`BoardRef`）の、フレームの手がかり（位置 `n`・題 `title`・画像の版 `rev`）を、いまのボードから付け直した印。`frame.id` が、このボードになければ null。
- * `image`：`image` を渡さなければ（AI の `threads[].anchor.board = { frame: { id } }`）、いまの画像。`marks` は、そのまま
+ * その印（`BoardRef`）の、フレームの手がかり（位置 `n`・題 `title`・素材の版 `rev`）を、いまのボードから付け直した印。`frame.id` が、このボードになければ null。
+ * 素材（`image`・`video`）を渡さなければ（AI の `threads[].anchor.board = { frame: { id, take? } }`）、そのテイク（なければ 1 つ目）のいまの素材。`at`・`marks` は、そのまま
  */
 export function boardRefOf(
   board: Board,
-  ref: { frame: { id: string; image?: string }; marks?: BoardRef['marks'] },
+  ref: {
+    frame: { id: string; image?: string; video?: string; take?: string };
+    at?: BoardRef['at'];
+    marks?: BoardRef['marks'];
+  },
 ): BoardRef | null {
   const at = board.frames.findIndex((f) => f.id === ref.frame.id);
   const f = board.frames[at];
   if (!f) return null;
+  const slots = slotsOf(f);
+  const given = ref.frame.video ?? ref.frame.image;
+  const slot =
+    slots.find((s) => s.take === ref.frame.take) ??
+    slots.find((s) => s.name === given) ??
+    (slots[0] as (typeof slots)[number]);
+  const kind = ref.frame.video !== undefined ? 'video' : ref.frame.image !== undefined ? 'image' : slot.kind;
   const title = Array.from(f.title).slice(0, BOARD_REF_TITLE_MAX).join('');
   const frame: BoardFrameRef = {
     id: f.id,
-    image: ref.frame.image ?? f.image,
+    [kind]: given ?? slot.name,
+    ...(slot.take !== undefined ? { take: slot.take } : {}),
     n: at + 1,
     title,
-    ...(f.asset ? { rev: f.asset.rev } : {}),
+    ...(slot.asset ? { rev: slot.asset.rev } : {}),
   };
-  return { frame, ...(ref.marks?.length ? { marks: ref.marks } : {}) };
+  return { frame, ...(ref.at ? { at: ref.at } : {}), ...(ref.marks?.length ? { marks: ref.marks } : {}) };
 }
 
 // ---- 番号 ----
@@ -325,9 +457,12 @@ export const threadSeq = (id: string): number | null => {
 
 const boardSeq = (id: string): number => threadSeq(id) ?? Number.MAX_SAFE_INTEGER;
 
+/** 番号・送る画像の対象になる位置か：印がある、または動画の時刻（`at`）がある */
+const isPointed = (a: Pick<NonNullable<Thread['anchor']>, 'board'> | null): boolean => hasMarks(a) || !!a?.board?.at;
+
 /**
- * **番号**＝そのフレーム（`frame.id`）の、人が作った・印が 1 つ以上あるコメントを、スレッドの作った順（`t<数>` の数）に並べた、1 からの位置。**画像の版（`image`）をまたいで数える**。
- * 印のないコメント（全体・ラベル・AI の質問）は、数えない（`null`）。スレッドを削除すると、後ろの番号が、1 つずつ繰り上がる。画面（丸・パネル）とサーバー（`submit` の `no`）が、この 1 つの関数を使う
+ * **番号**＝そのフレーム（`frame.id`）の、人が作った・印が 1 つ以上あるか、動画の時刻（`at`）があるコメントを、スレッドの作った順（`t<数>` の数）に並べた、1 からの位置。**画像の版（`image`）をまたいで数える**。
+ * 印も時刻もないコメント（全体・ラベル・AI の質問）は、数えない（`null`）。スレッドを削除すると、後ろの番号が、1 つずつ繰り上がる。画面（丸・パネル）とサーバー（`submit` の `no`）が、この 1 つの関数を使う
  */
 export function boardNo(
   threads: readonly BoardNoThread[],
@@ -337,7 +472,7 @@ export function boardNo(
 ): number | null {
   const counted = threads
     .filter(
-      (t) => t.page === page && t.origin === 'user' && t.anchor?.board?.frame.id === frameId && hasMarks(t.anchor),
+      (t) => t.page === page && t.origin === 'user' && t.anchor?.board?.frame.id === frameId && isPointed(t.anchor),
     )
     .sort((a, b) => boardSeq(a.id) - boardSeq(b.id));
   const at = counted.findIndex((t) => t.id === threadId);
@@ -345,19 +480,19 @@ export function boardNo(
 }
 
 /**
- * フレーム全体を指す位置（ラベル・全体へのコメント）：`board` があり、印（`marks`）がなく、文・要素・範囲を持たない。
+ * フレーム全体を指す位置（ラベル・全体へのコメント）：`board` があり、印（`marks`）も時刻（`at`）もなく、文・要素・範囲を持たない。
  * 画面（`boardThreads`）とサーバー（`actions`）が、この 1 つの関数を使う
  */
 export const isFrameWide = (a: Anchor | null | undefined): boolean =>
-  !!a?.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
+  !!a?.board && !a.board.marks?.length && !a.board.at && !a.quote && !a.sel && !a.rect;
 
 /**
- * **送る画像に入る印を持つコメントか**：人が作った・印がある・**最初の発言が、自分の（人の）未送信の発言**（印は、最初の発言と同時に作られる：送信済みの印は、もう送った）・未解決。
+ * **送る画像に入るコメントか**：人が作った・印か時刻（`at`：印がなければ、そのコマの静止画）がある・**最初の発言が、自分の（人の）未送信の発言**（印は、最初の発言と同時に作られる：送信済みの印は、もう送った）・未解決。
  * 画面（`sendPlan`：送る画像の合成）とサーバー（`submit`：送る画像の対応・`no`・`composite`）が、この 1 つの関数を使う：続報（返信）だけ・解決の変更だけのコメントには、送る画像も番号も付かない
  */
 export function sendsMarks(t: Pick<Thread, 'origin' | 'anchor' | 'resolved' | 'messages'>): boolean {
   const first = t.messages[0];
-  return t.origin === 'user' && hasMarks(t.anchor) && !t.resolved && first?.author === 'user' && !first.sent;
+  return t.origin === 'user' && isPointed(t.anchor) && !t.resolved && first?.author === 'user' && !first.sent;
 }
 
 // ---- 位置の探し直し（版をまたぐ） ----
@@ -378,10 +513,13 @@ export interface BoardLoc {
 
 const orphan: BoardLoc = { state: 'orphan', index: -1, candidates: [] };
 
-/** 付けた画像（`ref.image`）と、そのフレームの現在の画像の比べ：`same`／`older`（`hist` の `rev`、なければ null） */
-function imageOf(ref: Pick<BoardFrameRef, 'image'>, f: BoardFrame): Pick<BoardLoc, 'image' | 'rev'> {
-  if (ref.image === f.image) return { image: 'same' };
-  return { image: 'older', rev: f.asset?.hist.find((h) => h.image === ref.image)?.rev ?? null };
+/** 付けた素材（`ref` の `image`・`video`）と、そのフレームの現在の素材（テイクはどれか）の比べ：`same`／`older`（`hist` の `rev`、なければ null） */
+function imageOf(ref: Pick<BoardFrameRef, 'image' | 'video'>, f: BoardFrame): Pick<BoardLoc, 'image' | 'rev'> {
+  const media = refMedia(ref);
+  const slots = slotsOf(f);
+  if (slots.some((s) => s.name === media)) return { image: 'same' };
+  const old = slots.flatMap((s) => s.asset?.hist ?? []).find((h) => refMedia(h) === media);
+  return { image: 'older', rev: old?.rev ?? null };
 }
 
 /**
@@ -409,10 +547,10 @@ export function locateBoard(ref: BoardFrameRef, board: Board): BoardLoc {
 
 // ---- 版の突き合わせ ----
 
-export const BOARD_FRAME_FIELDS = ['image', 'title', 'caption', 'note', 'change'] as const;
+export const BOARD_FRAME_FIELDS = ['image', 'video', 'takes', 'title', 'caption', 'note', 'change', 'sec'] as const;
 export type BoardFrameField = (typeof BOARD_FRAME_FIELDS)[number];
 
-/** 1 行：`id`・`kind`（`same`＝変わらない・`changed`＝対応するが、変わった項目がある・`added`＝次にだけ・`removed`＝前にだけ）・`fields`＝変わった項目（`changed` のとき）・`imageChanged`＝画像が新しくなった（名前か中身のハッシュが違う）・`prev`・`next`＝それぞれの版での添字 */
+/** 1 行：`id`・`kind`（`same`＝変わらない・`changed`＝対応するが、変わった項目がある・`added`＝次にだけ・`removed`＝前にだけ）・`fields`＝変わった項目（`changed` のとき）・`imageChanged`＝画像・動画が新しくなった（名前か中身のハッシュが違う。テイクの増減も）・`prev`・`next`＝それぞれの版での添字 */
 export interface BoardDiffRow {
   id: string;
   kind: 'same' | 'changed' | 'added' | 'removed';
@@ -435,9 +573,22 @@ export interface BoardDiff {
 
 /**
  * 前の版と次の版を、`id` で突き合わせる（純粋）。`apply` の出力の要約と、画面の「変更を重ねる」が使う。
- * 画像が新しい：画像の名前が違う・どちらにも `asset` があり、`sha` が違う
+ * 素材が新しい：名前が違う・どちらにも `asset` があり、`sha` が違う
  */
 export function diffBoards(prev: Board, next: Board): BoardDiff {
+  const mediaChanged = (a: BoardFrame, b: BoardFrame): boolean => {
+    const before = slotsOf(a);
+    const after = slotsOf(b);
+    return (
+      before.length !== after.length ||
+      after.some((s) => {
+        const p = before.find((x) => x.take === s.take);
+        return !p || p.name !== s.name || (!!p.asset && !!s.asset && p.asset.sha !== s.asset.sha);
+      })
+    );
+  };
+  const value = (f: BoardFrame, k: BoardFrameField): unknown =>
+    k === 'takes' ? JSON.stringify(f.takes?.map((t) => [t.id, t.video])) : f[k];
   const counts = { kept: 0, added: 0, removed: 0, imageChanged: 0 };
   const frames = alignById(
     prev.frames.map((f) => f.id),
@@ -453,8 +604,8 @@ export function diffBoards(prev: Board, next: Board): BoardDiff {
     }
     const a = prev.frames[pi] as BoardFrame;
     const b = next.frames[ni] as BoardFrame;
-    const fields = BOARD_FRAME_FIELDS.filter((k) => a[k] !== b[k]);
-    const imageChanged = a.image !== b.image || (!!a.asset && !!b.asset && a.asset.sha !== b.asset.sha);
+    const fields = BOARD_FRAME_FIELDS.filter((k) => value(a, k) !== value(b, k));
+    const imageChanged = mediaChanged(a, b);
     counts.kept++;
     if (imageChanged) counts.imageChanged++;
     return { id, kind: fields.length ? 'changed' : 'same', fields, imageChanged, prev: pi, next: ni };

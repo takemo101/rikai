@@ -374,6 +374,7 @@ export function createApp(opts: AppOptions) {
     .post('/resolve', ...action(apiBodies.resolve, actions.resolve))
     .post('/submit', ...action(apiBodies.submit, actions.submit))
     .post('/marks', ...action(apiBodies.marks, actions.marks))
+    .post('/frameState', ...action(apiBodies.frameState, actions.frameState))
     .post('/end', ...action(apiBodies.end, endTopic))
     // AI の進捗メッセージ（`rikai progress`・`rikai apply` が呼ぶ。画面からは呼ばない）
     .post('/progress', ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY))

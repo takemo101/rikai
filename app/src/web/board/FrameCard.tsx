@@ -4,9 +4,11 @@
 // 題・説明・メモは、**React の文字**として出す（`innerHTML` を使わない：AI の文字）。クラス名は、列挙の表から引く（`lib/boardNames.ts`）。
 // コメント：画像の右上に、コメントの数の札（`FrameBadge`：未送信＝琥珀・送信済み＝青・解決済み＝灰。押すと、そのフレームの最初のコメントを開く）・札の行（`.bd-chips`）に「3 件」「わかった」「AI の質問」・マウスを置くと、「コメント」（フレーム全体へ）。
 // 入力欄を開いている対象のカードは、点線の枠（`pending`）。書き込み（`draw`）の view を開くボタンは、「書き込み」。
+
 import { Layers, MessageSquare, Pencil, Volume2 } from 'lucide-react';
 import { memo } from 'react';
 import type { BoardAspect, BoardFrame } from '../../shared/board';
+import { shownSlot } from '../../shared/boardMedia';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { ASPECT_CLASS } from '../lib/boardNames';
 import { BOARD_TEXT, frameName, revText, revTitle } from '../lib/boardText';
@@ -99,8 +101,8 @@ export const FrameCard = memo(function FrameCard({
       {/* 画像の箱：見た目は、本体の上（CSS の `order`）。Tab の順は、本体 → 「書き込み」 */}
       <div className={`bd-im ${ASPECT_CLASS[aspect]}`}>
         <FrameImage
-          src={assetSrcOfRef(slug, frame.image)}
-          name={frame.image}
+          src={assetSrcOfRef(slug, shownSlot(frame).name)}
+          name={shownSlot(frame).name}
           alt={title}
           size={frame.asset ?? null}
           lazy

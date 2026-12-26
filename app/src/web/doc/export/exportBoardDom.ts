@@ -4,7 +4,9 @@
 // **書き出し（`exportBoard.ts`）と、検査（`auditBoardExport.ts`）が、同じ部品を使う**：検査は、同じ関数で作り直した文書と、書き出した文書を、文字で突き合わせる（数値は、ボードから決まる：文書から読まない）。
 // 文字は、すべて `textContent`・`setAttribute` で入れる（`innerHTML` を使わない：AI の文字は、エスケープされた文字になる）。クラス名は、列挙の表（`lib/boardNames.ts`）から引く。画像は、**クラス（`rk-im-<番号>`）だけ**を付ける（データは、画像の `<style>` に 1 回だけ：`exportBoardStyle.ts`）。
 // 全フレームの舞台の要素（画像の窓・解説）は、**書き出すときに、すべて文書の DOM として作る**：実行部（`exportBoardScript.ts`）は、どれを見せるか（`hidden`）を決めるだけで、文字を作らない。
+
 import type { Board, BoardFrame } from '../../../shared/board';
+import { shownSlot } from '../../../shared/boardMedia';
 import { natOfFrame } from '../../board/viewport';
 import { ASPECT_CLASS, type BoardView } from '../../lib/boardNames';
 import { countText, frameName, missingText, posText, revText, revTitle } from '../../lib/boardText';
@@ -41,10 +43,10 @@ export function embedPlan(board: Board, present: readonly boolean[]): Array<numb
   const ks = new Map<string, number>();
   return board.frames.map((f, i) => {
     if (!present[i]) return null;
-    let k = ks.get(f.image);
+    let k = ks.get(shownSlot(f).name);
     if (k === undefined) {
       k = ks.size + 1;
-      ks.set(f.image, k);
+      ks.set(shownSlot(f).name, k);
     }
     return k;
   });
@@ -141,7 +143,7 @@ export function listEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 
     });
     const thumb = el(doc, 'span', { class: `bd-lthumb ${ASPECT_CLASS[board.aspect]}` });
     thumb.append(
-      frameImageEl(doc, ks[i] ?? null, f.image, ''),
+      frameImageEl(doc, ks[i] ?? null, shownSlot(f).name, ''),
       el(doc, 'span', { class: 'bd-no s', 'aria-hidden': 'true' }, String(i + 1)),
     );
     const rev = f.asset?.rev ?? 1;
@@ -218,7 +220,7 @@ export function cardEl(
   const qrow = el(doc, 'span', { class: 'bd-qrow' }); // 画面の `FrameCard` は、「コメント」と並べるために包む（書き出しは、コメントがないので 1 つだけ）
   qrow.append(quick);
   im.append(
-    frameImageEl(doc, k, frame.image, title),
+    frameImageEl(doc, k, shownSlot(frame).name, title),
     el(doc, 'span', { class: 'bd-no', 'aria-hidden': 'true' }, String(i + 1)),
     qrow,
   );
@@ -336,7 +338,7 @@ export function filmEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 
     });
     const thumb = el(doc, 'span', { class: `bd-thumb ${ASPECT_CLASS[board.aspect]}` });
     thumb.append(
-      frameImageEl(doc, ks[i] ?? null, f.image, ''),
+      frameImageEl(doc, ks[i] ?? null, shownSlot(f).name, ''),
       el(doc, 'span', { class: 'bd-no s', 'aria-hidden': 'true' }, String(i + 1)),
     );
     b.append(thumb, el(doc, 'span', { class: 'bd-lb' }, f.title));
@@ -369,7 +371,7 @@ export function stageEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur =
       style: `width:${nat.w}px;height:${nat.h}px`,
       ...(i === cur ? {} : { hidden: '' }),
     });
-    world.append(frameImageEl(doc, ks[i] ?? null, f.image, f.title));
+    world.append(frameImageEl(doc, ks[i] ?? null, shownSlot(f).name, f.title));
     vp.append(world);
   });
   stage.append(vp, controlsEl(doc, n, cur));

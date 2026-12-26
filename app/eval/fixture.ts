@@ -1,6 +1,7 @@
 // SKILL.md の eval：ケースから、使い捨ての作り物のプロジェクト（/tmp）を組み立てる。
 // 人のコメント・Submit は、本物の actions を通し、AI が受け取る出力（poll の feedback・status）も、本物の agent が出す形。
 // apply の検査も、本物の cmdApply を使う（検査を作り直さない）。利用者の .rikai・ホーム・実際のリポジトリには、触れない。
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { createActions } from '../src/server/actions';
@@ -8,6 +9,7 @@ import { type Agent, createAgent, type PeekResult } from '../src/server/agent';
 import { createStore } from '../src/server/store';
 import { HttpError } from '../src/server/util';
 import { type BOARD_LABELS, type Board, boardLabelOfText, readBoard } from '../src/shared/board';
+import { shownSlot } from '../src/shared/boardMedia';
 import { type Flow, readFlow } from '../src/shared/flow';
 import { imageNamesIn, MOCK_IMAGE_NAME, mockImage } from './board-assets';
 import { visibleText } from './html-page';
@@ -137,7 +139,7 @@ export function buildFixture(c: EvalCase): Fixture {
     if (rootBoard) {
       putMockImages(
         dir,
-        rootBoard.frames.map((f) => f.image),
+        rootBoard.frames.map((f) => shownSlot(f).name),
       );
       agent.cmdApply(TOPIC, { revisions: [{ page: 'root', board: rootBoard }] });
     }

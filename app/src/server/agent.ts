@@ -1,9 +1,11 @@
 // AI 向け：Submit された round を読む（peek・poll）、状態を返す（status）、待ち続ける（watch）。返信・新版・子ページを反映する `cmdApply` は、検査と書き込みを `apply.ts` に任せる。標準出力には書かない：値を返す（出すのは cli/main.ts）。
 // プロジェクトは、createAgent(store) の引数で渡す（モジュールの状態を持たない）。
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Board, readBoard } from '../shared/board';
 import { feedbackMark } from '../shared/boardMarks';
+import { refMedia, slotsOf } from '../shared/boardMedia';
 import { type Flow, readFlow } from '../shared/flow';
 import { type HtmlIndex, indexHtml } from '../shared/html-index';
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
@@ -152,7 +154,9 @@ export function createAgent(store: Store): Agent {
       const latest = boardOf(it.page, it.latestVersion)?.board.frames.find((f) => f.id === ref.frame.id);
       return {
         frame: ref.frame,
-        ...(latest && latest.image !== ref.frame.image ? { olderImage: true as const } : {}),
+        ...(latest && !slotsOf(latest).some((s) => s.name === refMedia(ref.frame))
+          ? { olderImage: true as const }
+          : {}),
         ...(ref.no !== undefined ? { no: ref.no } : {}),
         ...(ref.composite !== undefined ? { composite: ref.composite } : {}),
         ...(ref.marks?.length ? { marks: ref.marks.map(feedbackMark) } : {}),

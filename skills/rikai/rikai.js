@@ -497,6 +497,35 @@ function feedbackMark(m) {
   };
 }
 
+// src/shared/boardMedia.ts
+function slotsOf(frame) {
+  if (frame.takes)
+    return frame.takes.map((t) => ({
+      take: t.id,
+      kind: "video",
+      name: t.video,
+      ...t.asset ? { asset: t.asset } : {}
+    }));
+  const kind = frame.video === void 0 ? "image" : "video";
+  return [{ kind, name: refMedia(frame), ...frame.asset ? { asset: frame.asset } : {} }];
+}
+var refMedia = (ref) => ref.video ?? ref.image;
+function shownSlot(frame, state) {
+  const slots = slotsOf(frame);
+  const chosen = slots.find((s) => s.take === state?.take) ?? slots[0];
+  const media = state?.status === "adopted" ? state.media : void 0;
+  if (media === void 0 || media === chosen.name) return chosen;
+  for (const s of [chosen, ...slots]) {
+    if (s.name === media) return s;
+    const old = s.asset?.hist.find((h) => refMedia(h) === media);
+    if (old) {
+      const { image: _image, video: _video, ...asset } = old;
+      return { ...s, name: media, asset: { ...asset, hist: [] } };
+    }
+  }
+  return chosen;
+}
+
 // src/shared/diff.ts
 function alignById(prevIds, nextIds) {
   const firstAt = (ids) => {
@@ -547,6 +576,16 @@ var BOARD_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 var BOARD_IMAGE_TOTAL_MAX_BYTES = 400 * 1024 * 1024;
 var BOARD_IMAGE_MAX_SIDE = 6e3;
 var BOARD_IMAGE_MAX_PIXELS = 24e6;
+var BOARD_VIDEO_EXTS = ["mp4", "mov"];
+var BOARD_MUSIC_EXTS = ["mp3", "m4a", "wav"];
+var BOARD_VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+var BOARD_VIDEO_TOTAL_MAX_BYTES = 1024 * 1024 * 1024;
+var BOARD_VIDEO_MAX_FRAMES = 36e3;
+var BOARD_MUSIC_MAX_BYTES = 30 * 1024 * 1024;
+var BOARD_SEC_MIN = 0.5;
+var BOARD_SEC_MAX = 60;
+var BOARD_TAKE_ID = /^[A-Za-z0-9]{1,8}$/;
+var BOARD_TAKES = 2;
 var BOARD_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 var BOARD_SHA = /^[0-9a-f]{16}$/;
 var BOARD_ASPECTS = ["4:3", "16:9", "3:4", "9:16", "1:1"];
@@ -555,45 +594,109 @@ var BOARD_LABELS = [
   { id: "ok", label: "\u308F\u304B\u3063\u305F", text: "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306F\u3001\u308F\u304B\u308A\u307E\u3057\u305F" }
 ];
 var boardLabelOfText = (text) => BOARD_LABELS.find((l3) => l3.text === text)?.id ?? null;
-var BOARD_KEYS = ["aspect", "frames"];
-var FRAME_KEYS = ["id", "image", "title", "caption", "note", "change", "asset"];
+var BOARD_KEYS = ["aspect", "music", "frames"];
+var FRAME_KEYS = ["id", "image", "video", "takes", "title", "caption", "note", "change", "sec", "asset"];
+var TAKE_KEYS = ["id", "video", "asset"];
 var GEOMETRY = {
   keys: ["x", "y", "w", "h", "pos", "position", "width", "height", "left", "top", "size", "marks"],
   hint: "\u5EA7\u6A19\u30FB\u5370\u306F\u66F8\u3051\u307E\u305B\u3093\u3002\u5370\u306F\u3001\u4EBA\u304C\u753B\u9762\u3067\u66F8\u304D\u307E\u3059"
 };
 var extOf = (name) => name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
-function boardImageName(v2) {
+var boardImageName = (v2) => assetNameOf(v2, BOARD_IMAGE_EXTS);
+var boardVideoName = (v2) => assetNameOf(v2, BOARD_VIDEO_EXTS);
+var boardMusicName = (v2) => assetNameOf(v2, BOARD_MUSIC_EXTS);
+function assetNameOf(v2, exts) {
   if (typeof v2 !== "string") return null;
   const name = v2.startsWith("assets/") ? v2.slice("assets/".length) : v2;
   if (name.includes("%") || !isSafeAssetName(name)) return null;
-  return BOARD_IMAGE_EXTS.includes(extOf(name)) ? name : null;
+  return exts.includes(extOf(name)) ? name : null;
 }
-var imageNameError = (v2) => typeof v2 === "string" && v2.includes("%") ? "\u540D\u524D\u306B % \u306F\u4F7F\u3048\u307E\u305B\u3093\u3002% \u3092\u542B\u307E\u306A\u3044\u5225\u306E\u540D\u524D\u3067 assets/ \u306B\u7F6E\u3044\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B 100pct.png\uFF09" : "\u540D\u524D\u304C\u4F7F\u3048\u307E\u305B\u3093\uFF08assets/ \u306E\u76F4\u4E0B\u306E\u3001png\u30FBjpg\u30FBgif\u30FBwebp \u3060\u3051\uFF09";
+var imageNameError = (v2) => nameError(v2, "png\u30FBjpg\u30FBgif\u30FBwebp", "100pct.png");
+var nameError = (v2, exts, example) => typeof v2 === "string" && v2.includes("%") ? `\u540D\u524D\u306B % \u306F\u4F7F\u3048\u307E\u305B\u3093\u3002% \u3092\u542B\u307E\u306A\u3044\u5225\u306E\u540D\u524D\u3067 assets/ \u306B\u7F6E\u3044\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B ${example}\uFF09` : `\u540D\u524D\u304C\u4F7F\u3048\u307E\u305B\u3093\uFF08assets/ \u306E\u76F4\u4E0B\u306E\u3001${exts} \u3060\u3051\uFF09`;
 var imageExtKind = (name) => {
   const e = extOf(name);
   return e === "jpeg" ? "jpg" : e;
 };
 var shownName = (v2) => typeof v2 === "string" ? Array.from(flat(reveal(v2))).slice(0, 60).join("") : "";
-function assetCoreOf(raw2) {
+function assetCoreOf(raw2, kind) {
   const w2 = int(own(raw2, "w"), 1, 65535);
   const h = int(own(raw2, "h"), 1, 65535);
   const sha = own(raw2, "sha");
   const rev = int(own(raw2, "rev"), 1, 9999);
-  return w2 === null || h === null || rev === null || typeof sha !== "string" || !BOARD_SHA.test(sha) ? null : { w: w2, h, sha, rev };
+  if (w2 === null || h === null || rev === null || typeof sha !== "string" || !BOARD_SHA.test(sha)) return null;
+  if (kind === "image") return { w: w2, h, sha, rev };
+  const fps = own(raw2, "fps");
+  const frames = int(own(raw2, "frames"), 2, BOARD_VIDEO_MAX_FRAMES);
+  return typeof fps !== "number" || !(fps > 0 && fps <= 1e3) || frames === null ? null : { w: w2, h, sha, rev, fps, frames };
 }
-function histOf(raw2) {
+function histOf(raw2, kind) {
   if (!isObj(raw2)) return null;
-  const image = boardImageName(own(raw2, "image"));
-  const core = assetCoreOf(raw2);
-  return image === null || core === null ? null : { image, ...core };
+  const name = (kind === "image" ? boardImageName : boardVideoName)(own(raw2, kind));
+  const core = assetCoreOf(raw2, kind);
+  return name === null || core === null ? null : { [kind]: name, ...core };
 }
-function assetOf(raw2) {
+function assetOf(raw2, kind) {
   if (!isObj(raw2)) return null;
-  const core = assetCoreOf(raw2);
+  const core = assetCoreOf(raw2, kind);
   const list = own(raw2, "hist");
   if (core === null || !Array.isArray(list) || list.length > BOARD_HIST_MAX) return null;
-  const hist = list.map(histOf);
+  const hist = list.map((x2) => histOf(x2, kind));
   return hist.every((x2) => x2 !== null) ? { ...core, hist } : null;
+}
+function videoOf(raw2, w2, errs) {
+  const name = boardVideoName(raw2);
+  if (name === null) errs.push(`${w2}: ${nameError(raw2, "mp4\u30FBmov", "100pct.mp4")}: ${shownName(raw2)}`);
+  return name ?? "";
+}
+function takesOf(raw2, w2, errs, lenient2) {
+  if (!Array.isArray(raw2) || raw2.length !== BOARD_TAKES) {
+    errs.push(`${w2} \u306F\u3001${BOARD_TAKES} \u3064\u306E\u30C6\u30A4\u30AF\u306E\u914D\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return [];
+  }
+  const ids = /* @__PURE__ */ new Set();
+  return raw2.flatMap((t, i) => {
+    const tw = `${w2}[${i}]`;
+    if (!isObj(t)) {
+      errs.push(`${tw} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      return [];
+    }
+    if (!lenient2) {
+      for (const k of Object.keys(t))
+        if (!TAKE_KEYS.includes(k)) errs.push(unknownKey(tw, k, TAKE_KEYS, GEOMETRY));
+    }
+    const id = own(t, "id");
+    if (typeof id !== "string" || !BOARD_TAKE_ID.test(id)) errs.push(`${tw}.id \u306F\u3001\u82F1\u6570\u5B57 8 \u5B57\u307E\u3067\u306E\u8B58\u5225\u5B50`);
+    else if (ids.has(id)) errs.push(`${tw}.id \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
+    else ids.add(id);
+    const video = videoOf(own(t, "video"), `${tw}.video`, errs);
+    const asset = lenient2 ? assetOf(own(t, "asset"), "video") : null;
+    return [{ id: typeof id === "string" ? id : "", video, ...asset ? { asset } : {} }];
+  });
+}
+function mediaOf(f, w2, errs, lenient2) {
+  const image = own(f, "image");
+  const video = own(f, "video");
+  const takes = own(f, "takes");
+  const given = [image, video, takes].filter((v2) => v2 != null).length;
+  if (given === 0) errs.push(`${w2}.image \u304C\u5FC5\u8981\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u753B\u50CF\u306E\u540D\u524D\u3002\u52D5\u753B\u306F video \u304B takes\uFF09`);
+  else if (given > 1) errs.push(`${w2} \u306F\u3001image\u30FBvideo\u30FBtakes \u306E\u3069\u308C\u304B 1 \u3064\u3060\u3051\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+  else if (video != null) return { video: videoOf(video, `${w2}.video`, errs) };
+  else if (takes != null) return { takes: takesOf(takes, `${w2}.takes`, errs, lenient2) };
+  else {
+    const name = boardImageName(image);
+    if (name === null) errs.push(`${w2}.image: ${imageNameError(image)}: ${shownName(image)}`);
+    return { image: name ?? "" };
+  }
+  return {};
+}
+function secOf(f, w2, errs) {
+  const sec = own(f, "sec");
+  if (sec == null) return void 0;
+  if (own(f, "video") != null || own(f, "takes") != null) errs.push(`${w2}.sec \u306F\u3001image \u306E\u30D5\u30EC\u30FC\u30E0\u3060\u3051\u306B\u6307\u5B9A\u3067\u304D\u307E\u3059`);
+  else if (typeof sec !== "number" || !(sec >= BOARD_SEC_MIN && sec <= BOARD_SEC_MAX) || Math.abs(sec * 10 - Math.round(sec * 10)) > 1e-9)
+    errs.push(`${w2}.sec \u306F ${BOARD_SEC_MIN}\u301C${BOARD_SEC_MAX} \u306E\u79D2\uFF08\u5C0F\u6570 1 \u6841\u307E\u3067\uFF09`);
+  else return sec;
+  return void 0;
 }
 function normBoard(raw2, w2, errs, opts = {}) {
   const lenient2 = opts.lenient === true;
@@ -614,6 +717,14 @@ function normBoard(raw2, w2, errs, opts = {}) {
     if (typeof rawAspect === "string" && BOARD_ASPECTS.includes(rawAspect))
       aspect = rawAspect;
     else errs.push(`${w2}.aspect \u306F ${BOARD_ASPECTS.join(" / ")} \u306E\u3069\u308C\u304B`);
+  }
+  const rawMusic = own(raw2, "music");
+  let music;
+  if (rawMusic != null) {
+    const name = boardMusicName(rawMusic);
+    if (name === null)
+      errs.push(`${w2}.music: ${nameError(rawMusic, "mp3\u30FBm4a\u30FBwav", "100pct.mp3")}: ${shownName(rawMusic)}`);
+    else music = name;
   }
   const rawFrames = own(raw2, "frames");
   const frames = [];
@@ -643,32 +754,27 @@ function normBoard(raw2, w2, errs, opts = {}) {
         if (ids.has(id)) errs.push(`${fw}.id \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
         ids.add(id);
       }
-      const rawImage = own(f, "image");
-      let image = "";
-      if (rawImage == null) errs.push(`${fw}.image \u304C\u5FC5\u8981\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u753B\u50CF\u306E\u540D\u524D\uFF09`);
-      else {
-        const name = boardImageName(rawImage);
-        if (name === null) errs.push(`${fw}.image: ${imageNameError(rawImage)}: ${shownName(rawImage)}`);
-        else image = name;
-      }
+      const media = mediaOf(f, fw, errs, lenient2);
       const title = textOf(f, "title", BOARD_TITLE_MAX, fw, errs, true);
       const caption = textOf(f, "caption", BOARD_CAPTION_MAX, fw, errs);
       const note = textOf(f, "note", BOARD_NOTE_MAX, fw, errs);
       const change = textOf(f, "change", BOARD_CHANGE_MAX, fw, errs);
-      const asset = lenient2 ? assetOf(own(f, "asset")) : null;
+      const sec = secOf(f, fw, errs);
+      const asset = lenient2 && !media.takes ? assetOf(own(f, "asset"), media.video ? "video" : "image") : null;
       frames.push({
         id,
-        image,
+        ...media,
         title: title ?? "",
         ...caption ? { caption } : {},
         ...note ? { note } : {},
         ...change ? { change } : {},
+        ...sec !== void 0 ? { sec } : {},
         ...asset ? { asset } : {}
       });
     });
   }
   if (errs.length > before) return null;
-  const board = { aspect, frames };
+  const board = { aspect, ...music ? { music } : {}, frames };
   if (byteLength(serializeBoard(board)) > BOARD_JSON_MAX) {
     errs.push(`${w2} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08\u4FDD\u5B58\u3059\u308B\u5F62\u3067 ${BOARD_JSON_MAX / 1024}KB \u307E\u3067\uFF09`);
     return null;
@@ -690,35 +796,50 @@ function boardRefOf(board, ref) {
   const at2 = board.frames.findIndex((f2) => f2.id === ref.frame.id);
   const f = board.frames[at2];
   if (!f) return null;
+  const slots = slotsOf(f);
+  const given = ref.frame.video ?? ref.frame.image;
+  const slot = slots.find((s) => s.take === ref.frame.take) ?? slots.find((s) => s.name === given) ?? slots[0];
+  const kind = ref.frame.video !== void 0 ? "video" : ref.frame.image !== void 0 ? "image" : slot.kind;
   const title = Array.from(f.title).slice(0, BOARD_REF_TITLE_MAX).join("");
   const frame = {
     id: f.id,
-    image: ref.frame.image ?? f.image,
+    [kind]: given ?? slot.name,
+    ...slot.take !== void 0 ? { take: slot.take } : {},
     n: at2 + 1,
     title,
-    ...f.asset ? { rev: f.asset.rev } : {}
+    ...slot.asset ? { rev: slot.asset.rev } : {}
   };
-  return { frame, ...ref.marks?.length ? { marks: ref.marks } : {} };
+  return { frame, ...ref.at ? { at: ref.at } : {}, ...ref.marks?.length ? { marks: ref.marks } : {} };
 }
 var threadSeq = (id) => {
   const m = /^t(\d+)$/.exec(id);
   return m ? Number(m[1]) : null;
 };
 var boardSeq = (id) => threadSeq(id) ?? Number.MAX_SAFE_INTEGER;
+var isPointed = (a) => hasMarks(a) || !!a?.board?.at;
 function boardNo(threads, page, frameId, threadId) {
   const counted = threads.filter(
-    (t) => t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frameId && hasMarks(t.anchor)
+    (t) => t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frameId && isPointed(t.anchor)
   ).sort((a, b) => boardSeq(a.id) - boardSeq(b.id));
   const at2 = counted.findIndex((t) => t.id === threadId);
   return at2 < 0 ? null : at2 + 1;
 }
-var isFrameWide = (a) => !!a?.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
+var isFrameWide = (a) => !!a?.board && !a.board.marks?.length && !a.board.at && !a.quote && !a.sel && !a.rect;
 function sendsMarks(t) {
   const first = t.messages[0];
-  return t.origin === "user" && hasMarks(t.anchor) && !t.resolved && first?.author === "user" && !first.sent;
+  return t.origin === "user" && isPointed(t.anchor) && !t.resolved && first?.author === "user" && !first.sent;
 }
-var BOARD_FRAME_FIELDS = ["image", "title", "caption", "note", "change"];
+var BOARD_FRAME_FIELDS = ["image", "video", "takes", "title", "caption", "note", "change", "sec"];
 function diffBoards(prev, next) {
+  const mediaChanged = (a, b) => {
+    const before = slotsOf(a);
+    const after = slotsOf(b);
+    return before.length !== after.length || after.some((s) => {
+      const p = before.find((x2) => x2.take === s.take);
+      return !p || p.name !== s.name || !!p.asset && !!s.asset && p.asset.sha !== s.asset.sha;
+    });
+  };
+  const value = (f, k) => k === "takes" ? JSON.stringify(f.takes?.map((t) => [t.id, t.video])) : f[k];
   const counts = { kept: 0, added: 0, removed: 0, imageChanged: 0 };
   const frames = alignById(
     prev.frames.map((f) => f.id),
@@ -734,8 +855,8 @@ function diffBoards(prev, next) {
     }
     const a = prev.frames[pi];
     const b = next.frames[ni];
-    const fields = BOARD_FRAME_FIELDS.filter((k) => a[k] !== b[k]);
-    const imageChanged = a.image !== b.image || !!a.asset && !!b.asset && a.asset.sha !== b.asset.sha;
+    const fields = BOARD_FRAME_FIELDS.filter((k) => value(a, k) !== value(b, k));
+    const imageChanged = mediaChanged(a, b);
     counts.kept++;
     if (imageChanged) counts.imageChanged++;
     return { id, kind: fields.length ? "changed" : "same", fields, imageChanged, prev: pi, next: ni };
@@ -4506,24 +4627,25 @@ function deriveBoard(board, prev, known, assetsDir, w2, errs, missingOk = false)
   const found = /* @__PURE__ */ new Map();
   let total = 0;
   board.frames.forEach((f, i) => {
-    if (found.has(f.image)) return;
-    const file2 = import_node_path.default.join(assetsDir, f.image);
+    const { name } = shownSlot(f);
+    if (found.has(name)) return;
+    const file2 = import_node_path.default.join(assetsDir, name);
     let st2 = null;
     try {
       st2 = import_node_fs2.default.lstatSync(file2);
     } catch {
     }
     if (!st2) {
-      if (!missingOk) errs.push(`${where(i)}: assets/${shownName(f.image)} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      if (!missingOk) errs.push(`${where(i)}: assets/${shownName(name)} \u304C\u3042\u308A\u307E\u305B\u3093`);
       return;
     }
     if (!st2.isFile()) {
       errs.push(
-        `${where(i)}: assets/${shownName(f.image)} \u306F\u3001\u3075\u3064\u3046\u306E\u30D5\u30A1\u30A4\u30EB\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u30B7\u30F3\u30DC\u30EA\u30C3\u30AF\u30EA\u30F3\u30AF\u30FB\u30D5\u30A9\u30EB\u30C0\u306F\u4F7F\u3048\u307E\u305B\u3093\uFF09`
+        `${where(i)}: assets/${shownName(name)} \u306F\u3001\u3075\u3064\u3046\u306E\u30D5\u30A1\u30A4\u30EB\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u30B7\u30F3\u30DC\u30EA\u30C3\u30AF\u30EA\u30F3\u30AF\u30FB\u30D5\u30A9\u30EB\u30C0\u306F\u4F7F\u3048\u307E\u305B\u3093\uFF09`
       );
       return;
     }
-    found.set(f.image, { file: file2, st: st2 });
+    found.set(name, { file: file2, st: st2 });
     total += st2.size;
   });
   if (total > BOARD_IMAGE_TOTAL_MAX_BYTES) {
@@ -4533,26 +4655,27 @@ function deriveBoard(board, prev, known, assetsDir, w2, errs, missingOk = false)
   const prevById = new Map((prev?.frames ?? []).map((f) => [f.id, f]));
   const frames = [];
   board.frames.forEach((f, i) => {
-    const hit = found.get(f.image);
+    const { name } = shownSlot(f);
+    const hit = found.get(name);
     if (!hit) {
       frames.push(f);
       return;
     }
     const info = inspect(hit.file, hit.st);
     if (typeof info === "string") {
-      errs.push(`${where(i)}: ${info}\uFF08${shownName(f.image)}\uFF09`);
+      errs.push(`${where(i)}: ${info}\uFF08${shownName(name)}\uFF09`);
       frames.push(f);
       return;
     }
-    if (info.kind !== imageExtKind(f.image)) {
-      errs.push(`${where(i)}: \u753B\u50CF\u306E\u5F62\u5F0F\u304C\u3001\u62E1\u5F35\u5B50\u3068\u5408\u3044\u307E\u305B\u3093\uFF08${shownName(f.image)}\uFF09`);
+    if (info.kind !== imageExtKind(name)) {
+      errs.push(`${where(i)}: \u753B\u50CF\u306E\u5F62\u5F0F\u304C\u3001\u62E1\u5F35\u5B50\u3068\u5408\u3044\u307E\u305B\u3093\uFF08${shownName(name)}\uFF09`);
       frames.push(f);
       return;
     }
-    const was = known.get(f.image);
+    const was = known.get(name);
     if (was !== void 0 && was !== info.sha) {
       errs.push(
-        `${where(i)}: \u524D\u306E\u7248\u304B\u3089\u3001\u540C\u3058\u540D\u524D\u3067\u4E2D\u8EAB\u304C\u5909\u308F\u3063\u3066\u3044\u307E\u3059\u3002\u65B0\u3057\u3044\u540D\u524D\u3067\u4FDD\u5B58\u3057\u3066\u304F\u3060\u3055\u3044\uFF08${shownName(f.image)}\uFF09`
+        `${where(i)}: \u524D\u306E\u7248\u304B\u3089\u3001\u540C\u3058\u540D\u524D\u3067\u4E2D\u8EAB\u304C\u5909\u308F\u3063\u3066\u3044\u307E\u3059\u3002\u65B0\u3057\u3044\u540D\u524D\u3067\u4FDD\u5B58\u3057\u3066\u304F\u3060\u3055\u3044\uFF08${shownName(name)}\uFF09`
       );
       frames.push(f);
       return;
@@ -4567,10 +4690,10 @@ function deriveBoard(board, prev, known, assetsDir, w2, errs, missingOk = false)
       } else {
         rev = old.rev + 1;
         const prevFrame = prevById.get(f.id);
-        hist = [{ image: prevFrame.image, w: old.w, h: old.h, sha: old.sha, rev: old.rev }, ...old.hist].slice(
-          0,
-          BOARD_HIST_MAX
-        );
+        hist = [
+          { image: shownSlot(prevFrame).name, w: old.w, h: old.h, sha: old.sha, rev: old.rev },
+          ...old.hist
+        ].slice(0, BOARD_HIST_MAX);
       }
     }
     if (rev > 9999) errs.push(`${where(i)}: \u753B\u50CF\u306E\u7248\u304C\u4E0A\u9650\uFF089999\uFF09\u3092\u8D85\u3048\u307E\u3059`);
@@ -5078,8 +5201,10 @@ function knownImages(readPageText, meta3) {
     if (pg.kind !== "board") continue;
     for (let v2 = pg.versions; v2 >= 1; v2--) {
       for (const f of parsedAt(readPageText, readBoard, meta3, page, v2)?.frames ?? []) {
-        if (f.asset) add(f.image, f.asset.sha);
-        for (const h of f.asset?.hist ?? []) add(h.image, h.sha);
+        for (const s of slotsOf(f)) {
+          if (s.asset) add(s.name, s.asset.sha);
+          for (const h of s.asset?.hist ?? []) add(refMedia(h), h.sha);
+        }
       }
     }
   }
@@ -5096,7 +5221,7 @@ function boardSummaryOf(next, page, version2, prev, th) {
     commented.push({
       thread: t.id,
       frame: ref.frame.id,
-      state: !now2 ? "removed" : now2.image !== ref.frame.image ? "imageChanged" : "kept"
+      state: !now2 ? "removed" : !slotsOf(now2).some((s) => s.name === refMedia(ref.frame)) ? "imageChanged" : "kept"
     });
   }
   return { page, version: version2, frames: { ...d.counts, reordered: d.reordered }, commented };
@@ -5495,7 +5620,7 @@ function createAgent(store) {
       const latest = boardOf(it2.page, it2.latestVersion)?.board.frames.find((f) => f.id === ref.frame.id);
       return {
         frame: ref.frame,
-        ...latest && latest.image !== ref.frame.image ? { olderImage: true } : {},
+        ...latest && !slotsOf(latest).some((s) => s.name === refMedia(ref.frame)) ? { olderImage: true } : {},
         ...ref.no !== void 0 ? { no: ref.no } : {},
         ...ref.composite !== void 0 ? { composite: ref.composite } : {},
         ...ref.marks?.length ? { marks: ref.marks.map(feedbackMark) } : {}
@@ -6942,7 +7067,7 @@ function loneUnsentNote(t, page, text) {
   return t.page === page && t.origin === "user" && t.messages.length === 1 && m?.author === "user" && !m.sent && !m.images?.length && m.text === text;
 }
 function sameFrameComment(t, page, a, text) {
-  return loneUnsentNote(t, page, text) && (!t.resolved || boardLabelOfText(text) === "ok") && !!t.anchor && isFrameWide(t.anchor) && t.anchor.board?.frame.id === a.board?.frame.id && t.anchor.board?.frame.image === a.board?.frame.image;
+  return loneUnsentNote(t, page, text) && (!t.resolved || boardLabelOfText(text) === "ok") && !!t.anchor && isFrameWide(t.anchor) && t.anchor.board?.frame.id === a.board?.frame.id && !!a.board && !!t.anchor.board && refMedia(t.anchor.board.frame) === refMedia(a.board.frame);
 }
 function createBoardRules(store) {
   const { tdir, pageFileOf } = store;
@@ -6953,9 +7078,9 @@ function createBoardRules(store) {
     if (!board) throw new HttpError(500, "\u30DC\u30FC\u30C9\u306E\u7248\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u3081\u307E\u305B\u3093\uFF08\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09");
     return board;
   }
-  function assertMarksRoom(th, page, frame, add, except) {
+  function assertMarksRoom(th, page, frameId, media, add, except) {
     const used = th.threads.filter(
-      (t) => t.id !== except && t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frame.id && t.anchor.board.frame.image === frame.image
+      (t) => t.id !== except && t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frameId && refMedia(t.anchor.board.frame) === media
     ).reduce((n, t) => n + (t.anchor?.board?.marks?.length ?? 0), 0);
     if (used + add > MARKS_PER_FRAME)
       throw new HttpError(400, `\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u3001\u3053\u306E\u753B\u50CF\u3078\u306E\u5370\u306F\u3001${MARKS_PER_FRAME} \u500B\u307E\u3067\u3067\u3059\uFF08\u3044\u307E ${used} \u500B\uFF09`);
@@ -6969,9 +7094,10 @@ function createBoardRules(store) {
     const board = latestBoard(meta3, page);
     const frame = board.frames.find((f) => f.id === ref.frame.id);
     if (!frame) throw new HttpError(400, "\u30D5\u30EC\u30FC\u30E0\u304C\u3001\u6700\u65B0\u7248\u306E\u30DC\u30FC\u30C9\u306B\u3042\u308A\u307E\u305B\u3093");
-    if (frame.image !== ref.frame.image)
+    const media = refMedia(ref.frame);
+    if (!slotsOf(frame).some((s) => s.name === media))
       throw new HttpError(400, "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u753B\u50CF\u306F\u3001\u65B0\u3057\u304F\u306A\u3063\u3066\u3044\u307E\u3059\u3002\u6700\u65B0\u306E\u753B\u50CF\u306B\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044");
-    if (ref.marks?.length) assertMarksRoom(th, page, frame, ref.marks.length, except);
+    if (ref.marks?.length) assertMarksRoom(th, page, frame.id, media, ref.marks.length, except);
     return boardRefOf(board, ref);
   }
   function normBoardSends(slug, list) {
@@ -7002,7 +7128,7 @@ function createBoardRules(store) {
   }
   return { assertMarksRoom, boardAnchorOf, normBoardSends };
 }
-var matchesSend = (t, s) => sendsMarks(t) && t.page === s.page && t.anchor?.board?.frame.id === s.frame && t.anchor.board.frame.image === s.image;
+var matchesSend = (t, s) => sendsMarks(t) && t.page === s.page && t.anchor?.board?.frame.id === s.frame && refMedia(t.anchor.board.frame) === s.image;
 function roundBoardOf(t, th, sends, assets) {
   const ref = t.anchor?.board;
   const no = sendsMarks(t) ? boardNo(th.threads, t.page, ref.frame.id, t.id) : null;
@@ -7268,7 +7394,8 @@ function createActions(store, hooks = {}) {
           if (!meta3.pages[w2.thread.page]) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
           if (th.threads.some((t2) => t2.id === w2.thread.id)) throw new HttpError(409, "\u3053\u306E\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u3059\u3067\u306B\u3042\u308A\u307E\u3059");
           const ref = w2.thread.origin === "user" ? w2.thread.anchor?.board : void 0;
-          if (ref?.marks?.length) assertMarksRoom(th, w2.thread.page, ref.frame, ref.marks.length);
+          if (ref?.marks?.length)
+            assertMarksRoom(th, w2.thread.page, ref.frame.id, refMedia(ref.frame), ref.marks.length);
           th.threads.splice(Math.min(w2.index, th.threads.length), 0, w2.thread);
           return { thread: w2.thread.id };
         }
@@ -7393,6 +7520,10 @@ function createActions(store, hooks = {}) {
         written.saveJson(import_node_path6.default.join(rounds, `${String(round).padStart(3, "0")}.json`), rec);
         return { round };
       });
+    },
+    // 動画ボードの、シーンの状態（F85）。まだ使えない
+    frameState(_b) {
+      throw new HttpError(501, "\u30B7\u30FC\u30F3\u306E\u72B6\u614B\u306E\u64CD\u4F5C\u306F\u3001\u307E\u3060\u4F7F\u3048\u307E\u305B\u3093");
     },
     end(b) {
       const r = mutate(b.topic, (meta3) => {
@@ -29325,6 +29456,15 @@ var unreanchorBody = external_exports.object({ topic, thread });
 var resolveBody = external_exports.object({ topic, thread, resolved: external_exports.unknown().optional() });
 var submitBody = external_exports.object({ topic, note: external_exports.unknown().optional(), boards: external_exports.unknown().optional() });
 var marksBody = external_exports.object({ topic, thread, marks: external_exports.unknown().optional() });
+var frameStateBody = external_exports.object({
+  topic,
+  page: external_exports.string(),
+  version: external_exports.union([external_exports.number(), external_exports.string()]),
+  frame: external_exports.string(),
+  status: external_exports.enum(["review", "redo", "adopted"]),
+  take: external_exports.string().optional(),
+  media: external_exports.string().optional()
+});
 var endBody = external_exports.object({ topic });
 var progressBody = external_exports.object({ topic, text: external_exports.unknown().optional() });
 var progressClearBody = external_exports.object({ topic });
@@ -29341,6 +29481,7 @@ var apiBodies = {
   resolve: resolveBody,
   submit: submitBody,
   marks: marksBody,
+  frameState: frameStateBody,
   end: endBody,
   progress: progressBody,
   progressClear: progressClearBody
@@ -31546,7 +31687,7 @@ function createApp(opts) {
         throw new HttpError(500, `\u77E5\u3089\u306A\u3044\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u3067\u3059: ${String(unknown3)}`);
       }
     }
-  }).post("/attach", ...action(apiBodies.attach, actions.attach, MAX_ATTACH_BODY)).post("/comment", ...action(apiBodies.comment, actions.comment)).post("/reply", ...action(apiBodies.reply, actions.reply)).post("/answer", ...action(apiBodies.answer, actions.answer)).post("/edit", ...action(apiBodies.edit, actions.edit)).post("/delete", ...action(apiBodies.delete, actions.delete)).post("/restore", ...action(apiBodies.restore, actions.restore)).post("/reanchor", ...action(apiBodies.reanchor, actions.reanchor)).post("/unreanchor", ...action(apiBodies.unreanchor, actions.unreanchor)).post("/resolve", ...action(apiBodies.resolve, actions.resolve)).post("/submit", ...action(apiBodies.submit, actions.submit)).post("/marks", ...action(apiBodies.marks, actions.marks)).post("/end", ...action(apiBodies.end, endTopic)).post("/progress", ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY)).post("/progress/clear", ...action(apiBodies.progressClear, clearProgress2, MAX_PROGRESS_BODY));
+  }).post("/attach", ...action(apiBodies.attach, actions.attach, MAX_ATTACH_BODY)).post("/comment", ...action(apiBodies.comment, actions.comment)).post("/reply", ...action(apiBodies.reply, actions.reply)).post("/answer", ...action(apiBodies.answer, actions.answer)).post("/edit", ...action(apiBodies.edit, actions.edit)).post("/delete", ...action(apiBodies.delete, actions.delete)).post("/restore", ...action(apiBodies.restore, actions.restore)).post("/reanchor", ...action(apiBodies.reanchor, actions.reanchor)).post("/unreanchor", ...action(apiBodies.unreanchor, actions.unreanchor)).post("/resolve", ...action(apiBodies.resolve, actions.resolve)).post("/submit", ...action(apiBodies.submit, actions.submit)).post("/marks", ...action(apiBodies.marks, actions.marks)).post("/frameState", ...action(apiBodies.frameState, actions.frameState)).post("/end", ...action(apiBodies.end, endTopic)).post("/progress", ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY)).post("/progress/clear", ...action(apiBodies.progressClear, clearProgress2, MAX_PROGRESS_BODY));
   const indexPage = (c) => {
     const host = hostOf(c);
     if (!hostOk(host)) return textResponse(403, "forbidden");

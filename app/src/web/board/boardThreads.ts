@@ -15,6 +15,7 @@ import {
   threadSeq,
 } from '../../shared/board';
 import { hasMarks } from '../../shared/boardMarks';
+import { refMedia, shownSlot } from '../../shared/boardMedia';
 import { awaitsAnswer } from '../../shared/fresh';
 import type { Anchor, BoardMark, BoardRef, Thread } from '../../shared/types';
 import { frameName } from '../lib/boardText';
@@ -216,7 +217,7 @@ export function entriesOf(
     list.push({
       tid: t.id,
       frame: at.frame,
-      image: ref.frame.image,
+      image: refMedia(ref.frame),
       no: boardNo(threads, page, ref.frame.id, t.id),
       tone: threadTone(t),
       yours: yours(t),
@@ -247,7 +248,11 @@ export const scopeToFrame = <T extends Pick<Thread, 'id'>>(
  */
 export function labelThreadOf(threadsOfFrame: readonly Thread[], id: BoardLabelId, image: string): Thread | undefined {
   return threadsOfFrame.find(
-    (t) => labelOf(t) === id && t.anchor?.board?.frame.image === image && (id === 'ok' || !t.resolved),
+    (t) =>
+      labelOf(t) === id &&
+      !!t.anchor?.board &&
+      refMedia(t.anchor.board.frame) === image &&
+      (id === 'ok' || !t.resolved),
   );
 }
 
@@ -258,10 +263,11 @@ export const labelUndoable = (t: Pick<Thread, 'messages'>): boolean =>
 // ---- コメントの対象（`Anchor`） ----
 
 /**
- * フレーム全体を指すコメントの対象（印なし）。位置は、`board.frame.id`・`image`（いまの画像）。`label`：入力欄・カードの「対象」の行に出る。
+ * フレーム全体を指すコメントの対象（印なし）。位置は、`board.frame.id`・素材（`image`・`video`：いまのもの）。`label`：入力欄・カードの「対象」の行に出る。
  * サーバーは、手がかり（`n`・`title`・`rev`）を、最新のボードの値で付け直す（`boardAnchorOf`）。ここで付けるのは、画面の「対象」の行のため
  */
-export function frameAnchor(frame: Pick<BoardFrame, 'id' | 'image' | 'title' | 'asset'>, n: number): Anchor {
+export function frameAnchor(frame: BoardFrame, n: number): Anchor {
+  const slot = shownSlot(frame);
   return {
     blockId: '',
     blockHash: '',
@@ -274,10 +280,11 @@ export function frameAnchor(frame: Pick<BoardFrame, 'id' | 'image' | 'title' | '
     board: {
       frame: {
         id: frame.id,
-        image: frame.image,
+        [slot.kind]: slot.name,
+        ...(slot.take !== undefined ? { take: slot.take } : {}),
         n,
         title: cut(frame.title, BOARD_REF_TITLE_MAX),
-        ...(frame.asset ? { rev: frame.asset.rev } : {}),
+        ...(slot.asset ? { rev: slot.asset.rev } : {}),
       },
     },
   };

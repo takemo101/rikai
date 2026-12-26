@@ -87,7 +87,7 @@ test('normBoard：frames は 1〜100 個の配列。足りない・配列でな�
 
 test('normBoard：未知のキーは断る（近い名前を案内）。座標・印のキーは「書けません」。誤りは、すべて集める', () => {
   const errs = errorsOf({ frames: [f('a', 'a.png', 't', { captoin: 'x', x: 1, marks: [] })], zoom: 2 });
-  expect(errs).toContain('board.zoom は使えません（使えるキー：aspect・frames）');
+  expect(errs).toContain('board.zoom は使えません（使えるキー：aspect・music・frames）');
   expect(errs).toContain('board.frames[0].captoin は使えません。`caption` では？');
   expect(errs).toContain('board.frames[0].x は使えません（座標・印は書けません。印は、人が画面で書きます）');
   expect(errs).toContain('board.frames[0].marks は使えません（座標・印は書けません。印は、人が画面で書きます）');
@@ -105,7 +105,7 @@ test('normBoard：id は英数字で始まる 64 字までの識別子・ボー�
   expect(errorsOf({ frames: [{ title: 't', image: 'a.png' }] })).toEqual(['board.frames[0].id が必要です']);
   expect(errorsOf({ frames: [{ id: 'a', image: 'a.png' }] })).toEqual(['board.frames[0].title が必要です']);
   expect(errorsOf({ frames: [{ id: 'a', title: 't' }] })).toEqual([
-    'board.frames[0].image が必要です（assets/ の中の画像の名前）',
+    'board.frames[0].image が必要です（assets/ の中の画像の名前。動画は video か takes）',
   ]);
   expect(errorsOf({ frames: [{ id: 'a', image: 'a.png', title: '   ' }] })).toEqual(['board.frames[0].title が空']);
   expect(errorsOf({ frames: [{ id: 5, image: 'a.png', title: 't' }] })).toEqual([
@@ -121,8 +121,8 @@ test('normBoard：継承したキー・__proto__ を、値として拾わない'
   );
   const errs = errorsOf(proto);
   expect(errs).toEqual([
-    'board.__proto__ は使えません（使えるキー：aspect・frames）',
-    'board.frames[0].__proto__ は使えません（使えるキー：id・image・title・caption・note・change・asset）',
+    'board.__proto__ は使えません（使えるキー：aspect・music・frames）',
+    'board.frames[0].__proto__ は使えません（使えるキー：id・image・video・takes・title・caption・note・change・sec・asset）',
   ]);
   const lenient = normBoard(proto, 'board', [], { lenient: true });
   expect(lenient).toEqual({ aspect: '4:3', frames: [{ id: 'a', image: 'a.png', title: 't' }] });
