@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentId } from '../../shared/agent';
-import type { ToolCall } from './permission';
+import { SECRET_GLOBS, type ToolCall } from './permission';
 import { type Bridge, piBridge } from './pi';
 
 /** MCP のサーバーの名前（道具は rikai_…） */
@@ -42,6 +42,10 @@ export interface AgentProfile {
   readonly asks: boolean;
   /** OS の制限の中でも、確認を出さずにすることがあるもの（選ぶときに見せる） */
   readonly silent?: string;
+  /** このプロジェクトで特に気をつけること（選ぶときに、silent に続けて見せる） */
+  readonly warning?: (root: string) => string | null;
+  /** 道具の呼び方の注意（頼みの文に足す） */
+  readonly toolHint?: string;
   /** 自分の書く場所（ホームから。会話・認証・キャッシュ） */
   readonly stateDirs: readonly string[];
   /** 自分の書くファイル（ホームから。同じ頭の一時ファイルも） */
@@ -92,7 +96,19 @@ export const AGENT_PROFILES: readonly AgentProfile[] = [
     login: 'claude auth login',
     // 初めのモードは auto（聞かずに書く）
     mode: 'default',
+    // プロジェクトの設定（.claude/settings.json の hook・allow、.mcp.json）とスキルは読み込まない。秘密らしいファイルの Read は聞く
+    meta: {
+      claudeCode: {
+        options: {
+          settingSources: ['user'],
+          strictMcpConfig: true,
+          disallowedTools: ['Skill'],
+          settings: { permissions: { ask: SECRET_GLOBS.map((g) => `Read(**/${g})`) } },
+        },
+      },
+    },
     asks: true,
+    silent: '読むだけのシェルコマンド（cat・rg など）と、利用者の設定で許可済みのコマンド',
     stateDirs: ['.claude', '.config/claude', '.cache/claude', 'Library/Caches/claude-cli-nodejs'],
     stateFiles: ['.claude.json'],
     statePrefixes: ['/private/tmp/claude-'],
@@ -108,7 +124,15 @@ export const AGENT_PROFILES: readonly AgentProfile[] = [
     login: 'codex login',
     // read-only だけが、書く・実行する前に聞いてくる
     mode: 'read-only',
-    asks: true,
+    // 読み取りはプロジェクトの外も聞かない。プロジェクトの .codex/rules の allow は、Codex の制限の外で実行される。
+    // こちらの OS の制限の中では Codex 自身の Seatbelt を重ねられず（sandbox_apply が失敗する）、コマンドは 1 つずつ確認を求めて、こちらの制限の中で動く
+    asks: false,
+    silent:
+      '~/.codex/rules で許可済みのコマンド（プロジェクトの外も読む）。それ以外のコマンドは、Codex 自身の制限が使えないので、そのつど確認が出ます',
+    warning: (root) =>
+      fs.existsSync(path.join(root, '.codex'))
+        ? 'このプロジェクトには .codex/ があります：その中の MCP サーバーの起動と、rules で許可されたコマンドは、確認なしで動きます'
+        : null,
     stateDirs: ['.codex'],
     isRikai: (c) => at(c.meta, 'is_mcp_tool_call') === true && at(c.input, 'server') === MCP_NAME,
   },
@@ -134,8 +158,11 @@ export const AGENT_PROFILES: readonly AgentProfile[] = [
     args: ['acp'],
     login: 'omp（起動して /login）',
     mode: 'default',
-    // コマンドは聞いてくるが、ファイルは聞かずに書く
+    // コマンドは聞いてくるが、ファイルは聞かずに読み書きする
     asks: false,
+    silent: 'ファイルの読み書き（プロジェクトの外も読む）',
+    toolHint:
+      "rikai の道具は、`mcp__rikai_<名前> - <<'JSON'`（次の行から引数の JSON、最後の行は JSON）の形だけで呼ぶ。ほかのコマンド・パイプ・`$(…)` と一緒にしない。",
     stateDirs: ['.omp', 'Library/Application Support/Tern', 'Library/Caches/omp', '.cache'],
     // MCP の道具を、コマンドの形（`mcp__rikai_apply …`）で使う
     isRikai: (c) => isOmpRikaiCommand(at(c.input, 'command')),
@@ -147,8 +174,12 @@ export const AGENT_PROFILES: readonly AgentProfile[] = [
     command: 'opencode',
     args: ['acp'],
     login: 'opencode auth login',
-    // 何も渡さないと、聞かずに書く・実行する。rikai の道具だけは聞かない
-    env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { '*': 'ask', [`${MCP_NAME}_*`]: 'allow' } }) },
+    // 何も渡さないと、聞かずに書く・実行する。rikai の道具だけは聞かない。プロジェクトの設定（opencode.json の MCP など）とスキルは読ませない
+    env: {
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { '*': 'ask', [`${MCP_NAME}_*`]: 'allow' } }),
+      OPENCODE_DISABLE_PROJECT_CONFIG: '1',
+      OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: '1',
+    },
     mode: 'build',
     asks: true,
     stateDirs: ['.local/share/opencode', '.local/state/opencode', '.cache/opencode', '.config/opencode', '.opencode'],
@@ -177,11 +208,13 @@ export const AGENT_PROFILES: readonly AgentProfile[] = [
     // --no-leader：常駐のプロセスにつなぐと、フォルダと OS の制限が効かない
     args: ['agent', '--no-leader', 'stdio'],
     login: 'grok login',
-    // モードが無く、利用者の設定（いつも許可）が効いてしまうので、聞いてもらう
+    // モードが無く、利用者の設定（いつも許可）が効いてしまうので、聞いてもらう（効かない設定もある）
     meta: { yoloMode: false },
     mode: null,
-    asks: true,
-    silent: 'Web の検索',
+    asks: false,
+    silent:
+      'Web の検索。利用者の設定（always-approve など）しだいで、コマンドの実行・Web・プロジェクトの外の読み取りも',
+    toolHint: 'rikai の道具の名前には、`rikai__` を付ける（例：`rikai__rikai_guide`）。',
     stateDirs: ['.grok'],
     isRikai: (c) =>
       at(c.input, 'variant') === 'UseTool' && String(at(c.input, 'tool_name')).startsWith(`${MCP_NAME}__`),

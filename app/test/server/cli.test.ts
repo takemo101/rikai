@@ -36,6 +36,18 @@ test('rikai open が置く .server.json は、自分だけが読める権限（0
   }
 });
 
+test('open：トピックを省くと、画面だけを開く URL を出す（資料がなくても）', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-open-'));
+  try {
+    const opened = JSON.parse(runCli(root, ['open', '--no-open'])) as { ok: boolean; url: string };
+    assert.equal(opened.ok, true);
+    assert.match(opened.url, /^http:\/\/127\.0\.0\.1:\d+\/\?t=[0-9a-f]+$/);
+  } finally {
+    runCli(root, ['stop']);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // 意図した変更（0.1.4・F54）：旧「すべて閉じたら、800ms で自分で終わる」は、やめた（終了したトピックを、閲覧できる）。
 // いまは、すべて閉じて、かつ待ちの間（既定 10 分。試験では RIKAI_IDLE_MS で短く）リクエストがないときに、終わる。
 const IDLE_MS = 1500;
@@ -359,7 +371,7 @@ test('コマンドごとのヘルプ：`<コマンド> --help`・`-h`・`help <�
     assert.match(cliResult(root, ['pull', '--help']).stdout, /"none"/);
     const open = cliResult(root, ['open', '--help']).stdout;
     assert.match(open, /--no-open/);
-    assert.match(open, /使い方: rikai open <topic> \[--view\] \[--no-open\]/);
+    assert.match(open, /使い方: rikai open \[topic\] \[--view\] \[--no-open\]/);
     assert.match(open, /--view .*終了したトピックを、開き直さずに/);
     // watch：既定の秒数は、コードの定数と同じ。出力の event の 3 つ
     const watch = cliResult(root, ['watch', '--help']).stdout;
@@ -457,7 +469,7 @@ test('失敗は、{ ok: false, errors } を標準出力に出して、終了コ�
 test('トピック名が要るコマンドで、トピック名を省くと、「トピック名を指定してください（例：rikai <コマンド> <topic>）」で断る（「…: undefined」にしない）。サーバーも、.rikai/ も作らない', () => {
   inEmptyProject((root) => {
     // `watch` は、1 行の error（`cli-watch.test.ts`）
-    for (const cmd of ['new', 'open', 'poll', 'pull', 'apply', 'progress']) {
+    for (const cmd of ['new', 'poll', 'pull', 'apply', 'progress']) {
       const r = cliResult(root, [cmd], '{}');
       assert.equal(r.status, 1, cmd);
       assert.deepEqual(

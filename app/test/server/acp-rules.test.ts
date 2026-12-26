@@ -108,6 +108,20 @@ describe('許可の規則', () => {
   });
 });
 
+test('スキルは使わせない。場所の無い検索は root を見る（root の外を指す探し方は聞く）', () => {
+  const root = project(['src/a.ts']);
+  const verdict = (raw: object) =>
+    decide(readToolCall({ toolCallId: '1', ...raw }, () => undefined) as ToolCall, {
+      isRikai: () => false,
+      isReadable: readRules(root, true),
+    });
+  expect(verdict({ kind: 'other', name: 'skill' })).toBe('reject');
+  expect(verdict({ kind: 'search', name: 'glob', locations: [], rawInput: { pattern: 'src/**' } })).toBe('allow');
+  expect(verdict({ kind: 'search', name: 'glob', rawInput: { pattern: '/etc/**' } })).toBe('ask');
+  expect(verdict({ kind: 'search', name: 'glob', rawInput: { pattern: '../**' } })).toBe('ask');
+  expect(verdict({ kind: 'search', name: 'glob', rawInput: { path: os.homedir() } })).toBe('ask');
+});
+
 test('omp のコマンドは、rikai の道具だけなら許し、ほかが混じれば許さない', () => {
   expect(isOmpRikaiCommand('mcp__rikai_add_asset from=a.png 2>&1')).toBe(true);
   expect(isOmpRikaiCommand("mcp__rikai_apply @- <<'E'\n{}\nE")).toBe(true);
@@ -144,3 +158,20 @@ test.skipIf(!canSandbox || nested)('OS の制限：プロジェクトは一時�
   ])
     expect(run(script), script).not.toBe(0);
 });
+
+test.skipIf(!canSandbox || nested)(
+  'OS の制限：プロジェクトの秘密らしいファイルは、大文字小文字を問わず読めない',
+  () => {
+    const secrets = ['.env', 'conf/Prod.ENV', 'tls/KEY.PEM', 'id_ed25519', 'Credentials.json', '.aws/config', '.npmrc'];
+    const root = project(['src/a.ts', 'environment.md', ...secrets]);
+    const p = AGENT_PROFILES.find((x) => x.id === 'claude') as AgentProfile;
+    const run = (script: string) => {
+      const [command = '', ...args] = sandboxed(['/bin/sh', '-c', script], p, root);
+      return spawnSync(command, args, { cwd: root }).status;
+    };
+    expect(run('cat src/a.ts environment.md && ls -a . conf')).toBe(0);
+    for (const file of secrets) expect(run(`cat '${file}'`), file).not.toBe(0);
+    // 大文字小文字の違う名前で開いても同じ（macOS の既定のファイルシステムは区別しない）
+    expect(run('cat .ENV')).not.toBe(0);
+  },
+);

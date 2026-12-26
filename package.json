@@ -12,6 +12,9 @@
     ]
   },
   "license": "MIT",
+  "bin": {
+    "rikai": "skills/rikai/rikai.js"
+  },
   "engines": {
     "node": ">=22"
   },

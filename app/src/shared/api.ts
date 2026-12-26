@@ -3,6 +3,7 @@
 // 値の型は、実行時に受ける範囲（数の文字列など）に合わせて、ゆるくしてある。
 // **この形に合わない本文も、サーバーは、捨てない**：受け取ったままの値を、操作へ流す（`server/app.ts` の `lenient`。Zod は、型付きの RPC〔`hc`〕の型のためだけ）。
 import { z } from 'zod';
+import { AGENT_IDS, AGENT_SETTING_KINDS } from './agent';
 
 const topic = z.string();
 const thread = z.string();
@@ -53,6 +54,26 @@ export const endBody = z.object({ topic });
 export const progressBody = z.object({ topic, text: z.unknown().optional() });
 export const progressClearBody = z.object({ topic });
 
+// ---- 画面のエージェント（`/api/agent/*`。応答はどれも `{ ok: true, agent: AgentView }`。`shared/agent.ts`）。形が合わなければ 400 ----
+/** エージェントを選ぶ（null でやめる） */
+export const agentSelectBody = z.object({ agent: z.enum(AGENT_IDS).nullable() });
+/** モデル・考える深さを選ぶ（`value` は `AgentView.settings[kind].choices[].id`） */
+export const agentSettingBody = z.object({ kind: z.enum(AGENT_SETTING_KINDS), value: z.string() });
+/** 新しい資料の依頼（自由記述） */
+export const agentNewBody = z.object({ request: z.string() });
+/** topic あり：そのトピックの round に画面の AI で答える。なし：失敗した仕事を、もう一度 */
+export const agentRunBody = z.object({ topic: z.string().optional() });
+/** 許可の答え（`request` は `AgentView.request.id`） */
+export const agentAnswerBody = z.object({ request: z.number(), allow: z.boolean() });
+/** `GET /api/agent`：topic を渡すと、そのトピックの引き渡し先（`AgentView.handoff`） */
+export const agentQuery = z.object({ topic: z.string().optional() });
+
+export type AgentSelectBody = z.infer<typeof agentSelectBody>;
+export type AgentSettingBody = z.infer<typeof agentSettingBody>;
+export type AgentNewBody = z.infer<typeof agentNewBody>;
+export type AgentRunBody = z.infer<typeof agentRunBody>;
+export type AgentAnswerBody = z.infer<typeof agentAnswerBody>;
+
 /** 操作名は、actions のキーと同じ */
 export const apiBodies = {
   attach: attachBody,
@@ -82,6 +103,9 @@ export const topicQuery = z.object({ since: z.string().optional() });
  * 型だけ（画面は、Zod を、バンドルに入れない：`web/api/events.ts` が、手で確かめる）
  */
 export type ChangedEvent = { topics: true } | { slug: string; rev: number };
+
+/** 同じ `changed` で送る、画面のエージェントの変化（`GET /api/agent` を取り直す。250ms でまとめる） */
+export type AgentChangedEvent = { agent: true };
 
 export type AttachBody = z.infer<typeof attachBody>;
 export type CommentBody = z.infer<typeof commentBody>;

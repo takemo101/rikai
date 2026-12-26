@@ -3,6 +3,7 @@
 // 配布するときは、依存を含めて 1 つの CJS にバンドルする（`node rikai.js`。利用者の環境に、npm install は要らない）。
 // 層の順（shared → server → cli）と、各ファイルの責務は docs/architecture.md
 import path from 'node:path';
+import type { AgentRunner } from '../server/acp/runner';
 import type { ActionHooks } from '../server/actions';
 import { createAgent } from '../server/agent';
 import { PROGRESS_TTL_MS } from '../server/progressBoard';
@@ -35,16 +36,19 @@ function idleExitMs(): number {
 function cmdServe(store: Store): void {
   // 終了したトピックも、閲覧できる（F54）：すべて閉じても、すぐには終わらない。すべて閉じて、かつ待ちの間、リクエストがないとき（開いているタブがない）に、終わる
   const feed = createChangeFeed(store);
+  let agent: AgentRunner | null = null;
   const idle = createIdleWatch({
     ms: idleExitMs(),
     allClosed: () => allTopicsClosed(store),
-    busy: () => feed.size > 0,
+    // 画面のエージェントが動いている間も、終わらない（新しい資料の途中は、トピックがまだ無い）
+    busy: () => feed.size > 0 || agent?.busy === true,
     onIdle: () => shutdown(store),
   });
   const hooks: ActionHooks = { allClosed: () => idle.touch() };
   idle.touch(); // 起動した直後から数える（閉じたトピックを見るために起動した〔open --view〕まま、誰も来ないとき）
   startServer(store, { hooks, feed, onRequest: () => idle.touch() })
-    .then(({ port, token }) => {
+    .then(({ port, token, agent: started }) => {
+      agent = started;
       writeServerInfo(store, { pid: process.pid, port, token, root: store.root, startedAt: now() });
     })
     .catch((e: Error) => {
@@ -56,19 +60,21 @@ function cmdServe(store: Store): void {
   process.on('SIGINT', () => shutdown(store));
 }
 
-async function cmdOpen(store: Store, slug: string, flags: Flags): Promise<void> {
-  const meta = store.loadMeta(slug); // 存在しない・読めない形のトピックは、サーバーを起動する前に断る（失敗した open が、サーバーも .rikai/ も残さない）
-  const view = !!flags.view && meta.closed; // --view：終了したトピックを、開き直さず（`closed` を変えず）、閲覧専用で見る
+/** トピックを省くと、画面だけを開く（AI の会話がなくても、画面から新しい資料を作れる） */
+async function cmdOpen(store: Store, slug: string | undefined, flags: Flags): Promise<void> {
+  // 存在しない・読めない形のトピックは、サーバーを起動する前に断る（失敗した open が、サーバーも .rikai/ も残さない）
+  const meta = slug === undefined ? null : store.loadMeta(slug);
+  const view = !!flags.view && meta?.closed; // --view：終了したトピックを、開き直さず（`closed` を変えず）、閲覧専用で見る
   const info = await ensureServer(store);
   // 閉じていないトピックは、書かない（`mutate` は、`rev` を進め、画面に「変わった」を送る）。サーバーを起こしている間に閉じられたかもしれないので、読み直す
-  if (!view && store.loadMeta(slug).closed)
+  if (slug !== undefined && !view && store.loadMeta(slug).closed)
     store.mutate(slug, (m) => {
       m.closed = false;
       return {};
     });
-  const url = `http://127.0.0.1:${info.port}/?t=${info.token}#/${slug}/root`;
+  const url = `http://127.0.0.1:${info.port}/?t=${info.token}${slug === undefined ? '' : `#/${slug}/root`}`;
   if (!flags['no-open']) openBrowser(url);
-  out({ ok: true, url, root: store.root, dir: store.tdir(slug) });
+  out({ ok: true, url, root: store.root, dir: slug === undefined ? store.base : store.tdir(slug) });
 }
 
 /**
@@ -160,7 +166,7 @@ async function main(): Promise<void> {
         });
       }
       case 'open':
-        return await cmdOpen(store, slug, flags);
+        return await cmdOpen(store, pos[1], flags);
       case 'poll':
         return out(await agent.poll(slug, pollTimeoutSec(flags)));
       case 'watch':

@@ -2,9 +2,11 @@
 // エージェント自身の置き場と一時フォルダだけ。プロジェクトは、一時フォルダの下でも書けない（`.rikai/` も：rikai の操作は、サーバーの MCP を通るものだけ）。
 // 許可の確認（permission.ts）は、エージェントが聞いてきたときだけ働く。これは、申告に頼らないもう 1 つの壁。
 // 画面の合言葉（.rikai/.server.json と、書く途中の一時ファイル）・会話の番号（.agent.json）・鍵の置き場は読めない：
-// 合言葉があると、人だけの操作を画面のふりで送れてしまう。
+// 合言葉があると、人だけの操作を画面のふりで送れてしまう。プロジェクトの中の秘密らしいファイル（permission.ts の `SECRET_GLOBS`）の
+// 中身も読めない：シェルや検索は、確認を出さずに読むエージェントがある（人が許しても読めない）。
 import os from 'node:os';
 import path from 'node:path';
+import { SECRET_DIR_NAMES, SECRET_GLOBS } from './permission';
 import type { AgentProfile } from './profiles';
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
@@ -15,6 +17,16 @@ export const agentSupported = process.platform !== 'win32';
 
 const quoted = (p: string): string => `"${p.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
 const startsWith = (p: string): string => `(regex #"^${p.replace(/[\\.+*?()[\]{}|^$]/g, '\\$&')}")`;
+
+/** 名前の型を、大文字小文字を区別しない正規表現に（Seatbelt に、区別しない指定は無い） */
+const anyCase = (glob: string): string =>
+  glob.replace(/[a-z]|\.|\*/g, (c) => (c === '.' ? String.raw`\.` : c === '*' ? '[^/]*' : `[${c}${c.toUpperCase()}]`));
+/** プロジェクトの中の秘密らしいファイルと、秘密のフォルダの中身 */
+function secretsIn(root: string): string[] {
+  return [`/(${SECRET_GLOBS.map(anyCase).join('|')})$`, `/(${SECRET_DIR_NAMES.map(anyCase).join('|')})/`].map(
+    (re) => `(deny file-read-data (require-all (subpath ${quoted(root)}) (regex #"${re}")))`,
+  );
+}
 
 export function sandboxRules(p: AgentProfile, root: string, home = os.homedir()): string {
   const inHome = (rel: string): string => path.join(home, rel);
@@ -27,6 +39,7 @@ export function sandboxRules(p: AgentProfile, root: string, home = os.homedir())
       // 頭で当てる：`writeJSON` の一時ファイル（`.server.json.<pid>.tmp`）にも、合言葉がある
       ...['.server.json', '.agent.json'].map((f) => startsWith(path.join(root, '.rikai', f))),
     ].join(' ')})`,
+    ...secretsIn(root),
     `(allow file-write* ${[
       ...p.stateDirs.map((d) => `(subpath ${quoted(inHome(d))})`),
       ...(p.stateFiles ?? []).map((f) => startsWith(inHome(f))),

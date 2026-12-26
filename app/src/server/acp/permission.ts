@@ -1,5 +1,5 @@
 // エージェントが道具を使う前の確認（session/request_permission）にどう答えるか：
-//   rikai の道具・プロジェクトのファイルを読む → 許す／ファイルを書く・消す・移す・モードを変える → 断る／
+//   rikai の道具・プロジェクトのファイルを読む → 許す／ファイルを書く・消す・移す・モードを変える・インストール済みのスキルを使う → 断る／
 //   ほか（コマンド・Web・プロジェクトの外を読む・秘密らしいファイル・知らないもの）→ 人に聞く。
 // エージェントの文字は信頼しない：人に見せる前に、見えない文字を見える形にする。
 import fs from 'node:fs';
@@ -91,19 +91,62 @@ export interface PermissionRules {
   readonly isReadable: (file: string, namesOnly: boolean) => boolean;
 }
 
-export function decide(call: ToolCall, rules: PermissionRules): Verdict {
-  if (rules.isRikai(call)) return 'allow';
-  if (WRITES.has(call.kind)) return 'reject';
-  if (call.kind === 'think') return 'allow';
-  const name = call.name.toLowerCase();
-  const reads = call.kind === 'read' || (call.kind === 'search' && LOCAL_SEARCH.has(name));
-  const namesOnly = NAMES_ONLY.has(name);
-  return reads && call.paths.length > 0 && call.paths.every((p) => rules.isReadable(p, namesOnly)) ? 'allow' : 'ask';
+/**
+ * 読む場所が 1 つも無いとき（OpenCode の glob など）は、入力の path、フォルダの検索は root（`.`）にする。
+ * 探す語が root の外を指す形（絶対パス・`..`・`~`）なら、場所が分からないので、聞く
+ */
+function pathsOf(call: ToolCall, search: boolean): readonly string[] {
+  if (call.paths.length) return call.paths;
+  const input = typeof call.input === 'object' && call.input !== null ? (call.input as Record<string, unknown>) : {};
+  const pattern = typeof input.pattern === 'string' ? input.pattern : '';
+  if (search && /^[/~]|(?:^|\/)\.\.(?:\/|$)/u.test(pattern)) return [];
+  if (typeof input.path === 'string' && input.path !== '') return [input.path];
+  return search ? ['.'] : [];
 }
 
-const SECRET_NAME =
-  /^(?:\.env.*|.*\.env|.*\.(?:pem|key|p12|pfx|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519).*|\.?credentials.*|secrets?\..*|\.npmrc|\.netrc|\.pypirc)$/iu;
-const SECRET_DIRS: ReadonlySet<string> = new Set(['.ssh', '.aws', '.gnupg']);
+export function decide(call: ToolCall, rules: PermissionRules): Verdict {
+  if (rules.isRikai(call)) return 'allow';
+  const name = call.name.toLowerCase();
+  // インストール済みの rikai スキルに従わせない（道具だけを使う）
+  if (WRITES.has(call.kind) || name === 'skill') return 'reject';
+  if (call.kind === 'think') return 'allow';
+  const search = call.kind === 'search' && LOCAL_SEARCH.has(name);
+  if (call.kind !== 'read' && !search) return 'ask';
+  const namesOnly = NAMES_ONLY.has(name);
+  const paths = pathsOf(call, search);
+  return paths.length > 0 && paths.every((p) => rules.isReadable(p, namesOnly)) ? 'allow' : 'ask';
+}
+
+/** 秘密らしいファイルの名前（`*` は、名前の中の任意の文字。大文字小文字は区別しない）。OS の制限（sandbox.ts）・Claude の設定（profiles.ts）も同じもの */
+export const SECRET_GLOBS: readonly string[] = [
+  '.env*',
+  '*.env',
+  '*.pem',
+  '*.key',
+  '*.p12',
+  '*.pfx',
+  '*.jks',
+  '*.keystore',
+  'id_rsa*',
+  'id_dsa*',
+  'id_ecdsa*',
+  'id_ed25519*',
+  'credentials*',
+  '.credentials*',
+  'secret.*',
+  'secrets.*',
+  '.npmrc',
+  '.netrc',
+  '.pypirc',
+];
+/** 中のファイルがすべて秘密らしいフォルダ */
+export const SECRET_DIR_NAMES: readonly string[] = ['.ssh', '.aws', '.gnupg'];
+
+const SECRET_NAME = new RegExp(
+  `^(?:${SECRET_GLOBS.map((g) => g.replaceAll('.', String.raw`\.`).replaceAll('*', '.*')).join('|')})$`,
+  'iu',
+);
+const SECRET_DIRS: ReadonlySet<string> = new Set(SECRET_DIR_NAMES);
 
 /** 秘密らしいファイルか（名前と、途中のフォルダ名だけを見る） */
 export function isSecretPath(file: string): boolean {

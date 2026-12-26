@@ -57,6 +57,8 @@ import { HttpError, now, str } from './util';
 /** 全トピックが閉じたときの動き。既定は何もしない。サーバーのプロセス（rikai serve）が、「いつ終わるか」の待ちを始める処理を入れる（すぐには終わらない：閲覧が続く）。テストでも差し替える */
 export interface ActionHooks {
   allClosed?: () => void;
+  /** 「AI に送る」で round ができた（書き込みのあと・ロックの外）。画面のエージェントが、返信の仕事を始める */
+  submitted?: (slug: string) => void;
 }
 
 /** 終了したトピックは、閲覧専用（F54）：書き込みの操作は、すべてここで断る。ロックの下（mutate の中）で読んだ meta で決める（終了と、書き込みが、すれ違わない） */
@@ -432,7 +434,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
       });
     },
     submit(b: SubmitBody): { round: number } {
-      return mutate(b.topic, (meta, th, written) => {
+      const sent = mutate(b.topic, (meta, th, written) => {
         assertOpen(meta);
         const assets = path.join(tdir(meta.slug), 'assets');
         const compact = (m: Message): RoundMessage => compactMessage(m, assets);
@@ -513,6 +515,8 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         written.saveJson(path.join(rounds, `${String(round).padStart(3, '0')}.json`), rec);
         return { round };
       });
+      hooks.submitted?.(b.topic);
+      return sent;
     },
     // 動画ボードの、シーンの状態（F85）：望む状態の全体を受ける（表は `nextFrameState`）。最新版の動画ボードのフレームだけ。AI は書けない
     frameState(b: FrameStateBody): Record<string, never> {
