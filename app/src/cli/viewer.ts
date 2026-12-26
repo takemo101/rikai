@@ -6,7 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { readServerInfo, removeServerInfo, type ServerInfo } from '../server/serveInfo';
 import type { Store } from '../server/store';
-import { sleep } from '../server/util';
+import { isAlive, sleep } from '../server/util';
 
 // 自分自身（バンドルした 1 ファイル）。サーバーは、これを子プロセスで起こす
 const SELF = process.argv[1] as string;
@@ -32,17 +32,6 @@ function pingServer(info: ServerInfo): Promise<boolean> {
       resolve(false);
     });
   });
-}
-
-/** そのプロセスが動いているか（シグナル 0 は、送らず、確かめるだけ。EPERM は、別のユーザーのプロセスが動いている） */
-function isAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
-  }
 }
 
 /** 動いているサーバーの情報（なければ null）。疎通の確認は、合言葉を送る。サーバーが終わったあとに残った .server.json（強制終了など）のポートへは、送らない：ポートは、プロジェクトごとに決まっているので、

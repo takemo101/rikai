@@ -1,0 +1,50 @@
+// エージェントにかける OS の制限（macOS の Seatbelt。sandbox-exec）：プロジェクトのファイルは読むだけで、書けるのは
+// エージェント自身の置き場と一時フォルダだけ。プロジェクトは、一時フォルダの下でも書けない（`.rikai/` も：rikai の操作は、サーバーの MCP を通るものだけ）。
+// 許可の確認（permission.ts）は、エージェントが聞いてきたときだけ働く。これは、申告に頼らないもう 1 つの壁。
+// 画面の合言葉（.rikai/.server.json と、書く途中の一時ファイル）・会話の番号（.agent.json）・鍵の置き場は読めない：
+// 合言葉があると、人だけの操作を画面のふりで送れてしまう。
+import os from 'node:os';
+import path from 'node:path';
+import type { AgentProfile } from './profiles';
+
+const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
+
+export const canSandbox = process.platform === 'darwin';
+/** 画面のエージェントを出せる OS か（Windows は、子孫ごと止める `process.kill(-pid)` が使えない） */
+export const agentSupported = process.platform !== 'win32';
+
+const quoted = (p: string): string => `"${p.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
+const startsWith = (p: string): string => `(regex #"^${p.replace(/[\\.+*?()[\]{}|^$]/g, '\\$&')}")`;
+
+export function sandboxRules(p: AgentProfile, root: string, home = os.homedir()): string {
+  const inHome = (rel: string): string => path.join(home, rel);
+  return [
+    '(version 1)',
+    '(allow default)',
+    '(deny file-write*)',
+    `(deny file-read* ${[
+      ...['.ssh', '.aws', '.gnupg'].map((d) => `(subpath ${quoted(inHome(d))})`),
+      // 頭で当てる：`writeJSON` の一時ファイル（`.server.json.<pid>.tmp`）にも、合言葉がある
+      ...['.server.json', '.agent.json'].map((f) => startsWith(path.join(root, '.rikai', f))),
+    ].join(' ')})`,
+    `(allow file-write* ${[
+      ...p.stateDirs.map((d) => `(subpath ${quoted(inHome(d))})`),
+      ...(p.stateFiles ?? []).map((f) => startsWith(inHome(f))),
+      ...(p.statePrefixes ?? []).map(startsWith),
+      '(subpath "/private/var/folders")',
+      ...['/dev/null', '/dev/tty', '/dev/dtracehelper', '/dev/ptmx'].map((f) => `(literal "${f}")`),
+      '(regex #"^/dev/ttys[0-9]+$")',
+    ].join(' ')})`,
+    // 後ろの規則が勝つ
+    `(deny file-write* (subpath ${quoted(root)}))`,
+    '(allow pseudo-tty)',
+  ].join('\n');
+}
+
+/** 制限つきの起こし方。root は実パス */
+export const sandboxed = (argv: readonly string[], p: AgentProfile, root: string): string[] => [
+  SANDBOX_EXEC,
+  '-p',
+  sandboxRules(p, root),
+  ...argv,
+];

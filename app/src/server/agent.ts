@@ -28,8 +28,9 @@ import { whereOfFlow } from '../shared/where-flow';
 import { whereOfHtml } from '../shared/where-html';
 import { type ApplyResult, applyChanges } from './apply';
 import { followOut, type PlainDoc, plainDocFrom } from './follow';
+import { claimTerminal, markWaiting } from './handoff';
 import { countUnsent, isSupported, kindEntry, type Store, schemaOf, topicTitle } from './store';
-import { readJSON, sleep } from './util';
+import { HttpError, readJSON, sleep } from './util';
 
 /** peek の結果。status は、feedback（届いている）・closed（終了）・none（まだ）。round のレコードの status（pending / handled）とは別の語 */
 export type PeekResult =
@@ -37,7 +38,7 @@ export type PeekResult =
   | { status: 'closed'; unsent: number }
   | { status: 'none'; message: string; unsent: number };
 
-type Feedback = Extract<PeekResult, { status: 'feedback' }>;
+export type Feedback = Extract<PeekResult, { status: 'feedback' }>;
 
 /**
  * watch が、1 行ずつ出す出来事。`event` で分かれる（poll の `status` と同じ位置・同じ語）。
@@ -117,7 +118,10 @@ export interface WatchOptions {
 /** AI 向けの操作（createAgent が返す） */
 export interface Agent {
   listRounds(slug: string): Round[];
+  /** `rikai pull`（`poll` の 1 回分）。round を出すときは、ターミナルへの引き渡しの印を置く（`handoff.ts`）。画面のエージェントが持つ round は、出さない（`none`） */
   peek(slug: string): PeekResult;
+  /** 未処理の `round` を、出す形で返す（画面のエージェント向け：印は置かない。先に `claimScreen`）。未処理でなければ 409 */
+  feedback(slug: string, round: number, nextStep: string): Feedback;
   cmdApply(slug: string, payload: unknown): ApplyResult;
   /** 待つ最長の秒数（`timeoutSec`）まで、Submit を待つ。届いた・終了なら、すぐ返す */
   poll(slug: string, timeoutSec: number): Promise<PollResult>;
@@ -277,13 +281,26 @@ export function createAgent(store: Store): Agent {
   function peek(slug: string): PeekResult {
     const meta = loadMeta(slug);
     const pend = listRounds(slug).find((r) => r.status === 'pending');
-    if (pend) return feedbackOf(slug, pend, POLL_NEXT_STEP);
+    if (pend) {
+      if (claimTerminal(store, slug, pend.round)) return feedbackOf(slug, pend, POLL_NEXT_STEP);
+      return {
+        status: 'none',
+        message: '画面のエージェントが処理中です（終わるまで、このコメントは渡しません）',
+        unsent: countUnsent(loadThreads(slug)),
+      };
+    }
     if (meta.closed) return { status: 'closed', unsent: countUnsent(loadThreads(slug)) };
     return {
       status: 'none',
       message: 'まだ Submit されたコメントはありません',
       unsent: countUnsent(loadThreads(slug)),
     };
+  }
+
+  function feedback(slug: string, round: number, nextStep: string): Feedback {
+    const r = listRounds(slug).find((x) => x.round === round && x.status === 'pending');
+    if (!r) throw new HttpError(409, `round ${round} は未処理ではありません`);
+    return feedbackOf(slug, r, nextStep);
   }
 
   // 書き込みは、mutate が渡す written を通す（保存の失敗も含め、失敗したら、mutate が、すべて戻す）
@@ -297,11 +314,17 @@ export function createAgent(store: Store): Agent {
 
   async function poll(slug: string, timeoutSec: number): Promise<PollResult> {
     const deadline = Date.now() + timeoutSec * 1000;
-    for (;;) {
-      const r = peek(slug);
-      if (r.status !== 'none') return r;
-      if (Date.now() > deadline) return { status: 'timeout' };
-      await sleep(500);
+    loadMeta(slug); // 存在しないトピックは、待っている印を置く前に断る
+    const unmark = markWaiting(store, slug); // 引き渡しの印（peek の中）を置いてから消す：どちらもない隙間を作らない
+    try {
+      for (;;) {
+        const r = peek(slug);
+        if (r.status !== 'none') return r;
+        if (Date.now() > deadline) return { status: 'timeout' };
+        await sleep(500);
+      }
+    } finally {
+      unmark();
     }
   }
 
@@ -317,25 +340,31 @@ export function createAgent(store: Store): Agent {
   async function* watchEvents(slug: string, opts: WatchOptions): AsyncGenerator<WatchEvent> {
     const deadline = Date.now() + opts.timeoutSec * 1000;
     const emitted = new Set<number>();
-    for (;;) {
-      // meta を、round より先に読む：閉じているのを見てから round を読めば、終了の前に送られた round を取りこぼさない（終了のあとの Submit は、断られる）
-      const meta = loadMeta(slug);
-      const pending = listRounds(slug).filter((r) => r.status === 'pending');
-      for (const r of pending) {
-        if (emitted.has(r.round)) continue;
-        emitted.add(r.round);
-        const { status: _status, ...rest } = feedbackOf(slug, r, WATCH_NEXT_STEP);
-        yield { event: 'feedback', ...rest };
+    const unmark = markWaiting(store, slug);
+    try {
+      for (;;) {
+        // meta を、round より先に読む：閉じているのを見てから round を読めば、終了の前に送られた round を取りこぼさない（終了のあとの Submit は、断られる）
+        const meta = loadMeta(slug);
+        const pending = listRounds(slug).filter((r) => r.status === 'pending');
+        for (const r of pending) {
+          if (emitted.has(r.round)) continue;
+          if (!claimTerminal(store, slug, r.round)) break; // 画面のエージェントが処理中：古い順に渡すので、後の round も待つ
+          emitted.add(r.round);
+          const { status: _status, ...rest } = feedbackOf(slug, r, WATCH_NEXT_STEP);
+          yield { event: 'feedback', ...rest };
+        }
+        if (!pending.length && meta.closed) {
+          yield { event: 'closed', unsent: countUnsent(loadThreads(slug)) };
+          return;
+        }
+        if (Date.now() > deadline) {
+          yield { event: 'timeout' };
+          return;
+        }
+        await sleep(opts.intervalMs ?? 500);
       }
-      if (!pending.length && meta.closed) {
-        yield { event: 'closed', unsent: countUnsent(loadThreads(slug)) };
-        return;
-      }
-      if (Date.now() > deadline) {
-        yield { event: 'timeout' };
-        return;
-      }
-      await sleep(opts.intervalMs ?? 500);
+    } finally {
+      unmark();
     }
   }
 
@@ -367,5 +396,5 @@ export function createAgent(store: Store): Agent {
     });
   }
 
-  return { listRounds, peek, poll, cmdApply, status, watch };
+  return { listRounds, peek, feedback, poll, cmdApply, status, watch };
 }

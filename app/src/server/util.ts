@@ -15,6 +15,17 @@ export function sleepSync(ms: number): void {
 }
 export const now = (): string => new Date().toISOString();
 
+/** そのプロセスが動いているか（シグナル 0 は、送らず、確かめるだけ。EPERM は、別のユーザーのプロセスが動いている） */
+export function isAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
 export function readJSON<T>(p: string, fallback: T): T {
   try {
     return JSON.parse(fs.readFileSync(p, 'utf8')) as T;

@@ -66,6 +66,8 @@ export interface Store {
   tdir(slug: string): string;
   serverFile(): string;
   ensureBase(): void;
+  /** トピックのロック（`.lock` のフォルダ）を持って `fn` を動かす。資料・コメントの変更は `mutate`（これは、`rev` を進めない書き込み〔引き渡しの印〕だけが、直接使う） */
+  withLock<T>(slug: string, fn: () => T): T;
   loadMeta(slug: string): Meta;
   loadThreads(slug: string): ThreadsFile;
   saveThreads(slug: string, t: ThreadsFile): void;
@@ -406,6 +408,7 @@ export function createStore(root: string): Store {
     tdir,
     serverFile,
     ensureBase,
+    withLock,
     loadMeta,
     loadThreads,
     saveThreads,

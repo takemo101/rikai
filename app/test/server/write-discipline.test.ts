@@ -1,4 +1,5 @@
-// 書き込みの規律（N4）：`.rikai/` に書くのは、書く操作（`mutate()`・トピックの作成・サーバーの起動情報）だけ。閲覧（HTTP の GET・pull・status）は、何も書かない。
+// 書き込みの規律（N4）：`.rikai/` に書くのは、書く操作（`mutate()`・トピックの作成・サーバーの起動情報・引き渡しの印）だけ。閲覧（HTTP の GET・status）は、何も書かない。
+// pull・poll・watch は、コメントを受け取るときに、引き渡しの印（ロックの下）を、待つ間は、待っている印（ロックの外）を置く（`server/handoff.ts`）。
 // (1) 許可表（レビューを促す補助）：サーバー・CLI のソースの文字から、書き込みの呼び出しの関数名と回数を数え、表と比べる。書き込みの安全を保証するものではない（別名・間接の呼び出しは数えない）：
 //     新しい書き込みが足されて表が合わなくなったとき、足した人に「その書き込みが `mutate()` の中か（または、書いてよい理由）」を確かめさせるための、立ち止まる場所。確かめたら、表に足す。
 // (2) 実行して確かめる（こちらが、規律の検査）：fs の書き込みの関数を見張って、(a) 閲覧では 0 回・(b) 書く操作は、すべて、ロックを持っている間にだけ書く（ロックのフォルダがある間）。
@@ -8,6 +9,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { claimScreen, handoffState, releaseScreen } from '../../src/server/handoff';
 import { addComment, makeTopic, type Project, removeProject, singleAsk, submit, tempProject } from './helpers';
 import { request, startTestServer, type TestServer } from './http-helpers';
 
@@ -58,6 +60,7 @@ const WRITE_CALLS = [
  * - util.ts：`writeJSON`（一時ファイル + rename）
  * - written.ts：`mutate()` が操作に渡す書き込みの記録（送った記録 `rounds/`・apply の版と記録。失敗したら、mutate が戻す）。下の (2) が、ロックを持っているか確かめる
  * - actions.ts：添付の画像（`mutate()` の中）
+ * - handoff.ts：引き渡しの印 `.claim.json`（ロックの下。`rev` は進めない）と、待っている印 `.waiting-<pid>`（ロックの外：自分の名前の空のファイルを置いて消すだけ・死んだプロセスの印を掃く）
  * - boardImages.ts：素材の検査で、読み取り（`'r'`）だけの `openSync`（MP4 のボックスを、丸ごと読み込まずに読む）。何も書かない
  * - serveInfo.ts・cli/viewer.ts：サーバーの起動情報（`.server.json`・`.server.log`）。トピックの中身ではない
  * - app.ts・appframe.ts・watch.ts など、ここにないファイル：0（HTTP の入口は、`actions` を呼ぶだけ。読み取りは、何も書かない）
@@ -67,6 +70,9 @@ const ALLOWED: Record<string, Partial<Record<(typeof WRITE_CALLS)[number], numbe
   'server/util.ts': { writeFileSync: 1, renameSync: 1, rmSync: 1 },
   'server/written.ts': { mkdirSync: 1, writeFileSync: 2, rmSync: 2, writeJSON: 1 },
   'server/actions.ts': { mkdirSync: 1, writeFileSync: 1, renameSync: 1 },
+  // pi の確認の拡張を、一時フォルダ（os.tmpdir）に置いて、起動が済んだら消す。`.rikai/` には書かない
+  'server/acp/pi.ts': { mkdtempSync: 1, writeFileSync: 1, rmSync: 1 },
+  'server/handoff.ts': { writeFileSync: 1, rmSync: 3, writeJSON: 2 },
   'server/boardImages.ts': { openSync: 1 },
   'server/serveInfo.ts': { writeJSON: 1, unlinkSync: 1 },
   'cli/viewer.ts': { openSync: 1 },
@@ -160,7 +166,7 @@ afterEach(() => {
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24, 1)]);
 
-test('(2a) 閲覧は、何も書かない：HTTP の GET（トピック一覧・トピック・版・画像・画面・変更の通知）と、pull・status が使う読み取り', async () => {
+test('(2a) 閲覧は、何も書かない：HTTP の GET（トピック一覧・トピック・版・画像・画面・変更の通知）と、pull（未処理がないとき）・status・引き渡しの状態の読み取り', async () => {
   makeTopic(p);
   const id = addComment(p);
   const img = p.actions.attach({ topic: 'demo', data: PNG.toString('base64') }).name;
@@ -198,6 +204,7 @@ test('(2a) 閲覧は、何も書かない：HTTP の GET（トピック一覧・
   // 読み取りの、エージェント側（poll・pull・status の元）
   p.agent.peek('demo');
   p.agent.peek('done');
+  handoffState(p.store, 'demo');
   p.agent.listRounds('demo');
   p.store.topicState('demo');
   p.store.listTopics();
@@ -208,7 +215,7 @@ test('(2a) 閲覧は、何も書かない：HTTP の GET（トピック一覧・
   expect(snapshotTree(p.dir)).toEqual(before); // ファイルの中身・更新時刻・フォルダの更新時刻も、同じ
 });
 
-test('(2b) 書く操作は、すべて、ロックを持っている間にだけ書く（mutate の外で、トピックのフォルダへ書かない）', () => {
+test('(2b) 書く操作は、すべて、ロックを持っている間にだけ書く（ロックの外で、トピックのフォルダへ書くのは、待っている印だけ）', async () => {
   const watch = watchWrites();
   makeTopic(p); // トピックの作成：ロックの下で書く（同じ名前の同時の作成が、重ならない：store.test.ts）。ここでは、数えない
   const created = watch.writes.length;
@@ -224,6 +231,9 @@ test('(2b) 書く操作は、すべて、ロックを持っている間にだけ
   p.actions.resolve({ topic, thread: id, resolved: true });
   p.actions.resolve({ topic, thread: id, resolved: false });
   submit(p);
+  expect(claimScreen(p.store, topic)).toEqual({ ok: true, round: 1 });
+  releaseScreen(p.store, topic);
+  await p.agent.poll(topic, 5); // 待っている印と、ターミナルへの引き渡しの印
   p.agent.cmdApply(topic, {
     revisions: [{ page: 'root', markdown: '# 題\n\n本文です（直した）。\n' }],
     pages: [{ id: 'sub', title: '子', parent: 'root', markdown: '# 子\n\n本文。\n' }],
@@ -240,11 +250,13 @@ test('(2b) 書く操作は、すべて、ロックを持っている間にだけ
   expect(inTopic.length, '書く操作で、書き込みがあった（空振りでない）').toBeGreaterThan(20);
   const lockOps = inTopic.filter((w) => w.file === '.lock' && (w.fn === 'mkdirSync' || w.fn === 'rmdirSync'));
   expect(lockOps.length, 'ロックの取得と解放').toBeGreaterThan(10);
-  const unlocked = inTopic.filter((w) => !w.locked && !lockOps.includes(w));
+  const waiting = `.waiting-${process.pid}`;
+  const unlocked = inTopic.filter((w) => !w.locked && !lockOps.includes(w) && w.file !== waiting);
   expect(unlocked, 'ロックの外で、トピックのフォルダへ書いた').toEqual([]);
   // 書いた先は、トピックの決まった場所だけ
   const places = new Set(inTopic.map((w) => w.file.split(path.sep)[0]?.replace(/\.json(\..*)?$/, '') ?? ''));
-  for (const place of places) expect(['.lock', 'meta', 'threads', 'pages', 'assets', 'rounds']).toContain(place);
+  for (const place of places)
+    expect(['.lock', '.claim', waiting, 'meta', 'threads', 'pages', 'assets', 'rounds']).toContain(place);
 });
 
 // ---------------------------------------------------------------------------------------------------------------- 道具
