@@ -564,7 +564,7 @@ test('threads[].anchor.board の誤り：存在しない id・ボードでない
   expect(one({ board: {} })).toEqual(['threads[0].anchor.board.frame.id が不正です（ボードのフレームの id）']);
   expect(one({ board: 'splash' })).toEqual(['threads[0].anchor.board はオブジェクトで指定してください']);
   expect(one({ board: { frame: { id: 'splash' }, size: 1 } })).toEqual([
-    'threads[0].anchor.board.size は使えません（使えるキー：frame・marks）',
+    'threads[0].anchor.board.size は使えません（使えるキー：frame・at・marks）',
   ]);
   const pin = { kind: 'pin', points: [[0.5, 0.5]], text: 'x' };
   expect(one({ board: { frame: { id: 'splash' }, marks: Array.from({ length: 5 }, () => pin) } })).toEqual([

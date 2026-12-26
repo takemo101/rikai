@@ -3,15 +3,16 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Board, readBoard } from '../shared/board';
+import { type Board, type BoardFrame, readBoard } from '../shared/board';
 import { feedbackMark } from '../shared/boardMarks';
-import { refMedia, slotsOf } from '../shared/boardMedia';
+import { refMedia, slotsOf, timecode } from '../shared/boardMedia';
 import { type Flow, readFlow } from '../shared/flow';
 import { type HtmlIndex, indexHtml } from '../shared/html-index';
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import { newBudget } from '../shared/reanchor';
 import type {
   Anchor,
+  BoardAt,
   FeedbackBoardRef,
   FeedbackItem,
   FollowOut,
@@ -65,6 +66,29 @@ export type TopicStatus =
         { title: string; parent: string | null; versions: number; file: string; kind?: Exclude<PageKind, 'md'> }
       >;
     };
+
+/** そのフレームの素材（現在か `hist`）の fps（素材の情報がなければ undefined） */
+function fpsOf(frame: BoardFrame, media: string): number | undefined {
+  for (const s of slotsOf(frame)) {
+    if (s.name === media) return s.asset?.fps;
+    const old = s.asset?.hist.find((h) => refMedia(h) === media);
+    if (old) return old.fps;
+  }
+  return undefined;
+}
+
+/** 時刻（`at`）の表示（`mm:ss:ff`）と秒（小数 3 桁） */
+function timeOf(at: BoardAt, fps: number): NonNullable<FeedbackBoardRef['time']> {
+  const sec = (f: number) => Math.round((f / fps) * 1000) / 1000;
+  return {
+    from: timecode(at.from, fps),
+    ...(at.to !== undefined ? { to: timecode(at.to, fps) } : {}),
+    ...(at.mark !== undefined ? { mark: timecode(at.mark, fps) } : {}),
+    fromSec: sec(at.from),
+    ...(at.to !== undefined ? { toSec: sec(at.to) } : {}),
+    fps,
+  };
+}
 
 /** `(page, version)` ごとに 1 度だけ計算する（`null`＝なし、も覚える）。鍵の組み立ては、ここだけ */
 function memo<T>(compute: (page: string, version: number) => T): (page: string, version: number) => T {
@@ -147,18 +171,31 @@ export function createAgent(store: Store): Agent {
       const board = text === null ? null : readBoard(text);
       return text !== null && board ? { text, board } : null;
     });
-    /** 出力の、ボードの位置：印に `bbox`・`at` を足し（ペンは要約）、付けた画像が、いまの画像と違えば `olderImage`。保存した round は、変えない */
+    /** 出力の、ボードの位置：印に `bbox`・`at` を足し（ペンは要約）、時刻に `time` を足し、付けた素材が、いまの素材と違えば `olderImage`／`olderVideo`。保存した round は、変えない */
     const boardOut = (it: RoundItem): FeedbackBoardRef | undefined => {
       const ref = it.anchor?.board;
       if (!ref) return undefined;
       const latest = boardOf(it.page, it.latestVersion)?.board.frames.find((f) => f.id === ref.frame.id);
+      const media = refMedia(ref.frame);
+      const older = !!latest && !slotsOf(latest).some((s) => s.name === media);
+      let time: FeedbackBoardRef['time'];
+      if (ref.at) {
+        const at = boardOf(it.page, it.createdOnVersion)?.board.frames.find((f) => f.id === ref.frame.id);
+        const fps = at && fpsOf(at, media);
+        if (fps) time = timeOf(ref.at, fps);
+      }
       return {
         frame: ref.frame,
-        ...(latest && !slotsOf(latest).some((s) => s.name === refMedia(ref.frame))
-          ? { olderImage: true as const }
+        ...(older
+          ? ref.frame.video === undefined
+            ? { olderImage: true as const }
+            : { olderVideo: true as const }
           : {}),
+        ...(ref.at ? { at: ref.at } : {}),
+        ...(time ? { time } : {}),
         ...(ref.no !== undefined ? { no: ref.no } : {}),
         ...(ref.composite !== undefined ? { composite: ref.composite } : {}),
+        ...(ref.still !== undefined ? { still: ref.still } : {}),
         ...(ref.marks?.length ? { marks: ref.marks.map(feedbackMark) } : {}),
       };
     };

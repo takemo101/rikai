@@ -1,4 +1,4 @@
-// 画面（ブラウザ）からの操作：画像の添付（attach）・コメント・返信・回答・編集・書き込みの印の置き換え（marks）・シーンの状態（frameState）・削除・削除の取り消し・位置の付け直し（reanchor）とその取り消し（unreanchor）・解決・Submit・終了。HTTP の POST /api/<名前> と同じ名前。
+// 画面（ブラウザ）からの操作：画像の添付（attach）・コメント・返信・回答・編集・書き込みの印の置き換え（marks）・動画ボードのシーンの状態（frameState）・削除・削除の取り消し・位置の付け直し（reanchor）とその取り消し（unreanchor）・解決・Submit・終了。HTTP の POST /api/<名前> と同じ名前。
 // ストアと、フック（全トピックが閉じたときの動き）は、createActions の引数で渡す（モジュールの状態を持たない）。
 
 import { randomUUID } from 'node:crypto';
@@ -40,7 +40,17 @@ import type {
 import { UNDO_GRACE_MS, UNDO_WINDOW_MS } from '../shared/undo';
 import { normAnchor } from './anchor';
 import { normAnswer } from './ask';
-import { createBoardRules, loneUnsentNote, matchesSend, roundBoardOf, sameFrameComment } from './boardRules';
+import {
+  createBoardRules,
+  loneUnsentNote,
+  markFrameOf,
+  matchesSend,
+  nextFrameState,
+  putFrameState,
+  roundBoardOf,
+  sameFrameComment,
+  stateOf,
+} from './boardRules';
 import { decodeImage, IMG_NAME_RE } from './image';
 import { allTopicsClosed, kindEntry, nextId, type Store } from './store';
 import { HttpError, now, str } from './util';
@@ -130,7 +140,7 @@ function sameSlideComment(t: Thread, page: string, a: Anchor, text: string): boo
 
 export function createActions(store: Store, hooks: ActionHooks = {}) {
   const { tdir, pageFileOf, mutate } = store;
-  const { assertMarksRoom, boardAnchorOf, normBoardSends } = createBoardRules(store);
+  const { assertMarksRoom, boardAnchorOf, normBoardSends, stateFrameOf, reportFrames } = createBoardRules(store);
 
   // 添付の画像の名前の一覧を検査する（形式・枚数・assets/ にあること）。名前は、サーバーが決めたもの（attach の返り値）だけを受ける
   function normImages(slug: string, list: unknown): string[] {
@@ -310,10 +320,17 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         const errs: string[] = [];
         const marks = normMarks(b.marks, 'marks', errs);
         if (errs.length || !marks) throw new HttpError(400, errs.join('\n'));
-        boardAnchorOf(meta, th, t.page, { frame: ref.frame, marks }, t.id);
+        // 時刻（`at`）は保つ。印のコマ（`mark`）は、印があるときだけ持つ
+        let at = ref.at;
+        if (at && !marks.length) {
+          const { mark: _mark, ...rest } = at;
+          at = rest;
+        }
+        const board = { frame: ref.frame, ...(at ? { at } : {}) };
+        boardAnchorOf(meta, th, t.page, { ...board, marks }, t.id);
         if (!marks.length && t.messages.every((m) => !m.text && !m.images?.length))
           throw new HttpError(400, '印を消すと、コメントが空になります。コメントごと、削除してください');
-        t.anchor = { ...t.anchor, board: { frame: ref.frame, ...(marks.length ? { marks } : {}) } };
+        t.anchor = { ...t.anchor, board: { ...board, ...(marks.length ? { marks } : {}) } };
         return { thread: t.id };
       });
     },
@@ -351,10 +368,17 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         if (w.kind === 'thread') {
           if (!meta.pages[w.thread.page]) throw new HttpError(400, 'ページがありません');
           if (th.threads.some((t) => t.id === w.thread.id)) throw new HttpError(409, 'このコメントは、すでにあります');
-          // 削除のあとに、別のコメントが、空いた分を使っていれば、戻すと上限（1 フレーム・1 画像で 60 個）を超える：戻さない
+          // 削除のあとに、別のコメントが、空いた分を使っていれば、戻すと上限（1 フレーム・1 素材・1 コマで 60 個）を超える：戻さない
           const ref = w.thread.origin === 'user' ? w.thread.anchor?.board : undefined;
           if (ref?.marks?.length)
-            assertMarksRoom(th, w.thread.page, ref.frame.id, refMedia(ref.frame), ref.marks.length);
+            assertMarksRoom(
+              th,
+              w.thread.page,
+              ref.frame.id,
+              refMedia(ref.frame),
+              markFrameOf(ref.at),
+              ref.marks.length,
+            );
           th.threads.splice(Math.min(w.index, th.threads.length), 0, w.thread);
           return { thread: w.thread.id };
         }
@@ -417,23 +441,27 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         const items: RoundItem[] = [];
         const sending: Thread[] = []; // 今回送るスレッド（`items` の元）
         const files: Record<string, RoundPage> = {};
+        const addPage = (page: string): RoundPage => {
+          const pg = meta.pages[page];
+          files[page] = {
+            title: pg.title,
+            version: pg.versions,
+            file: pageFileOf(meta, page, pg.versions),
+            ...kindEntry(pg.kind ?? 'md'),
+          };
+          return files[page];
+        };
         for (const t of th.threads) {
           const fresh = t.messages.filter((m) => m.author === 'user' && !m.sent);
           const resolveChange = t.resolveSent === false;
           if (!fresh.length && !resolveChange) continue;
-          const pg = meta.pages[t.page];
-          files[t.page] = {
-            title: pg.title,
-            version: pg.versions,
-            file: pageFileOf(meta, t.page, pg.versions),
-            ...kindEntry(pg.kind ?? 'md'),
-          };
+          const { version: latestVersion } = addPage(t.page);
           sending.push(t);
           items.push({
             thread: t.id,
             page: t.page,
             createdOnVersion: t.version,
-            latestVersion: pg.versions,
+            latestVersion,
             anchor: t.anchor
               ? {
                   quote: t.anchor.quote,
@@ -457,7 +485,9 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
           if (!sending.some((t) => matchesSend(t, s)))
             throw new HttpError(400, `送る画像が、送るコメントと合いません（${s.page}・${s.frame}）`);
         const note = str(b.note, 5000).trim();
-        if (!items.length && !note) throw new HttpError(400, '送るコメントがありません');
+        const report = reportFrames(meta, th); // 状態の変更だけでも送れる（固定中のシーンだけでは、送らない）
+        if (!items.length && !note && !report.states.length) throw new HttpError(400, '送るコメントがありません');
+        for (const page of report.pages) addPage(page);
         const round = ++meta.round;
         for (const t of th.threads) {
           for (const m of t.messages)
@@ -476,6 +506,8 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
           ...(note ? { overallNote: note } : {}),
           pages: files,
           items,
+          ...(report.states.length ? { states: report.states } : {}),
+          ...(report.locked.length ? { locked: report.locked } : {}),
         };
         const rounds = path.join(tdir(meta.slug), 'rounds');
         written.makeDir(rounds); // 失敗したら、mutate が、作ったフォルダ・記録を消す
@@ -483,9 +515,14 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
         return { round };
       });
     },
-    // 動画ボードの、シーンの状態（F85）。まだ使えない
-    frameState(_b: FrameStateBody): Record<string, never> {
-      throw new HttpError(501, 'シーンの状態の操作は、まだ使えません');
+    // 動画ボードの、シーンの状態（F85）：望む状態の全体を受ける（表は `nextFrameState`）。最新版の動画ボードのフレームだけ。AI は書けない
+    frameState(b: FrameStateBody): Record<string, never> {
+      return mutate(b.topic, (meta, th) => {
+        assertOpen(meta);
+        const frame = stateFrameOf(meta, b.page, b.version, b.frame);
+        putFrameState(th, b.page, frame.id, nextFrameState(frame, stateOf(th, b.page, frame.id), b));
+        return {};
+      });
     },
     end(b: EndBody): Record<string, never> {
       const r = mutate(b.topic, (meta) => {
