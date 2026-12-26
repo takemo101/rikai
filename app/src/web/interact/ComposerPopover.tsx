@@ -38,7 +38,7 @@ function Card({ view, composer }: { view: View; composer: ComposerState }) {
   const ref = useRef<HTMLDivElement>(null);
   // 動画の時刻の欄は、タイムラインと操作帯を隠さないように、右上に置く（映像の下が帯なので、対象の下・上には置かない）
   const place = useFloatPlace(ref, () =>
-    composer.anchor.board?.at
+    composer.anchor.board?.at && !hasMarks(composer.anchor)
       ? { left: window.innerWidth, top: 0, right: window.innerWidth, bottom: 0 }
       : composerSpot(mine, composer),
   );

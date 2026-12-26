@@ -26,8 +26,14 @@ export function gotoComment(view: View, thread: Thread, setState: Mutations['fra
   const media = refMedia(ref.frame);
   const state = stateOf(pageStates(view.topic.frames, view.page), id);
   const hit = picsOf(frame, state).find((p) => p.image === media);
-  if (hit) sel.setVer(id, hit.current ? null : hit.rev);
-  else {
+  if (hit) {
+    // 固定中は、版を切り替えられない
+    if (!hit.current && state?.status === 'adopted') {
+      toast(TIME_TEXT.locked, true);
+      return;
+    }
+    sel.setVer(id, hit.current ? null : hit.rev);
+  } else {
     const slot = slotsOf(frame).find((s) => s.name === media || s.asset?.hist.some((h) => refMedia(h) === media));
     const no =
       !slot?.take || slot.take === shownSlot(frame, state).take

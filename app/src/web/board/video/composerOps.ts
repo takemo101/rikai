@@ -42,7 +42,7 @@ export function detailOf(
   const frame = board.frames[i];
   if (!frame) return null;
   const state = stateOf(pageStates(view.topic.frames, view.page), frame.id);
-  const pic = picOf(picsOf(frame, state), verOf(ver, frame.id));
+  const pic = picOf(picsOf(frame, state), state?.status === 'adopted' ? null : verOf(ver, frame.id));
   return {
     mode,
     frame,

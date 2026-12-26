@@ -22,7 +22,7 @@ import type {
 } from '../shared/api';
 import { isFrameWide } from '../shared/board';
 import { hasMarks, normMarks } from '../shared/boardMarks';
-import { refMedia } from '../shared/boardMedia';
+import { markFrameOf, refMedia } from '../shared/boardMedia';
 import { parseFrameMeta } from '../shared/htmlapp-bridge';
 import { IMG_MAX_N } from '../shared/image';
 import type {
@@ -43,7 +43,6 @@ import { normAnswer } from './ask';
 import {
   createBoardRules,
   loneUnsentNote,
-  markFrameOf,
   matchesSend,
   nextFrameState,
   putFrameState,

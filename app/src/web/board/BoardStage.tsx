@@ -2,7 +2,7 @@
 // **ストリップとフォーカスは、同じ部品**（同じ場所に描く：切り替えても、拡大縮小・移動の姿勢を保つ）。フォーカス（`mode='draw'`）だけ、道具の帯と描く層を足す。
 // 拡大縮小・移動は、`useStageViewport`（純粋な計算：`viewport.ts`・`lib/zoom.ts`）。フレームを移ると、全体に戻る。画像の版（`v1`・`v2`）は、`asset.hist` から（`compareMath.picsOf`）：ストリップ・フォーカスで、前の画像も見られる。
 // 画像の上（`.bd-world` の中。`FrameImage` の次）に、印の層：コメントの印・番号の丸（読むだけ：`BoardMarkLayer`）・その次に、書き込みの描く層（道具・描いている線：`BoardDrawLayer`）。
-// 書き込み（`mode='draw'`）：窓の上に、道具の帯（`BoardToolbar`）。道具が「選択」以外のとき、窓のドラッグ移動・ダブルクリックは止める（描く：`useStageViewport` の `drag`）。**描けるのは、いまの画像・最新版・開いているトピックだけ**（過去の画像・終了したトピックでは、帯を無効にして理由を出す）。丸・印は、`--fz`・`--fr`（`useStageViewport`）で、画面の上で一定の大きさにする。
+// 書き込み（`mode='draw'`。動画は、止めたコマの上：F84）：窓の上に、道具の帯（`BoardToolbar`）。道具が「選択」以外のとき、窓のドラッグ移動・ダブルクリックは止める（描く：`useStageViewport` の `drag`）。**描けるのは、いまの画像・最新版・開いているトピックだけ**（過去の画像・終了したトピックでは、帯を無効にして理由を出す）。丸・印は、`--fz`・`--fr`（`useStageViewport`）で、画面の上で一定の大きさにする。
 // 見せている画像（`pic`：いまの画像か、前の画像〔v1〕）と同じ名前のコメントの印だけを描く（`BoardMarkLayer`）：前の画像を選ぶと、前の画像への印が出る。フレームのコメントの札は、窓の右上（押すと、最初のコメントを開く）。
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -85,7 +85,9 @@ export function BoardStage({
   const { i, frame, n } = useCurFrame(board);
   const state = stateOf(states, frame.id);
   const pics = picsOf(frame, state);
-  const pic: Pic = picOf(pics, verOf(ver, frame.id));
+  // 固定中は、版の選びを使わない（切り替えられない）
+  const locked = state?.status === 'adopted';
+  const pic: Pic = picOf(pics, locked ? null : verOf(ver, frame.id));
   const src = assetSrcOfRef(slug, pic.image);
   // 動画：素材の情報（fps・コマ数）があるときだけ再生できる
   const media =
@@ -99,8 +101,9 @@ export function BoardStage({
     const ref = s.composer?.anchor.board;
     return ref && ref.frame.id === frame.id && refMedia(ref.frame) === pic.image ? ref.at : undefined;
   });
+  const scope = videoScope(page, frame.id);
   useDeck({
-    scope: videoScope(page, frame.id),
+    scope,
     clips: media ? [{ ref: videoRef, src, fps: media.fps, frames: media.frames }] : [],
     range: at?.to === undefined ? null : { from: at.from, to: at.to },
   });
@@ -113,18 +116,20 @@ export function BoardStage({
       ? DRAW_TEXT.cannotRead
       : drawState === 'old'
         ? DRAW_TEXT.cannotLatest
-        : pic.current
+        : pic.current && canAttach(frame, pic.image)
           ? null
           : DRAW_TEXT.cannotOlder;
+  // 動画に書けるのは、素材の情報があるときだけ
+  const writable = !pic.video || !!media;
   const ctx = useMemo(
-    () => ({ page: pageName, frame, n: i + 1, image, threads }),
-    [pageName, frame, i, image, threads],
+    () => ({ page: pageName, frame, n: i + 1, image, threads, state, video: !!pic.video }),
+    [pageName, frame, i, image, threads, state, pic.video],
   );
   const vpt = useStageViewport({
     nat,
     resetKey: `${frame.id}|${pic.image}`,
     page,
-    drag: !(drawing && !blocked && !pic.video && tool !== 'select'),
+    drag: !(drawing && !blocked && writable && tool !== 'select'),
   });
   const step = (dir: 'prev' | 'next'): void => useBoardSel.getState().step(dir);
   // 区間の指定（F83）：最新版の、いまの素材だけ
@@ -152,6 +157,7 @@ export function BoardStage({
             type="button"
             key={p.image}
             aria-pressed={p.image === pic.image}
+            disabled={locked}
             title={`${revTitle(p.rev ?? 1)}${p.current ? '（最新）' : ''}`}
             onClick={() => useBoardSel.getState().setVer(frame.id, p.current ? null : p.rev)}
           >
@@ -164,9 +170,12 @@ export function BoardStage({
   return (
     <div className="bd-stage" data-mode={mode}>
       {video && drawing ? <StatusBar view={view} frame={frame} n={i + 1} state={state} /> : null}
-      {/* 動画の上の書き込み（F84）は、まだない：画像を見せているときだけ、道具と印の層を出す */}
-      {drawing && !pic.video ? (
-        <BoardToolbar slug={slug} ctx={ctx} entries={entries.get(frame.id)} blocked={blocked} />
+      {drawing && writable ? (
+        <ComaGate scope={scope} video={!!pic.video}>
+          {(coma) => (
+            <BoardToolbar slug={slug} ctx={{ ...ctx, coma }} entries={entries.get(frame.id)} blocked={blocked} />
+          )}
+        </ComaGate>
       ) : null}
       <Screen video={video} screen={screen}>
         {/* biome-ignore lint/a11y/useSemanticElements: 画像の窓（ドラッグで移動・ホイールで拡大縮小・ダブルクリックで全体 ↔ 等倍）。名前を持つ入れ物（`fieldset` は、枠線・余白の、既定の見た目を持つ）。キーボードは、操作帯のボタンと ← → */}
@@ -187,19 +196,32 @@ export function BoardStage({
             {pic.video ? (
               <VideoFrame videoRef={videoRef} src={src} name={pic.image} alt={frame.title} expect={media} />
             ) : (
-              <>
-                <FrameImage
-                  src={src}
-                  name={pic.image}
-                  alt={frame.title}
-                  size={pic.w && pic.h ? { w: pic.w, h: pic.h } : null}
-                />
-                <BoardMarkLayer entries={entries.get(frame.id)} image={pic.image} size={nat} onPick={onPickThread} />
-                {drawing && !blocked ? (
-                  <BoardDrawLayer slug={slug} ctx={ctx} nat={nat} entries={entries.get(frame.id)} />
-                ) : null}
-              </>
+              <FrameImage
+                src={src}
+                name={pic.image}
+                alt={frame.title}
+                size={pic.w && pic.h ? { w: pic.w, h: pic.h } : null}
+              />
             )}
+            {writable ? (
+              // 動画の印は、止まっていて、表示が印のコマのときだけ
+              <ComaGate scope={scope} video={!!pic.video}>
+                {(coma) => (
+                  <>
+                    <BoardMarkLayer
+                      entries={entries.get(frame.id)}
+                      image={pic.image}
+                      coma={coma}
+                      size={nat}
+                      onPick={onPickThread}
+                    />
+                    {drawing && !blocked ? (
+                      <BoardDrawLayer slug={slug} ctx={{ ...ctx, coma }} nat={nat} entries={entries.get(frame.id)} />
+                    ) : null}
+                  </>
+                )}
+              </ComaGate>
+            ) : null}
           </div>
           <FrameBadge mark={marks.get(frame.id)} onOpen={onPickThread} />
         </div>
@@ -291,4 +313,17 @@ function Screen({
   ) : (
     children
   );
+}
+
+/** 動画の表示のコマ（止まっている間だけ。再生中・画像は undefined）で描く部分：再生中は、毎コマ描き直さない */
+function ComaGate({
+  scope,
+  video,
+  children,
+}: {
+  scope: string;
+  video: boolean;
+  children: (coma: number | undefined) => ReactNode;
+}) {
+  return children(useVideoSel((s) => (video && s.scope === scope && !s.playing ? s.frame : undefined)));
 }

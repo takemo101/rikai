@@ -8,7 +8,7 @@ import type { View } from '../../lib/view';
 import { useBoardSel } from '../../store/boardSel';
 import { type CompositeRequest, compositeFor, compositeKey } from './composite';
 import { DRAW_TEXT } from './drawText';
-import { type SendImage, sendKey, sendPlan } from './sendPlan';
+import { compositeReq, type SendImage, sendKey, sendPlan } from './sendPlan';
 
 /** 印が変わってから、作り直すまでの間（ms：描いている間・続けて直す間に、何度も合成しない） */
 const PREVIEW_DEBOUNCE_MS = 150;
@@ -54,10 +54,8 @@ export function useCompositeUrl(req: CompositeRequest | null, delay: number): Co
 }
 
 function PreviewImage({ slug, img, alt }: { slug: string; img: SendImage; alt: string }) {
-  const req = useMemo<CompositeRequest>(
-    () => ({ slug, image: img.image, entries: img.entries }),
-    [slug, img.image, img.entries],
-  );
+  // `img` は、`sendPlan` の結果（スレッドが変わるまで同じもの）
+  const req = useMemo<CompositeRequest>(() => compositeReq(slug, img), [slug, img]);
   const st = useCompositeUrl(req, PREVIEW_DEBOUNCE_MS);
   if (st.status === 'err')
     return (
@@ -94,14 +92,29 @@ export function SendPreview({ view }: { view: View }) {
       </h4>
       {images.length ? (
         images.map((img) => (
-          <PreviewImage key={sendKey(img)} slug={view.slug} img={img} alt={DRAW_TEXT.previewAlt(i + 1, title)} />
+          <PreviewImage
+            key={sendKey(img)}
+            slug={view.slug}
+            img={img}
+            alt={
+              img.coma === undefined
+                ? DRAW_TEXT.previewAlt(i + 1, title)
+                : DRAW_TEXT.previewFrameAlt(i + 1, title, img.coma)
+            }
+          />
         ))
       ) : (
         <p className="bd-prev-note" data-bd-prev-none="">
           {DRAW_TEXT.previewNone}
         </p>
       )}
-      <p className="bd-prev-note">{images.length ? DRAW_TEXT.previewNote : DRAW_TEXT.previewOrig}</p>
+      <p className="bd-prev-note">
+        {!images.length
+          ? DRAW_TEXT.previewOrig
+          : images.every((img) => !img.entries.length)
+            ? DRAW_TEXT.previewStillNote
+            : DRAW_TEXT.previewNote}
+      </p>
     </section>
   );
 }

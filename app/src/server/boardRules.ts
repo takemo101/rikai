@@ -20,7 +20,15 @@ import {
   sendsMarks,
 } from '../shared/board';
 import { hasMarks, MARKS_PER_FRAME } from '../shared/boardMarks';
-import { type BoardSlot, isVideoBoard, refMedia, shownSlot, slotsOf, stateChanged } from '../shared/boardMedia';
+import {
+  type BoardSlot,
+  isVideoBoard,
+  markFrameOf,
+  refMedia,
+  shownSlot,
+  slotsOf,
+  stateChanged,
+} from '../shared/boardMedia';
 import { int } from '../shared/frame-check';
 import type {
   Anchor,
@@ -69,9 +77,6 @@ export function sameFrameComment(t: Thread, page: string, a: Anchor, text: strin
     refMedia(t.anchor.board.frame) === refMedia(a.board.frame)
   );
 }
-
-/** 印のコマ（`at.mark`、なければ `at.from`）。時刻がなければ（画像）undefined */
-export const markFrameOf = (at: BoardAt | undefined): number | undefined => at && (at.mark ?? at.from);
 
 /**
  * 時刻（`at`）と素材の照合：画像は時刻を持てない・動画への印は `at` が必須・コマ番号は素材のコマ数の中。誤りの文（なければ null）。`w`：文言の頭（`anchor.board`・`threads[0].anchor.board`）

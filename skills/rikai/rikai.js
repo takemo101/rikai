@@ -558,6 +558,7 @@ function lockedErrors(prev, next, states, where) {
   }
   return errs;
 }
+var markFrameOf = (at2) => at2 && (at2.mark ?? at2.from);
 
 // src/shared/diff.ts
 function alignById(prevIds, nextIds) {
@@ -5055,7 +5056,6 @@ function loneUnsentNote(t, page, text) {
 function sameFrameComment(t, page, a, text) {
   return loneUnsentNote(t, page, text) && (!t.resolved || boardLabelOfText(text) === "ok") && !!t.anchor && isFrameWide(t.anchor) && t.anchor.board?.frame.id === a.board?.frame.id && !!a.board && !!t.anchor.board && refMedia(t.anchor.board.frame) === refMedia(a.board.frame);
 }
-var markFrameOf = (at2) => at2 && (at2.mark ?? at2.from);
 function atProblem(slot, at2, marked2, w2) {
   if (!at2) return slot.kind === "video" && marked2 ? `${w2}.at \u304C\u5FC5\u8981\u3067\u3059\uFF08\u52D5\u753B\u3078\u306E\u5370\u306F\u3001\u30B3\u30DE\u3092\u6307\u5B9A\u3057\u307E\u3059\uFF09` : null;
   if (slot.kind === "image") return `${w2}.at \u306F\u3001\u52D5\u753B\u306E\u30B3\u30E1\u30F3\u30C8\u306B\u3060\u3051\u6307\u5B9A\u3067\u304D\u307E\u3059`;

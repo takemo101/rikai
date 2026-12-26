@@ -1,7 +1,7 @@
 // 動画ボード（F82〜F88）の、画面とサーバーが共有する純粋な関数：フレームの素材の枠（`slotsOf`）・いま見せる素材（`shownSlot`）・時刻の表示（`timecode`）・人の状態の変化（`stateChanged`）・固定の検査（`lockedErrors`）。
 // **純粋・依存なし**（`board.ts` は、ここを読む。ここから `board.ts` は、型だけ読む：循環させない）。型・検査・保存の形は `board.ts`。
 import type { Board, BoardAsset, BoardFrame } from './board';
-import type { FrameState } from './types';
+import type { BoardAt, FrameState } from './types';
 
 /** 静止画のフレーム（`sec` を持たない）の、通し再生の表示秒 */
 export const STILL_SEC_DEFAULT = 3;
@@ -103,3 +103,6 @@ export function lockedErrors(
   }
   return errs;
 }
+
+/** 印・送る画像のコマ（`at.mark`、なければ `at.from`）。時刻がなければ（画像）undefined */
+export const markFrameOf = (at: BoardAt | undefined): number | undefined => at && (at.mark ?? at.from);

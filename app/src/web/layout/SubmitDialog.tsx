@@ -4,7 +4,7 @@
 // **画像を作れない**（読み込めない・巨大・canvas が使えない）フレームは、理由を出し、**成功に見える代用品にせず**、「この画像なしで送る」を選ぶまで、送れない。アップロードに失敗したら、送らない（ダイアログは開いたまま。成功した分は `assets/` に残る：参照されないだけ）。
 import { Send } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { readBoard } from '../../shared/board';
+import { BOARD_FRAMES_MAX, readBoard } from '../../shared/board';
 import { useMutations } from '../api/mutations';
 import { type TopicState, topicKey, usePage } from '../api/queries';
 import { queryClient } from '../api/queryClient';
@@ -40,6 +40,8 @@ export function SubmitDialog({ slug, unsent }: SubmitDialogProps) {
   const states = useSendImages(slug ?? '', groups, open);
   const images = groups.flatMap((g) => g.images);
   const pending = images.some((i) => !skipped.has(sendKey(i)) && states.get(sendKey(i))?.status !== 'ok');
+  // サーバーが受ける `boards[]` の上限（超えると 400）：先に知らせる
+  const tooMany = images.filter((i) => !skipped.has(sendKey(i))).length > BOARD_FRAMES_MAX;
   const failed = images.some((i) => !skipped.has(sendKey(i)) && states.get(sendKey(i))?.status === 'err');
 
   const onClose = (e: React.SyntheticEvent<HTMLDialogElement>): void => {
@@ -49,7 +51,7 @@ export function SubmitDialog({ slug, unsent }: SubmitDialogProps) {
   };
 
   const send = async (): Promise<void> => {
-    if (!slug || sending || pending) return;
+    if (!slug || sending || pending || tooMany) return;
     setSending(true);
     try {
       const boards = await uploadSendImages({ slug, images, skipped, attach });
@@ -110,6 +112,11 @@ export function SubmitDialog({ slug, unsent }: SubmitDialogProps) {
             {DRAW_TEXT.sendBlocked}
           </p>
         ) : null}
+        {tooMany ? (
+          <p className="bd-prev-err" role="alert">
+            {DRAW_TEXT.tooMany(BOARD_FRAMES_MAX)}
+          </p>
+        ) : null}
         <div className="dlg-actions">
           <button type="button" value="cancel" className="ghost" onClick={() => ref.current?.close()}>
             キャンセル
@@ -119,7 +126,7 @@ export function SubmitDialog({ slug, unsent }: SubmitDialogProps) {
             id="submitdlg-ok"
             value="ok"
             className="primary"
-            disabled={sending || pending}
+            disabled={sending || pending || tooMany}
             onClick={() => void send()}
           >
             <Send aria-hidden="true" focusable="false" />

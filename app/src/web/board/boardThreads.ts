@@ -15,7 +15,7 @@ import {
   threadSeq,
 } from '../../shared/board';
 import { hasMarks } from '../../shared/boardMarks';
-import { refMedia, shownSlot } from '../../shared/boardMedia';
+import { markFrameOf, refMedia, shownSlot } from '../../shared/boardMedia';
 import { awaitsAnswer } from '../../shared/fresh';
 import type { Anchor, BoardMark, BoardRef, FrameState, Thread } from '../../shared/types';
 import { frameName } from '../lib/boardText';
@@ -195,6 +195,8 @@ export interface MarkEntry {
   tid: string;
   frame: string;
   image: string;
+  /** 動画の印のコマ（画像の印は undefined） */
+  coma: number | undefined;
   no: number | null;
   tone: Tone;
   yours: boolean;
@@ -218,6 +220,7 @@ export function entriesOf(
       tid: t.id,
       frame: at.frame,
       image: refMedia(ref.frame),
+      coma: markFrameOf(ref.at),
       no: boardNo(threads, page, ref.frame.id, t.id),
       tone: threadTone(t),
       yours: yours(t),

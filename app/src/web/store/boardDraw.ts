@@ -4,8 +4,10 @@
 // 組に足せる上限は、`board/draw/tools.ts` の `limitOf`（サーバーと同じ定数）。読むのは `board/` の純粋な計算（向き：store → board。`board/` は値で `store/boardDraw` を読むが、循環しない）。**付箋ピンの文は、組の中の印が持つ**（`text`）：入力カードの欄で入れる（空のままは、送れない）。
 import { create } from 'zustand';
 import type { BoardFrame } from '../../shared/board';
-import type { BoardMark, BoardMarkColor, BoardMarkWidth, Thread } from '../../shared/types';
+import { markFrameOf, refMedia } from '../../shared/boardMedia';
+import type { BoardMark, BoardMarkColor, BoardMarkWidth, FrameState, Thread } from '../../shared/types';
 import { type DrawTool, groupOf, type LimitReason, limitOf, markCountOnFrame, marksAnchor } from '../board/draw/tools';
+import { withRange } from '../board/video/timeAnchor';
 import { useUi } from './ui';
 
 /** 履歴の長さの上限 */
@@ -22,12 +24,18 @@ export interface FrameCtx {
   image: string;
   /** トピックの、すべてのスレッド（印の数の上限を数える） */
   threads: readonly Thread[];
+  /** このフレームの、人の状態（テイク） */
+  state?: FrameState | undefined;
+  /** 動画を描いている */
+  video?: boolean;
+  /** 動画の、描くコマ（一時停止中の表示のコマ）。再生中・画像は undefined */
+  coma?: number | undefined;
 }
 
 interface History {
   /** 履歴が属する入力欄（`composer.id`）。組が空に戻って、入力欄を閉じたあとは null（やり直すと、開き直す） */
   cid: number | null;
-  /** 履歴が属するフレーム・画像（`page\0frame\0image`） */
+  /** 履歴が属するフレーム・画像・コマ（`page\0frame\0image\0coma`） */
   key: string | null;
   undo: BoardMark[][];
   redo: BoardMark[][];
@@ -55,8 +63,8 @@ export const useBoardDraw = create<BoardDrawStore>()((set) => ({
   setWidth: (width) => set({ width }),
 }));
 
-export const frameKeyOf = (ctx: Pick<FrameCtx, 'page' | 'image'> & { frame: { id: string } }): string =>
-  `${ctx.page}\0${ctx.frame.id}\0${ctx.image}`;
+export const frameKeyOf = (ctx: Pick<FrameCtx, 'page' | 'image' | 'coma'> & { frame: { id: string } }): string =>
+  `${ctx.page}\0${ctx.frame.id}\0${ctx.image}\0${ctx.coma ?? ''}`;
 
 // ---- 描いている最中（線）の取り消し ----
 
@@ -78,25 +86,46 @@ export function cancelDragging(): boolean {
 
 // ---- 組（入力欄の印）の読み書き ----
 
-/** いまの入力欄の、このフレーム・画像の組（なければ、空） */
+/** いまの入力欄の、このフレーム・画像（動画はコマ）の組（なければ、空） */
 export function draftOf(ctx: FrameCtx): readonly BoardMark[] {
-  return groupOf(useUi.getState().composer?.anchor, ctx.frame.id, ctx.image) ?? [];
+  return groupOf(useUi.getState().composer?.anchor, ctx.frame.id, ctx.image, ctx.coma) ?? [];
+}
+
+/** 同じ素材の、別のコマに、書きかけの印があれば、そのコマ（なければ undefined） */
+export function otherDraftComa(ctx: FrameCtx): number | undefined {
+  const ref = useUi.getState().composer?.anchor.board;
+  if (!ref?.marks?.length || ref.frame.id !== ctx.frame.id || refMedia(ref.frame) !== ctx.image) return undefined;
+  const coma = markFrameOf(ref.at);
+  return coma === ctx.coma ? undefined : coma;
 }
 
 function setHist(patch: Partial<History>): void {
   useBoardDraw.setState((s) => ({ hist: { ...s.hist, ...patch } }));
 }
 
-/** 組の印を置き換える。空なら、入力欄の対象を閉じる（書きかけの文は残す）。入力欄がなければ、開く。開けなければ false */
+/**
+ * 組の印を置き換える。空なら、入力欄の対象を閉じる（書きかけの文は残す。区間があれば、区間の欄として残す）。入力欄がなければ、開く。開けなければ false。
+ * 動画は、同じ素材の欄の区間を引き継ぎ、印のコマを `at.mark` に持つ
+ */
 function writeDraft(ctx: FrameCtx, marks: readonly BoardMark[]): boolean {
   const ui = useUi.getState();
   const c = ui.composer;
-  const mine = groupOf(c?.anchor, ctx.frame.id, ctx.image);
+  const mine = groupOf(c?.anchor, ctx.frame.id, ctx.image, ctx.coma);
+  const ref = c?.anchor.board;
+  const prev = ref && ref.frame.id === ctx.frame.id && refMedia(ref.frame) === ctx.image ? ref.at : undefined;
   if (marks.length === 0) {
-    if (c && mine) ui.dropComposerTarget();
+    if (!c || !mine || !ref) return true;
+    if (prev?.to === undefined) ui.dropComposerTarget();
+    else {
+      const a = marksAnchor(ctx.frame, ctx.n, [], ctx.state);
+      ui.setComposerAnchor(c.id, { ...a, board: { frame: ref.frame, at: { from: prev.from, to: prev.to } } });
+    }
     return true;
   }
-  const anchor = marksAnchor(ctx.frame, ctx.n, marks);
+  let at: ReturnType<typeof withRange> | undefined;
+  if (ctx.coma !== undefined)
+    at = prev?.to === undefined ? { from: ctx.coma } : withRange({ from: ctx.coma }, prev.from, prev.to, true);
+  const anchor = marksAnchor(ctx.frame, ctx.n, marks, ctx.state, at);
   if (c && mine) {
     ui.setComposerAnchor(c.id, anchor);
     return true;
@@ -111,7 +140,7 @@ const compId = (): number | null => useUi.getState().composer?.id ?? null;
  */
 export function addDraftMark(ctx: FrameCtx, mark: BoardMark): LimitReason | 'blocked' | null {
   const group = draftOf(ctx);
-  const lim = limitOf(group, mark, markCountOnFrame(ctx.threads, ctx.page, ctx.frame.id, ctx.image));
+  const lim = limitOf(group, mark, markCountOnFrame(ctx.threads, ctx.page, ctx.frame.id, ctx.image, ctx.coma));
   if (lim) return lim;
   const key = frameKeyOf(ctx);
   const before = compId();
@@ -136,7 +165,7 @@ export function eraseDraft(ctx: FrameCtx, indexes: ReadonlySet<number>): void {
   const own = h.cid === cid && h.key === key;
   const undo = [...(own ? h.undo : []), [...group]].slice(-HISTORY_MAX);
   writeDraft(ctx, rest);
-  setHist({ cid: rest.length ? cid : null, key, undo: rest.length ? undo : [], redo: [] });
+  setHist({ cid: rest.length ? cid : compId(), key, undo: rest.length || compId() !== null ? undo : [], redo: [] });
 }
 
 /** 付箋ピン（組の `index` 番目）の文。履歴には残さない（文字の入力） */
@@ -170,7 +199,7 @@ export function undoDraft(ctx: FrameCtx): void {
   const undo = h.undo.slice(0, -1);
   const redo = [...h.redo, [...group]];
   writeDraft(ctx, prev);
-  setHist({ cid: prev.length ? cid : null, key, undo, redo });
+  setHist({ cid: prev.length ? cid : compId(), key, undo, redo });
 }
 
 export function redoDraft(ctx: FrameCtx): void {

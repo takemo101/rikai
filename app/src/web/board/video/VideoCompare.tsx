@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Lock } from 'lucide-react';
 import { type CSSProperties, useRef } from 'react';
 import type { Board, BoardFrame } from '../../../shared/board';
 import { shownSlot, slotsOf } from '../../../shared/boardMedia';
-import type { FrameState, Thread } from '../../../shared/types';
+import type { FrameState } from '../../../shared/types';
 import { useMutations } from '../../api/mutations';
 import { assetSrcOfRef } from '../../lib/assetUrl';
 import { BOARD_TEXT, posText } from '../../lib/boardText';
@@ -21,6 +21,7 @@ import { FrameImage } from '../FrameImage';
 import { natOfFrame } from '../viewport';
 import { adoptedToast, COMPARE_TEXT, gotoText } from './compareText';
 import { takeText } from './playerText';
+import { FRAME_STATUS_TEXT } from './statusText';
 import { Timeline } from './Timeline';
 import { Transport } from './Transport';
 import { comaTime, type DeckClip, useDeck } from './useDeck';
@@ -143,7 +144,7 @@ export function VideoCompare({ view, board, frame, i, n, state, entries, onPickT
           {i + 1}. {frame.title}
         </b>
         <span className="bd-chip" data-chip="status">
-          {COMPARE_TEXT.statuses[state?.status ?? 'review']}
+          {FRAME_STATUS_TEXT[state?.status ?? 'review']}
         </span>
       </div>
       {locked ? (
@@ -174,6 +175,7 @@ export function VideoCompare({ view, board, frame, i, n, state, entries, onPickT
                           className="bd-sel"
                           aria-label={k === 0 ? BOARD_TEXT.cmpLeft : BOARD_TEXT.cmpRight}
                           value={s.pic.rev ?? 1}
+                          disabled={locked}
                           onChange={(e) =>
                             useBoardSel.getState().setCmp(frame.id, k === 0 ? 'left' : 'right', Number(e.target.value))
                           }
@@ -216,7 +218,6 @@ export function VideoCompare({ view, board, frame, i, n, state, entries, onPickT
                         )}
                         <PaneMarks
                           entries={entries.get(frame.id)}
-                          threads={view.topic.threads}
                           image={s.pic.image}
                           size={nat}
                           video={s.media}
@@ -303,7 +304,6 @@ export function VideoCompare({ view, board, frame, i, n, state, entries, onPickT
 /** 素材の上の、コメントの印（読むだけ）：静止画はいつでも・動画は、止まっていて、その素材が印のコマのときだけ */
 function PaneMarks({
   entries,
-  threads,
   image,
   size,
   video,
@@ -311,7 +311,6 @@ function PaneMarks({
   onPick,
 }: {
   entries: readonly MarkEntry[] | undefined;
-  threads: readonly Thread[];
   image: string;
   size: { w: number; h: number };
   video: Side['media'];
@@ -322,17 +321,10 @@ function PaneMarks({
   // 再生中は -1（どのコマの印とも合わない）。このペインの動画のコマ番号に直す（短い動画は最後のコマで止まる）
   const coma = useVideoSel((s) =>
     !video || !fps
-      ? null
+      ? undefined
       : s.playing
         ? -1
         : Math.floor(comaTime((s.frame + 0.5) / fps, video.fps, video.frames) * video.fps),
   );
-  const list =
-    coma === null
-      ? entries
-      : entries?.filter((e) => {
-          const at = threads.find((t) => t.id === e.tid)?.anchor?.board?.at;
-          return !!at && (at.mark ?? at.from) === coma;
-        });
-  return <BoardMarkLayer entries={list} image={image} size={size} onPick={onPick} />;
+  return <BoardMarkLayer entries={entries} image={image} coma={coma} size={size} onPick={onPick} />;
 }

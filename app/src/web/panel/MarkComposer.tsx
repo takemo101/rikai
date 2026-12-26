@@ -7,16 +7,19 @@ import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { boardNo } from '../../shared/board';
 import { hasMarks, MARK_KIND_NAME, PIN_TEXT_MAX } from '../../shared/boardMarks';
-import { refMedia } from '../../shared/boardMedia';
+import { markFrameOf, refMedia } from '../../shared/boardMedia';
 import { useMutations } from '../api/mutations';
 import { kindsText } from '../board/commentText';
 import { DRAW_TEXT } from '../board/draw/drawText';
 import { canMerge, mergeTarget } from '../board/draw/tools';
+import { pageStates, stateOf } from '../board/video/frameStates';
+import { TimeChip } from '../board/video/TimeChip';
 import { isModEnter } from '../lib/keys';
 import type { View } from '../lib/view';
 import { type FrameCtx, setPinText } from '../store/boardDraw';
 import { useBoardSel } from '../store/boardSel';
 import { type ComposerState, toast, useUi } from '../store/ui';
+import { useVideoSel } from '../store/videoSel';
 import { usePanel } from './panelContext';
 
 interface Props {
@@ -41,7 +44,10 @@ export function MarkComposer({ view, composer }: Props) {
   const pinsOk = pins.every((i) => (marks[i]?.text ?? '').trim().length > 0);
   const text = draft.trim();
 
-  const prev = ref ? mergeTarget(threads, view.page, ref.frame.id, refMedia(ref.frame)) : null;
+  const coma = markFrameOf(ref?.at);
+  // 区間つきは、まとめない（まとめ先は自分の区間を保つので、いまの区間が消える）
+  const prev =
+    ref && ref.at?.to === undefined ? mergeTarget(threads, view.page, ref.frame.id, refMedia(ref.frame), coma) : null;
   const prevNo = prev && ref ? boardNo(threads, view.page, ref.frame.id, prev.id) : null;
   const mergeable = !!prev && prevNo !== null && canMerge(prev.anchor?.board?.marks ?? [], marks);
   const nextNo =
@@ -56,7 +62,18 @@ export function MarkComposer({ view, composer }: Props) {
         ).length + 1;
 
   const ctx: FrameCtx | null =
-    frame && ref ? { page: view.page, frame, n: idx + 1, image: refMedia(ref.frame), threads } : null;
+    frame && ref
+      ? {
+          page: view.page,
+          frame,
+          n: idx + 1,
+          image: refMedia(ref.frame),
+          threads,
+          state: stateOf(pageStates(view.topic.frames, view.page), frame.id),
+          video: coma !== undefined,
+          coma,
+        }
+      : null;
 
   // 開いたとき（入力欄が替わったとき）・付箋を足したとき：空の付箋の欄、なければ本文の欄へ
   // biome-ignore lint/correctness/useExhaustiveDependencies: 入力欄が替わった・付箋の数が変わったときだけ
@@ -127,6 +144,11 @@ export function MarkComposer({ view, composer }: Props) {
         </span>
         <span className="bd-mhead">{DRAW_TEXT.composerHead(idx + 1, kinds)}</span>
       </div>
+      {ref?.at ? (
+        <div className="vd-chiphead">
+          <TimeChip view={view} composer={composer} idle={false} />
+        </div>
+      ) : null}
       {pins.map((i, k) => (
         <label className="bd-pinfield" key={i}>
           <span>{DRAW_TEXT.pinLabel(k + 1)}</span>
@@ -157,6 +179,7 @@ export function MarkComposer({ view, composer }: Props) {
         placeholder={DRAW_TEXT.commentPlaceholder}
         value={draft}
         onChange={(e) => useUi.getState().setComposerDraft(e.target.value)}
+        onFocus={() => useVideoSel.getState().pause()}
         onKeyDown={(e) => {
           if (isModEnter(e.nativeEvent)) {
             e.preventDefault();

@@ -4,7 +4,7 @@ import { frameName } from '../../lib/boardText';
 import { compositeKey } from './composite';
 import { DRAW_TEXT } from './drawText';
 import { BUSY, type CompositeState, settle } from './SendPreview';
-import { type SendGroup, sendKey } from './sendPlan';
+import { compositeReq, type SendGroup, sendKey } from './sendPlan';
 
 /** ダイアログを開いている間、送る画像のすべてを作り、状態（`sendKey` → `CompositeState`）を返す。閉じる・内容が変わると、結果を捨てる */
 export function useSendImages(
@@ -13,7 +13,7 @@ export function useSendImages(
   on: boolean,
 ): ReadonlyMap<string, CompositeState> {
   const images = useMemo(() => groups.flatMap((g) => g.images), [groups]);
-  const sig = images.map((i) => compositeKey({ slug, image: i.image, entries: i.entries })).join('\n');
+  const sig = images.map((i) => compositeKey(compositeReq(slug, i))).join('\n');
   const [states, setStates] = useState<ReadonlyMap<string, CompositeState>>(new Map());
   // biome-ignore lint/correctness/useExhaustiveDependencies: 内容（署名）が変わったときだけ作り直す
   useEffect(() => {
@@ -25,9 +25,7 @@ export function useSendImages(
     setStates(new Map(images.map((i) => [sendKey(i), BUSY])));
     for (const img of images) {
       const k = sendKey(img);
-      void settle({ slug, image: img.image, entries: img.entries }).then(
-        (s) => alive && setStates((m) => new Map(m).set(k, s)),
-      );
+      void settle(compositeReq(slug, img)).then((s) => alive && setStates((m) => new Map(m).set(k, s)));
     }
     return () => {
       alive = false;
@@ -108,7 +106,13 @@ export function SendSummary({ groups, states, skipped, onSkip }: SummaryProps) {
                 const skip = skipped.has(k);
                 return (
                   <div className="bd-sendchip" key={k}>
-                    {skip ? DRAW_TEXT.skipImageOn : DRAW_TEXT.sendsImage}
+                    {skip
+                      ? DRAW_TEXT.skipImageOn
+                      : img.coma === undefined
+                        ? DRAW_TEXT.sendsImage
+                        : img.entries.length
+                          ? DRAW_TEXT.sendsFrame(img.coma)
+                          : DRAW_TEXT.sendsStill(img.coma)}
                     {st?.status === 'err' || skip ? (
                       <button
                         type="button"

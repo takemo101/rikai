@@ -4,15 +4,13 @@ import { readBase64 } from '../../lib/image';
 import { toast } from '../../store/ui';
 import { compositeFor } from './composite';
 import { DRAW_TEXT } from './drawText';
-import { type SendImage, sendKey } from './sendPlan';
+import { compositeReq, type SendImage, sendKey } from './sendPlan';
 
-/** `submit` の `boards[]` の 1 件：どのフレームの、どの画像に、どの合成画像（`assets/` の名前）を付けるか */
-export interface SubmitBoard {
-  page: string;
-  frame: string;
-  image: string;
-  composite: string;
-}
+/** `submit` の `boards[]` の 1 件：どのフレームの、どの素材（動画はコマ `at`）に、どの画像（`assets/` の名前）を付けるか */
+export type SubmitBoard = { page: string; frame: string; composite: string } & (
+  | { image: string }
+  | { video: string; at: number }
+);
 
 /**
  * `images` のうち、`skipped` でないものを、合成して、アップロードする。失敗（理由はトースト）なら null：呼ぶ側は、ダイアログを開いたまま、送らない。
@@ -33,10 +31,11 @@ export async function uploadSendImages({
   for (const img of images) {
     if (skipped.has(sendKey(img))) continue;
     try {
-      const blob = await compositeFor({ slug, image: img.image, entries: img.entries });
+      const blob = await compositeFor(compositeReq(slug, img));
       const r = await attach({ topic: slug, data: await readBase64(blob) });
       if (!r) return null;
-      boards.push({ page: img.page, frame: img.frame, image: img.image, composite: r.name });
+      const source = img.coma === undefined ? { image: img.image } : { video: img.image, at: img.coma };
+      boards.push({ page: img.page, frame: img.frame, ...source, composite: r.name });
     } catch (e) {
       toast(DRAW_TEXT.imageFail(e instanceof Error ? e.message : String(e)), true);
       return null;

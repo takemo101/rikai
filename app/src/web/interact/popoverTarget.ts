@@ -48,11 +48,13 @@ export function composerSpot(model: DocModel | null, composer: ComposerState): S
     const r = pendingBoard.getBoundingClientRect();
     const bb = marksBox(composer.anchor.board.marks ?? []);
     if (!bb) return hull([r]);
+    // 動画：印の下にはタイムライン・操作帯がある。下端を舞台の下端まで伸ばして、カードを帯に重ねない
+    const screen = pendingBoard.closest('.vd-screen')?.getBoundingClientRect();
     return {
       left: r.left + bb[0] * r.width,
       top: r.top + bb[1] * r.height,
       right: r.left + bb[2] * r.width,
-      bottom: r.top + bb[3] * r.height,
+      bottom: screen?.bottom ?? r.top + bb[3] * r.height,
     };
   }
   if (ratio) {
