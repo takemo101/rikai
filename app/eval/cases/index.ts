@@ -25,6 +25,10 @@ import { slidesCreate } from './slides-create';
 import { slidesKeepMd } from './slides-keep-md';
 import { slidesQuiz } from './slides-quiz';
 import { slidesRevise } from './slides-revise';
+import { videoCreate } from './video-create';
+import { videoLocked } from './video-locked';
+import { videoRedo } from './video-redo';
+import { videoTime } from './video-time';
 
 export const CASES: readonly EvalCase[] = [
   explain,
@@ -52,4 +56,8 @@ export const CASES: readonly EvalCase[] = [
   boardMarks,
   boardLabel,
   boardKeepMd,
+  videoCreate,
+  videoTime,
+  videoRedo,
+  videoLocked,
 ];

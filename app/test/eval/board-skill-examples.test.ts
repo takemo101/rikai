@@ -9,7 +9,9 @@ import { afterEach, describe, test } from 'vitest';
 import { createActions } from '../../src/server/actions';
 import { createAgent } from '../../src/server/agent';
 import { createStore } from '../../src/server/store';
+import { M4A_HEAD } from '../support/audio-fixtures';
 import { solidPng } from '../support/png';
+import { VIDEO_FIXTURES as V } from '../support/video-fixtures';
 
 const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'skills', 'rikai');
 const read = (file: string): string => fs.readFileSync(path.join(SKILL_DIR, file), 'utf8');
@@ -217,5 +219,94 @@ describe('poll-output.md の「ボードのコメント」の出力の例は、�
     assert.equal(fb.status, 'feedback');
     if (fb.status !== 'feedback') return;
     assert.deepEqual(JSON.parse(JSON.stringify(fb.items[0]?.anchor).replaceAll(s.dir, '<project>')), sample);
+  });
+});
+
+describe('動画ボードの例（board.md・poll-output.md）は、本物の new・apply・pull と同じ', () => {
+  const videoNew = BOARD_MD.slice(BOARD_MD.indexOf('### 動画ボードの例'));
+  const input = /<<'JSON'\n([\s\S]*?)\nJSON\n```/.exec(videoNew)?.[1] as string;
+  const applyInput = JSON.parse(fenced(videoNew, /^```json\n\{\n {2}"round": 1,/m));
+  const applyOutput = JSON.parse(fenced(videoNew, /^```text\n\{"ok": true,/m));
+
+  /** `new` の例に作り物の素材を置いて版にし、例の説明どおりに状態を変え、コメントを 2 件送る */
+  function sent() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rikai-video-example-'));
+    dirs.push(dir);
+    const store = createStore(dir);
+    const actions = createActions(store, {});
+    const agent = createAgent(store);
+    store.newTopic('mv', '雨上がりの MV', '作り物の資料', input, 'board');
+    const assets = path.join(dir, '.rikai', 'mv', 'assets');
+    const put = (name: string, data: Buffer): void => fs.writeFileSync(path.join(assets, name), data);
+    put('s1-drop.mp4', V.cfr24A.data);
+    put('s2-signal-a.mp4', V.cfr24A.data);
+    put('s2-signal-b.mp4', V.cfr24B.data);
+    put('s3-stairs.png', Buffer.from(solidPng(64, 36, [20, 30, 40])));
+    put('song.m4a', M4A_HEAD);
+    agent.cmdApply('mv', { revisions: [{ page: 'root', board: JSON.parse(input) }] });
+    const state = (frame: string, status: string, take?: string): void => {
+      actions.frameState({ topic: 'mv', page: 'root', version: 2, frame, status, take } as never);
+    };
+    state('drop', 'adopted');
+    state('signal', 'review', 'B');
+    state('stairs', 'redo');
+    const comment = (label: string, board: object, text: string): void => {
+      actions.comment({ topic: 'mv', page: 'root', version: 2, anchor: { ...blank, label, board }, text } as never);
+    };
+    comment(
+      'フレーム 2：水たまりの信号',
+      {
+        frame: { id: 'signal', video: 's2-signal-b.mp4', take: 'B' },
+        at: { from: 12, to: 36, mark: 24 },
+        marks: [
+          {
+            ...rect,
+            points: [
+              [0.1, 0.2],
+              [0.4, 0.6],
+            ],
+          },
+        ],
+      },
+      'ここで信号が急に変わる',
+    );
+    comment(
+      'フレーム 1：雨どいの雫',
+      { frame: { id: 'drop', video: 's1-drop.mp4' }, at: { from: 30 } },
+      'この雫の動きは好きです',
+    );
+    const image = (rgb: [number, number, number]): string =>
+      actions.attach({ topic: 'mv', data: Buffer.from(solidPng(64, 36, rgb)).toString('base64') }).name;
+    actions.submit({
+      topic: 'mv',
+      boards: [
+        { page: 'root', frame: 'signal', video: 's2-signal-b.mp4', at: 24, composite: image([200, 200, 200]) },
+        { page: 'root', frame: 'drop', video: 's1-drop.mp4', at: 30, composite: image([90, 200, 200]) },
+      ],
+    } as never);
+    return { dir, assets, put, agent };
+  }
+
+  test('poll の出力の例（at・time・composite・still・states・locked）', () => {
+    const md = read('references/poll-output.md');
+    const sample = JSON.parse(fenced(md, /^```json\n\{\n {2}"pages": \{/m, md.indexOf('### 動画ボードのコメント')));
+    const s = sent();
+    const fb = s.agent.peek('mv');
+    assert.equal(fb.status, 'feedback');
+    if (fb.status !== 'feedback') return;
+    const { pages, items, states, locked } = fb;
+    const actual = JSON.parse(JSON.stringify({ pages, items, states, locked }).replaceAll(s.dir, '<project>'));
+    // 送る画像の名前は中身のハッシュ：例と同じ中身なので、そのまま一致する
+    assert.deepEqual(actual, sample);
+  });
+
+  test('apply の例が通り、出力は例と同じ。固定中の題を変えると、何も書かれず断られる', () => {
+    const s = sent();
+    s.put('s2-signal-b-v2.mp4', V.moovEnd.data);
+    s.put('s3-stairs-v2.png', Buffer.from(solidPng(64, 36, [60, 30, 40])));
+    const bad = structuredClone(applyInput);
+    bad.revisions[0].board.frames[0].title = '雫';
+    assert.throws(() => s.agent.cmdApply('mv', bad), /採用して固定しています。title を変えられません/);
+    assert.deepEqual(s.agent.cmdApply('mv', applyInput), applyOutput);
   });
 });
