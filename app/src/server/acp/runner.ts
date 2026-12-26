@@ -521,6 +521,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       disconnect();
     }
     request?.settle(null);
+    log.settle();
     if (error) failed = job;
     if (job.kind === 'round') {
       release(job.slug);

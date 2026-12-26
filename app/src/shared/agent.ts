@@ -35,7 +35,8 @@ export type AgentActivity =
       /** ほかの道具の入力（コマンドなど） */
       input: string | null;
       output: string | null;
-      state: 'running' | 'done' | 'failed';
+      /** ended は、仕事が終わったのに、結果の知らせが来なかったもの */
+      state: 'running' | 'done' | 'failed' | 'ended';
     };
 
 export interface AgentChoice {

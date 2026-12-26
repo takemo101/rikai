@@ -113,6 +113,24 @@ async function prompt(text) {
     say('ほかは書けませんでした');
     return 'end_turn';
   }
+  if (act === 'dangling') {
+    // 終わりの知らせを出さない道具
+    update({ sessionUpdate: 'tool_call', toolCallId: 'd1', kind: 'execute', title: 'ls', status: 'in_progress' });
+    say('返事は書きません');
+    return 'end_turn';
+  }
+  if (act === 'permit') {
+    // 新しい資料は、コマンドの許可を聞いてから作る（e2e：新規 → 許可 → トピック → コメント → 返信）
+    if (!round) {
+      await ask({ toolCallId: 'c1', kind: 'execute', title: 'wc', rawInput: { command: 'wc -l src/a.ts' } });
+      await tool('rikai_guide', {});
+      await tool('rikai_new', { topic: 'fresh-doc', title: '新しい資料', body: '# 新しい資料\n\n本文です。\n' });
+      return 'end_turn';
+    }
+    const feedback = JSON.parse((await tool('rikai_feedback', {})).body);
+    await tool('rikai_apply', reply(slug, feedback.items));
+    return 'end_turn';
+  }
   if (act === 'ask') {
     const asked = [
       ['edit', { toolCallId: 'e1', kind: 'edit', title: 'src/a.ts', locations: [{ path: 'src/a.ts' }] }],

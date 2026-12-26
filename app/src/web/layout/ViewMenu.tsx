@@ -3,11 +3,12 @@
 // スライドのあるページでは、「PowerPoint の書体」（`ページのまま`｜`Google スライド向け`：F75。`ui.pptxFont`）の項目を足す：本文の見え方ではないので、「既定に戻す」の下に置く（戻す対象ではない）。「PowerPoint で保存」のボタンと同じ条件〔`pptx` が渡されたとき〕で、窓の幅によらず出す。
 // 開く：ボタンを押す（焦点は、選んでいる幅のラジオへ）。閉じる：Esc（焦点は、ボタンへ戻る）・外を押す・Tab で外へ出る・もう一度ボタンを押す。
 // 位置は、窓に固定（上のバーのすぐ下・右寄せ）：ボタンが、狭い窓で、左寄りでも、はみ出さない。非モーダル（本文は、開いたままでも、触れる：幅を変えながら、本文を見られる）。
-import { Bot, FileDown, Maximize2, Presentation, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Bot, FileDown, Maximize2, Presentation, RotateCcw, SlidersHorizontal, SunMoon } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { isImeKey } from '../lib/keys';
 import { useOutsideClose } from '../lib/outside';
 import { PPTX_FONT_CHOICES, PPTX_FONT_LABEL } from '../lib/pptxFont';
+import { nextTheme, THEME_LABEL } from '../lib/theme';
 import { VIEW_CHOICES, VIEW_LABEL, type ViewPrefs } from '../lib/viewPrefs';
 import { useUi } from '../store/ui';
 import { busyOf, type ExportButton } from './exportButton';
@@ -33,6 +34,7 @@ export function ViewMenu({
 }) {
   const view = useUi((s) => s.ui.view);
   const pptxFont = useUi((s) => s.ui.pptxFont);
+  const theme = useUi((s) => s.ui.theme);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -170,6 +172,17 @@ export function ViewMenu({
             >
               <Bot aria-hidden="true" focusable="false" />
               画面の AI
+            </button>
+          ) : null}
+          {agent ? (
+            // 狭い窓で AI が動いている間は、上のバーの外観のボタンの場所を、札が使う（`agent.css`）。その間の切り替えは、ここから
+            <button
+              type="button"
+              className="ghost small viewtheme"
+              onClick={() => useUi.getState().setTheme(nextTheme(theme))}
+            >
+              <SunMoon aria-hidden="true" focusable="false" />
+              外観：{THEME_LABEL[theme]}
             </button>
           ) : null}
           {canMax ? (

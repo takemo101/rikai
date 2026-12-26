@@ -39,6 +39,8 @@ export interface ActivityLog {
   tool(call: ToolCall, isRikai: boolean): void;
   /** rikai の道具が呼ばれた。返り値に結果を渡す */
   rikai(name: string, said: ToolSaid): ToolDone;
+  /** 仕事が終わった：結果の来ないままの道具を「実行中」に残さない */
+  settle(): void;
 }
 
 export function createActivityLog(): ActivityLog {
@@ -127,6 +129,9 @@ export function createActivityLog(): ActivityLog {
       if (known === undefined) unannounced.push({ id, name });
       patch(id, next);
       return (ok, output) => patch(id, { state: ok ? 'done' : 'failed', output: orNull(output) });
+    },
+    settle() {
+      entries = entries.map((e) => (e.kind === 'tool' && e.state === 'running' ? { ...e, state: 'ended' } : e));
     },
   };
 }

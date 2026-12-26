@@ -76,17 +76,26 @@ dialog .ag-req-detail { max-height: 40vh; margin: 0; }
 #side button.ag-newbtn { flex: none; margin: 0 8px 8px; min-height: 28px; }
 .ag-newbtn svg.lucide { width: 14px; height: 14px; }
 #article button.ag-newbtn { display: flex; margin-top: 16px; }
-button.viewagent { display: none; align-self: flex-start; min-height: 26px; }
-.viewagent svg.lucide { width: 14px; height: 14px; }
+button.viewagent, button.viewtheme { display: none; align-self: flex-start; min-height: 26px; }
+.viewagent svg.lucide, .viewtheme svg.lucide { width: 14px; height: 14px; }
 
 @media (max-width: 900px) {
   .ag-chip-name { display: none; }
   .ag-chip-st::before { content: none; }
 }
 @media (max-width: 560px) {
-  button.ag-chip { padding-left: 5px; padding-right: 5px; }
-  .ag-chip:not(.ag-asking) .ag-chip-t { display: none; }
+  /* 札は印だけ（名前と状態は aria-label・title）。状態は、色と角の字（作業中「…」・許可待ち「?」・失敗「!」）で見せる */
+  button.ag-chip { position: relative; box-sizing: border-box; flex: none; width: 26px; justify-content: center; padding-left: 0; padding-right: 0; }
+  .ag-chip .ag-chip-t { display: none; }
+  button.ag-chip::after { position: absolute; top: -2px; right: -1px; min-width: 11px; border-radius: 6px; background: var(--paper); font-size: 10px; font-weight: 700; line-height: 11px; }
+  button.ag-chip.ag-working::after { content: "…"; color: var(--accent); }
+  button.ag-chip.ag-asking::after { content: "?"; color: var(--warn); }
+  button.ag-chip.ag-failed::after { content: "!"; color: var(--err); }
   /* 上のバーは 1 行：用のないとき（未選択・待機中）の札は置かず、「表示」のメニューから開く */
   button.ag-chip.ag-off, button.ag-chip.ag-idle { display: none; }
+  #agent-menu { display: contents; } /* 札を置かないとき、空の包みが、すき間（gap）を取らない */
   button.viewagent { display: inline-flex; }
+  /* 用のある札は、外観のボタンと入れ替わる（題・状態の札の幅を奪わない）。外観は「表示」のメニューから */
+  #top:has(button.ag-chip:not(.ag-off, .ag-idle)) #btn-theme { display: none; }
+  #app:has(button.ag-chip:not(.ag-off, .ag-idle)) button.viewtheme { display: inline-flex; }
 }

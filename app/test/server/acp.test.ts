@@ -254,6 +254,15 @@ describe.skipIf(!agentSupported)('画面から動かすエージェント', () =
     expect(t.seen().filter(([m]) => m === 'session/prompt')).toHaveLength(2);
   });
 
+  test('仕事が終わったら、結果の来なかった道具を「実行中」に残さない', async () => {
+    const t = await setup('dangling');
+    await t.select();
+    await t.call('POST', '/api/agent/new', { request: '作って' });
+    await t.until('failed');
+    const states = (await t.view()).log.flatMap((e) => (e.kind === 'tool' ? [e.state] : []));
+    expect(states).toEqual(['ended']);
+  });
+
   test('道具は、いまの仕事の範囲だけに書く：別のトピック・違う round・新しい資料は断り、何も書かない', async () => {
     const t = await setup('overreach');
     makeTopic(t.p);

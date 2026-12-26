@@ -1,5 +1,5 @@
 // していること。エージェントの文・道具の入出力は非信頼：すべてテキストとして描く（HTML にも Markdown にもしない）。
-import { Check, LoaderCircle, X } from 'lucide-react';
+import { Check, LoaderCircle, Minus, X } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
 import type { AgentActivity } from '../../shared/agent';
 
@@ -7,6 +7,7 @@ const STATE = {
   running: { Icon: LoaderCircle, label: '実行中' },
   done: { Icon: Check, label: '完了' },
   failed: { Icon: X, label: '失敗' },
+  ended: { Icon: Minus, label: '終了（結果なし）' },
 } as const;
 
 export function AgentLog({ entries }: { entries: readonly AgentActivity[] }) {

@@ -2236,6 +2236,7 @@ AI は、これらを合格にしない。
 | 確認すること | 期待 |
 |---|---|
 | **実際の Claude Code で、`/rikai` を使って通す** | `install.sh` のあと、Claude Code を開き直すと `/rikai` が使える。依頼 → 資料の生成 → URL → ブラウザでコメント → Submit → **`rikai poll`（バックグラウンド）の終了で、Claude が再開する** → 返信と新版が出る。`poll` を、再度起動する |
+| **画面のエージェント（F89〜F92）を実機で使う** | `rikai open` → 「新しい資料」→ コメント → 返信。agy・omp・OpenCode・pi・Grok でも、許可の確認・止める・再起動後の続き・モデルの選びが動く。`npm install -g --install-links github:takemo101/rikai` で `rikai` が使える |
 | 実際のマウス・キーボードでの操作 | ⌘/Ctrl＋Enter での追加・ダイアログ。（文のドラッグ選択と「＋」は、利用者が、実際のマウスで確認した：SPEC F3・F4） |
 | 画面の改善の確認（利用者の画面で） | コメントの番号（F22。図・表・コードの番号が、見えること）・光る・入力中のオレンジ・入力欄の位置。左の一覧をしまう・右の幅を変える（F23。ドラッグ・「☰」・「広くする」）・再読み込みで設定が残ること |
 | 画像の添付（利用者の画面で。F24） | 実際のスクリーンショットの貼り付け（⌘/Ctrl＋V）・ドラッグ＆ドロップ・ファイル選択。AI が、画像を読んで答えること |
@@ -2859,6 +2860,16 @@ F78〜F80 の行は、2026-12-17（6 回目の見直し）に足した（出ど�
 - **全体の試験・e2e（最終のツリー）**：Vitest 316 ファイル・4125 件通過。e2e（Chrome for Testing 150.0.7871.24・1 回）：1314 通過・4 スキップ・2 失敗（`page-frame-hit:422`・`slide-comments:446`。`--repeat-each 3` の単独で 6/6 通過）。システムの Chrome 159 で流した 1 回は 30 件が失敗した（うち 22 件は `page-bridge` で Chrome が `has_site_` で落ちた。固定版の 150 では通る）。
 - **既知の不安定**：`board-comments` の「ワンクリックのラベル」は、システムの Chrome 159 では変更前のビルドでも落ちる（固定版の 150 の全体の 1 回では通過）。
 - **未確認（人の確認待ち）**：Safari・Firefox・Windows・Linux・画面のある Chrome・**音の出る曲を実機で聞くこと**・**実際の Claude Code が `/rikai` で動画ボードを作り、直す通し**・大きい素材の書き出し・実際の日本語入力。利用者の承認：**まだ**。
+
+### 画面のエージェント（F89〜F92）の実装の検証（0.7.0）（2026-12-27）
+
+**対象**：画面のエージェント。要件は [agent.md](features/agent.md)。作り物の内容・一時のプロジェクトで。
+
+- **着手前の実測（S0。2026-12-26。macOS・OS の制限なし）**：claude・codex・omp・OpenCode・pi・grok・agy を、偽の MCP サーバーと罠つきの偽プロジェクトで動かした。セッションを開くだけでプロジェクトの設定のコードが動くもの（Claude：`settingSources:["user"]` で止まる／OpenCode：`OPENCODE_DISABLE_PROJECT_CONFIG=1` で止まる／Codex：`.codex/config.toml` の MCP と rules の allow は止められない）、ルール文がないと道具を使わず rikai スキル・`rikai.js` を使うもの、確認を出さずにファイルを読むもの（Codex は外・`.env` も。grok は利用者の always-approve が効く）があった。結果は [ADR-0112](decisions/0112-agent-permissions-and-sandbox.md) に反映した。
+- **実機（S3。runner を通した実行。macOS）**：Claude Code は、新しい資料 15 秒・コメントの返信 9 秒で、round が `handled`・引き渡しの印なし・会話の番号を保存。コメントに書いたシェルのコマンドは実行されず、範囲外と返信した。`wc` は確認なし・`cat .env` は `Operation not permitted`・`touch` は確認が出て拒否（ファイルはできない）。Codex は、こちらの Seatbelt の中で自分の Seatbelt を重ねられず（`sandbox_apply: Operation not permitted`）、コマンドごとに確認が出て、許可するとこちらの制限の中で動いた（`.env` は読めないまま。新しい資料 57 秒・確認 3 回）。
+- **画面（S4・S5。偽のエージェントと本物の S3 サーバー。実際の Chrome）**：新しい資料→許可→トピックへ移る→コメント→返信、返信せずに終わった round の失敗表示。狭い窓（560・420・360px）で、動いている札が題と状態の札の幅を変えないこと。これは e2e `agent.spec.ts`。
+- **最終のツリー**：`format`・`lint`（既存の info 1 件）・`typecheck`・`build`・Vitest 320 ファイル・4169 件通過。e2e は関係する spec（`agent`・`shell`・`turn`・`download`・`theme`・`view-prefs`・`stable-port`・`docbar-layout`・`ux-small`。Chrome for Testing 150.0.7871.124）103 件通過。**e2e の全体は、流していない**。
+- **未確認（人の確認待ち）**：agy・omp・OpenCode・pi・Grok を runner を通して動かすこと（pi は偽のエージェントだけ）・実エージェントでの再起動後の続き・モデルと深さの選び・止める／Linux／サンドボックスの中から起こしたサーバー／`bin` での global install／Safari・Firefox／人が画面で実際に使うこと。**残る穴**：git の履歴や別名の複製にある秘密は読める。
 
 ## 更新の扱い
 
