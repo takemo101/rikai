@@ -137,6 +137,7 @@ test('止めて印→送る：印は印のコマだけに出る。送る画像�
   await composer.locator('textarea').fill('雫の形');
   await composer.getByRole('button', { name: 'コメントを追加' }).click();
   await expect(ui(page).threads).toHaveCount(2);
+  await page.locator('details[data-bd-prev] > summary').click();
   await expect(page.locator('[data-bd-prev-img]')).toBeVisible();
 
   await ui(page).submit.click();

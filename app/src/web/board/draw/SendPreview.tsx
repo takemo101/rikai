@@ -3,6 +3,7 @@
 // **元の画像は、変えない**：その 1 行を、常に出す。失敗（画像を読めない・巨大・canvas が使えない）は、成功に見える代用品にせず、理由を出す。印のないフレームは、「画像は送りません（印がないため）」。
 import { Image as ImageIcon, Send } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { isVideoBoard } from '../../../shared/boardMedia';
 import { readDataUrl } from '../../lib/image';
 import type { View } from '../../lib/view';
 import { useBoardSel } from '../../store/boardSel';
@@ -67,7 +68,10 @@ function PreviewImage({ slug, img, alt }: { slug: string; img: SendImage; alt: s
   return <img className="bd-prev-img" data-bd-prev-img="" src={st.url} alt={alt} />;
 }
 
-/** 右のパネルの「送る画像のプレビュー」：いま選んでいるフレームの、未送信の印を重ねた画像 */
+/**
+ * 右のパネルの「送る画像のプレビュー」：いま選んでいるフレームの、未送信の印を重ねた画像。
+ * 動画のあるボードは、時刻の入力欄を下へ押し出さないように、**送る画像がなければ出さず、あるときは畳んで置く**。
+ */
 export function SendPreview({ view }: { view: View }) {
   const cur = useBoardSel((s) => (s.key === view.key ? s.cur : null));
   const board = useBoardSel((s) => (s.key === view.key ? s.board : null));
@@ -79,17 +83,21 @@ export function SendPreview({ view }: { view: View }) {
   const i = board && cur ? board.frames.findIndex((f) => f.id === cur) : -1;
   const title = board?.frames[i]?.title ?? '';
   const images = group?.images ?? [];
-  return (
-    <section className="bd-prev" data-bd-prev="" aria-label={DRAW_TEXT.previewHead}>
-      <h4 className="bd-prev-h">
-        <ImageIcon aria-hidden="true" focusable="false" />
-        {DRAW_TEXT.previewHead}
-        {images.length ? (
-          <span className="bd-prev-tone">
-            <Send aria-hidden="true" focusable="false" /> {DRAW_TEXT.stateUnsent}
-          </span>
-        ) : null}
-      </h4>
+  const video = board !== null && isVideoBoard(board);
+  if (video && !images.length) return null;
+  const head = (
+    <>
+      <ImageIcon aria-hidden="true" focusable="false" />
+      {DRAW_TEXT.previewHead}
+      {images.length ? (
+        <span className="bd-prev-tone">
+          <Send aria-hidden="true" focusable="false" /> {DRAW_TEXT.stateUnsent}
+        </span>
+      ) : null}
+    </>
+  );
+  const body = (
+    <>
       {images.length ? (
         images.map((img) => (
           <PreviewImage
@@ -115,6 +123,17 @@ export function SendPreview({ view }: { view: View }) {
             ? DRAW_TEXT.previewStillNote
             : DRAW_TEXT.previewNote}
       </p>
+    </>
+  );
+  return video ? (
+    <details className="bd-prev" data-bd-prev="">
+      <summary className="bd-prev-h">{head}</summary>
+      {body}
+    </details>
+  ) : (
+    <section className="bd-prev" data-bd-prev="" aria-label={DRAW_TEXT.previewHead}>
+      <h4 className="bd-prev-h">{head}</h4>
+      {body}
     </section>
   );
 }
