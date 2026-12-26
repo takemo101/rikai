@@ -1,6 +1,6 @@
 // 左の一覧（`#side`）：理解の対象（トピック：`TopicList.tsx`）と、開いているトピックのページの木・見ているページの見出しの目次（`Outline.tsx`）。
 // **左の一覧全体が、1 つのスクロール**（トピックの一覧の中で、別にスクロールしない）：トピックが多くても、グループ・「ほか n 件を表示」・絞り込みで収める。3 つの節は、見出しを押して、畳める（`SectionHead.tsx`）。
-import { CornerDownRight, FileText, LayoutGrid, Workflow } from 'lucide-react';
+import { CornerDownRight, FileText, LayoutGrid, Plus, Workflow } from 'lucide-react';
 import { VERSION } from '../../shared/version';
 import type { TopicSummary } from '../api/queries';
 import { hrefOf } from '../lib/route';
@@ -21,14 +21,17 @@ export interface SideNavProps {
   currentSlug: string | null;
   /** 取得済みのトピックと、見ているページ（なければ null：ページの木は、出さない） */
   view: View | null;
+  /** 画面のエージェントが使える：一覧の上に「新しい資料」を出す */
+  canCreate?: boolean;
 }
 
-export function SideNav({ topics, currentSlug, view }: SideNavProps) {
+export function SideNav({ topics, currentSlug, view, canCreate = false }: SideNavProps) {
   const slideList = useShowSlideList(view?.key ?? ''); // スライド表示のとき：「見出し」の位置に、スライドの一覧（F73）
   const flowList = !!view && isFlowPage(view); // フローのページ：「見出し」の位置に、カードの一覧（F77）
   const boardList = !!view && isBoardPage(view); // ボードのページ：「見出し」の位置に、フレームの一覧（F78）
   return (
     <aside id="side" aria-label="左の一覧（トピック・ページ・見出し）">
+      {canCreate ? <NewDocButton /> : null}
       <TopicList topics={topics} currentSlug={currentSlug} view={view} />
       {view ? <PageTree view={view} /> : null}
       {view ? (
@@ -47,6 +50,16 @@ export function SideNav({ topics, currentSlug, view }: SideNavProps) {
         {`v${VERSION}`}
       </div>
     </aside>
+  );
+}
+
+/** 「新しい資料」のダイアログを開く（左の一覧の上・トピックがないときの案内） */
+export function NewDocButton() {
+  return (
+    <button type="button" className="ghost ag-newbtn" onClick={() => useUi.getState().openDialog('new')}>
+      <Plus aria-hidden="true" focusable="false" />
+      新しい資料
+    </button>
   );
 }
 

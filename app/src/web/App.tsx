@@ -1,5 +1,10 @@
 // 画面の全体（シェル・ルーティング・更新）。本文・番号の層・右のパネル・入口の部品を、決まった DOM の場所に置く（contracts.ts）。
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import { AgentChip } from './agent/AgentChip';
+import { NewDocDialog } from './agent/NewDocDialog';
+import { PermissionDialog } from './agent/PermissionDialog';
+import { useFollowCreated } from './agent/useFollowCreated';
+import { useAgent } from './api/agent';
 import { useServerEvents } from './api/events';
 import { usePage, useTopic, useTopics } from './api/queries';
 import { BoardView } from './board/BoardView';
@@ -20,7 +25,7 @@ import { MaxChrome } from './layout/MaxChrome';
 import { NOTICE, Notice } from './layout/Notice';
 import { Resizer } from './layout/Resizer';
 import { PptxProgress } from './layout/SavePptx';
-import { SideNav } from './layout/SideNav';
+import { NewDocButton, SideNav } from './layout/SideNav';
 import { SideResizer } from './layout/SideResizer';
 import { SubmitDialog } from './layout/SubmitDialog';
 import { serverStatus } from './layout/status';
@@ -59,6 +64,8 @@ export function App() {
   const topicQ = useTopic(topics && route && !unsupported ? route.slug : null);
   const view = buildView(route, topicQ.data);
   const status = serverStatus([topicsQ.error, topicQ.error]);
+  const { agent, pending: agentPending } = useAgent(route?.slug ?? null);
+  useFollowCreated(agent);
   const compare = useUi((s) => s.compare);
   const max = useUi((s) => s.max);
   const maxDrawer = useUi((s) => s.drawer);
@@ -115,7 +122,14 @@ export function App() {
   // 本文の場所：案内（トピックなし・読めない形式）・本文・読み込み中（新しい本文が届くまでは、前の本文を、そのまま見せる）
   let notice: string | null = null;
   if (!topics) notice = '';
-  else if (!route) notice = firstSupported ? '' : topics.length ? NOTICE.onlyUnsupported : NOTICE.noTopics;
+  else if (!route)
+    notice = firstSupported
+      ? ''
+      : topics.length
+        ? NOTICE.onlyUnsupported
+        : agent
+          ? NOTICE.noTopicsWithAgent
+          : NOTICE.noTopics;
   else if (target?.unsupported) notice = NOTICE.unsupported(target.title);
 
   const held = useRef<ArticleProps | null>(null);
@@ -147,7 +161,8 @@ export function App() {
   // 版を並べて比べているとき（F44）：本文の代わりに、比べる画面。通常の本文（`Article`）は、外す（枠は、閉じるときに、橋から外れる）。コメントの入口・番号の層・右のコメントは、出さない（読み取り専用）
   const comparing = notice === null && !!compare && !!view;
   let body: ReactNode;
-  if (notice !== null) body = <Notice text={notice} />;
+  if (notice !== null)
+    body = <Notice text={notice}>{notice === NOTICE.noTopicsWithAgent ? <NewDocButton /> : null}</Notice>;
   else if (compare && view) body = <CompareView view={view} compare={compare} />;
   else if (held.current && flowShown) body = <FlowView key={pageKeyOf(held.current.view)} {...held.current} />;
   else if (held.current && boardShown) body = <BoardView key={pageKeyOf(held.current.view)} {...held.current} />;
@@ -183,9 +198,16 @@ export function App() {
           status={status}
           save={{ text: pageQ.data, failed: pageQ.isError }}
           aiNote={(!unsupported && target?.aiNote) || null}
+          agentChip={agent ? <AgentChip agent={agent} slug={view?.slug ?? null} /> : null}
+          copyHint={!agentPending && !agent?.selected}
         />
         <MaxChrome view={view} />
-        <SideNav topics={topics ?? []} currentSlug={target && !unsupported ? target.slug : null} view={view} />
+        <SideNav
+          topics={topics ?? []}
+          currentSlug={target && !unsupported ? target.slug : null}
+          view={view}
+          canCreate={!!agent}
+        />
         <main id="doc">
           <ClosedBar view={view} />
           <DocBar view={view} />
@@ -209,6 +231,12 @@ export function App() {
       <Toast />
       <SubmitDialog slug={view?.slug ?? null} unsent={view?.topic.unsent ?? 0} />
       <EndDialog slug={view?.slug ?? null} />
+      {agent ? (
+        <>
+          <NewDocDialog agent={agent} />
+          <PermissionDialog agent={agent} />
+        </>
+      ) : null}
     </>
   );
 }

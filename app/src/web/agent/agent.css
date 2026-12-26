@@ -1,0 +1,92 @@
+/* 画面のエージェント（札・欄・新しい資料・許可の確認） */
+#agent-menu { flex: none; display: inline-flex; }
+button.ag-chip { max-width: min(240px, 26vw); min-height: 24px; }
+.ag-chip svg.lucide { flex: none; width: 14px; height: 14px; }
+.ag-chip-t { display: inline-flex; min-width: 0; }
+.ag-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ag-chip-st { flex: none; color: var(--muted); }
+.ag-chip-st::before { content: "・"; }
+button.ag-chip.ag-working svg.lucide { color: var(--accent); }
+button.ag-chip.ag-asking { border-color: var(--warn); }
+button.ag-chip.ag-failed { border-color: var(--err); }
+.ag-asking .ag-chip-st, .ag-asking svg.lucide, .ag-state.ag-asking { color: var(--warn); font-weight: 600; }
+.ag-failed .ag-chip-st, .ag-failed svg.lucide, .ag-state.ag-failed { color: var(--err); }
+
+.agpop { position: fixed; top: 48px; right: 12px; z-index: 45; width: min(400px, calc(100vw - 24px)); max-height: calc(100vh - 60px); overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--card); color: var(--ink); border-radius: var(--r-l); box-shadow: var(--shadow-pop); text-align: left; }
+.agpop > * { flex: none; }
+.agpop p { margin: 0; }
+.ag-head, .ag-current { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ag-head-t { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ag-state { font-size: var(--fs-s); color: var(--muted); }
+.ag-note { font-size: var(--fs-s); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+dialog p.ag-note { color: var(--muted); }
+.ag-box { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--r); font-size: var(--fs-s); overflow-wrap: anywhere; }
+.ag-box.warn { border-color: var(--warn); }
+.ag-box.err { border-color: var(--err); }
+.ag-box svg.lucide { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+.ag-box.err p:first-child { color: var(--err); white-space: pre-wrap; }
+.ag-box button svg.lucide { margin-right: 0; vertical-align: 0; }
+.ag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ag-pick { display: flex; flex-direction: column; gap: 8px; }
+
+.ag-list { margin: 0; padding: 0; border: 0; min-width: 0; }
+.ag-list legend { padding: 0; margin-bottom: 4px; font-size: var(--fs-s); color: var(--muted); }
+.ag-item label { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+.ag-item input:disabled ~ span { color: var(--muted); }
+.ag-unready summary { min-height: 24px; font-size: var(--fs-s); line-height: 24px; color: var(--muted); cursor: pointer; }
+.ag-item-provider { margin-left: auto; font-size: var(--fs-s); color: var(--muted); text-align: right; }
+.ag-item-why { margin: 0 0 4px 23px; font-size: var(--fs-s); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.ag-item-why code { display: block; }
+.ag-box code, .ag-item-why code { font-family: var(--mono); color: var(--ink); user-select: all; }
+
+.ag-consent { padding: 8px 10px; border: 1px solid var(--accent-line); border-radius: var(--r); background: var(--accent-soft); font-size: var(--fs-s); line-height: 1.5; overflow-wrap: anywhere; }
+.ag-consent p, dialog .ag-consent p { margin: 0 0 6px; color: var(--ink); }
+.ag-consent p:last-child { margin-bottom: 0; }
+.ag-consent-h { font-weight: 600; }
+.ag-consent ul { margin: 0; padding-left: 18px; }
+
+.ag-settings { display: flex; flex-direction: column; gap: 6px; }
+.ag-settings:empty { display: none; }
+.ag-setting { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--muted); }
+.ag-setting select { width: 100%; }
+
+.ag-log { max-height: min(320px, 40vh); overflow: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); font-size: var(--fs-s); line-height: 1.5; overflow-wrap: anywhere; }
+.ag-log > * + * { margin-top: 8px; }
+.ag-say { white-space: pre-wrap; }
+.ag-thought { color: var(--muted); }
+.ag-tool-h { display: flex; align-items: flex-start; gap: 6px; font-weight: 600; }
+.ag-tool-h svg.lucide { flex: none; width: 13px; height: 13px; margin-top: 3px; color: var(--muted); }
+.ag-tool[data-state="done"] .ag-tool-h svg.lucide { color: var(--ok); }
+.ag-tool[data-state="failed"] .ag-tool-h svg.lucide { color: var(--err); }
+.ag-tool ul { margin: 2px 0 0; padding-left: 36px; }
+.ag-tool pre, .ag-req-detail { margin: 4px 0 0; max-height: 8em; overflow: auto; padding: 6px 8px; border-radius: var(--r-s); background: var(--hover); font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ag-tool summary { color: var(--muted); cursor: pointer; }
+
+dialog.ag-dlg { width: 480px; max-height: calc(100vh - 32px); overflow: auto; }
+/* 長い一覧・確認でも、押すボタンは見えたまま */
+.ag-dlg .dlg-actions { position: sticky; bottom: -20px; margin: 4px -20px -20px; padding: 12px 20px; background: var(--card); }
+.ag-dlg .ag-list { margin-top: 12px; }
+.ag-dlg .ag-consent { margin-top: 8px; }
+.ag-dlg p.ag-note { margin: 8px 0 0; }
+#newdlg textarea { display: block; }
+.ag-req-text { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog .ag-req-detail { max-height: 40vh; margin: 0; }
+#permdlg .ag-later { margin-right: auto; }
+
+#side button.ag-newbtn { flex: none; margin: 0 8px 8px; min-height: 28px; }
+.ag-newbtn svg.lucide { width: 14px; height: 14px; }
+#article button.ag-newbtn { display: flex; margin-top: 16px; }
+button.viewagent { display: none; align-self: flex-start; min-height: 26px; }
+.viewagent svg.lucide { width: 14px; height: 14px; }
+
+@media (max-width: 900px) {
+  .ag-chip-name { display: none; }
+  .ag-chip-st::before { content: none; }
+}
+@media (max-width: 560px) {
+  button.ag-chip { padding-left: 5px; padding-right: 5px; }
+  .ag-chip:not(.ag-asking) .ag-chip-t { display: none; }
+  /* 上のバーは 1 行：用のないとき（未選択・待機中）の札は置かず、「表示」のメニューから開く */
+  button.ag-chip.ag-off, button.ag-chip.ag-idle { display: none; }
+  button.viewagent { display: inline-flex; }
+}
