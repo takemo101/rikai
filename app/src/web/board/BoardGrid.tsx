@@ -3,12 +3,14 @@
 // 左の一覧・操作帯から選んだフレーム（`reveal`）は、見える所へ寄せる（足りない分だけ：動きなし）。
 import { useCallback, useEffect, useRef } from 'react';
 import type { Board } from '../../shared/board';
+import { isVideoBoard } from '../../shared/boardMedia';
 import { BOARD_TEXT } from '../lib/boardText';
 import { useBoardSel } from '../store/boardSel';
 import type { BoardFrameMark } from '../store/doc';
 import { useUi } from '../store/ui';
 import { FrameCard } from './FrameCard';
 import { commentOnFrame } from './frameComment';
+import { type PageStates, stateOf } from './video/frameStates';
 
 // カードへ渡す操作は、いつも同じ関数（カードは `memo`：選びが替わっても、押したカードと外れたカードだけを描き直す）
 const pick = (id: string): void => useBoardSel.getState().select(id);
@@ -17,12 +19,15 @@ const open = (id: string): void => useBoardSel.getState().open(id, 'draw');
 export function BoardGrid({
   slug,
   board,
+  states,
   marks,
   canComment,
   onPickThread,
 }: {
   slug: string;
   board: Board;
+  /** ページの、人の状態（見せるテイク・版） */
+  states: PageStates;
   /** フレームごとのコメントの札 */
   marks: ReadonlyMap<string, BoardFrameMark>;
   canComment: boolean;
@@ -54,13 +59,20 @@ export function BoardGrid({
   }, []);
   const boardRef = useRef(board);
   boardRef.current = board;
-  const onComment = useCallback((id: string): void => commentOnFrame(boardRef.current, id), []);
+  const statesRef = useRef(states);
+  statesRef.current = states;
+  const onComment = useCallback(
+    (id: string): void => commentOnFrame(boardRef.current, id, stateOf(statesRef.current, id)),
+    [],
+  );
   const pickRef = useRef(onPickThread);
   pickRef.current = onPickThread;
   const onBadge = useCallback((id: string, tid: string): void => {
     useBoardSel.getState().select(id);
     pickRef.current(tid);
   }, []);
+
+  const video = isVideoBoard(board);
 
   return (
     <div className="bd-scroll">
@@ -70,6 +82,8 @@ export function BoardGrid({
             key={f.id}
             slug={slug}
             frame={f}
+            video={video}
+            state={stateOf(states, f.id)}
             n={i + 1}
             aspect={board.aspect}
             selected={cur === f.id}

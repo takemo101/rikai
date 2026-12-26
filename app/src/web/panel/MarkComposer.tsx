@@ -2,19 +2,24 @@
 // 「コメントする」（本文つき）・「印だけ」（本文なし）・「前の ○ にまとめる」（前の未送信のコメントの印に足す）・「やめる」（Esc でも：組の印も捨てる）。保存は、既存の `comment`（`anchor.board.marks`）と `marks` API（まとめる）。
 // **付箋ピンは、1 つずつ、自分の文を持つ**（必須・80 字まで）：組の中の付箋ごとに、欄を出す（空のままは、送れない）。印は、入力欄を開いている間に描いた分が、同じコメントの組に入る（`store/boardDraw.ts`）。
 // 入力欄の対象（`ui.composer.anchor`）・書きかけの文（`ui.drafts.composer`）は、パネルの入力欄と同じ状態：カードを閉じても（Esc・×）残り、右のパネルの入力欄に出る。コメントにしたあとの処理（入力欄を閉じる・追加したカードを選ぶ）は、`PanelContext.afterComment`。
+
 import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { boardNo } from '../../shared/board';
 import { hasMarks, MARK_KIND_NAME, PIN_TEXT_MAX } from '../../shared/boardMarks';
+import { markFrameOf, refMedia } from '../../shared/boardMedia';
 import { useMutations } from '../api/mutations';
 import { kindsText } from '../board/commentText';
 import { DRAW_TEXT } from '../board/draw/drawText';
 import { canMerge, mergeTarget } from '../board/draw/tools';
+import { pageStates, stateOf } from '../board/video/frameStates';
+import { TimeChip } from '../board/video/TimeChip';
 import { isModEnter } from '../lib/keys';
 import type { View } from '../lib/view';
 import { type FrameCtx, setPinText } from '../store/boardDraw';
 import { useBoardSel } from '../store/boardSel';
 import { type ComposerState, toast, useUi } from '../store/ui';
+import { useVideoSel } from '../store/videoSel';
 import { usePanel } from './panelContext';
 
 interface Props {
@@ -39,7 +44,10 @@ export function MarkComposer({ view, composer }: Props) {
   const pinsOk = pins.every((i) => (marks[i]?.text ?? '').trim().length > 0);
   const text = draft.trim();
 
-  const prev = ref ? mergeTarget(threads, view.page, ref.frame.id, ref.frame.image) : null;
+  const coma = markFrameOf(ref?.at);
+  // 区間つきは、まとめない（まとめ先は自分の区間を保つので、いまの区間が消える）
+  const prev =
+    ref && ref.at?.to === undefined ? mergeTarget(threads, view.page, ref.frame.id, refMedia(ref.frame), coma) : null;
   const prevNo = prev && ref ? boardNo(threads, view.page, ref.frame.id, prev.id) : null;
   const mergeable = !!prev && prevNo !== null && canMerge(prev.anchor?.board?.marks ?? [], marks);
   const nextNo =
@@ -49,12 +57,23 @@ export function MarkComposer({ view, composer }: Props) {
           (t) =>
             t.page === view.page &&
             t.origin === 'user' &&
-            hasMarks(t.anchor) &&
+            (hasMarks(t.anchor) || !!t.anchor?.board?.at) &&
             t.anchor?.board?.frame.id === ref.frame.id,
         ).length + 1;
 
   const ctx: FrameCtx | null =
-    frame && ref ? { page: view.page, frame, n: idx + 1, image: ref.frame.image, threads } : null;
+    frame && ref
+      ? {
+          page: view.page,
+          frame,
+          n: idx + 1,
+          image: refMedia(ref.frame),
+          threads,
+          state: stateOf(pageStates(view.topic.frames, view.page), frame.id),
+          video: coma !== undefined,
+          coma,
+        }
+      : null;
 
   // 開いたとき（入力欄が替わったとき）・付箋を足したとき：空の付箋の欄、なければ本文の欄へ
   // biome-ignore lint/correctness/useExhaustiveDependencies: 入力欄が替わった・付箋の数が変わったときだけ
@@ -125,6 +144,11 @@ export function MarkComposer({ view, composer }: Props) {
         </span>
         <span className="bd-mhead">{DRAW_TEXT.composerHead(idx + 1, kinds)}</span>
       </div>
+      {ref?.at ? (
+        <div className="vd-chiphead">
+          <TimeChip view={view} composer={composer} idle={false} />
+        </div>
+      ) : null}
       {pins.map((i, k) => (
         <label className="bd-pinfield" key={i}>
           <span>{DRAW_TEXT.pinLabel(k + 1)}</span>
@@ -155,6 +179,7 @@ export function MarkComposer({ view, composer }: Props) {
         placeholder={DRAW_TEXT.commentPlaceholder}
         value={draft}
         onChange={(e) => useUi.getState().setComposerDraft(e.target.value)}
+        onFocus={() => useVideoSel.getState().pause()}
         onKeyDown={(e) => {
           if (isModEnter(e.nativeEvent)) {
             e.preventDefault();

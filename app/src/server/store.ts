@@ -2,7 +2,8 @@
 // プロジェクトのルートは、createStore(root) の引数で渡す（モジュールの状態を持たない）。
 import fs from 'node:fs';
 import path from 'node:path';
-import { normBoard, serializeBoard } from '../shared/board';
+import { type Board, normBoard, serializeBoard } from '../shared/board';
+import { isVideoBoard, stateChanged } from '../shared/boardMedia';
 import { flowPageErrors, normFlow, serializeFlow } from '../shared/flow'; // フロー（F77）の検査と、保存する文字
 import { FRESH_MAX, type Fresh, freshOf } from '../shared/fresh'; // 新着の判定に使う ID（F46）
 import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページの、1 版の大きさの上限（UTF-8 のバイト数）
@@ -26,7 +27,13 @@ export function checkSlug(s: unknown, what = 'トピック名'): string {
 // 古い rikai（版 2 まで）は、版 3 のトピックを、409 で断る（`kind` を知らず `vN.md` を探して、分かりにくい失敗になるのを避ける）。
 // 版 4：ボードのページ（`pages[].kind: 'board'`・`pages/<page>/vN.board.json`：F78）。**ボードのページのあるトピックだけ**が、版 4 で保存される：フロー・HTML・Markdown のページだけのトピックは、版 3・2・1 のまま（1 バイトも変わらない）。
 // 古い rikai（版 3 まで）は、版 4 のトピックを、409 で断る（`kind` を知らず `vN.md` を探して、分かりにくい失敗になるのを避ける）。**`Anchor.board`（省略できる項目）のためではなく、新しい種類・新しい拡張子のために上げる**。
-export const SCHEMA = 4;
+// 版 5：動画ボード（`isVideoBoard`：F82〜）。古い `readBoard` は `video`・`takes` を読めないので、**動画ボードを書いたトピックだけ**が、版 5 で保存される（`markVideoSchema`）。
+const VIDEO_SCHEMA = 5;
+export const SCHEMA = VIDEO_SCHEMA;
+/** 動画ボードを書くトピック（`apply`・`new`）の版を、5 にする（`schemaFor` は下げないので、以降も 5） */
+export function markVideoSchema(meta: Pick<Meta, 'schema'>, board: Board): void {
+  if (isVideoBoard(board)) meta.schema = VIDEO_SCHEMA;
+}
 /** 保存するデータの版：いまの版（読めた版）と、内容が必要とする版（ボードのページがあれば 4・フローのページがあれば 3・HTML のページがあれば 2・なければ 1）の、大きい方。下げない */
 export const schemaFor = (m: Pick<Meta, 'schema' | 'pages'>): number => {
   const kinds = new Set(Object.values(m.pages ?? {}).map((p) => p.kind));
@@ -73,7 +80,13 @@ export interface Store {
   /** 変更の入口：ロックの下で、`fn` と、`threads.json`・`meta.json` の保存が、すべて成功するか、何も書かない。`fn` が、ファイルを書くときは、`written` を通す（失敗したら、戻す） */
   mutate<T>(slug: string, fn: (meta: Meta, th: ThreadsFile, written: Written) => T): T;
   listTopics(): Meta[];
-  topicState(slug: string): { rev: number; meta: Meta; threads: Thread[]; unsent: number };
+  topicState(slug: string): {
+    rev: number;
+    meta: Meta;
+    threads: Thread[];
+    unsent: number;
+    frames?: ThreadsFile['frames'];
+  };
   /** 新しいトピックを作る。`kind`：ルートページの種類（既定 `md`。`html` なら、`body` は HTML：`vN.html`・データの版 2。`flow` なら、`body` は Flow JSON の文字：検査して、保存する形で書く・`vN.flow.json`・データの版 3。`board` なら、`body` は Board JSON の文字：名前の規則だけを検査して〔画像は、まだなくてよい〕、保存する形で書く・`vN.board.json`・データの版 4） */
   newTopic(slug: string, title: string, source: string, body: string, kind?: PageKind): Meta;
   summaryOrNull(m: Meta, window?: number): TopicSummary | null;
@@ -93,6 +106,9 @@ export function countUnsent(th: ThreadsFile): number {
     n += t.messages.filter((m) => m.author === 'user' && !m.sent).length;
     if (t.resolveSent === false) n += 1;
   }
+  // 動画ボードの、送った状態と違うシーン（テイクは 1 つ目を省いて保存するので、ボードなしで比べられる）
+  for (const states of Object.values(th.frames ?? {}))
+    for (const state of Object.values(states)) if (stateChanged(state)) n += 1;
   return n;
 }
 
@@ -145,7 +161,7 @@ function flowBodyOf(text: string, self: string): string {
  * ボード（`board`）のページの、新しい版の本文：Board JSON の**文字**を検査して、保存する形にする（境界は、ここ。`new`）。
  * **画像は、`assets/`（`assetsDir`）に、すでにあるものだけ、`apply` と同じに検査して、`asset` を付ける**（`deriveBoard`：不正な画像は 400）。**まだない画像は許す**（`asset` なし：あとで置いて、`apply` で付く）。誤りは、すべて集めて 400
  */
-function boardBodyOf(text: string, assetsDir: string): string {
+function boardBodyOf(text: string, assetsDir: string): Board {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -157,7 +173,7 @@ function boardBodyOf(text: string, assetsDir: string): string {
   if (!board || errs.length) throw new HttpError(400, errs.join('\n'));
   const derived = deriveBoard(board, null, new Map(), assetsDir, 'board', errs, true);
   if (!derived || errs.length) throw new HttpError(400, errs.join('\n'));
-  return serializeBoard(derived);
+  return derived;
 }
 
 /** HTML のページの 1 版が、上限（`PAGE_HTML_MAX`）を超えるなら、断る文言（超えなければ null）。`subject`：何が大きいか（`HTML`・`pages[0].html`） */
@@ -293,7 +309,13 @@ export function createStore(root: string): Store {
   function topicState(slug: string) {
     const meta = loadMeta(slug);
     const th = loadThreads(slug);
-    return { rev: meta.rev, meta, threads: th.threads, unsent: countUnsent(th) };
+    return {
+      rev: meta.rev,
+      meta,
+      threads: th.threads,
+      unsent: countUnsent(th),
+      ...(th.frames ? { frames: th.frames } : {}),
+    };
   }
 
   // 作成も、ロックの下：同じ名前の `new` が同時に走っても、成功は 1 つ（あとの方は、409）。トピックのフォルダは、ロックを置くために、先に作る（meta.json ができるまで、トピックではない）
@@ -304,12 +326,8 @@ export function createStore(root: string): Store {
     const tooBig = kind === 'html' ? htmlTooBigMessage(body, 'HTML') : null;
     if (tooBig) throw new HttpError(400, tooBig);
     // フロー・ボードは、検査して、保存する形にする（すべて成功するまで、何も書かない：検査は、フォルダを作る前）
-    const text =
-      kind === 'flow'
-        ? flowBodyOf(body, 'root')
-        : kind === 'board'
-          ? boardBodyOf(body, path.join(tdir(slug), 'assets'))
-          : body;
+    const board = kind === 'board' ? boardBodyOf(body, path.join(tdir(slug), 'assets')) : null;
+    const text = kind === 'flow' ? flowBodyOf(body, 'root') : board ? serializeBoard(board) : body;
     ensureBase();
     fs.mkdirSync(tdir(slug), { recursive: true });
     return withLock(slug, () => {
@@ -335,6 +353,7 @@ export function createStore(root: string): Store {
         pending: [],
         pages: { root: rootPage },
       };
+      if (board) markVideoSchema(meta, board);
       fs.writeFileSync(pageFileOf(meta, 'root', 1), text);
       saveMeta(meta);
       saveThreads(slug, { seq: 0, threads: [] });

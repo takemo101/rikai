@@ -16,12 +16,16 @@ export function BoardFollowChip({
   at,
   follow,
   marked,
+  video = false,
 }: {
   at: BoardAtView | undefined;
   follow: BoardFollowView | undefined;
   /** 書き込みの印を持つ（なければ、フレーム全体へのコメント） */
   marked: boolean;
+  /** 付けた素材が動画 */
+  video?: boolean;
 }) {
+  const what = video ? '動画' : '画像';
   const text = follow
     ? { orphan: COMMENT_TEXT.orphanChip, review: COMMENT_TEXT.reviewChip, moved: COMMENT_TEXT.movedChip }[follow.state]
     : null;
@@ -33,7 +37,7 @@ export function BoardFollowChip({
             ? COMMENT_TEXT.olderChip(at.rev)
             : at.rev
               ? `${revText(at.rev)} へのコメント`
-              : '前の画像へのコメント'}
+              : `前の${what}へのコメント`}
         </span>
       ) : null}
       {follow && text ? <FollowChip state={follow.state}>{text}</FollowChip> : null}
@@ -45,13 +49,22 @@ export function BoardFollowNote({
   at,
   follow,
   marked,
+  video = false,
+  take,
 }: {
   at: BoardAtView | undefined;
   follow: BoardFollowView | undefined;
   marked: boolean;
+  video?: boolean;
+  /** 付けた動画がテイクのもの */
+  take?: string | undefined;
 }) {
-  // いまの画像の版（「v1 と v2 を比べる」の右）。付け先のフレームの、いまの `asset.rev`
-  const now = useBoardSel((s) => (at ? s.board?.frames.find((f) => f.id === at.frame)?.asset?.rev : undefined));
+  // いまの画像の版（「v1 と v2 を比べる」の右）。付け先のフレーム（テイクなら、そのテイク）の、いまの `asset.rev`
+  const now = useBoardSel((s) => {
+    const f = at ? s.board?.frames.find((x) => x.id === at.frame) : undefined;
+    return take ? f?.takes?.find((t) => t.id === take)?.asset?.rev : f?.asset?.rev;
+  });
+  const what = video ? '動画' : '画像';
   const older = at?.image === 'older';
   const was = follow ? `フレーム「${trunc(follow.was, 30)}」` : 'このフレーム';
   const to = follow?.candidates[0];
@@ -61,8 +74,8 @@ export function BoardFollowNote({
         <div className="follow-note older" role="note" data-board-older="">
           <span className="fn-msg">
             {at.rev
-              ? `${revText(at.rev)} ${marked ? 'への印' : 'の画像へのコメント'}です。画像が新しくなったので、${marked ? '印は、いまの画像の上には、出しません' : 'いまの画像とは、違うものを見ています'}。`
-              : `前の画像${marked ? 'への印' : 'へのコメント'}です（前の画像は、比較に残っていません）。${marked ? '印は、いまの画像の上には、出しません。' : ''}`}
+              ? `${revText(at.rev)} ${marked ? 'への印' : `の${what}へのコメント`}です。${what}が新しくなったので、${marked ? `印は、いまの${what}の上には、出しません` : `いまの${what}とは、違うものを見ています`}。`
+              : `前の${what}${marked ? 'への印' : 'へのコメント'}です（前の${what}は、比較に残っていません）。${marked ? `印は、いまの${what}の上には、出しません。` : ''}`}
           </span>
           {at.rev && now ? <BoardJump frame={at.frame} from={at.rev} to={now} /> : null}
         </div>

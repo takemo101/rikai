@@ -2,8 +2,13 @@
 // 計画は純粋な `compositePlan.ts`（命令の配列）：ここは、それを canvas に描くだけ。印の形は、画面と同じ `d`（`new Path2D(d)`）。
 // 大きさ：長い辺が、元の大きさと 1600px の小さい方。PNG が 5MB（`IMG_MAX_BYTES`）を超えたら、1200・800 と縮めて作り直す。それでも超える・画像を読めない・巨大な画像・canvas が使えない・PNG にできない：**成功に見える代用品にせず、`CompositeError` で、明示的に失敗させる**（呼ぶ側が、理由を見せる）。
 // プレビュー（右のパネル・送るダイアログ）と、送る画像は、**同じ関数・同じキャッシュ**（`compositeFor`）：見せたものが、そのまま送られる。キーは `トピック|画像|印・番号`（印が変わると、別のもの）。
+import { readBoard } from '../../../shared/board';
 import { IMG_MAX_BYTES } from '../../../shared/image';
+import { pageQuery, type TopicState, topicKey } from '../../api/queries';
+import { queryClient } from '../../api/queryClient';
 import { assetSrcOfRef } from '../../lib/assetUrl';
+import { frameGrab } from '../video/frameGrab';
+import { fpsOf } from '../video/timeAnchor';
 import {
   COMPOSITE_SIDES,
   type CompositeEntry,
@@ -26,9 +31,11 @@ export class CompositeError extends Error {
 
 export interface CompositeRequest {
   slug: string;
-  /** 元の画像の名前（`assets/` の下） */
+  /** 元の素材の名前（`assets/` の下。動画なら `video` がある） */
   image: string;
   entries: readonly CompositeEntry[];
+  /** 動画だけ：元は、このコマ（fps は、ページの最新版のボードから） */
+  video?: { page: string; coma: number };
 }
 
 const FONT = '"Hiragino Sans", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif';
@@ -103,6 +110,23 @@ async function loadBitmap(slug: string, image: string): Promise<ImageBitmap> {
   }
 }
 
+/** 動画の 1 コマを、元の大きさの画像にする */
+async function loadVideoBitmap(slug: string, video: string, page: string, coma: number): Promise<ImageBitmap> {
+  try {
+    const version = queryClient.getQueryData<TopicState>(topicKey(slug))?.meta.pages[page]?.versions ?? 0;
+    const board = readBoard(await queryClient.ensureQueryData(pageQuery(slug, page, version)));
+    const fps = board?.frames.map((f) => fpsOf(f, video)).find((v) => v !== undefined);
+    if (!fps) throw new Error('no fps');
+    const shot = await frameGrab(slug, video, coma, fps, Number.POSITIVE_INFINITY, 'image/png');
+    const img = new Image();
+    img.src = shot.url;
+    await img.decode();
+    return await createImageBitmap(img);
+  } catch {
+    throw new CompositeError(DRAW_TEXT.errFrame(video, coma));
+  }
+}
+
 function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
   const { promise, resolve, reject } = Promise.withResolvers<Blob>();
   canvas.toBlob((b) => (b ? resolve(b) : reject(new CompositeError(DRAW_TEXT.errPng))), 'image/png');
@@ -111,7 +135,9 @@ function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
 
 /** 合成して、PNG にする。失敗は `CompositeError`（理由の文つき） */
 export async function compositePng(req: CompositeRequest): Promise<Blob> {
-  const bmp = await loadBitmap(req.slug, req.image);
+  const bmp = req.video
+    ? await loadVideoBitmap(req.slug, req.image, req.video.page, req.video.coma)
+    : await loadBitmap(req.slug, req.image);
   try {
     if (Math.max(bmp.width, bmp.height) > SOURCE_MAX_SIDE || bmp.width * bmp.height > SOURCE_MAX_PIXELS)
       throw new CompositeError(DRAW_TEXT.errHuge(req.image));
@@ -142,9 +168,9 @@ export async function compositePng(req: CompositeRequest): Promise<Blob> {
 const CACHE_MAX = 24;
 const cache = new Map<string, Promise<Blob>>();
 
-/** キャッシュのキー：トピック・画像・印と番号（同じなら、同じ PNG） */
+/** キャッシュのキー：トピック・素材・コマ・印と番号（同じなら、同じ PNG） */
 export const compositeKey = (req: CompositeRequest): string =>
-  `${req.slug}\0${req.image}\0${JSON.stringify(req.entries)}`;
+  `${req.slug}\0${req.image}\0${req.video?.coma ?? ''}\0${JSON.stringify(req.entries)}`;
 
 /** 合成する（同じ要求は、同じ `Promise`：プレビューが見せた PNG を、そのまま送る）。失敗は、覚えない（もう一度、試せる） */
 export function compositeFor(req: CompositeRequest): Promise<Blob> {

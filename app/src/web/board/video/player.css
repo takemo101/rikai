@@ -1,0 +1,146 @@
+/* 動画ボードの表示・再生（F82）の見た目：舞台の動画・タイムライン・操作帯・カードの尺の札。色はアプリのトークン。アニメーション・`transition` を入れない。 */
+
+/* カードの尺の札（画像の左下：右下は「書き込み」などのボタン） */
+.vd-dur {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 11px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.vd-dur svg.lucide {
+  width: 11px;
+  height: 11px;
+}
+
+/* 全画面にする入れ物：映像＋タイムライン＋操作帯 */
+.vd-screen {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.vd-screen:fullscreen {
+  background: var(--paper);
+}
+.bd-world video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.bd-world video[hidden] {
+  display: none;
+}
+.bd-world:has(video) {
+  background: #000;
+}
+.bd-world .vd-msg {
+  color: #fff;
+}
+
+.vd-seekrow {
+  flex: none;
+  padding: 0 18px;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+/* 上の段はコメントの点と区間の帯の場所（F83）・下の段が再生の位置 */
+.vd-tl {
+  position: relative;
+  height: 46px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.vd-track,
+.vd-fill {
+  position: absolute;
+  left: 0;
+  top: 29px;
+  height: 6px;
+  border-radius: 3px;
+}
+.vd-track {
+  right: 0;
+  background: var(--line-strong);
+}
+.vd-fill {
+  background: var(--accent);
+}
+.vd-head {
+  position: absolute;
+  top: 22px;
+  width: 4px;
+  height: 20px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--ink);
+  pointer-events: none;
+}
+
+.vd-controls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 2px 12px 6px;
+  background: var(--paper);
+  font-size: var(--fs-s);
+  color: var(--ink-2);
+}
+.vd-controls button.iconbtn {
+  width: 28px;
+  height: 28px;
+}
+.vd-controls button.iconbtn svg.lucide {
+  width: 15px;
+  height: 15px;
+}
+.vd-controls button.iconbtn[aria-pressed="true"] {
+  background: var(--accent-a10);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.vd-tc {
+  font:
+    600 13px ui-monospace,
+    Menlo,
+    monospace;
+  white-space: nowrap;
+}
+.vd-tc small {
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.vd-sp {
+  flex: 1 1 0;
+}
+
+@media (max-width: 560px) {
+  .vd-seekrow {
+    padding: 0 10px;
+  }
+  .vd-controls {
+    gap: 2px 4px;
+    padding: 2px 8px 4px;
+  }
+  .vd-sp {
+    flex-basis: 100%;
+    height: 0;
+  }
+}

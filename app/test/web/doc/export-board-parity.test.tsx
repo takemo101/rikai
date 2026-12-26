@@ -243,7 +243,7 @@ test('フィルムの帯：画面の BoardStrip と、同じ作り', () => {
 
 test('左のフレーム一覧：画面の FrameList と、同じ作り（縮小図・番号の丸・画像の版の札・題・見出し・選んでいる行）', () => {
   useBoardSel.getState().publish('demo/root', 'demo/root/1', BOARD);
-  const want = screen(<FrameList view={{ slug: 'demo', key: 'demo/root/1' } as View} />);
+  const want = screen(<FrameList view={{ slug: 'demo', page: 'root', key: 'demo/root/1', topic: {} } as View} />);
   const got = listEl(doc, BOARD, [1, 1, 1], 0).querySelector('nav') as Element;
   expect(sig(got)).toBe(sig(want));
 });

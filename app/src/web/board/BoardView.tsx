@@ -1,4 +1,4 @@
-// ボードのページの本文（F78）：`<article id="article" class="board">`。保存した原本の文字（`usePage` が返す：`serializeBoard` と同じ）から、検査済みの `Board` を読み（`readBoard`）、view（グリッド・ストリップ・フォーカス・比較）に描く。
+// ボードのページの本文（F78）：`<article id="article" class="board">`。保存した原本の文字（`usePage` が返す：`serializeBoard` と同じ）から、検査済みの `Board` を読み（`readBoard`）、view（グリッド・ストリップ・フォーカス・比較。動画ボード〔F82〕は、グリッド・詳細・比較・通し再生）に描く。
 // **隔離の枠は使わない**：ボードは、検査済みの**データ**で、HTML・CSS・JS ではない。題・説明・メモは、React の文字として出す（`innerHTML`・`dangerouslySetInnerHTML` を使わない）。AI の文字から、CSS・属性・セレクターを作らない。画像は、`/asset/…`（既存の画像配信：`assets/` の中だけ）。
 // 描いているボード（検査済み）は、`store/boardSel.ts` へ渡す（左のフレーム一覧が読む）。ページごとに、作り直す（`App.tsx` が `key` で）：版が進むときは、作り直さず、状態を保つ。
 // 描いているボードを外すのは、アンマウントのとき、**自分のページが、まだ入っているときだけ**（`boardSel.retract`）。← →（前・次のフレーム）は、ここで結ぶ（`boardNav.ts`）。
@@ -6,6 +6,7 @@
 // コメント：`useBoardComments` が、`DocModel`（位置・番号・フレームごとの札）を書き、札・印の表を返す。各 view へ渡す。コメントを開く（`pickThread`）：右のパネルのカードを選ぶ・最大表示では、その場の浮かぶカード。
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { readBoard } from '../../shared/board';
+import { isVideoBoard } from '../../shared/boardMedia';
 import type { ArticleProps } from '../contracts';
 import { BOARD_TEXT } from '../lib/boardText';
 import { useBoardDraw } from '../store/boardDraw';
@@ -18,6 +19,10 @@ import { BoardStage } from './BoardStage';
 import { leaveMarkComposer } from './boardEsc';
 import { useBoardKeys } from './boardNav';
 import { useBoardComments } from './useBoardComments';
+import { pageStates } from './video/frameStates';
+import { PlayThrough } from './video/PlayThrough';
+import { totalText } from './video/playerText';
+import { useVideoKeys } from './video/videoKeys';
 
 export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markdown'>) {
   const board = useMemo(() => readBoard(markdown), [markdown]);
@@ -39,6 +44,9 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
   const shown = useBoardSel((s) => s.key === view.key);
   const mode = useBoardSel((s) => s.view);
   useBoardKeys(!!board);
+  useVideoKeys();
+  const video = !!board && isVideoBoard(board);
+  const states = pageStates(view.topic.frames, view.page);
   const cur = useBoardSel((s) => s.cur);
   const hasBoard = !!board;
 
@@ -63,13 +71,33 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
   else if (shown)
     body = (
       <>
-        <BoardBar count={board.frames.length} />
+        <BoardBar count={board.frames.length} total={video ? totalText(board, states) : null} />
         {mode === 'grid' ? (
-          <BoardGrid slug={view.slug} board={board} marks={frames} canComment={canComment} onPickThread={pickThread} />
+          <BoardGrid
+            slug={view.slug}
+            board={board}
+            states={states}
+            marks={frames}
+            canComment={canComment}
+            onPickThread={pickThread}
+          />
         ) : mode === 'compare' ? (
-          <BoardCompare slug={view.slug} page={page} board={board} entries={entries} onPickThread={pickThread} />
+          <BoardCompare
+            view={view}
+            page={page}
+            board={board}
+            states={states}
+            entries={entries}
+            onPickThread={pickThread}
+          />
+        ) : mode === 'play' ? (
+          <PlayThrough view={view} board={board} states={states} />
         ) : (
           <BoardStage
+            key={video ? 'video' : 'image'}
+            view={view}
+            video={video}
+            states={states}
             slug={view.slug}
             page={page}
             board={board}

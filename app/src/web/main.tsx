@@ -27,6 +27,11 @@ import './panel/lostdraft.css';
 import './flow/flow.css';
 import './board/board.css';
 import './board/capResizer.css';
+import './board/video/player.css';
+import './board/video/comment.css';
+import './board/video/status.css';
+import './board/video/compare.css';
+import './board/video/play.css';
 import './focus/focus.css';
 import './styles/connectors.css';
 

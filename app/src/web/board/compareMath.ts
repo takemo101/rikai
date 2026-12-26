@@ -1,6 +1,9 @@
 // 比較の計算（F78）：**純粋関数**。画像の版（`Pic`）の一覧・左右の選び・仕切りの位置（0〜1）・並べるときの全体の大きさ。
 // 画像の版は、`asset.hist`（前の画像：新しい順・最大 8）と、いまの画像から導く（ページの前の版は、取らない）。
+
 import type { BoardFrame } from '../../shared/board';
+import { refMedia, shownSlot } from '../../shared/boardMedia';
+import type { FrameState } from '../../shared/types';
 import { revText } from '../lib/boardText';
 import type { Size } from '../lib/geom';
 import { clamp } from '../lib/geom';
@@ -12,13 +15,33 @@ export interface Pic {
   w: number | null;
   h: number | null;
   current: boolean;
+  /** 動画の版だけ（`image` は、動画の名前）。`asset` がなければ、値がない */
+  video?: { fps?: number; frames?: number };
 }
 
-/** そのフレームの、画像の版（新しい順：いまの画像 → `hist`）。比べられるのは、2 つ以上あるとき */
-export function picsOf(frame: BoardFrame): Pic[] {
-  const a = frame.asset;
-  const now: Pic = { image: frame.image, rev: a?.rev ?? null, w: a?.w ?? null, h: a?.h ?? null, current: true };
-  const hist: Pic[] = (a?.hist ?? []).map((h) => ({ image: h.image, rev: h.rev, w: h.w, h: h.h, current: false }));
+/**
+ * そのフレームの、素材の版（新しい順：いま見せている素材〔テイク・採用は `state`〕→ `hist`）。比べられるのは、2 つ以上あるとき。
+ * `hist` には、種類の違う版（静止画 ↔ 動画の差し替え）も混ざる：動画の版は `video` を持つ
+ */
+export function picsOf(frame: BoardFrame, state?: FrameState): Pic[] {
+  const slot = shownSlot(frame, state);
+  const a = slot.asset;
+  const now: Pic = {
+    image: slot.name,
+    rev: a?.rev ?? null,
+    w: a?.w ?? null,
+    h: a?.h ?? null,
+    current: true,
+    ...(slot.kind === 'video' ? { video: { fps: a?.fps, frames: a?.frames } } : {}),
+  };
+  const hist: Pic[] = (a?.hist ?? []).map((h) => ({
+    image: refMedia(h),
+    rev: h.rev,
+    w: h.w,
+    h: h.h,
+    current: false,
+    ...(h.video !== undefined ? { video: { fps: h.fps, frames: h.frames } } : {}),
+  }));
   return [now, ...hist];
 }
 

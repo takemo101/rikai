@@ -31,6 +31,14 @@ export const BOARD_EXPORT_VIEW_LABEL: typeof VIEW_LABEL = {
   draw: { label: '大きく見る', title: '大きく見る（1 枚を、大きく見る）' },
 };
 
+/**
+ * 動画ボード（F88）：動画と音楽は、HTML に入れない。動画のフレームは、中央のコマの静止画と、この注記。`take`：テイクのフレームの、見せているテイク。`dur`：尺（`m:ss`。素材の情報がなければ省く）
+ */
+export const videoStillNote = (take: string | undefined, dur: string | null): string =>
+  `${take === undefined ? '' : `テイク ${take} の静止画・`}動画${dur === null ? '' : ` ${dur}`}（この HTML は静止画だけ。再生は rikai の画面で）`;
+/** 動画ボードに音楽があるとき、先頭の 1 行 */
+export const MUSIC_NOT_INCLUDED = '音楽：入っていません';
+
 /** ボタンの名前（`aria-label`・押せない理由の `title` の先頭） */
 export const BOARD_JSON_LABEL = 'ボード（JSON）を保存';
 export const BOARD_HTML_LABEL = 'HTML を保存';

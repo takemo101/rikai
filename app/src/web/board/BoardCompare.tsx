@@ -6,8 +6,10 @@ import { Columns2, SquareSplitHorizontal } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { type ReactNode, useRef } from 'react';
 import type { Board } from '../../shared/board';
+import { shownSlot, slotsOf } from '../../shared/boardMedia';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { BOARD_TEXT } from '../lib/boardText';
+import type { View } from '../lib/view';
 import { cmpOf, posOf, useBoardSel, useCurFrame } from '../store/boardSel';
 import { BoardControls } from './BoardControls';
 import { BoardMarkLayer } from './BoardMarkLayer';
@@ -27,32 +29,59 @@ import { FrameCaption } from './FrameCaption';
 import { FrameImage } from './FrameImage';
 import { useMatchMedia } from './useMatchMedia';
 import { useStageViewport } from './useStageViewport';
+import { type PageStates, stateOf } from './video/frameStates';
+import { VideoCompare } from './video/VideoCompare';
 import { natOfFrame } from './viewport';
 
 /** 並べる比較を、上下にする窓の幅（px 以下） */
 const STACK_MAX_WIDTH = 760;
 
-export function BoardCompare({
-  slug,
-  page,
-  board,
-  entries,
-  onPickThread,
-}: {
-  slug: string;
+interface CompareProps {
+  view: View;
   page: string;
   board: Board;
+  /** ページの、人の状態（見せるテイク・版） */
+  states: PageStates;
   /** フレームごとの、画像の上に描くコメントの印 */
   entries: ReadonlyMap<string, MarkEntry[]>;
   /** コメントを開く（右のパネルのカードを選ぶ・最大表示では、その場の浮かぶカード） */
   onPickThread: (tid: string) => void;
-}) {
+}
+
+/** 画像の版（`hist` の動画の版を除く） */
+const imagePics = (...args: Parameters<typeof picsOf>): Pic[] => picsOf(...args).filter((p) => !p.video);
+
+/** 比較：いま動画を見せているフレームは動画の比較（F86）へ。画像のフレームは、画像の版の比較 */
+export function BoardCompare(props: CompareProps) {
+  const { i, frame, n } = useCurFrame(props.board);
+  const state = stateOf(props.states, frame.id);
+  // 採用が前の静止画の版でも、動画のフレームは動画の比較（いまの版と比べられる）
+  if (slotsOf(frame)[0]?.kind === 'video' || shownSlot(frame, state).kind === 'video') {
+    const { view, board, entries, onPickThread } = props;
+    return (
+      <VideoCompare
+        view={view}
+        board={board}
+        frame={frame}
+        i={i}
+        n={n}
+        state={state}
+        entries={entries}
+        onPickThread={onPickThread}
+      />
+    );
+  }
+  return <ImageCompare {...props} />;
+}
+
+function ImageCompare({ view, page, board, entries, onPickThread }: CompareProps) {
+  const slug = view.slug;
   const cmp = useBoardSel((s) => s.cmp);
   const mode = useBoardSel((s) => s.cmpMode);
   const posMap = useBoardSel((s) => s.pos);
   const stacked = useMatchMedia(`(max-width: ${STACK_MAX_WIDTH}px)`);
   const { i, frame, n } = useCurFrame(board);
-  const pics = picsOf(frame);
+  const pics = imagePics(frame);
   const pair = pairOf(pics, cmpOf(cmp, frame.id));
   const pos = posOf(posMap, frame.id);
 
@@ -113,7 +142,7 @@ export function BoardCompare({
 
   let inner: ReactNode;
   if (!pair) {
-    const to = board.frames.find((f) => picsOf(f).length > 1);
+    const to = board.frames.find((f) => imagePics(f).length > 1);
     inner = (
       <div className="bd-emptymsg">
         <p>

@@ -2,11 +2,14 @@
 // **キーボード**：Tab の止まりは 1 つ（`stopIndex`）・↑↓・Home・End でフレームの間（`useRovingRows.ts`・`frameNav.ts`）。部品の中の移動で、グローバルなショートカットではない。
 // 順は、原本（AI が書いた順）。選んでいるフレーム・描いているボードは、`store/boardSel.ts`（本文の側と、このストアでつなぐ：本文の `board/` は、この部品を import しない）。
 // 行の縮小図の上に、未解決のコメントの数の丸（未送信＝琥珀・送信済み＝青・解決済み＝灰）と「わからない」の札（`board/FrameBadge.tsx`。数は、`DocModel.boardFrames`〔`board/useBoardComments.ts` が書く〕から）。
+
 import { useEffect } from 'react';
+import { isVideoBoard, shownSlot } from '../../shared/boardMedia';
 import { frameStatus } from '../board/boardStatus';
-import { ListMark } from '../board/FrameBadge';
-import { FrameImage } from '../board/FrameImage';
-import { assetSrcOfRef } from '../lib/assetUrl';
+import { ListMark, ListState } from '../board/FrameBadge';
+import { pageStates, stateOf } from '../board/video/frameStates';
+import { FRAME_STATUS_TEXT } from '../board/video/statusText';
+import { MediaThumb } from '../board/video/VideoThumb';
 import { ASPECT_CLASS } from '../lib/boardNames';
 import { BOARD_TEXT, frameName, revText, revTitle } from '../lib/boardText';
 import type { View } from '../lib/view';
@@ -44,6 +47,8 @@ export function FrameList({ view }: { view: View }) {
 
   if (!shown || !board || board.frames.length === 0) return null;
   const frames = board.frames;
+  const states = pageStates(view.topic.frames, view.page);
+  const video = isVideoBoard(board);
 
   return (
     <nav ref={nav} className="toc bd-list" aria-label={BOARD_TEXT.listLabel} onKeyDown={onKeyDown} onBlur={onBlur}>
@@ -51,7 +56,10 @@ export function FrameList({ view }: { view: View }) {
       <ul hidden={folded}>
         {frames.map((f, i) => {
           const here = i === selected;
-          const rev = f.asset?.rev ?? 1;
+          const state = stateOf(states, f.id);
+          const slot = shownSlot(f, state);
+          const status = video ? (state?.status ?? 'review') : null;
+          const rev = slot.asset?.rev ?? 1;
           const open = marks?.get(f.id)?.open ?? 0;
           return (
             <li key={f.id} className={here ? 'toc-row cur' : 'toc-row'}>
@@ -64,14 +72,14 @@ export function FrameList({ view }: { view: View }) {
                 title={`${i + 1}. ${f.title}`}
                 {...itemProps(i)}
                 aria-current={here ? 'true' : undefined}
-                aria-label={`${frameName(i + 1, f.title)}${open ? `（未解決のコメント ${open} 件）` : ''}`}
+                aria-label={`${frameName(i + 1, f.title)}${status ? `（${FRAME_STATUS_TEXT[status]}）` : ''}${open ? `（未解決のコメント ${open} 件）` : ''}`}
                 onClick={() => {
                   useBoardSel.getState().select(f.id, { reveal: true });
                   useUi.getState().closeSideDrawer(); // 重ねて出している一覧（ドロワー）は、選んだら、しまう
                 }}
               >
                 <span className={`bd-lthumb ${ASPECT_CLASS[board.aspect]}`}>
-                  <FrameImage src={assetSrcOfRef(view.slug, f.image)} name={f.image} alt="" size={null} lazy quiet />
+                  <MediaThumb slug={view.slug} slot={slot} alt="" />
                   <span className="bd-no s" aria-hidden="true">
                     {i + 1}
                   </span>
@@ -82,7 +90,10 @@ export function FrameList({ view }: { view: View }) {
                     </span>
                   ) : null}
                 </span>
-                <span className="t">{f.title}</span>
+                <span className="t">
+                  {f.title}
+                  {status ? <ListState status={status} /> : null}
+                </span>
               </button>
             </li>
           );

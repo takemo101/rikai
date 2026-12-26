@@ -1,0 +1,106 @@
+/* 通し再生（F87）の見た目：舞台（動画 2 個・静止画・札を重ね、`data-shown` の 1 つだけ出す）・シーンの帯・操作帯（`player.css` の `.vd-controls`）。 */
+.vd-play-vp {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #000;
+}
+.vd-play-vp > video,
+.vd-play-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  visibility: hidden;
+}
+.vd-play-vp > [data-shown] {
+  visibility: visible;
+}
+.vd-play-still .bd-fimg-missing {
+  background: #000;
+}
+.vd-play-vp .bd-imgmsg {
+  color: #fff;
+}
+.vd-play-error {
+  background: #000;
+}
+.vd-now {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 12px;
+  line-height: 22px;
+  pointer-events: none;
+}
+
+.vd-line {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 8px 12px 4px;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+.vd-line button.vd-seg {
+  position: relative;
+  flex-basis: 0;
+  min-width: 0;
+  height: 40px;
+  padding: 2px 0;
+  overflow: hidden;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-s);
+  background: var(--card);
+}
+.vd-line button.vd-seg span {
+  position: relative;
+  display: block;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vd-line button.vd-seg i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: var(--accent-a22);
+}
+.vd-line button.vd-seg[aria-current="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-a22);
+  font-weight: 700;
+}
+.vd-music {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .vd-line {
+    padding: 6px 8px 2px;
+  }
+  .vd-line button.vd-seg span {
+    padding: 0 3px;
+  }
+}

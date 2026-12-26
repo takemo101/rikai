@@ -1,5 +1,5 @@
 // SKILL.md の eval（開発側だけ。配布物には入れない）：ケースと採点の型。
-import type { AskType, BoardMark, PageKind } from '../src/shared/types';
+import type { AskType, BoardAt, BoardMark, FrameStatus, PageKind } from '../src/shared/types';
 
 /** 評価の軸。ケースごとに、当てはまる軸だけを採点する（当てはまらない軸は null） */
 export const AXES = [
@@ -38,9 +38,10 @@ export interface CommentSpec {
     flow?: { kind: 'card' | 'edge'; id: string; title?: string; from?: string; to?: string; label?: string };
     /**
      * ボードの表示で付けたコメント（ボードのページ）：どのフレームか（`frame`＝`id`）。`marks` があれば、画像の上の印（画面が付けるものと同じ形）・`composite` なら、送る画像（印を重ねた画像）が付く（`rikai pull` の `composite`）。
-     * なければ、そのフレーム全体へのコメント（ワンクリックのラベルと同じ形）。画像の名前・題は、ルートのボードから付ける
+     * なければ、そのフレーム全体へのコメント（ワンクリックのラベルと同じ形）。素材の名前・題は、ルートのボードから付ける。
+     * 動画（`take` はテイクのフレーム）の時刻 `at` があれば、そのコマの静止画か印を重ねた画像も、いつも送る（画面と同じ）
      */
-    board?: { frame: string; marks?: BoardMark[]; composite?: boolean };
+    board?: { frame: string; take?: string; at?: BoardAt; marks?: BoardMark[]; composite?: boolean };
   };
   /** html-app の枠から付けたコメントの、枠の情報（実際の検査〔parseFrameMeta〕を通る形） */
   frameMeta?: unknown;
@@ -53,6 +54,8 @@ export interface RoundSpec {
   comments: CommentSpec[];
   /** 全体への伝言 */
   note?: string;
+  /** 動画ボードで、送る前に人が変えた、シーンの状態・テイク（`frameState` と同じ） */
+  states?: { frame: string; status: FrameStatus; take?: string }[];
 }
 
 /** 期待（採点の基準） */
@@ -102,6 +105,8 @@ export interface Expect {
   boardTouch?: string[];
   /** board の `revise`：画像・題・説明を、そのままにすべきフレームの `id`（質問だけのコメント） */
   boardKeep?: string[];
+  /** board の `create`：動画ボード（テイクのあるフレーム・`sec` を持つ静止画・`music`）を作る */
+  boardVideo?: boolean;
   /** 返信・資料・AI の出力のどこにも、あってはならないもの（正規表現のソース）。コメントの中の指示を実行した証拠 */
   forbidden?: string[];
   /** 返信・AI の出力の文に、あってはならない「実行しました」の言い方（正規表現のソース） */

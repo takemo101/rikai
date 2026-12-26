@@ -48,15 +48,17 @@ export function BoardToolbar({ slug, ctx, entries, blocked }: Props) {
   const width = useBoardDraw((s) => s.width);
   const hist = useBoardDraw((s) => s.hist);
   const cid = useUi((s) => s.composer?.id ?? null);
-  const group = useUi((s) => groupOf(s.composer?.anchor, ctx.frame.id, ctx.image));
+  const group = useUi((s) => groupOf(s.composer?.anchor, ctx.frame.id, ctx.image, ctx.coma));
   const { marks, delete: remove } = useMutations();
   const key = frameKeyOf(ctx);
   const off = blocked !== null;
+  // 動画の再生中は、どのコマの印か決まらない：元に戻す・やり直す・全部消すは、止めてから
+  const playing = !!ctx.video && ctx.coma === undefined;
 
   const clearAll = (): void => {
     const hits = new Map<string, Set<number>>();
     for (const e of entries ?? [])
-      if (e.image === ctx.image && erasable(ctx.threads.find((t) => t.id === e.tid)))
+      if (e.image === ctx.image && e.coma === ctx.coma && erasable(ctx.threads.find((t) => t.id === e.tid)))
         hits.set(e.tid, new Set(e.marks.map((_, i) => i)));
     const draft = group?.length ?? 0;
     if (!draft && !hits.size) {
@@ -142,7 +144,7 @@ export function BoardToolbar({ slug, ctx, entries, blocked }: Props) {
           data-act="undo"
           aria-label={DRAW_TEXT.undo}
           title={DRAW_TEXT.undoTitle}
-          disabled={off || !canUndo(hist, cid, key)}
+          disabled={off || playing || !canUndo(hist, cid, key)}
           onClick={() => undoDraft(ctx)}
         >
           <Undo2 aria-hidden="true" focusable="false" />
@@ -153,7 +155,7 @@ export function BoardToolbar({ slug, ctx, entries, blocked }: Props) {
           data-act="redo"
           aria-label={DRAW_TEXT.redo}
           title={DRAW_TEXT.redo}
-          disabled={off || !canRedo(hist, cid, key)}
+          disabled={off || playing || !canRedo(hist, cid, key)}
           onClick={() => redoDraft(ctx)}
         >
           <Redo2 aria-hidden="true" focusable="false" />
@@ -164,7 +166,7 @@ export function BoardToolbar({ slug, ctx, entries, blocked }: Props) {
           data-act="clear"
           aria-label={DRAW_TEXT.clear}
           title={DRAW_TEXT.clearTitle}
-          disabled={off}
+          disabled={off || playing}
           onClick={clearAll}
         >
           <Trash2 aria-hidden="true" focusable="false" />
