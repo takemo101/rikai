@@ -148,7 +148,7 @@
 | F90 画面のエージェントがコメントに答える（[docs/features/agent.md](features/agent.md#f90-画面のエージェントがコメントに答える)） | 実装済み・一部確認（同上） | 実エージェントでの再起動後の続きは未確認 |
 | F91 エージェントとモデルを選ぶ（[docs/features/agent.md](features/agent.md#f91-エージェントとモデルを選ぶ)） | 実装済み・一部確認（同上） | 実エージェントでのモデル・深さの選びは未確認。agy・omp・OpenCode・pi・Grok は runner を通した実機が未確認 |
 | F92 していることの表示と許可の確認（[docs/features/agent.md](features/agent.md#f92-していることの表示と許可の確認)） | 実装済み・一部確認（同上） | Seatbelt は macOS だけ。実エージェントでの「止める」は未確認 |
-| 0.7.0（F89〜F92 画面のエージェント） | 実装済み・一部確認（自動検査済み・人の確認待ち） | 版を 0.6.0 → 0.7.0 に上げた（`package.json`・`plugin.json`）。global install・Linux は未確認 |
+| 0.7.0（F89〜F92 画面のエージェント） | 実装済み・一部確認（自動検査済み・人の確認待ち） | 版を 0.6.0 → 0.7.0 に上げた（`package.json`・`plugin.json`）。global install・Linux は未確認。**承認あり（2026-12-27。「PRマージしてほしい」。PR #111 のマージ）**。人の手での通しは未確認 |
 
 ## 提案（未実施）
 
