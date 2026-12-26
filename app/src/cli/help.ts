@@ -140,11 +140,12 @@ const COMMANDS: CommandDoc[] = [
   {
     name: 'open',
     group: 'make',
-    synopsis: 'open <topic>',
+    synopsis: 'open [topic]',
     summary: 'ブラウザで資料を開く（ビューアを起動して、URL を出す）',
-    usage: 'open <topic> [--view] [--no-open] [--root <dir>]',
+    usage: 'open [topic] [--view] [--no-open] [--root <dir>]',
     detail: [
       'ビューア（127.0.0.1 だけで待ち受ける小さなサーバー）が動いていなければ起動し、ブラウザで、トピックを開く。',
+      'topic を省くと、画面だけを開く。画面でエージェントを選ぶと、AI の会話がなくても、新しい資料を頼める。',
       '終了したトピックは、そのまま `open` すると、開き直す（コメントを、また書ける）。開き直さずに、中身だけ見るには、`--view`（終了のまま、閲覧専用で開く）。開いているトピックに付けても、ふつうに開くだけ。',
       '環境変数 NO_OPEN を設定しても、ブラウザは開かない。',
       'ビューアを起動し直すと、合言葉（URL の `?t=`）が変わり、開いていた画面は古くなる。もう一度 `open` で出た URL を、同じブラウザで開くと、ポートが同じなら、開いていた画面も、そのまま使える。',
@@ -157,6 +158,7 @@ const COMMANDS: CommandDoc[] = [
     ],
     examples: [
       { note: 'ブラウザで開く', cmd: ['rikai open auth-flow'] },
+      { note: '画面だけを開く（画面から新しい資料を頼む）', cmd: ['rikai open'] },
       { note: 'URL だけ出す（ブラウザは開かない）', cmd: ['rikai open auth-flow --no-open'] },
       { note: '終了したトピックを、開き直さずに見る（閲覧専用）', cmd: ['rikai open auth-flow --view'] },
     ],

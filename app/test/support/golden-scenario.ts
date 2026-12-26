@@ -25,7 +25,11 @@ const anchor = (over: Record<string, unknown> = {}) => ({
 /** 保存したファイルの、相対パス → 文字（一時のプロジェクトの場所は `<ROOT>` に置き換える：round に、絶対パスが入るため） */
 export function goldenFiles(root: string, slug: string): Record<string, string> {
   const files = treeText(path.join(root, '.rikai', slug));
-  for (const [file, text] of Object.entries(files)) files[file] = text.split(root).join('<ROOT>');
+  for (const [file, text] of Object.entries(files)) {
+    // 引き渡しの印（`.claim.json`・`.waiting-<pid>`）は、調整のためのもので、保存した資料ではない
+    if (/(^|\/)(\.claim\.json|\.waiting-\d+)$/.test(file)) delete files[file];
+    else files[file] = text.split(root).join('<ROOT>');
+  }
   return files;
 }
 

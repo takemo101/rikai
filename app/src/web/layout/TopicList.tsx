@@ -13,6 +13,7 @@ import {
   CircleUser,
   FileText,
   Hourglass,
+  Plus,
   Search,
   Send,
   TriangleAlert,
@@ -45,9 +46,11 @@ export interface TopicListProps {
   currentSlug: string | null;
   /** 取得済みのトピックと、見ているページ（なければ null） */
   view: View | null;
+  /** 画面のエージェントが使える：見出しの右に「新しい資料」を出す */
+  canCreate?: boolean;
 }
 
-export function TopicList({ topics, currentSlug, view }: TopicListProps) {
+export function TopicList({ topics, currentSlug, view, canCreate = false }: TopicListProps) {
   const seen = useUi((s) => s.seen);
   const fold = useUi((s) => s.ui.sideFold);
   const [query, setQuery] = useState('');
@@ -112,7 +115,12 @@ export function TopicList({ topics, currentSlug, view }: TopicListProps) {
 
   return (
     <>
-      <SectionHead foldKey="topicsFolded" label="理解の対象" count={topics.length} />
+      <SectionHead
+        foldKey="topicsFolded"
+        label="理解の対象"
+        count={topics.length}
+        action={canCreate ? <NewDocIconButton /> : null}
+      />
       {fold.topicsFolded ? null : (
         // biome-ignore lint/a11y/noStaticElementInteractions: ↑ ↓ で、トピックの間を動く（リストの矢印キー）。要素自体は、操作の対象ではない
         <div
@@ -213,6 +221,21 @@ export function TopicList({ topics, currentSlug, view }: TopicListProps) {
         </div>
       )}
     </>
+  );
+}
+
+/** 「新しい資料」のダイアログを開く（一覧の高さを使わないよう、「理解の対象」の見出しの右に置く） */
+function NewDocIconButton() {
+  return (
+    <button
+      type="button"
+      className="ghost ag-newicon"
+      aria-label="新しい資料"
+      title="新しい資料"
+      onClick={() => useUi.getState().openDialog('new')}
+    >
+      <Plus aria-hidden="true" focusable="false" />
+    </button>
   );
 }
 

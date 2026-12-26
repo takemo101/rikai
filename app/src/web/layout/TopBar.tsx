@@ -3,7 +3,7 @@
 // ボードのページ（F78・F80）では、保存は「ボード（JSON）を保存」と「HTML を保存」だけ（`SaveBoard.tsx`）：同じく、ほかは出さない。
 // 進み具合（解決 N/M・回答 K/L）は、ここには出さない（左のトピック行だけ）。未送信の数も、札ではなく、「AI に送る」のボタンが持つ。
 import { Copy, LogOut, Maximize2, Monitor, Moon, PanelLeft, Send, Sun, TriangleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { VERSION } from '../../shared/version';
 import { trunc } from '../lib/dom';
 import { OFFLINE_HINT, STALE_SERVER_CHIP, STALE_SERVER_HINT } from '../lib/messages';
@@ -35,12 +35,16 @@ export interface TopBarProps {
   save?: SaveSource;
   /** AI の進捗メッセージ（`rikai progress`。見ているトピックのものだけ。なければ null） */
   aiNote?: string | null;
+  /** 画面のエージェントの札（使えないサーバーでは null） */
+  agentChip?: ReactNode;
+  /** ターミナルのエージェントへ伝える「コピー」の案内を出す（画面のエージェントを選んでいる間は出さない） */
+  copyHint?: boolean;
 }
 
 /** Claude Code 以外のエージェントへの案内。見える文字で出すのは、初めての待ちだけ（以後は、コピーのボタンの title・説明に） */
 const OTHER_AGENT_HINT = 'Claude Code 以外は「rikai に送りました」と伝えてください';
 
-export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
+export function TopBar({ view, status, save, aiNote = null, agentChip = null, copyHint = true }: TopBarProps) {
   const { sideShown, drawer, autoHidden } = usePanelGeometry();
   const sideVisible = autoHidden ? drawer : sideShown;
   const theme = useUi((s) => s.ui.theme);
@@ -71,7 +75,7 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
 
   // 案内（Claude Code 以外）：初めて「AI の返信待ち」になったときだけ、見える文字で出す。待ちが終わったら、しまう（以後は、title・説明だけ）
   // 終了したトピックは、待ちの round が残っていても、AI は待っていない（`peek` は closed を返す）：案内も「コピー」も出さない（「初めて」の記録も使わない）
-  const waiting = !status.offline && !status.error && pending && !closed && !!view;
+  const waiting = copyHint && !status.offline && !status.error && pending && !closed && !!view;
   const [hintOpen, setHintOpen] = useState(false);
   useEffect(() => {
     if (!waiting) {
@@ -107,7 +111,12 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
       {view && save && !flowPage && !boardPage ? <SaveHtml view={view} source={save} /> : null}
       <SavePdf pdf={pdf} />
       <NotifyBell />
-      <ViewMenu canMax={!!view && !comparing} pptx={pptx.show ? pptx : null} pdf={pdf.show ? pdf : null} />
+      <ViewMenu
+        canMax={!!view && !comparing}
+        pptx={pptx.show ? pptx : null}
+        pdf={pdf.show ? pdf : null}
+        agent={!!agentChip}
+      />
       {view && !comparing ? (
         <button
           id="btn-max"
@@ -131,6 +140,7 @@ export function TopBar({ view, status, save, aiNote = null }: TopBarProps) {
       >
         <ThemeIcon aria-hidden="true" focusable="false" />
       </button>
+      {agentChip}
       <div id="top-status">
         <AiProgress note={aiNote} />
         {status.offline ? (

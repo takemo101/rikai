@@ -34,6 +34,7 @@ import './board/video/compare.css';
 import './board/video/play.css';
 import './focus/focus.css';
 import './styles/connectors.css';
+import './agent/agent.css';
 
 // 保存した外観・本文の見え方（F66）は、public/assets/theme-init.js が、<head> で、描く前に付ける（ちらつき〔FOUC〕・描いたあとの幅の跳ねを避ける）。ここで、もう一度付ける（ストアの初期値と一致させる。害はない）。system・既定は、付けない
 const saved = loadUi();

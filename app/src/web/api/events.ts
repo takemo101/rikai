@@ -8,24 +8,29 @@
 // 接続は、`App` が 1 回だけ持つ（`useServerEvents`）。アンマウント・ページを離れるときに、`bye` を送って、ポートを閉じる（StrictMode の二重の効果でも、残らない）。
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import type { ChangedEvent } from '../../shared/api';
+import type { AgentChangedEvent, ChangedEvent } from '../../shared/api';
 import { useUi } from '../store/ui';
+import { refetchAgent } from './agent';
 import type { FromWorker, ToWorker } from './eventsWorker';
 import { type TopicState, topicKey, topicsKey } from './queries';
 
 const refetchTopics = (client: QueryClient): Promise<void> => client.invalidateQueries({ queryKey: topicsKey });
 
-/** 全体：一覧と、いま持っているトピックのすべて（`['topic', slug]`） */
-const refetchAll = (client: QueryClient): Promise<void> =>
-  client.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'topics' || q.queryKey[0] === 'topic' });
+/** 全体：一覧と、いま持っているトピックのすべて（`['topic', slug]`）と、画面のエージェントの今 */
+const refetchAll = (client: QueryClient): Promise<unknown> =>
+  Promise.all([
+    client.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'topics' || q.queryKey[0] === 'topic' }),
+    refetchAgent(client),
+  ]);
 
-/** `changed` の本体を、確かめる（形は 2 つだけ）。読めなければ null */
-function parseChanged(raw: string): ChangedEvent | null {
+/** `changed` の本体を、確かめる（形は 3 つだけ）。読めなければ null */
+function parseChanged(raw: string): ChangedEvent | AgentChangedEvent | null {
   try {
     const v: unknown = JSON.parse(raw);
     if (typeof v !== 'object' || v === null) return null;
     const o = v as Record<string, unknown>;
     if (o.topics === true) return { topics: true };
+    if (o.agent === true) return { agent: true };
     if (typeof o.slug === 'string' && typeof o.rev === 'number') return { slug: o.slug, rev: o.rev };
   } catch {
     // JSON でない通知は、読めない通知として扱う（呼び手が全体を取り直す）
@@ -38,6 +43,9 @@ function onChanged(client: QueryClient, raw: string): void {
   // 読めない通知は、何が変わったか分からない：全体を取り直す
   if (!e) return void refetchAll(client);
   if ('topics' in e) return void refetchTopics(client);
+  if ('agent' in e) return void refetchAgent(client);
+  // 引き渡し先（`handoff`）は、トピックの round で変わる
+  void refetchAgent(client);
   // 一覧には、トピックの状態（pending・progress・closed）が出るので、一覧も取り直す。トピックは、持っている rev が同じなら、取り直さない（自分の操作のあとなど）
   void refetchTopics(client);
   if (client.getQueryData<TopicState>(topicKey(e.slug))?.rev !== e.rev)

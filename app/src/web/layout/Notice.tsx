@@ -1,8 +1,11 @@
+import type { ReactNode } from 'react';
+
 // 本文の場所に出す、案内（トピックがない・読めない形式・読み込み中）。Article がないときだけ、`#article` を、この部品が出す（本文の島ではないので、React が中身を持つ）。
-export function Notice({ text }: { text: string }) {
+export function Notice({ text, children }: { text: string; children?: ReactNode }) {
   return (
     <article id="article" className="md">
       {text}
+      {children}
     </article>
   );
 }
@@ -10,6 +13,8 @@ export function Notice({ text }: { text: string }) {
 /** 案内の文言 */
 export const NOTICE = {
   noTopics: 'トピックがありません。/rikai で資料を作ってください。',
+  /** 画面のエージェントが使えるサーバー：下に「新しい資料」のボタンを添える */
+  noTopicsWithAgent: 'トピックがありません。「新しい資料」から作るか、ターミナルで /rikai を使ってください。',
   onlyUnsupported: '読めるトピックがありません（新しい形式のトピックだけです）。rikai を更新してください。',
   unsupported: (title: string): string =>
     `「${title}」は、この rikai が読めない新しい形式です。rikai を更新してください。`,

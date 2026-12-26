@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { useAgent } from '../../src/web/api/agent';
 import { useServerEvents } from '../../src/web/api/events';
 import { useTopic, useTopics } from '../../src/web/api/queries';
 import { POLL_MS, queryClient } from '../../src/web/api/queryClient';
@@ -64,6 +65,11 @@ function Probe() {
       {topics.data?.length ?? '-'}:{topic.data?.rev ?? '-'}
     </p>
   );
+}
+/** `Probe` に、画面のエージェントの読み取りを足したもの */
+function AgentProbe() {
+  useAgent(null);
+  return <Probe />;
 }
 const mount = (strict = false) => {
   const tree = (
@@ -321,4 +327,26 @@ test('SharedWorker を作れない（例外）：ポーリングだけで動く�
   await advance(POLL_MS + 50);
   expect(count('/api/topic/demo')).toBe(2);
   expect(created).toEqual([]);
+});
+
+test('changed（agent）：画面のエージェントだけを取り直す（一覧・トピックは取り直さない）', async () => {
+  ({ calls } = mockFetch((req) => {
+    if (req.path === '/api/agent') return { body: { ok: true, agent: { created: null } } };
+    if (req.path === '/api/topics') return { body: [summary('demo')] };
+    if (req.path === '/api/topic/demo') return { body: topicState({ rev }) };
+    return undefined;
+  }));
+  render(
+    <QueryClientProvider client={queryClient}>
+      <AgentProbe />
+    </QueryClientProvider>,
+  );
+  sources()[0]?.emit({ type: 'ready' });
+  await waitFor(() => expect(count('/api/agent')).toBeGreaterThan(0));
+  await advance(50);
+  const before = { agent: count('/api/agent'), topics: count('/api/topics'), topic: count('/api/topic/demo') };
+  sources()[0]?.emit({ type: 'changed', data: JSON.stringify({ agent: true }) });
+  await waitFor(() => expect(count('/api/agent')).toBe(before.agent + 1));
+  await advance(50);
+  expect([count('/api/topics'), count('/api/topic/demo')]).toEqual([before.topics, before.topic]);
 });

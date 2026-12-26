@@ -8,7 +8,7 @@ import { applyTheme, type ThemeMode } from '../../lib/theme';
 import { applyViewPrefs, DEFAULT_VIEW, type ViewPrefs } from '../../lib/viewPrefs';
 import type { UiStore } from '../createUi';
 
-export type DialogKind = 'submit' | 'end';
+export type DialogKind = 'submit' | 'end' | 'new' | 'result';
 
 /**
  * 削除の「元に戻す」（F60）の帯：削除した発言（スレッドごと消えたときは、スレッド）があった場所に出す、細い帯（`panel/UndoStrip.tsx`）。トーストとは、別の寿命：トーストが消えても、帯は、時間が切れるまで残る。
@@ -59,6 +59,10 @@ export interface SettingsState {
   panelWNarrow: number | null;
   /** 開いているダイアログ（`<dialog>`。`confirm()` は使わない：F34） */
   dialog: DialogKind | null;
+  /** 画面のエージェントの欄（上のバーの札の下）を開いているか */
+  agentPanel: boolean;
+  /** 「あとで」と閉じた許可の確認の番号（断ったのではない：サーバーでは待ったまま） */
+  permHidden: number | null;
   /** サーバーからの通知（SSE：`api/events.ts`）がつながっている間 true。true の間は、1.5 秒ごとの取得（ポーリング）を止める（保険：切れたら、取得に戻る） */
   live: boolean;
 }
@@ -73,6 +77,9 @@ export interface SettingsActions {
   clearUndo: (id: number) => void;
   openDialog: (kind: DialogKind) => void;
   closeDialog: () => void;
+  setAgentPanel: (open: boolean) => void;
+  /** 許可の確認を、番号で隠す・null で出し直す */
+  hidePermission: (id: number | null) => void;
   setLive: (live: boolean) => void;
   /** 左の一覧を、しまう・出す。autoHidden（1100px 以下の、自動で隠す窓）では、保存せず、本文の上に重ねて出す・しまう。広い窓では、保存して、重ねて出したものは、しまう */
   toggleSide: (autoHidden?: boolean) => void;
@@ -117,6 +124,8 @@ export function initialSettings(): SettingsState {
     narrowSideOpen: false,
     panelWNarrow: null,
     dialog: null,
+    agentPanel: false,
+    permHidden: null,
     live: false,
   };
 }
@@ -144,6 +153,8 @@ export const createSettingsSlice: StateCreator<UiStore, [], [], SettingsSlice> =
   clearUndo: (id) => set((s) => (s.undoStrip?.id === id ? { undoStrip: null } : s)),
   openDialog: (dialog) => set({ dialog }),
   closeDialog: () => set({ dialog: null }),
+  setAgentPanel: (agentPanel) => set({ agentPanel }),
+  hidePermission: (permHidden) => set({ permHidden }),
   setLive: (live) => set({ live }),
 
   toggleSide: (autoHidden = false) => {

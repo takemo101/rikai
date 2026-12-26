@@ -11,7 +11,14 @@ import { createFactory } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import { streamSSE } from 'hono/streaming';
 import type { ZodType, z } from 'zod';
-import { apiBodies, type EndBody, type ProgressBody, type ProgressClearBody, topicQuery } from '../shared/api';
+import {
+  type AgentChangedEvent,
+  apiBodies,
+  type EndBody,
+  type ProgressBody,
+  type ProgressClearBody,
+  topicQuery,
+} from '../shared/api';
 import { readBoard } from '../shared/board';
 import { readFlow } from '../shared/flow';
 import { FRESH_TOPICS_MAX, freshWindow } from '../shared/fresh';
@@ -20,15 +27,19 @@ import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge';
 import { IMG_MAX_BYTES } from '../shared/image';
 import { PRINT_FRAME_PATH } from '../shared/print-frame';
 import { normProgress } from '../shared/progressMsg';
+import type { AgentRunner } from './acp/runner';
+import { agentMcp } from './acp/tools';
 import type { Actions } from './actions';
+import { agentRoutes } from './agentRoutes';
 import { createAppFrames } from './appframe';
 import { frameDocument, parseDeck, parseMode } from './appframe-bridge';
 import { PRINT_FRAME_DOC } from './appframe-print';
 import { APP_MAX } from './htmlapp';
+import { handleMcp } from './mcpRpc';
 import { createProgressBoard, PROGRESS_TTL_MS } from './progressBoard';
 import { parseRange } from './range';
 import { checkSlug, isSupported, type Store, topicTitle } from './store';
-import { HttpError } from './util';
+import { HttpError, hasLink } from './util';
 import { type ChangeFeed, createChangeFeed } from './watch';
 
 export interface AppOptions {
@@ -48,12 +59,22 @@ export interface AppOptions {
   pingMs?: number;
   /** AI の進捗メッセージ（`POST /api/progress`）が消えるまでの時間（ミリ秒。既定 5 分）。試験が、短くする */
   progressTtlMs?: number;
+  /** 画面のエージェント。省くと `/api/agent…`・`/mcp` は 404 */
+  agent?: {
+    runner: AgentRunner;
+    /** エージェントが `/mcp` に入る合言葉（画面の合言葉とは別。いまの仕事の操作だけ） */
+    token: string;
+    /** 手順（SKILL.md・references/）の置き場 */
+    skillDir: string;
+    version: string;
+  };
 }
 
 export const MAX_EVENTS = 20;
 export const PING_MS = 15_000;
 
 const MAX_BODY = 2 * 1024 * 1024;
+const MAX_MCP_BODY = 8 * 1024 * 1024; // HTML の版（2MB）を、数ページ分まとめて書ける大きさ
 const MAX_PROGRESS_BODY = 8 * 1024; // 60 字の 1 行と、JSON の枠（コードポイントで 60 字でも、UTF-8 で 240 バイトほど）
 const MAX_ATTACH_BODY = Math.ceil(IMG_MAX_BYTES / 3) * 4 + 4096; // 画像（base64 で 4/3 倍）と、JSON の枠
 
@@ -247,23 +268,34 @@ export function createApp(opts: AppOptions) {
   const progress = createProgressBoard(() => feed.publish({ topics: true }), progressTtlMs);
   const publicDir = path.resolve(opts.publicDir);
   const frames = createAppFrames(store);
+  const runner = opts.agent?.runner ?? null;
+  const mcp = opts.agent
+    ? agentMcp(opts.agent.version, { store, skillDir: opts.agent.skillDir, host: opts.agent.runner })
+    : null;
+  const mcpBearer = Buffer.from(`Bearer ${opts.agent?.token ?? ''}`);
   const tokenBuf = Buffer.from(token);
 
   // 合言葉の Cookie の名前に、ポートを入れる。ブラウザの Cookie は、ポートで分かれない（127.0.0.1 で共有）ので、
   // 名前が固定だと、別のプロジェクトの rikai サーバーを開いたとき、先に開いていた画面の Cookie が上書きされて 403 になる
   const cookieName = `rikai_t_${port}`;
   // 合言葉の、定数時間の比較（長さが違えば、比べずに、不一致）
-  const tokenOk = (given: unknown): boolean => {
+  const sameBytes = (given: unknown, want: Buffer): boolean => {
     const g = Buffer.from(String(given || ''));
-    return g.length === tokenBuf.length && crypto.timingSafeEqual(g, tokenBuf);
+    return g.length === want.length && crypto.timingSafeEqual(g, want);
   };
+  const tokenOk = (given: unknown): boolean => sameBytes(given, tokenBuf);
   const hostOf = (c: Context): string => (c.req.header('host') ?? '').trim();
   const hostOk = (host: string): boolean => host === `127.0.0.1:${port}` || host === `localhost:${port}`;
-  function denyReason(c: Context): string | null {
+  function hostOriginDeny(c: Context): string | null {
     if (!hostOk(hostOf(c))) return 'ホスト名が違います';
     const origin = c.req.header('origin');
     if (origin && origin !== `http://127.0.0.1:${port}` && origin !== `http://localhost:${port}`)
       return '別のページからは操作できません';
+    return null;
+  }
+  function denyReason(c: Context): string | null {
+    const deny = hostOriginDeny(c);
+    if (deny) return deny;
     const given = c.req.header('x-rikai-token') || parseCookies(c.req.header('cookie')).get(cookieName) || '';
     if (!tokenOk(given)) return '合言葉が違います';
     return null;
@@ -273,6 +305,7 @@ export function createApp(opts: AppOptions) {
   const endTopic = (b: EndBody) => {
     const r = actions.end(b);
     progress.clear(b.topic);
+    runner?.ended(b.topic);
     return r;
   };
   // 進捗メッセージを置く（トピック名の検査〔`run`〕のあと）：本文の検査は、ここ（境界）で 1 度。書き込みではないので、`mutate` は通らない。読めないトピック・終了したトピックには、置かない
@@ -350,6 +383,7 @@ export function createApp(opts: AppOptions) {
         };
         // 購読を、`ready` より先に始める（このあとの変化を、取りこぼさない）。ここは、上の上限の確認と、同じ回の中
         const unsubscribe = feed.subscribe((e) => send('changed', e));
+        const unwatch = runner?.onChange(() => send('changed', { agent: true } satisfies AgentChangedEvent));
         const ping = setInterval(() => {
           void stream.write(': ping\n\n');
         }, pingMs);
@@ -360,6 +394,7 @@ export function createApp(opts: AppOptions) {
         } finally {
           clearInterval(ping);
           unsubscribe();
+          unwatch?.();
         }
       });
       res.headers.set('Cache-Control', 'no-store'); // streamSSE は no-cache にする。ほかの応答と同じ
@@ -415,7 +450,8 @@ export function createApp(opts: AppOptions) {
     .post('/end', ...action(apiBodies.end, endTopic))
     // AI の進捗メッセージ（`rikai progress`・`rikai apply` が呼ぶ。画面からは呼ばない）
     .post('/progress', ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY))
-    .post('/progress/clear', ...action(apiBodies.progressClear, clearProgress, MAX_PROGRESS_BODY));
+    .post('/progress/clear', ...action(apiBodies.progressClear, clearProgress, MAX_PROGRESS_BODY))
+    .route('/', agentRoutes(runner, jsonBody(MAX_BODY)));
 
   const indexPage = (c: Context): Response => {
     const host = hostOf(c);
@@ -469,6 +505,13 @@ export function createApp(opts: AppOptions) {
   app.use(async (c, next) => {
     const p = c.req.path;
     const m = c.req.method;
+    // エージェントの道具の口：POST だけ。Host・Origin はここで、合言葉（エージェント用）は下の経路で確かめる
+    if (p === '/mcp') {
+      const deny = hostOriginDeny(c);
+      if (deny) return textResponse(403, deny);
+      if (m !== 'POST') return notFoundText();
+      return next();
+    }
     const inApi = p.startsWith('/api/');
     if (inApi || (m === 'GET' && (p.startsWith('/asset/') || p.startsWith('/appframe/')))) {
       const deny = denyReason(c);
@@ -481,6 +524,23 @@ export function createApp(opts: AppOptions) {
     if (m !== 'GET' && m !== 'POST') return notFoundText();
     await next();
   });
+
+  app.post(
+    '/mcp',
+    async (c, next) => {
+      if (!mcp) return notFoundText();
+      if (!sameBytes(c.req.header('authorization'), mcpBearer)) return jsonResponse(401, { error: '認証が必要です' });
+      await next();
+    },
+    jsonBody(MAX_MCP_BODY),
+    async (c) => {
+      if (!mcp) return notFoundText();
+      const reply = await handleMcp(mcp, await c.req.text());
+      return reply.body === undefined
+        ? new Response(null, { status: reply.status, headers: BASE_HEADERS })
+        : jsonResponse(reply.status, reply.body);
+    },
+  );
 
   app.get('/', indexPage);
   app.get('/index.html', indexPage);
@@ -498,6 +558,7 @@ export function createApp(opts: AppOptions) {
     const name = decode(m[2] as string);
     const file = path.resolve(dir, name);
     if (!file.startsWith(dir + path.sep)) return textResponse(403, 'forbidden');
+    if (hasLink(store.base, file)) return notFoundText();
     const headers = { 'Content-Security-Policy': 'sandbox' };
     const media = MEDIA_MIME[path.extname(name).toLowerCase()];
     if (media === undefined) return serveFile(file, headers);

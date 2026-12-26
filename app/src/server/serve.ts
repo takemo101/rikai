@@ -6,6 +6,10 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { getRequestListener } from '@hono/node-server';
+import { VERSION } from '../shared/version';
+import type { AgentEnvironment } from './acp/profiles';
+import { type AgentRunner, createAgentRunner } from './acp/runner';
+import { agentSupported } from './acp/sandbox';
 import { type ActionHooks, createActions } from './actions';
 import { createApp } from './app';
 import { portCandidates } from './port';
@@ -17,6 +21,8 @@ export interface RunningServer {
   server: http.Server;
   port: number;
   token: string;
+  /** 画面のエージェント（使えない OS では null）。サーバーを閉じると、一緒に閉じる */
+  agent: AgentRunner | null;
 }
 
 /** すべてのトピックが閉じていて、リクエストが来なくなってから、サーバーが終わるまでの時間（ミリ秒）：10 分。終了したトピックは、閲覧できる（F54）ので、すぐには終わらない */
@@ -120,6 +126,8 @@ export interface StartServerOptions {
   feed?: ChangeFeed;
   /** リクエストが来るたびに呼ぶ（`rikai serve` が、終わるまでの待ちを延ばす） */
   onRequest?: () => void;
+  /** 画面のエージェントの差し替え（テスト：偽のエージェントを、制限なしで） */
+  agent?: AgentEnvironment & { readonly idleMs?: number; readonly home?: string };
 }
 
 /**
@@ -135,7 +143,41 @@ export async function startServer(store: Store, options: StartServerOptions = {}
   const token = crypto.randomBytes(24).toString('hex');
   const server = http.createServer();
   const port = await listenFirstFree(server, portCandidates(fs.realpathSync.native(store.root)));
-  const app = createApp({ store, token, port, publicDir, actions: createActions(store, hooks), feed });
+  // エージェントが `/mcp` に入る合言葉（画面の合言葉とは別。ログ・ファイルに書かない）
+  const agentToken = crypto.randomBytes(24).toString('hex');
+  const agent = agentSupported
+    ? createAgentRunner({
+        ...options.agent,
+        store,
+        version: VERSION,
+        mcp: { url: `http://127.0.0.1:${port}/mcp`, token: agentToken },
+      })
+    : null;
+  if (agent) server.on('close', () => agent.close());
+  const actions = createActions(store, {
+    ...hooks,
+    submitted: (slug) => {
+      hooks.submitted?.(slug);
+      try {
+        agent?.submitted(slug);
+      } catch (e) {
+        // 送った round は残っている。画面の「AI に答えてもらう」で、頼み直せる
+        console.error('rikai agent:', e);
+      }
+    },
+  });
+  const app = createApp({
+    store,
+    token,
+    port,
+    publicDir,
+    actions,
+    feed,
+    // 手順（SKILL.md・references/）は、画面（public/）の隣
+    ...(agent
+      ? { agent: { runner: agent, token: agentToken, skillDir: path.dirname(publicDir), version: VERSION } }
+      : {}),
+  });
   // 待ち受けが始まった、同じ回（await の続き：マイクロタスク。I/O の前）のうちに取りつける（要求は、このあとにしか来ない）
   const listener = getRequestListener((req, env) => app.fetch(req, env));
   server.on('request', (incoming, outgoing) => {
@@ -151,7 +193,7 @@ export async function startServer(store: Store, options: StartServerOptions = {}
     }
     void listener(incoming, outgoing);
   });
-  return { server, port, token };
+  return { server, port, token, agent };
 }
 
 /** .server.json が自分のものなら消して、プロセスを終える */
