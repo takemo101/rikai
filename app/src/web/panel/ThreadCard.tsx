@@ -14,13 +14,17 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { MARK_KIND_NAME } from '../../shared/boardMarks';
+import { refMedia } from '../../shared/boardMedia';
 import { isLegacyFromFrame } from '../../shared/htmlapp-bridge';
 import type { Thread } from '../../shared/types';
 import { useMutations } from '../api/mutations';
 import { threadTone } from '../board/boardThreads';
 import { COMMENT_TEXT, kindsText } from '../board/commentText';
+import { TIME_TEXT, takePrefix, timeText } from '../board/video/commentText';
+import { fpsOf } from '../board/video/timeAnchor';
 import { isModEnter } from '../lib/keys';
 import type { View } from '../lib/view';
+import { useBoardSel } from '../store/boardSel';
 import { type DocModel, locKind } from '../store/doc';
 import { replyImgKey } from '../store/slices/composer';
 import { useUi } from '../store/ui';
@@ -104,6 +108,12 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
   const approx = model?.approx.get(t.id);
   const marks = board?.marks ?? [];
   const markedBoard = marks.length > 0;
+  // 動画の時刻（F83）：素材の fps は、付け先のフレームの素材（前の版を含む）から
+  const boardFrame = useBoardSel((s) =>
+    s.key === view.key && board ? s.board?.frames.find((f) => f.id === (boardAt?.frame ?? board.frame.id)) : undefined,
+  );
+  const media = board ? refMedia(board.frame) : '';
+  const when = board?.at ? timeText(board.at, fpsOf(boardFrame, media)) : null;
   // ボードのコメントの「対象」の行は、`quoteOf` が手がかりから出す（AI のスレッドは、ラベルを持たない）。印の種類は、札（`bd-kinds`）
   const quoteText = quoteOf(t);
 
@@ -146,7 +156,13 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
         {num !== undefined ? (
           <span
             className={`no${t.resolved ? ' resolved' : board ? ` ${threadTone(t)}` : ''}`}
-            title={board ? '画像の上の、同じ番号の印のコメントです' : '本文の、同じ番号の印の所へのコメントです'}
+            title={
+              board?.at
+                ? TIME_TEXT.badge
+                : board
+                  ? '画像の上の、同じ番号の印のコメントです'
+                  : '本文の、同じ番号の印の所へのコメントです'
+            }
           >
             {String(num)}
           </span>
@@ -167,7 +183,11 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
                   marks.map((m) => m.kind),
                   MARK_KIND_NAME,
                 )
-              : COMMENT_TEXT.whole}
+              : board.at
+                ? board.at.to === undefined
+                  ? TIME_TEXT.time
+                  : TIME_TEXT.range
+                : COMMENT_TEXT.whole}
           </span>
         ) : null}
         {slideAt !== undefined && showSlide ? (
@@ -192,7 +212,14 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
         {fkind === 'review' ? <FollowChip state="review">要確認</FollowChip> : null}
         {fkind === 'moved' ? <FollowChip state="moved">文が少し変わりました</FollowChip> : null}
         {flowFollow ? <FlowFollowChip follow={flowFollow} /> : null}
-        {board ? <BoardFollowChip at={boardAt} follow={boardFollow} marked={markedBoard} /> : null}
+        {board ? (
+          <BoardFollowChip
+            at={boardAt}
+            follow={boardFollow}
+            marked={markedBoard}
+            video={board.frame.video !== undefined}
+          />
+        ) : null}
         {approx ? (
           <span className="chip warn small">
             <TriangleAlert aria-hidden="true" focusable="false" />
@@ -201,12 +228,24 @@ export function ThreadCard({ view, thread: t, full = false, model, seen, editing
         ) : null}
         {future ? <span className="chip small">後の版のコメント</span> : null}
         <Quote anchor={t.anchor} text={quoteText} />
+        {when ? (
+          <div className="vd-when" data-bd-when="">
+            {board?.frame.take ? `${takePrefix(board.frame.take)}　` : ''}
+            {when}
+          </div>
+        ) : null}
       </div>
       <FollowNote view={view} thread={t} kind={fkind} follow={follow} dock={dock} />
       {slideFollow ? <SlideFollowNote follow={slideFollow} /> : null}
       {flowFollow ? <FlowFollowNote follow={flowFollow} /> : null}
       {board && (boardAt || boardFollow) ? (
-        <BoardFollowNote at={boardAt} follow={boardFollow} marked={markedBoard} />
+        <BoardFollowNote
+          at={boardAt}
+          follow={boardFollow}
+          marked={markedBoard}
+          video={board.frame.video !== undefined}
+          take={board.frame.take}
+        />
       ) : null}
       {nodes}
       {view.readOnly ? null : <ThreadFoot view={view} thread={t} />}

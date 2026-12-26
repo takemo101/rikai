@@ -59,7 +59,12 @@ export function BoardGrid({
   }, []);
   const boardRef = useRef(board);
   boardRef.current = board;
-  const onComment = useCallback((id: string): void => commentOnFrame(boardRef.current, id), []);
+  const statesRef = useRef(states);
+  statesRef.current = states;
+  const onComment = useCallback(
+    (id: string): void => commentOnFrame(boardRef.current, id, stateOf(statesRef.current, id)),
+    [],
+  );
   const pickRef = useRef(onPickThread);
   pickRef.current = onPickThread;
   const onBadge = useCallback((id: string, tid: string): void => {

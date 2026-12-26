@@ -5,13 +5,15 @@
 // 検査（`auditBoardExport`）を通らない・画像の合計が上限（`BOARD_EXPORT_BYTES_MAX`）を超える・原本が壊れているときは、`ExportError`（保存しない）。読み込めなかった画像（消された・まだ置かれていない）は、画面と同じ「画像がありません」の札にして、保存する（トーストで知らせる）。
 
 import { type Board, readBoard } from '../../../shared/board';
-import { shownSlot } from '../../../shared/boardMedia';
+import type { BoardSlot } from '../../../shared/boardMedia';
+import { frameGrab } from '../../board/video/frameGrab';
+import { type PageStates, pageStates } from '../../board/video/frameStates';
 import { assetSrcOfRef } from '../../lib/assetUrl';
 import { readBase64 } from '../../lib/image';
 import type { View } from '../../lib/view';
 import { auditBoardExport } from './auditBoardExport';
 import { BOARD_BROKEN, BOARD_EXPORT_BYTES_MAX, boardTooLarge, lostFrame } from './boardExportText';
-import { buildBoardDocument, embedPlan } from './exportBoardDom';
+import { buildBoardDocument, embedPlan, slotsShown } from './exportBoardDom';
 import {
   BOARD_SCREEN_STYLE_ID,
   type EmbeddedImage,
@@ -33,6 +35,8 @@ export interface LoadedImage {
 const OVERHEAD_BYTES = 2 * 1024 * 1024;
 /** 同時に読む画像の数（大きな画像を、一度に、メモリに持たない） */
 const CONCURRENCY = 4;
+/** 動画のフレームの静止画の、長い辺の上限（px） */
+const STILL_SIDE = 1280;
 /** 先頭から読むバイト数（形式の判定：WebP の 12 バイトまで） */
 const HEAD_BYTES = 12;
 
@@ -45,26 +49,37 @@ export function assembleBoardDoc(
   info: ExportInfo,
   images: ReadonlyMap<string, LoadedImage>,
   screenCssOf?: (doc: Document) => string,
+  states?: PageStates,
 ): { html: string; problems: string[]; lost: number[] } {
-  const present = board.frames.map((f) => images.has(shownSlot(f).name));
-  const ks = embedPlan(board, present);
+  const slots = slotsShown(board, states);
+  const present = slots.map((s) => images.has(s.name));
+  const ks = embedPlan(board, present, states);
   const embedded = new Map<number, EmbeddedImage>();
-  board.frames.forEach((f, i) => {
+  slots.forEach((s, i) => {
     const k = ks[i];
-    const img = images.get(shownSlot(f).name);
+    const img = images.get(s.name);
     if (k != null && img && !embedded.has(k)) embedded.set(k, { k, ...img });
   });
-  const doc = buildBoardDocument(board, info, { ks, css: imagesCss([...embedded.values()]) });
+  const doc = buildBoardDocument(board, info, { ks, css: imagesCss([...embedded.values()]) }, states);
   const screen = doc.getElementById(BOARD_SCREEN_STYLE_ID);
   if (screen && screenCssOf) screen.textContent = screenCssOf(doc);
   const html = serialize(doc);
   const lost = present.flatMap((p, i) => (p ? [] : [i + 1]));
-  return { html, problems: auditBoardExport(html, board, info), lost };
+  return { html, problems: auditBoardExport(html, board, info, states), lost };
 }
 
-/** 画像 1 つ（`name`：`assets/` の下の名前）を、同じオリジンから読む。読めない・形式が違う（SVG・不明）は null */
-async function loadImage(slug: string, name: string): Promise<LoadedImage | null> {
+/**
+ * 画像 1 つ（`name`：`assets/` の下の名前）を、同じオリジンから読む。読めない・形式が違う（SVG・不明）は null。
+ * 動画の素材は、**中身を入れず**、中央のコマを JPEG にして返す（画面の縮小図と同じコマ。素材の情報がなければ null）
+ */
+async function loadImage(slug: string, name: string, slot: BoardSlot): Promise<LoadedImage | null> {
   try {
+    if (slot.kind === 'video') {
+      const { fps, frames } = slot.asset ?? {};
+      if (!fps || !frames) return null;
+      const { url } = await frameGrab(slug, name, Math.floor(frames / 2), fps, STILL_SIDE);
+      return { kind: 'jpeg', b64: url.slice(url.indexOf(',') + 1) };
+    }
     const r = await fetch(assetSrcOfRef(slug, name), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!r.ok) return null;
     const blob = await r.blob();
@@ -82,9 +97,11 @@ async function loadImage(slug: string, name: string): Promise<LoadedImage | null
 export async function loadBoardImages(
   slug: string,
   board: Board,
-  load: (slug: string, name: string) => Promise<LoadedImage | null> = loadImage,
+  load: (slug: string, name: string, slot: BoardSlot) => Promise<LoadedImage | null> = loadImage,
+  states?: PageStates,
 ): Promise<Map<string, LoadedImage>> {
-  const names = [...new Set(board.frames.map((f) => shownSlot(f).name))];
+  const slots = new Map(slotsShown(board, states).map((s) => [s.name, s]));
+  const names = [...slots.keys()];
   const out = new Map<string, LoadedImage>();
   let bytes = OVERHEAD_BYTES;
   let next = 0;
@@ -92,7 +109,7 @@ export async function loadBoardImages(
   const worker = async (): Promise<void> => {
     for (let i = next++; i < names.length && !stop; i = next++) {
       const name = names[i] as string;
-      const img = await load(slug, name);
+      const img = await load(slug, name, slots.get(name) as BoardSlot);
       if (!img) continue;
       bytes += img.b64.length;
       if (bytes > BOARD_EXPORT_BYTES_MAX) {
@@ -119,13 +136,14 @@ export interface BoardExportResult {
 export async function exportBoardHtml(
   source: string,
   info: ExportInfo,
-  view: Pick<View, 'slug'>,
+  view: Pick<View, 'slug' | 'page' | 'topic'>,
 ): Promise<BoardExportResult> {
   const board = readBoard(source);
   if (!board) throw new ExportError(BOARD_BROKEN);
-  const images = await loadBoardImages(view.slug, board);
+  const states = pageStates(view.topic.frames, view.page); // 画面と同じ素材（選んだテイク・採用した版）を書き出す
+  const images = await loadBoardImages(view.slug, board, undefined, states);
   // 画面に読み込んだ CSS から、この文書の要素に当たる規則だけを取る（トークン・本文の枠・共通の部品：画面の CSS を、手で写さない）
-  const { html, problems, lost } = assembleBoardDoc(board, info, images, (doc) => pruneCss(pageRules(), doc));
+  const { html, problems, lost } = assembleBoardDoc(board, info, images, (doc) => pruneCss(pageRules(), doc), states);
   // 画像を入れるので、上限は、標準の書き出し（`MAX_BYTES`）と別
   const blob = checkedBlob(html, problems, { bytes: BOARD_EXPORT_BYTES_MAX, tooLarge: boardTooLarge });
   return { blob, failed: lost.map(lostFrame) };

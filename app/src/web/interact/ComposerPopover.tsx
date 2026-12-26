@@ -23,7 +23,12 @@ export function ComposerPopover({ view }: { view: View }) {
   const on = useUi((s) => composerPopoverOn(s) && !view.readOnly);
   // ボードの書き込み：道具が「選択」以外の間は、画像の上を押しても（続けて描く：同じコメントの組）、カードを閉じない
   const drawing = useBoardDraw((s) => s.tool !== 'select') && hasMarks(composer?.anchor);
-  useOutsideClose(on && !drawing, () => useUi.getState().hideComposerPopover(), isInsideFloat);
+  // 動画のタイムライン・操作帯（再生・区間の指定）は、入力中に使うので、押しても閉じない
+  useOutsideClose(
+    on && !drawing,
+    () => useUi.getState().hideComposerPopover(),
+    (t) => isInsideFloat(t) || !!t.closest('.vd-screen .vd-seekrow, .vd-screen .vd-controls'),
+  );
   if (!on || !composer) return null;
   return <Card view={view} composer={composer} />;
 }
@@ -31,7 +36,12 @@ export function ComposerPopover({ view }: { view: View }) {
 function Card({ view, composer }: { view: View; composer: ComposerState }) {
   const mine = useDocFor(view);
   const ref = useRef<HTMLDivElement>(null);
-  const place = useFloatPlace(ref, () => composerSpot(mine, composer));
+  // 動画の時刻の欄は、タイムラインと操作帯を隠さないように、右上に置く（映像の下が帯なので、対象の下・上には置かない）
+  const place = useFloatPlace(ref, () =>
+    composer.anchor.board?.at
+      ? { left: window.innerWidth, top: 0, right: window.innerWidth, bottom: 0 }
+      : composerSpot(mine, composer),
+  );
   const marked = hasMarks(composer.anchor);
   // ボードの書き込み：印の置き場（画像）は、拡大縮小・移動で動く（`transform`）：カードを、印の近くに置き直す
   useEffect(() => {

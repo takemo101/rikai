@@ -5,18 +5,19 @@
 // 書き込み（`mode='draw'`）：窓の上に、道具の帯（`BoardToolbar`）。道具が「選択」以外のとき、窓のドラッグ移動・ダブルクリックは止める（描く：`useStageViewport` の `drag`）。**描けるのは、いまの画像・最新版・開いているトピックだけ**（過去の画像・終了したトピックでは、帯を無効にして理由を出す）。丸・印は、`--fz`・`--fr`（`useStageViewport`）で、画面の上で一定の大きさにする。
 // 見せている画像（`pic`：いまの画像か、前の画像〔v1〕）と同じ名前のコメントの印だけを描く（`BoardMarkLayer`）：前の画像を選ぶと、前の画像への印が出る。フレームのコメントの札は、窓の右上（押すと、最初のコメントを開く）。
 
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
 import type { Board } from '../../shared/board';
 import { refMedia, shownSlot } from '../../shared/boardMedia';
 import type { Thread } from '../../shared/types';
 import { assetSrcOfRef } from '../lib/assetUrl';
-import { BOARD_TEXT, revTitle } from '../lib/boardText';
+import { BOARD_TEXT, posText, revTitle } from '../lib/boardText';
 import type { View } from '../lib/view';
 import { useBoardDraw } from '../store/boardDraw';
 import { useBoardSel, useCurFrame, verOf } from '../store/boardSel';
 import type { BoardFrameMark } from '../store/doc';
 import { useUi } from '../store/ui';
-import { videoScope } from '../store/videoSel';
+import { useVideoSel, videoScope } from '../store/videoSel';
 import { BoardControls } from './BoardControls';
 import { BoardMarkLayer } from './BoardMarkLayer';
 import { BoardStrip } from './BoardStrip';
@@ -29,11 +30,13 @@ import { FrameBadge } from './FrameBadge';
 import { FrameCaption } from './FrameCaption';
 import { FrameImage } from './FrameImage';
 import { useStageViewport } from './useStageViewport';
+import { isDrained, openTimeComposer, saveComposer, setRange } from './video/composerOps';
 import { type PageStates, stateOf } from './video/frameStates';
 import { PLAYER_TEXT } from './video/playerText';
 import { StatusBar } from './video/StatusBar';
 import { Timeline } from './video/Timeline';
 import { Transport } from './video/Transport';
+import { canAttach } from './video/timeAnchor';
 import { useDeck } from './video/useDeck';
 import { VideoFrame } from './video/VideoFrame';
 import { natOfFrame } from './viewport';
@@ -124,6 +127,39 @@ export function BoardStage({
     drag: !(drawing && !blocked && !pic.video && tool !== 'select'),
   });
   const step = (dir: 'prev' | 'next'): void => useBoardSel.getState().step(dir);
+  // 区間の指定（F83）：最新版の、いまの素材だけ
+  const range =
+    drawState === 'ok' && pic.current && canAttach(frame, pic.image)
+      ? {
+          at,
+          set: (from: number, to: number) => setRange(view, from, to),
+          save: saveComposer,
+        }
+      : undefined;
+  // 最大表示の「コメント」：書きかけがあれば、その欄を開き直す。なければ、いまのコマへ
+  const openComments = (): void => {
+    const ui = useUi.getState();
+    useVideoSel.getState().pause();
+    if (ui.composer && !isDrained(ui)) ui.startComposer(ui.composer.anchor, ui.composer.frameMeta);
+    else openTimeComposer(view);
+  };
+  const versions =
+    pics.length > 1 ? (
+      // biome-ignore lint/a11y/useSemanticElements: 操作帯の中の、ボタンの組（fieldset は、枠線・余白の、既定の見た目を持つ）
+      <span className="bd-vseg" role="group" aria-label={BOARD_TEXT.versions}>
+        {[...pics].reverse().map((p) => (
+          <button
+            type="button"
+            key={p.image}
+            aria-pressed={p.image === pic.image}
+            title={`${revTitle(p.rev ?? 1)}${p.current ? '（最新）' : ''}`}
+            onClick={() => useBoardSel.getState().setVer(frame.id, p.current ? null : p.rev)}
+          >
+            {picRevText(p)}
+          </button>
+        ))}
+      </span>
+    ) : null;
 
   return (
     <div className="bd-stage" data-mode={mode}>
@@ -173,42 +209,65 @@ export function BoardStage({
               frames={media.frames}
               fps={media.fps}
               ctx={{ frameId: frame.id, media: pic.image, pageName, threads, onPickThread }}
+              range={range}
             />
-            <Transport frames={media.frames} fps={media.fps} screen={screen} />
+            <Transport
+              frames={media.frames}
+              fps={media.fps}
+              screen={screen}
+              looping={at?.to !== undefined}
+              onComment={openComments}
+              extra={versions}
+              lead={
+                <span className="vd-nav">
+                  <button
+                    type="button"
+                    className="iconbtn"
+                    title={BOARD_TEXT.prev}
+                    aria-label={BOARD_TEXT.prev}
+                    disabled={i <= 0}
+                    onClick={() => step('prev')}
+                  >
+                    <ChevronLeft aria-hidden="true" focusable="false" />
+                  </button>
+                  <span className="bd-pos" data-pos="">
+                    {posText(i, n)}
+                  </span>
+                  <button
+                    type="button"
+                    className="iconbtn"
+                    title={BOARD_TEXT.next}
+                    aria-label={BOARD_TEXT.next}
+                    disabled={i >= n - 1}
+                    onClick={() => step('next')}
+                  >
+                    <ChevronRight aria-hidden="true" focusable="false" />
+                  </button>
+                </span>
+              }
+            />
           </>
         ) : null}
       </Screen>
-      <BoardControls
-        i={i}
-        n={n}
-        pct={vpt.pct}
-        onZoomIn={vpt.zoomIn}
-        onZoomOut={vpt.zoomOut}
-        onFit={vpt.fit}
-        onPrev={() => step('prev')}
-        onNext={() => step('next')}
-        onJump={(f) => {
-          const to = board.frames[jumpIndex(f, n)];
-          if (to) useBoardSel.getState().select(to.id);
-        }}
-      >
-        {pics.length > 1 ? (
-          // biome-ignore lint/a11y/useSemanticElements: 操作帯の中の、ボタンの組（fieldset は、枠線・余白の、既定の見た目を持つ）
-          <span className="bd-vseg" role="group" aria-label={BOARD_TEXT.versions}>
-            {[...pics].reverse().map((p) => (
-              <button
-                type="button"
-                key={p.image}
-                aria-pressed={p.image === pic.image}
-                title={`${revTitle(p.rev ?? 1)}${p.current ? '（最新）' : ''}`}
-                onClick={() => useBoardSel.getState().setVer(frame.id, p.current ? null : p.rev)}
-              >
-                {picRevText(p)}
-              </button>
-            ))}
-          </span>
-        ) : null}
-      </BoardControls>
+      {/* 動画の帯（前後のシーン・版）は、再生の操作帯の中：ボードの帯は、重ねない */}
+      {media ? null : (
+        <BoardControls
+          i={i}
+          n={n}
+          pct={vpt.pct}
+          onZoomIn={vpt.zoomIn}
+          onZoomOut={vpt.zoomOut}
+          onFit={vpt.fit}
+          onPrev={() => step('prev')}
+          onNext={() => step('next')}
+          onJump={(f) => {
+            const to = board.frames[jumpIndex(f, n)];
+            if (to) useBoardSel.getState().select(to.id);
+          }}
+        >
+          {versions}
+        </BoardControls>
+      )}
       <FrameCaption frame={frame} n={i + 1} rev={pics.length > 1 ? (pic.rev ?? 1) : null} vp={vpt.vp} />
       {mode === 'strip' ? <BoardStrip slug={slug} board={board} marks={marks} /> : null}
     </div>

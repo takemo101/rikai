@@ -4,10 +4,11 @@
 // 行の縮小図の上に、未解決のコメントの数の丸（未送信＝琥珀・送信済み＝青・解決済み＝灰）と「わからない」の札（`board/FrameBadge.tsx`。数は、`DocModel.boardFrames`〔`board/useBoardComments.ts` が書く〕から）。
 
 import { useEffect } from 'react';
-import { shownSlot } from '../../shared/boardMedia';
+import { isVideoBoard, shownSlot } from '../../shared/boardMedia';
 import { frameStatus } from '../board/boardStatus';
-import { ListMark } from '../board/FrameBadge';
+import { ListMark, ListState } from '../board/FrameBadge';
 import { pageStates, stateOf } from '../board/video/frameStates';
+import { FRAME_STATUS_TEXT } from '../board/video/statusText';
 import { MediaThumb } from '../board/video/VideoThumb';
 import { ASPECT_CLASS } from '../lib/boardNames';
 import { BOARD_TEXT, frameName, revText, revTitle } from '../lib/boardText';
@@ -47,6 +48,7 @@ export function FrameList({ view }: { view: View }) {
   if (!shown || !board || board.frames.length === 0) return null;
   const frames = board.frames;
   const states = pageStates(view.topic.frames, view.page);
+  const video = isVideoBoard(board);
 
   return (
     <nav ref={nav} className="toc bd-list" aria-label={BOARD_TEXT.listLabel} onKeyDown={onKeyDown} onBlur={onBlur}>
@@ -54,7 +56,9 @@ export function FrameList({ view }: { view: View }) {
       <ul hidden={folded}>
         {frames.map((f, i) => {
           const here = i === selected;
-          const slot = shownSlot(f, stateOf(states, f.id));
+          const state = stateOf(states, f.id);
+          const slot = shownSlot(f, state);
+          const status = video ? (state?.status ?? 'review') : null;
           const rev = slot.asset?.rev ?? 1;
           const open = marks?.get(f.id)?.open ?? 0;
           return (
@@ -68,7 +72,7 @@ export function FrameList({ view }: { view: View }) {
                 title={`${i + 1}. ${f.title}`}
                 {...itemProps(i)}
                 aria-current={here ? 'true' : undefined}
-                aria-label={`${frameName(i + 1, f.title)}${open ? `（未解決のコメント ${open} 件）` : ''}`}
+                aria-label={`${frameName(i + 1, f.title)}${status ? `（${FRAME_STATUS_TEXT[status]}）` : ''}${open ? `（未解決のコメント ${open} 件）` : ''}`}
                 onClick={() => {
                   useBoardSel.getState().select(f.id, { reveal: true });
                   useUi.getState().closeSideDrawer(); // 重ねて出している一覧（ドロワー）は、選んだら、しまう
@@ -86,7 +90,10 @@ export function FrameList({ view }: { view: View }) {
                     </span>
                   ) : null}
                 </span>
-                <span className="t">{f.title}</span>
+                <span className="t">
+                  {f.title}
+                  {status ? <ListState status={status} /> : null}
+                </span>
               </button>
             </li>
           );

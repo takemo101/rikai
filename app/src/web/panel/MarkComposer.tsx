@@ -51,7 +51,7 @@ export function MarkComposer({ view, composer }: Props) {
           (t) =>
             t.page === view.page &&
             t.origin === 'user' &&
-            hasMarks(t.anchor) &&
+            (hasMarks(t.anchor) || !!t.anchor?.board?.at) &&
             t.anchor?.board?.frame.id === ref.frame.id,
         ).length + 1;
 

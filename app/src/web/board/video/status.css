@@ -1,1 +1,79 @@
 /* StatusBar（F85）の見た目。色はアプリのトークン。アニメーション・`transition` を入れない。 */
+.vd-status {
+  flex: none;
+}
+.vd-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 12px;
+  padding: 4px 8px;
+}
+.vd-status-row .bd-vseg {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
+}
+.vd-status-row .bd-vseg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.vd-status-row .bd-vseg button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.vd-status-row .bd-vseg button[aria-pressed="true"]:disabled {
+  opacity: 1;
+}
+.vd-status-row svg.lucide {
+  width: 12px;
+  height: 12px;
+}
+.vd-lockbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 3px 12px;
+  background: var(--accent-a10);
+  border-bottom: 1px solid var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.vd-lockbar svg.lucide {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.bd-chip.vd-redo {
+  color: var(--warn);
+}
+.vd-lstate {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -2px;
+}
+.vd-lstate.vd-redo {
+  color: var(--warn);
+}
+.vd-lstate.acc {
+  color: var(--accent-ink);
+}
+.vd-sendstates {
+  margin: 8px 0;
+  font-size: var(--fs-s);
+}
+.vd-sendstates p,
+.vd-sendstates ul {
+  margin: 4px 0;
+}
+.vd-sendstates ul {
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}

@@ -247,12 +247,13 @@ test('新しい版で素材が替わる：静止画 → 動画の差し替え後
   await app.apply({ revisions: [{ page: 'root', board: { aspect: '16:9', frames } }] }, { topic: SLUG });
   await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.src)).toContain('drop2.mp4');
   await expectFrame(page, 10);
-  await expect(page.locator('#article .bd-controls .bd-vseg button')).toHaveText(['v1', 'v2']);
+  // 版の切り替えは、動画では再生の操作帯の中（ボードの帯は、重ねない）
+  await expect(page.locator('#article .vd-controls .bd-vseg button', { hasText: /^v/ })).toHaveText(['v1', 'v2']);
 
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expectFrame(page, 0);
-  await page.locator('#article .bd-controls .bd-vseg button', { hasText: 'v1' }).click();
+  await page.locator('#article .vd-controls .bd-vseg button', { hasText: 'v1' }).click();
   await expect(page.locator('#article .bd-world img')).toHaveAttribute('src', /stairs\.png/);
   await expect(page.locator('#article [data-timeline]')).toHaveCount(0);
 });

@@ -27,18 +27,30 @@ interface Options {
   /** 1 本か 2 本。空なら、何も登録しない */
   clips: readonly DeckClip[];
   range?: DeckRange | null;
+  /** 1 本でも音を出さない（比較で、相手が静止画のとき） */
+  silent?: boolean;
 }
 
-export function useDeck({ scope, clips, range = null }: Options): void {
-  const latest = useRef({ clips, range });
-  latest.current = { clips, range };
+export function useDeck({ scope, clips, range = null, silent = false }: Options): void {
+  const latest = useRef({ clips, range, silent });
+  latest.current = { clips, range, silent };
   const key = clips.map((c) => `${c.src}@${c.fps}x${c.frames}`).join('|');
   useEffect(() => (key ? attach(scope, () => latest.current) : undefined), [scope, key]);
 }
 
+/**
+ * 時刻 `t`（秒）に、その素材が映すコマの真ん中の時刻（短い素材は最後のコマ）。fps の違う素材に `t` をそのまま入れると、コマの境目に当たって、前のコマが出ることがある
+ * （30fps の 12 コマ目＝24fps の 10 コマ目の頭）
+ */
+export const comaTime = (t: number, fps: number, frames: number): number =>
+  (Math.min(frames - 1, Math.floor(t * fps + 1e-6)) + 0.5) / fps;
+
 /** 再生を作って `videoSel` に登録する。返り値は、後始末 */
-function attach(scope: string, read: () => { clips: readonly DeckClip[]; range: DeckRange | null }): () => void {
-  const { clips } = read();
+function attach(
+  scope: string,
+  read: () => { clips: readonly DeckClip[]; range: DeckRange | null; silent: boolean },
+): () => void {
+  const { clips, silent } = read();
   const videos = clips.map((c) => c.ref.current).filter((v): v is HTMLVideoElement => v !== null);
   if (videos.length !== clips.length) return () => {};
   const fps = (clips[0] as DeckClip).fps;
@@ -63,7 +75,7 @@ function attach(scope: string, read: () => { clips: readonly DeckClip[]; range: 
     const t = (f + 0.5) / fps;
     for (const [i, v] of videos.entries()) {
       const c = clips[i] as DeckClip;
-      v.currentTime = Math.min(t, (c.frames - 0.5) / c.fps);
+      v.currentTime = comaTime(t, c.fps, c.frames);
     }
   };
   const stop = (): void => {
@@ -89,7 +101,7 @@ function attach(scope: string, read: () => { clips: readonly DeckClip[]; range: 
     const { speed, muted } = get();
     for (const v of videos) {
       v.playbackRate = speed;
-      v.muted = videos.length > 1 || muted;
+      v.muted = silent || videos.length > 1 || muted;
     }
   };
   const start = (): void => {
@@ -125,6 +137,8 @@ function attach(scope: string, read: () => { clips: readonly DeckClip[]; range: 
           if (v.currentTime < (c.frames - 1) / c.fps) v.currentTime = (c.frames - 0.5) / c.fps;
           continue;
         }
+        // シーク中に入れ直すと、前のシークが打ち切られて、いつまでも絵が出ない
+        if (v.seeking) continue;
         const d = v.currentTime - master.currentTime;
         if (Math.abs(d) > 0.08) v.currentTime = master.currentTime;
         v.playbackRate =

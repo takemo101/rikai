@@ -1,4 +1,4 @@
-// グリッドのカード（F78）：左上に番号の丸（フレームの位置）・画像（枠の縦横比 `aspect`）・題・説明（3 行で打ち切る）・メモ（1 行）・札（画像の版 `v2`）。**1 回押す＝そのフレームを選ぶ**（`cur`）。**ダブルクリック・Enter＝書き込みを開く**。
+// グリッドのカード（F78）：左上に番号の丸（フレームの位置）・画像（枠の縦横比 `aspect`）・題・説明（3 行で打ち切る）・メモ（1 行）・札（画像の版 `v2`・動画ボードはシーンの状態）。**1 回押す＝そのフレームを選ぶ**（`cur`）。**ダブルクリック・Enter＝書き込みを開く**。
 // マウスを置く（フォーカスが入る）と、画像の右下に「書き込み」のボタンが出る（タッチ端末では、いつも出ている）。
 // **作り**：押せる本体（`.bd-card-main`）は、題・説明・メモ・札の部分。カード全体は、その `::after` が覆う（ボタンの中に、ボタンを入れない：画像の上の「フォーカスで開く」は、画像の箱の中の、別のボタン）。
 // 題・説明・メモは、**React の文字**として出す（`innerHTML` を使わない：AI の文字）。クラス名は、列挙の表から引く（`lib/boardNames.ts`）。
@@ -16,8 +16,9 @@ import { isImeKey } from '../lib/keys';
 import type { BoardFrameMark } from '../store/doc';
 import { frameStatus } from './boardStatus';
 import { COMMENT_TEXT } from './commentText';
-import { FrameBadge, FrameChips } from './FrameBadge';
+import { FrameBadge, FrameChips, StateChip } from './FrameBadge';
 import { durBadge, PLAYER_TEXT, takeText } from './video/playerText';
+import { FRAME_STATUS_TEXT } from './video/statusText';
 import { MediaThumb } from './video/VideoThumb';
 
 interface FrameCardProps {
@@ -78,7 +79,9 @@ export const FrameCard = memo(function FrameCard({
         type="button"
         className="bd-card-main"
         aria-current={selected ? 'true' : undefined}
-        aria-label={frameName(n, title)}
+        aria-label={
+          video ? `${frameName(n, title)}（${FRAME_STATUS_TEXT[state?.status ?? 'review']}）` : frameName(n, title)
+        }
         onClick={() => onPick(id)}
         onDoubleClick={() => onOpen(id)}
         onKeyDown={(e) => {
@@ -96,6 +99,7 @@ export const FrameCard = memo(function FrameCard({
             <span>{note ?? BOARD_TEXT.noNote}</span>
           </span>
           <span className="bd-chips">
+            {video ? <StateChip status={state?.status ?? 'review'} /> : null}
             {slot.take !== undefined ? (
               <span className="bd-chip" data-chip="take">
                 {takeText(slot.take)}

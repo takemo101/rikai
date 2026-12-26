@@ -11,6 +11,8 @@ import { useMutations } from '../api/mutations';
 import { frameAnchor, labelThreadOf, labelUndoable } from '../board/boardThreads';
 import { COMMENT_TEXT } from '../board/commentText';
 import { commentOnFrame } from '../board/frameComment';
+import { pageStates, stateOf } from '../board/video/frameStates';
+import { canAttach } from '../board/video/timeAnchor';
 import { LABEL_SENT, labelAdded } from '../lib/messages';
 import { deleteThreadWithUndo } from '../lib/undoDelete';
 import type { View } from '../lib/view';
@@ -28,14 +30,17 @@ export function BoardLabels({ view }: { view: View }) {
   const { comment, resolve, delete: remove } = useMutations();
   const at = board ? board.frames.findIndex((f) => f.id === cur) : -1;
   const frame = board?.frames[at];
-  const can = view.isLatest && !view.readOnly && !!frame;
+  // 動画ボードの、人の状態（選んだテイク・採用した素材）。画像ボードは、状態がない
+  const state = frame ? stateOf(pageStates(view.topic.frames, view.page), frame.id) : undefined;
+  const image = frame ? shownSlot(frame, state).name : '';
+  // 固定して前の版を見せているときは、付けられない（サーバーは、いまの素材だけを受ける）
+  const can = view.isLatest && !view.readOnly && !!frame && canAttach(frame, image);
 
   // このフレームの、スレッド：付け先から導いたフレーム（`DocModel.boardAt`）。版を進めて、フレームの `id` が変わっても、付いてくる（題が同じ）。要確認（近いだけ）のものは、入らない
   const boardAt = model?.boardAt;
   const threads = view.topic.threads.filter(
     (t) => t.page === view.page && !!frame && boardAt?.get(t.id)?.frame === frame.id,
   );
-  const image = frame ? shownSlot(frame).name : '';
   const sig = BOARD_LABELS.map((l) => {
     const t = frame ? labelThreadOf(threads, l.id, image) : undefined;
     return t ? `${t.id}${t.resolved ? '!' : ''}` : '';
@@ -70,7 +75,7 @@ export function BoardLabels({ view }: { view: View }) {
         topic: view.slug,
         page: view.page,
         version: view.version,
-        anchor: frameAnchor(frame, at + 1),
+        anchor: frameAnchor(frame, at + 1, state),
         text: label.text,
       });
       if (!made) {
@@ -120,7 +125,7 @@ export function BoardLabels({ view }: { view: View }) {
           className="ghost small bd-fcomment"
           data-act="frame-comment"
           title={COMMENT_TEXT.frameCommentTitle}
-          onClick={() => commentOnFrame(board, frame.id)}
+          onClick={() => commentOnFrame(board, frame.id, state)}
         >
           <MessageSquare aria-hidden="true" focusable="false" />
           {COMMENT_TEXT.frameComment}

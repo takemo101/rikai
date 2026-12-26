@@ -17,7 +17,7 @@ import {
 import { hasMarks } from '../../shared/boardMarks';
 import { refMedia, shownSlot } from '../../shared/boardMedia';
 import { awaitsAnswer } from '../../shared/fresh';
-import type { Anchor, BoardMark, BoardRef, Thread } from '../../shared/types';
+import type { Anchor, BoardMark, BoardRef, FrameState, Thread } from '../../shared/types';
 import { frameName } from '../lib/boardText';
 import type { BoardAtView, BoardFollowView, BoardFrameMark } from '../store/doc';
 
@@ -266,8 +266,8 @@ export const labelUndoable = (t: Pick<Thread, 'messages'>): boolean =>
  * フレーム全体を指すコメントの対象（印なし）。位置は、`board.frame.id`・素材（`image`・`video`：いまのもの）。`label`：入力欄・カードの「対象」の行に出る。
  * サーバーは、手がかり（`n`・`title`・`rev`）を、最新のボードの値で付け直す（`boardAnchorOf`）。ここで付けるのは、画面の「対象」の行のため
  */
-export function frameAnchor(frame: BoardFrame, n: number): Anchor {
-  const slot = shownSlot(frame);
+export function frameAnchor(frame: BoardFrame, n: number, state?: FrameState): Anchor {
+  const slot = shownSlot(frame, state);
   return {
     blockId: '',
     blockHash: '',

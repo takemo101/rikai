@@ -27,6 +27,8 @@ export interface ComposerState {
    * （見つかれば外す。見つからなければ、入力欄を閉じて、書きかけを「対象を失った下書き」にする：`loseComposerDraft`）
    */
   verify?: boolean;
+  /** 開くときに、欄へフォーカスを移さない（動画の区間をドラッグで開いた：Space で区間を試聴できる。F83） */
+  noFocus?: boolean;
 }
 
 /** 画像の鍵（`drafts.imgs`・`imgGen`・`uploadingBy` を結ぶ入力欄の名前）：新規コメントの入力欄 */
@@ -91,8 +93,8 @@ export interface DraftState {
 export interface DraftActions {
   // ---- 入力欄（コメントの新規） ----
   /** 最新版でなければ、トーストを出して、false。入力欄を開いた（対象を選び直した）ら、true。前の入力欄の切り出し画像は、外す。書きかけの文は、残す */
-  /** `frameMeta`：枠から取った情報（html-app の枠。F45。検査済み）。**本文には書かない**（入力欄は、書きかけのまま）。前の入力欄の情報は、持ち越さない（置き換え・外れたときは、トーストで知らせる） */
-  startComposer: (anchor: Anchor, frameMeta?: FrameMeta) => boolean;
+  /** `frameMeta`：枠から取った情報（html-app の枠。F45。検査済み）。**本文には書かない**（入力欄は、書きかけのまま）。前の入力欄の情報は、持ち越さない（置き換え・外れたときは、トーストで知らせる）。`noFocus`：欄へフォーカスを移さない */
+  startComposer: (anchor: Anchor, frameMeta?: FrameMeta, noFocus?: boolean) => boolean;
   /** 手動の付け直し（F70）：本文で、付け直す先を選ぶ状態に入る。最新版でない・終了したトピック・入力欄を開いているときは、トーストを出して false */
   startReanchor: (tid: string) => boolean;
   /** 付け直す先を選ぶ状態をやめる（付け直した・やめた・ページ／版を移った・終了した） */
@@ -204,7 +206,7 @@ export const createDraftSlice =
     return {
       ...initialDraft(),
 
-      startComposer: (anchor, frameMeta) => {
+      startComposer: (anchor, frameMeta, noFocus) => {
         const v = getView();
         if (v?.readOnly) {
           get().showToast(READ_ONLY_REASON, true);
@@ -223,7 +225,7 @@ export const createDraftSlice =
         // 1 つの下書きに、持てるのは 1 組：置き換えた・外れたときは、トーストで知らせる
         const prevMeta = composer?.frameMeta;
         set({
-          composer: { id: ++composerSeq, anchor, ...(frameMeta ? { frameMeta } : {}) },
+          composer: { id: ++composerSeq, anchor, ...(frameMeta ? { frameMeta } : {}), ...(noFocus ? { noFocus } : {}) },
           drafts: { ...drafts, imgs },
           reanchor: null, // 付け直す先を選ぶ状態と、入力欄は、同時に持たない（入口のバーの「コメント」が、どちらの操作か分からなくなる）
         });

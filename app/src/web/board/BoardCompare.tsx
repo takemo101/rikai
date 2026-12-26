@@ -6,7 +6,7 @@ import { Columns2, SquareSplitHorizontal } from 'lucide-react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { type ReactNode, useRef } from 'react';
 import type { Board } from '../../shared/board';
-import { shownSlot } from '../../shared/boardMedia';
+import { shownSlot, slotsOf } from '../../shared/boardMedia';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { BOARD_TEXT } from '../lib/boardText';
 import type { View } from '../lib/view';
@@ -55,7 +55,8 @@ const imagePics = (...args: Parameters<typeof picsOf>): Pic[] => picsOf(...args)
 export function BoardCompare(props: CompareProps) {
   const { i, frame, n } = useCurFrame(props.board);
   const state = stateOf(props.states, frame.id);
-  if (shownSlot(frame, state).kind === 'video') {
+  // 採用が前の静止画の版でも、動画のフレームは動画の比較（いまの版と比べられる）
+  if (slotsOf(frame)[0]?.kind === 'video' || shownSlot(frame, state).kind === 'video') {
     const { view, board, entries, onPickThread } = props;
     return (
       <VideoCompare
