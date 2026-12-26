@@ -2871,6 +2871,9 @@ F78〜F80 の行は、2026-12-17（6 回目の見直し）に足した（出ど�
 - **最終のツリー**：`format`・`lint`（既存の info 1 件）・`typecheck`・`build`・Vitest 320 ファイル・4169 件通過。e2e は関係する spec（`agent`・`shell`・`turn`・`download`・`theme`・`view-prefs`・`stable-port`・`docbar-layout`・`ux-small`。Chrome for Testing 150.0.7871.124）103 件通過。**e2e の全体は、流していない**。
 - **未確認（人の確認待ち）**：agy・omp・OpenCode・pi・Grok を runner を通して動かすこと（pi は偽のエージェントだけ）・実エージェントでの再起動後の続き・モデルと深さの選び・止める／Linux／サンドボックスの中から起こしたサーバー／`bin` での global install／Safari・Firefox／人が画面で実際に使うこと。**残る穴**：git の履歴や別名の複製にある秘密は読める。
 
+- **安全の修正と統合後（2026-12-27。macOS・実際の Chrome for Testing 150）**：独立した安全性レビューの 7 件（High 3・Medium 2・Low 2）を直し、それぞれ試験を壊して落ちることを確かめた（担当の実行）。統合後は `format`・`lint`（既存の info 1 件）・`typecheck`・`build`・Vitest 321 ファイル・4193 件通過。e2e は全体を 1 回（1318 通過・4 スキップ・2 失敗。失敗は同意の確認の文面の変更と、左の一覧のボタンの高さ）。直したあと、`agent`・`side-fit`・`shell`・`ux-small`・`theme`・`view-prefs` の 73 件が通過（全体は流し直していない）。
+- **ビルドした本体の通し（Claude Code・claude-agent-acp・Haiku 5.5。作り物の 2 ファイルのプロジェクト。画面の操作は自動化）**：`rikai open` → 「新しい資料」で Claude Code を選んで同意 → 約 15 秒で資料（図つき）ができ、そのトピックへ移った。`.env` は開かなかった。文を選んでコメント → 「AI に送る」→ 約 12 秒で返信。許可の確認は出なかった。人の操作・ほかのエージェント・再起動後の同意のやり直しは、この通しでは見ていない。
+
 ## 更新の扱い
 
 - 新しい確認を足すときは、日付・環境・操作・観測・制約を書く。過去の記録は、書き換えず、新しい記録で結び付ける。
