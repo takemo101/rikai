@@ -171,7 +171,7 @@ test('許可の確認：全文を見せて答える。あとでは断らず、�
   await waitFor(() => expect(dlg).not.toHaveAttribute('open'));
 });
 
-test('エージェントの文は、HTML にも Markdown にもしない', async () => {
+test('欄と作業の記録では、エージェントの文は、HTML にも Markdown にもしない', async () => {
   const evil = '<img src=x onerror="alert(1)"><b>**太字**</b>';
   const state = {
     agent: view({
@@ -188,11 +188,41 @@ test('エージェントの文は、HTML にも Markdown にもしない', async
   server(state);
   useUi.getState().setAgentPanel(true);
   renderWithClient(<App />);
-  const log = await screen.findByRole('log');
-  const panel = screen.getByRole('dialog', { name: '画面の AI' });
+  const panel = await screen.findByRole('dialog', { name: '画面の AI' });
   expect(within(panel).getByRole('alert').textContent).toContain(evil);
-  expect(log.querySelector('p')?.textContent).toBe(evil);
   expect(panel.querySelector('img, b, strong + b')).toBeNull();
+
+  fireEvent.click(within(panel).getByRole('button', { name: '作業の様子を見る' }));
+  const log = await screen.findByRole('log');
+  expect(log.querySelector('p')?.textContent).toBe(evil);
+  expect(byId('resultdlg').querySelector('img, b, strong + b')).toBeNull();
+});
+
+test('返答を見る：最後の返答だけを、無害化した Markdown で見せ、記録は畳む', async () => {
+  const state = {
+    agent: view({
+      selected: 'claude',
+      status: 'idle',
+      job: { kind: 'round', slug: 'demo', queued: 0 },
+      log: [
+        { kind: 'text', id: '1', text: 'これから調べます' },
+        { kind: 'tool', id: '2', title: 'Read a.ts', lines: [], input: null, output: null, state: 'done' },
+        { kind: 'text', id: '3', text: '**直しました**<img src=x onerror="alert(1)"><script>alert(2)</script>' },
+      ],
+    }),
+  };
+  server(state, ['demo']);
+  location.hash = '#/demo/root';
+  renderWithClient(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /AI：Claude Code/ }));
+  fireEvent.click(await screen.findByRole('button', { name: '返答を見る' }));
+  const dlg = byId('resultdlg');
+  await waitFor(() => expect(dlg).toHaveAttribute('open'));
+  const answer = within(dlg).getByRole('region', { name: 'AI の返答' });
+  expect(answer.querySelector('strong')?.textContent).toBe('直しました');
+  expect(answer.querySelector('script, [onerror]')).toBeNull();
+  expect(answer).not.toHaveTextContent('これから調べます');
+  expect(dlg.querySelector('details.ag-record')).not.toHaveAttribute('open');
 });
 
 test('引き渡し先がターミナルなら、「画面の AI で答える」', async () => {

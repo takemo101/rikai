@@ -13,10 +13,10 @@ button.ag-chip.ag-failed { border-color: var(--err); }
 .ag-unconfirmed .ag-chip-st, .ag-unconfirmed svg.lucide, .ag-state.ag-unconfirmed { color: var(--warn); font-weight: 600; }
 .ag-failed .ag-chip-st, .ag-failed svg.lucide, .ag-state.ag-failed { color: var(--err); }
 
-.agpop { position: fixed; top: 48px; right: 12px; z-index: 45; width: min(400px, calc(100vw - 24px)); max-height: calc(100vh - 60px); overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--card); color: var(--ink); border-radius: var(--r-l); box-shadow: var(--shadow-pop); text-align: left; }
+.agpop { position: fixed; top: 48px; right: 12px; z-index: 45; width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 60px); overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--card); color: var(--ink); border-radius: var(--r-l); box-shadow: var(--shadow-pop); text-align: left; }
 .agpop > * { flex: none; }
 .agpop p { margin: 0; }
-.ag-head, .ag-current { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ag-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ag-head-t { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .ag-state { font-size: var(--fs-s); color: var(--muted); }
 .ag-note { font-size: var(--fs-s); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
@@ -25,7 +25,7 @@ dialog p.ag-note { color: var(--muted); }
 .ag-box.warn { border-color: var(--warn); }
 .ag-box.err { border-color: var(--err); }
 .ag-box svg.lucide { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
-.ag-box.err p:first-child { color: var(--err); white-space: pre-wrap; }
+.ag-box.err p:first-child { max-height: 8em; overflow: auto; color: var(--err); white-space: pre-wrap; }
 .ag-box button svg.lucide { margin-right: 0; vertical-align: 0; }
 .ag-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .ag-pick { display: flex; flex-direction: column; gap: 8px; }
@@ -46,8 +46,17 @@ dialog p.ag-note { color: var(--muted); }
 .ag-consent-h { font-weight: 600; }
 .ag-consent ul { margin: 0; padding-left: 18px; }
 
-.ag-settings { display: flex; flex-direction: column; gap: 6px; }
-.ag-settings:empty { display: none; }
+.ag-now { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-s); color: var(--muted); }
+.ag-now svg.lucide { flex: none; width: 13px; height: 13px; color: var(--accent); }
+.ag-now span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.ag-open { align-self: stretch; justify-content: center; min-height: 30px; }
+.ag-open svg.lucide { width: 14px; height: 14px; }
+.ag-more { border-top: 1px solid var(--line); padding-top: 4px; }
+.ag-more summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; font-size: var(--fs-s); cursor: pointer; }
+.ag-more summary::after { content: "▸"; color: var(--muted); }
+.ag-more[open] summary::after { content: "▾"; }
+.ag-more-v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); text-align: right; }
+.ag-more[open] > * + * { margin-top: 6px; }
 .ag-setting { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--fs-s); color: var(--muted); }
 .ag-setting select { width: 100%; }
 
@@ -70,6 +79,12 @@ dialog.ag-dlg { width: 480px; max-height: calc(100vh - 32px); overflow: auto; }
 .ag-dlg .ag-consent { margin-top: 8px; }
 .ag-dlg p.ag-note { margin: 8px 0 0; }
 #newdlg textarea { display: block; }
+dialog#resultdlg { width: 720px; }
+#resultdlg h3 { overflow-wrap: anywhere; }
+.ag-answer { overflow-wrap: anywhere; line-height: 1.7; }
+.ag-record { margin-top: 16px; }
+.ag-record summary { min-height: 28px; font-size: var(--fs-s); color: var(--muted); cursor: pointer; }
+#resultdlg .ag-log { max-height: 50vh; }
 .ag-req-text { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog .ag-req-detail { max-height: 40vh; margin: 0; }
 #permdlg .ag-later { margin-right: auto; }

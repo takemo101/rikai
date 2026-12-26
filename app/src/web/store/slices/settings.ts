@@ -8,7 +8,7 @@ import { applyTheme, type ThemeMode } from '../../lib/theme';
 import { applyViewPrefs, DEFAULT_VIEW, type ViewPrefs } from '../../lib/viewPrefs';
 import type { UiStore } from '../createUi';
 
-export type DialogKind = 'submit' | 'end' | 'new';
+export type DialogKind = 'submit' | 'end' | 'new' | 'result';
 
 /**
  * 削除の「元に戻す」（F60）の帯：削除した発言（スレッドごと消えたときは、スレッド）があった場所に出す、細い帯（`panel/UndoStrip.tsx`）。トーストとは、別の寿命：トーストが消えても、帯は、時間が切れるまで残る。

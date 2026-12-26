@@ -1,14 +1,15 @@
-// 上のバーの札の下の欄：いまの状態・止める・もう一度／画面の AI で答える・エージェントの選び・モデルと考える深さ・していること。
+// 上のバーの札の下の欄：状態と操作だけ。いまの状態・止める・許可・失敗・引き渡し・返答を開く。モデル・考える深さ・AI の切り替えは「設定」に畳む。
+// 返答と作業の記録は、欄には出さない（`ResultDialog` で大きく見せる）。
 
 import { useQueryClient } from '@tanstack/react-query';
-import { CircleStop, RotateCcw, ShieldQuestion, TriangleAlert } from 'lucide-react';
+import { CircleStop, FileText, LoaderCircle, RotateCcw, ShieldQuestion, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { AGENT_SETTING_KINDS, type AgentId, type AgentSettingKind, type AgentView } from '../../shared/agent';
 import { refetchAgent, useAgentActions } from '../api/agent';
+import { useTopics } from '../api/queries';
 import { useUi } from '../store/ui';
-import { AgentLog } from './AgentLog';
 import { AgentList, Consent } from './AgentOptions';
-import { confirmedChoice, jobText, STATUS_LABEL, selectedChoice } from './labels';
+import { confirmedChoice, finalText, jobText, nowText, STATUS_LABEL, selectedChoice } from './labels';
 
 const SETTING_LABEL: Record<AgentSettingKind, string> = { model: 'モデル', effort: '考える深さ' };
 
@@ -26,7 +27,9 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
   // 確認の前は、前の選びを選んだ状態で、確認を見せる
   const marked = picked ?? agent.selected;
   const next = agent.agents.find((a) => a.id === marked && a.ready && a.id !== current?.id) ?? null;
-  const job = jobText(agent);
+  const { data: topics } = useTopics();
+  const job = jobText(agent, topics?.find((t) => t.slug === agent.job?.slug)?.title);
+  const answered = !busy && finalText(agent.log) !== '';
 
   // 開いたときは、今を取り直す（引き渡し先は、通知なしで変わりうる）
   useEffect(() => void refetchAgent(client), [client]);
@@ -66,6 +69,13 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
       {saved && !current ? (
         <p className="ag-note">
           このプロジェクトに、前の選びが残っています。下の内容を確認するまで、何も起こしません。
+        </p>
+      ) : null}
+
+      {busy && !agent.request ? (
+        <p className="ag-now">
+          <LoaderCircle aria-hidden="true" focusable="false" />
+          <span>{nowText(agent.log)}</span>
         </p>
       ) : null}
 
@@ -121,6 +131,13 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
         </div>
       ) : null}
 
+      {agent.log.length ? (
+        <button type="button" className="ghost small ag-open" onClick={() => useUi.getState().openDialog('result')}>
+          <FileText aria-hidden="true" focusable="false" />
+          {answered ? '返答を見る' : '作業の様子を見る'}
+        </button>
+      ) : null}
+
       {picking ? (
         <div className="ag-pick">
           <AgentList agents={agent.agents} value={marked} disabled={busy} onChange={setPicked} />
@@ -151,22 +168,14 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
           </div>
         </div>
       ) : (
-        <div className="ag-current">
+        <details className="ag-more">
+          <summary>
+            <span>設定</span>
+            <span className="ag-more-v">
+              {[agent.settings.model.current?.name, current.provider].filter(Boolean).join('・')}
+            </span>
+          </summary>
           <p className="ag-note">送り先：{current.provider}</p>
-          <button
-            type="button"
-            className="ghost small"
-            disabled={busy}
-            title={busy ? '動いている間は替えられません。止めてから替えてください' : undefined}
-            onClick={() => setChanging(true)}
-          >
-            AI を替える
-          </button>
-        </div>
-      )}
-
-      {current && !changing ? (
-        <div className="ag-settings">
           {loading ? <p className="ag-note">モデルの一覧を読んでいます…</p> : null}
           {AGENT_SETTING_KINDS.map((kind) => {
             const { current: value, choices } = agent.settings[kind];
@@ -201,10 +210,22 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
               </label>
             );
           })}
-        </div>
-      ) : null}
-
-      {agent.log.length ? <AgentLog entries={agent.log} /> : null}
+          <div className="ag-row">
+            <button
+              type="button"
+              className="ghost small"
+              disabled={busy}
+              title={busy ? '動いている間は替えられません。止めてから替えてください' : undefined}
+              onClick={() => setChanging(true)}
+            >
+              AI を替える
+            </button>
+            <button type="button" className="ghost small" disabled={busy} onClick={() => void choose(null)}>
+              画面の AI を使わない
+            </button>
+          </div>
+        </details>
+      )}
     </>
   );
 }

@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayou
 import { AgentChip } from './agent/AgentChip';
 import { NewDocDialog } from './agent/NewDocDialog';
 import { PermissionDialog } from './agent/PermissionDialog';
+import { ResultDialog } from './agent/ResultDialog';
 import { useFollowCreated } from './agent/useFollowCreated';
 import { useAgent } from './api/agent';
 import { useServerEvents } from './api/events';
@@ -234,6 +235,7 @@ export function App() {
       {agent ? (
         <>
           <NewDocDialog agent={agent} />
+          <ResultDialog agent={agent} />
           <PermissionDialog agent={agent} />
         </>
       ) : null}

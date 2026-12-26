@@ -128,3 +128,4 @@
 | [0111](0111-screen-agent-over-acp.md) | 2026-12-26 | サーバーがエージェントを ACP で起こし、道具は MCP で渡す | [F89](../features/agent.md#f89-画面から新しい資料を作る)・[F90](../features/agent.md#f90-画面のエージェントがコメントに答える) |
 | [0112](0112-agent-permissions-and-sandbox.md) | 2026-12-26 | 画面のエージェントの許可・サンドボックス・道具の範囲 | [F92](../features/agent.md#f92-していることの表示と許可の確認) |
 | [0113](0113-terminal-screen-handoff.md) | 2026-12-26 | 待ちと引き渡しの印によるターミナルとの共存 | [F90](../features/agent.md#f90-画面のエージェントがコメントに答える) |
+| [0114](0114-agent-result-dialog.md) | 2026-12-27 | 画面のエージェントの欄と、返答のモーダル | [F92](../features/agent.md#f92-していることの表示と許可の確認) |

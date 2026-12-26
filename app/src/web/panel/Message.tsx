@@ -1,10 +1,8 @@
 // スレッドの 1 件の発言。ユーザー：文字として出す（HTML は解釈しない）。inline の Markdown だけは、決まった要素に描く（F67：`InlineText`）。編集・削除は、未送信だけ。AI：Markdown（無害化したもの）・資料の更新・ページへのカード・質問。
 // 回答（kind が answer）は、質問の下の入力欄（AskView）で見せるので、描かない。
 import { ArrowRight, Check, Pencil, RefreshCw, Trash2 } from 'lucide-react';
-import { useLayoutEffect, useRef } from 'react';
 import type { Ask, Message, Thread } from '../../shared/types';
 import { useMutations } from '../api/mutations';
-import { fillDiagrams, mdToFragment } from '../doc/render';
 import { FrameMetaChip } from '../htmlapp/FrameMetaChip';
 import { deletedMessage } from '../lib/messages';
 import { nextCardTid } from '../lib/undoDelete';
@@ -14,6 +12,7 @@ import { AskView } from './AskView';
 import { caretAtEnd } from './caret';
 import { InlineText } from './InlineText';
 import { imgUrl, latestRevisionId } from './logic';
+import { ReplyBody } from './ReplyBody';
 
 interface Props {
   view: View;
@@ -21,18 +20,6 @@ interface Props {
   m: Message;
   /** 「まだ見ていない」の判定に使う、見たものの一覧（折りたたみと、同じ時点のもの） */
   seen: ReadonlySet<string>;
-}
-
-/** AI の返信の本体：Markdown → 無害化（PURIFY）した DOM。React は、中身を触らない（命令的な島）。Mermaid は、描き終わると、図に差し替わる */
-function ReplyBody({ text, slug }: { text: string | undefined; slug: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.replaceChildren(mdToFragment(text, { slug, kind: 'reply' }));
-    void fillDiagrams(el);
-  }, [text, slug]);
-  return <div className="body md" ref={ref} />;
 }
 
 function UserMessage({ view, thread, m }: Omit<Props, 'seen'>) {
