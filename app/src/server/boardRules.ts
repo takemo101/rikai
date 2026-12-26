@@ -220,8 +220,8 @@ export interface FrameReport {
   pages: string[];
 }
 
-export function createBoardRules(store: Pick<Store, 'pageOf' | 'pageFileOf' | 'tdir'>) {
-  const { tdir, pageFileOf } = store;
+export function createBoardRules(store: Pick<Store, 'pageOf' | 'pageFileOf' | 'tfile'>) {
+  const { tfile, pageFileOf } = store;
 
   /** ボードのページの、最新版のボード（読めなければ 500：壊れたファイル） */
   function latestBoard(meta: Meta, page: string): Board {
@@ -369,7 +369,7 @@ export function createBoardRules(store: Pick<Store, 'pageOf' | 'pageFileOf' | 't
         );
       if (typeof composite !== 'string' || !IMG_NAME_RE.test(composite))
         throw new HttpError(400, `${w}.composite の画像の名前が不正です`);
-      if (!fs.existsSync(path.join(tdir(slug), 'assets', composite)))
+      if (!fs.existsSync(tfile(slug, 'assets', composite)))
         throw new HttpError(400, `${w}.composite の画像がありません`);
       const key = `${page}\0${frame}\0${media}\0${at}`;
       if (seen.has(key))

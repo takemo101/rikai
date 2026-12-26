@@ -4,9 +4,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
-import { decide, outcomeOf, readRules, readToolCall, type ToolCall } from '../../src/server/acp/permission';
-import { AGENT_PROFILES, type AgentProfile, isOmpRikaiCommand, locateAgent } from '../../src/server/acp/profiles';
-import { canSandbox, sandboxed } from '../../src/server/acp/sandbox';
+import {
+  decide,
+  outcomeOf,
+  readRules,
+  readToolCall,
+  requestText,
+  type ToolCall,
+} from '../../src/server/acp/permission';
+import {
+  AGENT_PROFILES,
+  type AgentProfile,
+  isOmpRikaiCommand,
+  locateAgent,
+  searchDirs,
+} from '../../src/server/acp/profiles';
+import { canSandbox, sandboxed, sandboxRules } from '../../src/server/acp/sandbox';
 
 const made: string[] = [];
 afterAll(() => {
@@ -122,6 +135,39 @@ test('スキルは使わせない。場所の無い検索は root を見る（ro
   expect(verdict({ kind: 'search', name: 'glob', rawInput: { path: os.homedir() } })).toBe('ask');
 });
 
+test('道具が読み替えうる書き方（~・@ の頭、..）は、置いた囮があっても聞く', () => {
+  const root = project(['src/a.ts', '~/.config/gh/hosts.yml', '@notes.md']);
+  const verdict = (raw: object) =>
+    decide(readToolCall({ toolCallId: '1', kind: 'read', ...raw }, () => undefined) as ToolCall, {
+      isRikai: () => false,
+      isReadable: readRules(root, true),
+    });
+  expect(verdict({ locations: [{ path: 'src/a.ts' }] })).toBe('allow');
+  for (const file of ['~/.config/gh/hosts.yml', '@notes.md', 'src/../src/a.ts', `${root}/src/../src/a.ts`])
+    expect(verdict({ locations: [{ path: file }] }), file).toBe('ask');
+  // 知らせの場所が読み替えられていても、入力の書き方で聞く
+  expect(verdict({ locations: [{ path: 'src/a.ts' }], rawInput: { file_path: '~/a.ts' } })).toBe('ask');
+});
+
+test('許可を聞く文は、コマンドのほかの入力も見せる', () => {
+  const raw = { toolCallId: '1', kind: 'execute', rawInput: { command: 'ls', cwd: '/etc', escalate: true } };
+  const { detail } = requestText(readToolCall(raw, () => undefined) as ToolCall);
+  expect(detail).toContain('"cwd": "/etc"');
+  expect(detail).toContain('"escalate": true');
+});
+
+test('実行ファイルは、相対の場所（開いたプロジェクトの中を指す）では探さない', () => {
+  const env = { PATH: ['.', 'node_modules/.bin', '/usr/bin'].join(path.delimiter) };
+  const dirs = searchDirs(env, '/home/x');
+  expect(dirs).toContain('/usr/bin');
+  expect(dirs.filter((d) => !path.isAbsolute(d))).toEqual([]);
+});
+
+test('規則に入れると壊れる名前の場所は、規則を作らない', () => {
+  const p = AGENT_PROFILES.find((x) => x.id === 'claude') as AgentProfile;
+  for (const root of ['/tmp/a"b', '/tmp/a\nb']) expect(() => sandboxRules(p, root), root).toThrow();
+});
+
 test('omp のコマンドは、rikai の道具だけなら許し、ほかが混じれば許さない', () => {
   expect(isOmpRikaiCommand('mcp__rikai_add_asset from=a.png 2>&1')).toBe(true);
   expect(isOmpRikaiCommand("mcp__rikai_apply @- <<'E'\n{}\nE")).toBe(true);
@@ -175,3 +221,29 @@ test.skipIf(!canSandbox || nested)(
     expect(run('cat .ENV')).not.toBe(0);
   },
 );
+
+test.skipIf(!canSandbox || nested)('OS の制限：制限の外で動くアプリを起こせない（LaunchServices）', () => {
+  const root = project([]);
+  const app = path.join(root, 'Probe.app/Contents');
+  fs.mkdirSync(path.join(app, 'MacOS'), { recursive: true });
+  fs.writeFileSync(path.join(app, 'MacOS/probe'), '#!/bin/sh\n', { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(app, 'Info.plist'),
+    '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>probe</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>',
+  );
+  const p = AGENT_PROFILES.find((x) => x.id === 'claude') as AgentProfile;
+  const [command = '', ...args] = sandboxed(['/usr/bin/open', '-g', path.dirname(app)], p, root);
+  expect(spawnSync(command, args).status).not.toBe(0);
+});
+
+test.skipIf(!canSandbox || nested)('OS の制限：.rikai がリンクでも、先の合言葉は読めない', () => {
+  const root = project(['data/.server.json', 'data/note.md']);
+  fs.symlinkSync('data', path.join(root, '.rikai'));
+  const p = AGENT_PROFILES.find((x) => x.id === 'claude') as AgentProfile;
+  const run = (file: string) => {
+    const [command = '', ...args] = sandboxed(['/bin/cat', file], p, root);
+    return spawnSync(command, args, { cwd: root }).status;
+  };
+  expect(run('.rikai/note.md')).toBe(0);
+  expect(run('.rikai/.server.json')).not.toBe(0);
+});

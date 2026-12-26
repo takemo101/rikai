@@ -39,7 +39,7 @@ import { handleMcp } from './mcpRpc';
 import { createProgressBoard, PROGRESS_TTL_MS } from './progressBoard';
 import { parseRange } from './range';
 import { checkSlug, isSupported, type Store, topicTitle } from './store';
-import { HttpError } from './util';
+import { HttpError, hasLink } from './util';
 import { type ChangeFeed, createChangeFeed } from './watch';
 
 export interface AppOptions {
@@ -558,6 +558,7 @@ export function createApp(opts: AppOptions) {
     const name = decode(m[2] as string);
     const file = path.resolve(dir, name);
     if (!file.startsWith(dir + path.sep)) return textResponse(403, 'forbidden');
+    if (hasLink(store.base, file)) return notFoundText();
     const headers = { 'Content-Security-Policy': 'sandbox' };
     const media = MEDIA_MIME[path.extname(name).toLowerCase()];
     if (media === undefined) return serveFile(file, headers);

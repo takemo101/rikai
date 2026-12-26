@@ -240,9 +240,9 @@ function commonDirs(home: string): string[] {
   ];
 }
 
-/** 探す場所（PATH → よくある置き場。重ならない） */
+/** 探す場所（PATH → よくある置き場。重ならない）。相対の場所は使わない：開いたプロジェクトに置かれた実行ファイルを起こさない */
 export const searchDirs = (env = process.env, home = os.homedir()): string[] => [
-  ...new Set([...(env.PATH ?? '').split(path.delimiter), ...commonDirs(home)].filter((d) => d !== '')),
+  ...new Set([...(env.PATH ?? '').split(path.delimiter), ...commonDirs(home)].filter((d) => path.isAbsolute(d))),
 ];
 
 function isExecutable(file: string): boolean {

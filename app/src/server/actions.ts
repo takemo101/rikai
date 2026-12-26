@@ -140,7 +140,7 @@ function sameSlideComment(t: Thread, page: string, a: Anchor, text: string): boo
 }
 
 export function createActions(store: Store, hooks: ActionHooks = {}) {
-  const { tdir, pageFileOf, mutate } = store;
+  const { tfile, pageFileOf, mutate } = store;
   const { assertMarksRoom, boardAnchorOf, normBoardSends, stateFrameOf, reportFrames } = createBoardRules(store);
 
   // 添付の画像の名前の一覧を検査する（形式・枚数・assets/ にあること）。名前は、サーバーが決めたもの（attach の返り値）だけを受ける
@@ -150,7 +150,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
     const names: unknown[] = [...new Set<unknown>(list)];
     for (const n of names) {
       if (typeof n !== 'string' || !IMG_NAME_RE.test(n)) throw new HttpError(400, '画像の名前が不正です');
-      if (!fs.existsSync(path.join(tdir(slug), 'assets', n))) throw new HttpError(400, '画像がありません');
+      if (!fs.existsSync(tfile(slug, 'assets', n))) throw new HttpError(400, '画像がありません');
     }
     return names as string[];
   }
@@ -177,11 +177,12 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
       const { buf, name } = decodeImage(b.data);
       return mutate(b.topic, (meta) => {
         assertOpen(meta);
-        const file = path.join(tdir(meta.slug), 'assets', name);
+        const file = tfile(meta.slug, 'assets', name);
         if (!fs.existsSync(file)) {
           fs.mkdirSync(path.dirname(file), { recursive: true }); // 空のフォルダは、git が持たない・手で消えることがある（submit の rounds/ と同じ）
           const tmp = `${file}.${process.pid}.tmp`;
-          fs.writeFileSync(tmp, buf);
+          fs.rmSync(tmp, { force: true });
+          fs.writeFileSync(tmp, buf, { flag: 'wx' });
           fs.renameSync(tmp, file);
         }
         return { name };
@@ -436,7 +437,7 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
     submit(b: SubmitBody): { round: number } {
       const sent = mutate(b.topic, (meta, th, written) => {
         assertOpen(meta);
-        const assets = path.join(tdir(meta.slug), 'assets');
+        const assets = tfile(meta.slug, 'assets');
         const compact = (m: Message): RoundMessage => compactMessage(m, assets);
         const sends = normBoardSends(meta.slug, b.boards);
         const items: RoundItem[] = [];
@@ -510,9 +511,8 @@ export function createActions(store: Store, hooks: ActionHooks = {}) {
           ...(report.states.length ? { states: report.states } : {}),
           ...(report.locked.length ? { locked: report.locked } : {}),
         };
-        const rounds = path.join(tdir(meta.slug), 'rounds');
-        written.makeDir(rounds); // 失敗したら、mutate が、作ったフォルダ・記録を消す
-        written.saveJson(path.join(rounds, `${String(round).padStart(3, '0')}.json`), rec);
+        written.makeDir(tfile(meta.slug, 'rounds')); // 失敗したら、mutate が、作ったフォルダ・記録を消す
+        written.saveJson(tfile(meta.slug, 'rounds', `${String(round).padStart(3, '0')}.json`), rec);
         return { round };
       });
       hooks.submitted?.(b.topic);

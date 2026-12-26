@@ -1,7 +1,6 @@
 // apply（AI の返信・新しい版・子ページを反映する）：入力の検査と、書き込み。入力の形は SKILL.md の「apply」の節と 1 対 1（`agent.ts` は、届いた round の出力・待ち方で、変わる理由が違う）。
 // 標準出力には書かない：値を返す（出すのは cli/main.ts）。ロックの下（`store.mutate` の中）で呼ぶ。
 
-import path from 'node:path';
 import { type Board, boardRefOf, diffBoards, normBoard, readBoard, serializeBoard } from '../shared/board';
 import { lockedErrors, refMedia, slotsOf } from '../shared/boardMedia';
 import {
@@ -288,7 +287,7 @@ function flowSummaryOf(
 }
 
 /** applyChanges が、ストアから使うもの。`listRounds` は、agent が peek・watch と共有する */
-export type ApplyDeps = Pick<Store, 'tdir' | 'pageFileOf' | 'readPageText'> & { listRounds(slug: string): Round[] };
+export type ApplyDeps = Pick<Store, 'tfile' | 'pageFileOf' | 'readPageText'> & { listRounds(slug: string): Round[] };
 
 /** 検査を終えた入力：`commit` が書き込むものだけ（検査のあとに、入力の元の形には戻らない） */
 interface Plan {
@@ -422,13 +421,13 @@ function anchorTargets(env: {
 
 /** 入力を検査して、書き込む内容（`Plan`）にする。誤りは、すべて集めて、あれば 400（何も書かない：書くのは `commit`）。誤りの並びは、入力の節の順（pages・revisions・replies・threads・round） */
 function validate(
-  { tdir, readPageText, listRounds }: ApplyDeps,
+  { tfile, readPageText, listRounds }: ApplyDeps,
   slug: string,
   payload: unknown,
   meta: Meta,
   th: ThreadsFile,
 ): Plan {
-  const assetsDir = path.join(tdir(slug), 'assets');
+  const assetsDir = tfile(slug, 'assets');
   if (payload != null && !isObj(payload)) throw new HttpError(400, '入力は JSON のオブジェクトで指定してください');
   const P: Loose = payload ?? {};
   const errs: string[] = [];
@@ -571,7 +570,7 @@ function validate(
 
 /** 検査済みの `Plan` を書き込む（書き込みは、written を通す）。ここでは、もう誤りで止まらない。最後に、資料を直したページの `follow` を計算して、結果を返す */
 function commit(
-  { tdir, pageFileOf, readPageText }: ApplyDeps,
+  { tfile, pageFileOf, readPageText }: ApplyDeps,
   slug: string,
   { newPages, revisions, revised, replies, newThreads, handle }: Plan,
   meta: Meta,
@@ -579,7 +578,7 @@ function commit(
   written: Written,
 ): ApplyResult {
   for (const p of newPages) {
-    written.makeDir(path.join(tdir(slug), 'pages', p.id));
+    written.makeDir(tfile(slug, 'pages', p.id));
     meta.pages[p.id] = {
       title: p.title,
       parent: p.parent,
@@ -666,7 +665,7 @@ function commit(
   for (const r of handle) {
     r.status = 'handled';
     r.handledAt = now();
-    written.saveJson(path.join(tdir(slug), 'rounds', `${String(r.round).padStart(3, '0')}.json`), r);
+    written.saveJson(tfile(slug, 'rounds', `${String(r.round).padStart(3, '0')}.json`), r);
     // 返信が要るのは、新しい発言があるとき、または再開されたとき（「解決」だけの通知には、返信しなくてよい）
     for (const it of r.items)
       if (!replied.includes(it.thread) && (it.new.length || it.userMarked === 'reopened')) unanswered.push(it.thread);

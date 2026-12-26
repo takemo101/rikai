@@ -130,9 +130,9 @@ function addAsset(store: Store, slug: string, from: string): string {
   store.loadMeta(slug);
   store.withLock(slug, () => {
     if (store.loadMeta(slug).closed) throw new HttpError(409, '終了したトピックです');
-    const file = path.join(store.tdir(slug), 'assets', name);
+    const file = store.tfile(slug, 'assets', name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    if (!fs.existsSync(file)) fs.writeFileSync(file, buf);
+    if (!fs.existsSync(file)) fs.writeFileSync(file, buf, { flag: 'wx' });
   });
   return name;
 }

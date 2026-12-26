@@ -20,11 +20,13 @@ const fileOf = (store: Store): string => path.join(store.base, '.agent.json');
 
 /** 選んだもの。無い・壊れている → null（選び直せば書き直される） */
 export function readChoice(store: Store): AgentChoiceFile | null {
+  // 無い・リンク（辿らない）
+  if (!fs.lstatSync(fileOf(store), { throwIfNoEntry: false })?.isFile()) return null;
   let raw: unknown;
   try {
     raw = JSON.parse(fs.readFileSync(fileOf(store), 'utf8'));
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e;
+    if (!(e instanceof SyntaxError)) throw e;
     return null;
   }
   return choiceSchema.safeParse(raw).data ?? null;

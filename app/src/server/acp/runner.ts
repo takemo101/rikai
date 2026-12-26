@@ -2,6 +2,7 @@
 // 仕事は列に並べ、同時に動くのは 1 つ。会話（session）はトピックごと。round は `handoff.ts` で画面が受け持ってから始め、
 // その round が handled になれば完了。資料への書き込みは、道具（tools.ts）が、いまの仕事の範囲だけで行う。
 // 動かすのは人が頼んだとき（新しい資料・「AI に送る」・「AI に答えてもらう」・「もう一度」）だけ。
+// どれも、このサーバーで人がエージェントを選んで（確認して）から：`.rikai/.agent.json` の選びは、開いたリポジトリが置けるので、それだけでは起こさない。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,7 +32,7 @@ import {
   searchDirs,
 } from './profiles';
 import { type PromptJob, promptOf, SCREEN_NEXT_STEP } from './prompt';
-import { canSandbox, sandboxed } from './sandbox';
+import { canSandbox, sandboxable, sandboxed } from './sandbox';
 import { type AgentSettings, readSettings } from './settings';
 import type { ToolHost, ToolJob } from './tools';
 
@@ -129,6 +130,14 @@ function blockedRoot(root: string, home: string): string | null {
     : null;
 }
 
+/** `.rikai` が本物のフォルダでなければ、使わせない理由（サーバーが動いている間に替わりうるので、起こすたびに見る） */
+function linkedData(base: string): string | null {
+  const st = fs.lstatSync(base, { throwIfNoEntry: false });
+  return st && !st.isDirectory()
+    ? '.rikai が本物のフォルダではない（シンボリックリンクなど）ので、画面のエージェントは使えません'
+    : null;
+}
+
 export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   const { store } = opts;
   const agent = createAgent(store);
@@ -136,11 +145,18 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   const profiles = opts.profiles ?? AGENT_PROFILES;
   const sandbox = opts.sandbox ?? canSandbox;
   const dirs = opts.dirs ?? searchDirs();
-  const blocked = blockedRoot(root, opts.home ?? os.homedir());
+  const blockedAlways =
+    blockedRoot(root, opts.home ?? os.homedir()) ??
+    (sandbox && !sandboxable(root)
+      ? 'プロジェクトのルートの名前に " や制御文字があり、OS の制限をかけられないので、画面のエージェントは使えません'
+      : null);
+  const blocked = (): string | null => blockedAlways ?? linkedData(store.base);
   const isReadable = readRules(root, sandbox);
 
-  const saved = blocked ? null : readChoice(store);
+  const saved = blocked() ? null : readChoice(store);
   let selected = saved?.agent ?? null;
+  /** このサーバーで、人が `selected` を確認した（ファイルから読んだ選びは、まだ） */
+  let consented = false;
   /** 人の選んだもの（null は、エージェントの設定のまま） */
   let chosen: Chosen = { model: saved?.model ?? null, effort: saved?.effort ?? null };
   /** トピック → 会話の番号 */
@@ -182,6 +198,8 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   }
 
   const profileOf = (id: AgentId | null) => profiles.find((p) => p.id === id);
+  /** 起こしてよいエージェント */
+  const activeProfile = () => (consented ? profileOf(selected) : undefined);
 
   function disconnect(): void {
     closings++;
@@ -313,6 +331,8 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   }
 
   async function connect(profile: AgentProfile, slug: string | null): Promise<Session> {
+    const why = blocked();
+    if (why) throw new AgentProblem(why);
     const located = locateAgent(profile, dirs, sandbox);
     if (!located.ok) throw new AgentProblem(located.why, located.install);
     const closed = closings;
@@ -535,7 +555,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
 
   async function pump(): Promise<void> {
     for (;;) {
-      const profile = profileOf(selected);
+      const profile = activeProfile();
       if (current || !profile) return;
       const job = queue.shift();
       if (!job) break;
@@ -594,16 +614,20 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   }
 
   const requireProfile = (): AgentProfile => {
-    const profile = profileOf(selected);
-    if (!profile) throw new HttpError(409, 'エージェントを選んでください');
-    return profile;
+    const profile = activeProfile();
+    if (profile) return profile;
+    throw new HttpError(
+      409,
+      profileOf(selected) ? 'エージェントを使う前の確認をしてください' : 'エージェントを選んでください',
+    );
   };
   const refuseWhileWorking = (): void => {
     if (current) throw new HttpError(409, 'AI が動いています。止めてから替えてください');
   };
 
   function choiceView(p: AgentProfile): AgentChoice {
-    const located = blocked ? ({ ok: false, why: blocked, install: null } as const) : locateAgent(p, dirs, sandbox);
+    const why = blocked();
+    const located = why ? ({ ok: false, why, install: null } as const) : locateAgent(p, dirs, sandbox);
     const notes = [
       p.silent,
       sandbox ? null : 'この OS では、シェルや検索で秘密らしいファイル（.env など）を読むのを防げません',
@@ -648,7 +672,17 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
         agents: profiles.map(choiceView),
         selected: profile ? selected : null,
         settings: { model: settingView('model'), effort: settingView('effort') },
-        status: !profile ? 'off' : request ? 'asking' : current ? 'working' : error ? 'failed' : 'idle',
+        status: !profile
+          ? 'off'
+          : !consented
+            ? 'unconfirmed'
+            : request
+              ? 'asking'
+              : current
+                ? 'working'
+                : error
+                  ? 'failed'
+                  : 'idle',
         since,
         until,
         job: last ? { kind: last.kind, slug: last.slug, queued: queue.length } : null,
@@ -660,17 +694,25 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       };
     },
     select(id) {
-      if (id === selected) return;
+      if (id === selected && (consented || id === null)) return;
       refuseWhileWorking();
       if (id !== null) {
-        if (blocked) throw new HttpError(409, blocked);
+        const why = blocked();
+        if (why) throw new HttpError(409, why);
         const profile = profileOf(id);
         if (!profile) throw new HttpError(409, `${id} は使えません`);
         const located = locateAgent(profile, dirs, sandbox);
         if (!located.ok) throw new HttpError(409, `${profile.label}：${located.why}`);
       }
+      // 前の選びの確認：モデル・会話はそのまま
+      if (id === selected) {
+        consented = true;
+        changed();
+        return;
+      }
       disconnect();
       selected = id;
+      consented = id !== null;
       chosen = UNCHOSEN;
       sessions = {};
       settings = null;
@@ -685,7 +727,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       changed();
     },
     async loadSettings() {
-      const profile = profileOf(selected);
+      const profile = activeProfile();
       if (!profile || current) return;
       const closed = closings;
       try {
@@ -736,7 +778,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       changed();
     },
     submitted(slug) {
-      if (!profileOf(selected)) return;
+      if (!activeProfile()) return;
       const state = handoffState(store, slug);
       if (state === 'terminal' || state === 'terminal-waiting') return;
       enqueueRound(slug, false);

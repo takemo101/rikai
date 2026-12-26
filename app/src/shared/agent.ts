@@ -54,10 +54,10 @@ export interface AgentChoice {
 }
 
 /**
- * off＝選んでいない（ターミナルの会話から使う）、idle＝選んである（頼むと動く）、working＝動いている、
- * asking＝人の許可を待っている、failed＝動かせなかった・途中で止まった
+ * off＝選んでいない（ターミナルの会話から使う）、unconfirmed＝プロジェクトに前の選びがあるが、このサーバーではまだ人が確認していない（何も起こさない）、
+ * idle＝選んである（頼むと動く）、working＝動いている、asking＝人の許可を待っている、failed＝動かせなかった・途中で止まった
  */
-export type AgentStatus = 'off' | 'idle' | 'working' | 'asking' | 'failed';
+export type AgentStatus = 'off' | 'unconfirmed' | 'idle' | 'working' | 'asking' | 'failed';
 
 /** 新しい資料（slug は、できるまで無い）か、round への返信 */
 export interface AgentJob {

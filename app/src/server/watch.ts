@@ -63,7 +63,8 @@ export function createChangeFeed(store: Store, opts: FeedOptions = {}): ChangeFe
       const file = path.join(store.base, d.name, 'meta.json');
       const prev = known?.get(d.name);
       try {
-        const st = fs.statSync(file);
+        const st = fs.lstatSync(file);
+        if (!st.isFile()) continue; // リンクは辿らない
         const sig = `${st.mtimeMs}:${st.size}:${st.ino}`;
         if (prev && prev.sig === sig) {
           now.set(d.name, prev);

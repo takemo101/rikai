@@ -8,21 +8,24 @@ import { refetchAgent, useAgentActions } from '../api/agent';
 import { useUi } from '../store/ui';
 import { AgentLog } from './AgentLog';
 import { AgentList, Consent } from './AgentOptions';
-import { jobText, STATUS_LABEL, selectedChoice } from './labels';
+import { confirmedChoice, jobText, STATUS_LABEL, selectedChoice } from './labels';
 
 const SETTING_LABEL: Record<AgentSettingKind, string> = { model: 'モデル', effort: '考える深さ' };
 
 export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | null }) {
   const actions = useAgentActions();
   const client = useQueryClient();
-  const current = selectedChoice(agent);
+  const saved = selectedChoice(agent);
+  const current = confirmedChoice(agent);
   const busy = agent.status === 'working' || agent.status === 'asking';
   const [changing, setChanging] = useState(false);
   const [picked, setPicked] = useState<AgentId | null>(null);
   const [loading, setLoading] = useState(false);
   const loadedFor = useRef<AgentId | null>(null);
   const picking = !current || changing;
-  const next = agent.agents.find((a) => a.id === picked && a.ready && a.id !== agent.selected) ?? null;
+  // 確認の前は、前の選びを選んだ状態で、確認を見せる
+  const marked = picked ?? agent.selected;
+  const next = agent.agents.find((a) => a.id === marked && a.ready && a.id !== current?.id) ?? null;
   const job = jobText(agent);
 
   // 開いたときは、今を取り直す（引き渡し先は、通知なしで変わりうる）
@@ -49,8 +52,8 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
     <>
       <div className="ag-head">
         <div className="ag-head-t">
-          <strong>{current?.label ?? '画面の AI は未選択'}</strong>
-          {current ? <span className={`ag-state ag-${agent.status}`}>{STATUS_LABEL[agent.status]}</span> : null}
+          <strong>{saved?.label ?? '画面の AI は未選択'}</strong>
+          {saved ? <span className={`ag-state ag-${agent.status}`}>{STATUS_LABEL[agent.status]}</span> : null}
         </div>
         {busy ? (
           <button type="button" className="ghost small" onClick={() => void actions.stop()}>
@@ -60,6 +63,11 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
         ) : null}
       </div>
       {job ? <p className="ag-note">{job}</p> : null}
+      {saved && !current ? (
+        <p className="ag-note">
+          このプロジェクトに、前の選びが残っています。下の内容を確認するまで、何も起こしません。
+        </p>
+      ) : null}
 
       {agent.request ? (
         <div className="ag-box warn">
@@ -115,7 +123,7 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
 
       {picking ? (
         <div className="ag-pick">
-          <AgentList agents={agent.agents} value={picked ?? agent.selected} disabled={busy} onChange={setPicked} />
+          <AgentList agents={agent.agents} value={marked} disabled={busy} onChange={setPicked} />
           {next ? <Consent choice={next} /> : null}
           <div className="ag-row">
             {next ? (
@@ -124,21 +132,21 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
               </button>
             ) : null}
             {current ? (
-              <>
-                <button
-                  type="button"
-                  className="ghost small"
-                  onClick={() => {
-                    setChanging(false);
-                    setPicked(null);
-                  }}
-                >
-                  戻る
-                </button>
-                <button type="button" className="ghost small" disabled={busy} onClick={() => void choose(null)}>
-                  画面の AI を使わない
-                </button>
-              </>
+              <button
+                type="button"
+                className="ghost small"
+                onClick={() => {
+                  setChanging(false);
+                  setPicked(null);
+                }}
+              >
+                戻る
+              </button>
+            ) : null}
+            {saved ? (
+              <button type="button" className="ghost small" disabled={busy} onClick={() => void choose(null)}>
+                画面の AI を使わない
+              </button>
             ) : null}
           </div>
         </div>

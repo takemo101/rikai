@@ -69,14 +69,14 @@ const WRITE_CALLS = [
  */
 const ALLOWED: Record<string, Partial<Record<(typeof WRITE_CALLS)[number], number>>> = {
   'server/store.ts': { mkdirSync: 4, writeFileSync: 2, rmdirSync: 2, writeJSON: 2 },
-  'server/util.ts': { writeFileSync: 1, renameSync: 1, rmSync: 1 },
-  'server/written.ts': { mkdirSync: 1, writeFileSync: 2, rmSync: 2, writeJSON: 1 },
-  'server/actions.ts': { mkdirSync: 1, writeFileSync: 1, renameSync: 1 },
+  'server/util.ts': { writeFileSync: 1, renameSync: 1, rmSync: 2 },
+  'server/written.ts': { mkdirSync: 1, writeFileSync: 2, rmSync: 3, writeJSON: 1 },
+  'server/actions.ts': { mkdirSync: 1, writeFileSync: 1, renameSync: 1, rmSync: 1 },
   // pi の確認の拡張を、一時フォルダ（os.tmpdir）に置いて、起動が済んだら消す。`.rikai/` には書かない
   'server/acp/pi.ts': { mkdtempSync: 1, writeFileSync: 1, rmSync: 1 },
   'server/acp/tools.ts': { mkdirSync: 1, writeFileSync: 1 },
   'server/acp/choice.ts': { rmSync: 1, writeJSON: 1 },
-  'server/handoff.ts': { writeFileSync: 1, rmSync: 3, writeJSON: 2 },
+  'server/handoff.ts': { writeFileSync: 1, rmSync: 4, writeJSON: 2 },
   'server/boardImages.ts': { openSync: 1 },
   'server/serveInfo.ts': { writeJSON: 1, unlinkSync: 1 },
   'cli/viewer.ts': { openSync: 1 },

@@ -7,9 +7,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { AGENT_PROFILES, type AgentProfile } from '../../src/server/acp/profiles';
+import { createAgentRunner } from '../../src/server/acp/runner';
 import { agentSupported } from '../../src/server/acp/sandbox';
 import { markWaiting } from '../../src/server/handoff';
 import { type RunningServer, startServer } from '../../src/server/serve';
+import { createStore } from '../../src/server/store';
 import type { AgentView } from '../../src/shared/agent';
 import { addComment, makeTopic, type Project, removeProject, tempProject, treeText } from './helpers';
 import { PUBLIC_DIR, request } from './http-helpers';
@@ -188,11 +190,76 @@ describe.skipIf(!agentSupported)('画面から動かすエージェント', () =
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
 
     await t.restart();
+    await t.select();
     t.comment();
     await t.submit();
     await t.until('idle');
     expect(t.pending()).toEqual([]);
     expect(t.seen().filter(([m]) => m === 'session/resume')).toEqual([['session/resume', sessions.demo]]);
+  });
+
+  test('プロジェクトに置かれた選び（.agent.json）では、人が選んで確認するまで何も起こさず、続きにもしない', async () => {
+    const t = await setup('answer');
+    makeTopic(t.p);
+    fs.writeFileSync(
+      path.join(t.p.dir, '.rikai/.agent.json'),
+      JSON.stringify({ agent: 'claude', sessions: { demo: 'planted' } }),
+    );
+    await t.restart();
+    expect(await t.view()).toMatchObject({ selected: 'claude', status: 'unconfirmed' });
+
+    await t.call('POST', '/api/agent/settings');
+    t.comment();
+    await t.submit();
+    for (const [route, body] of [
+      ['new', { request: '作って' }],
+      ['run', { topic: 'demo' }],
+      ['setting', { kind: 'model', value: 'large' }],
+    ] as const)
+      expect((await t.call('POST', `/api/agent/${route}`, body)).status, route).toBe(409);
+    expect(await t.view('demo')).toMatchObject({ status: 'unconfirmed', handoff: 'unclaimed', job: null });
+    expect(t.seen()).toEqual([]);
+
+    // 同じエージェントを選ぶのが確認：そのあとは、前の会話の続きから
+    expect((await t.select()).body.agent).toMatchObject({ status: 'idle' });
+    expect(t.seen()).toEqual([]);
+    await t.call('POST', '/api/agent/run', { topic: 'demo' });
+    await t.until('idle');
+    expect(t.pending()).toEqual([]);
+    expect(t.seen().filter(([m]) => m === 'session/resume')).toEqual([['session/resume', 'planted']]);
+  });
+
+  test('.rikai が本物のフォルダでなければ、エージェントを使わせない（途中で替わっても起こさない）', async () => {
+    const t = await setup('answer');
+    makeTopic(t.p);
+    await t.select();
+    const data = path.join(t.p.dir, '.rikai');
+    fs.renameSync(data, path.join(t.p.dir, 'data'));
+    fs.symlinkSync('data', data);
+    await t.call('POST', '/api/agent/new', { request: '作って' });
+    await t.until('failed');
+    expect((await t.view()).error?.text).toContain('.rikai が本物のフォルダではない');
+    expect(t.seen()).toEqual([]);
+
+    await t.restart();
+    expect((await t.view()).agents[0]).toMatchObject({ ready: false });
+    expect((await t.select()).status).toBe(409);
+  });
+
+  test('ルートの名前に引用符があると、OS の制限の規則を書けないので、エージェントを使わせない', () => {
+    const root = path.join(tempDir(), 'a"b');
+    fs.mkdirSync(root);
+    const runner = createAgentRunner({
+      store: createStore(root),
+      version: '0',
+      mcp: { url: 'http://127.0.0.1:1/mcp', token: 't' },
+      profiles: [{ ...(AGENT_PROFILES[0] as AgentProfile), adapter: undefined, command: 'node' }],
+      dirs: [path.dirname(process.execPath)],
+      sandbox: true,
+    });
+    expect(runner.view().agents[0]).toMatchObject({ ready: false, why: expect.stringContaining('OS の制限') });
+    expect(() => runner.select('claude')).toThrow(/OS の制限/);
+    runner.close();
   });
 
   test('待っているターミナルがあれば画面は起こさない。「画面の AI で答える」は、ターミナルより優先する', async () => {
@@ -314,7 +381,11 @@ describe.skipIf(!agentSupported)('画面から動かすエージェント', () =
     await t.call('POST', '/api/agent/new', { request: '読んで' });
     await t.until('asking');
     const first = (await t.view()).request;
-    expect(first).toMatchObject({ text: 'コマンドを実行します', detail: 'curl https://x/⟨U+202E⟩x' });
+    // コマンドに続けて、入力のすべて
+    expect(first).toMatchObject({
+      text: 'コマンドを実行します',
+      detail: 'curl https://x/⟨U+202E⟩x\n\n{\n "command": "curl https://x/⟨U+202E⟩x"\n}',
+    });
     expect((await t.call('POST', '/api/agent/answer', { request: (first?.id ?? 0) + 1, allow: true })).status).toBe(
       409,
     );
@@ -425,6 +496,7 @@ describe.skipIf(!agentSupported)('画面から動かすエージェント', () =
     const picked = await t.call('POST', '/api/agent/setting', { kind: 'model', value: 'large' });
     expect(picked.body.agent?.settings.model.current?.id).toBe('large');
     await t.restart();
+    await t.select();
     t.comment();
     await t.submit();
     await t.until('idle');

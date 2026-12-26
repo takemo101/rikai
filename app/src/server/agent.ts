@@ -2,7 +2,6 @@
 // プロジェクトは、createAgent(store) の引数で渡す（モジュールの状態を持たない）。
 
 import fs from 'node:fs';
-import path from 'node:path';
 import { type Board, type BoardFrame, readBoard } from '../shared/board';
 import { feedbackMark } from '../shared/boardMarks';
 import { refMedia, slotsOf, timecode } from '../shared/boardMedia';
@@ -132,16 +131,16 @@ export interface Agent {
 }
 
 export function createAgent(store: Store): Agent {
-  const { tdir, pageFileOf, readPageText, mutate, loadMeta, loadThreads, listTopics } = store;
+  const { tfile, pageFileOf, readPageText, mutate, loadMeta, loadThreads, listTopics } = store;
 
   function listRounds(slug: string): Round[] {
-    const dir = path.join(tdir(slug), 'rounds');
+    const dir = tfile(slug, 'rounds');
     if (!fs.existsSync(dir)) return [];
     return fs
       .readdirSync(dir)
       .filter((f) => /^\d+\.json$/.test(f))
       .sort()
-      .map((f) => readJSON<Round | null>(path.join(dir, f), null))
+      .map((f) => readJSON<Round | null>(tfile(slug, 'rounds', f), null))
       .filter((r): r is Round => !!r);
   }
 
@@ -306,7 +305,7 @@ export function createAgent(store: Store): Agent {
   // 書き込みは、mutate が渡す written を通す（保存の失敗も含め、失敗したら、mutate が、すべて戻す）
   function cmdApply(slug: string, payload: unknown): ApplyResult {
     return mutate(slug, (meta, th, written) =>
-      applyChanges({ tdir, pageFileOf, readPageText, listRounds }, slug, payload, meta, th, written),
+      applyChanges({ tfile, pageFileOf, readPageText, listRounds }, slug, payload, meta, th, written),
     );
   }
 

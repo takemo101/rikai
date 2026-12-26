@@ -199,7 +199,7 @@ export function App() {
           save={{ text: pageQ.data, failed: pageQ.isError }}
           aiNote={(!unsupported && target?.aiNote) || null}
           agentChip={agent ? <AgentChip agent={agent} slug={view?.slug ?? null} /> : null}
-          copyHint={!agentPending && !agent?.selected}
+          copyHint={!agentPending && (!agent?.selected || agent.status === 'unconfirmed')}
         />
         <MaxChrome view={view} />
         <SideNav

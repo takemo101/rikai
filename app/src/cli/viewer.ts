@@ -80,7 +80,9 @@ export async function ensureServer(store: Store): Promise<ServerInfo> {
   const cur = await runningServer(store);
   if (cur) return cur;
   removeServerInfo(store);
-  const log = fs.openSync(path.join(store.base, '.server.log'), 'a');
+  // 追記。置かれたシンボリックリンクは辿らない（開いたリポジトリが、外のファイルに書かせられる）
+  const { O_WRONLY, O_APPEND, O_CREAT, O_NOFOLLOW } = fs.constants;
+  const log = fs.openSync(path.join(store.base, '.server.log'), O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW);
   const child = cp.spawn(process.execPath, [SELF, 'serve', '--root', store.root], {
     detached: true,
     stdio: ['ignore', log, log],

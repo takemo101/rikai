@@ -18,7 +18,7 @@ export type Handoff = 'none' | 'terminal-waiting' | 'terminal' | 'screen' | 'unc
 /** 画面の引き渡しの結果。`round` は、処理する（いちばん古い未処理の）番号。断る理由の `none` は、未処理の round がない */
 export type ScreenClaim = { ok: true; round: number } | { ok: false; reason: Exclude<Handoff, 'unclaimed'> };
 
-const claimFile = (store: Store, slug: string): string => path.join(store.tdir(slug), '.claim.json');
+const claimFile = (store: Store, slug: string): string => store.tfile(slug, '.claim.json');
 const pendingOf = (store: Store, slug: string): number[] => store.loadMeta(slug).pending ?? [];
 
 /** 有効な引き渡しの印（なければ null）。持ち主が死んだ画面の印は、ないものとする */
@@ -45,11 +45,12 @@ function unwritable(e: unknown): void {
 
 /** このプロセスが待っている印を置く。返すのは、消す関数。死んだプロセスの印は、ついでに掃く */
 export function markWaiting(store: Store, slug: string): () => void {
-  const dir = store.tdir(slug);
+  const dir = store.tfile(slug);
   const own = path.join(dir, `.waiting-${process.pid}`);
   try {
     for (const w of waitingMarks(dir)) if (!isAlive(w.pid)) fs.rmSync(w.file, { force: true });
-    fs.writeFileSync(own, '');
+    fs.rmSync(own, { force: true }); // 置かれていたリンクの先には書かない
+    fs.writeFileSync(own, '', { flag: 'wx' });
   } catch (e) {
     unwritable(e);
     return () => {};
@@ -90,7 +91,7 @@ export function handoffState(store: Store, slug: string): Handoff {
     if (c?.by === 'screen' && pending.includes(c.round)) return 'screen';
     if (c?.by === 'terminal' && c.round >= oldest) return 'terminal';
   }
-  if (waitingMarks(store.tdir(slug)).some((w) => isAlive(w.pid))) return 'terminal-waiting';
+  if (waitingMarks(store.tfile(slug)).some((w) => isAlive(w.pid))) return 'terminal-waiting';
   return oldest === null ? 'none' : 'unclaimed';
 }
 

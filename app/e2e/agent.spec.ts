@@ -80,7 +80,7 @@ test('新しい資料 → 許可 → トピック → コメント → 返信（
 
     const perm = page.locator('#permdlg');
     await expect(perm).toBeVisible();
-    await expect(perm.locator('pre')).toHaveText('wc -l src/a.ts');
+    await expect(perm.locator('pre')).toContainText('wc -l src/a.ts');
     await perm.getByRole('button', { name: '今回だけ許可' }).click();
 
     await expect(page).toHaveURL(/#\/fresh-doc\/root$/);

@@ -39,7 +39,9 @@ export function trackWrites(): Written {
     },
     save(file, data) {
       remember(file);
-      fs.writeFileSync(file, data);
+      // 版のファイルは、新しく作る（`wx`）。残っていたもの（前の失敗の残り・リンク）は、先に消す（リンクの先には書かない）
+      fs.rmSync(file, { force: true });
+      fs.writeFileSync(file, data, { flag: 'wx' });
     },
     saveJson(file, v) {
       remember(file);

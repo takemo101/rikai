@@ -21,7 +21,7 @@ export interface SideNavProps {
   currentSlug: string | null;
   /** 取得済みのトピックと、見ているページ（なければ null：ページの木は、出さない） */
   view: View | null;
-  /** 画面のエージェントが使える：一覧の上に「新しい資料」を出す */
+  /** 画面のエージェントが使える：「理解の対象」の見出しの右に「新しい資料」を出す */
   canCreate?: boolean;
 }
 
@@ -31,8 +31,7 @@ export function SideNav({ topics, currentSlug, view, canCreate = false }: SideNa
   const boardList = !!view && isBoardPage(view); // ボードのページ：「見出し」の位置に、フレームの一覧（F78）
   return (
     <aside id="side" aria-label="左の一覧（トピック・ページ・見出し）">
-      {canCreate ? <NewDocButton /> : null}
-      <TopicList topics={topics} currentSlug={currentSlug} view={view} />
+      <TopicList topics={topics} currentSlug={currentSlug} view={view} canCreate={canCreate} />
       {view ? <PageTree view={view} /> : null}
       {view ? (
         flowList ? (
@@ -53,7 +52,7 @@ export function SideNav({ topics, currentSlug, view, canCreate = false }: SideNa
   );
 }
 
-/** 「新しい資料」のダイアログを開く（左の一覧の上・トピックがないときの案内） */
+/** 「新しい資料」のダイアログを開く（トピックがないときの案内） */
 export function NewDocButton() {
   return (
     <button type="button" className="ghost ag-newbtn" onClick={() => useUi.getState().openDialog('new')}>

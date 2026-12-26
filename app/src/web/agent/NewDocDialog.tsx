@@ -7,7 +7,7 @@ import { useAgentActions } from '../api/agent';
 import { useModal } from '../layout/useModal';
 import { useUi } from '../store/ui';
 import { AgentList, Consent } from './AgentOptions';
-import { selectedChoice } from './labels';
+import { confirmedChoice } from './labels';
 
 export function NewDocDialog({ agent }: { agent: AgentView }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -18,8 +18,10 @@ export function NewDocDialog({ agent }: { agent: AgentView }) {
   const actions = useAgentActions();
   useModal(ref, open);
 
-  const current = selectedChoice(agent);
-  const choice = current ?? agent.agents.find((a) => a.id === picked && a.ready) ?? null;
+  const current = confirmedChoice(agent);
+  // 確認の前は、前の選びを選んだ状態で、確認を見せる
+  const marked = picked ?? agent.selected;
+  const choice = current ?? agent.agents.find((a) => a.id === marked && a.ready) ?? null;
   const busy = agent.status === 'working' || agent.status === 'asking';
   const ready = !!choice && text.trim() !== '' && !sending;
 
@@ -65,7 +67,7 @@ export function NewDocDialog({ agent }: { agent: AgentView }) {
           </p>
         ) : (
           <>
-            <AgentList agents={agent.agents} value={picked} onChange={setPicked} />
+            <AgentList agents={agent.agents} value={marked} onChange={setPicked} />
             {choice ? <Consent choice={choice} /> : null}
           </>
         )}

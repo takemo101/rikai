@@ -1,5 +1,6 @@
 // 共通の小さな道具（エラー・時刻・JSON の読み書き・待つ）。ほかのモジュールに依存しない。
 import fs from 'node:fs';
+import path from 'node:path';
 
 export class HttpError extends Error {
   status: number;
@@ -37,7 +38,9 @@ export function readJSON<T>(p: string, fallback: T): T {
 export function writeJSON(p: string, v: unknown, mode?: number): void {
   const tmp = `${p}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(tmp, JSON.stringify(v, null, 2), mode ? { mode } : undefined);
+    // 置かれていたもの（リンクを含む）は消してから、新しく作る（`wx`：リンクの先に書かない）
+    fs.rmSync(tmp, { force: true });
+    fs.writeFileSync(tmp, JSON.stringify(v, null, 2), { flag: 'wx', ...(mode ? { mode } : {}) });
     fs.renameSync(tmp, p);
   } catch (e) {
     fs.rmSync(tmp, { force: true }); // 失敗した一時ファイルを残さない（元のファイルは、そのまま）
@@ -46,3 +49,28 @@ export function writeJSON(p: string, v: unknown, mode?: number): void {
 }
 
 export const str = (v: unknown, max = 20000): string => String(v == null ? '' : v).slice(0, max);
+
+/**
+ * `base`（`.rikai/`）から `file` までの途中か行き先が、シンボリックリンクか（`base` の外も true）。`base` 自身は見ない（利用者が置いたもの）。
+ * 開いたリポジトリは、`.rikai/` の中のファイルもコミットできる：リンクを辿ると、外のファイル・合言葉を読み書きさせられる
+ */
+export function hasLink(base: string, file: string): boolean {
+  const rel = path.relative(base, file);
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return true;
+  let at = base;
+  for (const part of rel.split(path.sep)) {
+    at = path.join(at, part);
+    let st: fs.Stats | undefined;
+    try {
+      st = fs.lstatSync(at, { throwIfNoEntry: false });
+    } catch {
+      // 調べられない名前（NUL・長すぎる・権限）は、開くこともできない：呼ぶ側の読み書きが、同じ理由で失敗する
+      return false;
+    }
+    // ここから先は、まだ無い（フォルダでないものの下にも、何も無い）
+    if (!st) return false;
+    if (st.isSymbolicLink()) return true;
+    if (!st.isDirectory()) return false;
+  }
+  return false;
+}

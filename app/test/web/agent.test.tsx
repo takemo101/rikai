@@ -119,6 +119,21 @@ test('新しい資料：確認を見て選び、依頼を送り、できたト�
   await waitFor(() => expect(location.hash).toBe('#/made/root'));
 });
 
+test('前の選びが残っていても、確認を見せて、選ぶまで何も起こさない', async () => {
+  const state = { agent: view({ selected: 'claude', status: 'unconfirmed' }) };
+  const { calls } = server(state, ['demo']);
+  location.hash = '#/demo/root';
+  renderWithClient(<App />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'AI：Claude Code・確認が必要' }));
+  const consent = screen.getByRole('region', { name: 'Claude Code を使う前の確認' });
+  expect(consent).toHaveTextContent('このプロジェクトには .codex/ があります');
+  expect(posts(calls)).toEqual([]);
+
+  fireEvent.click(screen.getByRole('button', { name: 'このエージェントを使う' }));
+  await waitFor(() => expect(posts(calls)[0]).toEqual(['/api/agent/select', { agent: 'claude' }]));
+});
+
 test('開いたときにすでにある created では、移らない', async () => {
   const state = { agent: view({ selected: 'claude', status: 'idle', created: 'old' }) };
   server(state, ['demo']);

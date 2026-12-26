@@ -10,7 +10,7 @@ import { PAGE_HTML_MAX } from '../shared/htmlpage-bridge'; // HTML のページ�
 import { type Progress, progressOf } from '../shared/progress'; // 画面と同じ数え方（理解の進み具合）
 import { type Meta, PAGE_ID, type PageInfo, type PageKind, type Thread, type ThreadsFile } from '../shared/types';
 import { deriveBoard } from './boardImages'; // ボード（F78）の検査と、保存する文字
-import { HttpError, now, readJSON, sleepSync, writeJSON } from './util';
+import { HttpError, hasLink, now, readJSON, sleepSync, writeJSON } from './util';
 import { trackWrites, type Written } from './written';
 
 export function checkSlug(s: unknown, what = 'トピック名'): string {
@@ -63,7 +63,10 @@ export const topicTitle = (m: { title?: unknown; slug?: unknown }): string =>
 export interface Store {
   readonly root: string;
   readonly base: string;
+  /** トピックのフォルダの場所（見せる・返すための文字。読み書きには `tfile`） */
   tdir(slug: string): string;
+  /** 読み書きする `.rikai/<topic>/` の中の場所。途中か行き先がシンボリックリンクなら投げる */
+  tfile(slug: string, ...parts: string[]): string;
   serverFile(): string;
   ensureBase(): void;
   /** トピックのロック（`.lock` のフォルダ）を持って `fn` を動かす。資料・コメントの変更は `mutate`（これは、`rev` を進めない書き込み〔引き渡しの印〕だけが、直接使う） */
@@ -184,21 +187,38 @@ export const htmlTooBigMessage = (body: string, subject: string): string | null 
     ? `${subject} が大きすぎます（1 つの版は ${PAGE_HTML_MAX / 1024 / 1024}MB まで）`
     : null;
 
+/** 新しいトピックのフォルダに、先に置いてあってよいのは、素材（`assets/`）・空のフォルダ・ロックだけ。ほかのもの（相対パス）を返す */
+function strayIn(dir: string, at = ''): string | null {
+  for (const e of fs.readdirSync(path.join(dir, at), { withFileTypes: true })) {
+    const rel = path.join(at, e.name);
+    if (rel === '.lock' || e.name === '.DS_Store' || (rel === 'assets' && e.isDirectory())) continue;
+    const stray = e.isDirectory() ? strayIn(dir, rel) : rel;
+    if (stray !== null) return stray;
+  }
+  return null;
+}
+
 export function createStore(root: string): Store {
   const base = path.join(root, '.rikai');
 
   function ensureBase(): void {
     fs.mkdirSync(base, { recursive: true });
     const gi = path.join(base, '.gitignore');
-    // 既定ではコミットしない。共有したいときはこのファイルを消す
-    if (!fs.existsSync(gi)) fs.writeFileSync(gi, '*\n');
+    // 既定ではコミットしない。共有したいときはこのファイルを消す（リンクが置いてあれば、そのまま：先には書かない）
+    if (!fs.lstatSync(gi, { throwIfNoEntry: false })) fs.writeFileSync(gi, '*\n', { flag: 'wx' });
   }
 
   const tdir = (slug: string): string => path.join(base, slug);
+  const tfile = (slug: string, ...parts: string[]): string => {
+    const file = path.join(base, slug, ...parts);
+    if (hasLink(base, file))
+      throw new HttpError(409, `.rikai/ の中のシンボリックリンクは辿りません: ${path.relative(base, file)}`);
+    return file;
+  };
   const serverFile = (): string => path.join(base, '.server.json');
 
   function withLock<T>(slug: string, fn: () => T): T {
-    const dir = path.join(tdir(slug), '.lock');
+    const dir = tfile(slug, '.lock');
     const start = Date.now();
     for (;;) {
       try {
@@ -229,7 +249,7 @@ export function createStore(root: string): Store {
 
   function loadMeta(slug: string): Meta {
     checkSlug(slug);
-    const m = readJSON<Meta | null>(path.join(tdir(slug), 'meta.json'), null);
+    const m = readJSON<Meta | null>(tfile(slug, 'meta.json'), null);
     if (!m) throw new HttpError(404, `トピックがありません: ${slug}`);
     if (!isSupported(m)) {
       const v = schemaOf(m);
@@ -245,14 +265,19 @@ export function createStore(root: string): Store {
         `このトピックの meta.json の schema の値（${JSON.stringify(m.schema)}）が不正です。ファイルが壊れています（${slug}）`,
       );
     }
+    // ページ名は、版のファイルの場所になる
+    if (!Object.keys(m.pages ?? {}).every((page) => PAGE_ID.test(page)))
+      throw new HttpError(409, `このトピックの meta.json のページの名前が不正です。ファイルが壊れています（${slug}）`);
+    // 書く場所は、ディレクトリの名前で決める（ファイルの中身は、信用しない）
+    m.slug = slug;
     return m;
   }
   function saveMeta(m: Meta): void {
     m.schema = schemaFor(m);
     m.rev = (m.rev || 0) + 1;
-    writeJSON(path.join(tdir(m.slug), 'meta.json'), m);
+    writeJSON(tfile(m.slug, 'meta.json'), m);
   }
-  const threadsFile = (slug: string): string => path.join(tdir(slug), 'threads.json');
+  const threadsFile = (slug: string): string => tfile(slug, 'threads.json');
   const loadThreads = (slug: string): ThreadsFile => readJSON<ThreadsFile>(threadsFile(slug), { seq: 0, threads: [] });
   const saveThreads = (slug: string, t: ThreadsFile): void => writeJSON(threadsFile(slug), t);
   // ページの情報。ページ名は、URL・画面から来る：`constructor`・`__proto__` のような、Object の名前は、ページではない
@@ -264,8 +289,13 @@ export function createStore(root: string): Store {
     const pg = pageOf(meta, page);
     return pg && v >= 1 && v <= pg.versions ? { meta, pg } : null;
   };
-  const pageFileOf = (meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string =>
-    path.join(tdir(meta.slug), 'pages', page, `v${v}.${pageExt(meta.pages[page]?.kind)}`);
+  // ページ名・版の番号は、round・threads.json からも来る：ページのフォルダの直下でない場所は断る
+  const pageFileOf = (meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string => {
+    const name = `v${v}.${pageExt(meta.pages[page]?.kind)}`;
+    if (!PAGE_ID.test(page) || path.basename(name) !== name)
+      throw new HttpError(409, `ページ名か版の番号が不正です。ファイルが壊れています（${meta.slug}）`);
+    return tfile(meta.slug, 'pages', page, name);
+  };
   const readPageText = (meta: Pick<Meta, 'slug' | 'pages'>, page: string, v: number): string | null => {
     try {
       return fs.readFileSync(pageFileOf(meta, page, v), 'utf8');
@@ -300,7 +330,8 @@ export function createStore(root: string): Store {
     if (!fs.existsSync(base)) return [];
     const topics: Meta[] = [];
     for (const d of fs.readdirSync(base, { withFileTypes: true })) {
-      if (!(d.isDirectory() && PAGE_ID.test(d.name) && fs.existsSync(path.join(base, d.name, 'meta.json')))) continue;
+      if (!(d.isDirectory() && PAGE_ID.test(d.name))) continue;
+      if (!fs.lstatSync(path.join(base, d.name, 'meta.json'), { throwIfNoEntry: false })?.isFile()) continue;
       const m = readJSON<Meta | null>(path.join(base, d.name, 'meta.json'), null);
       // 名前はディレクトリのものを使う（読めない形のメタの中身は、信用しない）
       if (m) topics.push({ ...m, slug: d.name });
@@ -328,15 +359,21 @@ export function createStore(root: string): Store {
     const tooBig = kind === 'html' ? htmlTooBigMessage(body, 'HTML') : null;
     if (tooBig) throw new HttpError(400, tooBig);
     // フロー・ボードは、検査して、保存する形にする（すべて成功するまで、何も書かない：検査は、フォルダを作る前）
-    const board = kind === 'board' ? boardBodyOf(body, path.join(tdir(slug), 'assets')) : null;
+    const board = kind === 'board' ? boardBodyOf(body, tfile(slug, 'assets')) : null;
     const text = kind === 'flow' ? flowBodyOf(body, 'root') : board ? serializeBoard(board) : body;
     ensureBase();
-    fs.mkdirSync(tdir(slug), { recursive: true });
+    fs.mkdirSync(tfile(slug), { recursive: true });
     return withLock(slug, () => {
       if (fs.existsSync(path.join(tdir(slug), 'meta.json'))) {
         throw new HttpError(409, `トピックは既にあります: ${slug}。版を進めるには apply の revisions を使ってください`);
       }
-      for (const d of ['pages/root', 'assets', 'rounds']) fs.mkdirSync(path.join(tdir(slug), d), { recursive: true });
+      const stray = strayIn(tdir(slug));
+      if (stray !== null)
+        throw new HttpError(
+          409,
+          `トピックのフォルダに、ほかのファイルがあります: .rikai/${slug}/${stray}（消すか、別の名前にしてください）`,
+        );
+      for (const d of ['pages/root', 'assets', 'rounds']) fs.mkdirSync(tfile(slug, d), { recursive: true });
       const rootPage: PageInfo = {
         title: String(title || slug),
         parent: null,
@@ -356,7 +393,7 @@ export function createStore(root: string): Store {
         pages: { root: rootPage },
       };
       if (board) markVideoSchema(meta, board);
-      fs.writeFileSync(pageFileOf(meta, 'root', 1), text);
+      fs.writeFileSync(pageFileOf(meta, 'root', 1), text, { flag: 'wx' });
       saveMeta(meta);
       saveThreads(slug, { seq: 0, threads: [] });
       return meta;
@@ -406,6 +443,7 @@ export function createStore(root: string): Store {
     root,
     base,
     tdir,
+    tfile,
     serverFile,
     ensureBase,
     withLock,

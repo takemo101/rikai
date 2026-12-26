@@ -92,12 +92,24 @@ export interface PermissionRules {
 }
 
 /**
+ * 道具が、ここと違う場所に読み替えうる書き方：`~`（ホーム）・`@`（道具が外すことがある）で始まるもの、
+ * `..`（リンクの先から戻ると、文字の上の親とは違う）を含むもの
+ */
+const isRewritten = (file: string): boolean => /^[~@]|(?:^|[\\/])\.\.(?:[\\/]|$)/u.test(file);
+
+/** 入力の、場所の欄の名前（エージェントごとに違う） */
+const PATH_KEYS = ['path', 'file_path', 'filePath'] as const;
+
+const fieldsOf = (input: unknown): Record<string, unknown> =>
+  typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {};
+
+/**
  * 読む場所が 1 つも無いとき（OpenCode の glob など）は、入力の path、フォルダの検索は root（`.`）にする。
  * 探す語が root の外を指す形（絶対パス・`..`・`~`）なら、場所が分からないので、聞く
  */
 function pathsOf(call: ToolCall, search: boolean): readonly string[] {
   if (call.paths.length) return call.paths;
-  const input = typeof call.input === 'object' && call.input !== null ? (call.input as Record<string, unknown>) : {};
+  const input = fieldsOf(call.input);
   const pattern = typeof input.pattern === 'string' ? input.pattern : '';
   if (search && /^[/~]|(?:^|\/)\.\.(?:\/|$)/u.test(pattern)) return [];
   if (typeof input.path === 'string' && input.path !== '') return [input.path];
@@ -114,6 +126,9 @@ export function decide(call: ToolCall, rules: PermissionRules): Verdict {
   if (call.kind !== 'read' && !search) return 'ask';
   const namesOnly = NAMES_ONLY.has(name);
   const paths = pathsOf(call, search);
+  // 知らせの場所（locations）がアダプターの読み替えでも、道具が受け取るのは入力の文字
+  const input = fieldsOf(call.input);
+  if (PATH_KEYS.some((k) => typeof input[k] === 'string' && isRewritten(input[k]))) return 'ask';
   return paths.length > 0 && paths.every((p) => rules.isReadable(p, namesOnly)) ? 'allow' : 'ask';
 }
 
@@ -187,6 +202,7 @@ function isRikaiData(parts: readonly string[], folder: boolean): boolean {
 export function readRules(root: string, sandbox: boolean): PermissionRules['isReadable'] {
   const realRoot = fs.realpathSync.native(root);
   return (file, namesOnly) => {
+    if (isRewritten(file)) return false;
     const asked = path.resolve(realRoot, file);
     let real: string;
     let folder: boolean;
@@ -227,7 +243,9 @@ export function commandOf(input: unknown): string | null {
 /** 許可を聞く文：何をするかと、中身（コマンドの全文・場所・入力。省かない） */
 export function requestText(call: ToolCall): { readonly text: string; readonly detail: string | null } {
   const command = commandOf(call.input);
-  if (command !== null) return { text: 'コマンドを実行します', detail: visible(command) };
+  // コマンドのほかの欄（実行する場所・制限を外す指定など）も見せる
+  if (command !== null)
+    return { text: 'コマンドを実行します', detail: visible(`${command}\n\n${JSON.stringify(call.input, null, 1)}`) };
   const what = call.paths.some(isSecretPath)
     ? '秘密らしいファイルを読みます'
     : call.kind === 'fetch' || (call.kind === 'search' && !LOCAL_SEARCH.has(call.name.toLowerCase()))
