@@ -15,6 +15,8 @@ import {
   type AgentSettingKind,
   type AgentView,
 } from '../../shared/agent';
+import type { ChatSendBody } from '../../shared/api';
+import type { ChatView } from '../../shared/chat';
 import { createAgent } from '../agent';
 import { claimScreen, handoffState, releaseScreen } from '../handoff';
 import type { Store } from '../store';
@@ -65,6 +67,15 @@ export interface AgentRunner extends ToolHost {
   stop(): void;
   /** 許可の答え。もう聞いていないものは 409 */
   answer(request: number, allow: boolean): void;
+  /** topic の会話（null は全体） */
+  chat(topic: string | null): ChatView;
+  /** チャットで聞く（列に入れる） */
+  send(body: ChatSendBody): void;
+  /** この答えの仕事だけをやめる */
+  stopChat(id: string): void;
+  /** 新しい会話にする（直後は元に戻せる） */
+  clearChat(topic: string | null): void;
+  restoreChat(topic: string | null): void;
   /** トピックが終了した：そのトピックの仕事を、止めて列から外す */
   ended(slug: string): void;
   /** 仕事が動いている */
@@ -685,7 +696,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
                   : 'idle',
         since,
         until,
-        job: last ? { kind: last.kind, slug: last.slug, queued: queue.length } : null,
+        job: last ? { kind: last.kind, slug: last.slug, message: null, queued: queue.length } : null,
         created: last?.kind === 'new' ? last.slug : null,
         handoff: topic === undefined ? 'none' : handoffOf(topic),
         log: [...log.entries],
@@ -811,6 +822,21 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     answer(id, allow) {
       if (request?.id !== id) throw new HttpError(409, 'もう答えの要らない確認です');
       request.settle(allow);
+    },
+    chat() {
+      throw new HttpError(501, '未実装');
+    },
+    send() {
+      throw new HttpError(501, '未実装');
+    },
+    stopChat() {
+      throw new HttpError(501, '未実装');
+    },
+    clearChat() {
+      throw new HttpError(501, '未実装');
+    },
+    restoreChat() {
+      throw new HttpError(501, '未実装');
     },
     ended(slug) {
       queue = queue.filter((j) => j.slug !== slug);
