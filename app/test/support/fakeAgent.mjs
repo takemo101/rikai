@@ -69,7 +69,44 @@ async function tool(name, args) {
 
 const reply = (topic, items) => ({ topic, replies: items.map((it) => ({ thread: it.thread, body: '返事です' })) });
 
+/** チャットの問い：問いの文で、振る舞いを選ぶ */
+async function chat(text, question) {
+  const slug = /これはトピック ([a-z0-9-]+) の/u.exec(text)?.[1];
+  const revisions = [{ page: 'root', markdown: '# 直した資料\n\n直した本文です。\n' }];
+  // 1 回目は何も返さない（「もう一度」では答える）
+  if (question === '黙って' && fs.readFileSync(logFile, 'utf8').split('["session/prompt"').length < 3)
+    return 'end_turn';
+  if (question === '待って') {
+    say('考えています');
+    await new Promise((resolve) => {
+      cancelled = resolve;
+    });
+    return 'cancelled';
+  }
+  if (question === '反映して') {
+    say('直します');
+    await tool('rikai_apply', { topic: slug, revisions });
+  }
+  if (question === 'はみ出して') {
+    const topic = slug ?? 'demo';
+    if (slug) {
+      await tool('rikai_apply', { topic, revisions, replies: [{ thread: 't1', body: '返事' }] });
+      await tool('rikai_apply', { topic, revisions, threads: [{ page: 'root', body: '質問' }] });
+      await tool('rikai_apply', { topic, revisions, round: 1 });
+    } else {
+      await tool('rikai_apply', { topic, revisions });
+      await tool('rikai_add_asset', { topic, from: 'img/ok.png' });
+    }
+    await tool('rikai_new', { topic: 'fresh-doc', title: '題', body: '# 題\n' });
+    await tool('rikai_feedback', {});
+  }
+  say(`答え：${question}`);
+  return 'end_turn';
+}
+
 async function prompt(text) {
+  const question = /\n--- 利用者の文 ---\n\n([\s\S]*)$/u.exec(text)?.[1];
+  if (question !== undefined && act !== 'hang') return chat(text, question);
   const round = /--- round（データ） ---\n\n([\s\S]*)$/u.exec(text)?.[1];
   const slug = /トピック ([a-z0-9-]+) に/u.exec(text)?.[1];
   if (act === 'hang') {

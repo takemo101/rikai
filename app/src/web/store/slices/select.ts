@@ -1,8 +1,9 @@
-// スライス B：右のパネルの選択（選んでいるスレッド・光り・タブ・開いている行・「見た」の印）。ほかのスライスを知らない。
+// スライス B：右のパネルの選択（選んでいるスレッド・光り・タブ・開いている行・「見た」の印）。ほかのスライスの項目は、直接書かない（コメントを選ぶと「コメント」タブへ戻すのは、`commentsTab` を合成する）。
 import type { StateCreator } from 'zustand';
 import type { Thread } from '../../../shared/types';
 import { loadSeen, saveSeen } from '../../lib/storage';
 import type { UiStore } from '../createUi';
+import { commentsTab } from './chat';
 
 export type Tab = 'live' | 'done' | 'all';
 
@@ -95,7 +96,7 @@ export const createSelectSlice: StateCreator<UiStore, [], [], SelectSlice> = (se
     setLinked: (linkedTid) => set({ linkedTid }),
     focusThread: (thread) => {
       const s = get();
-      const patch: Partial<SelectState> = { active: thread.id, focusSeq: s.focusSeq + 1 };
+      const patch: Partial<UiStore> = { active: thread.id, focusSeq: s.focusSeq + 1, ...commentsTab() };
       // 未解決を、「解決済み」のタブから選んだ（目盛り・番号の丸・「あなたの番」）：カードが一覧に出るように、未解決へ戻す
       if (!thread.resolved && s.tab === 'done') patch.tab = 'live';
       // 解決済みを、本文から選んだ：一覧の中で、開いて見せる
@@ -112,7 +113,7 @@ export const createSelectSlice: StateCreator<UiStore, [], [], SelectSlice> = (se
     setOlderOpen: (key, open) => set((s) => ({ olderOpen: withMember(s.olderOpen, key, open) })),
     openAsk: (mid) => set((s) => ({ askOpen: withMember(s.askOpen, mid, true) })),
     setRowOpen: (tid, open) => set((s) => ({ rowOpen: withMember(s.rowOpen, tid, open) })),
-    openSolo: (solo) => set({ solo }),
+    openSolo: (solo) => set({ solo, ...commentsTab() }),
     closeSolo: () => set({ solo: null }),
   };
 };

@@ -29,7 +29,8 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
   const next = agent.agents.find((a) => a.id === marked && a.ready && a.id !== current?.id) ?? null;
   const { data: topics } = useTopics();
   const job = jobText(agent, topics?.find((t) => t.slug === agent.job?.slug)?.title);
-  const answered = !busy && finalText(agent.log) !== '';
+  // チャットの答えは、チャットにある（ここでは出さない）
+  const answered = !busy && agent.job?.kind !== 'chat' && finalText(agent.log) !== '';
 
   // 開いたときは、今を取り直す（引き渡し先は、通知なしで変わりうる）
   useEffect(() => void refetchAgent(client), [client]);
@@ -110,7 +111,10 @@ export function AgentPanel({ agent, slug }: { agent: AgentView; slug: string | n
       ) : null}
 
       {/* この round の失敗は、上の「もう一度」が受ける（ボタンを 2 つ並べない） */}
-      {current && slug && agent.handoff !== 'none' && !(agent.error && agent.job?.slug === slug) ? (
+      {current &&
+      slug &&
+      agent.handoff !== 'none' &&
+      !(agent.error && agent.job?.kind !== 'chat' && agent.job?.slug === slug) ? (
         <div className="ag-box">
           {agent.handoff === 'terminal-waiting' ? (
             <p>このトピックは、ターミナルのエージェントが待っています。返信はターミナルから届きます。</p>

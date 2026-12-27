@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { IMG_MAX_BYTES, IMG_MAX_MB, sniffImage } from '../../shared/image';
 import type { PageKind } from '../../shared/types';
 import { createAgent } from '../agent';
+import { handoffState } from '../handoff';
 import type { McpServer, McpTool } from '../mcpRpc';
 import type { Store } from '../store';
 import { HttpError } from '../util';
@@ -19,13 +20,17 @@ import { sayApply, sayNew } from './say';
 /** いま動いている仕事（書く道具は、この仕事の範囲だけ） */
 export type ToolJob =
   | { readonly kind: 'new'; readonly slug: string | null }
-  | { readonly kind: 'round'; readonly slug: string; readonly round: number };
+  | { readonly kind: 'round'; readonly slug: string; readonly round: number }
+  /** slug が null は全体の会話（何も書けない） */
+  | { readonly kind: 'chat'; readonly slug: string | null };
 
 export interface ToolHost {
   /** いまの仕事。止めている・仕事がないときは null */
   job(): ToolJob | null;
   /** 新しい資料ができた */
   created(slug: string): void;
+  /** チャットの仕事で、版を進めた（作った）ページ */
+  updated(pages: readonly { page: string; version: number }[]): void;
   /** 呼ばれたこと（画面に見せる）。返り値に結果を渡す */
   watch(name: string, said: ToolSaid): ToolDone;
 }
@@ -143,7 +148,13 @@ export function agentMcp(version: string, { store, skillDir, host }: ToolDeps): 
   const writable = (topic: string): ToolJob & { slug: string } => {
     const job = host.job();
     if (!job) throw new HttpError(409, 'いまは書けません（仕事がありません）');
-    if (job.slug === null) throw new HttpError(409, '先に rikai_new で資料を作ってください');
+    if (job.slug === null)
+      throw new HttpError(
+        409,
+        job.kind === 'chat'
+          ? '全体の会話では、資料を作ったり直したりできません。画面の「＋ 新しい資料」を案内してください'
+          : '先に rikai_new で資料を作ってください',
+      );
     if (topic !== job.slug)
       throw new HttpError(403, `このトピックには書けません。いまの仕事のトピックは ${job.slug} です`);
     return { ...job, slug: job.slug };
@@ -213,7 +224,8 @@ export function agentMcp(version: string, { store, skillDir, host }: ToolDeps): 
       say: ({ topic, title }) => sayNew(topic, title),
       run: ({ topic, title, source, kind, body }) => {
         const job = host.job();
-        if (job?.kind !== 'new') throw new HttpError(409, 'いまの仕事では、新しい資料は作れません');
+        if (job?.kind !== 'new')
+          throw new HttpError(409, 'いまの仕事では、新しい資料は作れません（画面の「＋ 新しい資料」から頼めます）');
         if (job.slug !== null) throw new HttpError(409, `この依頼の資料は、もう作りました: ${job.slug}`);
         if (typeof body !== 'string' && kind !== 'flow' && kind !== 'board')
           throw new HttpError(400, `${kind} の body は文字列です`);
@@ -226,7 +238,7 @@ export function agentMcp(version: string, { store, skillDir, host }: ToolDeps): 
     tool(host, {
       name: 'rikai_apply',
       description:
-        'コメントに返信し、資料を直す（`rikai apply` と同じ入力：replies・revisions・pages・threads）。いまの仕事のトピックだけ。全部を検査してから書き、1 つでも通らなければ何も書かない。round は省いてよい',
+        'コメントに返信し、資料を直す（`rikai apply` と同じ入力：replies・revisions・pages・threads）。いまの仕事のトピックだけ。全部を検査してから書き、1 つでも通らなければ何も書かない。round は省いてよい。チャットの問いでは revisions・pages だけ',
       schema: z.object({
         topic: z.string(),
         round: z.union([z.number(), z.string()]).optional(),
@@ -243,6 +255,24 @@ export function agentMcp(version: string, { store, skillDir, host }: ToolDeps): 
           if (round !== undefined && Number(round) !== job.round)
             throw new HttpError(409, `いまの仕事の round は ${job.round} です（${round} は処理できません）`);
           return json(agent.cmdApply(topic, { ...changes, round: job.round }));
+        }
+        if (job.kind === 'chat') {
+          if (round !== undefined || changes.replies?.length || changes.threads?.length)
+            throw new HttpError(
+              409,
+              'チャットでは、コメントへの返信・質問（replies・threads・round）は書けません。資料の直し（revisions・pages）だけです',
+            );
+          if (handoffState(store, topic) === 'terminal')
+            throw new HttpError(
+              409,
+              'このトピックのコメントは、ターミナルに渡っています。同じ資料を同時に直さないように、いまは直せません（ターミナルの返信が済んでから、もう一度頼んでください）',
+            );
+          const result = agent.cmdApply(topic, changes, { keepRounds: true });
+          host.updated([
+            ...Object.entries(result.revised).map(([page, version]) => ({ page, version })),
+            ...result.newPages.map((page) => ({ page, version: 1 })),
+          ]);
+          return json(result);
         }
         // 新しい資料の仕事では、途中で届いたコメントは処理しない（次の仕事で、そのコメントを読んでから返信する）
         if (round !== undefined || (store.loadMeta(topic).pending ?? []).length)

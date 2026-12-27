@@ -1,6 +1,7 @@
 // 画面の全体（シェル・ルーティング・更新）。本文・番号の層・右のパネル・入口の部品を、決まった DOM の場所に置く（contracts.ts）。
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { AgentChip } from './agent/AgentChip';
+import { confirmedChoice } from './agent/labels';
 import { NewDocDialog } from './agent/NewDocDialog';
 import { PermissionDialog } from './agent/PermissionDialog';
 import { ResultDialog } from './agent/ResultDialog';
@@ -221,9 +222,10 @@ export function App() {
           <Interact
             view={!comparing && !flowShown && !boardShown && held.current?.view.key === view?.key ? view : null}
             scrollRef={scrollRef}
+            canAsk={!!agent && !!confirmedChoice(agent)}
           />
         </main>
-        <ThreadsPanel view={view} />
+        <ThreadsPanel view={view} agent={agent} />
         <Resizer />
         {sideShown ? <SideResizer /> : null}
       </div>

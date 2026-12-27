@@ -11,16 +11,18 @@ import { useEffect } from 'react';
 import type { AgentChangedEvent, ChangedEvent } from '../../shared/api';
 import { useUi } from '../store/ui';
 import { refetchAgent } from './agent';
+import { refetchChat } from './chat';
 import type { FromWorker, ToWorker } from './eventsWorker';
 import { type TopicState, topicKey, topicsKey } from './queries';
 
 const refetchTopics = (client: QueryClient): Promise<void> => client.invalidateQueries({ queryKey: topicsKey });
 
-/** 全体：一覧と、いま持っているトピックのすべて（`['topic', slug]`）と、画面のエージェントの今 */
+/** 全体：一覧と、いま持っているトピックのすべて（`['topic', slug]`）と、画面のエージェントの今・チャット */
 const refetchAll = (client: QueryClient): Promise<unknown> =>
   Promise.all([
     client.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'topics' || q.queryKey[0] === 'topic' }),
     refetchAgent(client),
+    refetchChat(client),
   ]);
 
 /** `changed` の本体を、確かめる（形は 3 つだけ）。読めなければ null */
@@ -43,7 +45,10 @@ function onChanged(client: QueryClient, raw: string): void {
   // 読めない通知は、何が変わったか分からない：全体を取り直す
   if (!e) return void refetchAll(client);
   if ('topics' in e) return void refetchTopics(client);
-  if ('agent' in e) return void refetchAgent(client);
+  if ('agent' in e) {
+    void refetchAgent(client);
+    return void refetchChat(client);
+  }
   // 引き渡し先（`handoff`）は、トピックの round で変わる
   void refetchAgent(client);
   // 一覧には、トピックの状態（pending・progress・closed）が出るので、一覧も取り直す。トピックは、持っている rev が同じなら、取り直さない（自分の操作のあとなど）
