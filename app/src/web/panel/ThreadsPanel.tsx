@@ -16,6 +16,7 @@ import {
   useState,
 } from 'react';
 import { flushSync } from 'react-dom';
+import type { AgentView } from '../../shared/agent';
 import type { Thread } from '../../shared/types';
 import { useMutations } from '../api/mutations';
 import { type TopicState, topicKey } from '../api/queries';
@@ -23,6 +24,8 @@ import { queryClient } from '../api/queryClient';
 import { SendPreview } from '../board/draw/SendPreview';
 import { gotoComment } from '../board/video/gotoComment';
 import { CommentClosed, useTimePlaceholder } from '../board/video/TimePlaceholder';
+import { ChatPanel } from '../chat/ChatPanel';
+import { PanelTabs } from '../chat/PanelTabs';
 import type { ThreadsPanelProps } from '../contracts';
 import { ZoomModal } from '../focus/ZoomModal';
 import { noteMouseDown, zoomOnCardClick } from '../focus/zoomOpen';
@@ -50,8 +53,16 @@ import { useThreadScope } from './threadScope';
 import { UndoStrip, useStripFor } from './UndoStrip';
 import { preventFileDropOutside } from './useImageAttach';
 
-export function ThreadsPanel({ view }: ThreadsPanelProps) {
+export function ThreadsPanel({ view, agent }: ThreadsPanelProps & { agent?: AgentView | null | undefined }) {
   const panelRef = useRef<HTMLElement>(null);
+  // 画面の AI の機能がないときは、タブを出さない（コメントだけ）
+  const panelTab = useUi((s) => s.panelTab);
+  const chatting = !!agent && panelTab === 'chat';
+  // 「AI に聞く」の間、コメントは隠すだけ（`chat.css`）。欄のスクロール位置は、覚えて、戻す
+  const commentsTop = useRef(0);
+  useLayoutEffect(() => {
+    if (!chatting && panelRef.current) panelRef.current.scrollTop = commentsTop.current;
+  }, [chatting]);
   const [scrollReq, setScrollReq] = useState<{ tid: string; until: number } | null>(null);
 
   useEffect(preventFileDropOutside, []);
@@ -146,8 +157,22 @@ export function ThreadsPanel({ view }: ThreadsPanelProps) {
   return (
     <PanelContext.Provider value={actions}>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: サムネイルの画像の押下を、パネル全体で受ける（画像は、押す前提のマウス操作） */}
-      <aside id="threads" ref={panelRef} aria-label="コメント" onClick={zoomOnCardClick} onMouseDown={noteMouseDown}>
+      <aside
+        id="threads"
+        className={chatting ? 'chatting' : undefined}
+        ref={panelRef}
+        aria-label={chatting ? 'AI に聞く' : 'コメント'}
+        onClick={zoomOnCardClick}
+        onMouseDown={noteMouseDown}
+        onScroll={(e) => {
+          if (!chatting && e.target === e.currentTarget) commentsTop.current = e.currentTarget.scrollTop;
+        }}
+      >
+        {agent ? (
+          <PanelTabs open={view?.topic.threads.filter((t) => t.page === view.page && !t.resolved).length ?? 0} />
+        ) : null}
         {view ? <Threads view={view} panelRef={panelRef} /> : null}
+        {chatting ? <ChatPanel view={view} agent={agent} /> : null}
       </aside>
       <ZoomModal />
       {/* 最大表示（F74）の浮かぶカード：右の欄が畳まれている間の、入力欄・スレッド。同じ `PanelContext`（追加したあとの処理は、このパネルのもの） */}

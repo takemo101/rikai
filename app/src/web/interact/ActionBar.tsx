@@ -2,8 +2,9 @@
 // ブロックにマウスを置くと、入口のバーを、そのブロックの右上（ブロックの上）に出す。バーへ向かう間に消えない・別のブロックへ飛ばないように、
 // ポインターが「そのブロックの、バーの高さ上〜下端 × 箱の右端まで」の帯にいる間は、同じブロックのまま出し続ける（`inBand`）。
 // 帯の外でも、本文の箱の右の余白にいる間は、同じ高さにある本文のブロックを探す（左の余白は、探さない）。
-import { Crosshair, MessageSquarePlus, ZoomIn } from 'lucide-react';
+import { Bot, Crosshair, MessageSquarePlus, ZoomIn } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CHAT_QUOTE_MAX } from '../../shared/chat';
 import type { Anchor } from '../../shared/types';
 import { useMutations } from '../api/mutations';
 import { blockAnchor } from '../doc/render/blocks';
@@ -27,6 +28,8 @@ interface Bar {
   top: number;
   /** 「拡大」（個別表示）を出すか：ブロックのバーで、そのブロックが、画像・Mermaid の図・インラインの svg を含む・html-app の枠のとき */
   zoom: boolean;
+  /** 「AI に聞く」の対象があるか：文を選んだとき */
+  quoted: boolean;
 }
 /** イベントの処理が読む、いまの状態（再描画を起こさない） */
 interface Ctl {
@@ -50,9 +53,11 @@ interface Props {
   readOnly?: boolean;
   /** 付け直し（F70）の送り先：いま見ている、トピックとページの最新版（`View`。なければ null） */
   target?: { topic: string; version: number } | null;
+  /** 画面の AI が確認済み（「AI に聞く」を出せる：F93） */
+  canAsk?: boolean;
 }
 
-export function ActionBar({ scroller, latest, readOnly = false, target = null }: Props) {
+export function ActionBar({ scroller, latest, readOnly = false, target = null, canAsk = false }: Props) {
   const { reanchor } = useMutations();
   const reanchorTid = useUi((s) => s.reanchor);
   const [bar, setBar] = useState<Bar | null>(null);
@@ -69,7 +74,7 @@ export function ActionBar({ scroller, latest, readOnly = false, target = null }:
   const show = useCallback((mode: BarMode, right: number, top: number, zoom = false): void => {
     ctl.current.mode = mode;
     ctl.current.zoom = zoom;
-    setBar({ mode, right, top, zoom });
+    setBar({ mode, right, top, zoom, quoted: mode === 'sel' && !!ctl.current.anchor?.quote });
   }, []);
   /** ブロックのバーを、遅れて隠す（バーへ向かう間に、消えないように） */
   const scheduleHide = useCallback((): void => {
@@ -256,6 +261,16 @@ export function ActionBar({ scroller, latest, readOnly = false, target = null }:
     openComposer(a);
   };
 
+  const onAsk = (): void => {
+    const quote = ctl.current.anchor?.quote.slice(0, CHAT_QUOTE_MAX);
+    hide();
+    if (!quote || !target) return;
+    getSelection()?.removeAllRanges();
+    const ui = useUi.getState();
+    ui.askAbout(target.topic, quote);
+    if (ui.max && ui.drawer !== 'panel') ui.toggleDrawer('panel'); // 最大表示：右の欄を重ねて開く
+  };
+
   /** 「拡大」：そのブロックの（最初の）画像・図・html-app の枠を、個別表示で、大きく出す（コメントの有無に関係なく。F43）。コメントの入力欄は、開かない */
   const onZoom = (): void => {
     const c = ctl.current;
@@ -305,6 +320,12 @@ export function ActionBar({ scroller, latest, readOnly = false, target = null }:
           コメント
         </button>
       )}
+      {canAsk && target && bar?.quoted && !readOnly && !reanchorTid ? (
+        <button id="act-ask" type="button" title="選んだ文を引用して、AI に聞きます" onClick={onAsk}>
+          <Bot aria-hidden="true" focusable="false" />
+          AI に聞く
+        </button>
+      ) : null}
     </div>
   );
 }

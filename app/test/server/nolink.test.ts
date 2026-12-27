@@ -38,7 +38,7 @@ const call = (name: string, args: object, job: ToolJob | null = null): Promise<s
   const server = agentMcp('0', {
     store: p.store,
     skillDir: outside,
-    host: { job: () => job, created: () => {}, watch: () => () => {} },
+    host: { job: () => job, created: () => {}, updated: () => {}, watch: () => () => {} },
   });
   const tool = server.tools.find((t) => t.name === name);
   if (!tool) throw new Error(name);

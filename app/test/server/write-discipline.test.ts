@@ -63,6 +63,7 @@ const WRITE_CALLS = [
  * - handoff.ts：引き渡しの印 `.claim.json`（ロックの下。`rev` は進めない）と、待っている印 `.waiting-<pid>`（ロックの外：自分の名前の空のファイルを置いて消すだけ・死んだプロセスの印を掃く）
  * - acp/tools.ts：画面のエージェントの `rikai_add_asset`（プロジェクトの画像を `assets/` に複製。ロックの下。名前は中身から）
  * - acp/choice.ts：画面で選んだエージェントと会話の番号（`.rikai/.agent.json`。トピックの中身ではない）
+ * - acp/chat.ts：チャットの履歴（`.rikai/<slug>/.chat.json` はトピックのロックの下。全体の `.rikai/.chat.json` は choice と同じで、トピックの中身ではない。`rev` は進めない）
  * - boardImages.ts：素材の検査で、読み取り（`'r'`）だけの `openSync`（MP4 のボックスを、丸ごと読み込まずに読む）。何も書かない
  * - serveInfo.ts・cli/viewer.ts：サーバーの起動情報（`.server.json`・`.server.log`）。トピックの中身ではない
  * - app.ts・appframe.ts・watch.ts など、ここにないファイル：0（HTTP の入口は、`actions` を呼ぶだけ。読み取りは、何も書かない）
@@ -75,6 +76,7 @@ const ALLOWED: Record<string, Partial<Record<(typeof WRITE_CALLS)[number], numbe
   // pi の確認の拡張を、一時フォルダ（os.tmpdir）に置いて、起動が済んだら消す。`.rikai/` には書かない
   'server/acp/pi.ts': { mkdtempSync: 1, writeFileSync: 1, rmSync: 1 },
   'server/acp/tools.ts': { mkdirSync: 1, writeFileSync: 1 },
+  'server/acp/chat.ts': { rmSync: 1, writeJSON: 1 },
   'server/acp/choice.ts': { rmSync: 1, writeJSON: 1 },
   'server/handoff.ts': { writeFileSync: 1, rmSync: 4, writeJSON: 2 },
   'server/boardImages.ts': { openSync: 1 },

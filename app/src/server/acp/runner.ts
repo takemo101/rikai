@@ -1,8 +1,9 @@
-// 画面から動かすエージェント：選んだエージェントを、仕事（新しい資料・round への返信）があるときに起こし、終わるまで見る。
-// 仕事は列に並べ、同時に動くのは 1 つ。会話（session）はトピックごと。round は `handoff.ts` で画面が受け持ってから始め、
-// その round が handled になれば完了。資料への書き込みは、道具（tools.ts）が、いまの仕事の範囲だけで行う。
-// 動かすのは人が頼んだとき（新しい資料・「AI に送る」・「AI に答えてもらう」・「もう一度」）だけ。
+// 画面から動かすエージェント：選んだエージェントを、仕事（新しい資料・round への返信・チャットの問い）があるときに起こし、終わるまで見る。
+// 仕事は列に並べ、同時に動くのは 1 つ。会話（session）はトピックごとと、全体（`CHAT_PROJECT`）の 1 本。round は `handoff.ts` で画面が受け持ってから始め、
+// その round が handled になれば完了。チャットは、答えが返れば完了。資料への書き込みは、道具（tools.ts）が、いまの仕事の範囲だけで行う。
+// 動かすのは人が頼んだとき（新しい資料・「AI に送る」・「AI に答えてもらう」・チャット・「もう一度」）だけ。
 // どれも、このサーバーで人がエージェントを選んで（確認して）から：`.rikai/.agent.json` の選びは、開いたリポジトリが置けるので、それだけでは起こさない。
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,11 +16,14 @@ import {
   type AgentSettingKind,
   type AgentView,
 } from '../../shared/agent';
+import type { ChatSendBody } from '../../shared/api';
+import { CHAT_PROJECT, CHAT_QUOTE_MAX, CHAT_TEXT_MAX, type ChatMessage, type ChatView } from '../../shared/chat';
 import { createAgent } from '../agent';
 import { claimScreen, handoffState, releaseScreen } from '../handoff';
 import type { Store } from '../store';
 import { HttpError, now, sleep } from '../util';
 import { type ActivityLog, createActivityLog, type ToolDone, type ToolSaid } from './activity';
+import { readHistory, type StoredMessage, type StoredReply, updateHistory } from './chat';
 import { readChoice, writeChoice } from './choice';
 import { AcpClosed, type AcpConnection, AcpRemote, connectAcp } from './connection';
 import { decide, outcomeOf, readRules, readToolCall, requestText, type ToolCall } from './permission';
@@ -65,6 +69,15 @@ export interface AgentRunner extends ToolHost {
   stop(): void;
   /** 許可の答え。もう聞いていないものは 409 */
   answer(request: number, allow: boolean): void;
+  /** topic の会話（null は全体） */
+  chat(topic: string | null): ChatView;
+  /** チャットで聞く（列に入れる） */
+  send(body: ChatSendBody): void;
+  /** この答えの仕事だけをやめる */
+  stopChat(id: string): void;
+  /** 新しい会話にする（直後は元に戻せる） */
+  clearChat(topic: string | null): void;
+  restoreChat(topic: string | null): void;
   /** トピックが終了した：そのトピックの仕事を、止めて列から外す */
   ended(slug: string): void;
   /** 仕事が動いている */
@@ -80,15 +93,31 @@ const NOTIFY_MS = 250;
 const REQUEST_MAX = 10_000;
 const AUTH_REQUIRED = -32000;
 
+interface ChatJob {
+  readonly kind: 'chat';
+  /** 会話の鍵（トピック名か `CHAT_PROJECT`） */
+  readonly key: string;
+  readonly slug: string | null;
+  /** 答えを書く発言の番号 */
+  readonly message: string;
+  readonly text: string;
+  readonly quote: string | null;
+  readonly page: string | null;
+}
+
 type Job =
   | { readonly kind: 'new'; readonly request: string; slug: string | null }
-  | { readonly kind: 'round'; readonly slug: string; round: number; force: boolean };
+  | { readonly kind: 'round'; readonly slug: string; round: number; force: boolean }
+  | ChatJob;
+
+/** その仕事が使う会話の鍵（新しい資料は、できるまで null） */
+const keyOf = (job: Job): string | null => (job.kind === 'chat' ? job.key : job.slug);
 
 interface Session {
   readonly connection: AcpConnection;
   readonly id: string;
-  /** この会話のトピック（まだ決まっていなければ null） */
-  slug: string | null;
+  /** この会話の鍵（まだ決まっていなければ null） */
+  key: string | null;
   /** 始めたときの応答（モード・設定項目の一覧） */
   readonly opened: unknown;
   /** まだ何も頼んでいない（決まりの文を添える） */
@@ -159,8 +188,10 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   let consented = false;
   /** 人の選んだもの（null は、エージェントの設定のまま） */
   let chosen: Chosen = { model: saved?.model ?? null, effort: saved?.effort ?? null };
-  /** トピック → 会話の番号 */
+  /** 鍵（トピック名か `CHAT_PROJECT`）→ 会話の番号 */
   let sessions: Record<string, string> = saved?.sessions ?? {};
+  /** 直前の「新しい会話」で消したもの（元に戻す） */
+  let cleared: { key: string; messages: StoredMessage[]; session: string | undefined } | null = null;
   /** 選べるもの（起こすまでは分からない。閉じても、選び直すまで覚えておく） */
   let settings: AgentSettings | null = null;
   let session: Session | null = null;
@@ -176,7 +207,11 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   let last: Job | null = null;
   /** 「もう一度」でやり直す、失敗した仕事 */
   let failed: Job | null = null;
+  /** 最後の「新しい資料」でできたトピック（チャットの仕事では変えない） */
+  let created: string | null = null;
   let stopping = false;
+  /** 閉じた（サーバーの終わり）：履歴は、そのままにする（再起動後は interrupted） */
+  let disposed = false;
   let since: string | null = null;
   let until: string | null = null;
   let log: ActivityLog = createActivityLog();
@@ -266,25 +301,25 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
 
   // ---------- 会話を始める ----------
 
-  /** この会話を、仕事のトピックに使えるか（使っていない新しい会話は、前の会話のないトピックに使える） */
-  const reusable = (s: Session, slug: string | null): boolean =>
-    (slug !== null && s.slug === slug) || (s.fresh && s.slug === null && (slug === null || !sessions[slug]));
+  /** この会話を、仕事の鍵に使えるか（使っていない新しい会話は、前の会話のない鍵に使える） */
+  const reusable = (s: Session, key: string | null): boolean =>
+    (key !== null && s.key === key) || (s.fresh && s.key === null && (key === null || !sessions[key]));
 
-  /** 会話を、トピックに結んで覚える */
-  function bind(s: Session, slug: string): void {
-    s.slug = slug;
-    sessions = { ...sessions, [slug]: s.id };
+  /** 会話を、鍵に結んで覚える */
+  function bind(s: Session, key: string): void {
+    s.key = key;
+    sessions = { ...sessions, [key]: s.id };
     persist();
   }
 
-  async function ensure(profile: AgentProfile, slug: string | null): Promise<Session> {
+  async function ensure(profile: AgentProfile, key: string | null): Promise<Session> {
     while (opening) await opening.catch(() => {});
-    if (session?.connection.alive && reusable(session, slug)) {
-      if (slug !== null && session.slug === null) bind(session, slug);
+    if (session?.connection.alive && reusable(session, key)) {
+      if (key !== null && session.key === null) bind(session, key);
       return session;
     }
     disconnect();
-    opening = connect(profile, slug);
+    opening = connect(profile, key);
     try {
       session = await opening;
       return session;
@@ -293,7 +328,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     }
   }
 
-  /** 会話のトピックを問わない（モデル・深さの一覧を読むとき） */
+  /** 会話の鍵を問わない（モデル・深さの一覧を読むとき） */
   const anySession = async (profile: AgentProfile): Promise<Session> =>
     session?.connection.alive ? session : ensure(profile, null);
 
@@ -330,13 +365,13 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     }
   }
 
-  async function connect(profile: AgentProfile, slug: string | null): Promise<Session> {
+  async function connect(profile: AgentProfile, key: string | null): Promise<Session> {
     const why = blocked();
     if (why) throw new AgentProblem(why);
     const located = locateAgent(profile, dirs, sandbox);
     if (!located.ok) throw new AgentProblem(located.why, located.install);
     const closed = closings;
-    const before = slug === null ? null : (sessions[slug] ?? null);
+    const before = key === null ? null : (sessions[key] ?? null);
     const bridge = profile.bridge?.(before, opts.mcp);
     const argv = [located.file, ...profile.args, ...(bridge?.args ?? [])];
     let connection: AcpConnection | null = null;
@@ -386,8 +421,8 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       await restoreChosen(connection, id);
       await setMode(connection, id, opened, profile);
       if (closed !== closings) throw new AcpClosed('閉じました');
-      const made: Session = { connection, id, slug: null, opened, fresh: resumed === null };
-      if (slug !== null) bind(made, slug);
+      const made: Session = { connection, id, key: null, opened, fresh: resumed === null };
+      if (key !== null) bind(made, key);
       return made;
     } catch (e) {
       connection?.close();
@@ -448,14 +483,72 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     throw new AgentProblem(`${profile.label} を、確認を求めるモード（${mode}）にできないので、動かしません`);
   }
 
+  // ---------- チャットの履歴 ----------
+
+  /** 答えの発言を直して保存する（消した会話には書かない。書けなくても、仕事は続ける） */
+  function patchReply(job: ChatJob, patch: (m: StoredReply) => Partial<StoredReply>): void {
+    if (disposed) return;
+    const mine = (m: StoredMessage): m is StoredReply => m.role === 'ai' && m.id === job.message;
+    try {
+      if (!readHistory(store, job.key).some(mine)) return;
+      updateHistory(store, job.key, (all) => all.map((m) => (mine(m) ? { ...m, ...patch(m) } : m)));
+    } catch (e) {
+      console.error('rikai agent:', e);
+    }
+  }
+
+  /** 待っている仕事を、列から外す（チャットの答えは「止めた」に） */
+  function drop(match: (job: Job) => boolean): void {
+    queue = queue.filter((job) => {
+      if (!match(job)) return true;
+      if (job.kind === 'chat') patchReply(job, () => ({ state: 'stopped' }));
+      return false;
+    });
+  }
+
+  const busyWith = (key: string): boolean => [current, ...queue].some((j) => j !== null && keyOf(j) === key);
+
+  /** 画面の topic の会話の鍵（ないトピックは 404） */
+  function chatKey(topic: string | null): string {
+    if (topic === null) return CHAT_PROJECT;
+    store.loadMeta(topic);
+    return topic;
+  }
+
+  function chatView(key: string): ChatView {
+    const history = readHistory(store, key);
+    let before: string | null = null;
+    const messages = history.map((m): ChatMessage => {
+      if (m.role === 'user') return m;
+      const { session: id, state, ...rest } = m;
+      const reset = id !== null && before !== null && id !== before;
+      before = id ?? before;
+      const queued = queue.some((j) => j.kind === 'chat' && j.message === m.id);
+      const working = current?.kind === 'chat' && current.message === m.id;
+      return { ...rest, reset, state: queued ? 'wait' : (state ?? (working ? 'work' : 'interrupted')) };
+    });
+    return { messages, restorable: cleared?.key === key && history.length === 0 };
+  }
+
   // ---------- 仕事 ----------
 
-  /** 仕事が済んだか：新しい資料はトピックができた・round は handled */
+  /** 仕事が済んだか：新しい資料はトピックができた・round は handled（チャットは、応答が返るまで済まない） */
   const completed = (job: Job): boolean =>
-    job.kind === 'new' ? job.slug !== null : !(store.loadMeta(job.slug).pending ?? []).includes(job.round);
+    job.kind === 'new'
+      ? job.slug !== null
+      : job.kind === 'round' && !(store.loadMeta(job.slug).pending ?? []).includes(job.round);
 
   function promptJob(job: Job, fresh: boolean): PromptJob {
     if (job.kind === 'new') return { kind: 'new', request: job.request };
+    if (job.kind === 'chat')
+      return {
+        kind: 'chat',
+        slug: job.slug,
+        page: job.page,
+        status: fresh && job.slug !== null ? JSON.stringify(agent.status(job.slug), null, 2) : null,
+        quote: job.quote,
+        text: job.text,
+      };
     return {
       kind: 'round',
       slug: job.slug,
@@ -465,8 +558,9 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   }
 
   async function turn(profile: AgentProfile, job: Job): Promise<void> {
-    const s = await ensure(profile, job.kind === 'new' ? null : job.slug);
+    const s = await ensure(profile, job.kind === 'new' ? null : keyOf(job));
     if (stopping) return;
+    if (job.kind === 'chat') patchReply(job, () => ({ session: s.id }));
     const prompt = promptOf({ fresh: s.fresh, hint: profile.toolHint, job: promptJob(job, s.fresh) });
     s.fresh = false;
     const done = await s.connection.request('session/prompt', {
@@ -478,8 +572,23 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     if (reason === 'refusal') throw new AgentProblem(`${profile.label} が返答を断りました`);
     if (reason === 'max_tokens' || reason === 'max_turn_requests')
       throw new AgentProblem(`${profile.label} が上限に達して途中で止まりました`);
+    if (job.kind === 'chat') {
+      if (reason === 'cancelled') throw new AgentProblem(`${profile.label} が途中で止まりました`);
+      finishChat(job, profile);
+      return;
+    }
     const what = job.kind === 'new' ? '資料を作らずに終わりました' : '返信せずに終わりました';
     throw new AgentProblem(log.lastText ? `${what}：${log.lastText}` : what);
+  }
+
+  /** 答えは、最後の道具のあとの文（無ければ、全部の文） */
+  function finishChat(job: ChatJob, profile: AgentProfile): void {
+    const text = log.lastText || log.entries.flatMap((e) => (e.kind === 'text' ? [e.text.trim()] : [])).join('\n\n');
+    const revised = readHistory(store, job.key).some(
+      (m) => m.role === 'ai' && m.id === job.message && m.updated.length > 0,
+    );
+    if (!text && !revised) throw new AgentProblem(`${profile.label} が何も返さずに終わりました`);
+    patchReply(job, () => ({ state: 'done', text }));
   }
 
   function problemOf(e: unknown, profile: AgentProfile): NonNullable<AgentView['error']> {
@@ -498,6 +607,11 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
   /** 始められるか。round は画面が受け持つ（待っている・渡し済みのターミナルがあれば、やめる） */
   function begin(job: Job): boolean {
     if (job.kind === 'new') return true;
+    if (job.kind === 'chat') {
+      if (job.slug === null || !store.loadMeta(job.slug).closed) return true;
+      patchReply(job, () => ({ state: 'stopped' }));
+      return false;
+    }
     if (store.loadMeta(job.slug).closed) return false;
     const claim = claimScreen(store, job.slug, { force: job.force });
     if (!claim.ok) return false;
@@ -518,6 +632,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     stopping = false;
     error = null;
     failed = null;
+    if (job.kind !== 'chat') created = job.kind === 'new' ? job.slug : null;
     since = now();
     until = null;
     log = createActivityLog();
@@ -543,6 +658,11 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
     request?.settle(null);
     log.settle();
     if (error) failed = job;
+    if (job.kind === 'chat') {
+      const problem: AgentView['error'] = error;
+      if (stopping) patchReply(job, () => ({ state: 'stopped' }));
+      else if (problem) patchReply(job, () => ({ state: 'failed', error: problem }));
+    }
     if (job.kind === 'round') {
       release(job.slug);
       // 残りの round は、後ろに並べる
@@ -563,8 +683,10 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
         if (!begin(job)) continue;
       } catch (e) {
         if (e instanceof HttpError && e.status === 404) continue;
-        error = problemOf(e, profile);
+        const problem = problemOf(e, profile);
+        error = problem;
         last = failed = job;
+        if (job.kind === 'chat') patchReply(job, () => ({ state: 'failed', error: problem }));
         break;
       }
       current = last = job;
@@ -685,8 +807,15 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
                   : 'idle',
         since,
         until,
-        job: last ? { kind: last.kind, slug: last.slug, queued: queue.length } : null,
-        created: last?.kind === 'new' ? last.slug : null,
+        job: last
+          ? {
+              kind: last.kind,
+              slug: last.slug,
+              message: last.kind === 'chat' ? last.message : null,
+              queued: queue.length,
+            }
+          : null,
+        created,
         handoff: topic === undefined ? 'none' : handoffOf(topic),
         log: [...log.entries],
         request: request ? { id: request.id, text: request.text, detail: request.detail } : null,
@@ -714,11 +843,14 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       selected = id;
       consented = id !== null;
       chosen = UNCHOSEN;
+      // 履歴は残す（会話の番号は、前のエージェントのもの）
       sessions = {};
+      if (cleared) cleared = { ...cleared, session: undefined };
       settings = null;
-      queue = [];
+      drop(() => true);
       last = null;
       failed = null;
+      created = null;
       error = null;
       since = null;
       until = null;
@@ -789,7 +921,9 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       requireProfile();
       if (slug === undefined) {
         if (current || !failed) throw new HttpError(409, 'やり直す仕事がありません');
-        queue.unshift(failed.kind === 'new' ? { ...failed } : { ...failed, force: true });
+        // チャットは、同じ答えの発言を使う
+        if (failed.kind === 'chat') patchReply(failed, () => ({ state: null, error: null }));
+        queue.unshift(failed.kind === 'round' ? { ...failed, force: true } : { ...failed });
         failed = null;
       } else {
         const meta = store.loadMeta(slug);
@@ -804,7 +938,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       changed();
     },
     stop() {
-      queue = [];
+      drop(() => true);
       stopCurrent();
       changed();
     },
@@ -812,20 +946,95 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       if (request?.id !== id) throw new HttpError(409, 'もう答えの要らない確認です');
       request.settle(allow);
     },
+    chat(topic) {
+      return chatView(chatKey(topic));
+    },
+    send({ topic, page, text, quote }) {
+      requireProfile();
+      const wanted = text.trim();
+      if (!wanted) throw new HttpError(400, '聞きたいことを書いてください');
+      if (wanted.length > CHAT_TEXT_MAX) throw new HttpError(400, `問いは ${CHAT_TEXT_MAX} 字までです`);
+      const quoted = quote?.trim() || null;
+      if (quoted && quoted.length > CHAT_QUOTE_MAX) throw new HttpError(400, `引用は ${CHAT_QUOTE_MAX} 字までです`);
+      const meta = topic === undefined ? null : store.loadMeta(topic);
+      if (meta?.closed) throw new HttpError(409, '終了したトピックです');
+      const slug = topic ?? null;
+      const key = slug ?? CHAT_PROJECT;
+      const at = now();
+      const message = crypto.randomUUID();
+      updateHistory(store, key, (all) => [
+        ...all,
+        { role: 'user', id: crypto.randomUUID(), at, text: wanted, quote: quoted },
+        { role: 'ai', id: message, at, state: null, text: '', error: null, updated: [], session: null },
+      ]);
+      const seen = meta && page !== undefined && store.pageOf(meta, page) ? page : null;
+      queue.push({ kind: 'chat', key, slug, message, text: wanted, quote: quoted, page: seen });
+      start();
+      changed();
+    },
+    stopChat(id) {
+      if (current?.kind === 'chat' && current.message === id) stopCurrent();
+      else drop((j) => j.kind === 'chat' && j.message === id);
+      changed();
+    },
+    clearChat(topic) {
+      const key = chatKey(topic);
+      if (busyWith(key)) throw new HttpError(409, 'この会話の仕事があります。止めてから、新しい会話にしてください');
+      const messages = readHistory(store, key);
+      const id = sessions[key];
+      if (messages.length || id !== undefined) cleared = { key, messages, session: id };
+      if (messages.length) updateHistory(store, key, () => []);
+      if (id !== undefined) {
+        const { [key]: _, ...rest } = sessions;
+        sessions = rest;
+        persist();
+      }
+      if (session?.key === key) disconnect();
+      // 消した会話の「もう一度」は、ない
+      if (failed?.kind === 'chat' && failed.key === key) {
+        failed = null;
+        error = null;
+      }
+      changed();
+    },
+    restoreChat(topic) {
+      const key = chatKey(topic);
+      if (cleared?.key !== key || readHistory(store, key).length)
+        throw new HttpError(409, '元に戻せる会話はありません');
+      if (busyWith(key)) throw new HttpError(409, 'この会話の仕事があります。止めてから、元に戻してください');
+      const { messages, session: id } = cleared;
+      if (messages.length) updateHistory(store, key, () => messages);
+      if (id !== undefined) {
+        sessions = { ...sessions, [key]: id };
+        persist();
+        // 「新しい会話」のあとに始めた会話（コメントへの返信）は、使い続けない
+        if (session?.key === key && session.id !== id) disconnect();
+      }
+      cleared = null;
+      changed();
+    },
     ended(slug) {
-      queue = queue.filter((j) => j.slug !== slug);
+      drop((j) => j.slug === slug);
       if (current?.slug === slug) stopCurrent();
       changed();
     },
     job(): ToolJob | null {
       if (!current || stopping) return null;
-      return current.kind === 'new'
-        ? { kind: 'new', slug: current.slug }
-        : { kind: 'round', slug: current.slug, round: current.round };
+      return current.kind === 'round'
+        ? { kind: 'round', slug: current.slug, round: current.round }
+        : { kind: current.kind, slug: current.slug };
+    },
+    updated(pages) {
+      if (current?.kind !== 'chat' || !pages.length) return;
+      patchReply(current, (m) => ({
+        updated: [...m.updated.filter((u) => !pages.some((p) => p.page === u.page)), ...pages],
+      }));
+      changed();
     },
     created(slug) {
       if (current?.kind !== 'new') return;
       current.slug = slug;
+      created = slug;
       // この会話は、できたトピックのもの
       if (session) bind(session, slug);
       changed();
@@ -849,6 +1058,7 @@ export function createAgentRunner(opts: AgentRunnerOptions): AgentRunner {
       };
     },
     close() {
+      disposed = true;
       queue = [];
       stopping = current !== null;
       if (current?.kind === 'round') release(current.slug);

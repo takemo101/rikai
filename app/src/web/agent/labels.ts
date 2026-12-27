@@ -18,7 +18,9 @@ export const confirmedChoice = (agent: AgentView) => (agent.status === 'unconfir
 export function jobName(agent: AgentView, title?: string): string | null {
   const { job } = agent;
   if (!job) return null;
-  return job.kind === 'new' ? '新しい資料' : `「${title ?? job.slug}」への返信`;
+  if (job.kind === 'new') return '新しい資料';
+  if (job.kind === 'round') return `「${title ?? job.slug}」への返信`;
+  return job.slug === null ? '全体の質問' : `「${title ?? job.slug}」の質問`;
 }
 
 /** いまの仕事の 1 行 */

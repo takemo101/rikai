@@ -18,7 +18,7 @@ export function ResultDialog({ agent }: { agent: AgentView }) {
   useModal(ref, open);
 
   const busy = agent.status === 'working' || agent.status === 'asking';
-  const answer = busy ? '' : finalText(agent.log);
+  const answer = busy || agent.job?.kind === 'chat' ? '' : finalText(agent.log);
   // 返答として大きく出した文は、記録に重ねて出さない
   const after = agent.log.findLastIndex((e) => e.kind === 'tool');
   const record = answer ? agent.log.filter((e, i) => i <= after || e.kind !== 'text') : agent.log;

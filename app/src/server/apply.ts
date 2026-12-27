@@ -419,6 +419,11 @@ function anchorTargets(env: {
   return { slideErrors, flowErrors, latestFlow, boardRefFor };
 }
 
+export interface ApplyOptions {
+  /** 未処理の round を、処理済みにしない（チャットでの直し：コメントには、まだ返信していない） */
+  readonly keepRounds?: boolean;
+}
+
 /** 入力を検査して、書き込む内容（`Plan`）にする。誤りは、すべて集めて、あれば 400（何も書かない：書くのは `commit`）。誤りの並びは、入力の節の順（pages・revisions・replies・threads・round） */
 function validate(
   { tfile, readPageText, listRounds }: ApplyDeps,
@@ -426,6 +431,7 @@ function validate(
   payload: unknown,
   meta: Meta,
   th: ThreadsFile,
+  { keepRounds }: ApplyOptions,
 ): Plan {
   const assetsDir = tfile(slug, 'assets');
   if (payload != null && !isObj(payload)) throw new HttpError(400, '入力は JSON のオブジェクトで指定してください');
@@ -553,7 +559,7 @@ function validate(
     });
   });
 
-  const pendingRounds = listRounds(slug).filter((r) => r.status === 'pending');
+  const pendingRounds = keepRounds ? [] : listRounds(slug).filter((r) => r.status === 'pending');
   let handle = pendingRounds;
   if (P.round != null) {
     handle = pendingRounds.filter((r) => r.round === Number(P.round));
@@ -707,6 +713,7 @@ export function applyChanges(
   meta: Meta,
   th: ThreadsFile,
   written: Written,
+  options: ApplyOptions = {},
 ): ApplyResult {
-  return commit(deps, slug, validate(deps, slug, payload, meta, th), meta, th, written);
+  return commit(deps, slug, validate(deps, slug, payload, meta, th, options), meta, th, written);
 }

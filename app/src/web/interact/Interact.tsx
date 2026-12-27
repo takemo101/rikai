@@ -14,7 +14,7 @@ import { RegionSelect } from './RegionSelect';
 import { finishRegion } from './region';
 import { useRegionDeps } from './useRegionDeps';
 
-export function Interact({ view, scrollRef }: InteractProps) {
+export function Interact({ view, scrollRef, canAsk = false }: InteractProps & { canAsk?: boolean }) {
   const deps = useRegionDeps(); // 画像の保存（トピックを変えない操作）。いつも、最新の attach を呼ぶ
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
   useEffect(() => setScroller(scrollRef.current), [scrollRef]);
@@ -36,6 +36,7 @@ export function Interact({ view, scrollRef }: InteractProps) {
         scroller={scroller}
         latest={latest}
         readOnly={readOnly}
+        canAsk={canAsk}
         target={view ? { topic: view.slug, version: view.version } : null}
       />
       <RegionSelect scroller={scroller} enabled={latest} onFinish={finish} />

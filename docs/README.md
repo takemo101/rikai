@@ -74,7 +74,7 @@ docs/
   verification.md      検証の手順・記録・人間の確認待ち
   verification-index.md  verification.md の見出しへのリンクだけの索引
   status.md            実装の状態（行ごとの状態・確認した範囲。SPEC §6）
-  features/            機能の要件の本文（機能グループ別。F-ID の見出し）：ai-commands・doc-format・comments・region-element・zoom・versions・threads・topics-pages・turn-notify・appearance・html-app・ui-cleanup・html-page（F72）・slides（F73〜F76）・flow（F77）・board（F78〜F80）・video-board（F82〜F88）・agent（F89〜F92）
+  features/            機能の要件の本文（機能グループ別。F-ID の見出し）：ai-commands・doc-format・comments・region-element・zoom・versions・threads・topics-pages・turn-notify・appearance・html-app・ui-cleanup・html-page（F72）・slides（F73〜F76）・flow（F77）・board（F78〜F80）・video-board（F82〜F88）・agent（F89〜F93）
   decisions/           決定の記録（SPEC §8）：README.md（ADR の一覧と足し方）・user-decisions.md（利用者の決定）・`NNNN-<題>.md`（AI の設計の判断。ADR）
   images/              README のスクリーンショット（PNG。作り物のトピック「注文 API の設計」で撮った。個人の情報・URL・合言葉は写さない。画面を変えたら、撮り直す）
 ```

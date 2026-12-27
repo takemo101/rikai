@@ -4,6 +4,7 @@
 // **この形に合わない本文も、サーバーは、捨てない**：受け取ったままの値を、操作へ流す（`server/app.ts` の `lenient`。Zod は、型付きの RPC〔`hc`〕の型のためだけ）。
 import { z } from 'zod';
 import { AGENT_IDS, AGENT_SETTING_KINDS } from './agent';
+import { CHAT_QUOTE_MAX, CHAT_TEXT_MAX } from './chat';
 
 const topic = z.string();
 const thread = z.string();
@@ -68,11 +69,25 @@ export const agentAnswerBody = z.object({ request: z.number(), allow: z.boolean(
 /** `GET /api/agent`：topic を渡すと、そのトピックの引き渡し先（`AgentView.handoff`） */
 export const agentQuery = z.object({ topic: z.string().optional() });
 
+// チャット（F93）。topic を省くと全体の会話
+export const chatQuery = z.object({ topic: z.string().optional() });
+export const chatSendBody = z.object({
+  topic: z.string().optional(),
+  /** いま見ているページ */
+  page: z.string().optional(),
+  text: z.string().max(CHAT_TEXT_MAX),
+  quote: z.string().max(CHAT_QUOTE_MAX).optional(),
+});
+export const chatStopBody = z.object({ id: z.string() });
+/** 「新しい会話」と、元に戻す */
+export const chatScopeBody = z.object({ topic: z.string().optional() });
+
 export type AgentSelectBody = z.infer<typeof agentSelectBody>;
 export type AgentSettingBody = z.infer<typeof agentSettingBody>;
 export type AgentNewBody = z.infer<typeof agentNewBody>;
 export type AgentRunBody = z.infer<typeof agentRunBody>;
 export type AgentAnswerBody = z.infer<typeof agentAnswerBody>;
+export type ChatSendBody = z.infer<typeof chatSendBody>;
 
 /** 操作名は、actions のキーと同じ */
 export const apiBodies = {

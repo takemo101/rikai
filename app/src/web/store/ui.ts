@@ -2,13 +2,14 @@
 // **書き込みは、ここの関数だけ**（部品が、状態を直接書き換えない）。値は、書き換えず、作り直す（selector で、変化を見分けるため）。
 // localStorage：`rikai-seen`（seen）・`rikai-ui`（ui）。読み書きは lib/storage.ts。
 //
-// 7 つのスライス（`slices/`：settings・zoom・composer・select・compare・stage・deckUi）を、`createUi`（`createUi.ts`）が 1 つのストアに合成する。ここは、その入口：`useUi` と、型・定数の再公開。
+// 8 つのスライス（`slices/`：settings・zoom・composer・select・compare・stage・deckUi・chat）を、`createUi`（`createUi.ts`）が 1 つのストアに合成する。ここは、その入口：`useUi` と、型・定数の再公開。
 // サーバーの状態（topics・topic・md・offline・error）と、導出（page・version）は、ここにない（queries.ts・lib/view.ts）。
 // 本文の DOM を指すもの（locs・nums・approx・pendingEl・regions・blkBadges…）は、store/doc.ts の DocModel。
 import { createUi } from './createUi';
 import type { ViewRef } from './deps';
 
 export { initialUi, type UiState, type UiStore } from './createUi';
+export type { ChatScope, PanelTab } from './slices/chat';
 export type { CompareState } from './slices/compare';
 export type { AskDraft, ComposerState, Drafts, LostDraft } from './slices/composer';
 export type { Tab } from './slices/select';

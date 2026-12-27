@@ -12,6 +12,7 @@ import {
 } from '../../lib/messages';
 import type { UiStore } from '../createUi';
 import type { UiDeps } from '../deps';
+import { commentsTab } from './chat';
 import { toastState } from './settings';
 
 /** 入力欄（コメントの新規）の対象。id は、入力欄ごとに増える（遅れて終わる非同期の処理が、「同じ入力欄か」を見分ける） */
@@ -226,6 +227,7 @@ export const createDraftSlice =
         const prevMeta = composer?.frameMeta;
         set({
           composer: { id: ++composerSeq, anchor, ...(frameMeta ? { frameMeta } : {}), ...(noFocus ? { noFocus } : {}) },
+          ...commentsTab(),
           drafts: { ...drafts, imgs },
           reanchor: null, // 付け直す先を選ぶ状態と、入力欄は、同時に持たない（入口のバーの「コメント」が、どちらの操作か分からなくなる）
         });
@@ -251,7 +253,7 @@ export const createDraftSlice =
           get().showToast(REANCHOR_COMPOSER_OPEN, true);
           return false;
         }
-        set({ reanchor: tid });
+        set({ reanchor: tid, ...commentsTab() });
         return true;
       },
       cancelReanchor: () => {

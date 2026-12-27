@@ -59,10 +59,12 @@ export interface AgentChoice {
  */
 export type AgentStatus = 'off' | 'unconfirmed' | 'idle' | 'working' | 'asking' | 'failed';
 
-/** 新しい資料（slug は、できるまで無い）か、round への返信 */
+/** 新しい資料（slug は、できるまで無い）・round への返信・チャットの問い（slug が null は、全体） */
 export interface AgentJob {
-  kind: 'new' | 'round';
+  kind: 'new' | 'round' | 'chat';
   slug: string | null;
+  /** chat の、答えを書く発言の番号（ほかは null） */
+  message: string | null;
   /** 後ろで待っている仕事の数 */
   queued: number;
 }

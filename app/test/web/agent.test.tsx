@@ -177,7 +177,7 @@ test('欄と作業の記録では、エージェントの文は、HTML にも Ma
     agent: view({
       selected: 'claude',
       status: 'failed',
-      job: { kind: 'new', slug: null, queued: 0 },
+      job: { kind: 'new', slug: null, message: null, queued: 0 },
       error: { text: evil, command: null },
       log: [
         { kind: 'text', id: '1', text: evil },
@@ -203,7 +203,7 @@ test('返答を見る：最後の返答だけを、無害化した Markdown で�
     agent: view({
       selected: 'claude',
       status: 'idle',
-      job: { kind: 'round', slug: 'demo', queued: 0 },
+      job: { kind: 'round', slug: 'demo', message: null, queued: 0 },
       log: [
         { kind: 'text', id: '1', text: 'これから調べます' },
         { kind: 'tool', id: '2', title: 'Read a.ts', lines: [], input: null, output: null, state: 'done' },

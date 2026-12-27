@@ -25,7 +25,7 @@ import { type DocIndex, parseDoc, whereOf } from '../shared/where';
 import { whereOfBoard } from '../shared/where-board';
 import { whereOfFlow } from '../shared/where-flow';
 import { whereOfHtml } from '../shared/where-html';
-import { type ApplyResult, applyChanges } from './apply';
+import { type ApplyOptions, type ApplyResult, applyChanges } from './apply';
 import { followOut, type PlainDoc, plainDocFrom } from './follow';
 import { claimTerminal, markWaiting } from './handoff';
 import { countUnsent, isSupported, kindEntry, type Store, schemaOf, topicTitle } from './store';
@@ -121,7 +121,7 @@ export interface Agent {
   peek(slug: string): PeekResult;
   /** 未処理の `round` を、出す形で返す（画面のエージェント向け：印は置かない。先に `claimScreen`）。未処理でなければ 409 */
   feedback(slug: string, round: number, nextStep: string): Feedback;
-  cmdApply(slug: string, payload: unknown): ApplyResult;
+  cmdApply(slug: string, payload: unknown, options?: ApplyOptions): ApplyResult;
   /** 待つ最長の秒数（`timeoutSec`）まで、Submit を待つ。届いた・終了なら、すぐ返す */
   poll(slug: string, timeoutSec: number): Promise<PollResult>;
   /** 指定したトピック（なければ全トピック）の状態 */
@@ -303,9 +303,9 @@ export function createAgent(store: Store): Agent {
   }
 
   // 書き込みは、mutate が渡す written を通す（保存の失敗も含め、失敗したら、mutate が、すべて戻す）
-  function cmdApply(slug: string, payload: unknown): ApplyResult {
+  function cmdApply(slug: string, payload: unknown, options?: ApplyOptions): ApplyResult {
     return mutate(slug, (meta, th, written) =>
-      applyChanges({ tfile, pageFileOf, readPageText, listRounds }, slug, payload, meta, th, written),
+      applyChanges({ tfile, pageFileOf, readPageText, listRounds }, slug, payload, meta, th, written, options),
     );
   }
 
