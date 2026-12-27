@@ -21,6 +21,8 @@ export interface ComposerState {
   anchor: Anchor;
   /** 範囲の切り出し画像を、自動で付けたときの名前（対象を選び直したとき、この画像だけを外す） */
   regionImg?: string;
+  /** ボード・動画で切り抜いて付けた画像（対象を選び直したとき・印がなくなったときに、外す） */
+  cropImgs?: string[];
   /** 枠から取った情報（F45）で、検査済み。この入力欄の対象（錨）のもの。コメントを追加するとき、メッセージの `frameMeta` として送る（本文には、書かない） */
   frameMeta?: FrameMeta;
   /**
@@ -114,6 +116,8 @@ export interface DraftActions {
   dropComposerTarget: () => void;
   /** 範囲の切り出し画像を、付けた。入力欄が、同じもの（id）のときだけ */
   setComposerRegionImg: (composerId: number, name: string) => void;
+  /** ボードの切り抜きを足した。入力欄が、同じもの（id）のときだけ */
+  addComposerCrop: (composerId: number, name: string) => void;
   // ---- 下書き ----
   setComposerDraft: (text: string) => void;
   setReplyDraft: (tid: string, text: string) => void;
@@ -218,9 +222,9 @@ export const createDraftSlice =
           return false;
         }
         const { composer, drafts } = get();
-        const prevCrop = composer?.regionImg;
-        const imgs = prevCrop
-          ? { ...drafts.imgs, composer: (drafts.imgs.composer ?? []).filter((n) => n !== prevCrop) }
+        const crops = [composer?.regionImg, ...(composer?.cropImgs ?? [])].filter(Boolean);
+        const imgs = crops.length
+          ? { ...drafts.imgs, composer: (drafts.imgs.composer ?? []).filter((n) => !crops.includes(n)) }
           : drafts.imgs;
         // 本文（書きかけ）は、そのまま残す（枠から取った情報は、本文に書かない：F45）。枠から取った情報は、対象（錨）のもの：新しい対象に、前の対象の情報は持ち越さない。
         // 1 つの下書きに、持てるのは 1 組：置き換えた・外れたときは、トーストで知らせる
@@ -294,6 +298,12 @@ export const createDraftSlice =
         }),
       setComposerRegionImg: (composerId, name) =>
         set((s) => (s.composer?.id === composerId ? { composer: { ...s.composer, regionImg: name } } : s)),
+      addComposerCrop: (composerId, name) =>
+        set((s) =>
+          s.composer?.id === composerId
+            ? { composer: { ...s.composer, cropImgs: [...(s.composer.cropImgs ?? []), name] } }
+            : s,
+        ),
 
       setComposerDraft: (text) => patchDrafts({ composer: text }),
       setReplyDraft: (tid, text) =>

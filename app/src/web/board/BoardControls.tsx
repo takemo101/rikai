@@ -1,8 +1,9 @@
-// 舞台の下の操作帯（F78）：◀ 「3 / 8」 ▶・進み具合の線（押すと、そのあたりのフレームへ）・（真ん中：画像の版・比べ方など：`children`）・縮小・倍率（％）・拡大・全体に合わせる。ボタンは 28px・`aria-label` つき（アイコンだけ）。
+// 舞台の下の操作帯（F78）：◀ 「3 / 8」 ▶・進み具合の線（押すと、そのあたりのフレームへ）・（真ん中：画像の版・比べ方など：`children`）・縮小・倍率（％）・拡大・「全体」（`ZoomGroup`）。ボタンは 28px・`aria-label` つき（アイコンだけ）。
 // 進み具合の線は、**押せるバー**（`button`・Tab の止まりにしない：キーボードは、◀ ▶ と ← → で足りる。読み上げは「3 / 8」）。
-import { ChevronLeft, ChevronRight, Maximize, Minus, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
 import { BOARD_TEXT, posText } from '../lib/boardText';
+import { ZoomGroup } from './ZoomGroup';
 
 interface BoardControlsProps {
   /** いまのフレームの位置（0 から）・フレームの数 */
@@ -72,38 +73,7 @@ export function BoardControls({
         <i style={{ width: `${((i + 1) / n) * 100}%` }} />
       </button>
       {children}
-      <span className="bd-zoom">
-        <button
-          type="button"
-          className="iconbtn"
-          title={BOARD_TEXT.zoomOut}
-          aria-label={BOARD_TEXT.zoomOut}
-          onClick={onZoomOut}
-        >
-          <Minus aria-hidden="true" focusable="false" />
-        </button>
-        <span className="bd-pct" title={BOARD_TEXT.zoomLevel} aria-live="off">
-          {pct}%
-        </span>
-        <button
-          type="button"
-          className="iconbtn"
-          title={BOARD_TEXT.zoomIn}
-          aria-label={BOARD_TEXT.zoomIn}
-          onClick={onZoomIn}
-        >
-          <Plus aria-hidden="true" focusable="false" />
-        </button>
-        <button
-          type="button"
-          className="iconbtn bd-fit"
-          title={BOARD_TEXT.fitTitle}
-          aria-label={BOARD_TEXT.fit}
-          onClick={onFit}
-        >
-          <Maximize aria-hidden="true" focusable="false" />
-        </button>
-      </span>
+      <ZoomGroup pct={pct} onZoomIn={onZoomIn} onZoomOut={onZoomOut} onFit={onFit} />
     </div>
   );
 }

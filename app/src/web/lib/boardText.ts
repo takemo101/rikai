@@ -25,6 +25,10 @@ export const BOARD_TEXT = {
   zoomIn: '拡大',
   zoomLevel: '拡大率',
   fit: '全体に合わせる',
+  fitShort: '全体',
+  region: '範囲を選ぶ',
+  regionTitle: 'コマの一部をドラッグで囲んで切り抜き、コメントに添付します',
+  regionHint: 'ドラッグして、切り抜く範囲を選びます（Esc でやめます）',
   fitTitle: '全体が見えるように合わせます',
   versions: '画像の版',
   // ストリップ・フォーカス

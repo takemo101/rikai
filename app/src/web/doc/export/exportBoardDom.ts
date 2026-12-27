@@ -304,10 +304,11 @@ export function controlsEl(doc: Document, n: number, cur = 0): HTMLElement {
     button(doc, { id: BOARD_IDS.zoomOut, class: 'iconbtn', title: TEXT.zoomOut, 'aria-label': TEXT.zoomOut }, 'minus'),
     el(doc, 'span', { id: BOARD_IDS.pct, class: 'bd-pct', title: TEXT.zoomLevel, 'aria-live': 'off' }, '100%'),
     button(doc, { id: BOARD_IDS.zoomIn, class: 'iconbtn', title: TEXT.zoomIn, 'aria-label': TEXT.zoomIn }, 'plus'),
-    button(
+    el(
       doc,
-      { id: BOARD_IDS.fit, class: 'iconbtn bd-fit', title: TEXT.fitTitle, 'aria-label': TEXT.fit },
-      'maximize',
+      'button',
+      { type: 'button', id: BOARD_IDS.fit, class: 'ghost small bd-fit', title: TEXT.fitTitle, 'aria-label': TEXT.fit },
+      TEXT.fitShort,
     ),
   );
   bar.append(prev, el(doc, 'span', { class: 'bd-pos', 'data-pos': '' }, posText(cur, n)), next, progress, zoom);

@@ -1,9 +1,10 @@
-// 再生の操作帯（F82）：1 コマ戻し・再生／停止・1 コマ送り・時刻とコマ番号・速度・ループ・ミュート（比較は「音なし」の札）・全画面。操作は `store/videoSel.ts` の `deck`。
+// 再生の操作帯（F82）：1 コマ戻し・再生／停止・1 コマ送り・時刻とコマ番号・速度・ループ・ミュート（比較は「音なし」の札）・拡大縮小（詳細）・全画面（⛶）。操作は `store/videoSel.ts` の `deck`。
 import { Maximize, MessageSquare, Pause, Play, Repeat, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import { timecode } from '../../../shared/boardMedia';
 import { useUi } from '../../store/ui';
 import { SPEEDS, useVideoSel } from '../../store/videoSel';
+import { ZoomGroup, type ZoomProps } from '../ZoomGroup';
 import { TIME_TEXT } from './commentText';
 import { frameNoText, PLAYER_TEXT } from './playerText';
 
@@ -56,7 +57,10 @@ export function Transport({
   extra,
   looping = false,
   onComment,
+  zoom,
 }: {
+  /** 映像の拡大縮小（詳細だけ。画像ボードの操作帯と同じ組） */
+  zoom?: ZoomProps | undefined;
   frames: number;
   fps: number;
   /** 全画面にする入れ物（映像・タイムライン・操作帯） */
@@ -132,6 +136,7 @@ export function Transport({
             )}
           </Btn>
         )}
+        {zoom ? <ZoomGroup {...zoom} /> : null}
         <Btn act="full" label={PLAYER_TEXT.full} onClick={full}>
           <Maximize aria-hidden="true" focusable="false" />
         </Btn>

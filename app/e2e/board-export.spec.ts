@@ -463,6 +463,8 @@ for (const [width, scheme] of [
     try {
       // 画面の外のカードは、描画を省く（`content-visibility: auto`：高さは、初めて描かれるまで見積もり）。描画の履歴で、高さが違って見えないよう、どちらも、全部描く（見た目の差ではない）
       for (const pg of [page, x]) await pg.addStyleTag({ content: '*{content-visibility:visible !important}' });
+      // 「範囲を選ぶ」は、コメントを付ける部品（読むだけの書き出しには、ない）：帯の幅の比較から外す
+      await page.addStyleTag({ content: '.bd-controls .bd-regbtn { display: none !important; }' });
       const wait = async (pg: Page): Promise<void> => {
         await imagesReady(pg);
         await pg.mouse.move(0, 5);

@@ -15,6 +15,7 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { MARK_COLOR_VALUE, MARK_COLORS, MARK_WIDTHS } from '../../../shared/boardMarks';
 import { useMutations } from '../../api/mutations';
 import { canRedo, canUndo, type FrameCtx, frameKeyOf, redoDraft, undoDraft, useBoardDraw } from '../../store/boardDraw';
@@ -40,9 +41,11 @@ interface Props {
   entries: readonly MarkEntry[] | undefined;
   /** 描けない理由（なければ null）。あれば、道具を無効にして、理由を出す */
   blocked: string | null;
+  /** 道具の右の「範囲を選ぶ」（描けないときは、なし） */
+  region?: ReactNode;
 }
 
-export function BoardToolbar({ slug, ctx, entries, blocked }: Props) {
+export function BoardToolbar({ slug, ctx, entries, blocked, region }: Props) {
   const tool = useBoardDraw((s) => s.tool);
   const color = useBoardDraw((s) => s.color);
   const width = useBoardDraw((s) => s.width);
@@ -99,6 +102,7 @@ export function BoardToolbar({ slug, ctx, entries, blocked }: Props) {
           );
         })}
       </div>
+      {region}
       <span className="bd-tsep" aria-hidden="true" />
       {/* biome-ignore lint/a11y/useSemanticElements: 色の切り替え（fieldset は、枠線・余白の、既定の見た目を持つ） */}
       <div className="bd-tgroup" role="group" aria-label={DRAW_TEXT.colorsLabel}>
