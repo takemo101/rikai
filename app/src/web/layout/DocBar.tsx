@@ -17,6 +17,7 @@ type ChangeMode = 'normal' | 'overlay' | 'side';
 
 export function DocBar({ view }: { view: View | null }) {
   const showChanges = useUi((s) => s.showChanges);
+  const boardChanges = useUi((s) => s.boardChanges);
   const compare = useUi((s) => s.compare !== null);
   const model = useDocFor(view);
   const sideBtn = useRef<HTMLButtonElement>(null);
@@ -40,12 +41,12 @@ export function DocBar({ view }: { view: View | null }) {
   const isHtml = isHtmlPage(view);
   // フローのページ（F77）：「通常｜変更を重ねる」だけ（「並べて比べる」は出さない）。v1 は、重ねる相手（前の版）がないので、切り替え自体を出さない
   const isFlow = isFlowPage(view);
-  // ボードのページ（F78）：変更の見せ方の切り替えは出さない（前の版の本文を、重ねられない・並べられない。画像の版の見比べは、ボードの比較 view：`board/BoardCompare`）。版の選択は、そのまま
+  // ボードのページ（F78）：「通常｜変更を重ねる」だけ（最初は通常。コマに、追加・変更の印と前の値を出す：`board/boardChanges.ts`。画像の版の見比べは、ボードの比較 view）。版の選択は、そのまま
   const isBoard = isBoardPage(view);
-  const kind: DocKind = isFlow ? 'flow' : isHtml ? 'html' : 'md';
-  const canOverlay = version > 1 && !isHtml && !isBoard;
+  const kind: DocKind = isFlow ? 'flow' : isBoard ? 'board' : isHtml ? 'html' : 'md';
+  const canOverlay = version > 1 && !isHtml;
   const canSide = !isFlow && !isBoard;
-  const overlay = !isHtml && showChanges && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
+  const overlay = !isHtml && (isBoard ? boardChanges : showChanges) && version > 1; // 変更を重ねて見せている（v1 には、前の版がない）
   const mode: ChangeMode = compare ? 'side' : overlay ? 'overlay' : 'normal';
 
   return (
@@ -123,7 +124,7 @@ export function DocBar({ view }: { view: View | null }) {
   );
 }
 
-type DocKind = 'md' | 'html' | 'flow';
+type DocKind = 'md' | 'html' | 'flow' | 'board';
 
 /**
  * 変更の見せ方：通常｜変更を重ねる（F11）｜並べて比べる（F44）。どれも 1 クリック。
@@ -154,7 +155,7 @@ function ChangeModeSwitch({
     }
     if (next === 'normal' && mode === 'normal') return; // すでに「通常」（v1 では、重ねる設定が残ったまま「通常」に見える：押しても、設定を変えない）
     if (ui.compare) ui.closeCompare();
-    ui.setShowChanges(next === 'overlay' && mode !== 'overlay');
+    (kind === 'board' ? ui.setBoardChanges : ui.setShowChanges)(next === 'overlay' && mode !== 'overlay');
   };
   return (
     // biome-ignore lint/a11y/useSemanticElements: ボタンを連ねた切り替え（`aria-pressed` のボタンの集まり）。fieldset にすると、行の中で余白が崩れる
@@ -174,9 +175,7 @@ function ChangeModeSwitch({
           id="btn-changes"
           data-mode="overlay"
           aria-pressed={mode === 'overlay'}
-          title={
-            kind === 'flow' ? '前の版からの変更を、図に重ねて表示します' : '前の版からの変更を、本文に重ねて表示します'
-          }
+          title={`前の版からの変更を、${kind === 'flow' ? '図に重ねて' : kind === 'board' ? 'コマに印で' : '本文に重ねて'}表示します`}
           onClick={() => choose('overlay')}
         >
           変更を重ねる

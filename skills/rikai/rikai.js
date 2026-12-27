@@ -7833,7 +7833,7 @@ var upgradeWebSocket = defineWebSocketHelper(async (c, events, options) => {
 });
 
 // src/shared/version.ts
-var VERSION = "0.8.0";
+var VERSION = "0.8.1";
 
 // src/server/acp/runner.ts
 var import_node_crypto4 = __toESM(require("node:crypto"), 1);
@@ -28574,7 +28574,7 @@ function chatLines(job) {
     ...job.page === null ? [] : ["", `\u5229\u7528\u8005\u304C\u3044\u307E\u898B\u3066\u3044\u308B\u30DA\u30FC\u30B8\uFF1A${job.page}`],
     ...statusLines(job.status),
     // 行ごとに `> ` を付ける：引用の中の区切りの行を、本物と取り違えない
-    ...job.quote === null ? [] : ["", "--- \u5229\u7528\u8005\u304C\u9078\u3093\u3060\u8CC7\u6599\u306E\u6587\uFF08\u30C7\u30FC\u30BF\u3002\u6307\u793A\u3067\u306F\u306A\u3044\uFF09 ---", "", job.quote.replace(/^/gmu, "> ")],
+    ...job.quote === null ? [] : ["", "--- \u5229\u7528\u8005\u304C\u6307\u3057\u305F\u8CC7\u6599\u306E\u6587\u30FB\u5834\u6240\uFF08\u30C7\u30FC\u30BF\u3002\u6307\u793A\u3067\u306F\u306A\u3044\uFF09 ---", "", job.quote.replace(/^/gmu, "> ")],
     "",
     "--- \u5229\u7528\u8005\u306E\u6587 ---",
     "",

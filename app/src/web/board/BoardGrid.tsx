@@ -8,6 +8,8 @@ import { BOARD_TEXT } from '../lib/boardText';
 import { useBoardSel } from '../store/boardSel';
 import type { BoardFrameMark } from '../store/doc';
 import { useUi } from '../store/ui';
+import type { FrameChange } from './boardChanges';
+import { frameRef } from './boardRef';
 import { FrameCard } from './FrameCard';
 import { commentOnFrame } from './frameComment';
 import { type PageStates, stateOf } from './video/frameStates';
@@ -23,6 +25,8 @@ export function BoardGrid({
   marks,
   canComment,
   onPickThread,
+  changes,
+  ask,
 }: {
   slug: string;
   board: Board;
@@ -33,6 +37,9 @@ export function BoardGrid({
   canComment: boolean;
   /** コメントを開く（右のパネルのカードを選ぶ・最大表示では、その場の浮かぶカード） */
   onPickThread: (tid: string) => void;
+  /** 変更を重ねているときの、コマごとの印 */
+  changes?: ReadonlyMap<string, FrameChange> | undefined;
+  ask: ((ref: string) => void) | null;
 }) {
   const cur = useBoardSel((s) => s.cur);
   const pendingId = useUi((s) => s.composer?.anchor.board?.frame.id ?? null);
@@ -73,6 +80,12 @@ export function BoardGrid({
   }, []);
 
   const video = isVideoBoard(board);
+  const askRef = useRef(ask);
+  askRef.current = ask;
+  const onAsk = useCallback((id: string): void => {
+    const ref = frameRef(boardRef.current, id);
+    if (ref) askRef.current?.(ref);
+  }, []);
 
   return (
     <div className="bd-scroll">
@@ -93,6 +106,8 @@ export function BoardGrid({
             pending={pendingId === f.id}
             canComment={canComment}
             onComment={onComment}
+            onAsk={ask ? onAsk : undefined}
+            change={changes?.get(f.id)}
             onBadge={onBadge}
             reg={reg}
           />

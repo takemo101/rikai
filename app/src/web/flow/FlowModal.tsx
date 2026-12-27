@@ -5,11 +5,12 @@
 //   AI の文字を `innerHTML` に入れない（無害化した DocumentFragment を、`replaceChildren` で付ける）。カード・線の文字は、React の文字として出す。HTML・フローの子ページは、プレビューしない（「ページとして開く」から）。
 // モーダルの作法（スライドの概観・拡大表示と同じ：`lib/modal.ts`）：`document.body` へ、ポータルで出す・開いている間は、窓の後ろ（ほかの要素）を `inert`・開いたとき、題にフォーカス・Tab は、窓の中で回る・Esc で閉じる（`lib/escape.ts` の 1 段：変換中〔IME〕は閉じない）・
 //   背景を押して閉じる・閉じたら、開いた要素（なくなっていれば、そのカード）へフォーカスを戻す・背景のスクロールを止める・動きを減らす設定では、動かさない（`flow-modal.css`）。新しいキーボードのショートカットは、作らない。
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileText, type LucideIcon, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, FileText, type LucideIcon, X } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { Anchor } from '../../shared/types';
 import { usePage } from '../api/queries';
+import { useAskAbout } from '../chat/askAbout';
 import { fillDiagrams, mdToFragment } from '../doc/render';
 import {
   cardDetailLabel,
@@ -122,6 +123,7 @@ function Dialog({
     skipRestore.current = true;
     close();
   };
+  const ask = useAskAbout(view);
 
   const child = laid?.card.page ? view.pages[laid.card.page] : undefined;
   const label = laid
@@ -170,6 +172,21 @@ function Dialog({
         </div>
         <footer className="flm-foot">
           <FlowCommentButton view={view} anchor={anchor} onBefore={beforeComment} className="ghost" />
+          {ask && anchor.flow ? (
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                const { name } = targetOf(layout, { kind: laid ? 'card' : 'edge', id: idOf(laid, edge) });
+                const ref = `${laid ? 'カード' : '線'}「${name}」（id: ${anchor.flow?.id}）`;
+                beforeComment(); // 閉じて、フォーカスは、チャットの入力欄へ
+                ask(ref);
+              }}
+            >
+              <Bot aria-hidden="true" focusable="false" />
+              AI に聞く
+            </button>
+          ) : null}
           {laid && child && laid.card.page ? (
             <button
               type="button"

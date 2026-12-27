@@ -633,7 +633,7 @@ test('Markdown のページへ移って戻る：ボードの view・フレーム
 }) => {
   await makeWithV2(app);
   await openBoard(page);
-  await expect(page.locator('#docbar .modeseg')).toHaveCount(0); // 版が複数でも、変更の見せ方の切り替えは出さない
+  await expect(page.locator('#docbar #btn-compare')).toHaveCount(0); // ボードは「通常｜変更を重ねる」だけ（並べて比べるは出さない）
   await viewBtn(page, 'strip').click();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');

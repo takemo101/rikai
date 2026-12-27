@@ -13,6 +13,7 @@ import type { View } from '../lib/view';
 import { cmpOf, posOf, useBoardSel, useCurFrame } from '../store/boardSel';
 import { BoardControls } from './BoardControls';
 import { BoardMarkLayer } from './BoardMarkLayer';
+import { frameRef } from './boardRef';
 import type { MarkEntry } from './boardThreads';
 import {
   clipOf,
@@ -46,6 +47,7 @@ interface CompareProps {
   entries: ReadonlyMap<string, MarkEntry[]>;
   /** コメントを開く（右のパネルのカードを選ぶ・最大表示では、その場の浮かぶカード） */
   onPickThread: (tid: string) => void;
+  ask: ((ref: string) => void) | null;
 }
 
 /** 画像の版（`hist` の動画の版を除く） */
@@ -74,7 +76,7 @@ export function BoardCompare(props: CompareProps) {
   return <ImageCompare {...props} />;
 }
 
-function ImageCompare({ view, page, board, entries, onPickThread }: CompareProps) {
+function ImageCompare({ view, page, board, entries, onPickThread, ask }: CompareProps) {
   const slug = view.slug;
   const cmp = useBoardSel((s) => s.cmp);
   const mode = useBoardSel((s) => s.cmpMode);
@@ -304,7 +306,14 @@ function ImageCompare({ view, page, board, entries, onPickThread }: CompareProps
           </>
         ) : null}
       </BoardControls>
-      <FrameCaption frame={frame} n={i + 1} rev={null} compare vp={vpt.vp} />
+      <FrameCaption
+        frame={frame}
+        n={i + 1}
+        rev={null}
+        compare
+        vp={vpt.vp}
+        onAsk={ask ? () => ask(frameRef(board, frame.id) as string) : undefined}
+      />
     </div>
   );
 }

@@ -111,7 +111,7 @@ test('isBoardPage：kind が board のページだけ。Markdown（kind なし�
   expect(v && isBoardPage(v)).toBe(true);
 });
 
-test('ボードのページを開く：グリッドに、カードと番号・題・説明・メモ。画像の版は札（v2）。前の版は取りにいかない・DocModel は空・Markdown の保存を出さない・変更の見せ方の切り替えを出さない', async () => {
+test('ボードのページを開く：グリッドに、カードと番号・題・説明・メモ。画像の版は札（v2）。前の版は取りにいかない（変更を重ねるのは選んだときだけ）・DocModel は空・Markdown の保存を出さない・変更の切り替えは「並べて比べる」なし', async () => {
   const seen: string[] = [];
   serve({ seen });
   await openBoard();
@@ -137,8 +137,9 @@ test('ボードのページを開く：グリッドに、カードと番号・�
   for (const id of ['btn-save-md', 'btn-save-pdf', 'btn-save-pptx', 'btn-save-flow']) expect(byId(id), id).toBeNull();
   expect(byId('btn-save-board')).not.toBeNull();
   expect(byId('btn-save-html')).not.toBeNull();
-  // 版が 2 つあっても、「通常｜変更を重ねる｜並べて比べる」は出さない（ボードには、重ねる前の版の本文がない）。版の選択は、そのまま
-  expect(document.querySelector('#docbar .modeseg')).toBeNull();
+  // 「通常｜変更を重ねる」は出す。「並べて比べる」は出さない。版の選択は、そのまま
+  expect(document.querySelector('#docbar #btn-changes')).not.toBeNull();
+  expect(document.querySelector('#docbar #btn-compare')).toBeNull();
   expect(document.querySelector('#docbar .verpick select')).toBeTruthy();
 });
 

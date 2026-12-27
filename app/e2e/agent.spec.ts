@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
 import { RIKAI_VERSION } from '../scripts/version';
 import { AGENT_PROFILES, type AgentProfile } from '../src/server/acp/profiles';
+import { createAgent } from '../src/server/agent';
 import { createStore, type Store } from '../src/server/store';
 import { CHROME } from './env';
+import { makePng } from './samples';
 import { addTextComment, box, dragSelect, submitAll, ui } from './ui';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -203,6 +205,76 @@ test('AI に聞く：引用して聞く → 反映 → コメント返信と同�
     await page.reload();
     await page.locator('#threads').getByRole('tab', { name: 'AI に聞く' }).click();
     await expect(page.locator('#threads .chat-updated')).toContainText('v2');
+    expect(app.external).toEqual([]);
+  } finally {
+    await app.close();
+  }
+});
+
+test('ボード：チャットで直す →「変わった所を見る」→ コマの印と前の値／コマとフローのカードから聞く（F93）', async ({
+  page,
+}) => {
+  const app = await start('answer', page);
+  try {
+    const frames = [
+      { id: 'list', image: 'a.png', title: '一覧', caption: '前の説明' },
+      { id: 'done', image: 'b.png', title: '完了' },
+    ];
+    app.store.newTopic('shots', '画面', '試験', JSON.stringify({ frames }), 'board');
+    const assets = app.store.tfile('shots', 'assets');
+    fs.mkdirSync(assets, { recursive: true });
+    for (const name of ['a.png', 'b.png']) fs.writeFileSync(path.join(assets, name), makePng(120, 90));
+    createAgent(app.store).cmdApply('shots', { revisions: [{ page: 'root', board: { frames } }] });
+    const cards = [
+      { id: 'apply', kind: 'start', title: '申請する' },
+      { id: 'pay', kind: 'end', title: '支払う' },
+    ];
+    app.store.newTopic(
+      'steps',
+      '流れ',
+      '試験',
+      JSON.stringify({ cards, edges: [{ from: 'apply', to: 'pay' }] }),
+      'flow',
+    );
+
+    await page.goto(`${app.url}#/shots/root`);
+    const panel = page.locator('#threads');
+    const card = (id: string) => page.locator(`#article li.bd-card[data-frame="${id}"]`);
+    await card('list').waitFor();
+    // 画面の AI を使う前は、入口を出さない
+    await expect(card('list').locator('[data-act="ask"]')).toHaveCount(0);
+    await page.locator('#btn-agent').click();
+    await page.getByRole('radio', { name: /Claude Code/ }).check();
+    await page.getByRole('button', { name: 'このエージェントを使う' }).click();
+    await page.keyboard.press('Escape');
+
+    await card('list').hover();
+    await card('list').getByRole('button', { name: 'AI に聞く' }).click();
+    await expect(panel.locator('.chat-box .chat-quote')).toHaveText('コマ 1「一覧」（id: list）');
+    await panel.getByRole('textbox', { name: 'この資料について聞く' }).fill('コマの説明を直して');
+    await panel.getByRole('button', { name: '送る', exact: true }).click();
+    await expect(panel.locator('.chat-updated')).toContainText('資料を v3 に更新');
+
+    await panel.getByRole('button', { name: '変わった所を見る' }).click();
+    await expect(page.locator('#article .bd-changes')).toContainText('変更 1・追加 0・削除 0');
+    await expect(card('list')).toHaveAttribute('data-change', 'changed');
+    await expect(card('list')).toContainText('説明：前は「前の説明」');
+    await expect(card('done')).not.toHaveAttribute('data-change');
+    await page.locator('#docbar').getByRole('button', { name: '通常', exact: true }).click();
+    await expect(page.locator('#article .bd-changes')).toHaveCount(0);
+    await expect(card('list')).not.toHaveAttribute('data-change');
+
+    // フロー：選んだカードから（操作帯と詳細）
+    await page.goto(`${app.url}#/steps/root`);
+    await page.locator('#article').getByText('申請する').first().click();
+    await page.locator('.flowstrip').getByRole('button', { name: 'AI に聞く' }).click();
+    await expect(panel.locator('.chat-box .chat-quote')).toHaveText('カード「申請する」（id: apply）');
+    await panel.getByRole('button', { name: '引用を外す' }).click();
+    await page.locator('.flowstrip .fs-detail').click();
+    await page.locator('.flmodal').getByRole('button', { name: 'AI に聞く' }).click();
+    await expect(page.locator('.flmodal')).toHaveCount(0);
+    await expect(panel.locator('.chat-box .chat-quote')).toHaveText('カード「申請する」（id: apply）');
+    await expect(panel.getByRole('textbox', { name: 'この資料について聞く' })).toBeFocused();
     expect(app.external).toEqual([]);
   } finally {
     await app.close();
