@@ -87,6 +87,11 @@ async function chat(text, question) {
     say('直します');
     await tool('rikai_apply', { topic: slug, revisions });
   }
+  if (question === 'コマの説明を直して') {
+    const board = JSON.parse((await tool('rikai_page', { topic: slug, page: 'root' })).body);
+    board.frames[0].caption = '直した説明';
+    await tool('rikai_apply', { topic: slug, revisions: [{ page: 'root', board }] });
+  }
   if (question === 'はみ出して') {
     const topic = slug ?? 'demo';
     if (slug) {

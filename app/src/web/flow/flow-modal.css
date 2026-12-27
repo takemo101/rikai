@@ -76,3 +76,5 @@ html.fl-modal-open { overflow: hidden; }
   .flm-title { font-size: 18px; }
   .flm-sum { font-size: 15px; }
 }
+.fs-btn.fs-ask { white-space: nowrap; }
+@media (max-width: 760px) { .fs-btn.fs-ask span { display: none; } }

@@ -12,6 +12,7 @@ import { READ_ONLY_REASON } from '../lib/messages';
 import { navigate } from '../lib/route';
 import type { View } from '../lib/view';
 import { ReplyBody } from '../panel/ReplyBody';
+import { useBoardSel } from '../store/boardSel';
 import type { ChatScope } from '../store/slices/chat';
 import { useUi } from '../store/ui';
 
@@ -238,6 +239,8 @@ function showChanges(topic: string, page: string): void {
   const ui = useUi.getState();
   ui.closeCompare(false);
   ui.setShowChanges(true);
+  ui.setBoardChanges(true);
+  useBoardSel.getState().setView('grid'); // ボードは、変わったコマの印が見える一覧へ（ボードでないページには、影響しない）
   navigate(topic, page);
 }
 

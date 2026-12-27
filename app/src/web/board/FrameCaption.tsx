@@ -1,11 +1,13 @@
 // 解説欄（F78）：舞台の下に、フレームの番号の丸・題・（画像の版）・説明・メモ（音・触覚など）・**AI の変更の説明**（`change`：この版で、この画像が変わった理由）。比較では、変更の説明を、前に出す。
 // **高さは固定**（フレームを移っても、説明の長さで変わらない）で、上端の仕切り（`CapResizer.tsx`）で変えられる（スライドの解説欄と同じ操作：`useCapHeight.ts`）。変えていなければ、CSS の高さ（`board.css`）。あふれたら、欄の中だけがスクロールする。
 // 題・説明・メモ・変更の説明は、**React の文字**として出す（AI の文字：`innerHTML` を使わない）。
-import { Layers, Volume2 } from 'lucide-react';
+import { Bot, Layers, Volume2 } from 'lucide-react';
 import { type RefObject, useRef } from 'react';
 import type { BoardFrame } from '../../shared/board';
 import { BOARD_TEXT, revText, revTitle } from '../lib/boardText';
+import type { FrameChange } from './boardChanges';
 import { CapResizer } from './CapResizer';
+import { FrameChangeNote } from './FrameChangeNote';
 import { useCapHeight } from './useCapHeight';
 
 export function FrameCaption({
@@ -14,7 +16,12 @@ export function FrameCaption({
   rev,
   compare = false,
   vp,
+  diff,
+  onAsk,
 }: {
+  /** 変更を重ねているときの印 */
+  diff?: FrameChange | undefined;
+  onAsk?: (() => void) | undefined;
   /** 舞台の、画像の窓（`.bd-vp`）：高さの範囲を測るための要素 */
   vp: RefObject<HTMLElement | null>;
   frame: BoardFrame;
@@ -42,7 +49,14 @@ export function FrameCaption({
                 {revText(rev)}
               </span>
             ) : null}
+            {onAsk ? (
+              <button type="button" className="ghost small bd-ask" onClick={onAsk}>
+                <Bot aria-hidden="true" focusable="false" />
+                AI に聞く
+              </button>
+            ) : null}
           </h5>
+          {diff ? <FrameChangeNote change={diff} /> : null}
           {compare ? (
             <p className="bd-change">
               {change ? (

@@ -21,6 +21,8 @@ import { useVideoSel, videoScope } from '../store/videoSel';
 import { BoardControls } from './BoardControls';
 import { BoardMarkLayer } from './BoardMarkLayer';
 import { BoardStrip } from './BoardStrip';
+import type { FrameChange } from './boardChanges';
+import { frameRef } from './boardRef';
 import type { MarkEntry } from './boardThreads';
 import { jumpIndex, type Pic, picOf, picRevText, picsOf } from './compareMath';
 import { BoardDrawLayer } from './draw/BoardDrawLayer';
@@ -52,10 +54,15 @@ export function BoardStage({
   marks,
   entries,
   onPickThread,
+  changes,
+  ask,
   pageName,
   threads,
   drawState,
 }: {
+  /** 変更を重ねているときの、コマごとの印 */
+  changes?: ReadonlyMap<string, FrameChange> | undefined;
+  ask: ((ref: string) => void) | null;
   view: View;
   /** 動画ボードか（詳細の帯・再生の操作を出す） */
   video: boolean;
@@ -290,7 +297,14 @@ export function BoardStage({
           {versions}
         </BoardControls>
       )}
-      <FrameCaption frame={frame} n={i + 1} rev={pics.length > 1 ? (pic.rev ?? 1) : null} vp={vpt.vp} />
+      <FrameCaption
+        frame={frame}
+        n={i + 1}
+        rev={pics.length > 1 ? (pic.rev ?? 1) : null}
+        vp={vpt.vp}
+        diff={changes?.get(frame.id)}
+        onAsk={ask ? () => ask(frameRef(board, frame.id) as string) : undefined}
+      />
       {mode === 'strip' ? <BoardStrip slug={slug} board={board} marks={marks} /> : null}
     </div>
   );

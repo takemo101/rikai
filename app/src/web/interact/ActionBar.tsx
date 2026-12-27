@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { CHAT_QUOTE_MAX } from '../../shared/chat';
 import type { Anchor } from '../../shared/types';
 import { useMutations } from '../api/mutations';
+import { askNow } from '../chat/askAbout';
 import { blockAnchor } from '../doc/render/blocks';
 import { openFocusOf, zoomTargetOfBlock } from '../focus/zoomOpen';
 import { $ } from '../lib/dom';
@@ -266,9 +267,7 @@ export function ActionBar({ scroller, latest, readOnly = false, target = null, c
     hide();
     if (!quote || !target) return;
     getSelection()?.removeAllRanges();
-    const ui = useUi.getState();
-    ui.askAbout(target.topic, quote);
-    if (ui.max && ui.drawer !== 'panel') ui.toggleDrawer('panel'); // 最大表示：右の欄を重ねて開く
+    askNow(target.topic, quote);
   };
 
   /** 「拡大」：そのブロックの（最初の）画像・図・html-app の枠を、個別表示で、大きく出す（コメントの有無に関係なく。F43）。コメントの入力欄は、開かない */

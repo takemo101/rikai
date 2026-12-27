@@ -5,7 +5,7 @@
 // コメント：画像の右上に、コメントの数の札（`FrameBadge`：未送信＝琥珀・送信済み＝青・解決済み＝灰。押すと、そのフレームの最初のコメントを開く）・札の行（`.bd-chips`）に「3 件」「わかった」「AI の質問」・マウスを置くと、「コメント」（フレーム全体へ）。
 // 入力欄を開いている対象のカードは、点線の枠（`pending`）。書き込み（`draw`）の view を開くボタンは、「書き込み」。
 
-import { Layers, MessageSquare, Pencil, Play, SquarePlay, Volume2 } from 'lucide-react';
+import { Bot, Layers, MessageSquare, Pencil, Play, SquarePlay, Volume2 } from 'lucide-react';
 import { memo } from 'react';
 import type { BoardAspect, BoardFrame } from '../../shared/board';
 import { shownSlot } from '../../shared/boardMedia';
@@ -14,9 +14,11 @@ import { ASPECT_CLASS } from '../lib/boardNames';
 import { BOARD_TEXT, frameName, revText, revTitle } from '../lib/boardText';
 import { isImeKey } from '../lib/keys';
 import type { BoardFrameMark } from '../store/doc';
+import type { FrameChange } from './boardChanges';
 import { frameStatus } from './boardStatus';
 import { COMMENT_TEXT } from './commentText';
 import { FrameBadge, FrameChips, StateChip } from './FrameBadge';
+import { FrameChangeNote } from './FrameChangeNote';
 import { durBadge, PLAYER_TEXT, takeText } from './video/playerText';
 import { FRAME_STATUS_TEXT } from './video/statusText';
 import { MediaThumb } from './video/VideoThumb';
@@ -42,6 +44,10 @@ interface FrameCardProps {
   canComment: boolean;
   /** 「コメント」：このフレーム全体への入力欄を開く */
   onComment: (id: string) => void;
+  /** 「AI に聞く」：このコマを引用して聞く（聞けないときは、なし） */
+  onAsk?: ((id: string) => void) | undefined;
+  /** 変更を重ねているときの印 */
+  change?: FrameChange | undefined;
   /** 札を押した：そのフレームを選んで、最初のコメントを開く */
   onBadge: (id: string, tid: string) => void;
   /** 要素の登録（`id` → 要素：見える所へ寄せる。`id` を、セレクターに埋めない） */
@@ -62,6 +68,8 @@ export const FrameCard = memo(function FrameCard({
   pending,
   canComment,
   onComment,
+  onAsk,
+  change,
   onBadge,
   reg,
 }: FrameCardProps) {
@@ -73,6 +81,7 @@ export const FrameCard = memo(function FrameCard({
       className={`bd-card${selected ? ' cur' : ''}${pending ? ' pending' : ''}`}
       data-frame={id}
       data-status={frameStatus(mark)}
+      data-change={change?.kind}
       ref={(el) => reg(id, el)}
     >
       <button
@@ -113,6 +122,7 @@ export const FrameCard = memo(function FrameCard({
               </span>
             ) : null}
           </span>
+          {change ? <FrameChangeNote change={change} /> : null}
         </span>
       </button>
       {/* 画像の箱：見た目は、本体の上（CSS の `order`）。Tab の順は、本体 → 「書き込み」 */}
@@ -154,6 +164,14 @@ export const FrameCard = memo(function FrameCard({
               >
                 <MessageSquare aria-hidden="true" focusable="false" />
                 <span>{COMMENT_TEXT.commentBtn}</span>
+              </button>
+            </span>
+          ) : null}
+          {onAsk ? (
+            <span className="bd-qcomment">
+              <button type="button" data-act="ask" title="このコマを引用して、AI に聞きます" onClick={() => onAsk(id)}>
+                <Bot aria-hidden="true" focusable="false" />
+                <span>AI に聞く</span>
               </button>
             </span>
           ) : null}

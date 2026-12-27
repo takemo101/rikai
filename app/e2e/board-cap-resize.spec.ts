@@ -237,13 +237,13 @@ test('窓が小さい・狭い：保存した高さが大きすぎても、範�
     const cur = JSON.parse(localStorage.getItem('rikai-ui') ?? '{}') as Record<string, unknown>;
     localStorage.setItem('rikai-ui', JSON.stringify({ ...cur, boardCapH: null }));
   });
-  await page.setViewportSize({ width: 375, height: 800 });
+  await page.setViewportSize({ width: 375, height: 830 }); // 版が 2 つ以上のボードは、この幅で上のバーが 2 段
   await page.reload();
   await openStrip(page);
   expect(Math.round(await settled(cap(page)))).toBe(124);
   await sep(page).focus();
   await page.keyboard.press('ArrowUp');
-  await expect.poll(() => hOf(cap(page))).toBeCloseTo(140, 0); // 124 + 16（375×800 の窓の最大は 162px：PageUp の 64px は、最大で止まる）
+  await expect.poll(() => hOf(cap(page))).toBeCloseTo(140, 0); // 124 + 16（375×830 の窓の最大は 162px：PageUp の 64px は、最大で止まる）
   await drag(page, -10);
   await expect.poll(() => hOf(cap(page))).toBeCloseTo(150, 0);
   const box = await page.locator('#article .bd-stage').boundingBox();

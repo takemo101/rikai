@@ -16,6 +16,8 @@ export interface SelectState {
   linkedTid: string | null;
   /** 「前の版からの変更を表示」 */
   showChanges: boolean;
+  /** ボードの「変更を重ねる」（絵が主役なので、本文・フローと違い、最初は通常） */
+  boardChanges: boolean;
   /** 見た AI のメッセージの ID（localStorage `rikai-seen`） */
   seen: ReadonlySet<string>;
   /** 「これまでのやり取り」を開いているもの（キー：`<スレッド ID>:<最初のメッセージ ID>`） */
@@ -37,6 +39,7 @@ export interface SelectActions {
   focusThread: (thread: Pick<Thread, 'id' | 'resolved' | 'messages'>) => void;
   markSeen: (ids: readonly string[]) => void;
   setShowChanges: (on: boolean) => void;
+  setBoardChanges: (on: boolean) => void;
   setTab: (tab: Tab) => void;
   setOlderOpen: (key: string, open: boolean) => void;
   openAsk: (mid: string) => void;
@@ -54,6 +57,7 @@ export function initialSelect(): SelectState {
     focusSeq: 0,
     linkedTid: null,
     showChanges: true,
+    boardChanges: false,
     seen: loadSeen(),
     olderOpen: new Set(),
     askOpen: new Set(),
@@ -109,6 +113,7 @@ export const createSelectSlice: StateCreator<UiStore, [], [], SelectSlice> = (se
     },
     markSeen,
     setShowChanges: (showChanges) => set({ showChanges }),
+    setBoardChanges: (boardChanges) => set({ boardChanges }),
     setTab: (tab) => set({ tab }),
     setOlderOpen: (key, open) => set((s) => ({ olderOpen: withMember(s.olderOpen, key, open) })),
     openAsk: (mid) => set((s) => ({ askOpen: withMember(s.askOpen, mid, true) })),

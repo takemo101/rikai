@@ -7,6 +7,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { readBoard } from '../../shared/board';
 import { isVideoBoard } from '../../shared/boardMedia';
+import { usePage } from '../api/queries';
+import { useAskAbout } from '../chat/askAbout';
 import type { ArticleProps } from '../contracts';
 import { BOARD_TEXT } from '../lib/boardText';
 import { useBoardDraw } from '../store/boardDraw';
@@ -16,10 +18,11 @@ import { BoardBar } from './BoardBar';
 import { BoardCompare } from './BoardCompare';
 import { BoardGrid } from './BoardGrid';
 import { BoardStage } from './BoardStage';
+import { boardChanges } from './boardChanges';
 import { leaveMarkComposer } from './boardEsc';
 import { useBoardKeys } from './boardNav';
 import { useBoardComments } from './useBoardComments';
-import { pageStates } from './video/frameStates';
+import { pageStates, stateOf } from './video/frameStates';
 import { PlayThrough } from './video/PlayThrough';
 import { totalText } from './video/playerText';
 import { useVideoKeys } from './video/videoKeys';
@@ -49,6 +52,15 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
   const states = pageStates(view.topic.frames, view.page);
   const cur = useBoardSel((s) => s.cur);
   const hasBoard = !!board;
+  const ask = useAskAbout(view);
+  // 変更を重ねる：前の版（`vN-1`）と突き合わせる（v1 には、前の版がない）
+  const showChanges = useUi((s) => s.boardChanges) && view.version > 1;
+  const prevQ = usePage(view.slug, view.page, showChanges ? view.version - 1 : 0);
+  const prev = useMemo(
+    () => (showChanges && prevQ.data !== undefined ? readBoard(prevQ.data) : null),
+    [showChanges, prevQ.data],
+  );
+  const changes = board && prev ? boardChanges(prev, board, (id) => stateOf(states, id)) : null;
 
   // 書き込み（F79）：書き込みの view の間だけ、印のある入力欄を、浮かぶカードで出す（`ui.drawView`）。view・フレームを離れたら、組の印のある入力欄は、空なら捨て、書きかけがあれば、カードだけを閉じる（右のパネルに残る）。道具は、選択に戻す
   useEffect(() => {
@@ -72,6 +84,14 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
     body = (
       <>
         <BoardBar count={board.frames.length} total={video ? totalText(board, states) : null} />
+        {changes ? (
+          <p className="bd-changes" role="status">
+            前の版（v{view.version - 1}）から：変更 {changes.changed}・追加 {changes.added}・削除{' '}
+            {changes.removed.length}
+            {changes.reordered ? '・順番の入れ替え' : ''}
+            {changes.removed.length ? <span className="bd-removed">削除：{changes.removed.join('、')}</span> : null}
+          </p>
+        ) : null}
         {mode === 'grid' ? (
           <BoardGrid
             slug={view.slug}
@@ -80,6 +100,8 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
             marks={frames}
             canComment={canComment}
             onPickThread={pickThread}
+            changes={changes?.byId}
+            ask={ask}
           />
         ) : mode === 'compare' ? (
           <BoardCompare
@@ -89,6 +111,7 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
             states={states}
             entries={entries}
             onPickThread={pickThread}
+            ask={ask}
           />
         ) : mode === 'play' ? (
           <PlayThrough view={view} board={board} states={states} />
@@ -105,6 +128,8 @@ export function BoardView({ view, markdown }: Pick<ArticleProps, 'view' | 'markd
             marks={frames}
             entries={entries}
             onPickThread={pickThread}
+            changes={changes?.byId}
+            ask={ask}
             pageName={view.page}
             threads={view.topic.threads}
             drawState={view.readOnly ? 'readOnly' : view.isLatest ? 'ok' : 'old'}
