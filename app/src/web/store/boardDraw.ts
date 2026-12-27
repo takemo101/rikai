@@ -8,6 +8,7 @@ import { markFrameOf, refMedia } from '../../shared/boardMedia';
 import type { BoardMark, BoardMarkColor, BoardMarkWidth, FrameState, Thread } from '../../shared/types';
 import { type DrawTool, groupOf, type LimitReason, limitOf, markCountOnFrame, marksAnchor } from '../board/draw/tools';
 import { withRange } from '../board/video/timeAnchor';
+import { COMPOSER_IMG_KEY } from './slices/composer';
 import { useUi } from './ui';
 
 /** 履歴の長さの上限 */
@@ -115,6 +116,8 @@ function writeDraft(ctx: FrameCtx, marks: readonly BoardMark[]): boolean {
   const prev = ref && ref.frame.id === ctx.frame.id && refMedia(ref.frame) === ctx.image ? ref.at : undefined;
   if (marks.length === 0) {
     if (!c || !mine || !ref) return true;
+    // 印がなくなった：切り抜きも外す（次の対象に、前の切り抜きが付かないように）
+    for (const name of c.cropImgs ?? []) ui.removeDraftImg(COMPOSER_IMG_KEY, name);
     if (prev?.to === undefined) ui.dropComposerTarget();
     else {
       const a = marksAnchor(ctx.frame, ctx.n, [], ctx.state);

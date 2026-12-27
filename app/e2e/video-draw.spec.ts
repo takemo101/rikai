@@ -199,3 +199,30 @@ test('コマを取り出せなければ、理由を出し「この画像なし�
   await page.locator('.vd-status [data-status="adopted"]').click();
   await expect(v1).toBeDisabled();
 });
+
+test('止めたコマの範囲を切り抜いて添付し、そのコマの印が付く。「全体」で拡大を戻せる', async ({ app, page }) => {
+  await setup(app, page);
+  await seek(page, 30);
+  const pct = page.locator('#article .vd-controls .bd-pct');
+  const fitted = await pct.textContent();
+  await page.locator('#article .vd-controls').getByRole('button', { name: '拡大' }).click();
+  await expect(pct).not.toHaveText(fitted ?? '');
+  await page.locator('#article .vd-controls').getByRole('button', { name: '全体に合わせる' }).click();
+  await expect(pct).toHaveText(fitted ?? '');
+
+  await page.locator('#article .bd-regbtn').click();
+  const a = await at(page, 0.3, 0.5);
+  const b = await at(page, 0.7, 0.85);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(popup(page).locator('[data-time-chip]')).toHaveText('00:01:06・コマ 30');
+  await commitMark(page, 'ここの水はね');
+
+  const res = await page.request.get(`${app.origin}/api/topic/${SLUG}`);
+  const th = ((await res.json()) as { threads: Json[] }).threads.at(-1);
+  expect(th?.anchor?.board?.at?.from).toBe(30);
+  expect(th?.anchor?.board?.marks?.[0]?.kind).toBe('rect');
+  expect(th?.messages?.[0]?.images).toHaveLength(1);
+});

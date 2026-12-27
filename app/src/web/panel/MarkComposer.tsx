@@ -18,9 +18,12 @@ import { isModEnter } from '../lib/keys';
 import type { View } from '../lib/view';
 import { type FrameCtx, setPinText } from '../store/boardDraw';
 import { useBoardSel } from '../store/boardSel';
+import { COMPOSER_IMG_KEY } from '../store/slices/composer';
 import { type ComposerState, toast, useUi } from '../store/ui';
 import { useVideoSel } from '../store/videoSel';
+import { ImageBar } from './ImageBar';
 import { usePanel } from './panelContext';
+import { useDraftImgs } from './useImageAttach';
 
 interface Props {
   view: View;
@@ -32,6 +35,9 @@ export function MarkComposer({ view, composer }: Props) {
   const { afterComment } = usePanel();
   const board = useBoardSel((s) => (s.key === view.key ? s.board : null));
   const draft = useUi((s) => s.drafts.composer);
+  // 範囲の切り抜き（「範囲を選ぶ」）。アップロード中は送らない（付ける前に送ると、画像が落ちる）
+  const imgs = useDraftImgs(COMPOSER_IMG_KEY);
+  const uploading = useUi((s) => (s.uploadingBy[COMPOSER_IMG_KEY] ?? 0) > 0);
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   const pinRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -49,7 +55,9 @@ export function MarkComposer({ view, composer }: Props) {
   const prev =
     ref && ref.at?.to === undefined ? mergeTarget(threads, view.page, ref.frame.id, refMedia(ref.frame), coma) : null;
   const prevNo = prev && ref ? boardNo(threads, view.page, ref.frame.id, prev.id) : null;
-  const mergeable = !!prev && prevNo !== null && canMerge(prev.anchor?.board?.marks ?? [], marks);
+  // 切り抜きのある組は、まとめない（まとめ先の発言には、画像を足せない）
+  const mergeable =
+    !!prev && prevNo !== null && !imgs.length && !uploading && canMerge(prev.anchor?.board?.marks ?? [], marks);
   const nextNo =
     ref === undefined
       ? 1
@@ -84,12 +92,12 @@ export function MarkComposer({ view, composer }: Props) {
   }, [composer.id, pins.length]);
 
   const send = async (): Promise<void> => {
-    if (busy || !pinsOk) return;
+    if (busy || uploading || !pinsOk) return;
     setBusy(true);
-    const sent = { text: draft, imgs: [] as string[] };
+    const sent = { text: draft, imgs: [...imgs] };
     try {
       await comment(
-        { topic: view.slug, page: view.page, version: view.version, anchor: composer.anchor, text, images: [] },
+        { topic: view.slug, page: view.page, version: view.version, anchor: composer.anchor, text, images: sent.imgs },
         {
           onOk: (res) => {
             useUi.getState().settleComposerSend(composer.id, sent);
@@ -187,6 +195,7 @@ export function MarkComposer({ view, composer }: Props) {
           }
         }}
       />
+      <ImageBar imgKey={COMPOSER_IMG_KEY} slug={view.slug} />
       <div className="row bd-mrow">
         {mergeable && prevNo !== null ? (
           <button
@@ -206,7 +215,7 @@ export function MarkComposer({ view, composer }: Props) {
           className="ghost small"
           data-act="markonly"
           title={DRAW_TEXT.markOnlyTitle}
-          disabled={busy || !pinsOk || text.length > 0}
+          disabled={busy || uploading || !pinsOk || text.length > 0}
           onClick={() => void send()}
         >
           {DRAW_TEXT.markOnly}
@@ -215,7 +224,7 @@ export function MarkComposer({ view, composer }: Props) {
           type="button"
           className="primary small"
           data-act="submit"
-          disabled={busy || !pinsOk}
+          disabled={busy || uploading || !pinsOk}
           onClick={() => void send()}
         >
           <Plus aria-hidden="true" focusable="false" />

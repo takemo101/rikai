@@ -7833,7 +7833,7 @@ var upgradeWebSocket = defineWebSocketHelper(async (c, events, options) => {
 });
 
 // src/shared/version.ts
-var VERSION = "0.8.1";
+var VERSION = "0.8.2";
 
 // src/server/acp/runner.ts
 var import_node_crypto4 = __toESM(require("node:crypto"), 1);

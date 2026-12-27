@@ -87,6 +87,7 @@
 .bd-bar i { position: absolute; left: 0; top: 6px; height: 4px; border-radius: 2px; background: var(--accent); }
 .bd-zoom { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
 .bd-pct { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.bd-zoom .bd-fit, .bd-regbtn { min-height: 24px; white-space: nowrap; }
 .bd-vseg { display: inline-flex; align-items: center; gap: 2px; }
 .bd-vseg button { height: 24px; padding: 0 8px; font-size: var(--fs-s); color: var(--ink-2); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-s); cursor: pointer; }
 .bd-vseg button.iconbtn { width: 28px; padding: 0; }
@@ -177,3 +178,12 @@
 .bd-card[data-change] { border-color: var(--accent); }
 .bd-cap .bd-ask { margin-left: auto; }
 .bd-ask svg.lucide { width: 13px; height: 13px; }
+/* 「範囲を選ぶ」：画像の窓の右下（本文の #regbtn と同じ見た目）と、選ぶ層 */
+.bd-regbtn { display: inline-flex; flex: none; align-items: center; gap: 5px; white-space: nowrap; }
+.bd-regbtn[aria-pressed="true"] { color: #fff; background: var(--fill); border-color: var(--fill); }
+.bd-regbtn svg.lucide { width: 14px; height: 14px; }
+.bd-regsel { position: absolute; inset: 0; z-index: 5; cursor: crosshair; background: var(--accent-a5); touch-action: none; }
+.bd-regsel .hint { width: max-content; max-width: calc(100% - 16px); margin: 8px; padding: 3px 10px; font-size: var(--fs-s); color: var(--tip-ink); background: var(--tip-bg); border-radius: var(--r-s); pointer-events: none; }
+.bd-regsel .box { position: absolute; border: 1.5px solid var(--accent); background: var(--accent-a12); pointer-events: none; }
+/* 狭い窓：道具の帯は絵だけ。ストリップの帯には出さない（帯が 3 段になる。「書き込み」の道具の帯で選ぶ） */
+@media (max-width: 560px) { .bd-regbtn span { display: none; } .bd-controls .bd-regbtn { display: none; } .bd-pct { min-width: 36px; } .bd-zoom .bd-fit { padding-inline: 4px; } }

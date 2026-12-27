@@ -6,7 +6,7 @@
 // 見せている画像（`pic`：いまの画像か、前の画像〔v1〕）と同じ名前のコメントの印だけを描く（`BoardMarkLayer`）：前の画像を選ぶと、前の画像への印が出る。フレームのコメントの札は、窓の右上（押すと、最初のコメントを開く）。
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
+import { type ReactNode, type RefObject, useMemo, useRef, useState } from 'react';
 import type { Board } from '../../shared/board';
 import { refMedia, shownSlot } from '../../shared/boardMedia';
 import type { Thread } from '../../shared/types';
@@ -31,6 +31,7 @@ import { DRAW_TEXT } from './draw/drawText';
 import { FrameBadge } from './FrameBadge';
 import { FrameCaption } from './FrameCaption';
 import { FrameImage } from './FrameImage';
+import { RegionButton, RegionShot } from './RegionShot';
 import { useStageViewport } from './useStageViewport';
 import { isDrained, openTimeComposer, saveComposer, setRange } from './video/composerOps';
 import { type PageStates, stateOf } from './video/frameStates';
@@ -174,13 +175,35 @@ export function BoardStage({
       </span>
     ) : null;
 
+  // 「範囲を選ぶ」：選んでいるコマ（移ると解ける）。ストリップは、書き込みの表示に切り替える（印の入力欄は、そこでしか開いていられない）
+  const picKey = `${frame.id}|${pic.image}`;
+  const [regionKey, setRegionKey] = useState<string | null>(null);
+  const selecting = regionKey === picKey && writable && !blocked;
+  const toggleRegion = (): void => {
+    if (selecting) {
+      setRegionKey(null);
+      return;
+    }
+    useVideoSel.getState().pause(); // 動画は、止めて、そのコマを切り抜く
+    useBoardDraw.getState().setTool('select');
+    if (!drawing) useBoardSel.getState().open(frame.id, 'draw');
+    setRegionKey(picKey);
+  };
+  const region = writable && !blocked ? <RegionButton selecting={selecting} onClick={toggleRegion} /> : null;
+
   return (
     <div className="bd-stage" data-mode={mode}>
       {video && drawing ? <StatusBar view={view} frame={frame} n={i + 1} state={state} /> : null}
       {drawing && writable ? (
         <ComaGate scope={scope} video={!!pic.video}>
           {(coma) => (
-            <BoardToolbar slug={slug} ctx={{ ...ctx, coma }} entries={entries.get(frame.id)} blocked={blocked} />
+            <BoardToolbar
+              slug={slug}
+              ctx={{ ...ctx, coma }}
+              entries={entries.get(frame.id)}
+              blocked={blocked}
+              region={region}
+            />
           )}
         </ComaGate>
       ) : null}
@@ -231,6 +254,15 @@ export function BoardStage({
             ) : null}
           </div>
           <FrameBadge mark={marks.get(frame.id)} onOpen={onPickThread} />
+          {selecting ? (
+            <RegionShot
+              key={picKey}
+              world={vpt.world}
+              ctx={ctx}
+              scope={pic.video ? scope : null}
+              onDone={() => setRegionKey(null)}
+            />
+          ) : null}
         </div>
         {media ? (
           <>
@@ -246,6 +278,7 @@ export function BoardStage({
               screen={screen}
               looping={at?.to !== undefined}
               onComment={openComments}
+              zoom={{ pct: vpt.pct, onZoomIn: vpt.zoomIn, onZoomOut: vpt.zoomOut, onFit: vpt.fit }}
               extra={versions}
               lead={
                 <span className="vd-nav">
@@ -295,6 +328,7 @@ export function BoardStage({
           }}
         >
           {versions}
+          {drawing ? null : region}
         </BoardControls>
       )}
       <FrameCaption
