@@ -59,7 +59,6 @@ export const VIEW_LABEL: Record<BoardView, { label: string; title: string }> = {
   strip: { label: 'ストリップ', title: 'ストリップ（大きな 1 枚と、フィルムの帯）' },
   draw: { label: '書き込み', title: '書き込み（1 枚を大きく見て、ペン・矢印などで印を付ける）' },
   compare: { label: '比較', title: '比較（画像の版の見比べ）' },
-  play: { label: '通し再生', title: '通し再生（全シーンを順に）' },
 };
 
 /** 「3 / 8」 */

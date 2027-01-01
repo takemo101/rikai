@@ -132,7 +132,8 @@ export function App() {
         : agent
           ? NOTICE.noTopicsWithAgent
           : NOTICE.noTopics;
-  else if (target?.unsupported) notice = NOTICE.unsupported(target.title);
+  else if (target?.unsupported)
+    notice = target.removedVideo ? NOTICE.removedVideo(target.title) : NOTICE.unsupported(target.title);
 
   const held = useRef<ArticleProps | null>(null);
   if (notice !== null) held.current = null;

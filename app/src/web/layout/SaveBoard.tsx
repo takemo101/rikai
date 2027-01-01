@@ -3,8 +3,6 @@
 // - **HTML を保存**（`btn-save-html`）：いま見ている版を、**動く 1 枚の HTML**として保存する（`doc/export/exportBoard.ts`）：画面と同じ見え方・同じ操作で、グリッド・ストリップ・フォーカスを見られる（画像は、HTML の中に入る）。ライト・ダークも選べる。`<トピック>-<ページ>-v<版>.html`。
 //   コメント・印・書き込み・比較は含まない。画像が大きすぎれば、保存しない（エラーのトースト）。読み込めなかった画像は、「画像がありません」の札にして保存し、トーストで知らせる。
 // ボタンの組は `SaveDataPage.tsx`（フローと共通）。ここは、ボードの定数だけ。
-import { readBoard } from '../../shared/board';
-import { isVideoBoard } from '../../shared/boardMedia';
 import {
   BOARD_EXPORT_BYTES_MAX,
   BOARD_HTML_LABEL,
@@ -35,14 +33,6 @@ const SPEC: SaveDataSpec = {
   },
 };
 
-/** 動画ボード：HTML に、動画は入らない */
-const VIDEO_SPEC: SaveDataSpec = {
-  ...SPEC,
-  htmlTitle: (version, name) =>
-    `${BOARD_HTML_LABEL}：このボードの、いま見ている版（v${version}）を、${name} として保存します（1 つで完結する HTML〔${BOARD_EXPORT_BYTES_MAX / 1024 / 1024} MB まで〕。動画は静止画になります〔動画と音楽は入りません〕。ライト・ダークも選べます。コメント・印・比較は含みません）`,
-};
-
-export function SaveBoard({ view, source }: { view: View; source: SaveSource }) {
-  const board = source.text === undefined ? null : readBoard(source.text);
-  return <SaveDataPage spec={board && isVideoBoard(board) ? VIDEO_SPEC : SPEC} view={view} source={source} />;
-}
+export const SaveBoard = ({ view, source }: { view: View; source: SaveSource }) => (
+  <SaveDataPage spec={SPEC} view={view} source={source} />
+);

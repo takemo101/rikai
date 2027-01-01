@@ -29,15 +29,13 @@ export const DRAW_TEXT = {
   cannotOlder: '過去の画像の上には、書けません。最新の画像を選んでください',
   cannotRead: 'このトピックは終了しています（書き込みはできません）',
   cannotLatest: '最新の版でないため、書き込めません',
-  otherComa: (coma: number): string =>
-    `書きかけの印が、コマ ${coma} にあります。そのコメントを追加するか、やめてから、描いてください`,
   // 上限
   limit: (r: LimitReason): string =>
     r === 'perComment'
       ? '1 つのコメントに付けられる印は 12 個までです。いまのコメントを追加してから、続けてください'
       : r === 'points'
         ? '1 つのコメントの印が、大きくなりすぎました（点の合計 256 まで）。いまのコメントを追加してから、続けてください'
-        : 'このフレームの、この画像（動画はこのコマ）への印は、60 個までです',
+        : 'このフレームの、この画像への印は、60 個までです',
   // 消しゴム
   eraseSent: '送信済みの印は、消せません（履歴として残ります）',
   erased: (n: number): string => `未送信の印を ${n} 個消しました`,
@@ -63,9 +61,6 @@ export const DRAW_TEXT = {
   previewOrig: '元の画像は、変わりません。',
   previewNote: 'AI には、この画像（印と番号を重ねた PNG）と、右のコメントの文が届きます。元の画像は、変わりません。',
   previewAlt: (n: number, title: string): string => `フレーム ${n}「${title}」に、未送信の印を重ねた、送る画像`,
-  previewStillNote: 'AI には、このコマの静止画と、右のコメントの文が届きます。元の動画は、変わりません。',
-  previewFrameAlt: (n: number, title: string, coma: number): string =>
-    `フレーム ${n}「${title}」のコマ ${coma} の、送る画像`,
   previewBusy: '送る画像を作っています…',
   previewFail: '送る画像を作れませんでした',
   stateUnsent: '未送信',
@@ -73,9 +68,6 @@ export const DRAW_TEXT = {
   frameHead: (n: number | null, title: string): string => (n ? `フレーム ${n}「${title}」` : `フレーム「${title}」`),
   sendsImage: '印を重ねた画像（PNG）を 1 枚、いっしょに送ります',
   noImage: '画像は送りません（印がないため）',
-  sendsFrame: (coma: number): string => `コマ ${coma} に印を重ねた画像（PNG）を 1 枚、いっしょに送ります`,
-  sendsStill: (coma: number): string => `コマ ${coma} の静止画（PNG）を 1 枚、いっしょに送ります`,
-  tooMany: (max: number): string => `送る画像が ${max} 枚を超えています。コメントを減らすか、分けて送ってください`,
   imageBusy: '送る画像を作っています…',
   imageFail: (why: string): string => `送る画像を作れませんでした：${why}`,
   skipImage: 'この画像なしで送る',
@@ -89,7 +81,6 @@ export const DRAW_TEXT = {
   // 失敗の理由
   errLoad: (name: string): string => `画像を読み込めません（assets/${name}）`,
   errHuge: (name: string): string => `画像が大きすぎて合成できません（assets/${name}）`,
-  errFrame: (name: string, coma: number): string => `動画のコマ ${coma} を取り出せません（assets/${name}）`,
   errCanvas: 'このブラウザでは、画像を合成できません（canvas が使えません）',
   errPng: '合成した画像を、PNG にできませんでした',
   errBig: '合成した画像が大きすぎます（5MB を超えます）',

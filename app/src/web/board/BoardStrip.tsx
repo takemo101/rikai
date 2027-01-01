@@ -1,9 +1,7 @@
 // ストリップの下の、フィルムの帯（F78）：フレームの縮小図が横に並ぶ（選んでいる縮小図を強調・押すと移る・横にスクロール）。縮小図は、遅延読み込み（100 フレームでも、見える範囲＋余白だけ）。
 // 帯の上下の「穴」は、飾り（CSS の背景。意味を持たない）。縮小図・題は、React の文字・画像。いまのフレームを、見える所の中央へ（動きなし）。
-
 import { useEffect, useRef } from 'react';
 import type { Board } from '../../shared/board';
-import { shownSlot } from '../../shared/boardMedia';
 import { assetSrcOfRef } from '../lib/assetUrl';
 import { ASPECT_CLASS } from '../lib/boardNames';
 import { BOARD_TEXT, frameName } from '../lib/boardText';
@@ -47,14 +45,7 @@ export function BoardStrip({
           onClick={() => useBoardSel.getState().select(f.id)}
         >
           <span className={`bd-thumb ${ASPECT_CLASS[board.aspect]}`}>
-            <FrameImage
-              src={assetSrcOfRef(slug, shownSlot(f).name)}
-              name={shownSlot(f).name}
-              alt=""
-              size={null}
-              lazy
-              quiet
-            />
+            <FrameImage src={assetSrcOfRef(slug, f.image)} name={f.image} alt="" size={null} lazy quiet />
             <span className="bd-no s" aria-hidden="true">
               {i + 1}
             </span>

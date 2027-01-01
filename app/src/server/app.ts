@@ -37,8 +37,7 @@ import { PRINT_FRAME_DOC } from './appframe-print';
 import { APP_MAX } from './htmlapp';
 import { handleMcp } from './mcpRpc';
 import { createProgressBoard, PROGRESS_TTL_MS } from './progressBoard';
-import { parseRange } from './range';
-import { checkSlug, isSupported, type Store, topicTitle } from './store';
+import { checkSlug, isRemovedVideo, isSupported, type Store, topicTitle } from './store';
 import { HttpError, hasLink } from './util';
 import { type ChangeFeed, createChangeFeed } from './watch';
 
@@ -92,15 +91,6 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2', // 数式（KaTeX）のフォント
 };
 
-// `/asset/` の動画・音声（F82）：この拡張子だけ、`Range` に応える（`serveMedia`）
-const MEDIA_MIME: Record<string, string> = {
-  '.mp4': 'video/mp4',
-  '.mov': 'video/quicktime',
-  '.mp3': 'audio/mpeg',
-  '.m4a': 'audio/mp4',
-  '.wav': 'audio/wav',
-};
-
 // 画面が配る、public/ の中のもの：`/favicon.svg` と、Vite の出力の `/assets/*`（ファイル名にハッシュは付けない。どの応答も `no-store`）（それ以外は、配らない。index.html は、別の経路）
 const FAVICON_PATH = '/favicon.svg';
 const ASSETS_PREFIX = '/assets/';
@@ -139,33 +129,6 @@ function serveFile(file: string, extra: Record<string, string> = {}): Response {
     headers: {
       'Content-Type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
       'Content-Length': String(st.size),
-      ...BASE_HEADERS,
-      ...extra,
-    },
-  });
-}
-
-/** 動画・音声を、`Range`（単一の範囲）つきで配る。シンボリックリンクは辿らない。中断すると、本文のストリームの取り消しで、ファイルが閉じる */
-function serveMedia(file: string, type: string, range: string | undefined, extra: Record<string, string>): Response {
-  let st: fs.Stats;
-  try {
-    st = fs.lstatSync(file);
-  } catch {
-    return notFoundText();
-  }
-  if (!st.isFile()) return notFoundText();
-  const r = parseRange(range, st.size);
-  if (r.status === 416)
-    return textResponse(416, 'range not satisfiable', { 'Content-Range': `bytes */${st.size}`, ...extra });
-  const part = r.status === 206 ? { start: r.start, end: r.end } : undefined;
-  const body = Readable.toWeb(fs.createReadStream(file, part)) as unknown as ReadableStream<Uint8Array>;
-  return new Response(body, {
-    status: r.status,
-    headers: {
-      'Content-Type': type,
-      'Content-Length': String(part ? part.end - part.start + 1 : st.size),
-      ...(part ? { 'Content-Range': `bytes ${part.start}-${part.end}/${st.size}` } : {}),
-      'Accept-Ranges': 'bytes',
       ...BASE_HEADERS,
       ...extra,
     },
@@ -338,7 +301,13 @@ export function createApp(opts: AppOptions) {
       );
       return c.json(
         metas.map((m) => {
-          if (!isSupported(m)) return { slug: m.slug, title: topicTitle(m), unsupported: true as const };
+          if (!isSupported(m))
+            return {
+              slug: m.slug,
+              title: topicTitle(m),
+              unsupported: true as const,
+              ...(isRemovedVideo(m) ? { removedVideo: true as const } : {}),
+            };
           const sum = store.summaryOrNull(m, window);
           const fresh = sum && withFresh.has(m.slug) ? sum.fresh : undefined;
           const aiNote = progress.get(m.slug);
@@ -446,7 +415,6 @@ export function createApp(opts: AppOptions) {
     .post('/resolve', ...action(apiBodies.resolve, actions.resolve))
     .post('/submit', ...action(apiBodies.submit, actions.submit))
     .post('/marks', ...action(apiBodies.marks, actions.marks))
-    .post('/frameState', ...action(apiBodies.frameState, actions.frameState))
     .post('/end', ...action(apiBodies.end, endTopic))
     // AI の進捗メッセージ（`rikai progress`・`rikai apply` が呼ぶ。画面からは呼ばない）
     .post('/progress', ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY))
@@ -547,7 +515,7 @@ export function createApp(opts: AppOptions) {
   app.get(FAVICON_PATH, staticFile);
   app.get(`${ASSETS_PREFIX}*`, staticFile);
 
-  // 画像・動画・音声：assets の中だけ。直接開かれても、中のスクリプトを動かさない（sandbox）
+  // 画像：assets の中だけ。直接開かれても、中のスクリプトを動かさない（sandbox）
   app.get('/asset/*', (c) => {
     const m = /^\/asset\/([^/]+)\/(.+)$/.exec(c.req.path);
     if (!m) return notFoundText();
@@ -555,15 +523,10 @@ export function createApp(opts: AppOptions) {
     checkSlug(slug);
     store.loadMeta(slug); // 読めない形のトピックの画像も、配らない（409）
     const dir = path.resolve(store.tdir(slug), 'assets');
-    const name = decode(m[2] as string);
-    const file = path.resolve(dir, name);
+    const file = path.resolve(dir, decode(m[2] as string));
     if (!file.startsWith(dir + path.sep)) return textResponse(403, 'forbidden');
     if (hasLink(store.base, file)) return notFoundText();
-    const headers = { 'Content-Security-Policy': 'sandbox' };
-    const media = MEDIA_MIME[path.extname(name).toLowerCase()];
-    if (media === undefined) return serveFile(file, headers);
-    if (name !== path.basename(name)) return notFoundText(); // 動画・音声は、`assets/` の直下の 1 つの部品だけ
-    return serveMedia(file, media, c.req.header('range'), headers);
+    return serveFile(file, { 'Content-Security-Policy': 'sandbox' });
   });
 
   const frameResponse = (doc: string, csp: string = APP_CSP): Response =>

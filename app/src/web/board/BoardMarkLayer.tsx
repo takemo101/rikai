@@ -15,8 +15,6 @@ interface Props {
   entries: readonly MarkEntry[] | undefined;
   /** 描く画像の名前 */
   image: string;
-  /** 動画の、表示中のコマ（止まっている間だけ）：そのコマの印だけを描く。画像は undefined */
-  coma?: number | undefined;
   /** 画像の大きさ（世界の px）。`asset` がなければ（画像がまだない）、舞台の仮の大きさ */
   size: { w: number; h: number };
   /** 画像を置いた枠の大きさ（並べる比較：左右の画像の大きさが違うとき、印を、画像に合わせる）。なければ、枠 ＝ 画像 */
@@ -25,10 +23,10 @@ interface Props {
   onPick: (tid: string) => void;
 }
 
-export function BoardMarkLayer({ entries, image, coma, size, frame, onPick }: Props) {
+export function BoardMarkLayer({ entries, image, size, frame, onPick }: Props) {
   const shown = useUi((s) => s.ui.marks);
   const active = useUi((s) => s.active);
-  const list = (entries ?? []).filter((e) => e.image === image && e.coma === coma && e.marks.length > 0);
+  const list = (entries ?? []).filter((e) => e.image === image && e.marks.length > 0);
   if (!shown || list.length === 0) return null;
   const at = containBox(frame?.w ?? size.w, frame?.h ?? size.h, size.w, size.h);
   const { w: W, h: H } = size;

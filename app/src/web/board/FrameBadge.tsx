@@ -2,38 +2,12 @@
 // **色だけにしない**：数・アイコン・`aria-label`（`badgeLabel`）。色は、状態：未送信＝琥珀・送信済み＝青・解決済み＝灰（`boardThreads.frameTone`）。**あなたの番**（`yours`：AI の返信・未回答の質問）は、青の太い縁（既存の意味）。
 // 画像の上の札・左の一覧の丸は、コメントの印を隠している間（F56：`ui.marks`）は、置かない。札の行（文字）は、隠さない。
 // 押すと、そのフレームの最初のコメント（未解決の最初）を開く（`onOpen`：右のパネルのカードを選ぶ）。押せない札（`onOpen` なし）は、`span`。
-import { Check, CircleHelp, Eye, Lock, MessageSquare, RotateCcw, Sparkles } from 'lucide-react';
+import { Check, CircleHelp, MessageSquare, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { FrameStatus } from '../../shared/types';
 import type { BoardFrameMark } from '../store/doc';
 import { useUi } from '../store/ui';
 import { frameTone } from './boardThreads';
 import { badgeLabel, COMMENT_TEXT } from './commentText';
-import { FRAME_STATUS_TEXT } from './video/statusText';
-
-/** 動画ボードのシーンの状態（F85）の絵：採用は鍵 */
-export const STATUS_ICON = { review: Eye, redo: RotateCcw, adopted: Lock } as const;
-const STATUS_CLASS = { review: '', redo: ' vd-redo', adopted: ' acc' } as const;
-
-/** カードの札の行の、状態の札 */
-export function StateChip({ status }: { status: FrameStatus }) {
-  const Icon = STATUS_ICON[status];
-  return (
-    <span className={`bd-chip${STATUS_CLASS[status]}`} data-chip="state" data-state={status}>
-      <Icon aria-hidden="true" focusable="false" />
-      {FRAME_STATUS_TEXT[status]}
-    </span>
-  );
-}
-
-/** 左の一覧の行の、題の後ろの印：「作り直し」と「採用（固定）」だけ（「確認中」は出さない） */
-export function ListState({ status }: { status: FrameStatus }) {
-  if (status === 'review') return null;
-  const Icon = STATUS_ICON[status];
-  return (
-    <Icon className={`vd-lstate${STATUS_CLASS[status]}`} data-state={status} aria-hidden="true" focusable="false" />
-  );
-}
 
 /** 札の数：未解決があれば、その数・なければ、解決済みの数（✓つき） */
 const countOf = (m: BoardFrameMark): { n: number; done: boolean } =>

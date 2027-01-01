@@ -4,18 +4,10 @@ import type { BoardAspect } from '../../shared/board';
 
 /**
  * ボードの view：`grid`＝グリッド・`strip`＝ストリップ・`draw`＝フォーカス（書き込み：道具の帯と描く層がある）・`compare`＝比較（画像の版の見比べ）。メモリだけ（再読み込みで、グリッドに戻る）。
- * 画面（`board/`・`store/boardSel.ts`）と書き出し（グリッド・ストリップ・フォーカスだけ）が、同じ名前を使う。
- * 動画ボードは `VIDEO_BOARD_VIEWS`：`draw` は「詳細」・`play`＝通し再生（F87）。`strip` はない
+ * 画面（`board/`・`store/boardSel.ts`）と書き出し（グリッド・ストリップ・フォーカスだけ）が、同じ名前を使う
  */
 export const BOARD_VIEWS = ['grid', 'strip', 'draw', 'compare'] as const;
-export const VIDEO_BOARD_VIEWS = ['grid', 'draw', 'compare', 'play'] as const;
-export type BoardView = (typeof BOARD_VIEWS)[number] | (typeof VIDEO_BOARD_VIEWS)[number];
-
-/** そのボードの種類にない view を、近いものに直す（版が進んで、画像ボード ↔ 動画ボードになったとき） */
-export const viewFor = (video: boolean, view: BoardView): BoardView => {
-  if (video) return view === 'strip' ? 'draw' : view;
-  return view === 'play' ? 'grid' : view;
-};
+export type BoardView = (typeof BOARD_VIEWS)[number];
 
 /** 枠の縦横比（幅 ÷ 高さ）。画像がまだない（`asset` がない）フレームの、舞台の大きさにも使う */
 export const ASPECT_RATIO: Record<BoardAspect, number> = {

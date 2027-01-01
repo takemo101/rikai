@@ -31,7 +31,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var import_node_path21 = __toESM(require("node:path"), 1);
 
 // src/server/agent.ts
-var import_node_fs8 = __toESM(require("node:fs"), 1);
+var import_node_fs6 = __toESM(require("node:fs"), 1);
 
 // src/shared/frame-check.ts
 var isObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
@@ -496,69 +496,6 @@ function feedbackMark(m) {
   };
 }
 
-// src/shared/boardMedia.ts
-function slotsOf(frame) {
-  if (frame.takes)
-    return frame.takes.map((t) => ({
-      take: t.id,
-      kind: "video",
-      name: t.video,
-      ...t.asset ? { asset: t.asset } : {}
-    }));
-  const kind = frame.video === void 0 ? "image" : "video";
-  return [{ kind, name: refMedia(frame), ...frame.asset ? { asset: frame.asset } : {} }];
-}
-var refMedia = (ref) => ref.video ?? ref.image;
-function shownSlot(frame, state) {
-  const slots = slotsOf(frame);
-  const chosen = slots.find((s) => s.take === state?.take) ?? slots[0];
-  const media = state?.status === "adopted" ? state.media : void 0;
-  if (media === void 0 || media === chosen.name) return chosen;
-  for (const s of [chosen, ...slots]) {
-    if (s.name === media) return s;
-    const old = s.asset?.hist.find((h) => refMedia(h) === media);
-    if (old) {
-      const { image: _image, video: _video, ...asset } = old;
-      return { ...s, kind: _video === void 0 ? "image" : "video", name: media, asset: { ...asset, hist: [] } };
-    }
-  }
-  return chosen;
-}
-var isVideoBoard = (board) => board.music !== void 0 || board.frames.some((f) => f.video !== void 0 || f.takes !== void 0 || f.sec !== void 0);
-var two = (n) => String(n).padStart(2, "0");
-function timecode(f, fps) {
-  const sec = Math.floor(f / fps + 1e-9);
-  const ff = f - Math.ceil(sec * fps - 1e-6);
-  return `${two(Math.floor(sec / 60))}:${two(sec % 60)}:${two(ff)}`;
-}
-function stateChanged(state, frame) {
-  const sent = state.sent ?? { status: "review" };
-  const first = frame?.takes?.[0]?.id;
-  return state.status !== sent.status || (state.take ?? first) !== (sent.take ?? first) || state.media !== sent.media;
-}
-var LOCKED_FIELDS = ["image", "video", "takes", "sec", "title", "caption", "note"];
-var lockedValue = (f, k) => k === "takes" ? JSON.stringify(f.takes?.map((t) => [t.id, t.video])) : f[k];
-function lockedErrors(prev, next, states, where) {
-  const errs = [];
-  for (const before of prev.frames) {
-    const id = before.id;
-    if (!states || !Object.hasOwn(states, id) || states[id]?.status !== "adopted") continue;
-    const i = next.frames.findIndex((f) => f.id === id);
-    const after = next.frames[i];
-    if (!after) {
-      errs.push(`${where}.frames: ${id} \u306F\u3001\u5229\u7528\u8005\u304C\u63A1\u7528\u3057\u3066\u56FA\u5B9A\u3057\u3066\u3044\u307E\u3059\u3002\u6D88\u305B\u307E\u305B\u3093\uFF08\u524D\u306E\u7248\u306E\u307E\u307E\u66F8\u3044\u3066\u304F\u3060\u3055\u3044\uFF09`);
-      continue;
-    }
-    for (const k of LOCKED_FIELDS)
-      if (lockedValue(before, k) !== lockedValue(after, k))
-        errs.push(
-          `${where}.frames[${i}]\uFF08${id}\uFF09\u306F\u3001\u5229\u7528\u8005\u304C\u63A1\u7528\u3057\u3066\u56FA\u5B9A\u3057\u3066\u3044\u307E\u3059\u3002${k} \u3092\u5909\u3048\u3089\u308C\u307E\u305B\u3093\uFF08\u524D\u306E\u7248\u306E\u307E\u307E\u66F8\u3044\u3066\u304F\u3060\u3055\u3044\uFF09`
-        );
-  }
-  return errs;
-}
-var markFrameOf = (at3) => at3 && (at3.mark ?? at3.from);
-
 // src/shared/diff.ts
 function alignById(prevIds, nextIds) {
   const firstAt = (ids) => {
@@ -609,16 +546,6 @@ var BOARD_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 var BOARD_IMAGE_TOTAL_MAX_BYTES = 400 * 1024 * 1024;
 var BOARD_IMAGE_MAX_SIDE = 6e3;
 var BOARD_IMAGE_MAX_PIXELS = 24e6;
-var BOARD_VIDEO_EXTS = ["mp4", "mov"];
-var BOARD_MUSIC_EXTS = ["mp3", "m4a", "wav"];
-var BOARD_VIDEO_MAX_BYTES = 200 * 1024 * 1024;
-var BOARD_VIDEO_TOTAL_MAX_BYTES = 1024 * 1024 * 1024;
-var BOARD_VIDEO_MAX_FRAMES = 36e3;
-var BOARD_MUSIC_MAX_BYTES = 30 * 1024 * 1024;
-var BOARD_SEC_MIN = 0.5;
-var BOARD_SEC_MAX = 60;
-var BOARD_TAKE_ID = /^[A-Za-z0-9]{1,8}$/;
-var BOARD_TAKES = 2;
 var BOARD_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 var BOARD_SHA = /^[0-9a-f]{16}$/;
 var BOARD_ASPECTS = ["4:3", "16:9", "3:4", "9:16", "1:1"];
@@ -627,110 +554,45 @@ var BOARD_LABELS = [
   { id: "ok", label: "\u308F\u304B\u3063\u305F", text: "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306F\u3001\u308F\u304B\u308A\u307E\u3057\u305F" }
 ];
 var boardLabelOfText = (text) => BOARD_LABELS.find((l3) => l3.text === text)?.id ?? null;
-var BOARD_KEYS = ["aspect", "music", "frames"];
-var FRAME_KEYS = ["id", "image", "video", "takes", "title", "caption", "note", "change", "sec", "asset"];
-var TAKE_KEYS = ["id", "video", "asset"];
+var BOARD_KEYS = ["aspect", "frames"];
+var FRAME_KEYS = ["id", "image", "title", "caption", "note", "change", "asset"];
 var GEOMETRY = {
   keys: ["x", "y", "w", "h", "pos", "position", "width", "height", "left", "top", "size", "marks"],
   hint: "\u5EA7\u6A19\u30FB\u5370\u306F\u66F8\u3051\u307E\u305B\u3093\u3002\u5370\u306F\u3001\u4EBA\u304C\u753B\u9762\u3067\u66F8\u304D\u307E\u3059"
 };
 var extOf = (name) => name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
-var boardImageName = (v2) => assetNameOf(v2, BOARD_IMAGE_EXTS);
-var boardVideoName = (v2) => assetNameOf(v2, BOARD_VIDEO_EXTS);
-var boardMusicName = (v2) => assetNameOf(v2, BOARD_MUSIC_EXTS);
-function assetNameOf(v2, exts) {
+function boardImageName(v2) {
   if (typeof v2 !== "string") return null;
   const name = v2.startsWith("assets/") ? v2.slice("assets/".length) : v2;
   if (name.includes("%") || !isSafeAssetName(name)) return null;
-  return exts.includes(extOf(name)) ? name : null;
+  return BOARD_IMAGE_EXTS.includes(extOf(name)) ? name : null;
 }
-var imageNameError = (v2) => nameError(v2, "png\u30FBjpg\u30FBgif\u30FBwebp", "100pct.png");
-var nameError = (v2, exts, example) => typeof v2 === "string" && v2.includes("%") ? `\u540D\u524D\u306B % \u306F\u4F7F\u3048\u307E\u305B\u3093\u3002% \u3092\u542B\u307E\u306A\u3044\u5225\u306E\u540D\u524D\u3067 assets/ \u306B\u7F6E\u3044\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B ${example}\uFF09` : `\u540D\u524D\u304C\u4F7F\u3048\u307E\u305B\u3093\uFF08assets/ \u306E\u76F4\u4E0B\u306E\u3001${exts} \u3060\u3051\uFF09`;
+var imageNameError = (v2) => typeof v2 === "string" && v2.includes("%") ? "\u540D\u524D\u306B % \u306F\u4F7F\u3048\u307E\u305B\u3093\u3002% \u3092\u542B\u307E\u306A\u3044\u5225\u306E\u540D\u524D\u3067 assets/ \u306B\u7F6E\u3044\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B 100pct.png\uFF09" : "\u540D\u524D\u304C\u4F7F\u3048\u307E\u305B\u3093\uFF08assets/ \u306E\u76F4\u4E0B\u306E\u3001png\u30FBjpg\u30FBgif\u30FBwebp \u3060\u3051\uFF09";
 var imageExtKind = (name) => {
   const e = extOf(name);
   return e === "jpeg" ? "jpg" : e;
 };
 var shownName = (v2) => typeof v2 === "string" ? Array.from(flat(reveal(v2))).slice(0, 60).join("") : "";
-function assetCoreOf(raw2, kind) {
+function assetCoreOf(raw2) {
   const w2 = int(own(raw2, "w"), 1, 65535);
   const h = int(own(raw2, "h"), 1, 65535);
   const sha = own(raw2, "sha");
   const rev = int(own(raw2, "rev"), 1, 9999);
-  if (w2 === null || h === null || rev === null || typeof sha !== "string" || !BOARD_SHA.test(sha)) return null;
-  if (kind === "image") return { w: w2, h, sha, rev };
-  const fps = own(raw2, "fps");
-  const frames = int(own(raw2, "frames"), 2, BOARD_VIDEO_MAX_FRAMES);
-  return typeof fps !== "number" || !(fps > 0 && fps <= 1e3) || frames === null ? null : { w: w2, h, sha, rev, fps, frames };
+  return w2 === null || h === null || rev === null || typeof sha !== "string" || !BOARD_SHA.test(sha) ? null : { w: w2, h, sha, rev };
 }
 function histOf(raw2) {
   if (!isObj(raw2)) return null;
-  const kind = own(raw2, "video") === void 0 ? "image" : "video";
-  const name = (kind === "image" ? boardImageName : boardVideoName)(own(raw2, kind));
-  const core = assetCoreOf(raw2, kind);
-  return name === null || core === null ? null : { [kind]: name, ...core };
+  const image = boardImageName(own(raw2, "image"));
+  const core = assetCoreOf(raw2);
+  return image === null || core === null ? null : { image, ...core };
 }
-function assetOf(raw2, kind) {
+function assetOf(raw2) {
   if (!isObj(raw2)) return null;
-  const core = assetCoreOf(raw2, kind);
+  const core = assetCoreOf(raw2);
   const list2 = own(raw2, "hist");
   if (core === null || !Array.isArray(list2) || list2.length > BOARD_HIST_MAX) return null;
   const hist = list2.map(histOf);
   return hist.every((x2) => x2 !== null) ? { ...core, hist } : null;
-}
-function videoOf(raw2, w2, errs) {
-  const name = boardVideoName(raw2);
-  if (name === null) errs.push(`${w2}: ${nameError(raw2, "mp4\u30FBmov", "100pct.mp4")}: ${shownName(raw2)}`);
-  return name ?? "";
-}
-function takesOf(raw2, w2, errs, lenient2) {
-  if (!Array.isArray(raw2) || raw2.length !== BOARD_TAKES) {
-    errs.push(`${w2} \u306F\u3001${BOARD_TAKES} \u3064\u306E\u30C6\u30A4\u30AF\u306E\u914D\u5217\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-    return [];
-  }
-  const ids = /* @__PURE__ */ new Set();
-  return raw2.flatMap((t, i) => {
-    const tw = `${w2}[${i}]`;
-    if (!isObj(t)) {
-      errs.push(`${tw} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-      return [];
-    }
-    if (!lenient2) {
-      for (const k of Object.keys(t))
-        if (!TAKE_KEYS.includes(k)) errs.push(unknownKey(tw, k, TAKE_KEYS, GEOMETRY));
-    }
-    const id = own(t, "id");
-    if (typeof id !== "string" || !BOARD_TAKE_ID.test(id)) errs.push(`${tw}.id \u306F\u3001\u82F1\u6570\u5B57 8 \u5B57\u307E\u3067\u306E\u8B58\u5225\u5B50`);
-    else if (ids.has(id)) errs.push(`${tw}.id \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
-    else ids.add(id);
-    const video = videoOf(own(t, "video"), `${tw}.video`, errs);
-    const asset = lenient2 ? assetOf(own(t, "asset"), "video") : null;
-    return [{ id: typeof id === "string" ? id : "", video, ...asset ? { asset } : {} }];
-  });
-}
-function mediaOf(f, w2, errs, lenient2) {
-  const image = own(f, "image");
-  const video = own(f, "video");
-  const takes = own(f, "takes");
-  const given = [image, video, takes].filter((v2) => v2 != null).length;
-  if (given === 0) errs.push(`${w2}.image \u304C\u5FC5\u8981\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u753B\u50CF\u306E\u540D\u524D\u3002\u52D5\u753B\u306F video \u304B takes\uFF09`);
-  else if (given > 1) errs.push(`${w2} \u306F\u3001image\u30FBvideo\u30FBtakes \u306E\u3069\u308C\u304B 1 \u3064\u3060\u3051\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-  else if (video != null) return { video: videoOf(video, `${w2}.video`, errs) };
-  else if (takes != null) return { takes: takesOf(takes, `${w2}.takes`, errs, lenient2) };
-  else {
-    const name = boardImageName(image);
-    if (name === null) errs.push(`${w2}.image: ${imageNameError(image)}: ${shownName(image)}`);
-    return { image: name ?? "" };
-  }
-  return {};
-}
-function secOf(f, w2, errs) {
-  const sec = own(f, "sec");
-  if (sec == null) return void 0;
-  if (own(f, "video") != null || own(f, "takes") != null) errs.push(`${w2}.sec \u306F\u3001image \u306E\u30D5\u30EC\u30FC\u30E0\u3060\u3051\u306B\u6307\u5B9A\u3067\u304D\u307E\u3059`);
-  else if (typeof sec !== "number" || !(sec >= BOARD_SEC_MIN && sec <= BOARD_SEC_MAX) || Math.abs(sec * 10 - Math.round(sec * 10)) > 1e-9)
-    errs.push(`${w2}.sec \u306F ${BOARD_SEC_MIN}\u301C${BOARD_SEC_MAX} \u306E\u79D2\uFF08\u5C0F\u6570 1 \u6841\u307E\u3067\uFF09`);
-  else return sec;
-  return void 0;
 }
 function normBoard(raw2, w2, errs, opts = {}) {
   const lenient2 = opts.lenient === true;
@@ -751,14 +613,6 @@ function normBoard(raw2, w2, errs, opts = {}) {
     if (typeof rawAspect === "string" && BOARD_ASPECTS.includes(rawAspect))
       aspect = rawAspect;
     else errs.push(`${w2}.aspect \u306F ${BOARD_ASPECTS.join(" / ")} \u306E\u3069\u308C\u304B`);
-  }
-  const rawMusic = own(raw2, "music");
-  let music;
-  if (rawMusic != null) {
-    const name = boardMusicName(rawMusic);
-    if (name === null)
-      errs.push(`${w2}.music: ${nameError(rawMusic, "mp3\u30FBm4a\u30FBwav", "100pct.mp3")}: ${shownName(rawMusic)}`);
-    else music = name;
   }
   const rawFrames = own(raw2, "frames");
   const frames = [];
@@ -788,27 +642,32 @@ function normBoard(raw2, w2, errs, opts = {}) {
         if (ids.has(id)) errs.push(`${fw}.id \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
         ids.add(id);
       }
-      const media = mediaOf(f, fw, errs, lenient2);
+      const rawImage = own(f, "image");
+      let image = "";
+      if (rawImage == null) errs.push(`${fw}.image \u304C\u5FC5\u8981\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u753B\u50CF\u306E\u540D\u524D\uFF09`);
+      else {
+        const name = boardImageName(rawImage);
+        if (name === null) errs.push(`${fw}.image: ${imageNameError(rawImage)}: ${shownName(rawImage)}`);
+        else image = name;
+      }
       const title = textOf(f, "title", BOARD_TITLE_MAX, fw, errs, true);
       const caption = textOf(f, "caption", BOARD_CAPTION_MAX, fw, errs);
       const note = textOf(f, "note", BOARD_NOTE_MAX, fw, errs);
       const change = textOf(f, "change", BOARD_CHANGE_MAX, fw, errs);
-      const sec = secOf(f, fw, errs);
-      const asset = lenient2 && !media.takes ? assetOf(own(f, "asset"), media.video ? "video" : "image") : null;
+      const asset = lenient2 ? assetOf(own(f, "asset")) : null;
       frames.push({
         id,
-        ...media,
+        image,
         title: title ?? "",
         ...caption ? { caption } : {},
         ...note ? { note } : {},
         ...change ? { change } : {},
-        ...sec !== void 0 ? { sec } : {},
         ...asset ? { asset } : {}
       });
     });
   }
   if (errs.length > before) return null;
-  const board = { aspect, ...music ? { music } : {}, frames };
+  const board = { aspect, frames };
   if (byteLength(serializeBoard(board)) > BOARD_JSON_MAX) {
     errs.push(`${w2} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08\u4FDD\u5B58\u3059\u308B\u5F62\u3067 ${BOARD_JSON_MAX / 1024}KB \u307E\u3067\uFF09`);
     return null;
@@ -830,50 +689,35 @@ function boardRefOf(board, ref) {
   const at3 = board.frames.findIndex((f2) => f2.id === ref.frame.id);
   const f = board.frames[at3];
   if (!f) return null;
-  const slots = slotsOf(f);
-  const given = ref.frame.video ?? ref.frame.image;
-  const slot = slots.find((s) => s.take === ref.frame.take) ?? slots.find((s) => s.name === given) ?? slots[0];
-  const kind = ref.frame.video !== void 0 ? "video" : ref.frame.image !== void 0 ? "image" : slot.kind;
   const title = Array.from(f.title).slice(0, BOARD_REF_TITLE_MAX).join("");
   const frame = {
     id: f.id,
-    [kind]: given ?? slot.name,
-    ...slot.take !== void 0 ? { take: slot.take } : {},
+    image: ref.frame.image ?? f.image,
     n: at3 + 1,
     title,
-    ...slot.asset ? { rev: slot.asset.rev } : {}
+    ...f.asset ? { rev: f.asset.rev } : {}
   };
-  return { frame, ...ref.at ? { at: ref.at } : {}, ...ref.marks?.length ? { marks: ref.marks } : {} };
+  return { frame, ...ref.marks?.length ? { marks: ref.marks } : {} };
 }
 var threadSeq = (id) => {
   const m = /^t(\d+)$/.exec(id);
   return m ? Number(m[1]) : null;
 };
 var boardSeq = (id) => threadSeq(id) ?? Number.MAX_SAFE_INTEGER;
-var isPointed = (a) => hasMarks(a) || !!a?.board?.at;
 function boardNo(threads, page, frameId, threadId) {
   const counted = threads.filter(
-    (t) => t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frameId && isPointed(t.anchor)
+    (t) => t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frameId && hasMarks(t.anchor)
   ).sort((a, b) => boardSeq(a.id) - boardSeq(b.id));
   const at3 = counted.findIndex((t) => t.id === threadId);
   return at3 < 0 ? null : at3 + 1;
 }
-var isFrameWide = (a) => !!a?.board && !a.board.marks?.length && !a.board.at && !a.quote && !a.sel && !a.rect;
+var isFrameWide = (a) => !!a?.board && !a.board.marks?.length && !a.quote && !a.sel && !a.rect;
 function sendsMarks(t) {
   const first = t.messages[0];
-  return t.origin === "user" && isPointed(t.anchor) && !t.resolved && first?.author === "user" && !first.sent;
+  return t.origin === "user" && hasMarks(t.anchor) && !t.resolved && first?.author === "user" && !first.sent;
 }
-var BOARD_FRAME_FIELDS = ["image", "video", "takes", "title", "caption", "note", "change", "sec"];
+var BOARD_FRAME_FIELDS = ["image", "title", "caption", "note", "change"];
 function diffBoards(prev, next) {
-  const mediaChanged = (a, b) => {
-    const before = slotsOf(a);
-    const after = slotsOf(b);
-    return before.length !== after.length || after.some((s) => {
-      const p = before.find((x2) => x2.take === s.take);
-      return !p || p.name !== s.name || !!p.asset && !!s.asset && p.asset.sha !== s.asset.sha;
-    });
-  };
-  const value = (f, k) => k === "takes" ? JSON.stringify(f.takes?.map((t) => [t.id, t.video])) : f[k];
   const counts = { kept: 0, added: 0, removed: 0, imageChanged: 0 };
   const frames = alignById(
     prev.frames.map((f) => f.id),
@@ -889,8 +733,8 @@ function diffBoards(prev, next) {
     }
     const a = prev.frames[pi];
     const b = next.frames[ni];
-    const fields = BOARD_FRAME_FIELDS.filter((k) => value(a, k) !== value(b, k));
-    const imageChanged = mediaChanged(a, b);
+    const fields = BOARD_FRAME_FIELDS.filter((k) => a[k] !== b[k]);
+    const imageChanged = a.image !== b.image || !!a.asset && !!b.asset && a.asset.sha !== b.asset.sha;
     counts.kept++;
     if (imageChanged) counts.imageChanged++;
     return { id, kind: fields.length ? "changed" : "same", fields, imageChanged, prev: pi, next: ni };
@@ -2029,12 +1873,12 @@ function seeds(codes, q2) {
   for (let i = 0; i + 1 < n; i++)
     pre[i + 1] = pre[i] + seen[gramKey(codes[i], codes[i + 1])];
   pre[n] = pre[n - 1];
-  const need2 = Math.max(1, Math.ceil(0.15 * (m - 1)));
+  const need = Math.max(1, Math.ceil(0.15 * (m - 1)));
   const picks = [];
   const last = Math.max(0, n - m);
   for (let i = 0; i <= last; i++) {
     const w2 = pre[Math.min(n, i + m - 1)] - pre[i];
-    if (w2 < need2) continue;
+    if (w2 < need) continue;
     const near = picks.find((p) => Math.abs(p.at - i) < m);
     if (near) {
       if (w2 > near.w) {
@@ -3861,8 +3705,8 @@ function plainOf(lexer, tokens) {
       parts.push(plainOf(lexer, t.tokens).replace(ALERT_MARKER, ""));
     } else if (t.type === "list") for (const item of t.items) parts.push(plainOf(lexer, item.tokens));
     else if (t.type === "table") {
-      const table3 = t;
-      for (const cell of [...table3.header, ...table3.rows.flat()]) parts.push(inline(cell.text));
+      const table2 = t;
+      for (const cell of [...table2.header, ...table2.rows.flat()]) parts.push(inline(cell.text));
     }
   }
   return flat(parts.join(" ").replace(/&(?:amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m));
@@ -4248,9 +4092,9 @@ function whereOfHtml(idx, a, version2, hints = []) {
   if (!hits) return null;
   let scoped = false;
   if (el) {
-    const inside2 = hits.filter((h) => h >= el.cFrom && h + quote.length <= el.cTo);
-    if (inside2.length) {
-      hits = inside2;
+    const inside = hits.filter((h) => h >= el.cFrom && h + quote.length <= el.cTo);
+    if (inside.length) {
+      hits = inside;
       scoped = true;
     }
   }
@@ -4388,26 +4232,6 @@ function setBoardRef(anchor2, ref) {
   Object.assign(anchor2, NO_TEXT2);
   anchor2.board = ref;
 }
-function normAt(v2, marked2, w2, errs) {
-  if (v2 == null) return void 0;
-  const o = isObj(v2) ? v2 : {};
-  const frameNo = (k) => int(own2(o, k), 0, BOARD_VIDEO_MAX_FRAMES - 1);
-  const from = frameNo("from");
-  const to = own2(o, "to") == null ? void 0 : frameNo("to");
-  const mark = own2(o, "mark") == null ? void 0 : frameNo("mark");
-  if (from === null || to === null || mark === null || to !== void 0 && to <= from || // 区間がないのに、`from` と違う印のコマ：どちらのコマか決められない
-  marked2 && to === void 0 && mark !== void 0 && mark !== from) {
-    errs.push(
-      `${w2} \u304C\u4E0D\u6B63\u3067\u3059\uFF08{ from, to?, mark? }\u3002\u30B3\u30DE\u756A\u53F7\u306F 0 \u59CB\u307E\u308A\u306E\u6574\u6570\u30FBto \u306F from \u3088\u308A\u5F8C\u30FBmark \u306F\u533A\u9593\u304C\u3042\u308B\u3068\u304D\u3060\u3051\uFF09`
-    );
-    return null;
-  }
-  return {
-    from,
-    ...to !== void 0 ? { to } : {},
-    ...marked2 && mark !== void 0 && mark !== from ? { mark } : {}
-  };
-}
 function normBoardRef(v2, ctx) {
   const errs = ctx?.errs ?? [];
   const w2 = ctx?.w ?? "anchor.board";
@@ -4417,69 +4241,43 @@ function normBoardRef(v2, ctx) {
     return null;
   }
   const rawFrame = own2(v2, "frame");
-  const f = isObj(rawFrame) ? rawFrame : {};
-  const id = own2(f, "id");
-  const rawImage = own2(f, "image");
-  const rawVideo = own2(f, "video");
-  const take = own2(f, "take");
+  const id = rawFrame && typeof rawFrame === "object" ? own2(rawFrame, "id") : void 0;
+  const rawImage = rawFrame && typeof rawFrame === "object" ? own2(rawFrame, "image") : void 0;
+  const image = boardImageName(rawImage);
   if (typeof id !== "string" || !BOARD_ID.test(id)) errs.push(`${w2}.frame.id \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u30DC\u30FC\u30C9\u306E\u30D5\u30EC\u30FC\u30E0\u306E id\uFF09`);
-  let media = null;
-  if (rawImage != null && rawVideo != null)
-    errs.push(`${w2}.frame \u306F\u3001image \u304B video \u306E\u3001\u3069\u3061\u3089\u304B 1 \u3064\u3060\u3051\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-  else if (rawVideo != null) {
-    const video = boardVideoName(rawVideo);
-    if (video === null) errs.push(`${w2}.frame.video \u304C\u4E0D\u6B63\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u3001\u52D5\u753B\u306E\u540D\u524D\uFF09`);
-    else media = { video };
-  } else {
-    const image = boardImageName(rawImage);
-    if (image !== null) media = { image };
-    else
-      errs.push(
-        typeof rawImage === "string" && rawImage.includes("%") ? `${w2}.frame.image \u304C\u4E0D\u6B63\u3067\u3059: ${imageNameError(rawImage)}` : `${w2}.frame.image \u304C\u4E0D\u6B63\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u3001\u753B\u50CF\u306E\u540D\u524D\uFF09`
-      );
-  }
-  if (take != null && !(typeof take === "string" && BOARD_TAKE_ID.test(take) && rawVideo != null))
-    errs.push(`${w2}.frame.take \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u52D5\u753B\u306E\u3001\u30C6\u30A4\u30AF\u306E id\uFF09`);
+  if (image === null)
+    errs.push(
+      typeof rawImage === "string" && rawImage.includes("%") ? `${w2}.frame.image \u304C\u4E0D\u6B63\u3067\u3059: ${imageNameError(rawImage)}` : `${w2}.frame.image \u304C\u4E0D\u6B63\u3067\u3059\uFF08assets/ \u306E\u4E2D\u306E\u3001\u753B\u50CF\u306E\u540D\u524D\uFF09`
+    );
   const marks = normMarks(own2(v2, "marks"), `${w2}.marks`, errs);
-  const at3 = normAt(own2(v2, "at"), !!marks?.length, `${w2}.at`, errs);
-  if (errs.length > before || typeof id !== "string" || media === null || !marks) return null;
+  if (errs.length > before || typeof id !== "string" || image === null || !marks) return null;
+  const f = rawFrame;
   const n = int(own2(f, "n"), 1, 999);
   const rev = int(own2(f, "rev"), 1, 9999);
   const title = hint(own2(f, "title"), BOARD_REF_TITLE_MAX);
   const frame = {
     id,
-    ...media,
-    ...typeof take === "string" ? { take } : {},
+    image,
     ...n !== null ? { n } : {},
     ...title ? { title } : {},
     ...rev !== null ? { rev } : {}
   };
-  return { frame, ...at3 ? { at: at3 } : {}, ...marks.length ? { marks } : {} };
+  return { frame, ...marks.length ? { marks } : {} };
 }
 function normBoardAnchor(v2, w2, errs) {
   const before = errs.length;
-  if (!isObj(v2)) {
+  if (!v2 || typeof v2 !== "object" || Array.isArray(v2)) {
     errs.push(`${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
     return null;
   }
-  const unknownKeys = (o, path22, keys) => {
-    for (const k of Object.keys(o))
-      if (!keys.includes(k))
-        errs.push(`${path22}.${flat(reveal(k)).slice(0, 40)} \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF08\u4F7F\u3048\u308B\u30AD\u30FC\uFF1A${keys.join("\u30FB")}\uFF09`);
-  };
-  unknownKeys(v2, w2, ["frame", "at", "marks"]);
+  for (const k of Object.keys(v2))
+    if (k !== "frame" && k !== "marks")
+      errs.push(`${w2}.${flat(reveal(k)).slice(0, 40)} \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF08\u4F7F\u3048\u308B\u30AD\u30FC\uFF1Aframe\u30FBmarks\uFF09`);
   const frame = own2(v2, "frame");
-  const id = isObj(frame) ? own2(frame, "id") : void 0;
-  const take = isObj(frame) ? own2(frame, "take") : void 0;
+  const id = frame && typeof frame === "object" && !Array.isArray(frame) ? own2(frame, "id") : void 0;
   if (typeof id !== "string" || !BOARD_ID.test(id)) errs.push(`${w2}.frame.id \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u30DC\u30FC\u30C9\u306E\u30D5\u30EC\u30FC\u30E0\u306E id\uFF09`);
-  if (take != null && !(typeof take === "string" && BOARD_TAKE_ID.test(take)))
-    errs.push(`${w2}.frame.take \u304C\u4E0D\u6B63\u3067\u3059\uFF08\u30C6\u30A4\u30AF\u306E id\uFF09`);
   const marks = normMarks(own2(v2, "marks"), `${w2}.marks`, errs, { ai: true });
-  const rawAt = own2(v2, "at");
-  if (isObj(rawAt)) unknownKeys(rawAt, `${w2}.at`, ["from", "to", "mark"]);
-  const at3 = normAt(rawAt, !!marks?.length, `${w2}.at`, errs);
-  if (errs.length > before || typeof id !== "string" || !marks) return null;
-  return { id, ...typeof take === "string" ? { take } : {}, ...at3 ? { at: at3 } : {}, marks };
+  return errs.length > before || typeof id !== "string" || !marks ? null : { id, marks };
 }
 var boardConflict = (o) => {
   if (o.board == null) return null;
@@ -4646,7 +4444,7 @@ function normAnswer(ask, a) {
 
 // src/server/boardImages.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
-var import_node_fs3 = __toESM(require("node:fs"), 1);
+var import_node_fs2 = __toESM(require("node:fs"), 1);
 var import_node_path2 = __toESM(require("node:path"), 1);
 
 // src/server/imageSize.ts
@@ -4708,595 +4506,108 @@ function imageSize(b, kind) {
   }
 }
 
-// src/server/mp4.ts
-var import_node_fs2 = __toESM(require("node:fs"), 1);
-var MOOV_MAX_BYTES = 16 * 1024 * 1024;
-var BOXES_MAX = 1e3;
-var BROKEN = "MP4\uFF0FMOV \u3068\u3057\u3066\u8AAD\u3081\u307E\u305B\u3093\uFF08\u58CA\u308C\u3066\u3044\u308B\u304B\u3001\u9014\u4E2D\u3067\u5207\u308C\u3066\u3044\u307E\u3059\uFF09";
-var FRAGMENTED = "fragmented MP4 \u306F\u4F7F\u3048\u307E\u305B\u3093";
-var EDITS = "\u7DE8\u96C6\u30EA\u30B9\u30C8\uFF08edit list\uFF09\u304C\u8907\u6570\u3042\u308B\u304B\u3001\u7A7A\u306E\u533A\u9593\u304C\u3042\u308A\u307E\u3059";
-var VFR = "\u30B3\u30DE\u306E\u9593\u9694\u304C\u4E00\u5B9A\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08VFR\uFF09";
-var Reject = class extends Error {
-};
-var reject = (reason = BROKEN) => {
-  throw new Reject(reason);
-};
-function boxHead(head, rest) {
-  if (rest < 8) reject();
-  let size2 = head.readUInt32BE(0);
-  let header = 8;
-  if (size2 === 0) size2 = rest;
-  else if (size2 === 1) {
-    if (rest < 16) reject();
-    size2 = head.readUInt32BE(8) * 2 ** 32 + head.readUInt32BE(12);
-    header = 16;
-  }
-  if (size2 < header || size2 > rest) reject();
-  return { type: head.toString("latin1", 4, 8), size: size2, header };
-}
-function children(buf, start, end) {
-  const out2 = [];
-  for (let pos = start; pos < end; ) {
-    if (out2.length === BOXES_MAX) reject();
-    const b = boxHead(buf.subarray(pos, pos + 16), end - pos);
-    out2.push({ type: b.type, start: pos + b.header, end: pos + b.size });
-    pos += b.size;
-  }
-  return out2;
-}
-var find = (boxes, type) => boxes.find((b) => b.type === type);
-var need = (boxes, type) => find(boxes, type) ?? reject();
-var inside = (buf, box) => children(buf, box.start, box.end);
-function payload(buf, box, min) {
-  if (box.end - box.start < min) reject();
-  return buf.subarray(box.start, box.end);
-}
-function table(buf, box, entryBytes) {
-  const p = payload(buf, box, 8);
-  const count = p.readUInt32BE(4);
-  if (count * entryBytes(p[0]) > p.length - 8) reject();
-  return { p, count, version: p[0] };
-}
-function videoTrack(buf, tk, md) {
-  const tkhd = need(tk, "tkhd");
-  const matrix = payload(buf, tkhd, 1)[0] === 1 ? 52 : 40;
-  const t = payload(buf, tkhd, matrix + 44);
-  let w2 = Math.round(t.readUInt32BE(matrix + 36) / 65536);
-  let h = Math.round(t.readUInt32BE(matrix + 40) / 65536);
-  if (t.readInt32BE(matrix) === 0 && t.readInt32BE(matrix + 16) === 0) [w2, h] = [h, w2];
-  if (w2 < 1 || h < 1) reject();
-  const mdhd = need(md, "mdhd");
-  const at3 = payload(buf, mdhd, 1)[0] === 1 ? 20 : 12;
-  const timescale = payload(buf, mdhd, at3 + 4).readUInt32BE(at3);
-  if (timescale === 0) reject();
-  const stbl = inside(buf, need(inside(buf, need(md, "minf")), "stbl"));
-  const stsd = need(stbl, "stsd");
-  const described = payload(buf, stsd, 8).readUInt32BE(4);
-  const entries = children(buf, stsd.start + 8, stsd.end);
-  if (described === 0 || described !== entries.length) reject();
-  if (entries.some((e) => e.type !== "avc1" && e.type !== "avc3"))
-    reject("\u6620\u50CF\u306E\u30B3\u30FC\u30C7\u30C3\u30AF\u304C H.264\uFF08avc1\u30FBavc3\uFF09\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
-  const stts = table(buf, need(stbl, "stts"), () => 8);
-  if (stts.count === 0) reject(FRAGMENTED);
-  let n = 0;
-  for (let i = 0; i < stts.count; i++) {
-    n += stts.p.readUInt32BE(8 + i * 8);
-    if (n > BOARD_VIDEO_MAX_FRAMES) reject(`\u30B3\u30DE\u304C\u591A\u3059\u304E\u307E\u3059\uFF08${BOARD_VIDEO_MAX_FRAMES} \u30B3\u30DE\u307E\u3067\uFF09`);
-  }
-  if (n < 2) reject("\u30B3\u30DE\u304C 2 \u3064\u4EE5\u4E0A\u3042\u308B\u6620\u50CF\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
-  const pts = new Float64Array(n);
-  let k = 0;
-  let dts = 0;
-  for (let i = 0; i < stts.count; i++) {
-    const count = stts.p.readUInt32BE(8 + i * 8);
-    const delta = stts.p.readUInt32BE(12 + i * 8);
-    for (let j = 0; j < count; j++, dts += delta) pts[k++] = dts;
-  }
-  const cttsBox = find(stbl, "ctts");
-  if (cttsBox) {
-    const ctts = table(buf, cttsBox, () => 8);
-    let s = 0;
-    for (let i = 0; i < ctts.count; i++) {
-      const count = ctts.p.readUInt32BE(8 + i * 8);
-      const offset = ctts.p.readInt32BE(12 + i * 8);
-      if (s + count > n) reject();
-      for (let j = 0; j < count; j++) pts[s++] += offset;
-    }
-  }
-  pts.sort();
-  let mediaTime = 0;
-  const edts = find(tk, "edts");
-  const elstBox = edts && find(inside(buf, edts), "elst");
-  if (elstBox) {
-    const elst = table(buf, elstBox, (version2) => version2 === 1 ? 20 : 12);
-    if (elst.count > 1) reject(EDITS);
-    if (elst.count === 1) {
-      mediaTime = elst.version === 1 ? Number(elst.p.readBigInt64BE(16)) : elst.p.readInt32BE(12);
-      if (mediaTime === -1) reject(EDITS);
-    }
-  }
-  const first = pts[0];
-  const span = pts[n - 1] - first;
-  const step = span / (n - 1);
-  if (step <= 0) reject(VFR);
-  if (Math.abs(first - mediaTime) >= 0.5 * step)
-    reject("\u5148\u982D\u306E\u30B3\u30DE\u306E\u8868\u793A\u6642\u523B\u304C 0 \u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08B \u30D5\u30EC\u30FC\u30E0\u304C\u3042\u308B\u306E\u306B edit list \u304C\u306A\u3044\u3001\u306A\u3069\uFF09");
-  for (let i = 1; i < n; i++) if (Math.abs(pts[i] - first - i * step) >= 0.45 * step) reject(VFR);
-  const fps = Math.round((n - 1) * timescale / span * 1e6) / 1e6;
-  if (!(fps > 0 && fps <= 1e3)) reject();
-  return { w: w2, h, fps, frames: n };
-}
-function movieInfo(moov) {
-  const boxes = children(moov, 0, moov.length);
-  if (find(boxes, "mvex")) reject(FRAGMENTED);
-  for (const trak of boxes) {
-    if (trak.type !== "trak") continue;
-    const tk = inside(moov, trak);
-    const mdia = find(tk, "mdia");
-    if (!mdia) continue;
-    const md = inside(moov, mdia);
-    const hdlr = find(md, "hdlr");
-    if (hdlr && payload(moov, hdlr, 12).toString("latin1", 8, 12) === "vide") return videoTrack(moov, tk, md);
-  }
-  return reject("\u6620\u50CF\u306E\u30C8\u30E9\u30C3\u30AF\u304C\u3042\u308A\u307E\u305B\u3093");
-}
-function readExact(fd, into, length, position) {
-  for (let done = 0; done < length; ) {
-    const got = import_node_fs2.default.readSync(fd, into, done, length - done, position + done);
-    if (got === 0) reject();
-    done += got;
-  }
-}
-function parseMp4(fd, size2) {
-  try {
-    const head = Buffer.alloc(16);
-    let moov = null;
-    let mdat = false;
-    for (let pos = 0, count = 0; pos < size2; count++) {
-      if (count === BOXES_MAX) reject();
-      readExact(fd, head, Math.min(16, size2 - pos), pos);
-      const box = boxHead(head, size2 - pos);
-      if (box.type === "mdat") mdat = true;
-      else if (box.type === "moov" && !moov) {
-        const length = box.size - box.header;
-        if (length > MOOV_MAX_BYTES) reject(`moov \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${MOOV_MAX_BYTES / 1024 / 1024}MB \u307E\u3067\uFF09`);
-        moov = Buffer.alloc(length);
-        readExact(fd, moov, length, pos + box.header);
-      }
-      pos += box.size;
-    }
-    if (!moov || !mdat) return BROKEN;
-    return movieInfo(moov);
-  } catch (e) {
-    if (e instanceof Reject) return e.message;
-    throw e;
-  }
-}
-
 // src/server/boardImages.ts
 var HASH_LEN = 16;
-var HASH_CHUNK_BYTES = 1024 * 1024;
-var VIDEO_FIX = "\u76F4\u3057\u65B9\uFF1Affmpeg -i in -c:v libx264 -pix_fmt yuv420p -r 24 -fps_mode cfr -c:a aac -movflags +faststart out.mp4";
-var tooBig = (max) => `${max / 1024 / 1024}MB \u3092\u8D85\u3048\u3066\u3044\u307E\u3059`;
-function inspectImage(name, { file: file2, st: st2 }) {
-  if (st2.size > BOARD_IMAGE_MAX_BYTES) return tooBig(BOARD_IMAGE_MAX_BYTES);
+function inspect(file2, st2) {
+  if (st2.size > BOARD_IMAGE_MAX_BYTES) return `${BOARD_IMAGE_MAX_BYTES / 1024 / 1024}MB \u3092\u8D85\u3048\u3066\u3044\u307E\u3059`;
   let buf;
   try {
-    buf = import_node_fs3.default.readFileSync(file2);
+    buf = import_node_fs2.default.readFileSync(file2);
   } catch {
     return "\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093";
   }
-  if (buf.length > BOARD_IMAGE_MAX_BYTES) return tooBig(BOARD_IMAGE_MAX_BYTES);
+  if (buf.length > BOARD_IMAGE_MAX_BYTES) return `${BOARD_IMAGE_MAX_BYTES / 1024 / 1024}MB \u3092\u8D85\u3048\u3066\u3044\u307E\u3059`;
   const kind = sniffImage(buf);
   if (!kind) return "\u753B\u50CF\u306E\u5F62\u5F0F\u304C\u8AAD\u3081\u307E\u305B\u3093\uFF08png\u30FBjpeg\u30FBgif\u30FBwebp \u3060\u3051\u3002SVG \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF09";
   const size2 = imageSize(buf, kind);
   if (!size2) return "\u753B\u50CF\u306E\u5927\u304D\u3055\u3092\u8AAD\u3081\u307E\u305B\u3093";
   if (Math.max(size2.w, size2.h) > BOARD_IMAGE_MAX_SIDE || size2.w * size2.h > BOARD_IMAGE_MAX_PIXELS)
     return `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08\u9577\u3044\u8FBA ${BOARD_IMAGE_MAX_SIDE}px\u30FB${BOARD_IMAGE_MAX_PIXELS / 1e4} \u4E07\u753B\u7D20\u307E\u3067\u3002${size2.w}\xD7${size2.h}\uFF09`;
-  if (kind !== imageExtKind(name)) return "\u753B\u50CF\u306E\u5F62\u5F0F\u304C\u3001\u62E1\u5F35\u5B50\u3068\u5408\u3044\u307E\u305B\u3093";
-  return { ...size2, sha: import_node_crypto.default.createHash("sha256").update(buf).digest("hex").slice(0, HASH_LEN) };
-}
-function hashOf(fd) {
-  const hash2 = import_node_crypto.default.createHash("sha256");
-  const chunk = Buffer.allocUnsafe(HASH_CHUNK_BYTES);
-  for (let pos = 0; ; ) {
-    const got = import_node_fs3.default.readSync(fd, chunk, 0, chunk.length, pos);
-    if (got === 0) return hash2.digest("hex").slice(0, HASH_LEN);
-    hash2.update(chunk.subarray(0, got));
-    pos += got;
-  }
-}
-function withFile(file2, read) {
-  try {
-    const fd = import_node_fs3.default.openSync(file2, "r");
-    try {
-      return read(fd);
-    } finally {
-      import_node_fs3.default.closeSync(fd);
-    }
-  } catch {
-    return "\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093";
-  }
-}
-function headOf(fd) {
-  const head = Buffer.alloc(12);
-  import_node_fs3.default.readSync(fd, head, 0, head.length, 0);
-  return head;
-}
-var isFtyp = (head) => head.toString("latin1", 4, 8) === "ftyp";
-function inspectVideo({ file: file2, st: st2 }) {
-  if (st2.size > BOARD_VIDEO_MAX_BYTES) return tooBig(BOARD_VIDEO_MAX_BYTES);
-  return withFile(file2, (fd) => {
-    if (!isFtyp(headOf(fd))) return `MP4\uFF0FMOV \u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002${VIDEO_FIX}`;
-    const info = parseMp4(fd, st2.size);
-    return typeof info === "string" ? `${info}\u3002${VIDEO_FIX}` : { ...info, sha: hashOf(fd) };
-  });
-}
-var MUSIC_HEADS = {
-  mp3: (h) => h.toString("latin1", 0, 3) === "ID3" || h[0] === 255 && (h[1] & 224) === 224 && (h[1] & 6) !== 0,
-  m4a: isFtyp,
-  wav: (h) => h.toString("latin1", 0, 4) === "RIFF" && h.toString("latin1", 8, 12) === "WAVE"
-};
-function musicError(name, { file: file2, st: st2 }) {
-  if (st2.size > BOARD_MUSIC_MAX_BYTES) return tooBig(BOARD_MUSIC_MAX_BYTES);
-  const matches2 = MUSIC_HEADS[name.slice(name.lastIndexOf(".") + 1).toLowerCase()];
-  const ok = withFile(file2, (fd) => matches2?.(headOf(fd)) === true);
-  if (typeof ok === "string") return ok;
-  return ok ? null : "\u97F3\u697D\u306E\u5F62\u5F0F\u304C\u8AAD\u3081\u306A\u3044\u304B\u3001\u62E1\u5F35\u5B50\u3068\u5408\u3044\u307E\u305B\u3093\uFF08mp3\u30FBm4a\u30FBwav\uFF09";
-}
-function versionOf(prev, slot, sha) {
-  const before = prev.find((s) => s.take === slot.take);
-  const same = prev.find((s) => s.name === slot.name && s.asset) ?? (before?.asset?.sha === sha ? before : void 0);
-  if (same?.asset) return { rev: same.asset.rev, hist: same.asset.hist };
-  if (!before?.asset) return { rev: 1, hist: [] };
-  const { hist, ...old } = before.asset;
-  return {
-    rev: old.rev + 1,
-    hist: [{ [before.kind]: before.name, ...old }, ...hist].slice(0, BOARD_HIST_MAX)
-  };
+  return { ...size2, sha: import_node_crypto.default.createHash("sha256").update(buf).digest("hex").slice(0, HASH_LEN), kind };
 }
 function deriveBoard(board, prev, known, assetsDir, w2, errs, missingOk = false) {
   const before = errs.length;
-  const locate = (name, where) => {
-    const file2 = import_node_path2.default.join(assetsDir, name);
+  const where = (i) => `${w2}.frames[${i}].image`;
+  const found = /* @__PURE__ */ new Map();
+  let total = 0;
+  board.frames.forEach((f, i) => {
+    if (found.has(f.image)) return;
+    const file2 = import_node_path2.default.join(assetsDir, f.image);
     let st2 = null;
     try {
-      st2 = import_node_fs3.default.lstatSync(file2);
+      st2 = import_node_fs2.default.lstatSync(file2);
     } catch {
     }
     if (!st2) {
-      if (!missingOk) errs.push(`${where}: assets/${shownName(name)} \u304C\u3042\u308A\u307E\u305B\u3093`);
-      return null;
+      if (!missingOk) errs.push(`${where(i)}: assets/${shownName(f.image)} \u304C\u3042\u308A\u307E\u305B\u3093`);
+      return;
     }
     if (!st2.isFile()) {
       errs.push(
-        `${where}: assets/${shownName(name)} \u306F\u3001\u3075\u3064\u3046\u306E\u30D5\u30A1\u30A4\u30EB\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u30B7\u30F3\u30DC\u30EA\u30C3\u30AF\u30EA\u30F3\u30AF\u30FB\u30D5\u30A9\u30EB\u30C0\u306F\u4F7F\u3048\u307E\u305B\u3093\uFF09`
+        `${where(i)}: assets/${shownName(f.image)} \u306F\u3001\u3075\u3064\u3046\u306E\u30D5\u30A1\u30A4\u30EB\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u30B7\u30F3\u30DC\u30EA\u30C3\u30AF\u30EA\u30F3\u30AF\u30FB\u30D5\u30A9\u30EB\u30C0\u306F\u4F7F\u3048\u307E\u305B\u3093\uFF09`
       );
-      return null;
+      return;
     }
-    return { file: file2, st: st2 };
-  };
-  const whereOf2 = (i, slot, j) => slot.take === void 0 ? `${w2}.frames[${i}].${slot.kind}` : `${w2}.frames[${i}].takes[${j}].video`;
-  const found = /* @__PURE__ */ new Map();
-  const total = { image: 0, video: 0 };
-  board.frames.forEach((f, i) => {
-    slotsOf(f).forEach((slot, j) => {
-      if (found.has(slot.name)) return;
-      const hit = locate(slot.name, whereOf2(i, slot, j));
-      if (!hit) return;
-      found.set(slot.name, hit);
-      total[slot.kind] += hit.st.size;
-    });
+    found.set(f.image, { file: file2, st: st2 });
+    total += st2.size;
   });
-  const music = board.music === void 0 ? null : locate(board.music, `${w2}.music`);
-  if (total.image > BOARD_IMAGE_TOTAL_MAX_BYTES)
+  if (total > BOARD_IMAGE_TOTAL_MAX_BYTES) {
     errs.push(`${w2}.frames: \u753B\u50CF\u306E\u5408\u8A08\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${BOARD_IMAGE_TOTAL_MAX_BYTES / 1024 / 1024}MB \u307E\u3067\uFF09`);
-  if (total.video > BOARD_VIDEO_TOTAL_MAX_BYTES)
-    errs.push(`${w2}.frames: \u52D5\u753B\u306E\u5408\u8A08\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${BOARD_VIDEO_TOTAL_MAX_BYTES / 1024 / 1024}MB \u307E\u3067\uFF09`);
-  if (total.image > BOARD_IMAGE_TOTAL_MAX_BYTES || total.video > BOARD_VIDEO_TOTAL_MAX_BYTES) return null;
-  if (music) {
-    const reason = musicError(board.music, music);
-    if (reason) errs.push(`${w2}.music: ${reason}\uFF08${shownName(board.music)}\uFF09`);
+    return null;
   }
   const prevById = new Map((prev?.frames ?? []).map((f) => [f.id, f]));
-  const inspected = /* @__PURE__ */ new Map();
-  const assetFor = (slot, prevSlots, where) => {
-    const hit = found.get(slot.name);
-    if (!hit) return null;
-    let info = inspected.get(slot.name);
-    if (info === void 0) {
-      info = slot.kind === "image" ? inspectImage(slot.name, hit) : inspectVideo(hit);
-      inspected.set(slot.name, info);
+  const frames = [];
+  board.frames.forEach((f, i) => {
+    const hit = found.get(f.image);
+    if (!hit) {
+      frames.push(f);
+      return;
     }
+    const info = inspect(hit.file, hit.st);
     if (typeof info === "string") {
-      errs.push(`${where}: ${info}\uFF08${shownName(slot.name)}\uFF09`);
-      return null;
+      errs.push(`${where(i)}: ${info}\uFF08${shownName(f.image)}\uFF09`);
+      frames.push(f);
+      return;
     }
-    const was = known.get(slot.name);
+    if (info.kind !== imageExtKind(f.image)) {
+      errs.push(`${where(i)}: \u753B\u50CF\u306E\u5F62\u5F0F\u304C\u3001\u62E1\u5F35\u5B50\u3068\u5408\u3044\u307E\u305B\u3093\uFF08${shownName(f.image)}\uFF09`);
+      frames.push(f);
+      return;
+    }
+    const was = known.get(f.image);
     if (was !== void 0 && was !== info.sha) {
       errs.push(
-        `${where}: \u524D\u306E\u7248\u304B\u3089\u3001\u540C\u3058\u540D\u524D\u3067\u4E2D\u8EAB\u304C\u5909\u308F\u3063\u3066\u3044\u307E\u3059\u3002\u65B0\u3057\u3044\u540D\u524D\u3067\u4FDD\u5B58\u3057\u3066\u304F\u3060\u3055\u3044\uFF08${shownName(slot.name)}\uFF09`
+        `${where(i)}: \u524D\u306E\u7248\u304B\u3089\u3001\u540C\u3058\u540D\u524D\u3067\u4E2D\u8EAB\u304C\u5909\u308F\u3063\u3066\u3044\u307E\u3059\u3002\u65B0\u3057\u3044\u540D\u524D\u3067\u4FDD\u5B58\u3057\u3066\u304F\u3060\u3055\u3044\uFF08${shownName(f.image)}\uFF09`
       );
-      return null;
+      frames.push(f);
+      return;
     }
-    const { rev, hist } = versionOf(prevSlots, slot, info.sha);
-    if (rev > 9999) errs.push(`${where}: ${slot.kind === "image" ? "\u753B\u50CF" : "\u52D5\u753B"}\u306E\u7248\u304C\u4E0A\u9650\uFF089999\uFF09\u3092\u8D85\u3048\u307E\u3059`);
-    return {
-      w: info.w,
-      h: info.h,
-      sha: info.sha,
-      rev,
-      ...info.fps === void 0 ? {} : { fps: info.fps, frames: info.frames },
-      hist
-    };
-  };
-  const frames = board.frames.map((f, i) => {
-    const old = prevById.get(f.id);
-    const prevSlots = old ? slotsOf(old) : [];
-    const assets = slotsOf(f).map((slot, j) => assetFor(slot, prevSlots, whereOf2(i, slot, j)));
-    if (f.takes)
-      return {
-        ...f,
-        takes: f.takes.map((t, j) => {
-          const asset2 = assets[j];
-          return asset2 ? { ...t, asset: asset2 } : t;
-        })
-      };
-    const asset = assets[0];
-    return asset ? { ...f, asset } : f;
+    const old = prevById.get(f.id)?.asset;
+    let rev = 1;
+    let hist = [];
+    if (old) {
+      if (old.sha === info.sha) {
+        rev = old.rev;
+        hist = old.hist;
+      } else {
+        rev = old.rev + 1;
+        const prevFrame = prevById.get(f.id);
+        hist = [{ image: prevFrame.image, w: old.w, h: old.h, sha: old.sha, rev: old.rev }, ...old.hist].slice(
+          0,
+          BOARD_HIST_MAX
+        );
+      }
+    }
+    if (rev > 9999) errs.push(`${where(i)}: \u753B\u50CF\u306E\u7248\u304C\u4E0A\u9650\uFF089999\uFF09\u3092\u8D85\u3048\u307E\u3059`);
+    frames.push({ ...f, asset: { w: info.w, h: info.h, sha: info.sha, rev, hist } });
   });
   if (errs.length > before) return null;
-  const out2 = { aspect: board.aspect, ...board.music === void 0 ? {} : { music: board.music }, frames };
+  const out2 = { aspect: board.aspect, frames };
   if (byteLength(serializeBoard(out2)) > BOARD_JSON_MAX) {
     errs.push(`${w2} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08\u4FDD\u5B58\u3059\u308B\u5F62\u3067 ${BOARD_JSON_MAX / 1024}KB \u307E\u3067\uFF09`);
     return null;
   }
   return out2;
-}
-
-// src/server/boardRules.ts
-var import_node_fs4 = __toESM(require("node:fs"), 1);
-var import_node_path3 = __toESM(require("node:path"), 1);
-
-// src/server/image.ts
-var import_node_crypto2 = __toESM(require("node:crypto"), 1);
-var IMG_NAME_RE = /^c-[0-9a-f]{16}\.(png|jpg|gif|webp)$/;
-function decodeImage(data) {
-  if (typeof data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(data))
-    throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
-  const buf = Buffer.from(data, "base64");
-  if (!buf.length) throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
-  if (buf.length > IMG_MAX_BYTES) throw new HttpError(400, `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${IMG_MAX_MB}MB \u307E\u3067\uFF09`);
-  const ext = sniffImage(buf);
-  if (!ext) throw new HttpError(400, "\u753B\u50CF\u306F\u3001png\u30FBjpeg\u30FBgif\u30FBwebp \u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059");
-  const name = `c-${import_node_crypto2.default.createHash("sha256").update(buf).digest("hex").slice(0, 16)}.${ext}`;
-  return { buf, name };
-}
-
-// src/server/boardRules.ts
-function loneUnsentNote(t, page, text) {
-  const m = t.messages[0];
-  return t.page === page && t.origin === "user" && t.messages.length === 1 && m?.author === "user" && !m.sent && !m.images?.length && m.text === text;
-}
-function sameFrameComment(t, page, a, text) {
-  return loneUnsentNote(t, page, text) && (!t.resolved || boardLabelOfText(text) === "ok") && !!t.anchor && isFrameWide(t.anchor) && t.anchor.board?.frame.id === a.board?.frame.id && !!a.board && !!t.anchor.board && refMedia(t.anchor.board.frame) === refMedia(a.board.frame);
-}
-function atProblem(slot, at3, marked2, w2) {
-  if (!at3) return slot.kind === "video" && marked2 ? `${w2}.at \u304C\u5FC5\u8981\u3067\u3059\uFF08\u52D5\u753B\u3078\u306E\u5370\u306F\u3001\u30B3\u30DE\u3092\u6307\u5B9A\u3057\u307E\u3059\uFF09` : null;
-  if (slot.kind === "image") return `${w2}.at \u306F\u3001\u52D5\u753B\u306E\u30B3\u30E1\u30F3\u30C8\u306B\u3060\u3051\u6307\u5B9A\u3067\u304D\u307E\u3059`;
-  const frames = slot.asset?.frames;
-  if (frames === void 0) return `${w2}.at \u306F\u6307\u5B9A\u3067\u304D\u307E\u305B\u3093\uFF08\u3053\u306E\u52D5\u753B\u306E\u7D20\u6750\u304C\u3001\u307E\u3060\u3042\u308A\u307E\u305B\u3093\uFF09`;
-  return Math.max(at3.from, at3.to ?? 0, at3.mark ?? 0) < frames ? null : `${w2}.at \u306E\u30B3\u30DE\u756A\u53F7\u306F\u30010 \u4EE5\u4E0A ${frames} \u672A\u6E80\u306B\u3057\u3066\u304F\u3060\u3055\u3044`;
-}
-var FRAME_STATUSES = ["review", "redo", "adopted"];
-var snapshot = (status, take, media) => ({
-  status,
-  ...take !== void 0 ? { take } : {},
-  ...media !== void 0 ? { media } : {}
-});
-var isDefault = (s) => s.status === "review" && s.take === void 0 && s.media === void 0;
-function storedState(current, sent) {
-  const last = sent && !isDefault(sent) ? sent : void 0;
-  return isDefault(current) && !last ? null : { ...current, ...last ? { sent: last } : {} };
-}
-var framesOf = (th, page) => th.frames && Object.hasOwn(th.frames, page) ? th.frames[page] : void 0;
-var stateOf = (th, page, id) => {
-  const states = framesOf(th, page);
-  return states && Object.hasOwn(states, id) ? states[id] : void 0;
-};
-function putFrameState(th, page, id, state) {
-  const states = framesOf(th, page) ?? {};
-  if (state) states[id] = state;
-  else delete states[id];
-  if (Object.keys(states).length) {
-    th.frames ??= {};
-    th.frames[page] = states;
-    return;
-  }
-  if (!th.frames) return;
-  delete th.frames[page];
-  if (!Object.keys(th.frames).length) delete th.frames;
-}
-function nextFrameState(frame, current, req) {
-  const status = FRAME_STATUSES.find((s) => s === req.status);
-  if (!status) throw new HttpError(400, `status \u306F ${FRAME_STATUSES.join("\u30FB")} \u306E\u3069\u308C\u304B\u3067\u3059`);
-  const slots = slotsOf(frame);
-  const i = req.take == null ? 0 : slots.findIndex((s) => s.take === req.take);
-  const slot = slots[i];
-  if (!slot) throw new HttpError(400, "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306B\u3001\u305D\u306E\u30C6\u30A4\u30AF\u306F\u3042\u308A\u307E\u305B\u3093");
-  const take = i > 0 ? slot.take : void 0;
-  let media;
-  if (status === "adopted") {
-    const wanted = req.media ?? slot.name;
-    media = [slot.name, ...slot.asset?.hist.map(refMedia) ?? []].find((m) => m === wanted);
-    if (media === void 0)
-      throw new HttpError(400, "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306B\u3001\u305D\u306E\u7D20\u6750\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u73FE\u5728\u306E\u7D20\u6750\u304B\u3001\u524D\u306E\u7248\u306E\u7D20\u6750\uFF09");
-    if (current?.status === "adopted" && (current.take !== take || current.media !== media))
-      throw new HttpError(409, "\u56FA\u5B9A\u4E2D\u306F\u30C6\u30A4\u30AF\u30FB\u7248\u3092\u5207\u308A\u66FF\u3048\u3089\u308C\u307E\u305B\u3093");
-  }
-  return storedState(snapshot(status, take, media), current?.sent);
-}
-function carryFrameStates(th, page, prev, next) {
-  for (const [id, state] of Object.entries(framesOf(th, page) ?? {})) {
-    const after = next.frames.find((f) => f.id === id);
-    if (!after) {
-      putFrameState(th, page, id, null);
-      continue;
-    }
-    const before = prev.frames.find((f) => f.id === id);
-    const retake = (take) => {
-      const chosen = take ?? before?.takes?.[0]?.id;
-      return after.takes?.some((t, i) => i > 0 && t.id === chosen) ? chosen : void 0;
-    };
-    const names = new Set(before && slotsOf(before).map((s) => s.name));
-    const redone = state.status === "redo" && !!before && slotsOf(after).some((s) => !names.has(s.name));
-    const sent = state.sent ?? { status: "review" };
-    putFrameState(
-      th,
-      page,
-      id,
-      storedState(
-        snapshot(redone ? "review" : state.status, retake(state.take), state.media),
-        snapshot(redone ? "review" : sent.status, retake(sent.take), sent.media)
-      )
-    );
-  }
-}
-function createBoardRules(store) {
-  const { tfile, pageFileOf } = store;
-  function latestBoard(meta3, page) {
-    const pg = store.pageOf(meta3, page);
-    if (!pg) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
-    const board = readBoard(import_node_fs4.default.readFileSync(pageFileOf(meta3, page, pg.versions), "utf8"));
-    if (!board) throw new HttpError(500, "\u30DC\u30FC\u30C9\u306E\u7248\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u3081\u307E\u305B\u3093\uFF08\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09");
-    return board;
-  }
-  function assertMarksRoom(th, page, frameId, media, coma, add, except) {
-    const used = th.threads.filter(
-      (t) => t.id !== except && t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frameId && refMedia(t.anchor.board.frame) === media && markFrameOf(t.anchor.board.at) === coma
-    ).reduce((n, t) => n + (t.anchor?.board?.marks?.length ?? 0), 0);
-    if (used + add > MARKS_PER_FRAME)
-      throw new HttpError(
-        400,
-        `${coma === void 0 ? "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u3001\u3053\u306E\u753B\u50CF" : "\u3053\u306E\u52D5\u753B\u306E\u3001\u3053\u306E\u30B3\u30DE"}\u3078\u306E\u5370\u306F\u3001${MARKS_PER_FRAME} \u500B\u307E\u3067\u3067\u3059\uFF08\u3044\u307E ${used} \u500B\uFF09`
-      );
-  }
-  function boardAnchorOf(meta3, th, page, ref, except) {
-    if (store.pageOf(meta3, page)?.kind !== "board")
-      throw new HttpError(
-        400,
-        `${page} \u306F\u3001\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u30D5\u30EC\u30FC\u30E0\u3078\u306E\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF09`
-      );
-    const board = latestBoard(meta3, page);
-    const frame = board.frames.find((f) => f.id === ref.frame.id);
-    if (!frame) throw new HttpError(400, "\u30D5\u30EC\u30FC\u30E0\u304C\u3001\u6700\u65B0\u7248\u306E\u30DC\u30FC\u30C9\u306B\u3042\u308A\u307E\u305B\u3093");
-    const media = refMedia(ref.frame);
-    const slot = slotsOf(frame).find(
-      (s) => s.name === media && (ref.frame.take === void 0 || s.take === ref.frame.take)
-    );
-    if (!slot) {
-      const what = ref.frame.video === void 0 ? "\u753B\u50CF" : "\u52D5\u753B";
-      throw new HttpError(400, `\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E${what}\u306F\u3001\u65B0\u3057\u304F\u306A\u3063\u3066\u3044\u307E\u3059\u3002\u6700\u65B0\u306E${what}\u306B\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044`);
-    }
-    const bad = atProblem(slot, ref.at, !!ref.marks?.length, "anchor.board");
-    if (bad) throw new HttpError(400, bad);
-    if (ref.marks?.length) assertMarksRoom(th, page, frame.id, media, markFrameOf(ref.at), ref.marks.length, except);
-    return boardRefOf(board, ref);
-  }
-  function stateFrameOf(meta3, page, version2, frameId) {
-    const pg = store.pageOf(meta3, page);
-    if (!pg) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
-    if (Number(version2) !== pg.versions) throw new HttpError(400, "\u6700\u65B0\u7248\u3067\u3060\u3051\u3001\u72B6\u614B\u3092\u5909\u3048\u3089\u308C\u307E\u3059");
-    const board = pg.kind === "board" ? latestBoard(meta3, page) : null;
-    if (!board || !isVideoBoard(board)) throw new HttpError(400, `${page} \u306F\u3001\u52D5\u753B\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
-    const frame = board.frames.find((f) => f.id === frameId);
-    if (!frame) throw new HttpError(400, "\u30D5\u30EC\u30FC\u30E0\u304C\u3001\u6700\u65B0\u7248\u306E\u30DC\u30FC\u30C9\u306B\u3042\u308A\u307E\u305B\u3093");
-    return frame;
-  }
-  function reportFrames(meta3, th) {
-    const report = { states: [], locked: [], pages: [] };
-    for (const page of Object.keys(meta3.pages)) {
-      if (!framesOf(th, page)) continue;
-      const before = report.states.length + report.locked.length;
-      latestBoard(meta3, page).frames.forEach((f, i) => {
-        const state = stateOf(th, page, f.id);
-        if (!state) return;
-        const slot = shownSlot(f, state);
-        const scene = { page, frame: f.id, n: i + 1, title: f.title };
-        const media = slot.kind === "video" ? { video: slot.name } : { image: slot.name };
-        if (state.status === "adopted")
-          report.locked.push({ ...scene, ...slot.take !== void 0 ? { take: slot.take } : {}, ...media });
-        if (!stateChanged(state, f)) return;
-        const first = f.takes?.[0]?.id;
-        const from = state.sent?.take ?? first;
-        const to = state.take ?? first;
-        report.states.push({
-          ...scene,
-          status: { from: state.sent?.status ?? "review", to: state.status },
-          ...from !== void 0 && to !== void 0 && from !== to ? { take: { from, to } } : {},
-          ...media
-        });
-        const current = snapshot(state.status, state.take, state.media);
-        putFrameState(th, page, f.id, storedState(current, current));
-      });
-      if (report.states.length + report.locked.length > before) report.pages.push(page);
-    }
-    return report;
-  }
-  function normBoardSends(slug, list2) {
-    if (list2 == null) return [];
-    if (!Array.isArray(list2) || list2.length > BOARD_FRAMES_MAX)
-      throw new HttpError(400, `\u9001\u308B\u753B\u50CF\u306F\u3001\u914D\u5217\u3067\u3001${BOARD_FRAMES_MAX} \u4EF6\u307E\u3067\u3067\u3059`);
-    const seen = /* @__PURE__ */ new Set();
-    return list2.map((x2, i) => {
-      const w2 = `boards[${i}]`;
-      if (!x2 || typeof x2 !== "object" || Array.isArray(x2))
-        throw new HttpError(400, `${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
-      const o = x2;
-      const page = Object.hasOwn(o, "page") ? o.page : void 0;
-      const frame = Object.hasOwn(o, "frame") ? o.frame : void 0;
-      const video = Object.hasOwn(o, "video");
-      const media = video ? Object.hasOwn(o, "image") ? null : boardVideoName(o.video) : Object.hasOwn(o, "image") ? boardImageName(o.image) : null;
-      const rawAt = Object.hasOwn(o, "at") ? o.at : void 0;
-      const at3 = video ? int(rawAt, 0, BOARD_VIDEO_MAX_FRAMES - 1) : rawAt === void 0 ? void 0 : null;
-      const composite = Object.hasOwn(o, "composite") ? o.composite : void 0;
-      if (typeof page !== "string" || typeof frame !== "string" || !BOARD_ID.test(frame) || media === null || at3 === null)
-        throw new HttpError(
-          400,
-          `${w2} \u306F ${video ? "{ page, frame, video, at, composite }" : "{ page, frame, image, composite }"} \u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
-        );
-      if (typeof composite !== "string" || !IMG_NAME_RE.test(composite))
-        throw new HttpError(400, `${w2}.composite \u306E\u753B\u50CF\u306E\u540D\u524D\u304C\u4E0D\u6B63\u3067\u3059`);
-      if (!import_node_fs4.default.existsSync(tfile(slug, "assets", composite)))
-        throw new HttpError(400, `${w2}.composite \u306E\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093`);
-      const key = `${page}\0${frame}\0${media}\0${at3}`;
-      if (seen.has(key))
-        throw new HttpError(
-          400,
-          `${w2}: \u540C\u3058\u30D5\u30EC\u30FC\u30E0\u30FB\u540C\u3058${video ? "\u52D5\u753B\u30FB\u540C\u3058\u30B3\u30DE" : "\u753B\u50CF"}\u306E\u3001\u9001\u308B\u753B\u50CF\u304C\u30012 \u679A\u3042\u308A\u307E\u3059`
-        );
-      seen.add(key);
-      return { page, frame, media, ...at3 !== void 0 ? { at: at3 } : {}, composite };
-    });
-  }
-  return { assertMarksRoom, boardAnchorOf, normBoardSends, stateFrameOf, reportFrames };
-}
-var matchesSend = (t, s) => {
-  const ref = t.anchor?.board;
-  return sendsMarks(t) && t.page === s.page && ref?.frame.id === s.frame && refMedia(ref.frame) === s.media && markFrameOf(ref.at) === s.at;
-};
-function roundBoardOf(t, th, sends, assets) {
-  const ref = t.anchor?.board;
-  const no = sendsMarks(t) ? boardNo(th.threads, t.page, ref.frame.id, t.id) : null;
-  const send = sends.find((s) => matchesSend(t, s));
-  const marked2 = !!send && th.threads.some((x2) => matchesSend(x2, send) && hasMarks(x2.anchor));
-  return {
-    frame: ref.frame,
-    ...ref.at ? { at: ref.at } : {},
-    ...ref.marks?.length ? { marks: ref.marks } : {},
-    ...no !== null ? { no } : {},
-    ...send ? { [marked2 ? "composite" : "still"]: import_node_path3.default.join(assets, send.composite) } : {}
-  };
 }
 
 // src/server/follow.ts
@@ -5336,8 +4647,8 @@ function followOut(doc, anchor2, budget) {
 }
 
 // src/server/store.ts
-var import_node_fs6 = __toESM(require("node:fs"), 1);
-var import_node_path4 = __toESM(require("node:path"), 1);
+var import_node_fs4 = __toESM(require("node:fs"), 1);
+var import_node_path3 = __toESM(require("node:path"), 1);
 
 // src/shared/fresh.ts
 var FRESH_MAX = 200;
@@ -5359,7 +4670,7 @@ function askStale(t, q2) {
 }
 var awaitsAnswer = (t, q2) => !t.resolved && !!q2.ask && q2.author === "ai" && !answerOf(t, q2) && !askStale(t, q2);
 var seqOf = (id) => Number(/(\d+)$/.exec(id)?.[1] ?? 0);
-var versionOf2 = (key) => Number(key.slice(key.lastIndexOf("@") + 1));
+var versionOf = (key) => Number(key.slice(key.lastIndexOf("@") + 1));
 function newest(ids, max, order2) {
   if (ids.length <= max) return ids;
   return ids.map((id, i) => [id, order2(id), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).slice(-max).map((x2) => x2[0]);
@@ -5385,41 +4696,41 @@ function freshOf(threads, pages, max = Number.POSITIVE_INFINITY) {
     replies: newest(replies, max, seqOf),
     asks: keptAsks,
     openAsks: keptAsks.filter((id) => open2.has(id)),
-    versions: newest(versions, max, versionOf2)
+    versions: newest(versions, max, versionOf)
   };
 }
 
 // src/server/written.ts
-var import_node_fs5 = __toESM(require("node:fs"), 1);
+var import_node_fs3 = __toESM(require("node:fs"), 1);
 function trackWrites() {
   const undo = [];
   const remember = (file2) => {
     let prior = null;
     try {
-      prior = import_node_fs5.default.readFileSync(file2);
+      prior = import_node_fs3.default.readFileSync(file2);
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
     }
     undo.push(() => {
-      if (prior === null) return import_node_fs5.default.rmSync(file2, { force: true });
+      if (prior === null) return import_node_fs3.default.rmSync(file2, { force: true });
       let current = null;
       try {
-        current = import_node_fs5.default.readFileSync(file2);
+        current = import_node_fs3.default.readFileSync(file2);
       } catch (e) {
         if (e.code !== "ENOENT") throw e;
       }
-      if (current === null || !current.equals(prior)) import_node_fs5.default.writeFileSync(file2, prior);
+      if (current === null || !current.equals(prior)) import_node_fs3.default.writeFileSync(file2, prior);
     });
   };
   return {
     makeDir(dir) {
-      const first = import_node_fs5.default.mkdirSync(dir, { recursive: true });
-      if (first) undo.push(() => import_node_fs5.default.rmSync(first, { recursive: true, force: true }));
+      const first = import_node_fs3.default.mkdirSync(dir, { recursive: true });
+      if (first) undo.push(() => import_node_fs3.default.rmSync(first, { recursive: true, force: true }));
     },
     save(file2, data) {
       remember(file2);
-      import_node_fs5.default.rmSync(file2, { force: true });
-      import_node_fs5.default.writeFileSync(file2, data, { flag: "wx" });
+      import_node_fs3.default.rmSync(file2, { force: true });
+      import_node_fs3.default.writeFileSync(file2, data, { flag: "wx" });
     },
     saveJson(file2, v2) {
       remember(file2);
@@ -5445,17 +4756,15 @@ function checkSlug(s, what = "\u30C8\u30D4\u30C3\u30AF\u540D") {
     throw new HttpError(400, `${what}\u306F\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u306748\u5B57\u4EE5\u5185\u306B\u3057\u3066\u304F\u3060\u3055\u3044: ${s}`);
   return s;
 }
-var VIDEO_SCHEMA = 5;
-var SCHEMA = VIDEO_SCHEMA;
-function markVideoSchema(meta3, board) {
-  if (isVideoBoard(board)) meta3.schema = VIDEO_SCHEMA;
-}
+var SCHEMA = 4;
+var REMOVED_VIDEO_SCHEMA = 5;
 var schemaFor = (m) => {
   const kinds = new Set(Object.values(m.pages ?? {}).map((p) => p.kind));
   const needed = kinds.has("board") ? 4 : kinds.has("flow") ? 3 : kinds.has("html") ? 2 : 1;
   return Math.max(Number.isInteger(m.schema) ? m.schema : 1, needed);
 };
 var schemaOf = (m) => m.schema === void 0 ? 1 : m.schema;
+var isRemovedVideo = (m) => schemaOf(m) === REMOVED_VIDEO_SCHEMA;
 var isSupported = (m) => {
   const v2 = schemaOf(m);
   return Number.isInteger(v2) && v2 >= 1 && v2 <= SCHEMA;
@@ -5468,8 +4777,6 @@ function countUnsent(th) {
     n += t.messages.filter((m) => m.author === "user" && !m.sent).length;
     if (t.resolveSent === false) n += 1;
   }
-  for (const states of Object.values(th.frames ?? {}))
-    for (const state of Object.values(states)) if (stateChanged(state)) n += 1;
   return n;
 }
 var nextId = (th, prefix) => `${prefix}${++th.seq}`;
@@ -5515,12 +4822,12 @@ function boardBodyOf(text, assetsDir) {
   if (!board || errs.length) throw new HttpError(400, errs.join("\n"));
   const derived2 = deriveBoard(board, null, /* @__PURE__ */ new Map(), assetsDir, "board", errs, true);
   if (!derived2 || errs.length) throw new HttpError(400, errs.join("\n"));
-  return derived2;
+  return serializeBoard(derived2);
 }
 var htmlTooBigMessage = (body, subject) => Buffer.byteLength(body, "utf8") > PAGE_HTML_MAX ? `${subject} \u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF081 \u3064\u306E\u7248\u306F ${PAGE_HTML_MAX / 1024 / 1024}MB \u307E\u3067\uFF09` : null;
 function strayIn(dir, at3 = "") {
-  for (const e of import_node_fs6.default.readdirSync(import_node_path4.default.join(dir, at3), { withFileTypes: true })) {
-    const rel = import_node_path4.default.join(at3, e.name);
+  for (const e of import_node_fs4.default.readdirSync(import_node_path3.default.join(dir, at3), { withFileTypes: true })) {
+    const rel = import_node_path3.default.join(at3, e.name);
     if (rel === ".lock" || e.name === ".DS_Store" || rel === "assets" && e.isDirectory()) continue;
     const stray = e.isDirectory() ? strayIn(dir, rel) : rel;
     if (stray !== null) return stray;
@@ -5528,31 +4835,31 @@ function strayIn(dir, at3 = "") {
   return null;
 }
 function createStore(root) {
-  const base2 = import_node_path4.default.join(root, ".rikai");
+  const base2 = import_node_path3.default.join(root, ".rikai");
   function ensureBase() {
-    import_node_fs6.default.mkdirSync(base2, { recursive: true });
-    const gi = import_node_path4.default.join(base2, ".gitignore");
-    if (!import_node_fs6.default.lstatSync(gi, { throwIfNoEntry: false })) import_node_fs6.default.writeFileSync(gi, "*\n", { flag: "wx" });
+    import_node_fs4.default.mkdirSync(base2, { recursive: true });
+    const gi = import_node_path3.default.join(base2, ".gitignore");
+    if (!import_node_fs4.default.lstatSync(gi, { throwIfNoEntry: false })) import_node_fs4.default.writeFileSync(gi, "*\n", { flag: "wx" });
   }
-  const tdir = (slug) => import_node_path4.default.join(base2, slug);
+  const tdir = (slug) => import_node_path3.default.join(base2, slug);
   const tfile = (slug, ...parts) => {
-    const file2 = import_node_path4.default.join(base2, slug, ...parts);
+    const file2 = import_node_path3.default.join(base2, slug, ...parts);
     if (hasLink(base2, file2))
-      throw new HttpError(409, `.rikai/ \u306E\u4E2D\u306E\u30B7\u30F3\u30DC\u30EA\u30C3\u30AF\u30EA\u30F3\u30AF\u306F\u8FBF\u308A\u307E\u305B\u3093: ${import_node_path4.default.relative(base2, file2)}`);
+      throw new HttpError(409, `.rikai/ \u306E\u4E2D\u306E\u30B7\u30F3\u30DC\u30EA\u30C3\u30AF\u30EA\u30F3\u30AF\u306F\u8FBF\u308A\u307E\u305B\u3093: ${import_node_path3.default.relative(base2, file2)}`);
     return file2;
   };
-  const serverFile = () => import_node_path4.default.join(base2, ".server.json");
+  const serverFile = () => import_node_path3.default.join(base2, ".server.json");
   function withLock(slug, fn) {
     const dir = tfile(slug, ".lock");
     const start = Date.now();
     for (; ; ) {
       try {
-        import_node_fs6.default.mkdirSync(dir);
+        import_node_fs4.default.mkdirSync(dir);
         break;
       } catch (e) {
         if (e.code !== "EEXIST") throw e;
         try {
-          if (Date.now() - import_node_fs6.default.statSync(dir).mtimeMs > 15e3) import_node_fs6.default.rmdirSync(dir);
+          if (Date.now() - import_node_fs4.default.statSync(dir).mtimeMs > 15e3) import_node_fs4.default.rmdirSync(dir);
         } catch {
         }
         if (Date.now() - start > 8e3)
@@ -5564,7 +4871,7 @@ function createStore(root) {
       return fn();
     } finally {
       try {
-        import_node_fs6.default.rmdirSync(dir);
+        import_node_fs4.default.rmdirSync(dir);
       } catch {
       }
     }
@@ -5575,6 +4882,12 @@ function createStore(root) {
     if (!m) throw new HttpError(404, `\u30C8\u30D4\u30C3\u30AF\u304C\u3042\u308A\u307E\u305B\u3093: ${slug}`);
     if (!isSupported(m)) {
       const v2 = schemaOf(m);
+      if (isRemovedVideo(m)) {
+        throw new HttpError(
+          409,
+          `\u3053\u306E\u30C8\u30D4\u30C3\u30AF\u306F\u3001\u52D5\u753B\u30DC\u30FC\u30C9\u3092\u542B\u307F\u307E\u3059\u3002\u52D5\u753B\u30DC\u30FC\u30C9\u306F 0.9.0 \u3067\u5EC3\u6B62\u3057\u305F\u305F\u3081\u3001\u958B\u3051\u307E\u305B\u3093\u3002\u4E2D\u3092\u898B\u308B\u306B\u306F rikai 0.8.2 \u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\uFF08${slug}\uFF09`
+        );
+      }
       if (Number.isInteger(v2) && v2 > SCHEMA) {
         throw new HttpError(
           409,
@@ -5607,13 +4920,13 @@ function createStore(root) {
   };
   const pageFileOf = (meta3, page, v2) => {
     const name = `v${v2}.${pageExt(meta3.pages[page]?.kind)}`;
-    if (!PAGE_ID.test(page) || import_node_path4.default.basename(name) !== name)
+    if (!PAGE_ID.test(page) || import_node_path3.default.basename(name) !== name)
       throw new HttpError(409, `\u30DA\u30FC\u30B8\u540D\u304B\u7248\u306E\u756A\u53F7\u304C\u4E0D\u6B63\u3067\u3059\u3002\u30D5\u30A1\u30A4\u30EB\u304C\u58CA\u308C\u3066\u3044\u307E\u3059\uFF08${meta3.slug}\uFF09`);
     return tfile(meta3.slug, "pages", page, name);
   };
   const readPageText = (meta3, page, v2) => {
     try {
-      return import_node_fs6.default.readFileSync(pageFileOf(meta3, page, v2), "utf8");
+      return import_node_fs4.default.readFileSync(pageFileOf(meta3, page, v2), "utf8");
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
       return null;
@@ -5639,12 +4952,12 @@ function createStore(root) {
     });
   }
   function listTopics() {
-    if (!import_node_fs6.default.existsSync(base2)) return [];
+    if (!import_node_fs4.default.existsSync(base2)) return [];
     const topics = [];
-    for (const d of import_node_fs6.default.readdirSync(base2, { withFileTypes: true })) {
+    for (const d of import_node_fs4.default.readdirSync(base2, { withFileTypes: true })) {
       if (!(d.isDirectory() && PAGE_ID.test(d.name))) continue;
-      if (!import_node_fs6.default.lstatSync(import_node_path4.default.join(base2, d.name, "meta.json"), { throwIfNoEntry: false })?.isFile()) continue;
-      const m = readJSON(import_node_path4.default.join(base2, d.name, "meta.json"), null);
+      if (!import_node_fs4.default.lstatSync(import_node_path3.default.join(base2, d.name, "meta.json"), { throwIfNoEntry: false })?.isFile()) continue;
+      const m = readJSON(import_node_path3.default.join(base2, d.name, "meta.json"), null);
       if (m) topics.push({ ...m, slug: d.name });
     }
     return topics;
@@ -5652,26 +4965,19 @@ function createStore(root) {
   function topicState(slug) {
     const meta3 = loadMeta(slug);
     const th = loadThreads(slug);
-    return {
-      rev: meta3.rev,
-      meta: meta3,
-      threads: th.threads,
-      unsent: countUnsent(th),
-      ...th.frames ? { frames: th.frames } : {}
-    };
+    return { rev: meta3.rev, meta: meta3, threads: th.threads, unsent: countUnsent(th) };
   }
   function newTopic(slug, title, source, body, kind = "md") {
     checkSlug(slug);
     const what = { md: "Markdown", html: "HTML", flow: "Flow JSON", board: "Board JSON" }[kind];
     if (!String(body || "").trim()) throw new HttpError(400, `\u8CC7\u6599(${what})\u304C\u7A7A\u3067\u3059\u3002\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044`);
-    const tooBig2 = kind === "html" ? htmlTooBigMessage(body, "HTML") : null;
-    if (tooBig2) throw new HttpError(400, tooBig2);
-    const board = kind === "board" ? boardBodyOf(body, tfile(slug, "assets")) : null;
-    const text = kind === "flow" ? flowBodyOf(body, "root") : board ? serializeBoard(board) : body;
+    const tooBig = kind === "html" ? htmlTooBigMessage(body, "HTML") : null;
+    if (tooBig) throw new HttpError(400, tooBig);
+    const text = kind === "flow" ? flowBodyOf(body, "root") : kind === "board" ? boardBodyOf(body, tfile(slug, "assets")) : body;
     ensureBase();
-    import_node_fs6.default.mkdirSync(tfile(slug), { recursive: true });
+    import_node_fs4.default.mkdirSync(tfile(slug), { recursive: true });
     return withLock(slug, () => {
-      if (import_node_fs6.default.existsSync(import_node_path4.default.join(tdir(slug), "meta.json"))) {
+      if (import_node_fs4.default.existsSync(import_node_path3.default.join(tdir(slug), "meta.json"))) {
         throw new HttpError(409, `\u30C8\u30D4\u30C3\u30AF\u306F\u65E2\u306B\u3042\u308A\u307E\u3059: ${slug}\u3002\u7248\u3092\u9032\u3081\u308B\u306B\u306F apply \u306E revisions \u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044`);
       }
       const stray = strayIn(tdir(slug));
@@ -5680,7 +4986,7 @@ function createStore(root) {
           409,
           `\u30C8\u30D4\u30C3\u30AF\u306E\u30D5\u30A9\u30EB\u30C0\u306B\u3001\u307B\u304B\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u3042\u308A\u307E\u3059: .rikai/${slug}/${stray}\uFF08\u6D88\u3059\u304B\u3001\u5225\u306E\u540D\u524D\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF09`
         );
-      for (const d of ["pages/root", "assets", "rounds"]) import_node_fs6.default.mkdirSync(tfile(slug, d), { recursive: true });
+      for (const d of ["pages/root", "assets", "rounds"]) import_node_fs4.default.mkdirSync(tfile(slug, d), { recursive: true });
       const rootPage = {
         title: String(title || slug),
         parent: null,
@@ -5699,8 +5005,7 @@ function createStore(root) {
         pending: [],
         pages: { root: rootPage }
       };
-      if (board) markVideoSchema(meta3, board);
-      import_node_fs6.default.writeFileSync(pageFileOf(meta3, "root", 1), text, { flag: "wx" });
+      import_node_fs4.default.writeFileSync(pageFileOf(meta3, "root", 1), text, { flag: "wx" });
       saveMeta(meta3);
       saveThreads(slug, { seq: 0, threads: [] });
       return meta3;
@@ -5709,10 +5014,10 @@ function createStore(root) {
   const warnedThreads = /* @__PURE__ */ new Set();
   const summaries = /* @__PURE__ */ new Map();
   function summaryOrNull(m, window = FRESH_MAX) {
-    const file2 = import_node_path4.default.join(tdir(m.slug), "threads.json");
+    const file2 = import_node_path3.default.join(tdir(m.slug), "threads.json");
     let key = `${m.rev}:${window}:none`;
     try {
-      const st2 = import_node_fs6.default.statSync(file2);
+      const st2 = import_node_fs4.default.statSync(file2);
       key = `${m.rev}:${window}:${st2.mtimeMs}:${st2.size}`;
     } catch {
     }
@@ -5733,7 +5038,7 @@ function createStore(root) {
   }
   function updatedAt(slug) {
     try {
-      return import_node_fs6.default.statSync(import_node_path4.default.join(tdir(slug), "meta.json")).mtimeMs;
+      return import_node_fs4.default.statSync(import_node_path3.default.join(tdir(slug), "meta.json")).mtimeMs;
     } catch {
       return 0;
     }
@@ -5821,8 +5126,8 @@ function bodyOf(o, w2, want, errs) {
   const body = textOf2(o, key, w2, errs);
   if (body !== void 0 && !body.trim()) errs.push(`${w2}.${key} \u304C\u7A7A`);
   else if (kind === "html" && body !== void 0) {
-    const tooBig2 = htmlTooBigMessage(body, `${w2}.html`);
-    if (tooBig2) errs.push(tooBig2);
+    const tooBig = htmlTooBigMessage(body, `${w2}.html`);
+    if (tooBig) errs.push(tooBig);
   }
   return { kind, body: body ?? "", flow: null, board: null };
 }
@@ -5839,10 +5144,8 @@ function knownImages(readPageText, meta3) {
     if (pg.kind !== "board") continue;
     for (let v2 = pg.versions; v2 >= 1; v2--) {
       for (const f of parsedAt(readPageText, readBoard, meta3, page, v2)?.frames ?? []) {
-        for (const s of slotsOf(f)) {
-          if (s.asset) add(s.name, s.asset.sha);
-          for (const h of s.asset?.hist ?? []) add(refMedia(h), h.sha);
-        }
+        if (f.asset) add(f.image, f.asset.sha);
+        for (const h of f.asset?.hist ?? []) add(h.image, h.sha);
       }
     }
   }
@@ -5855,12 +5158,11 @@ function boardSummaryOf(next, page, version2, prev, th) {
   for (const t of th.threads) {
     const ref = t.anchor?.board;
     if (t.page !== page || t.resolved || !ref) continue;
-    const id = ref.frame.id;
-    const now2 = next.frames.find((f) => f.id === id);
+    const now2 = next.frames.find((f) => f.id === ref.frame.id);
     commented.push({
       thread: t.id,
-      frame: id,
-      state: !now2 ? "removed" : stateOf(th, page, id)?.status === "adopted" ? "locked" : !slotsOf(now2).some((s) => s.name === refMedia(ref.frame)) ? "imageChanged" : "kept"
+      frame: ref.frame.id,
+      state: !now2 ? "removed" : now2.image !== ref.frame.image ? "imageChanged" : "kept"
     });
   }
   return { page, version: version2, frames: { ...d.counts, reordered: d.reordered }, commented };
@@ -5955,31 +5257,16 @@ function anchorTargets(env) {
     if (!ai || !hasPage(page)) return null;
     if (!kindOk(w2, page, "board")) return null;
     const board = latestBoard(page);
-    if (!board) return null;
-    const frame = board.frames.find((f) => f.id === ai.id);
-    if (!frame) {
-      errs.push(`${w2}.frame.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${ai.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E\u6700\u65B0\u7248\u306E frames[].id\uFF09`);
-      return null;
-    }
-    const slots = slotsOf(frame);
-    const slot = ai.take === void 0 ? slots[0] : slots.find((s) => s.take === ai.take);
-    if (!slot) {
-      errs.push(`${w2}.frame.take \u304C\u5B58\u5728\u3057\u306A\u3044: ${ai.take}\uFF08\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E takes[].id\uFF09`);
-      return null;
-    }
-    const bad = atProblem(slot, ai.at, !!ai.marks.length, w2);
-    if (bad) {
-      errs.push(bad);
-      return null;
-    }
-    return boardRefOf(board, { frame: { id: ai.id, take: slot.take }, at: ai.at, marks: ai.marks });
+    const ref = board ? boardRefOf(board, { frame: { id: ai.id }, marks: ai.marks }) : null;
+    if (board && !ref) errs.push(`${w2}.frame.id \u304C\u5B58\u5728\u3057\u306A\u3044: ${ai.id}\uFF08\u3053\u306E\u30DA\u30FC\u30B8\u306E\u6700\u65B0\u7248\u306E frames[].id\uFF09`);
+    return ref;
   };
   return { slideErrors, flowErrors, latestFlow, boardRefFor };
 }
-function validate({ tfile, readPageText, listRounds }, slug, payload2, meta3, th, { keepRounds }) {
+function validate({ tfile, readPageText, listRounds }, slug, payload, meta3, th, { keepRounds }) {
   const assetsDir = tfile(slug, "assets");
-  if (payload2 != null && !isObj2(payload2)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
-  const P2 = payload2 ?? {};
+  if (payload != null && !isObj2(payload)) throw new HttpError(400, "\u5165\u529B\u306F JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
+  const P2 = payload ?? {};
   const errs = [];
   const known = new Set(Object.keys(meta3.pages));
   const created = /* @__PURE__ */ new Set();
@@ -6018,7 +5305,6 @@ function validate({ tfile, readPageText, listRounds }, slug, payload2, meta3, th
     if (flow) flows.push({ w: `${w2}.flow`, flow, self: page });
     const title = textOf2(r, "title", w2, errs);
     const prev = board ? parsedAt(readPageText, readBoard, meta3, page, meta3.pages[page]?.versions ?? 1) : null;
-    if (board && prev) errs.push(...lockedErrors(prev, board, framesOf(th, page), `${w2}.board`));
     const item = { page, body, flow, board, prev, title: title ? title.trim() : null };
     revisions.push(item);
     if (board) boards.push({ w: `${w2}.board`, item, prev });
@@ -6117,7 +5403,6 @@ function commit({ tfile, pageFileOf, readPageText }, slug, { newPages, revisions
       createdAt: now(),
       ...kindEntry(p.kind)
     };
-    if (p.board) markVideoSchema(meta3, p.board);
     written.save(pageFileOf(meta3, p.id, 1), p.body);
   }
   const flowSummaries = [];
@@ -6139,8 +5424,6 @@ function commit({ tfile, pageFileOf, readPageText }, slug, { newPages, revisions
     if (r.board) {
       const summary = boardSummaryOf(r.board, r.page, pg.versions + 1, r.prev, th);
       if (summary) boardSummaries.push(summary);
-      if (r.prev) carryFrameStates(th, r.page, r.prev, r.board);
-      markVideoSchema(meta3, r.board);
     }
     pg.versions += 1;
     if (r.title) pg.title = r.title;
@@ -6227,13 +5510,13 @@ function commit({ tfile, pageFileOf, readPageText }, slug, { newPages, revisions
     ...unanswered.length ? { unansweredThreads: unanswered, warning: "\u8FD4\u4FE1\u3057\u3066\u3044\u306A\u3044\u30B9\u30EC\u30C3\u30C9\u304C\u3042\u308A\u307E\u3059" } : {}
   };
 }
-function applyChanges(deps, slug, payload2, meta3, th, written, options = {}) {
-  return commit(deps, slug, validate(deps, slug, payload2, meta3, th, options), meta3, th, written);
+function applyChanges(deps, slug, payload, meta3, th, written, options = {}) {
+  return commit(deps, slug, validate(deps, slug, payload, meta3, th, options), meta3, th, written);
 }
 
 // src/server/handoff.ts
-var import_node_fs7 = __toESM(require("node:fs"), 1);
-var import_node_path5 = __toESM(require("node:path"), 1);
+var import_node_fs5 = __toESM(require("node:fs"), 1);
+var import_node_path4 = __toESM(require("node:path"), 1);
 var claimFile = (store, slug) => store.tfile(slug, ".claim.json");
 var pendingOf = (store, slug) => store.loadMeta(slug).pending ?? [];
 function readClaim(store, slug) {
@@ -6241,9 +5524,9 @@ function readClaim(store, slug) {
   return c?.by === "screen" && !isAlive(c.pid) ? null : c;
 }
 function waitingMarks(dir) {
-  return import_node_fs7.default.readdirSync(dir).flatMap((name) => {
+  return import_node_fs5.default.readdirSync(dir).flatMap((name) => {
     const m = /^\.waiting-(\d+)$/.exec(name);
-    return m ? [{ file: import_node_path5.default.join(dir, name), pid: Number(m[1]) }] : [];
+    return m ? [{ file: import_node_path4.default.join(dir, name), pid: Number(m[1]) }] : [];
   });
 }
 function unwritable(e) {
@@ -6256,17 +5539,17 @@ function unwritable(e) {
 }
 function markWaiting(store, slug) {
   const dir = store.tfile(slug);
-  const own4 = import_node_path5.default.join(dir, `.waiting-${process.pid}`);
+  const own4 = import_node_path4.default.join(dir, `.waiting-${process.pid}`);
   try {
-    for (const w2 of waitingMarks(dir)) if (!isAlive(w2.pid)) import_node_fs7.default.rmSync(w2.file, { force: true });
-    import_node_fs7.default.rmSync(own4, { force: true });
-    import_node_fs7.default.writeFileSync(own4, "", { flag: "wx" });
+    for (const w2 of waitingMarks(dir)) if (!isAlive(w2.pid)) import_node_fs5.default.rmSync(w2.file, { force: true });
+    import_node_fs5.default.rmSync(own4, { force: true });
+    import_node_fs5.default.writeFileSync(own4, "", { flag: "wx" });
   } catch (e) {
     unwritable(e);
     return () => {
     };
   }
-  return () => import_node_fs7.default.rmSync(own4, { force: true });
+  return () => import_node_fs5.default.rmSync(own4, { force: true });
 }
 function claimTerminal(store, slug, round) {
   const settled = () => {
@@ -6314,30 +5597,11 @@ function claimScreen(store, slug, opts = {}) {
 function releaseScreen(store, slug) {
   store.withLock(slug, () => {
     const c = readClaim(store, slug);
-    if (c?.by === "screen" && c.pid === process.pid) import_node_fs7.default.rmSync(claimFile(store, slug), { force: true });
+    if (c?.by === "screen" && c.pid === process.pid) import_node_fs5.default.rmSync(claimFile(store, slug), { force: true });
   });
 }
 
 // src/server/agent.ts
-function fpsOf(frame, media) {
-  for (const s of slotsOf(frame)) {
-    if (s.name === media) return s.asset?.fps;
-    const old = s.asset?.hist.find((h) => refMedia(h) === media);
-    if (old) return old.fps;
-  }
-  return void 0;
-}
-function timeOf(at3, fps) {
-  const sec = (f) => Math.round(f / fps * 1e3) / 1e3;
-  return {
-    from: timecode(at3.from, fps),
-    ...at3.to !== void 0 ? { to: timecode(at3.to, fps) } : {},
-    ...at3.mark !== void 0 ? { mark: timecode(at3.mark, fps) } : {},
-    fromSec: sec(at3.from),
-    ...at3.to !== void 0 ? { toSec: sec(at3.to) } : {},
-    fps
-  };
-}
 function memo2(compute) {
   const cache = /* @__PURE__ */ new Map();
   return (page, version2) => {
@@ -6352,8 +5616,8 @@ function createAgent(store) {
   const { tfile, pageFileOf, readPageText, mutate, loadMeta, loadThreads, listTopics } = store;
   function listRounds(slug) {
     const dir = tfile(slug, "rounds");
-    if (!import_node_fs8.default.existsSync(dir)) return [];
-    return import_node_fs8.default.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => readJSON(tfile(slug, "rounds", f), null)).filter((r) => !!r);
+    if (!import_node_fs6.default.existsSync(dir)) return [];
+    return import_node_fs6.default.readdirSync(dir).filter((f) => /^\d+\.json$/.test(f)).sort().map((f) => readJSON(tfile(slug, "rounds", f), null)).filter((r) => !!r);
   }
   function withWhere(slug, items3, pages) {
     const meta3 = loadMeta(slug);
@@ -6382,22 +5646,11 @@ function createAgent(store) {
       const ref = it2.anchor?.board;
       if (!ref) return void 0;
       const latest = boardOf(it2.page, it2.latestVersion)?.board.frames.find((f) => f.id === ref.frame.id);
-      const media = refMedia(ref.frame);
-      const older = !!latest && !slotsOf(latest).some((s) => s.name === media);
-      let time3;
-      if (ref.at) {
-        const at3 = boardOf(it2.page, it2.createdOnVersion)?.board.frames.find((f) => f.id === ref.frame.id);
-        const fps = at3 && fpsOf(at3, media);
-        if (fps) time3 = timeOf(ref.at, fps);
-      }
       return {
         frame: ref.frame,
-        ...older ? ref.frame.video === void 0 ? { olderImage: true } : { olderVideo: true } : {},
-        ...ref.at ? { at: ref.at } : {},
-        ...time3 ? { time: time3 } : {},
+        ...latest && latest.image !== ref.frame.image ? { olderImage: true } : {},
         ...ref.no !== void 0 ? { no: ref.no } : {},
         ...ref.composite !== void 0 ? { composite: ref.composite } : {},
-        ...ref.still !== void 0 ? { still: ref.still } : {},
         ...ref.marks?.length ? { marks: ref.marks.map(feedbackMark) } : {}
       };
     };
@@ -6490,10 +5743,10 @@ function createAgent(store) {
     if (!r) throw new HttpError(409, `round ${round} \u306F\u672A\u51E6\u7406\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
     return feedbackOf(slug, r, nextStep);
   }
-  function cmdApply(slug, payload2, options) {
+  function cmdApply(slug, payload, options) {
     return mutate(
       slug,
-      (meta3, th, written) => applyChanges({ tfile, pageFileOf, readPageText, listRounds }, slug, payload2, meta3, th, written, options)
+      (meta3, th, written) => applyChanges({ tfile, pageFileOf, readPageText, listRounds }, slug, payload, meta3, th, written, options)
     );
   }
   async function poll(slug, timeoutSec2) {
@@ -6601,7 +5854,7 @@ function createProgressBoard(onChange, ttlMs = PROGRESS_TTL_MS) {
 
 // src/server/serve.ts
 var import_node_crypto9 = __toESM(require("node:crypto"), 1);
-var import_node_fs22 = __toESM(require("node:fs"), 1);
+var import_node_fs21 = __toESM(require("node:fs"), 1);
 var import_node_http3 = __toESM(require("node:http"), 1);
 var import_node_path18 = __toESM(require("node:path"), 1);
 
@@ -7038,7 +6291,7 @@ var readBodyDirect = (request) => {
     request[bodyBufferKey] = buffered;
     return Promise.resolve(buffered);
   }
-  const promise2 = new Promise((resolve, reject2) => {
+  const promise2 = new Promise((resolve, reject) => {
     const chunks = [];
     let settled = false;
     const finish = (callback) => {
@@ -7052,8 +6305,8 @@ var readBodyDirect = (request) => {
       if (!isRecoverableDisconnectedIncoming(incoming) || streamError && streamError.code !== "ECONNRESET") return false;
       finish(() => {
         const recovered = readBodyBufferedBeforeDisconnect(incoming, chunks);
-        if (recovered instanceof Error) reject2(recovered);
-        else if (recovered === void 0) reject2(error62 ?? normalizeAbortError(request, incoming));
+        if (recovered instanceof Error) reject(recovered);
+        else if (recovered === void 0) reject(error62 ?? normalizeAbortError(request, incoming));
         else {
           request[bodyBufferKey] = recovered;
           resolve(recovered);
@@ -7074,7 +6327,7 @@ var readBodyDirect = (request) => {
     const onError = (error62) => {
       if (recoverCompleteBodyAfterDisconnect(error62)) return;
       finish(() => {
-        reject2(error62);
+        reject(error62);
       });
     };
     const onClose = () => {
@@ -7084,7 +6337,7 @@ var readBodyDirect = (request) => {
       }
       if (recoverCompleteBodyAfterDisconnect()) return;
       finish(() => {
-        reject2(normalizeAbortError(request, incoming));
+        reject(normalizeAbortError(request, incoming));
       });
     };
     const cleanup = () => {
@@ -7833,13 +7086,13 @@ var upgradeWebSocket = defineWebSocketHelper(async (c, events, options) => {
 });
 
 // src/shared/version.ts
-var VERSION = "0.8.2";
+var VERSION = "0.9.0";
 
 // src/server/acp/runner.ts
-var import_node_crypto4 = __toESM(require("node:crypto"), 1);
-var import_node_fs15 = __toESM(require("node:fs"), 1);
+var import_node_crypto3 = __toESM(require("node:crypto"), 1);
+var import_node_fs13 = __toESM(require("node:fs"), 1);
 var import_node_os5 = __toESM(require("node:os"), 1);
-var import_node_path12 = __toESM(require("node:path"), 1);
+var import_node_path11 = __toESM(require("node:path"), 1);
 
 // src/shared/agent.ts
 var AGENT_IDS = ["claude", "codex", "agy", "omp", "opencode", "pi", "grok"];
@@ -7854,8 +7107,8 @@ var CHAT_QUOTE_MAX = 2e3;
 var import_node_os = __toESM(require("node:os"), 1);
 
 // src/server/acp/permission.ts
-var import_node_fs9 = __toESM(require("node:fs"), 1);
-var import_node_path6 = __toESM(require("node:path"), 1);
+var import_node_fs7 = __toESM(require("node:fs"), 1);
+var import_node_path5 = __toESM(require("node:path"), 1);
 
 // ../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/external.js
 var external_exports = {};
@@ -9179,9 +8432,9 @@ var Class = class {
   constructor(..._args) {
   }
 };
-function members(proto, table3) {
-  for (const key in table3) {
-    const desc = Object.getOwnPropertyDescriptor(table3, key);
+function members(proto, table2) {
+  for (const key in table2) {
+    const desc = Object.getOwnPropertyDescriptor(table2, key);
     if (desc.get)
       Object.defineProperty(proto, key, { ...desc, enumerable: false });
     else
@@ -9196,10 +8449,10 @@ function hide(inst, key, value) {
   return own3(inst, key, value, false);
 }
 // @__NO_SIDE_EFFECTS__
-function derived(computes, table3) {
+function derived(computes, table2) {
   for (const key in computes) {
     const compute = computes[key];
-    Object.defineProperty(table3, key, {
+    Object.defineProperty(table2, key, {
       configurable: true,
       enumerable: true,
       get() {
@@ -9210,7 +8463,7 @@ function derived(computes, table3) {
       }
     });
   }
-  return table3;
+  return table2;
 }
 function defineBound(proto, key, fn) {
   Object.defineProperty(proto, key, {
@@ -9946,12 +9199,12 @@ var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   inst._zod.def = def;
   (_a3 = inst._zod).onattach ?? (_a3.onattach = []);
 });
-var _whenHasSize = (payload2) => {
-  const val = payload2.value;
+var _whenHasSize = (payload) => {
+  const val = payload.value;
   return !nullish(val) && val.size !== void 0;
 };
-var _whenHasLength = (payload2) => {
-  const val = payload2.value;
+var _whenHasLength = (payload) => {
+  const val = payload.value;
   return !nullish(val) && val.length !== void 0;
 };
 var numericOriginMap = {
@@ -9962,15 +9215,15 @@ var numericOriginMap = {
 var $ZodCheckLessThan = /* @__PURE__ */ $constructor("$ZodCheckLessThan", (inst, def) => {
   $ZodCheck.init(inst, def);
   const origin = numericOriginMap[typeof def.value];
-  inst._zod.check = (payload2) => {
-    if (def.inclusive ? payload2.value <= def.value : payload2.value < def.value) {
+  inst._zod.check = (payload) => {
+    if (def.inclusive ? payload.value <= def.value : payload.value < def.value) {
       return;
     }
-    payload2.issues.push({
-      origin: numericOriginMap[typeof payload2.value] ?? origin,
+    payload.issues.push({
+      origin: numericOriginMap[typeof payload.value] ?? origin,
       code: "too_big",
       maximum: typeof def.value === "object" ? def.value.getTime() : def.value,
-      input: payload2.value,
+      input: payload.value,
       inclusive: def.inclusive,
       inst,
       continue: !def.abort
@@ -9980,15 +9233,15 @@ var $ZodCheckLessThan = /* @__PURE__ */ $constructor("$ZodCheckLessThan", (inst,
 var $ZodCheckGreaterThan = /* @__PURE__ */ $constructor("$ZodCheckGreaterThan", (inst, def) => {
   $ZodCheck.init(inst, def);
   const origin = numericOriginMap[typeof def.value];
-  inst._zod.check = (payload2) => {
-    if (def.inclusive ? payload2.value >= def.value : payload2.value > def.value) {
+  inst._zod.check = (payload) => {
+    if (def.inclusive ? payload.value >= def.value : payload.value > def.value) {
       return;
     }
-    payload2.issues.push({
-      origin: numericOriginMap[typeof payload2.value] ?? origin,
+    payload.issues.push({
+      origin: numericOriginMap[typeof payload.value] ?? origin,
       code: "too_small",
       minimum: typeof def.value === "object" ? def.value.getTime() : def.value,
-      input: payload2.value,
+      input: payload.value,
       inclusive: def.inclusive,
       inst,
       continue: !def.abort
@@ -9997,20 +9250,20 @@ var $ZodCheckGreaterThan = /* @__PURE__ */ $constructor("$ZodCheckGreaterThan", 
 });
 var $ZodCheckMultipleOf = /* @__PURE__ */ $constructor("$ZodCheckMultipleOf", (inst, def) => {
   $ZodCheck.init(inst, def);
-  inst._zod.check = (payload2) => {
-    if (typeof payload2.value !== typeof def.value)
+  inst._zod.check = (payload) => {
+    if (typeof payload.value !== typeof def.value)
       throw new Error("Cannot mix number and bigint in multiple_of check.");
-    const isMultiple = typeof payload2.value === "bigint" ? (
+    const isMultiple = typeof payload.value === "bigint" ? (
       // `value % 0n` throws, and nothing is a multiple of zero — the number branch already fails this way via NaN
-      def.value !== BigInt(0) && payload2.value % def.value === BigInt(0)
-    ) : floatSafeRemainder(payload2.value, def.value) === 0;
+      def.value !== BigInt(0) && payload.value % def.value === BigInt(0)
+    ) : floatSafeRemainder(payload.value, def.value) === 0;
     if (isMultiple)
       return;
-    payload2.issues.push({
-      origin: typeof payload2.value,
+    payload.issues.push({
+      origin: typeof payload.value,
       code: "not_multiple_of",
       divisor: def.value,
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -10022,11 +9275,11 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
   const isInt = def.format?.includes("int");
   const origin = isInt ? "int" : "number";
   const [minimum, maximum] = NUMBER_FORMAT_RANGES[def.format];
-  inst._zod.check = (payload2) => {
-    const input2 = payload2.value;
+  inst._zod.check = (payload) => {
+    const input2 = payload.value;
     if (isInt) {
       if (!Number.isInteger(input2)) {
-        payload2.issues.push({
+        payload.issues.push({
           expected: origin,
           format: def.format,
           code: "invalid_type",
@@ -10038,7 +9291,7 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
       }
       if (!Number.isSafeInteger(input2)) {
         if (input2 > 0) {
-          payload2.issues.push({
+          payload.issues.push({
             input: input2,
             code: "too_big",
             maximum: Number.MAX_SAFE_INTEGER,
@@ -10049,7 +9302,7 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
             continue: !def.abort
           });
         } else {
-          payload2.issues.push({
+          payload.issues.push({
             input: input2,
             code: "too_small",
             minimum: Number.MIN_SAFE_INTEGER,
@@ -10064,7 +9317,7 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
       }
     }
     if (input2 < minimum) {
-      payload2.issues.push({
+      payload.issues.push({
         origin: "number",
         input: input2,
         code: "too_small",
@@ -10075,7 +9328,7 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
       });
     }
     if (input2 > maximum) {
-      payload2.issues.push({
+      payload.issues.push({
         origin: "number",
         input: input2,
         code: "too_big",
@@ -10090,10 +9343,10 @@ var $ZodCheckNumberFormat = /* @__PURE__ */ $constructor("$ZodCheckNumberFormat"
 var $ZodCheckBigIntFormat = /* @__PURE__ */ $constructor("$ZodCheckBigIntFormat", (inst, def) => {
   $ZodCheck.init(inst, def);
   const [minimum, maximum] = BIGINT_FORMAT_RANGES[def.format];
-  inst._zod.check = (payload2) => {
-    const input2 = payload2.value;
+  inst._zod.check = (payload) => {
+    const input2 = payload.value;
     if (input2 < minimum) {
-      payload2.issues.push({
+      payload.issues.push({
         origin: "bigint",
         input: input2,
         code: "too_small",
@@ -10104,7 +9357,7 @@ var $ZodCheckBigIntFormat = /* @__PURE__ */ $constructor("$ZodCheckBigIntFormat"
       });
     }
     if (input2 > maximum) {
-      payload2.issues.push({
+      payload.issues.push({
         origin: "bigint",
         input: input2,
         code: "too_big",
@@ -10120,12 +9373,12 @@ var $ZodCheckMaxSize = /* @__PURE__ */ $constructor("$ZodCheckMaxSize", (inst, d
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasSize);
-  inst._zod.check = (payload2) => {
-    const input2 = payload2.value;
+  inst._zod.check = (payload) => {
+    const input2 = payload.value;
     const size2 = input2.size;
     if (size2 <= def.maximum)
       return;
-    payload2.issues.push({
+    payload.issues.push({
       origin: getSizableOrigin(input2),
       code: "too_big",
       maximum: def.maximum,
@@ -10140,12 +9393,12 @@ var $ZodCheckMinSize = /* @__PURE__ */ $constructor("$ZodCheckMinSize", (inst, d
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasSize);
-  inst._zod.check = (payload2) => {
-    const input2 = payload2.value;
+  inst._zod.check = (payload) => {
+    const input2 = payload.value;
     const size2 = input2.size;
     if (size2 >= def.minimum)
       return;
-    payload2.issues.push({
+    payload.issues.push({
       origin: getSizableOrigin(input2),
       code: "too_small",
       minimum: def.minimum,
@@ -10160,18 +9413,18 @@ var $ZodCheckSizeEquals = /* @__PURE__ */ $constructor("$ZodCheckSizeEquals", (i
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasSize);
-  inst._zod.check = (payload2) => {
-    const input2 = payload2.value;
+  inst._zod.check = (payload) => {
+    const input2 = payload.value;
     const size2 = input2.size;
     if (size2 === def.size)
       return;
-    const tooBig2 = size2 > def.size;
-    payload2.issues.push({
+    const tooBig = size2 > def.size;
+    payload.issues.push({
       origin: getSizableOrigin(input2),
-      ...tooBig2 ? { code: "too_big", maximum: def.size } : { code: "too_small", minimum: def.size },
+      ...tooBig ? { code: "too_big", maximum: def.size } : { code: "too_small", minimum: def.size },
       inclusive: true,
       exact: true,
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -10181,14 +9434,14 @@ var $ZodCheckMaxLength = /* @__PURE__ */ $constructor("$ZodCheckMaxLength", (ins
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasLength);
-  inst._zod.check = (payload2) => {
-    const input2 = payload2.value;
+  inst._zod.check = (payload) => {
+    const input2 = payload.value;
     const units = input2.length;
     const length = typeof input2 === "string" && units > def.maximum ? codePointLength(input2) : units;
     if (length <= def.maximum)
       return;
     const origin = getLengthableOrigin(input2);
-    payload2.issues.push({
+    payload.issues.push({
       origin,
       code: "too_big",
       maximum: def.maximum,
@@ -10203,14 +9456,14 @@ var $ZodCheckMinLength = /* @__PURE__ */ $constructor("$ZodCheckMinLength", (ins
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasLength);
-  inst._zod.check = (payload2) => {
-    const input2 = payload2.value;
+  inst._zod.check = (payload) => {
+    const input2 = payload.value;
     const units = input2.length;
     const length = typeof input2 === "string" && units >= def.minimum && units < def.minimum * 2 ? codePointLength(input2) : units;
     if (length >= def.minimum)
       return;
     const origin = getLengthableOrigin(input2);
-    payload2.issues.push({
+    payload.issues.push({
       origin,
       code: "too_small",
       minimum: def.minimum,
@@ -10225,20 +9478,20 @@ var $ZodCheckLengthEquals = /* @__PURE__ */ $constructor("$ZodCheckLengthEquals"
   var _a3;
   $ZodCheck.init(inst, def);
   (_a3 = inst._zod.def).when ?? (_a3.when = _whenHasLength);
-  inst._zod.check = (payload2) => {
-    const input2 = payload2.value;
+  inst._zod.check = (payload) => {
+    const input2 = payload.value;
     const units = input2.length;
     const length = typeof input2 === "string" && units >= def.length && units <= def.length * 2 ? codePointLength(input2) : units;
     if (length === def.length)
       return;
     const origin = getLengthableOrigin(input2);
-    const tooBig2 = length > def.length;
-    payload2.issues.push({
+    const tooBig = length > def.length;
+    payload.issues.push({
       origin,
-      ...tooBig2 ? { code: "too_big", maximum: def.length } : { code: "too_small", minimum: def.length },
+      ...tooBig ? { code: "too_big", maximum: def.length } : { code: "too_small", minimum: def.length },
       inclusive: true,
       exact: true,
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -10248,15 +9501,15 @@ var $ZodCheckStringFormat = /* @__PURE__ */ $constructor("$ZodCheckStringFormat"
   var _a3, _b;
   $ZodCheck.init(inst, def);
   if (def.pattern)
-    (_a3 = inst._zod).check ?? (_a3.check = (payload2) => {
+    (_a3 = inst._zod).check ?? (_a3.check = (payload) => {
       def.pattern.lastIndex = 0;
-      if (def.pattern.test(payload2.value))
+      if (def.pattern.test(payload.value))
         return;
-      payload2.issues.push({
+      payload.issues.push({
         origin: "string",
         code: "invalid_format",
         format: def.format,
-        input: payload2.value,
+        input: payload.value,
         ...def.pattern ? { pattern: def.pattern.toString() } : {},
         inst,
         continue: !def.abort
@@ -10268,15 +9521,15 @@ var $ZodCheckStringFormat = /* @__PURE__ */ $constructor("$ZodCheckStringFormat"
 });
 var $ZodCheckRegex = /* @__PURE__ */ $constructor("$ZodCheckRegex", (inst, def) => {
   $ZodCheckStringFormat.init(inst, def);
-  inst._zod.check = (payload2) => {
+  inst._zod.check = (payload) => {
     def.pattern.lastIndex = 0;
-    if (def.pattern.test(payload2.value))
+    if (def.pattern.test(payload.value))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       origin: "string",
       code: "invalid_format",
       format: "regex",
-      input: payload2.value,
+      input: payload.value,
       pattern: def.pattern.toString(),
       inst,
       continue: !def.abort
@@ -10296,15 +9549,15 @@ var $ZodCheckIncludes = /* @__PURE__ */ $constructor("$ZodCheckIncludes", (inst,
   const escapedRegex = escapeRegex(def.includes);
   const pattern = new RegExp(typeof def.position === "number" ? `^.{${def.position},}${escapedRegex}` : escapedRegex);
   def.pattern = pattern;
-  inst._zod.check = (payload2) => {
-    if (payload2.value.includes(def.includes, def.position))
+  inst._zod.check = (payload) => {
+    if (payload.value.includes(def.includes, def.position))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       origin: "string",
       code: "invalid_format",
       format: "includes",
       includes: def.includes,
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -10314,15 +9567,15 @@ var $ZodCheckStartsWith = /* @__PURE__ */ $constructor("$ZodCheckStartsWith", (i
   $ZodCheck.init(inst, def);
   const pattern = new RegExp(`^${escapeRegex(def.prefix)}.*`);
   def.pattern ?? (def.pattern = pattern);
-  inst._zod.check = (payload2) => {
-    if (payload2.value.startsWith(def.prefix))
+  inst._zod.check = (payload) => {
+    if (payload.value.startsWith(def.prefix))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       origin: "string",
       code: "invalid_format",
       format: "starts_with",
       prefix: def.prefix,
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -10332,36 +9585,36 @@ var $ZodCheckEndsWith = /* @__PURE__ */ $constructor("$ZodCheckEndsWith", (inst,
   $ZodCheck.init(inst, def);
   const pattern = new RegExp(`.*${escapeRegex(def.suffix)}$`);
   def.pattern ?? (def.pattern = pattern);
-  inst._zod.check = (payload2) => {
-    if (payload2.value.endsWith(def.suffix))
+  inst._zod.check = (payload) => {
+    if (payload.value.endsWith(def.suffix))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       origin: "string",
       code: "invalid_format",
       format: "ends_with",
       suffix: def.suffix,
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
   };
 });
-function handleCheckPropertyResult(result, payload2, property) {
+function handleCheckPropertyResult(result, payload, property) {
   if (result.issues.length) {
-    payload2.issues.push(...prefixIssues(property, result.issues));
+    payload.issues.push(...prefixIssues(property, result.issues));
   }
 }
 var $ZodCheckProperty = /* @__PURE__ */ $constructor("$ZodCheckProperty", (inst, def) => {
   $ZodCheck.init(inst, def);
-  inst._zod.check = (payload2) => {
+  inst._zod.check = (payload) => {
     const result = def.schema._zod.run({
-      value: payload2.value[def.property],
+      value: payload.value[def.property],
       issues: []
     }, {});
     if (result instanceof Promise) {
-      return result.then((result2) => handleCheckPropertyResult(result2, payload2, def.property));
+      return result.then((result2) => handleCheckPropertyResult(result2, payload, def.property));
     }
-    handleCheckPropertyResult(result, payload2, def.property);
+    handleCheckPropertyResult(result, payload, def.property);
     return;
   };
 });
@@ -10371,21 +9624,21 @@ var $ZodCheckProperties = /* @__PURE__ */ $constructor("$ZodCheckProperties", (i
     yield inst;
   });
   let entries;
-  inst._zod.check = (payload2) => {
-    if (payload2.value == null) {
-      payload2.issues.push({ expected: "object", code: "invalid_type", input: payload2.value, inst });
+  inst._zod.check = (payload) => {
+    if (payload.value == null) {
+      payload.issues.push({ expected: "object", code: "invalid_type", input: payload.value, inst });
       return void 0;
     }
     entries ?? (entries = Reflect.ownKeys(def.shape).map((key) => [key, def.shape[key]]));
-    const input2 = payload2.value;
+    const input2 = payload.value;
     let proms;
     for (const [key, schema] of entries) {
       const result = schema._zod.run({ value: input2[key], issues: [] }, {});
       if (result instanceof Promise) {
         proms ?? (proms = []);
-        proms.push(result.then((result2) => handleCheckPropertyResult(result2, payload2, key)));
+        proms.push(result.then((result2) => handleCheckPropertyResult(result2, payload, key)));
       } else {
-        handleCheckPropertyResult(result, payload2, key);
+        handleCheckPropertyResult(result, payload, key);
       }
     }
     if (proms)
@@ -10396,13 +9649,13 @@ var $ZodCheckProperties = /* @__PURE__ */ $constructor("$ZodCheckProperties", (i
 var $ZodCheckMimeType = /* @__PURE__ */ $constructor("$ZodCheckMimeType", (inst, def) => {
   $ZodCheck.init(inst, def);
   const mimeSet = new Set(def.mime);
-  inst._zod.check = (payload2) => {
-    if (mimeSet.has(payload2.value.type))
+  inst._zod.check = (payload) => {
+    if (mimeSet.has(payload.value.type))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       code: "invalid_value",
       values: def.mime,
-      input: payload2.value.type,
+      input: payload.value.type,
       inst,
       continue: !def.abort
     });
@@ -10410,8 +9663,8 @@ var $ZodCheckMimeType = /* @__PURE__ */ $constructor("$ZodCheckMimeType", (inst,
 });
 var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (inst, def) => {
   $ZodCheck.init(inst, def);
-  inst._zod.check = (payload2) => {
-    payload2.value = def.tx(payload2.value);
+  inst._zod.check = (payload) => {
+    payload.value = def.tx(payload.value);
   };
 });
 
@@ -10483,58 +9736,58 @@ var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
       inst._zod.run = inst._zod.parse;
     });
   } else {
-    const runChecks = (payload2, checks2, ctx) => {
-      if (payload2.memo)
-        return payload2;
-      let isAborted = aborted(payload2);
+    const runChecks = (payload, checks2, ctx) => {
+      if (payload.memo)
+        return payload;
+      let isAborted = aborted(payload);
       let asyncResult;
       for (const ch of checks2) {
         if (ch._zod.def.when) {
-          if (explicitlyAborted(payload2))
+          if (explicitlyAborted(payload))
             continue;
-          const shouldRun = ch._zod.def.when(payload2);
+          const shouldRun = ch._zod.def.when(payload);
           if (!shouldRun)
             continue;
         } else if (isAborted) {
           continue;
         }
-        const currLen = payload2.issues.length;
-        const _2 = ch._zod.check(payload2);
+        const currLen = payload.issues.length;
+        const _2 = ch._zod.check(payload);
         if (_2 instanceof Promise && ctx?.async === false) {
           throw new $ZodAsyncError();
         }
         if (asyncResult || _2 instanceof Promise) {
           asyncResult = (asyncResult ?? Promise.resolve()).then(async () => {
             await _2;
-            const nextLen = payload2.issues.length;
+            const nextLen = payload.issues.length;
             if (nextLen === currLen)
               return;
-            attachSchema(payload2.issues, currLen, inst);
+            attachSchema(payload.issues, currLen, inst);
             if (!isAborted)
-              isAborted = aborted(payload2, currLen);
+              isAborted = aborted(payload, currLen);
           });
         } else {
-          const nextLen = payload2.issues.length;
+          const nextLen = payload.issues.length;
           if (nextLen === currLen)
             continue;
-          attachSchema(payload2.issues, currLen, inst);
+          attachSchema(payload.issues, currLen, inst);
           if (!isAborted)
-            isAborted = aborted(payload2, currLen);
+            isAborted = aborted(payload, currLen);
         }
       }
       if (asyncResult) {
         return asyncResult.then(() => {
-          return payload2;
+          return payload;
         });
       }
-      return payload2;
+      return payload;
     };
-    const handleCanaryResult = (canary, payload2, ctx) => {
+    const handleCanaryResult = (canary, payload, ctx) => {
       if (aborted(canary)) {
         canary.aborted = true;
         return canary;
       }
-      const checkResult = runChecks(payload2, checks, ctx);
+      const checkResult = runChecks(payload, checks, ctx);
       if (checkResult instanceof Promise) {
         if (ctx.async === false)
           throw new $ZodAsyncError();
@@ -10542,20 +9795,20 @@ var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
       }
       return inst._zod.parse(checkResult, ctx);
     };
-    inst._zod.run = (payload2, ctx) => {
+    inst._zod.run = (payload, ctx) => {
       if (ctx.skipChecks) {
-        return inst._zod.parse(payload2, ctx);
+        return inst._zod.parse(payload, ctx);
       }
       if (ctx.direction === "backward") {
-        const canary = inst._zod.parse({ value: payload2.value, issues: [] }, { ...ctx, skipChecks: true });
+        const canary = inst._zod.parse({ value: payload.value, issues: [] }, { ...ctx, skipChecks: true });
         if (canary instanceof Promise) {
           return canary.then((canary2) => {
-            return handleCanaryResult(canary2, payload2, ctx);
+            return handleCanaryResult(canary2, payload, ctx);
           });
         }
-        return handleCanaryResult(canary, payload2, ctx);
+        return handleCanaryResult(canary, payload, ctx);
       }
-      const result = inst._zod.parse(payload2, ctx);
+      const result = inst._zod.parse(payload, ctx);
       if (result instanceof Promise) {
         if (ctx.async === false)
           throw new $ZodAsyncError();
@@ -10597,21 +9850,21 @@ function standardProps(inst) {
 var $ZodString = /* @__PURE__ */ $constructor("$ZodString", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = def.pattern ?? anyString;
-  inst._zod.parse = (payload2, _2) => {
+  inst._zod.parse = (payload, _2) => {
     if (def.coerce)
       try {
-        payload2.value = String(payload2.value);
+        payload.value = String(payload.value);
       } catch (_3) {
       }
-    if (typeof payload2.value === "string")
-      return payload2;
-    payload2.issues.push({
+    if (typeof payload.value === "string")
+      return payload;
+    payload.issues.push({
       expected: "string",
       code: "invalid_type",
-      input: payload2.value,
+      input: payload.value,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodStringFormat = /* @__PURE__ */ $constructor("$ZodStringFormat", (inst, def) => {
@@ -10693,64 +9946,64 @@ function urlProtocolOk(url2, protocol) {
 }
 var $ZodURL = /* @__PURE__ */ $constructor("$ZodURL", (inst, def) => {
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload2) => {
+  inst._zod.check = (payload) => {
     try {
-      const trimmed = payload2.value.trim();
+      const trimmed = payload.value.trim();
       const url2 = validateURL(trimmed, def);
       if (url2 === URL_BAD_FORMAT) {
-        payload2.issues.push({
+        payload.issues.push({
           code: "invalid_format",
           format: "url",
           note: "Invalid URL format",
-          input: payload2.value,
+          input: payload.value,
           inst,
           continue: !def.abort
         });
         return;
       }
       if (url2 === URL_UNPARSEABLE) {
-        payload2.issues.push({
+        payload.issues.push({
           code: "invalid_format",
           format: "url",
-          input: payload2.value,
+          input: payload.value,
           inst,
           continue: !def.abort
         });
         return;
       }
       if (url2 === true) {
-        payload2.value = stripTabAndNewline(trimmed);
+        payload.value = stripTabAndNewline(trimmed);
         return;
       }
       if (def.hostname && !urlHostnameOk(url2, def.hostname)) {
-        payload2.issues.push({
+        payload.issues.push({
           code: "invalid_format",
           format: "url",
           note: "Invalid hostname",
           pattern: def.hostname.source,
-          input: payload2.value,
+          input: payload.value,
           inst,
           continue: !def.abort
         });
       }
       if (def.protocol && !urlProtocolOk(url2, def.protocol)) {
-        payload2.issues.push({
+        payload.issues.push({
           code: "invalid_format",
           format: "url",
           note: "Invalid protocol",
           pattern: def.protocol.source,
-          input: payload2.value,
+          input: payload.value,
           inst,
           continue: !def.abort
         });
       }
-      payload2.value = def.normalize ? url2.href : stripTabAndNewline(trimmed);
+      payload.value = def.normalize ? url2.href : stripTabAndNewline(trimmed);
       return;
     } catch (_2) {
-      payload2.issues.push({
+      payload.issues.push({
         code: "invalid_format",
         format: "url",
-        input: payload2.value,
+        input: payload.value,
         inst,
         continue: !def.abort
       });
@@ -10816,12 +10069,12 @@ function isValidIPv6(value) {
 var $ZodIPv6 = /* @__PURE__ */ $constructor("$ZodIPv6", (inst, def) => {
   def.pattern ?? (def.pattern = ipv6);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload2) => {
-    if (!isValidIPv6(payload2.value)) {
-      payload2.issues.push({
+  inst._zod.check = (payload) => {
+    if (!isValidIPv6(payload.value)) {
+      payload.issues.push({
         code: "invalid_format",
         format: "ipv6",
-        input: payload2.value,
+        input: payload.value,
         inst,
         continue: !def.abort
       });
@@ -10853,12 +10106,12 @@ function isValidCIDRv6(value) {
 var $ZodCIDRv6 = /* @__PURE__ */ $constructor("$ZodCIDRv6", (inst, def) => {
   def.pattern ?? (def.pattern = cidrv6);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload2) => {
-    if (!isValidCIDRv6(payload2.value)) {
-      payload2.issues.push({
+  inst._zod.check = (payload) => {
+    if (!isValidCIDRv6(payload.value)) {
+      payload.issues.push({
         code: "invalid_format",
         format: "cidrv6",
-        input: payload2.value,
+        input: payload.value,
         inst,
         continue: !def.abort
       });
@@ -10883,13 +10136,13 @@ var base64Charset = /^[0-9a-zA-Z+/]*={0,2}$/;
 var $ZodBase64 = /* @__PURE__ */ $constructor("$ZodBase64", (inst, def) => {
   def.pattern ?? (def.pattern = base64Charset);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload2) => {
-    if (isValidBase64(payload2.value))
+  inst._zod.check = (payload) => {
+    if (isValidBase64(payload.value))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       code: "invalid_format",
       format: "base64",
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -10906,13 +10159,13 @@ function isValidBase64URL(data) {
 var $ZodBase64URL = /* @__PURE__ */ $constructor("$ZodBase64URL", (inst, def) => {
   def.pattern ?? (def.pattern = base64urlCharset);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload2) => {
-    if (isValidBase64URL(payload2.value))
+  inst._zod.check = (payload) => {
+    if (isValidBase64URL(payload.value))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       code: "invalid_format",
       format: "base64url",
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -10942,13 +10195,13 @@ function isValidCreditCard(input2) {
 var $ZodCreditCard = /* @__PURE__ */ $constructor("$ZodCreditCard", (inst, def) => {
   def.pattern ?? (def.pattern = creditCard);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload2) => {
-    if (isValidCreditCard(payload2.value))
+  inst._zod.check = (payload) => {
+    if (isValidCreditCard(payload.value))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       code: "invalid_format",
       format: "credit_card",
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -10975,13 +10228,13 @@ function isValidIBAN(input2) {
 var $ZodIBAN = /* @__PURE__ */ $constructor("$ZodIBAN", (inst, def) => {
   def.pattern ?? (def.pattern = iban);
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload2) => {
-    if (isValidIBAN(payload2.value))
+  inst._zod.check = (payload) => {
+    if (isValidIBAN(payload.value))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       code: "invalid_format",
       format: "iban",
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -11009,13 +10262,13 @@ function isValidJWT(token, algorithm = null) {
 }
 var $ZodJWT = /* @__PURE__ */ $constructor("$ZodJWT", (inst, def) => {
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload2) => {
-    if (isValidJWT(payload2.value, def.alg))
+  inst._zod.check = (payload) => {
+    if (isValidJWT(payload.value, def.alg))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       code: "invalid_format",
       format: "jwt",
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -11023,13 +10276,13 @@ var $ZodJWT = /* @__PURE__ */ $constructor("$ZodJWT", (inst, def) => {
 });
 var $ZodCustomStringFormat = /* @__PURE__ */ $constructor("$ZodCustomStringFormat", (inst, def) => {
   $ZodStringFormat.init(inst, def);
-  inst._zod.check = (payload2) => {
-    if (def.fn(payload2.value))
+  inst._zod.check = (payload) => {
+    if (def.fn(payload.value))
       return;
-    payload2.issues.push({
+    payload.issues.push({
       code: "invalid_format",
       format: def.format,
-      input: payload2.value,
+      input: payload.value,
       inst,
       continue: !def.abort
     });
@@ -11038,25 +10291,25 @@ var $ZodCustomStringFormat = /* @__PURE__ */ $constructor("$ZodCustomStringForma
 var $ZodNumber = /* @__PURE__ */ $constructor("$ZodNumber", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = number;
-  inst._zod.parse = (payload2, _ctx) => {
+  inst._zod.parse = (payload, _ctx) => {
     if (def.coerce)
       try {
-        payload2.value = Number(payload2.value);
+        payload.value = Number(payload.value);
       } catch (_2) {
       }
-    const input2 = payload2.value;
+    const input2 = payload.value;
     if (typeof input2 === "number" && !Number.isNaN(input2) && Number.isFinite(input2)) {
-      return payload2;
+      return payload;
     }
     const received = typeof input2 === "number" ? Number.isNaN(input2) ? "NaN" : !Number.isFinite(input2) ? String(input2) : void 0 : void 0;
-    payload2.issues.push({
+    payload.issues.push({
       expected: "number",
       code: "invalid_type",
       input: input2,
       inst,
       ...received ? { received } : {}
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodNumberFormat = /* @__PURE__ */ $constructor("$ZodNumberFormat", (inst, def) => {
@@ -11066,42 +10319,42 @@ var $ZodNumberFormat = /* @__PURE__ */ $constructor("$ZodNumberFormat", (inst, d
 var $ZodBoolean = /* @__PURE__ */ $constructor("$ZodBoolean", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = boolean;
-  inst._zod.parse = (payload2, _ctx) => {
+  inst._zod.parse = (payload, _ctx) => {
     if (def.coerce)
       try {
-        payload2.value = Boolean(payload2.value);
+        payload.value = Boolean(payload.value);
       } catch (_2) {
       }
-    const input2 = payload2.value;
+    const input2 = payload.value;
     if (typeof input2 === "boolean")
-      return payload2;
-    payload2.issues.push({
+      return payload;
+    payload.issues.push({
       expected: "boolean",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodBigInt = /* @__PURE__ */ $constructor("$ZodBigInt", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = bigint;
-  inst._zod.parse = (payload2, _ctx) => {
+  inst._zod.parse = (payload, _ctx) => {
     if (def.coerce)
       try {
-        payload2.value = BigInt(payload2.value);
+        payload.value = BigInt(payload.value);
       } catch (_2) {
       }
-    if (typeof payload2.value === "bigint")
-      return payload2;
-    payload2.issues.push({
+    if (typeof payload.value === "bigint")
+      return payload;
+    payload.issues.push({
       expected: "bigint",
       code: "invalid_type",
-      input: payload2.value,
+      input: payload.value,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodBigIntFormat = /* @__PURE__ */ $constructor("$ZodBigIntFormat", (inst, def) => {
@@ -11110,110 +10363,110 @@ var $ZodBigIntFormat = /* @__PURE__ */ $constructor("$ZodBigIntFormat", (inst, d
 });
 var $ZodSymbol = /* @__PURE__ */ $constructor("$ZodSymbol", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2, _ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, _ctx) => {
+    const input2 = payload.value;
     if (typeof input2 === "symbol")
-      return payload2;
-    payload2.issues.push({
+      return payload;
+    payload.issues.push({
       expected: "symbol",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodUndefined = /* @__PURE__ */ $constructor("$ZodUndefined", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = _undefined;
   inst._zod.values = /* @__PURE__ */ new Set([void 0]);
-  inst._zod.parse = (payload2, _ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, _ctx) => {
+    const input2 = payload.value;
     if (typeof input2 === "undefined")
-      return payload2;
-    payload2.issues.push({
+      return payload;
+    payload.issues.push({
       expected: "undefined",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodNull = /* @__PURE__ */ $constructor("$ZodNull", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.pattern = _null;
   inst._zod.values = /* @__PURE__ */ new Set([null]);
-  inst._zod.parse = (payload2, _ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, _ctx) => {
+    const input2 = payload.value;
     if (input2 === null)
-      return payload2;
-    payload2.issues.push({
+      return payload;
+    payload.issues.push({
       expected: "null",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodAny = /* @__PURE__ */ $constructor("$ZodAny", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2) => payload2;
+  inst._zod.parse = (payload) => payload;
 });
 var $ZodUnknown = /* @__PURE__ */ $constructor("$ZodUnknown", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2) => payload2;
+  inst._zod.parse = (payload) => payload;
 });
 var $ZodNever = /* @__PURE__ */ $constructor("$ZodNever", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2, _ctx) => {
-    payload2.issues.push({
+  inst._zod.parse = (payload, _ctx) => {
+    payload.issues.push({
       expected: "never",
       code: "invalid_type",
-      input: payload2.value,
+      input: payload.value,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodVoid = /* @__PURE__ */ $constructor("$ZodVoid", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2, _ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, _ctx) => {
+    const input2 = payload.value;
     if (typeof input2 === "undefined")
-      return payload2;
-    payload2.issues.push({
+      return payload;
+    payload.issues.push({
       expected: "void",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodDate = /* @__PURE__ */ $constructor("$ZodDate", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2, _ctx) => {
+  inst._zod.parse = (payload, _ctx) => {
     if (def.coerce) {
       try {
-        payload2.value = new Date(payload2.value);
+        payload.value = new Date(payload.value);
       } catch (_err) {
       }
     }
-    const input2 = payload2.value;
+    const input2 = payload.value;
     const isDate = input2 instanceof Date;
     const isValidDate = isDate && !Number.isNaN(input2.getTime());
     if (isValidDate)
-      return payload2;
-    payload2.issues.push({
+      return payload;
+    payload.issues.push({
       expected: "date",
       code: "invalid_type",
       input: input2,
       ...isDate ? { received: "Invalid Date" } : {},
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 function capSize(inst, size2) {
@@ -11222,20 +10475,20 @@ function capSize(inst, size2) {
     return;
   const cap = Math.min(...caps.map((c) => c[0]));
   const parse4 = inst._zod.parse;
-  inst._zod.parse = (payload2, ctx) => {
-    const n = size2(payload2.value);
+  inst._zod.parse = (payload, ctx) => {
+    const n = size2(payload.value);
     if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
       for (const [max, ch] of sizeCaps(inst._zod.def.checks)) {
-        if (n > max && ch._zod.def.when(payload2)) {
-          const start = payload2.issues.length;
-          ch._zod.check(payload2);
-          payload2.issues[start].continue = false;
-          attachSchema(payload2.issues, start, inst);
-          return payload2;
+        if (n > max && ch._zod.def.when(payload)) {
+          const start = payload.issues.length;
+          ch._zod.check(payload);
+          payload.issues[start].continue = false;
+          attachSchema(payload.issues, start, inst);
+          return payload;
         }
       }
     }
-    return parse4(payload2, ctx);
+    return parse4(payload, ctx);
   };
 }
 var arraySize = (input2) => Array.isArray(input2) ? input2.length : -1;
@@ -11251,18 +10504,18 @@ var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
   $ZodType.init(inst, def);
   const memo4 = globalConfig.memoizer;
   memo4?.attach(inst);
-  inst._zod.parse = (payload2, ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, ctx) => {
+    const input2 = payload.value;
     if (!Array.isArray(input2)) {
-      payload2.issues.push({
+      payload.issues.push({
         expected: "array",
         code: "invalid_type",
         input: input2,
         inst
       });
-      return payload2;
+      return payload;
     }
-    payload2.value = memo4 ? memo4.alloc(inst, payload2, Array(input2.length), ctx) : Array(input2.length);
+    payload.value = memo4 ? memo4.alloc(inst, payload, Array(input2.length), ctx) : Array(input2.length);
     const proms = [];
     const abortEarly = ctx?.abortEarly;
     for (let i = 0; i < input2.length; i++) {
@@ -11272,17 +10525,17 @@ var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
         issues: []
       }, ctx);
       if (result instanceof Promise) {
-        proms.push(result.then((result2) => handleArrayResult(result2, payload2, i)));
+        proms.push(result.then((result2) => handleArrayResult(result2, payload, i)));
       } else {
-        handleArrayResult(result, payload2, i);
+        handleArrayResult(result, payload, i);
         if (abortEarly && result.issues.length !== 0 && aborted(result))
           break;
       }
     }
     if (proms.length) {
-      return Promise.all(proms).then(() => payload2);
+      return Promise.all(proms).then(() => payload);
     }
-    return payload2;
+    return payload;
   };
   capSize(inst, arraySize);
 });
@@ -11339,7 +10592,7 @@ function normalizeDef(def) {
     optionalKeys: new Set(okeys)
   };
 }
-function handleCatchall(proms, input2, payload2, ctx, def, inst, abortEarly) {
+function handleCatchall(proms, input2, payload, ctx, def, inst, abortEarly) {
   const unrecognized = [];
   const keySet = def.keySet;
   const _catchall = def.catchall._zod;
@@ -11348,10 +10601,10 @@ function handleCatchall(proms, input2, payload2, ctx, def, inst, abortEarly) {
   const optout = _catchall.optout;
   let seen = 0;
   for (const key in input2) {
-    if (abortEarly && payload2.issues.length !== seen) {
-      if (aborted(payload2, seen))
+    if (abortEarly && payload.issues.length !== seen) {
+      if (aborted(payload, seen))
         break;
-      seen = payload2.issues.length;
+      seen = payload.issues.length;
     }
     if (keySet.has(key))
       continue;
@@ -11366,13 +10619,13 @@ function handleCatchall(proms, input2, payload2, ctx, def, inst, abortEarly) {
     }
     const r = _catchall.run({ value: input2[key], issues: [] }, ctx);
     if (r instanceof Promise) {
-      proms.push(r.then((r2) => handlePropertyResult(r2, payload2, key, input2, optin, optout)));
+      proms.push(r.then((r2) => handlePropertyResult(r2, payload, key, input2, optin, optout)));
     } else {
-      handlePropertyResult(r, payload2, key, input2, optin, optout);
+      handlePropertyResult(r, payload, key, input2, optin, optout);
     }
   }
   if (unrecognized.length) {
-    payload2.issues.push({
+    payload.issues.push({
       code: "unrecognized_keys",
       keys: unrecognized,
       input: input2,
@@ -11382,9 +10635,9 @@ function handleCatchall(proms, input2, payload2, ctx, def, inst, abortEarly) {
     });
   }
   if (!proms.length)
-    return payload2;
+    return payload;
   return Promise.all(proms).then(() => {
-    return payload2;
+    return payload;
   });
 }
 var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
@@ -11424,28 +10677,28 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   let value;
   const memo4 = globalConfig.memoizer;
   memo4?.attach(inst);
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
-    const input2 = payload2.value;
+    const input2 = payload.value;
     if (!isObject3(input2)) {
-      payload2.issues.push({
+      payload.issues.push({
         expected: "object",
         code: "invalid_type",
         input: input2,
         inst
       });
-      return payload2;
+      return payload;
     }
-    payload2.value = memo4 ? memo4.alloc(inst, payload2, {}, ctx) : {};
+    payload.value = memo4 ? memo4.alloc(inst, payload, {}, ctx) : {};
     const proms = [];
     const shape = value.shape;
     const abortEarly = ctx?.abortEarly;
-    let seen = payload2.issues.length;
+    let seen = payload.issues.length;
     for (const key of value.allKeys) {
-      if (abortEarly && payload2.issues.length !== seen) {
-        if (aborted(payload2, seen))
+      if (abortEarly && payload.issues.length !== seen) {
+        if (aborted(payload, seen))
           break;
-        seen = payload2.issues.length;
+        seen = payload.issues.length;
       }
       if (key === "__proto__")
         continue;
@@ -11454,15 +10707,15 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
       const optout = el._zod.optout;
       const r = el._zod.run({ value: input2[key], issues: [] }, ctx);
       if (r instanceof Promise) {
-        proms.push(r.then((r2) => handlePropertyResult(r2, payload2, key, input2, optin, optout)));
+        proms.push(r.then((r2) => handlePropertyResult(r2, payload, key, input2, optin, optout)));
       } else {
-        handlePropertyResult(r, payload2, key, input2, optin, optout);
+        handlePropertyResult(r, payload, key, input2, optin, optout);
       }
     }
     if (!catchall) {
-      return proms.length ? Promise.all(proms).then(() => payload2) : payload2;
+      return proms.length ? Promise.all(proms).then(() => payload) : payload;
     }
-    return handleCatchall(proms, input2, payload2, ctx, _normalized.value, inst, abortEarly === true);
+    return handleCatchall(proms, input2, payload, ctx, _normalized.value, inst, abortEarly === true);
   };
 });
 var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) => {
@@ -11569,27 +10822,27 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
   const fastEnabled = jit && allowsEval2.value;
   const catchall = def.catchall;
   let value;
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
-    const input2 = payload2.value;
+    const input2 = payload.value;
     if (!isObject3(input2)) {
-      payload2.issues.push({
+      payload.issues.push({
         expected: "object",
         code: "invalid_type",
         input: input2,
         inst
       });
-      return payload2;
+      return payload;
     }
     if (jit && fastEnabled && ctx?.async === false && ctx.jitless !== true) {
       if (!fastpass)
         fastpass = generateFastpass(def.shape);
-      payload2 = fastpass(payload2, ctx);
+      payload = fastpass(payload, ctx);
       if (!catchall)
-        return payload2;
-      return handleCatchall([], input2, payload2, ctx, value, inst, ctx?.abortEarly === true);
+        return payload;
+      return handleCatchall([], input2, payload, ctx, value, inst, ctx?.abortEarly === true);
     }
-    return superParse(payload2, ctx);
+    return superParse(payload, ctx);
   };
 });
 function handleUnionResults(results, final, inst, ctx) {
@@ -11630,15 +10883,15 @@ var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
     return void 0;
   });
   const first = def.options.length === 1 ? def.options[0]._zod.run : null;
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     if (first) {
-      return first(payload2, ctx);
+      return first(payload, ctx);
     }
     let async = false;
     const results = [];
     for (const option of def.options) {
       const result = option._zod.run({
-        value: payload2.value,
+        value: payload.value,
         issues: []
       }, ctx);
       if (result instanceof Promise) {
@@ -11651,9 +10904,9 @@ var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
       }
     }
     if (!async)
-      return handleUnionResults(results, payload2, inst, ctx);
+      return handleUnionResults(results, payload, inst, ctx);
     return Promise.all(results).then((results2) => {
-      return handleUnionResults(results2, payload2, inst, ctx);
+      return handleUnionResults(results2, payload, inst, ctx);
     });
   };
 });
@@ -11690,15 +10943,15 @@ var $ZodXor = /* @__PURE__ */ $constructor("$ZodXor", (inst, def) => {
   $ZodUnion.init(inst, def);
   def.inclusive = false;
   const first = def.options.length === 1 ? def.options[0]._zod.run : null;
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     if (first) {
-      return first(payload2, ctx);
+      return first(payload, ctx);
     }
     let async = false;
     const results = [];
     for (const option of def.options) {
       const result = option._zod.run({
-        value: payload2.value,
+        value: payload.value,
         issues: []
       }, ctx);
       if (result instanceof Promise) {
@@ -11709,9 +10962,9 @@ var $ZodXor = /* @__PURE__ */ $constructor("$ZodXor", (inst, def) => {
       }
     }
     if (!async)
-      return handleExclusiveUnionResults(results, payload2, inst, ctx);
+      return handleExclusiveUnionResults(results, payload, inst, ctx);
     return Promise.all(results).then((results2) => {
-      return handleExclusiveUnionResults(results2, payload2, inst, ctx);
+      return handleExclusiveUnionResults(results2, payload, inst, ctx);
     });
   };
 });
@@ -11778,26 +11031,26 @@ var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnio
     }
   });
   const disc = cached(() => discriminatorMap(def));
-  inst._zod.parse = (payload2, ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, ctx) => {
+    const input2 = payload.value;
     if (!isObject(input2)) {
-      payload2.issues.push({
+      payload.issues.push({
         code: "invalid_type",
         expected: "object",
         input: input2,
         inst
       });
-      return payload2;
+      return payload;
     }
     const value = input2?.[def.discriminator];
     const opt = disc.value.get(value);
     if (opt && (value !== void 0 || ctx.direction !== "backward")) {
-      return opt._zod.run(payload2, ctx);
+      return opt._zod.run(payload, ctx);
     }
     if (def.unionFallback || ctx.direction === "backward") {
-      return _super(payload2, ctx);
+      return _super(payload, ctx);
     }
-    payload2.issues.push({
+    payload.issues.push({
       code: "invalid_union",
       errors: [],
       note: "No matching discriminator",
@@ -11807,22 +11060,22 @@ var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnio
       path: [def.discriminator],
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodIntersection = /* @__PURE__ */ $constructor("$ZodIntersection", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2, ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, ctx) => {
+    const input2 = payload.value;
     const left = def.left._zod.run({ value: input2, issues: [] }, ctx);
     const right = def.right._zod.run({ value: input2, issues: [] }, ctx);
     const async = left instanceof Promise || right instanceof Promise;
     if (async) {
       return Promise.all([left, right]).then(([left2, right2]) => {
-        return handleIntersectionResults(payload2, left2, right2);
+        return handleIntersectionResults(payload, left2, right2);
       });
     }
-    return handleIntersectionResults(payload2, left, right);
+    return handleIntersectionResults(payload, left, right);
   };
 });
 function mergeValues(a, b) {
@@ -11929,24 +11182,24 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
   const items3 = def.items;
   const memo4 = globalConfig.memoizer;
   memo4?.attach(inst);
-  inst._zod.parse = (payload2, ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, ctx) => {
+    const input2 = payload.value;
     if (!Array.isArray(input2)) {
-      payload2.issues.push({
+      payload.issues.push({
         input: input2,
         inst,
         expected: "tuple",
         code: "invalid_type"
       });
-      return payload2;
+      return payload;
     }
-    payload2.value = memo4 ? memo4.alloc(inst, payload2, [], ctx) : [];
+    payload.value = memo4 ? memo4.alloc(inst, payload, [], ctx) : [];
     const proms = [];
     const optinStart = getTupleOptStart(items3, "optin");
     const optoutStart = getTupleOptStart(items3, "optout");
     if (!def.rest) {
       if (input2.length < optinStart) {
-        payload2.issues.push({
+        payload.issues.push({
           code: "too_small",
           minimum: optinStart,
           inclusive: true,
@@ -11954,10 +11207,10 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
           inst,
           origin: "array"
         });
-        return payload2;
+        return payload;
       }
       if (input2.length > items3.length) {
-        payload2.issues.push({
+        payload.issues.push({
           code: "too_big",
           maximum: items3.length,
           inclusive: true,
@@ -11985,26 +11238,26 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
     if (def.rest && !itemAborted) {
       let i = items3.length - 1;
       const rest = input2.slice(items3.length);
-      let seen = payload2.issues.length;
+      let seen = payload.issues.length;
       for (const el of rest) {
-        if (abortEarly && payload2.issues.length !== seen) {
-          if (aborted(payload2, seen))
+        if (abortEarly && payload.issues.length !== seen) {
+          if (aborted(payload, seen))
             break;
-          seen = payload2.issues.length;
+          seen = payload.issues.length;
         }
         i++;
         const result = def.rest._zod.run({ value: el, issues: [] }, ctx);
         if (result instanceof Promise) {
-          proms.push(result.then((r) => handleTupleResult(r, payload2, i)));
+          proms.push(result.then((r) => handleTupleResult(r, payload, i)));
         } else {
-          handleTupleResult(result, payload2, i);
+          handleTupleResult(result, payload, i);
         }
       }
     }
     if (proms.length) {
-      return Promise.all(proms).then(() => handleTupleResults(itemResults, payload2, items3, input2, optoutStart));
+      return Promise.all(proms).then(() => handleTupleResults(itemResults, payload, items3, input2, optoutStart));
     }
-    return handleTupleResults(itemResults, payload2, items3, input2, optoutStart);
+    return handleTupleResults(itemResults, payload, items3, input2, optoutStart);
   };
 });
 function getTupleOptStart(items3, key) {
@@ -12051,21 +11304,21 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
   $ZodType.init(inst, def);
   const memo4 = globalConfig.memoizer;
   memo4?.attach(inst);
-  inst._zod.parse = (payload2, ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, ctx) => {
+    const input2 = payload.value;
     if (!isPlainObject(input2)) {
-      payload2.issues.push({
+      payload.issues.push({
         expected: "record",
         code: "invalid_type",
         input: input2,
         inst
       });
-      return payload2;
+      return payload;
     }
     const proms = [];
     const values = def.keyType._zod.values;
     if (values && !def.partial) {
-      payload2.value = memo4 ? memo4.alloc(inst, payload2, {}, ctx) : {};
+      payload.value = memo4 ? memo4.alloc(inst, payload, {}, ctx) : {};
       const recordKeys = /* @__PURE__ */ new Set();
       for (const key of values) {
         if (typeof key === "string" || typeof key === "number" || typeof key === "symbol") {
@@ -12077,7 +11330,7 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
             throw new Error("Async schemas not supported in object keys currently");
           }
           if (keyResult.issues.length) {
-            payload2.issues.push({
+            payload.issues.push({
               code: "invalid_key",
               origin: "record",
               issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
@@ -12094,15 +11347,15 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
           if (result instanceof Promise) {
             proms.push(result.then((result2) => {
               if (result2.issues.length) {
-                payload2.issues.push(...prefixIssues(key, result2.issues));
+                payload.issues.push(...prefixIssues(key, result2.issues));
               }
-              payload2.value[outKey] = result2.value;
+              payload.value[outKey] = result2.value;
             }));
           } else {
             if (result.issues.length) {
-              payload2.issues.push(...prefixIssues(key, result.issues));
+              payload.issues.push(...prefixIssues(key, result.issues));
             }
-            payload2.value[outKey] = result.value;
+            payload.value[outKey] = result.value;
           }
         }
       }
@@ -12112,7 +11365,7 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
           if (def.mode === "loose") {
             if (key === "__proto__")
               continue;
-            payload2.value[key] = input2[key];
+            payload.value[key] = input2[key];
           } else {
             unrecognized = unrecognized ?? [];
             unrecognized.push(key);
@@ -12120,7 +11373,7 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         }
       }
       if (unrecognized && unrecognized.length > 0) {
-        payload2.issues.push({
+        payload.issues.push({
           code: "unrecognized_keys",
           input: input2,
           inst,
@@ -12129,7 +11382,7 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         });
       }
     } else {
-      payload2.value = memo4 ? memo4.alloc(inst, payload2, {}, ctx) : {};
+      payload.value = memo4 ? memo4.alloc(inst, payload, {}, ctx) : {};
       let unrecognized;
       for (const key of Reflect.ownKeys(input2)) {
         if (key === "__proto__")
@@ -12152,12 +11405,12 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         }
         if (keyResult.issues.length) {
           if (def.mode === "loose") {
-            payload2.value[key] = input2[key];
+            payload.value[key] = input2[key];
           } else if (values) {
             unrecognized = unrecognized ?? [];
             unrecognized.push(key);
           } else {
-            payload2.issues.push({
+            payload.issues.push({
               code: "invalid_key",
               origin: "record",
               issues: keyResult.issues.map((iss) => finalizeIssue(iss, ctx, config())),
@@ -12175,19 +11428,19 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         if (result instanceof Promise) {
           proms.push(result.then((result2) => {
             if (result2.issues.length) {
-              payload2.issues.push(...prefixIssues(key, result2.issues));
+              payload.issues.push(...prefixIssues(key, result2.issues));
             }
-            payload2.value[outKey] = result2.value;
+            payload.value[outKey] = result2.value;
           }));
         } else {
           if (result.issues.length) {
-            payload2.issues.push(...prefixIssues(key, result.issues));
+            payload.issues.push(...prefixIssues(key, result.issues));
           }
-          payload2.value[outKey] = result.value;
+          payload.value[outKey] = result.value;
         }
       }
       if (unrecognized && unrecognized.length > 0) {
-        payload2.issues.push({
+        payload.issues.push({
           code: "unrecognized_keys",
           input: input2,
           inst,
@@ -12197,49 +11450,49 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
       }
     }
     if (proms.length) {
-      return Promise.all(proms).then(() => payload2);
+      return Promise.all(proms).then(() => payload);
     }
-    return payload2;
+    return payload;
   };
 });
 var $ZodMap = /* @__PURE__ */ $constructor("$ZodMap", (inst, def) => {
   $ZodType.init(inst, def);
   const memo4 = globalConfig.memoizer;
   memo4?.attach(inst);
-  inst._zod.parse = (payload2, ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, ctx) => {
+    const input2 = payload.value;
     if (!(input2 instanceof Map)) {
-      payload2.issues.push({
+      payload.issues.push({
         expected: "map",
         code: "invalid_type",
         input: input2,
         inst
       });
-      return payload2;
+      return payload;
     }
     const proms = [];
-    payload2.value = memo4 ? memo4.alloc(inst, payload2, /* @__PURE__ */ new Map(), ctx) : /* @__PURE__ */ new Map();
+    payload.value = memo4 ? memo4.alloc(inst, payload, /* @__PURE__ */ new Map(), ctx) : /* @__PURE__ */ new Map();
     const abortEarly = ctx?.abortEarly;
-    let seen = payload2.issues.length;
+    let seen = payload.issues.length;
     for (const [key, value] of input2) {
-      if (abortEarly && payload2.issues.length !== seen) {
-        if (aborted(payload2, seen))
+      if (abortEarly && payload.issues.length !== seen) {
+        if (aborted(payload, seen))
           break;
-        seen = payload2.issues.length;
+        seen = payload.issues.length;
       }
       const keyResult = def.keyType._zod.run({ value: key, issues: [] }, ctx);
       const valueResult = def.valueType._zod.run({ value, issues: [] }, ctx);
       if (keyResult instanceof Promise || valueResult instanceof Promise) {
         proms.push(Promise.all([keyResult, valueResult]).then(([keyResult2, valueResult2]) => {
-          handleMapResult(keyResult2, valueResult2, payload2, key, input2, inst, ctx);
+          handleMapResult(keyResult2, valueResult2, payload, key, input2, inst, ctx);
         }));
       } else {
-        handleMapResult(keyResult, valueResult, payload2, key, input2, inst, ctx);
+        handleMapResult(keyResult, valueResult, payload, key, input2, inst, ctx);
       }
     }
     if (proms.length)
-      return Promise.all(proms).then(() => payload2);
-    return payload2;
+      return Promise.all(proms).then(() => payload);
+    return payload;
   };
   capSize(inst, mapSize);
 });
@@ -12277,36 +11530,36 @@ var $ZodSet = /* @__PURE__ */ $constructor("$ZodSet", (inst, def) => {
   $ZodType.init(inst, def);
   const memo4 = globalConfig.memoizer;
   memo4?.attach(inst);
-  inst._zod.parse = (payload2, ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, ctx) => {
+    const input2 = payload.value;
     if (!(input2 instanceof Set)) {
-      payload2.issues.push({
+      payload.issues.push({
         input: input2,
         inst,
         expected: "set",
         code: "invalid_type"
       });
-      return payload2;
+      return payload;
     }
     const proms = [];
-    payload2.value = memo4 ? memo4.alloc(inst, payload2, /* @__PURE__ */ new Set(), ctx) : /* @__PURE__ */ new Set();
+    payload.value = memo4 ? memo4.alloc(inst, payload, /* @__PURE__ */ new Set(), ctx) : /* @__PURE__ */ new Set();
     const abortEarly = ctx?.abortEarly;
-    let seen = payload2.issues.length;
+    let seen = payload.issues.length;
     for (const item of input2) {
-      if (abortEarly && payload2.issues.length !== seen) {
-        if (aborted(payload2, seen))
+      if (abortEarly && payload.issues.length !== seen) {
+        if (aborted(payload, seen))
           break;
-        seen = payload2.issues.length;
+        seen = payload.issues.length;
       }
       const result = def.valueType._zod.run({ value: item, issues: [] }, ctx);
       if (result instanceof Promise) {
-        proms.push(result.then((result2) => handleSetResult(result2, payload2)));
+        proms.push(result.then((result2) => handleSetResult(result2, payload)));
       } else
-        handleSetResult(result, payload2);
+        handleSetResult(result, payload);
     }
     if (proms.length)
-      return Promise.all(proms).then(() => payload2);
-    return payload2;
+      return Promise.all(proms).then(() => payload);
+    return payload;
   };
   capSize(inst, setSize);
 });
@@ -12325,18 +11578,18 @@ var $ZodEnum = /* @__PURE__ */ $constructor("$ZodEnum", (inst, def) => {
     const patternValues = getEnumValues(zod.def.entries).filter((k) => propertyKeyTypes.has(typeof k));
     return new RegExp(patternValues.length ? `^(${patternValues.map((o) => escapeRegex(o.toString())).join("|")})$` : "^[^\\s\\S]$");
   });
-  inst._zod.parse = (payload2, _ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, _ctx) => {
+    const input2 = payload.value;
     if (valuesSet.has(input2)) {
-      return payload2;
+      return payload;
     }
-    payload2.issues.push({
+    payload.issues.push({
       code: "invalid_value",
       values,
       input: input2,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodLiteral = /* @__PURE__ */ $constructor("$ZodLiteral", (inst, def) => {
@@ -12347,61 +11600,61 @@ var $ZodLiteral = /* @__PURE__ */ $constructor("$ZodLiteral", (inst, def) => {
     const vals = zod.def.values;
     return new RegExp(vals.length ? `^(${vals.map((o) => typeof o === "string" ? escapeRegex(o) : o ? escapeRegex(o.toString()) : String(o)).join("|")})$` : "^[^\\s\\S]$");
   });
-  inst._zod.parse = (payload2, _ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, _ctx) => {
+    const input2 = payload.value;
     if (values.has(input2)) {
-      return payload2;
+      return payload;
     }
-    payload2.issues.push({
+    payload.issues.push({
       code: "invalid_value",
       values: def.values,
       input: input2,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodFile = /* @__PURE__ */ $constructor("$ZodFile", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2, _ctx) => {
-    const input2 = payload2.value;
+  inst._zod.parse = (payload, _ctx) => {
+    const input2 = payload.value;
     if (input2 instanceof File)
-      return payload2;
-    payload2.issues.push({
+      return payload;
+    payload.issues.push({
       expected: "file",
       code: "invalid_type",
       input: input2,
       inst
     });
-    return payload2;
+    return payload;
   };
 });
 var $ZodTransform = /* @__PURE__ */ $constructor("$ZodTransform", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.optin = "optional";
   globalConfig.memoizer?.guard(inst);
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     if (ctx.direction === "backward") {
       throw new $ZodEncodeError(inst.constructor.name);
     }
-    const _out = def.transform(payload2.value, payload2);
+    const _out = def.transform(payload.value, payload);
     if (ctx.async) {
       const output2 = _out instanceof Promise ? _out : Promise.resolve(_out);
       return output2.then((output3) => {
-        payload2.value = output3;
-        return payload2;
+        payload.value = output3;
+        return payload;
       });
     }
     if (_out instanceof Promise) {
       throw new $ZodAsyncError();
     }
-    payload2.value = _out;
-    return payload2;
+    payload.value = _out;
+    return payload;
   };
 });
-function handleOptionalResult(payload2, result) {
-  payload2.value = result.issues.length ? void 0 : result.value;
-  return payload2;
+function handleOptionalResult(payload, result) {
+  payload.value = result.issues.length ? void 0 : result.value;
+  return payload;
 }
 var $ZodOptional = /* @__PURE__ */ $constructor("$ZodOptional", (inst, def) => {
   $ZodType.init(inst, def);
@@ -12415,24 +11668,24 @@ var $ZodOptional = /* @__PURE__ */ $constructor("$ZodOptional", (inst, def) => {
     const pattern = zod.def.innerType._zod.pattern;
     return pattern ? new RegExp(`^(${cleanRegex(pattern.source)})?$`) : void 0;
   });
-  inst._zod.parse = (payload2, ctx) => {
-    if (payload2.value === void 0) {
+  inst._zod.parse = (payload, ctx) => {
+    if (payload.value === void 0) {
       if (def.innerType._zod.optin !== "defaulted")
-        return payload2;
-      const result = def.innerType._zod.run({ value: payload2.value, issues: [] }, ctx);
+        return payload;
+      const result = def.innerType._zod.run({ value: payload.value, issues: [] }, ctx);
       if (result instanceof Promise)
-        return result.then((result2) => handleOptionalResult(payload2, result2));
-      return handleOptionalResult(payload2, result);
+        return result.then((result2) => handleOptionalResult(payload, result2));
+      return handleOptionalResult(payload, result);
     }
-    return def.innerType._zod.run(payload2, ctx);
+    return def.innerType._zod.run(payload, ctx);
   };
 });
 var $ZodExactOptional = /* @__PURE__ */ $constructor("$ZodExactOptional", (inst, def) => {
   $ZodOptional.init(inst, def);
   defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
   defineLazyInternal(inst, "pattern", (zod) => zod.def.innerType._zod.pattern);
-  inst._zod.parse = (payload2, ctx) => {
-    return def.innerType._zod.run(payload2, ctx);
+  inst._zod.parse = (payload, ctx) => {
+    return def.innerType._zod.run(payload, ctx);
   };
 });
 var $ZodNullable = /* @__PURE__ */ $constructor("$ZodNullable", (inst, def) => {
@@ -12446,49 +11699,49 @@ var $ZodNullable = /* @__PURE__ */ $constructor("$ZodNullable", (inst, def) => {
   defineLazyInternal(inst, "values", (zod) => {
     return zod.def.innerType._zod.values ? /* @__PURE__ */ new Set([...zod.def.innerType._zod.values, null]) : void 0;
   });
-  inst._zod.parse = (payload2, ctx) => {
-    if (payload2.value === null)
-      return payload2;
-    return def.innerType._zod.run(payload2, ctx);
+  inst._zod.parse = (payload, ctx) => {
+    if (payload.value === null)
+      return payload;
+    return def.innerType._zod.run(payload, ctx);
   };
 });
 var $ZodDefault = /* @__PURE__ */ $constructor("$ZodDefault", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.optin = "defaulted";
   defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     if (ctx.direction === "backward") {
-      return def.innerType._zod.run(payload2, ctx);
+      return def.innerType._zod.run(payload, ctx);
     }
-    if (payload2.value === void 0) {
-      payload2.value = def.defaultValue;
-      return payload2;
+    if (payload.value === void 0) {
+      payload.value = def.defaultValue;
+      return payload;
     }
-    const result = def.innerType._zod.run(payload2, ctx);
+    const result = def.innerType._zod.run(payload, ctx);
     if (result instanceof Promise) {
       return result.then((result2) => handleDefaultResult(result2, def));
     }
     return handleDefaultResult(result, def);
   };
 });
-function handleDefaultResult(payload2, def) {
-  if (payload2.value === void 0) {
-    payload2.value = def.defaultValue;
+function handleDefaultResult(payload, def) {
+  if (payload.value === void 0) {
+    payload.value = def.defaultValue;
   }
-  return payload2;
+  return payload;
 }
 var $ZodPrefault = /* @__PURE__ */ $constructor("$ZodPrefault", (inst, def) => {
   $ZodType.init(inst, def);
   inst._zod.optin = "defaulted";
   defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     if (ctx.direction === "backward") {
-      return def.innerType._zod.run(payload2, ctx);
+      return def.innerType._zod.run(payload, ctx);
     }
-    if (payload2.value === void 0) {
-      payload2.value = def.defaultValue;
+    if (payload.value === void 0) {
+      payload.value = def.defaultValue;
     }
-    return def.innerType._zod.run(payload2, ctx);
+    return def.innerType._zod.run(payload, ctx);
   };
 });
 var $ZodNonOptional = /* @__PURE__ */ $constructor("$ZodNonOptional", (inst, def) => {
@@ -12497,88 +11750,88 @@ var $ZodNonOptional = /* @__PURE__ */ $constructor("$ZodNonOptional", (inst, def
     const v2 = zod.def.innerType._zod.values;
     return v2 ? new Set([...v2].filter((x2) => x2 !== void 0)) : void 0;
   });
-  inst._zod.parse = (payload2, ctx) => {
-    const result = def.innerType._zod.run(payload2, ctx);
+  inst._zod.parse = (payload, ctx) => {
+    const result = def.innerType._zod.run(payload, ctx);
     if (result instanceof Promise) {
       return result.then((result2) => handleNonOptionalResult(result2, inst));
     }
     return handleNonOptionalResult(result, inst);
   };
 });
-function handleNonOptionalResult(payload2, inst) {
-  if (!payload2.issues.length && payload2.value === void 0) {
-    payload2.issues.push({
+function handleNonOptionalResult(payload, inst) {
+  if (!payload.issues.length && payload.value === void 0) {
+    payload.issues.push({
       code: "invalid_type",
       expected: "nonoptional",
-      input: payload2.value,
+      input: payload.value,
       inst
     });
   }
-  return payload2;
+  return payload;
 }
 var $ZodSuccess = /* @__PURE__ */ $constructor("$ZodSuccess", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     if (ctx.direction === "backward") {
       throw new $ZodEncodeError("ZodSuccess");
     }
-    const result = def.innerType._zod.run(payload2, ctx);
+    const result = def.innerType._zod.run(payload, ctx);
     if (result instanceof Promise) {
       return result.then((result2) => {
-        payload2.value = result2.issues.length === 0;
-        return payload2;
+        payload.value = result2.issues.length === 0;
+        return payload;
       });
     }
-    payload2.value = result.issues.length === 0;
-    return payload2;
+    payload.value = result.issues.length === 0;
+    return payload;
   };
 });
-function handleCatchResult(payload2, result, def, ctx) {
+function handleCatchResult(payload, result, def, ctx) {
   if (!result.issues.length) {
-    payload2.value = result.value;
+    payload.value = result.value;
     if (result.memo)
-      payload2.memo = true;
-    return payload2;
+      payload.memo = true;
+    return payload;
   }
-  payload2.value = def.catchValue({
+  payload.value = def.catchValue({
     ...result,
-    value: payload2.value,
+    value: payload.value,
     error: {
       issues: result.issues.map((iss) => finalizeIssue(iss, ctx, config()))
     },
-    input: payload2.value
+    input: payload.value
   });
-  return payload2;
+  return payload;
 }
 var $ZodCatch = /* @__PURE__ */ $constructor("$ZodCatch", (inst, def) => {
   $ZodType.init(inst, def);
   defineLazyInternal(inst, "optin", (zod) => zod.def.innerType._zod.optin === "defaulted" ? "defaulted" : "optional");
   defineLazyInternal(inst, "optout", (zod) => zod.def.innerType._zod.optout);
   defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     if (ctx.direction === "backward") {
-      return def.innerType._zod.run(payload2, ctx);
+      return def.innerType._zod.run(payload, ctx);
     }
-    const result = def.innerType._zod.run({ value: payload2.value, issues: [] }, ctx);
+    const result = def.innerType._zod.run({ value: payload.value, issues: [] }, ctx);
     if (result instanceof Promise) {
-      return result.then((result2) => handleCatchResult(payload2, result2, def, ctx));
+      return result.then((result2) => handleCatchResult(payload, result2, def, ctx));
     }
-    return handleCatchResult(payload2, result, def, ctx);
+    return handleCatchResult(payload, result, def, ctx);
   };
 });
 var $ZodNaN = /* @__PURE__ */ $constructor("$ZodNaN", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2, _ctx) => {
-    if (typeof payload2.value !== "number" || !Number.isNaN(payload2.value)) {
-      payload2.issues.push({
-        input: payload2.value,
+  inst._zod.parse = (payload, _ctx) => {
+    if (typeof payload.value !== "number" || !Number.isNaN(payload.value)) {
+      payload.issues.push({
+        input: payload.value,
         inst,
         expected: "nan",
         code: "invalid_type"
       });
-      return payload2;
+      return payload;
     }
-    return payload2;
+    return payload;
   };
 });
 var $ZodPipe = /* @__PURE__ */ $constructor("$ZodPipe", (inst, def) => {
@@ -12587,15 +11840,15 @@ var $ZodPipe = /* @__PURE__ */ $constructor("$ZodPipe", (inst, def) => {
   defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
   defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
   defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     if (ctx.direction === "backward") {
-      const right = def.out._zod.run(payload2, ctx);
+      const right = def.out._zod.run(payload, ctx);
       if (right instanceof Promise) {
         return right.then((right2) => handlePipeResult(right2, def.in, ctx));
       }
       return handlePipeResult(right, def.in, ctx);
     }
-    const left = def.in._zod.run(payload2, ctx);
+    const left = def.in._zod.run(payload, ctx);
     if (left instanceof Promise) {
       return left.then((left2) => handlePipeResult(left2, def.out, ctx));
     }
@@ -12615,16 +11868,16 @@ var $ZodCodec = /* @__PURE__ */ $constructor("$ZodCodec", (inst, def) => {
   defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
   defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
   defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     const direction = ctx.direction || "forward";
     if (direction === "forward") {
-      const left = def.in._zod.run(payload2, ctx);
+      const left = def.in._zod.run(payload, ctx);
       if (left instanceof Promise) {
         return left.then((left2) => handleCodecAResult(left2, def, ctx));
       }
       return handleCodecAResult(left, def, ctx);
     } else {
-      const right = def.out._zod.run(payload2, ctx);
+      const right = def.out._zod.run(payload, ctx);
       if (right instanceof Promise) {
         return right.then((right2) => handleCodecAResult(right2, def, ctx));
       }
@@ -12668,21 +11921,21 @@ var $ZodReadonly = /* @__PURE__ */ $constructor("$ZodReadonly", (inst, def) => {
   defineLazyInternal(inst, "values", (zod) => zod.def.innerType._zod.values);
   defineLazyInternal(inst, "optin", (zod) => zod.def.innerType?._zod?.optin);
   defineLazyInternal(inst, "optout", (zod) => zod.def.innerType?._zod?.optout);
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     if (ctx.direction === "backward") {
-      return def.innerType._zod.run(payload2, ctx);
+      return def.innerType._zod.run(payload, ctx);
     }
-    const result = def.innerType._zod.run(payload2, ctx);
+    const result = def.innerType._zod.run(payload, ctx);
     if (result instanceof Promise) {
       return result.then(handleReadonlyResult);
     }
     return handleReadonlyResult(result);
   };
 });
-function handleReadonlyResult(payload2) {
-  if (!payload2.memo)
-    payload2.value = Object.freeze(payload2.value);
-  return payload2;
+function handleReadonlyResult(payload) {
+  if (!payload.memo)
+    payload.value = Object.freeze(payload.value);
+  return payload;
 }
 function leafPattern(schema) {
   const def = schema._zod.def;
@@ -12747,28 +12000,28 @@ var $ZodTemplateLiteral = /* @__PURE__ */ $constructor("$ZodTemplateLiteral", (i
     }
   }
   inst._zod.pattern = new RegExp(`^${regexParts.join("")}$`);
-  inst._zod.parse = (payload2, _ctx) => {
-    if (typeof payload2.value !== "string") {
-      payload2.issues.push({
-        input: payload2.value,
+  inst._zod.parse = (payload, _ctx) => {
+    if (typeof payload.value !== "string") {
+      payload.issues.push({
+        input: payload.value,
         inst,
         expected: "string",
         code: "invalid_type"
       });
-      return payload2;
+      return payload;
     }
     inst._zod.pattern.lastIndex = 0;
-    if (!inst._zod.pattern.test(payload2.value)) {
-      payload2.issues.push({
-        input: payload2.value,
+    if (!inst._zod.pattern.test(payload.value)) {
+      payload.issues.push({
+        input: payload.value,
         inst,
         code: "invalid_format",
         format: def.format ?? "template_literal",
         pattern: inst._zod.pattern.source
       });
-      return payload2;
+      return payload;
     }
-    return payload2;
+    return payload;
   };
 });
 var $ZodFunction = /* @__PURE__ */ $constructor("$ZodFunction", (inst, def) => {
@@ -12801,23 +12054,23 @@ var $ZodFunction = /* @__PURE__ */ $constructor("$ZodFunction", (inst, def) => {
       return result;
     }, "_zod", { value: inst._zod, enumerable: false });
   };
-  inst._zod.parse = (payload2, _ctx) => {
-    if (typeof payload2.value !== "function") {
-      payload2.issues.push({
+  inst._zod.parse = (payload, _ctx) => {
+    if (typeof payload.value !== "function") {
+      payload.issues.push({
         code: "invalid_type",
         expected: "function",
-        input: payload2.value,
+        input: payload.value,
         inst
       });
-      return payload2;
+      return payload;
     }
     const hasPromiseOutput = inst._def.output && inst._def.output._zod.def.type === "promise";
     if (hasPromiseOutput) {
-      payload2.value = inst.implementAsync(payload2.value);
+      payload.value = inst.implementAsync(payload.value);
     } else {
-      payload2.value = inst.implement(payload2.value);
+      payload.value = inst.implement(payload.value);
     }
-    return payload2;
+    return payload;
   };
   inst.input = (...args) => {
     const F2 = inst.constructor;
@@ -12850,8 +12103,8 @@ var $ZodFunction = /* @__PURE__ */ $constructor("$ZodFunction", (inst, def) => {
 });
 var $ZodPromise = /* @__PURE__ */ $constructor("$ZodPromise", (inst, def) => {
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2, ctx) => {
-    return Promise.resolve(payload2.value).then((inner) => def.innerType._zod.run({ value: inner, issues: [] }, ctx));
+  inst._zod.parse = (payload, ctx) => {
+    return Promise.resolve(payload.value).then((inner) => def.innerType._zod.run({ value: inner, issues: [] }, ctx));
   };
 });
 var $ZodLazy = /* @__PURE__ */ $constructor("$ZodLazy", (inst, def) => {
@@ -12866,28 +12119,28 @@ var $ZodLazy = /* @__PURE__ */ $constructor("$ZodLazy", (inst, def) => {
   defineLazyInternal(inst, "propValues", (zod) => zod.innerType?._zod?.propValues);
   defineLazyInternal(inst, "optin", (zod) => zod.innerType?._zod?.optin ?? void 0);
   defineLazyInternal(inst, "optout", (zod) => zod.innerType?._zod?.optout ?? void 0);
-  inst._zod.parse = (payload2, ctx) => {
+  inst._zod.parse = (payload, ctx) => {
     const inner = inst._zod.innerType;
-    return inner._zod.run(payload2, ctx);
+    return inner._zod.run(payload, ctx);
   };
 });
 var $ZodCustom = /* @__PURE__ */ $constructor("$ZodCustom", (inst, def) => {
   $ZodCheck.init(inst, def);
   $ZodType.init(inst, def);
-  inst._zod.parse = (payload2, _2) => {
-    return payload2;
+  inst._zod.parse = (payload, _2) => {
+    return payload;
   };
-  inst._zod.check = (payload2) => {
-    const input2 = payload2.value;
+  inst._zod.check = (payload) => {
+    const input2 = payload.value;
     const r = def.fn(input2);
     if (r instanceof Promise) {
-      return r.then((r2) => handleRefineResult(r2, payload2, input2, inst));
+      return r.then((r2) => handleRefineResult(r2, payload, input2, inst));
     }
-    handleRefineResult(r, payload2, input2, inst);
+    handleRefineResult(r, payload, input2, inst);
     return;
   };
 });
-function handleRefineResult(result, payload2, input2, inst) {
+function handleRefineResult(result, payload, input2, inst) {
   if (!result) {
     const _iss = {
       code: "custom",
@@ -12901,7 +12154,7 @@ function handleRefineResult(result, payload2, input2, inst) {
     };
     if (inst._zod.def.params)
       _iss.params = inst._zod.def.params;
-    payload2.issues.push(issue(_iss));
+    payload.issues.push(issue(_iss));
   }
 }
 
@@ -13075,13 +12328,13 @@ function bucketFor(state, inst) {
 var handoff;
 var open = [];
 var memo3 = {
-  alloc(_inst, payload2, empty) {
+  alloc(_inst, payload, empty) {
     const bucket = handoff;
     if (!bucket)
       return empty;
     handoff = void 0;
     const entry = { value: empty, issues: null };
-    bucket.set(payload2.value, entry);
+    bucket.set(payload.value, entry);
     open.push(entry);
     return empty;
   },
@@ -13090,10 +12343,10 @@ var memo3 = {
     (_a3 = inst._zod).deferred ?? (_a3.deferred = []);
     inst._zod.deferred.push(() => {
       const base2 = inst._zod.parse;
-      const wrapped = (payload2, ctx) => {
-        if (ctx.direction !== "backward" && isBackEdge(ctx, payload2.value))
+      const wrapped = (payload, ctx) => {
+        if (ctx.direction !== "backward" && isBackEdge(ctx, payload.value))
           throw new $ZodCyclicError();
-        return base2(payload2, ctx);
+        return base2(payload, ctx);
       };
       inst._zod.parse = wrapped;
       if (inst._zod.run === base2)
@@ -13109,23 +12362,23 @@ var memo3 = {
     (_a3 = inst._zod).deferred ?? (_a3.deferred = []);
     inst._zod.deferred.push(() => {
       const base2 = inst._zod.parse;
-      const wrapped = (payload2, ctx) => {
+      const wrapped = (payload, ctx) => {
         if (isRecursiveInst === void 0) {
           const walked = isRecursive(inst, /* @__PURE__ */ new Set(), false);
           if (walked === NONE) {
             inst._zod.parse = base2;
             if (inst._zod.run === wrapped)
               inst._zod.run = base2;
-            return base2(payload2, ctx);
+            return base2(payload, ctx);
           }
           if (walked === PROVEN || rechecked)
             isRecursiveInst = true;
           else
             rechecked = true;
         }
-        const input2 = payload2.value;
+        const input2 = payload.value;
         if (!isRef(input2))
-          return base2(payload2, ctx);
+          return base2(payload, ctx);
         let state = ctx[STATE];
         if (!state) {
           state = { buckets: /* @__PURE__ */ new WeakMap(), backEdges: void 0 };
@@ -13141,20 +12394,20 @@ var memo3 = {
         }
         const hit = bucket.get(input2);
         if (hit) {
-          payload2.value = hit.value;
+          payload.value = hit.value;
           if (hit.issues) {
             if (hit.issues.length)
-              payload2.issues.push(...cloneIssues(hit.issues));
+              payload.issues.push(...cloneIssues(hit.issues));
           } else {
-            payload2.memo = true;
+            payload.memo = true;
             state.backEdges ?? (state.backEdges = /* @__PURE__ */ new WeakSet());
             state.backEdges.add(hit.value);
           }
-          return payload2;
+          return payload;
         }
         handoff = bucket;
         const depth = open.length;
-        const result = base2(payload2, ctx);
+        const result = base2(payload, ctx);
         handoff = void 0;
         const entry = open.length > depth ? open.pop() : void 0;
         if (result instanceof Promise) {
@@ -20841,21 +20094,21 @@ function withParser(schema, parser) {
   const clone2 = clone(schema);
   const liveRun = schema._zod.run;
   const originalRun = liveRun.__originalRun ?? liveRun;
-  const wrapped = (payload2, ctx) => {
+  const wrapped = (payload, ctx) => {
     if (ctx?.async || ctx?.direction === "backward" || ctx?.skipChecks || ctx?.[FALLBACK_FLAG]) {
-      return originalRun(payload2, ctx);
+      return originalRun(payload, ctx);
     }
-    if (ctx && isBackEdge(ctx, payload2.value)) {
-      return originalRun(payload2, ctx);
+    if (ctx && isBackEdge(ctx, payload.value)) {
+      return originalRun(payload, ctx);
     }
-    const out2 = parser(payload2.value);
+    const out2 = parser(payload.value);
     if (out2 !== INVALID) {
-      payload2.value = out2;
-      return payload2;
+      payload.value = out2;
+      return payload;
     }
     if (ctx)
       ctx[FALLBACK_FLAG] = true;
-    return originalRun(payload2, ctx);
+    return originalRun(payload, ctx);
   };
   wrapped.__originalRun = originalRun;
   clone2._zod.bag.fallbackRun = originalRun;
@@ -23342,23 +22595,23 @@ function _refine(Class2, fn, _params) {
 }
 // @__NO_SIDE_EFFECTS__
 function _superRefine(fn, params) {
-  const ch = /* @__PURE__ */ _check((payload2) => {
-    payload2.addIssue = (issue2) => {
+  const ch = /* @__PURE__ */ _check((payload) => {
+    payload.addIssue = (issue2) => {
       if (typeof issue2 === "string") {
-        payload2.issues.push(issue(issue2, payload2.value, ch._zod.def));
+        payload.issues.push(issue(issue2, payload.value, ch._zod.def));
       } else {
         const _issue = issue2;
         if (_issue.fatal)
           _issue.continue = false;
         _issue.code ?? (_issue.code = "custom");
         if (!("input" in _issue))
-          _issue.input = payload2.value;
+          _issue.input = payload.value;
         _issue.inst ?? (_issue.inst = ch);
         _issue.continue ?? (_issue.continue = !ch._zod.def.abort);
-        payload2.issues.push(issue(_issue));
+        payload.issues.push(issue(_issue));
       }
     };
-    return fn(payload2.value, payload2);
+    return fn(payload.value, payload);
   }, params);
   return ch;
 }
@@ -23417,7 +22670,7 @@ function _stringbool(Classes, _params) {
     type: "pipe",
     in: stringSchema,
     out: booleanSchema,
-    transform: ((input2, payload2) => {
+    transform: ((input2, payload) => {
       let data = input2;
       if (params.case !== "sensitive")
         data = data.toLowerCase();
@@ -23426,11 +22679,11 @@ function _stringbool(Classes, _params) {
       } else if (falsySet.has(data)) {
         return false;
       } else {
-        payload2.issues.push({
+        payload.issues.push({
           code: "invalid_value",
           expected: "stringbool",
           values: [...truthySet, ...falsySet],
-          input: payload2.value,
+          input: payload.value,
           inst: codec2,
           continue: false
         });
@@ -26242,33 +25495,33 @@ var ZodTransform = /* @__PURE__ */ $constructor("ZodTransform", (inst, def) => {
   $ZodTransform.init(inst, def);
   ZodType.init(inst, def);
   inst._zod.processJSONSchema = (ctx, json4, params) => transformProcessor(inst, ctx, json4, params);
-  inst._zod.parse = (payload2, _ctx) => {
+  inst._zod.parse = (payload, _ctx) => {
     if (_ctx.direction === "backward") {
       throw new $ZodEncodeError(inst.constructor.name);
     }
-    payload2.addIssue = (issue2) => {
+    payload.addIssue = (issue2) => {
       if (typeof issue2 === "string") {
-        payload2.issues.push(util_exports.issue(issue2, payload2.value, def));
+        payload.issues.push(util_exports.issue(issue2, payload.value, def));
       } else {
         const _issue = issue2;
         if (_issue.fatal)
           _issue.continue = false;
         _issue.code ?? (_issue.code = "custom");
         if (!("input" in _issue))
-          _issue.input = payload2.value;
+          _issue.input = payload.value;
         _issue.inst ?? (_issue.inst = inst);
-        payload2.issues.push(util_exports.issue(_issue));
+        payload.issues.push(util_exports.issue(_issue));
       }
     };
-    const output2 = def.transform(payload2.value, payload2);
+    const output2 = def.transform(payload.value, payload);
     if (output2 instanceof Promise) {
       return output2.then((output3) => {
-        payload2.value = output3;
-        return payload2;
+        payload.value = output3;
+        return payload;
       });
     }
-    payload2.value = output2;
-    return payload2;
+    payload.value = output2;
+    return payload;
   };
 });
 function transform(fn) {
@@ -26536,12 +25789,12 @@ function _instanceof(cls, params = {}) {
     ...util_exports.normalizeParams(params)
   });
   inst._zod.bag.Class = cls;
-  inst._zod.check = (payload2) => {
-    if (!(payload2.value instanceof cls)) {
-      payload2.issues.push({
+  inst._zod.check = (payload) => {
+    if (!(payload.value instanceof cls)) {
+      payload.issues.push({
         code: "invalid_type",
         expected: cls.name,
-        input: payload2.value,
+        input: payload.value,
         inst,
         path: [...inst._zod.def.path ?? []]
       });
@@ -26734,13 +25987,13 @@ function resolveRef(ref, ctx) {
   throw new Error(`Reference not found: ${ref}`);
 }
 function checkObjectGuards(objectSchema, guards) {
-  const guard = z2.transform((value) => value).check((payload2) => {
-    const value = payload2.value;
+  const guard = z2.transform((value) => value).check((payload) => {
+    const value = payload.value;
     if (typeof value !== "object" || value === null || Array.isArray(value))
       return;
     const keys = Object.getOwnPropertyNames(value);
     if (guards.minProperties !== void 0 && keys.length < guards.minProperties) {
-      payload2.issues.push({
+      payload.issues.push({
         origin: "object",
         code: "too_small",
         minimum: guards.minProperties,
@@ -26752,7 +26005,7 @@ function checkObjectGuards(objectSchema, guards) {
       });
     }
     if (guards.maxProperties !== void 0 && keys.length > guards.maxProperties) {
-      payload2.issues.push({
+      payload.issues.push({
         origin: "object",
         code: "too_big",
         maximum: guards.maxProperties,
@@ -26768,7 +26021,7 @@ function checkObjectGuards(objectSchema, guards) {
         const result = guards.keySchema.safeParse(key);
         if (result.success)
           continue;
-        payload2.issues.push({
+        payload.issues.push({
           code: "invalid_key",
           origin: "record",
           issues: result.error.issues,
@@ -26863,8 +26116,8 @@ function plural(n) {
   return n === 1 ? "element" : "elements";
 }
 function checkArrayGuards(arraySchema, guards) {
-  const guard = z2.transform((value) => value).check((payload2) => {
-    const items3 = payload2.value;
+  const guard = z2.transform((value) => value).check((payload) => {
+    const items3 = payload.value;
     if (!Array.isArray(items3))
       return;
     if (guards.uniqueItems === true) {
@@ -26878,7 +26131,7 @@ function checkArrayGuards(arraySchema, guards) {
           firstSeen.set(key, i);
           continue;
         }
-        payload2.issues.push({
+        payload.issues.push({
           code: "custom",
           message: `Array items must be unique: element at index ${i} duplicates the one at index ${first}`,
           input: items3,
@@ -26896,7 +26149,7 @@ function checkArrayGuards(arraySchema, guards) {
           break;
       }
       if (matches2 < minContains) {
-        payload2.issues.push({
+        payload.issues.push({
           code: "custom",
           message: `Array must contain at least ${minContains} matching ${plural(minContains)}; found ${matches2}`,
           input: items3,
@@ -26904,7 +26157,7 @@ function checkArrayGuards(arraySchema, guards) {
         });
       }
       if (guards.maxContains !== void 0 && matches2 > guards.maxContains) {
-        payload2.issues.push({
+        payload.issues.push({
           code: "custom",
           message: `Array must contain at most ${guards.maxContains} matching ${plural(guards.maxContains)}`,
           input: items3,
@@ -27147,11 +26400,11 @@ function convertBaseSchema(schema, ctx) {
           const propertyKeys = Object.keys(shape);
           const patterns = patternKeys.map((p) => new RegExp(p));
           const basePatternSchema = zodSchema;
-          zodSchema = zodSchema.check((payload2) => {
-            if (!isPlainObject(payload2.value))
+          zodSchema = zodSchema.check((payload) => {
+            if (!isPlainObject(payload.value))
               return;
             const unrecognized = [];
-            for (const key of Object.keys(payload2.value)) {
+            for (const key of Object.keys(payload.value)) {
               if (propertyKeys.includes(key))
                 continue;
               if (patterns.some((regex) => regex.test(key)))
@@ -27159,10 +26412,10 @@ function convertBaseSchema(schema, ctx) {
               unrecognized.push(key);
             }
             if (unrecognized.length) {
-              payload2.issues.push({
+              payload.issues.push({
                 code: "unrecognized_keys",
                 keys: unrecognized,
-                input: payload2.value,
+                input: payload.value,
                 inst: basePatternSchema
               });
             }
@@ -27681,11 +26934,11 @@ function holdsSecret(folder) {
   const queue = [folder];
   let seen = 0;
   for (let dir = queue.pop(); dir !== void 0; dir = queue.pop()) {
-    for (const entry of import_node_fs9.default.readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of import_node_fs7.default.readdirSync(dir, { withFileTypes: true })) {
       if (++seen > SCAN_LIMIT) return true;
       if (entry.isDirectory()) {
         if (SECRET_DIRS.has(entry.name.toLowerCase())) return true;
-        if (!SKIP_DIRS.has(entry.name)) queue.push(import_node_path6.default.join(dir, entry.name));
+        if (!SKIP_DIRS.has(entry.name)) queue.push(import_node_path5.default.join(dir, entry.name));
       } else if (SECRET_NAME.test(entry.name)) return true;
     }
   }
@@ -27698,22 +26951,22 @@ function isRikaiData(parts, folder) {
   return !folder && parts.length === 2 && (item === "meta.json" || item === "threads.json");
 }
 function readRules(root, sandbox) {
-  const realRoot = import_node_fs9.default.realpathSync.native(root);
+  const realRoot = import_node_fs7.default.realpathSync.native(root);
   return (file2, namesOnly) => {
     if (isRewritten(file2)) return false;
-    const asked = import_node_path6.default.resolve(realRoot, file2);
+    const asked = import_node_path5.default.resolve(realRoot, file2);
     let real;
     let folder;
     try {
-      real = import_node_fs9.default.realpathSync.native(asked);
-      folder = import_node_fs9.default.statSync(real).isDirectory();
+      real = import_node_fs7.default.realpathSync.native(asked);
+      folder = import_node_fs7.default.statSync(real).isDirectory();
     } catch {
       return false;
     }
-    const rel = import_node_path6.default.relative(realRoot, real);
-    if (rel === ".." || rel.startsWith(`..${import_node_path6.default.sep}`) || import_node_path6.default.isAbsolute(rel)) return false;
-    if (isSecretPath(rel) || isSecretPath(import_node_path6.default.basename(asked))) return false;
-    const parts = rel.split(import_node_path6.default.sep);
+    const rel = import_node_path5.default.relative(realRoot, real);
+    if (rel === ".." || rel.startsWith(`..${import_node_path5.default.sep}`) || import_node_path5.default.isAbsolute(rel)) return false;
+    if (isSecretPath(rel) || isSecretPath(import_node_path5.default.basename(asked))) return false;
+    const parts = rel.split(import_node_path5.default.sep);
     if (parts[0] === ".rikai" && !isRikaiData(parts.slice(1), folder)) return false;
     if (!folder) return true;
     return sandbox && (namesOnly || !holdsSecret(real));
@@ -27875,8 +27128,8 @@ function createActivityLog() {
 }
 
 // src/server/acp/chat.ts
-var import_node_fs10 = __toESM(require("node:fs"), 1);
-var import_node_path7 = __toESM(require("node:path"), 1);
+var import_node_fs8 = __toESM(require("node:fs"), 1);
+var import_node_path6 = __toESM(require("node:path"), 1);
 var KEEP = 200;
 var ANSWER_MAX = 2e4;
 var base = { id: external_exports.string(), at: external_exports.string(), text: external_exports.string() };
@@ -27893,14 +27146,14 @@ var aiSchema = external_exports.object({
 });
 var fileSchema = external_exports.object({ messages: external_exports.array(external_exports.discriminatedUnion("role", [userSchema, aiSchema])) });
 function fileOf(store, key) {
-  return import_node_path7.default.join(key === CHAT_PROJECT ? store.base : store.tfile(key), ".chat.json");
+  return import_node_path6.default.join(key === CHAT_PROJECT ? store.base : store.tfile(key), ".chat.json");
 }
 function readHistory(store, key) {
   const file2 = fileOf(store, key);
-  if (!import_node_fs10.default.lstatSync(file2, { throwIfNoEntry: false })?.isFile()) return [];
+  if (!import_node_fs8.default.lstatSync(file2, { throwIfNoEntry: false })?.isFile()) return [];
   let raw2;
   try {
-    raw2 = JSON.parse(import_node_fs10.default.readFileSync(file2, "utf8"));
+    raw2 = JSON.parse(import_node_fs8.default.readFileSync(file2, "utf8"));
   } catch (e) {
     if (!(e instanceof SyntaxError)) throw e;
     return [];
@@ -27911,7 +27164,7 @@ function updateHistory(store, key, change) {
   const run3 = () => {
     const messages = change(readHistory(store, key)).slice(-KEEP).map((m) => m.role === "ai" && m.text.length > ANSWER_MAX ? { ...m, text: m.text.slice(0, ANSWER_MAX) } : m);
     const file2 = fileOf(store, key);
-    if (!messages.length) import_node_fs10.default.rmSync(file2, { force: true });
+    if (!messages.length) import_node_fs8.default.rmSync(file2, { force: true });
     else writeJSON(file2, { messages }, 384);
   };
   if (key === CHAT_PROJECT) {
@@ -27921,8 +27174,8 @@ function updateHistory(store, key, change) {
 }
 
 // src/server/acp/choice.ts
-var import_node_fs11 = __toESM(require("node:fs"), 1);
-var import_node_path8 = __toESM(require("node:path"), 1);
+var import_node_fs9 = __toESM(require("node:fs"), 1);
+var import_node_path7 = __toESM(require("node:path"), 1);
 var optionSchema = external_exports.object({ id: external_exports.string(), name: external_exports.string(), group: external_exports.string().nullable() });
 var choiceSchema = external_exports.object({
   agent: external_exports.enum(AGENT_IDS),
@@ -27931,12 +27184,12 @@ var choiceSchema = external_exports.object({
   /** トピック → エージェントが覚えている会話の番号 */
   sessions: external_exports.record(external_exports.string(), external_exports.string()).default({})
 });
-var fileOf2 = (store) => import_node_path8.default.join(store.base, ".agent.json");
+var fileOf2 = (store) => import_node_path7.default.join(store.base, ".agent.json");
 function readChoice(store) {
-  if (!import_node_fs11.default.lstatSync(fileOf2(store), { throwIfNoEntry: false })?.isFile()) return null;
+  if (!import_node_fs9.default.lstatSync(fileOf2(store), { throwIfNoEntry: false })?.isFile()) return null;
   let raw2;
   try {
-    raw2 = JSON.parse(import_node_fs11.default.readFileSync(fileOf2(store), "utf8"));
+    raw2 = JSON.parse(import_node_fs9.default.readFileSync(fileOf2(store), "utf8"));
   } catch (e) {
     if (!(e instanceof SyntaxError)) throw e;
     return null;
@@ -27945,7 +27198,7 @@ function readChoice(store) {
 }
 function writeChoice(store, choice) {
   if (choice === null) {
-    import_node_fs11.default.rmSync(fileOf2(store), { force: true });
+    import_node_fs9.default.rmSync(fileOf2(store), { force: true });
     return;
   }
   store.ensureBase();
@@ -28058,13 +27311,13 @@ function connectAcp(launch, handlers) {
   return {
     request(method, params, timeoutMs) {
       if (closed) return Promise.reject(closed);
-      const { promise: promise2, resolve, reject: reject2 } = Promise.withResolvers();
+      const { promise: promise2, resolve, reject } = Promise.withResolvers();
       const id = ++nextId2;
-      waiting.set(id, { resolve, reject: reject2 });
+      waiting.set(id, { resolve, reject });
       send({ id, method, params });
       if (timeoutMs === void 0) return promise2;
       const timer = setTimeout(() => {
-        if (waiting.delete(id)) reject2(new AcpClosed(`${method} \u306B ${Math.round(timeoutMs / 1e3)} \u79D2\u5FDC\u3048\u307E\u305B\u3093`));
+        if (waiting.delete(id)) reject(new AcpClosed(`${method} \u306B ${Math.round(timeoutMs / 1e3)} \u79D2\u5FDC\u3048\u307E\u305B\u3093`));
       }, timeoutMs);
       return promise2.finally(() => clearTimeout(timer));
     },
@@ -28083,15 +27336,15 @@ function connectAcp(launch, handlers) {
 }
 
 // src/server/acp/profiles.ts
-var import_node_fs13 = __toESM(require("node:fs"), 1);
+var import_node_fs11 = __toESM(require("node:fs"), 1);
 var import_node_os3 = __toESM(require("node:os"), 1);
-var import_node_path10 = __toESM(require("node:path"), 1);
+var import_node_path9 = __toESM(require("node:path"), 1);
 
 // src/server/acp/pi.ts
-var import_node_crypto3 = require("node:crypto");
-var import_node_fs12 = __toESM(require("node:fs"), 1);
+var import_node_crypto2 = require("node:crypto");
+var import_node_fs10 = __toESM(require("node:fs"), 1);
 var import_node_os2 = __toESM(require("node:os"), 1);
-var import_node_path9 = __toESM(require("node:path"), 1);
+var import_node_path8 = __toESM(require("node:path"), 1);
 var GATE = "rikai-gate";
 var EXTENSION = `
 export default async function (pi) {
@@ -28343,14 +27596,14 @@ function piDialect() {
   };
 }
 function piBridge(before, mcp) {
-  const dir = import_node_fs12.default.mkdtempSync(import_node_path9.default.join(import_node_os2.default.tmpdir(), "rikai-pi-"));
-  const file2 = import_node_path9.default.join(dir, "gate.js");
-  import_node_fs12.default.writeFileSync(file2, EXTENSION, { mode: 384 });
+  const dir = import_node_fs10.default.mkdtempSync(import_node_path8.default.join(import_node_os2.default.tmpdir(), "rikai-pi-"));
+  const file2 = import_node_path8.default.join(dir, "gate.js");
+  import_node_fs10.default.writeFileSync(file2, EXTENSION, { mode: 384 });
   return {
-    args: ["--session-id", before ?? (0, import_node_crypto3.randomUUID)(), "-e", file2],
+    args: ["--session-id", before ?? (0, import_node_crypto2.randomUUID)(), "-e", file2],
     env: { RIKAI_MCP_URL: mcp.url, RIKAI_MCP_TOKEN: mcp.token },
     dialect: piDialect(),
-    dispose: () => import_node_fs12.default.rmSync(dir, { recursive: true, force: true })
+    dispose: () => import_node_fs10.default.rmSync(dir, { recursive: true, force: true })
   };
 }
 
@@ -28419,7 +27672,7 @@ var AGENT_PROFILES = [
     // こちらの OS の制限の中では Codex 自身の Seatbelt を重ねられず（sandbox_apply が失敗する）、コマンドは 1 つずつ確認を求めて、こちらの制限の中で動く
     asks: false,
     silent: "~/.codex/rules \u3067\u8A31\u53EF\u6E08\u307F\u306E\u30B3\u30DE\u30F3\u30C9\uFF08\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u5916\u3082\u8AAD\u3080\uFF09\u3002\u305D\u308C\u4EE5\u5916\u306E\u30B3\u30DE\u30F3\u30C9\u306F\u3001Codex \u81EA\u8EAB\u306E\u5236\u9650\u304C\u4F7F\u3048\u306A\u3044\u306E\u3067\u3001\u305D\u306E\u3064\u3069\u78BA\u8A8D\u304C\u51FA\u307E\u3059",
-    warning: (root) => import_node_fs13.default.existsSync(import_node_path10.default.join(root, ".codex")) ? "\u3053\u306E\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306B\u306F .codex/ \u304C\u3042\u308A\u307E\u3059\uFF1A\u305D\u306E\u4E2D\u306E MCP \u30B5\u30FC\u30D0\u30FC\u306E\u8D77\u52D5\u3068\u3001rules \u3067\u8A31\u53EF\u3055\u308C\u305F\u30B3\u30DE\u30F3\u30C9\u306F\u3001\u78BA\u8A8D\u306A\u3057\u3067\u52D5\u304D\u307E\u3059" : null,
+    warning: (root) => import_node_fs11.default.existsSync(import_node_path9.default.join(root, ".codex")) ? "\u3053\u306E\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306B\u306F .codex/ \u304C\u3042\u308A\u307E\u3059\uFF1A\u305D\u306E\u4E2D\u306E MCP \u30B5\u30FC\u30D0\u30FC\u306E\u8D77\u52D5\u3068\u3001rules \u3067\u8A31\u53EF\u3055\u308C\u305F\u30B3\u30DE\u30F3\u30C9\u306F\u3001\u78BA\u8A8D\u306A\u3057\u3067\u52D5\u304D\u307E\u3059" : null,
     stateDirs: [".codex"],
     isRikai: (c) => at2(c.meta, "is_mcp_tool_call") === true && at2(c.input, "server") === MCP_NAME
   },
@@ -28505,32 +27758,32 @@ var AGENT_PROFILES = [
   }
 ];
 function commonDirs(home) {
-  const nvm = import_node_path10.default.join(home, ".nvm/versions/node");
-  const versions = import_node_fs13.default.existsSync(nvm) ? import_node_fs13.default.readdirSync(nvm).sort((a, b) => b.localeCompare(a, void 0, { numeric: true })) : [];
+  const nvm = import_node_path9.default.join(home, ".nvm/versions/node");
+  const versions = import_node_fs11.default.existsSync(nvm) ? import_node_fs11.default.readdirSync(nvm).sort((a, b) => b.localeCompare(a, void 0, { numeric: true })) : [];
   return [
     ...[".local/bin", ".bun/bin", ".npm-global/bin", ".volta/bin", ".cargo/bin", ".deno/bin"].map(
-      (d) => import_node_path10.default.join(home, d)
+      (d) => import_node_path9.default.join(home, d)
     ),
     // 同じ作者の voice-control が入れたアダプター
-    ...["claude", "codex"].map((a) => import_node_path10.default.join(home, ".voice-control/adapters", a, "node_modules/.bin")),
+    ...["claude", "codex"].map((a) => import_node_path9.default.join(home, ".voice-control/adapters", a, "node_modules/.bin")),
     "/opt/homebrew/bin",
     "/usr/local/bin",
     "/usr/bin",
-    ...versions.map((v2) => import_node_path10.default.join(nvm, v2, "bin"))
+    ...versions.map((v2) => import_node_path9.default.join(nvm, v2, "bin"))
   ];
 }
 var searchDirs = (env = process.env, home = import_node_os3.default.homedir()) => [
-  ...new Set([...(env.PATH ?? "").split(import_node_path10.default.delimiter), ...commonDirs(home)].filter((d) => import_node_path10.default.isAbsolute(d)))
+  ...new Set([...(env.PATH ?? "").split(import_node_path9.default.delimiter), ...commonDirs(home)].filter((d) => import_node_path9.default.isAbsolute(d)))
 ];
 function isExecutable(file2) {
   try {
-    import_node_fs13.default.accessSync(file2, import_node_fs13.default.constants.X_OK);
+    import_node_fs11.default.accessSync(file2, import_node_fs11.default.constants.X_OK);
     return true;
   } catch {
     return false;
   }
 }
-var findCommand = (name, dirs) => dirs.map((d) => import_node_path10.default.join(d, name)).find(isExecutable);
+var findCommand = (name, dirs) => dirs.map((d) => import_node_path9.default.join(d, name)).find(isExecutable);
 function locateAgent(p, dirs, sandbox) {
   if (!p.asks && !sandbox)
     return {
@@ -28546,7 +27799,7 @@ function locateAgent(p, dirs, sandbox) {
   return {
     ok: true,
     file: file2,
-    env: { PATH: dirs.join(import_node_path10.default.delimiter), ...p.adapter && cli ? { [p.adapter.env]: cli } : {}, ...p.env }
+    env: { PATH: dirs.join(import_node_path9.default.delimiter), ...p.adapter && cli ? { [p.adapter.env]: cli } : {}, ...p.env }
   };
 }
 
@@ -28607,9 +27860,9 @@ function promptOf(input2) {
 }
 
 // src/server/acp/sandbox.ts
-var import_node_fs14 = __toESM(require("node:fs"), 1);
+var import_node_fs12 = __toESM(require("node:fs"), 1);
 var import_node_os4 = __toESM(require("node:os"), 1);
-var import_node_path11 = __toESM(require("node:path"), 1);
+var import_node_path10 = __toESM(require("node:path"), 1);
 var SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 var canSandbox = process.platform === "darwin";
 var agentSupported = process.platform !== "win32";
@@ -28621,7 +27874,7 @@ var startsWith = (p) => {
 };
 function realOf(p) {
   try {
-    return import_node_fs14.default.realpathSync.native(p);
+    return import_node_fs12.default.realpathSync.native(p);
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
     return p;
@@ -28634,8 +27887,8 @@ function secretsIn(root) {
   );
 }
 function sandboxRules(p, root, home = import_node_os4.default.homedir()) {
-  const inHome = (rel) => import_node_path11.default.join(home, rel);
-  const data = realOf(import_node_path11.default.join(root, ".rikai"));
+  const inHome = (rel) => import_node_path10.default.join(home, rel);
+  const data = realOf(import_node_path10.default.join(root, ".rikai"));
   return [
     "(version 1)",
     "(allow default)",
@@ -28646,7 +27899,7 @@ function sandboxRules(p, root, home = import_node_os4.default.homedir()) {
     `(deny file-read* ${[
       ...[".ssh", ".aws", ".gnupg"].map((d) => `(subpath ${quoted(inHome(d))})`),
       // 頭で当てる：`writeJSON` の一時ファイル（`.server.json.<pid>.tmp`）にも、合言葉がある
-      ...[".server.json", ".agent.json"].map((f) => startsWith(import_node_path11.default.join(data, f)))
+      ...[".server.json", ".agent.json"].map((f) => startsWith(import_node_path10.default.join(data, f)))
     ].join(" ")})`,
     ...secretsIn(root),
     `(allow file-write* ${[
@@ -28720,19 +27973,19 @@ var CANCELLED = { outcome: { outcome: "cancelled" } };
 function blockedRoot(root, home) {
   let realHome = home;
   try {
-    realHome = import_node_fs15.default.realpathSync.native(home);
+    realHome = import_node_fs13.default.realpathSync.native(home);
   } catch {
   }
-  return root === import_node_path12.default.parse(root).root || realHome === root || realHome.startsWith(`${root}${import_node_path12.default.sep}`) ? "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u30EB\u30FC\u30C8\u304C\u30DB\u30FC\u30E0\u30D5\u30A9\u30EB\u30C0\uFF08\u307E\u305F\u306F\u305D\u306E\u4E0A\uFF09\u306A\u306E\u3067\u3001\u753B\u9762\u306E\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\u306F\u4F7F\u3048\u307E\u305B\u3093\u3002\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u30D5\u30A9\u30EB\u30C0\u3067 rikai \u3092\u958B\u3044\u3066\u304F\u3060\u3055\u3044" : null;
+  return root === import_node_path11.default.parse(root).root || realHome === root || realHome.startsWith(`${root}${import_node_path11.default.sep}`) ? "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u30EB\u30FC\u30C8\u304C\u30DB\u30FC\u30E0\u30D5\u30A9\u30EB\u30C0\uFF08\u307E\u305F\u306F\u305D\u306E\u4E0A\uFF09\u306A\u306E\u3067\u3001\u753B\u9762\u306E\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\u306F\u4F7F\u3048\u307E\u305B\u3093\u3002\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u30D5\u30A9\u30EB\u30C0\u3067 rikai \u3092\u958B\u3044\u3066\u304F\u3060\u3055\u3044" : null;
 }
 function linkedData(base2) {
-  const st2 = import_node_fs15.default.lstatSync(base2, { throwIfNoEntry: false });
+  const st2 = import_node_fs13.default.lstatSync(base2, { throwIfNoEntry: false });
   return st2 && !st2.isDirectory() ? ".rikai \u304C\u672C\u7269\u306E\u30D5\u30A9\u30EB\u30C0\u3067\u306F\u306A\u3044\uFF08\u30B7\u30F3\u30DC\u30EA\u30C3\u30AF\u30EA\u30F3\u30AF\u306A\u3069\uFF09\u306E\u3067\u3001\u753B\u9762\u306E\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\u306F\u4F7F\u3048\u307E\u305B\u3093" : null;
 }
 function createAgentRunner(opts) {
   const { store } = opts;
   const agent = createAgent(store);
-  const root = import_node_fs15.default.realpathSync.native(store.root);
+  const root = import_node_fs13.default.realpathSync.native(store.root);
   const profiles = opts.profiles ?? AGENT_PROFILES;
   const sandbox = opts.sandbox ?? canSandbox;
   const dirs = opts.dirs ?? searchDirs();
@@ -29391,10 +28644,10 @@ function createAgentRunner(opts) {
       const slug = topic2 ?? null;
       const key = slug ?? CHAT_PROJECT;
       const at3 = now();
-      const message = import_node_crypto4.default.randomUUID();
+      const message = import_node_crypto3.default.randomUUID();
       updateHistory(store, key, (all) => [
         ...all,
-        { role: "user", id: import_node_crypto4.default.randomUUID(), at: at3, text: wanted, quote: quoted2 },
+        { role: "user", id: import_node_crypto3.default.randomUUID(), at: at3, text: wanted, quote: quoted2 },
         { role: "ai", id: message, at: at3, state: null, text: "", error: null, updated: [], session: null }
       ]);
       const seen = meta3 && page !== void 0 && store.pageOf(meta3, page) ? page : null;
@@ -29497,12 +28750,110 @@ function createAgentRunner(opts) {
 
 // src/server/actions.ts
 var import_node_crypto5 = require("node:crypto");
-var import_node_fs16 = __toESM(require("node:fs"), 1);
+var import_node_fs15 = __toESM(require("node:fs"), 1);
 var import_node_path13 = __toESM(require("node:path"), 1);
 
 // src/shared/undo.ts
 var UNDO_WINDOW_MS = 8e3;
 var UNDO_GRACE_MS = 1500;
+
+// src/server/boardRules.ts
+var import_node_fs14 = __toESM(require("node:fs"), 1);
+var import_node_path12 = __toESM(require("node:path"), 1);
+
+// src/server/image.ts
+var import_node_crypto4 = __toESM(require("node:crypto"), 1);
+var IMG_NAME_RE = /^c-[0-9a-f]{16}\.(png|jpg|gif|webp)$/;
+function decodeImage(data) {
+  if (typeof data !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(data))
+    throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
+  const buf = Buffer.from(data, "base64");
+  if (!buf.length) throw new HttpError(400, "\u753B\u50CF\u306E\u30C7\u30FC\u30BF\u304C\u4E0D\u6B63\u3067\u3059");
+  if (buf.length > IMG_MAX_BYTES) throw new HttpError(400, `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${IMG_MAX_MB}MB \u307E\u3067\uFF09`);
+  const ext = sniffImage(buf);
+  if (!ext) throw new HttpError(400, "\u753B\u50CF\u306F\u3001png\u30FBjpeg\u30FBgif\u30FBwebp \u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059");
+  const name = `c-${import_node_crypto4.default.createHash("sha256").update(buf).digest("hex").slice(0, 16)}.${ext}`;
+  return { buf, name };
+}
+
+// src/server/boardRules.ts
+function loneUnsentNote(t, page, text) {
+  const m = t.messages[0];
+  return t.page === page && t.origin === "user" && t.messages.length === 1 && m?.author === "user" && !m.sent && !m.images?.length && m.text === text;
+}
+function sameFrameComment(t, page, a, text) {
+  return loneUnsentNote(t, page, text) && (!t.resolved || boardLabelOfText(text) === "ok") && !!t.anchor && isFrameWide(t.anchor) && t.anchor.board?.frame.id === a.board?.frame.id && t.anchor.board?.frame.image === a.board?.frame.image;
+}
+function createBoardRules(store) {
+  const { tfile, pageFileOf } = store;
+  function latestBoard(meta3, page) {
+    const pg = store.pageOf(meta3, page);
+    if (!pg) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
+    const board = readBoard(import_node_fs14.default.readFileSync(pageFileOf(meta3, page, pg.versions), "utf8"));
+    if (!board) throw new HttpError(500, "\u30DC\u30FC\u30C9\u306E\u7248\u306E\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u3081\u307E\u305B\u3093\uFF08\u58CA\u308C\u3066\u3044\u307E\u3059\uFF09");
+    return board;
+  }
+  function assertMarksRoom(th, page, frame, add, except) {
+    const used = th.threads.filter(
+      (t) => t.id !== except && t.page === page && t.origin === "user" && t.anchor?.board?.frame.id === frame.id && t.anchor.board.frame.image === frame.image
+    ).reduce((n, t) => n + (t.anchor?.board?.marks?.length ?? 0), 0);
+    if (used + add > MARKS_PER_FRAME)
+      throw new HttpError(400, `\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u3001\u3053\u306E\u753B\u50CF\u3078\u306E\u5370\u306F\u3001${MARKS_PER_FRAME} \u500B\u307E\u3067\u3067\u3059\uFF08\u3044\u307E ${used} \u500B\uFF09`);
+  }
+  function boardAnchorOf(meta3, th, page, ref, except) {
+    if (store.pageOf(meta3, page)?.kind !== "board")
+      throw new HttpError(
+        400,
+        `${page} \u306F\u3001\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08\u30D5\u30EC\u30FC\u30E0\u3078\u306E\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u30DC\u30FC\u30C9\u306E\u30DA\u30FC\u30B8\u306B\u3060\u3051\u4ED8\u3051\u3089\u308C\u307E\u3059\uFF09`
+      );
+    const board = latestBoard(meta3, page);
+    const frame = board.frames.find((f) => f.id === ref.frame.id);
+    if (!frame) throw new HttpError(400, "\u30D5\u30EC\u30FC\u30E0\u304C\u3001\u6700\u65B0\u7248\u306E\u30DC\u30FC\u30C9\u306B\u3042\u308A\u307E\u305B\u3093");
+    if (frame.image !== ref.frame.image)
+      throw new HttpError(400, "\u3053\u306E\u30D5\u30EC\u30FC\u30E0\u306E\u753B\u50CF\u306F\u3001\u65B0\u3057\u304F\u306A\u3063\u3066\u3044\u307E\u3059\u3002\u6700\u65B0\u306E\u753B\u50CF\u306B\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044");
+    if (ref.marks?.length) assertMarksRoom(th, page, frame, ref.marks.length, except);
+    return boardRefOf(board, ref);
+  }
+  function normBoardSends(slug, list2) {
+    if (list2 == null) return [];
+    if (!Array.isArray(list2) || list2.length > BOARD_FRAMES_MAX)
+      throw new HttpError(400, `\u9001\u308B\u753B\u50CF\u306F\u3001\u914D\u5217\u3067\u3001${BOARD_FRAMES_MAX} \u4EF6\u307E\u3067\u3067\u3059`);
+    const seen = /* @__PURE__ */ new Set();
+    return list2.map((x2, i) => {
+      const w2 = `boards[${i}]`;
+      if (!x2 || typeof x2 !== "object" || Array.isArray(x2))
+        throw new HttpError(400, `${w2} \u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      const o = x2;
+      const page = Object.hasOwn(o, "page") ? o.page : void 0;
+      const frame = Object.hasOwn(o, "frame") ? o.frame : void 0;
+      const image = Object.hasOwn(o, "image") ? boardImageName(o.image) : null;
+      const composite = Object.hasOwn(o, "composite") ? o.composite : void 0;
+      if (typeof page !== "string" || typeof frame !== "string" || !BOARD_ID.test(frame) || image === null)
+        throw new HttpError(400, `${w2} \u306F { page, frame, image, composite } \u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`);
+      if (typeof composite !== "string" || !IMG_NAME_RE.test(composite))
+        throw new HttpError(400, `${w2}.composite \u306E\u753B\u50CF\u306E\u540D\u524D\u304C\u4E0D\u6B63\u3067\u3059`);
+      if (!import_node_fs14.default.existsSync(tfile(slug, "assets", composite)))
+        throw new HttpError(400, `${w2}.composite \u306E\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093`);
+      const key = `${page}\0${frame}\0${image}`;
+      if (seen.has(key)) throw new HttpError(400, `${w2}: \u540C\u3058\u30D5\u30EC\u30FC\u30E0\u30FB\u540C\u3058\u753B\u50CF\u306E\u3001\u9001\u308B\u753B\u50CF\u304C\u30012 \u679A\u3042\u308A\u307E\u3059`);
+      seen.add(key);
+      return { page, frame, image, composite };
+    });
+  }
+  return { assertMarksRoom, boardAnchorOf, normBoardSends };
+}
+var matchesSend = (t, s) => sendsMarks(t) && t.page === s.page && t.anchor?.board?.frame.id === s.frame && t.anchor.board.frame.image === s.image;
+function roundBoardOf(t, th, sends, assets) {
+  const ref = t.anchor?.board;
+  const no = sendsMarks(t) ? boardNo(th.threads, t.page, ref.frame.id, t.id) : null;
+  const send = sends.find((s) => matchesSend(t, s));
+  return {
+    frame: ref.frame,
+    ...ref.marks?.length ? { marks: ref.marks } : {},
+    ...no !== null ? { no } : {},
+    ...send ? { composite: import_node_path12.default.join(assets, send.composite) } : {}
+  };
+}
 
 // src/server/actions.ts
 function assertOpen(meta3) {
@@ -29550,14 +28901,14 @@ function sameSlideComment(t, page, a, text) {
 }
 function createActions(store, hooks = {}) {
   const { tfile, pageFileOf, mutate } = store;
-  const { assertMarksRoom, boardAnchorOf, normBoardSends, stateFrameOf, reportFrames } = createBoardRules(store);
+  const { assertMarksRoom, boardAnchorOf, normBoardSends } = createBoardRules(store);
   function normImages(slug, list2) {
     if (list2 == null) return [];
     if (!Array.isArray(list2) || list2.length > IMG_MAX_N) throw new HttpError(400, `\u753B\u50CF\u306F ${IMG_MAX_N} \u679A\u307E\u3067\u3067\u3059`);
     const names = [...new Set(list2)];
     for (const n of names) {
       if (typeof n !== "string" || !IMG_NAME_RE.test(n)) throw new HttpError(400, "\u753B\u50CF\u306E\u540D\u524D\u304C\u4E0D\u6B63\u3067\u3059");
-      if (!import_node_fs16.default.existsSync(tfile(slug, "assets", n))) throw new HttpError(400, "\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093");
+      if (!import_node_fs15.default.existsSync(tfile(slug, "assets", n))) throw new HttpError(400, "\u753B\u50CF\u304C\u3042\u308A\u307E\u305B\u3093");
     }
     return names;
   }
@@ -29580,12 +28931,12 @@ function createActions(store, hooks = {}) {
       return mutate(b.topic, (meta3) => {
         assertOpen(meta3);
         const file2 = tfile(meta3.slug, "assets", name);
-        if (!import_node_fs16.default.existsSync(file2)) {
-          import_node_fs16.default.mkdirSync(import_node_path13.default.dirname(file2), { recursive: true });
+        if (!import_node_fs15.default.existsSync(file2)) {
+          import_node_fs15.default.mkdirSync(import_node_path13.default.dirname(file2), { recursive: true });
           const tmp = `${file2}.${process.pid}.tmp`;
-          import_node_fs16.default.rmSync(tmp, { force: true });
-          import_node_fs16.default.writeFileSync(tmp, buf, { flag: "wx" });
-          import_node_fs16.default.renameSync(tmp, file2);
+          import_node_fs15.default.rmSync(tmp, { force: true });
+          import_node_fs15.default.writeFileSync(tmp, buf, { flag: "wx" });
+          import_node_fs15.default.renameSync(tmp, file2);
         }
         return { name };
       });
@@ -29716,16 +29067,10 @@ function createActions(store, hooks = {}) {
         const errs = [];
         const marks = normMarks(b.marks, "marks", errs);
         if (errs.length || !marks) throw new HttpError(400, errs.join("\n"));
-        let at3 = ref.at;
-        if (at3 && !marks.length) {
-          const { mark: _mark, ...rest } = at3;
-          at3 = rest;
-        }
-        const board = { frame: ref.frame, ...at3 ? { at: at3 } : {} };
-        boardAnchorOf(meta3, th, t.page, { ...board, marks }, t.id);
+        boardAnchorOf(meta3, th, t.page, { frame: ref.frame, marks }, t.id);
         if (!marks.length && t.messages.every((m) => !m.text && !m.images?.length))
           throw new HttpError(400, "\u5370\u3092\u6D88\u3059\u3068\u3001\u30B3\u30E1\u30F3\u30C8\u304C\u7A7A\u306B\u306A\u308A\u307E\u3059\u3002\u30B3\u30E1\u30F3\u30C8\u3054\u3068\u3001\u524A\u9664\u3057\u3066\u304F\u3060\u3055\u3044");
-        t.anchor = { ...t.anchor, board: { ...board, ...marks.length ? { marks } : {} } };
+        t.anchor = { ...t.anchor, board: { frame: ref.frame, ...marks.length ? { marks } : {} } };
         return { thread: t.id };
       });
     },
@@ -29764,15 +29109,7 @@ function createActions(store, hooks = {}) {
           if (!meta3.pages[w2.thread.page]) throw new HttpError(400, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
           if (th.threads.some((t2) => t2.id === w2.thread.id)) throw new HttpError(409, "\u3053\u306E\u30B3\u30E1\u30F3\u30C8\u306F\u3001\u3059\u3067\u306B\u3042\u308A\u307E\u3059");
           const ref = w2.thread.origin === "user" ? w2.thread.anchor?.board : void 0;
-          if (ref?.marks?.length)
-            assertMarksRoom(
-              th,
-              w2.thread.page,
-              ref.frame.id,
-              refMedia(ref.frame),
-              markFrameOf(ref.at),
-              ref.marks.length
-            );
+          if (ref?.marks?.length) assertMarksRoom(th, w2.thread.page, ref.frame, ref.marks.length);
           th.threads.splice(Math.min(w2.index, th.threads.length), 0, w2.thread);
           return { thread: w2.thread.id };
         }
@@ -29835,27 +29172,23 @@ function createActions(store, hooks = {}) {
         const items3 = [];
         const sending = [];
         const files = {};
-        const addPage = (page) => {
-          const pg = meta3.pages[page];
-          files[page] = {
-            title: pg.title,
-            version: pg.versions,
-            file: pageFileOf(meta3, page, pg.versions),
-            ...kindEntry(pg.kind ?? "md")
-          };
-          return files[page];
-        };
         for (const t of th.threads) {
           const fresh = t.messages.filter((m) => m.author === "user" && !m.sent);
           const resolveChange = t.resolveSent === false;
           if (!fresh.length && !resolveChange) continue;
-          const { version: latestVersion } = addPage(t.page);
+          const pg = meta3.pages[t.page];
+          files[t.page] = {
+            title: pg.title,
+            version: pg.versions,
+            file: pageFileOf(meta3, t.page, pg.versions),
+            ...kindEntry(pg.kind ?? "md")
+          };
           sending.push(t);
           items3.push({
             thread: t.id,
             page: t.page,
             createdOnVersion: t.version,
-            latestVersion,
+            latestVersion: pg.versions,
             anchor: t.anchor ? {
               quote: t.anchor.quote,
               label: t.anchor.label,
@@ -29876,9 +29209,7 @@ function createActions(store, hooks = {}) {
           if (!sending.some((t) => matchesSend(t, s)))
             throw new HttpError(400, `\u9001\u308B\u753B\u50CF\u304C\u3001\u9001\u308B\u30B3\u30E1\u30F3\u30C8\u3068\u5408\u3044\u307E\u305B\u3093\uFF08${s.page}\u30FB${s.frame}\uFF09`);
         const note = str(b.note, 5e3).trim();
-        const report = reportFrames(meta3, th);
-        if (!items3.length && !note && !report.states.length) throw new HttpError(400, "\u9001\u308B\u30B3\u30E1\u30F3\u30C8\u304C\u3042\u308A\u307E\u305B\u3093");
-        for (const page of report.pages) addPage(page);
+        if (!items3.length && !note) throw new HttpError(400, "\u9001\u308B\u30B3\u30E1\u30F3\u30C8\u304C\u3042\u308A\u307E\u305B\u3093");
         const round = ++meta3.round;
         for (const t of th.threads) {
           for (const m of t.messages)
@@ -29896,9 +29227,7 @@ function createActions(store, hooks = {}) {
           topic: meta3.slug,
           ...note ? { overallNote: note } : {},
           pages: files,
-          items: items3,
-          ...report.states.length ? { states: report.states } : {},
-          ...report.locked.length ? { locked: report.locked } : {}
+          items: items3
         };
         written.makeDir(tfile(meta3.slug, "rounds"));
         written.saveJson(tfile(meta3.slug, "rounds", `${String(round).padStart(3, "0")}.json`), rec);
@@ -29906,15 +29235,6 @@ function createActions(store, hooks = {}) {
       });
       hooks.submitted?.(b.topic);
       return sent;
-    },
-    // 動画ボードの、シーンの状態（F85）：望む状態の全体を受ける（表は `nextFrameState`）。最新版の動画ボードのフレームだけ。AI は書けない
-    frameState(b) {
-      return mutate(b.topic, (meta3, th) => {
-        assertOpen(meta3);
-        const frame = stateFrameOf(meta3, b.page, b.version, b.frame);
-        putFrameState(th, b.page, frame.id, nextFrameState(frame, stateOf(th, b.page, frame.id), b));
-        return {};
-      });
     },
     end(b) {
       const r = mutate(b.topic, (meta3) => {
@@ -29929,7 +29249,7 @@ function createActions(store, hooks = {}) {
 
 // src/server/app.ts
 var import_node_crypto7 = __toESM(require("node:crypto"), 1);
-var import_node_fs20 = __toESM(require("node:fs"), 1);
+var import_node_fs19 = __toESM(require("node:fs"), 1);
 var import_node_path17 = __toESM(require("node:path"), 1);
 var import_node_stream2 = require("node:stream");
 
@@ -32130,15 +31450,6 @@ var unreanchorBody = external_exports.object({ topic, thread });
 var resolveBody = external_exports.object({ topic, thread, resolved: external_exports.unknown().optional() });
 var submitBody = external_exports.object({ topic, note: external_exports.unknown().optional(), boards: external_exports.unknown().optional() });
 var marksBody = external_exports.object({ topic, thread, marks: external_exports.unknown().optional() });
-var frameStateBody = external_exports.object({
-  topic,
-  page: external_exports.string(),
-  version: external_exports.union([external_exports.number(), external_exports.string()]),
-  frame: external_exports.string(),
-  status: external_exports.enum(["review", "redo", "adopted"]),
-  take: external_exports.string().optional(),
-  media: external_exports.string().optional()
-});
 var endBody = external_exports.object({ topic });
 var progressBody = external_exports.object({ topic, text: external_exports.unknown().optional() });
 var progressClearBody = external_exports.object({ topic });
@@ -32171,7 +31482,6 @@ var apiBodies = {
   resolve: resolveBody,
   submit: submitBody,
   marks: marksBody,
-  frameState: frameStateBody,
   end: endBody,
   progress: progressBody,
   progressClear: progressClearBody
@@ -32209,7 +31519,7 @@ function normProgress(raw2) {
 
 // src/server/acp/tools.ts
 var import_node_crypto6 = __toESM(require("node:crypto"), 1);
-var import_node_fs17 = __toESM(require("node:fs"), 1);
+var import_node_fs16 = __toESM(require("node:fs"), 1);
 var import_node_path14 = __toESM(require("node:path"), 1);
 
 // src/server/acp/say.ts
@@ -32292,10 +31602,10 @@ function tool(host, spec) {
   };
 }
 function addAsset(store, slug, from) {
-  const root = import_node_fs17.default.realpathSync.native(store.root);
+  const root = import_node_fs16.default.realpathSync.native(store.root);
   let real;
   try {
-    real = import_node_fs17.default.realpathSync.native(import_node_path14.default.resolve(root, from));
+    real = import_node_fs16.default.realpathSync.native(import_node_path14.default.resolve(root, from));
   } catch {
     throw new HttpError(404, `\u30D5\u30A1\u30A4\u30EB\u304C\u3042\u308A\u307E\u305B\u3093: ${from}`);
   }
@@ -32305,18 +31615,18 @@ function addAsset(store, slug, from) {
   if (rel.split(import_node_path14.default.sep)[0]?.toLowerCase() === ".rikai")
     throw new HttpError(403, `.rikai/ \u306E\u4E2D\u306E\u30D5\u30A1\u30A4\u30EB\u306F\u53D6\u308A\u8FBC\u3081\u307E\u305B\u3093: ${from}`);
   const ext = ASSET_EXT[import_node_path14.default.extname(real).toLowerCase()];
-  const st2 = import_node_fs17.default.statSync(real);
+  const st2 = import_node_fs16.default.statSync(real);
   if (!ext || !st2.isFile()) throw new HttpError(400, "\u53D6\u308A\u8FBC\u3081\u308B\u306E\u306F\u3001png\u30FBjpg\u30FBgif\u30FBwebp \u306E\u753B\u50CF\u3060\u3051\u3067\u3059");
   if (st2.size > IMG_MAX_BYTES) throw new HttpError(400, `\u753B\u50CF\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${IMG_MAX_MB}MB \u307E\u3067\uFF09`);
-  const buf = import_node_fs17.default.readFileSync(real);
+  const buf = import_node_fs16.default.readFileSync(real);
   if (sniffImage(buf) !== ext) throw new HttpError(400, `\u4E2D\u8EAB\u304C ${ext} \u306E\u753B\u50CF\u3067\u306F\u3042\u308A\u307E\u305B\u3093: ${from}`);
   const name = `a-${import_node_crypto6.default.createHash("sha256").update(buf).digest("hex").slice(0, 16)}.${ext}`;
   store.loadMeta(slug);
   store.withLock(slug, () => {
     if (store.loadMeta(slug).closed) throw new HttpError(409, "\u7D42\u4E86\u3057\u305F\u30C8\u30D4\u30C3\u30AF\u3067\u3059");
     const file2 = store.tfile(slug, "assets", name);
-    import_node_fs17.default.mkdirSync(import_node_path14.default.dirname(file2), { recursive: true });
-    if (!import_node_fs17.default.existsSync(file2)) import_node_fs17.default.writeFileSync(file2, buf, { flag: "wx" });
+    import_node_fs16.default.mkdirSync(import_node_path14.default.dirname(file2), { recursive: true });
+    if (!import_node_fs16.default.existsSync(file2)) import_node_fs16.default.writeFileSync(file2, buf, { flag: "wx" });
   });
   return name;
 }
@@ -32341,7 +31651,7 @@ function agentMcp(version2, { store, skillDir, host }) {
       schema: external_exports.object({ name: external_exports.enum(GUIDES).default("SKILL") }),
       readOnly: true,
       say: ({ name }) => `\u624B\u9806\u3092\u8AAD\u3080\uFF08${name}\uFF09`,
-      run: ({ name }) => import_node_fs17.default.readFileSync(
+      run: ({ name }) => import_node_fs16.default.readFileSync(
         import_node_path14.default.join(skillDir, name === "SKILL" ? "SKILL.md" : import_node_path14.default.join("references", `${name}.md`)),
         "utf8"
       )
@@ -32473,56 +31783,56 @@ var invalid = (r) => {
   if (!r.success) throw new HttpError(400, "\u5165\u529B\u304C\u4E0D\u6B63\u3067\u3059");
 };
 function agentRoutes(runner, body) {
-  const need2 = () => {
+  const need = () => {
     if (!runner) throw new HttpError(404, "not found");
     return runner;
   };
-  const reply = (c, topic2) => c.json({ ok: true, agent: need2().view(topic2) });
-  const chat = (c, topic2) => c.json({ ok: true, chat: need2().chat(topic2 ?? null) });
+  const reply = (c, topic2) => c.json({ ok: true, agent: need().view(topic2) });
+  const chat = (c, topic2) => c.json({ ok: true, chat: need().chat(topic2 ?? null) });
   return new Hono3().get("/agent", zValidator("query", agentQuery, invalid), (c) => reply(c, c.req.valid("query").topic)).post("/agent/select", body, zValidator("json", agentSelectBody, invalid), (c) => {
-    need2().select(c.req.valid("json").agent);
+    need().select(c.req.valid("json").agent);
     return reply(c);
   }).post("/agent/settings", async (c) => {
-    await need2().loadSettings();
+    await need().loadSettings();
     return reply(c);
   }).post("/agent/setting", body, zValidator("json", agentSettingBody, invalid), async (c) => {
     const { kind, value } = c.req.valid("json");
-    await need2().selectSetting(kind, value);
+    await need().selectSetting(kind, value);
     return reply(c);
   }).post("/agent/new", body, zValidator("json", agentNewBody, invalid), (c) => {
-    need2().newDoc(c.req.valid("json").request);
+    need().newDoc(c.req.valid("json").request);
     return reply(c);
   }).post("/agent/run", body, zValidator("json", agentRunBody, invalid), (c) => {
     const { topic: topic2 } = c.req.valid("json");
-    need2().run(topic2);
+    need().run(topic2);
     return reply(c, topic2);
   }).post("/agent/stop", (c) => {
-    need2().stop();
+    need().stop();
     return reply(c);
   }).post("/agent/answer", body, zValidator("json", agentAnswerBody, invalid), (c) => {
     const { request, allow } = c.req.valid("json");
-    need2().answer(request, allow);
+    need().answer(request, allow);
     return reply(c);
   }).get("/chat", zValidator("query", chatQuery, invalid), (c) => chat(c, c.req.valid("query").topic)).post("/chat/send", body, zValidator("json", chatSendBody, invalid), (c) => {
     const b = c.req.valid("json");
-    need2().send(b);
+    need().send(b);
     return chat(c, b.topic);
   }).post("/chat/stop", body, zValidator("json", chatStopBody, invalid), (c) => {
-    need2().stopChat(c.req.valid("json").id);
+    need().stopChat(c.req.valid("json").id);
     return reply(c);
   }).post("/chat/clear", body, zValidator("json", chatScopeBody, invalid), (c) => {
     const { topic: topic2 } = c.req.valid("json");
-    need2().clearChat(topic2 ?? null);
+    need().clearChat(topic2 ?? null);
     return chat(c, topic2);
   }).post("/chat/restore", body, zValidator("json", chatScopeBody, invalid), (c) => {
     const { topic: topic2 } = c.req.valid("json");
-    need2().restoreChat(topic2 ?? null);
+    need().restoreChat(topic2 ?? null);
     return chat(c, topic2);
   });
 }
 
 // src/server/appframe.ts
-var import_node_fs18 = __toESM(require("node:fs"), 1);
+var import_node_fs17 = __toESM(require("node:fs"), 1);
 
 // src/server/htmlapp.ts
 var import_node_path15 = __toESM(require("node:path"), 1);
@@ -32539,7 +31849,7 @@ var AppsError = class extends Error {
 };
 var workerFile = () => process.env.RIKAI_HTMLAPP_WORKER || import_node_path15.default.join(__dirname, "rikai-htmlapp-worker.js");
 function appsOfAsync(markdown, timeoutMs = TIMEOUT_MS) {
-  const { promise: promise2, resolve, reject: reject2 } = Promise.withResolvers();
+  const { promise: promise2, resolve, reject } = Promise.withResolvers();
   const w2 = new import_node_worker_threads.Worker(workerFile(), {
     workerData: { markdown: String(markdown || "") },
     resourceLimits: { maxOldGenerationSizeMb: 256, stackSizeMb: 4 }
@@ -32552,13 +31862,13 @@ function appsOfAsync(markdown, timeoutMs = TIMEOUT_MS) {
     void w2.terminate();
     fn();
   };
-  const timer = setTimeout(() => end(() => reject2(new AppsError("timeout", "timeout"))), timeoutMs);
+  const timer = setTimeout(() => end(() => reject(new AppsError("timeout", "timeout"))), timeoutMs);
   w2.once(
     "message",
-    (m) => end(() => m.ok ? resolve(m.apps) : reject2(new AppsError(m.error, "error")))
+    (m) => end(() => m.ok ? resolve(m.apps) : reject(new AppsError(m.error, "error")))
   );
-  w2.once("error", (e) => end(() => reject2(new AppsError(String(e?.message), "error"))));
-  w2.once("exit", () => end(() => reject2(new AppsError("exit", "error"))));
+  w2.once("error", (e) => end(() => reject(new AppsError(String(e?.message), "error"))));
+  w2.once("exit", () => end(() => reject(new AppsError("exit", "error"))));
   return promise2;
 }
 
@@ -32586,7 +31896,7 @@ function createAppFrames(store) {
   }
   async function appsOfPage(slug, page, v2) {
     const file2 = store.pageFileOf(store.loadMeta(slug), page, v2);
-    const st2 = import_node_fs18.default.statSync(file2);
+    const st2 = import_node_fs17.default.statSync(file2);
     if (st2.size > DOC_MAX) throw new HttpError(413, "\u8CC7\u6599\u304C\u5927\u304D\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093");
     const key = `${slug}/${page}/${v2}`;
     const hit = cache.get(key);
@@ -32597,7 +31907,7 @@ function createAppFrames(store) {
     const pendingKey = `${key}#${st2.mtimeMs}/${st2.size}`;
     let job = pending.get(pendingKey);
     if (!job) {
-      job = withWorkerSlot(() => appsOfAsync(import_node_fs18.default.readFileSync(file2, "utf8"))).then(
+      job = withWorkerSlot(() => appsOfAsync(import_node_fs17.default.readFileSync(file2, "utf8"))).then(
         (apps) => ({ apps }),
         (e) => ({
           error: e instanceof AppsError && e.reason === "timeout" ? "\u8CC7\u6599\u304C\u8907\u96D1\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093\uFF08\u6642\u9593\u5207\u308C\uFF09" : "\u8CC7\u6599\u304C\u8907\u96D1\u3059\u304E\u3066\u3001\u67A0\u3092\u53D6\u308A\u51FA\u305B\u307E\u305B\u3093"
@@ -34437,30 +33747,13 @@ async function handleMcp(server, text) {
   return dispatch(server, id, method, params);
 }
 
-// src/server/range.ts
-var RANGE_CHUNK_BYTES = 8 * 1024 * 1024;
-function parseRange(header, size2) {
-  const m = /^bytes=(\d*)-(\d*)$/i.exec(header ?? "");
-  if (!m) return { status: 200 };
-  const [, first, last] = m;
-  if (first === "") {
-    if (last === "") return { status: 200 };
-    const n = Number(last);
-    return n === 0 || size2 === 0 ? { status: 416 } : { status: 206, start: Math.max(0, size2 - n), end: size2 - 1 };
-  }
-  const start = Number(first);
-  const end = last === "" ? start + RANGE_CHUNK_BYTES - 1 : Number(last);
-  if (end < start) return { status: 200 };
-  return start >= size2 ? { status: 416 } : { status: 206, start, end: Math.min(end, size2 - 1) };
-}
-
 // src/server/watch.ts
-var import_node_fs19 = __toESM(require("node:fs"), 1);
+var import_node_fs18 = __toESM(require("node:fs"), 1);
 var import_node_path16 = __toESM(require("node:path"), 1);
 var POLL_MS = 300;
 var DEBOUNCE_MS = 30;
 function createChangeFeed(store, opts = {}) {
-  const watchFn = opts.watch === void 0 ? import_node_fs19.default.watch : opts.watch;
+  const watchFn = opts.watch === void 0 ? import_node_fs18.default.watch : opts.watch;
   const pollMs = opts.pollMs ?? POLL_MS;
   const debounceMs = opts.debounceMs ?? DEBOUNCE_MS;
   const subs = /* @__PURE__ */ new Set();
@@ -34468,11 +33761,11 @@ function createChangeFeed(store, opts = {}) {
   let watcher = null;
   let poller = null;
   let pending = null;
-  function snapshot2() {
+  function snapshot() {
     const now2 = /* @__PURE__ */ new Map();
     let dirs = [];
     try {
-      dirs = import_node_fs19.default.readdirSync(store.base, { withFileTypes: true });
+      dirs = import_node_fs18.default.readdirSync(store.base, { withFileTypes: true });
     } catch {
     }
     for (const d of dirs) {
@@ -34480,7 +33773,7 @@ function createChangeFeed(store, opts = {}) {
       const file2 = import_node_path16.default.join(store.base, d.name, "meta.json");
       const prev = known?.get(d.name);
       try {
-        const st2 = import_node_fs19.default.lstatSync(file2);
+        const st2 = import_node_fs18.default.lstatSync(file2);
         if (!st2.isFile()) continue;
         const sig = `${st2.mtimeMs}:${st2.size}:${st2.ino}`;
         if (prev && prev.sig === sig) {
@@ -34501,7 +33794,7 @@ function createChangeFeed(store, opts = {}) {
   function scan2() {
     if (!known) return;
     const before = known;
-    const now2 = snapshot2();
+    const now2 = snapshot();
     known = now2;
     let listChanged = before.size !== now2.size;
     for (const slug of now2.keys()) if (!before.has(slug)) listChanged = true;
@@ -34519,7 +33812,7 @@ function createChangeFeed(store, opts = {}) {
     }, debounceMs);
   }
   function start() {
-    known = snapshot2();
+    known = snapshot();
     if (watchFn) {
       try {
         const w2 = watchFn(store.base, { recursive: true }, schedule);
@@ -34578,13 +33871,6 @@ var MIME = {
   ".woff2": "font/woff2"
   // 数式（KaTeX）のフォント
 };
-var MEDIA_MIME = {
-  ".mp4": "video/mp4",
-  ".mov": "video/quicktime",
-  ".mp3": "audio/mpeg",
-  ".m4a": "audio/mp4",
-  ".wav": "audio/wav"
-};
 var FAVICON_PATH = "/favicon.svg";
 var ASSETS_PREFIX = "/assets/";
 var indexCsp = (host) => `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src http://${host}/appframe/; object-src 'none'; base-uri 'none'; form-action 'none'`;
@@ -34601,42 +33887,17 @@ var INDEX_DENIED_TEXT = [
 function serveFile(file2, extra = {}) {
   let st2;
   try {
-    st2 = import_node_fs20.default.statSync(file2);
+    st2 = import_node_fs19.default.statSync(file2);
   } catch {
     return notFoundText();
   }
   if (!st2.isFile()) return notFoundText();
-  const body = import_node_stream2.Readable.toWeb(import_node_fs20.default.createReadStream(file2));
+  const body = import_node_stream2.Readable.toWeb(import_node_fs19.default.createReadStream(file2));
   return new Response(body, {
     status: 200,
     headers: {
       "Content-Type": MIME[import_node_path17.default.extname(file2).toLowerCase()] ?? "application/octet-stream",
       "Content-Length": String(st2.size),
-      ...BASE_HEADERS,
-      ...extra
-    }
-  });
-}
-function serveMedia(file2, type, range, extra) {
-  let st2;
-  try {
-    st2 = import_node_fs20.default.lstatSync(file2);
-  } catch {
-    return notFoundText();
-  }
-  if (!st2.isFile()) return notFoundText();
-  const r = parseRange(range, st2.size);
-  if (r.status === 416)
-    return textResponse(416, "range not satisfiable", { "Content-Range": `bytes */${st2.size}`, ...extra });
-  const part = r.status === 206 ? { start: r.start, end: r.end } : void 0;
-  const body = import_node_stream2.Readable.toWeb(import_node_fs20.default.createReadStream(file2, part));
-  return new Response(body, {
-    status: r.status,
-    headers: {
-      "Content-Type": type,
-      "Content-Length": String(part ? part.end - part.start + 1 : st2.size),
-      ...part ? { "Content-Range": `bytes ${part.start}-${part.end}/${st2.size}` } : {},
-      "Accept-Ranges": "bytes",
       ...BASE_HEADERS,
       ...extra
     }
@@ -34756,7 +34017,13 @@ function createApp(opts) {
     );
     return c.json(
       metas.map((m) => {
-        if (!isSupported(m)) return { slug: m.slug, title: topicTitle(m), unsupported: true };
+        if (!isSupported(m))
+          return {
+            slug: m.slug,
+            title: topicTitle(m),
+            unsupported: true,
+            ...isRemovedVideo(m) ? { removedVideo: true } : {}
+          };
         const sum = store.summaryOrNull(m, window);
         const fresh = sum && withFresh.has(m.slug) ? sum.fresh : void 0;
         const aiNote = progress.get(m.slug);
@@ -34817,7 +34084,7 @@ function createApp(opts) {
     const found = store.pageVersionOf(slug, page, v2);
     if (!found) throw new HttpError(404, "\u30DA\u30FC\u30B8\u304C\u3042\u308A\u307E\u305B\u3093");
     const { meta: meta3, pg } = found;
-    const text = import_node_fs20.default.readFileSync(store.pageFileOf(meta3, page, v2), "utf8");
+    const text = import_node_fs19.default.readFileSync(store.pageFileOf(meta3, page, v2), "utf8");
     const kind = pg.kind ?? "md";
     switch (kind) {
       case "md":
@@ -34839,7 +34106,7 @@ function createApp(opts) {
         throw new HttpError(500, `\u77E5\u3089\u306A\u3044\u30DA\u30FC\u30B8\u306E\u7A2E\u985E\u3067\u3059: ${String(unknown3)}`);
       }
     }
-  }).post("/attach", ...action(apiBodies.attach, actions.attach, MAX_ATTACH_BODY)).post("/comment", ...action(apiBodies.comment, actions.comment)).post("/reply", ...action(apiBodies.reply, actions.reply)).post("/answer", ...action(apiBodies.answer, actions.answer)).post("/edit", ...action(apiBodies.edit, actions.edit)).post("/delete", ...action(apiBodies.delete, actions.delete)).post("/restore", ...action(apiBodies.restore, actions.restore)).post("/reanchor", ...action(apiBodies.reanchor, actions.reanchor)).post("/unreanchor", ...action(apiBodies.unreanchor, actions.unreanchor)).post("/resolve", ...action(apiBodies.resolve, actions.resolve)).post("/submit", ...action(apiBodies.submit, actions.submit)).post("/marks", ...action(apiBodies.marks, actions.marks)).post("/frameState", ...action(apiBodies.frameState, actions.frameState)).post("/end", ...action(apiBodies.end, endTopic)).post("/progress", ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY)).post("/progress/clear", ...action(apiBodies.progressClear, clearProgress2, MAX_PROGRESS_BODY)).route("/", agentRoutes(runner, jsonBody(MAX_BODY)));
+  }).post("/attach", ...action(apiBodies.attach, actions.attach, MAX_ATTACH_BODY)).post("/comment", ...action(apiBodies.comment, actions.comment)).post("/reply", ...action(apiBodies.reply, actions.reply)).post("/answer", ...action(apiBodies.answer, actions.answer)).post("/edit", ...action(apiBodies.edit, actions.edit)).post("/delete", ...action(apiBodies.delete, actions.delete)).post("/restore", ...action(apiBodies.restore, actions.restore)).post("/reanchor", ...action(apiBodies.reanchor, actions.reanchor)).post("/unreanchor", ...action(apiBodies.unreanchor, actions.unreanchor)).post("/resolve", ...action(apiBodies.resolve, actions.resolve)).post("/submit", ...action(apiBodies.submit, actions.submit)).post("/marks", ...action(apiBodies.marks, actions.marks)).post("/end", ...action(apiBodies.end, endTopic)).post("/progress", ...action(apiBodies.progress, setProgress, MAX_PROGRESS_BODY)).post("/progress/clear", ...action(apiBodies.progressClear, clearProgress2, MAX_PROGRESS_BODY)).route("/", agentRoutes(runner, jsonBody(MAX_BODY)));
   const indexPage = (c) => {
     const host = hostOf(c);
     if (!hostOk(host)) return textResponse(403, "forbidden");
@@ -34924,15 +34191,10 @@ function createApp(opts) {
     checkSlug(slug);
     store.loadMeta(slug);
     const dir = import_node_path17.default.resolve(store.tdir(slug), "assets");
-    const name = decode3(m[2]);
-    const file2 = import_node_path17.default.resolve(dir, name);
+    const file2 = import_node_path17.default.resolve(dir, decode3(m[2]));
     if (!file2.startsWith(dir + import_node_path17.default.sep)) return textResponse(403, "forbidden");
     if (hasLink(store.base, file2)) return notFoundText();
-    const headers = { "Content-Security-Policy": "sandbox" };
-    const media = MEDIA_MIME[import_node_path17.default.extname(name).toLowerCase()];
-    if (media === void 0) return serveFile(file2, headers);
-    if (name !== import_node_path17.default.basename(name)) return notFoundText();
-    return serveMedia(file2, media, c.req.header("range"), headers);
+    return serveFile(file2, { "Content-Security-Policy": "sandbox" });
   });
   const frameResponse = (doc, csp = APP_CSP) => new Response(doc, {
     status: 200,
@@ -34967,8 +34229,8 @@ function createApp(opts) {
       const file2 = store.pageFileOf(meta3, page, v2);
       let html;
       try {
-        if (import_node_fs20.default.statSync(file2).size > PAGE_HTML_MAX) return textResponse(413, "\u30DA\u30FC\u30B8\u304C\u5927\u304D\u3059\u304E\u307E\u3059");
-        html = import_node_fs20.default.readFileSync(file2, "utf8");
+        if (import_node_fs19.default.statSync(file2).size > PAGE_HTML_MAX) return textResponse(413, "\u30DA\u30FC\u30B8\u304C\u5927\u304D\u3059\u304E\u307E\u3059");
+        html = import_node_fs19.default.readFileSync(file2, "utf8");
       } catch (e) {
         if (e.code === "ENOENT") return notFoundText();
         throw e;
@@ -34997,12 +34259,12 @@ function portCandidates(realRoot, tries = PORT_TRIES) {
 }
 
 // src/server/serveInfo.ts
-var import_node_fs21 = __toESM(require("node:fs"), 1);
+var import_node_fs20 = __toESM(require("node:fs"), 1);
 var readServerInfo = (store) => readJSON(store.serverFile(), null);
 var writeServerInfo = (store, info) => writeJSON(store.serverFile(), info, 384);
 function removeServerInfo(store) {
   try {
-    import_node_fs21.default.unlinkSync(store.serverFile());
+    import_node_fs20.default.unlinkSync(store.serverFile());
   } catch {
   }
 }
@@ -35051,14 +34313,14 @@ async function listenFirstFree(server, ports) {
   return server.address().port;
 }
 function listenOn(server, port) {
-  const { promise: promise2, resolve, reject: reject2 } = Promise.withResolvers();
+  const { promise: promise2, resolve, reject } = Promise.withResolvers();
   const onListening = () => {
     server.off("error", onError);
     resolve();
   };
   const onError = (e) => {
     server.off("listening", onListening);
-    reject2(e);
+    reject(e);
   };
   server.once("listening", onListening);
   server.once("error", onError);
@@ -35070,7 +34332,7 @@ async function startServer(store, options = {}) {
   store.ensureBase();
   const token = import_node_crypto9.default.randomBytes(24).toString("hex");
   const server = import_node_http3.default.createServer();
-  const port = await listenFirstFree(server, portCandidates(import_node_fs22.default.realpathSync.native(store.root)));
+  const port = await listenFirstFree(server, portCandidates(import_node_fs21.default.realpathSync.native(store.root)));
   const agentToken = import_node_crypto9.default.randomBytes(24).toString("hex");
   const agent = agentSupported ? createAgentRunner({
     ...options.agent,
@@ -35473,7 +34735,7 @@ function width(s) {
   for (const ch of s) w2 += ch.codePointAt(0) >= 4352 ? 2 : 1;
   return w2;
 }
-function table2(rows, color, w2 = Math.max(...rows.map(([l3]) => width(l3)))) {
+function table(rows, color, w2 = Math.max(...rows.map(([l3]) => width(l3)))) {
   return rows.map(([l3, r]) => `  ${color(l3)}${" ".repeat(w2 - width(l3))}  ${r}`);
 }
 function topHelp(color) {
@@ -35483,7 +34745,7 @@ function topHelp(color) {
   for (const g2 of GROUPS) {
     lines.push(p.bold(g2.title));
     lines.push(
-      ...table2(
+      ...table(
         COMMANDS.filter((c) => c.group === g2.id).map((c) => [c.synopsis, c.summary]),
         p.cmd,
         nameW
@@ -35493,7 +34755,7 @@ function topHelp(color) {
   }
   lines.push(p.bold("\u30AA\u30D7\u30B7\u30E7\u30F3"));
   lines.push(
-    ...table2(
+    ...table(
       [
         ROOT_OPT,
         TITLE_OPT,
@@ -35513,7 +34775,7 @@ function topHelp(color) {
   lines.push("");
   lines.push(p.bold("\u4F8B"));
   lines.push(
-    ...table2(
+    ...table(
       [
         ['rikai new auth-flow --title "\u8A8D\u8A3C\u306E\u6D41\u308C" < doc.md', "# \u8CC7\u6599\u3092\u4F5C\u308B"],
         ["rikai open auth-flow", "# \u30D6\u30E9\u30A6\u30B6\u3067\u958B\u304F"],
@@ -35537,7 +34799,7 @@ function commandHelp(c, color) {
   lines.push("");
   lines.push(p.bold("\u30AA\u30D7\u30B7\u30E7\u30F3"));
   lines.push(
-    ...table2(
+    ...table(
       [...c.options, HELP_OPT].map((o) => [o.flag, o.text]),
       (s) => s
     )
@@ -35592,7 +34854,7 @@ async function readStdin(input2 = process.stdin) {
 
 // src/cli/viewer.ts
 var import_node_child_process3 = __toESM(require("node:child_process"), 1);
-var import_node_fs23 = __toESM(require("node:fs"), 1);
+var import_node_fs22 = __toESM(require("node:fs"), 1);
 var import_node_http4 = __toESM(require("node:http"), 1);
 var import_node_path20 = __toESM(require("node:path"), 1);
 var SELF = process.argv[1];
@@ -35623,7 +34885,7 @@ async function runningServer(store) {
   return cur && isAlive(cur.pid) && await pingServer(cur) ? cur : null;
 }
 function postServer(info, route, body) {
-  return new Promise((resolve, reject2) => {
+  return new Promise((resolve, reject) => {
     const data = Buffer.from(JSON.stringify(body));
     const req = import_node_http4.default.request(
       {
@@ -35647,7 +34909,7 @@ function postServer(info, route, body) {
         });
       }
     );
-    req.on("error", reject2);
+    req.on("error", reject);
     req.on("timeout", () => req.destroy(new Error("\u30B5\u30FC\u30D0\u30FC\u304C\u5FDC\u7B54\u3057\u307E\u305B\u3093")));
     req.end(data);
   });
@@ -35657,8 +34919,8 @@ async function ensureServer(store) {
   const cur = await runningServer(store);
   if (cur) return cur;
   removeServerInfo(store);
-  const { O_WRONLY, O_APPEND, O_CREAT, O_NOFOLLOW } = import_node_fs23.default.constants;
-  const log = import_node_fs23.default.openSync(import_node_path20.default.join(store.base, ".server.log"), O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW);
+  const { O_WRONLY, O_APPEND, O_CREAT, O_NOFOLLOW } = import_node_fs22.default.constants;
+  const log = import_node_fs22.default.openSync(import_node_path20.default.join(store.base, ".server.log"), O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW);
   const child = import_node_child_process3.default.spawn(process.execPath, [SELF, "serve", "--root", store.root], {
     detached: true,
     stdio: ["ignore", log, log]
@@ -35693,7 +34955,7 @@ function openBrowser(url2) {
 }
 
 // src/cli/watch.ts
-var import_node_fs24 = __toESM(require("node:fs"), 1);
+var import_node_fs23 = __toESM(require("node:fs"), 1);
 function timeoutSec(flags) {
   if (!Object.hasOwn(flags, "timeout")) return WAIT_TIMEOUT_SEC;
   const v2 = flags.timeout;
@@ -35723,7 +34985,7 @@ function diag(msg2) {
 }
 function stdoutIsPipe() {
   try {
-    const s = import_node_fs24.default.fstatSync(1);
+    const s = import_node_fs23.default.fstatSync(1);
     return s.isFIFO() || s.isSocket();
   } catch {
     return false;
@@ -35896,14 +35158,14 @@ async function main() {
         return out(agent.peek(slug));
       // 待たない版。poll を使えないエージェントが、ユーザーに「送った」と言われたあとに読みに行く
       case "apply": {
-        let payload2;
+        let payload;
         try {
-          payload2 = JSON.parse(await readStdin());
+          payload = JSON.parse(await readStdin());
         } catch (e) {
           if (e instanceof HttpError) throw e;
           throw new HttpError(400, `JSON \u304C\u4E0D\u6B63\u3067\u3059: ${e.message}`);
         }
-        const result = agent.cmdApply(slug, payload2);
+        const result = agent.cmdApply(slug, payload);
         await clearProgress(store, slug);
         return out(result);
       }

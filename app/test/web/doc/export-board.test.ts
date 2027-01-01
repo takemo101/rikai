@@ -32,11 +32,8 @@ import {
   sniffImageKind,
 } from '../../../src/web/doc/export/exportBoardStyle';
 import { assertExportable, ExportError, serialize } from '../../../src/web/doc/export/exportCommon';
-import type { View } from '../../../src/web/lib/view';
 
 const EVIL = '<img src=x onerror=alert(1)>';
-/** `exportBoardHtml` が読む分の view（動画の状態なし） */
-const viewOf = (slug: string) => ({ slug, page: 'root', topic: { frames: undefined } }) as unknown as View;
 const asset = (rev: number, hist: Array<{ image: string; rev: number }> = [], w = 800, h = 600) => ({
   w,
   h,
@@ -569,7 +566,7 @@ test('exportBoardHtml：画像を /asset/<トピック>/<名前> から読んで
       return respond('', false); // c.png：ない
     }),
   );
-  const r = await exportBoardHtml(serializeBoard(BOARD), INFO, viewOf('demo'));
+  const r = await exportBoardHtml(serializeBoard(BOARD), INFO, { slug: 'demo' });
   expect(urls.sort()).toEqual(['/asset/demo/a.png', '/asset/demo/b2.jpg', '/asset/demo/c.png']);
   expect(r.failed).toEqual(['フレーム 2', 'フレーム 3']);
   const html = await r.blob.text();
@@ -582,7 +579,7 @@ test('exportBoardHtml：画像を /asset/<トピック>/<名前> から読んで
 test('exportBoardHtml：原本が壊れていれば、ExportError（保存しない）。何も読みに行かない', async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
-  await expect(exportBoardHtml('{壊れた', INFO, viewOf('demo'))).rejects.toThrow(ExportError);
+  await expect(exportBoardHtml('{壊れた', INFO, { slug: 'demo' })).rejects.toThrow(ExportError);
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -598,7 +595,7 @@ test('exportBoardHtml：トピック名は、URL として安全に組み立て�
   const board = readBoard(
     serializeBoard({ aspect: '1:1', frames: [{ id: 'x', image: '設計 図.png', title: 't' }] }),
   ) as Board;
-  await exportBoardHtml(serializeBoard(board), INFO, viewOf('my-topic'));
+  await exportBoardHtml(serializeBoard(board), INFO, { slug: 'my-topic' });
   expect(urls).toEqual(['/asset/my-topic/%E8%A8%AD%E8%A8%88%20%E5%9B%B3.png']);
 });
 

@@ -1,5 +1,5 @@
-// ボード・動画の「範囲を選ぶ」：コマの上をドラッグして囲むと、その範囲を**元の解像度で切り抜いた画像**をコメントに添付し、場所が分かるように四角の印を付ける。
-// 動画は、押した時点で一時停止し、そのコマから切り抜く。切り抜きと印は、同じ入力欄に付く（送ると、AI にはコマ全体の合成と切り抜きの両方が届く）。
+// ボードの「範囲を選ぶ」：コマの上をドラッグして囲むと、その範囲を**元の解像度で切り抜いた画像**をコメントに添付し、場所が分かるように四角の印を付ける。
+// 切り抜きと印は、同じ入力欄に付く（送ると、AI にはコマ全体の合成と切り抜きの両方が届く）。
 import { SquareDashed } from 'lucide-react';
 import { type PointerEvent, type RefObject, useEffect, useState } from 'react';
 import { IMG_MAX_N, IMG_OUT_MAX_SIDE } from '../../shared/image';
@@ -13,24 +13,16 @@ import { getView } from '../lib/view';
 import { addDraftMark, type FrameCtx, useBoardDraw } from '../store/boardDraw';
 import { COMPOSER_IMG_KEY } from '../store/slices/composer';
 import { toast, useUi } from '../store/ui';
-import { useVideoSel } from '../store/videoSel';
 import { toNorm } from './draw/tools';
-
-/** 画像・動画の要素の、元の大きさ（まだ読めていなければ null） */
-function naturalOf(el: HTMLImageElement | HTMLVideoElement): [number, number] | null {
-  const [w, h] = el instanceof HTMLImageElement ? [el.naturalWidth, el.naturalHeight] : [el.videoWidth, el.videoHeight];
-  return w && h ? [w, h] : null;
-}
 
 /** 正規化の 2 点の範囲を、元の解像度から切り抜く */
 async function cropOf(
-  el: HTMLImageElement | HTMLVideoElement,
+  el: HTMLImageElement,
   [x0, y0]: [number, number],
   [x1, y1]: [number, number],
 ): Promise<File | null> {
-  const nat = naturalOf(el);
-  if (!nat) return null;
-  const [w, h] = nat;
+  const { naturalWidth: w, naturalHeight: h } = el;
+  if (!w || !h) return null; // まだ読めていない
   const sx = Math.round(x0 * w);
   const sy = Math.round(y0 * h);
   const sw = Math.max(1, Math.round((x1 - x0) * w));
@@ -42,17 +34,15 @@ async function cropOf(
 }
 
 interface Props {
-  /** 画像・動画を置いた世界（`.bd-world`）：画面の箱が、そのまま画像の箱 */
+  /** 画像を置いた世界（`.bd-world`）：画面の箱が、そのまま画像の箱 */
   world: RefObject<HTMLDivElement | null>;
   ctx: FrameCtx;
-  /** 動画の、この舞台の鍵（画像は null） */
-  scope: string | null;
   /** 選び終えた・やめた */
   onDone: () => void;
 }
 
 /** 選んでいる間だけ出す、ドラッグの層 */
-export function RegionShot({ world, ctx, scope, onDone }: Props) {
+export function RegionShot({ world, ctx, onDone }: Props) {
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [box, setBox] = useState<DragRect | null>(null);
   const deps = useRegionDeps();
@@ -70,14 +60,12 @@ export function RegionShot({ world, ctx, scope, onDone }: Props) {
   });
 
   const finish = async (a: [number, number], b: [number, number]): Promise<void> => {
-    const el = world.current?.querySelector<HTMLImageElement | HTMLVideoElement>('video, img');
+    const el = world.current?.querySelector('img');
     if (!el) return;
-    // 画像にする作業は、印を置く前に始める（動画は、いま見えているコマ）
-    const video = useVideoSel.getState();
-    const coma = scope && video.scope === scope ? video.frame : undefined;
+    // 画像にする作業は、印を置く前に始める
     const job = cropOf(el, a, b);
     const { color, width } = useBoardDraw.getState();
-    const lim = addDraftMark({ ...ctx, coma }, { kind: 'rect', color, width, points: [a, b] });
+    const lim = addDraftMark(ctx, { kind: 'rect', color, width, points: [a, b] });
     if (lim) {
       job.catch(() => {});
       if (lim !== 'blocked') toast('この入力欄には、これ以上の印を付けられません', true);
@@ -156,7 +144,7 @@ export function RegionShot({ world, ctx, scope, onDone }: Props) {
   );
 }
 
-/** 「範囲を選ぶ」のボタン（書き込みの表示・動画は道具の帯、ストリップは下の操作帯） */
+/** 「範囲を選ぶ」のボタン（書き込みの表示は道具の帯、ストリップは下の操作帯） */
 export function RegionButton({ selecting, onClick }: { selecting: boolean; onClick: () => void }) {
   return (
     <button

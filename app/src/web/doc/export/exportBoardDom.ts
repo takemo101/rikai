@@ -4,29 +4,22 @@
 // **書き出し（`exportBoard.ts`）と、検査（`auditBoardExport.ts`）が、同じ部品を使う**：検査は、同じ関数で作り直した文書と、書き出した文書を、文字で突き合わせる（数値は、ボードから決まる：文書から読まない）。
 // 文字は、すべて `textContent`・`setAttribute` で入れる（`innerHTML` を使わない：AI の文字は、エスケープされた文字になる）。クラス名は、列挙の表（`lib/boardNames.ts`）から引く。画像は、**クラス（`rk-im-<番号>`）だけ**を付ける（データは、画像の `<style>` に 1 回だけ：`exportBoardStyle.ts`）。
 // 全フレームの舞台の要素（画像の窓・解説）は、**書き出すときに、すべて文書の DOM として作る**：実行部（`exportBoardScript.ts`）は、どれを見せるか（`hidden`）を決めるだけで、文字を作らない。
-
 import type { Board, BoardFrame } from '../../../shared/board';
-import { type BoardSlot, shownSlot } from '../../../shared/boardMedia';
-import type { FrameState } from '../../../shared/types';
-import { type PageStates, stateOf } from '../../board/video/frameStates';
-import { durText } from '../../board/video/playerText';
 import { natOfFrame } from '../../board/viewport';
 import { ASPECT_CLASS, type BoardView } from '../../lib/boardNames';
 import { countText, frameName, missingText, posText, revText, revTitle } from '../../lib/boardText';
 import {
   BOARD_EXPORT_VIEWS,
-  MUSIC_NOT_INCLUDED,
   BOARD_EXPORT_TEXT as TEXT,
   BOARD_EXPORT_VIEW_LABEL as VIEW_LABEL,
-  videoStillNote,
 } from './boardExportText';
 import { BOARD_IDS, STANDALONE_BOARD_SCRIPT } from './exportBoardScript';
 import {
   BOARD_CSP,
   BOARD_IMAGES_STYLE_ID,
   BOARD_SCREEN_STYLE_ID,
+  BOARD_STYLE,
   BOARD_STYLE_ID,
-  boardStyleOf,
 } from './exportBoardStyle';
 import { type Attrs, barEl as chromeBarEl, type ExportInfo, el, foldHeadEl, LUCIDE } from './exportChrome';
 import { icon, type Shape } from './exportCommon';
@@ -41,28 +34,17 @@ interface BoardEmbed {
   css: string;
 }
 
-/** 各フレームの、書き出す素材：画面と同じ（選んだテイク・採用した版）。動画は、この素材の中央のコマの静止画になる */
-export const slotsShown = (board: Board, states?: PageStates): BoardSlot[] =>
-  board.frames.map((f) => shownSlot(f, stateOf(states, f.id)));
-
-/** 動画の素材を見せるフレームの注記（静止画は null） */
-function stillNote(slot: BoardSlot): string | null {
-  if (slot.kind !== 'video') return null;
-  const { fps, frames } = slot.asset ?? {};
-  return videoStillNote(slot.take, fps && frames ? durText(frames / fps) : null);
-}
-
 /**
  * 画像の番号を決める：入れる画像（`present[i]`）を、名前の初出の順に、1 から数える。**同じ名前の画像は、同じ番号**（データを 1 回だけ入れる）。書き出しも、検査も、これを使う
  */
-export function embedPlan(board: Board, present: readonly boolean[], states?: PageStates): Array<number | null> {
+export function embedPlan(board: Board, present: readonly boolean[]): Array<number | null> {
   const ks = new Map<string, number>();
-  return slotsShown(board, states).map(({ name }, i) => {
+  return board.frames.map((f, i) => {
     if (!present[i]) return null;
-    let k = ks.get(name);
+    let k = ks.get(f.image);
     if (k === undefined) {
       k = ks.size + 1;
-      ks.set(name, k);
+      ks.set(f.image, k);
     }
     return k;
   });
@@ -139,14 +121,13 @@ export const barEl = (doc: Document, info: ExportInfo): HTMLElement =>
  * 左のフレーム一覧（画面の `layout/FrameList.tsx` と同じ：`aside#side` の `nav.toc.bd-list`）：見出し「フレーム」（押すと畳む）・1 フレーム 1 行（縮小図・番号の丸・画像の版の札・題）。
  * Tab の止まりは 1 つ（先頭：実行部が、選んでいる行へ動かす）。`cur`：選んでいるフレームの位置（初期は 0）
  */
-export function listEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 0, states?: PageStates): HTMLElement {
+export function listEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 0): HTMLElement {
   const aside = el(doc, 'aside', { id: BOARD_IDS.side, class: 'rk-side' });
   const nav = el(doc, 'nav', { class: 'toc bd-list', 'aria-label': TEXT.listLabel });
   const head = foldHeadEl(doc, { fold: TEXT.listFold, open: TEXT.listOpen, head: TEXT.listHead }, board.frames.length);
   const ul = el(doc, 'ul');
   board.frames.forEach((f, i) => {
     const here = i === cur;
-    const slot = shownSlot(f, stateOf(states, f.id));
     const li = el(doc, 'li', { class: here ? 'toc-row cur' : 'toc-row' });
     const item = el(doc, 'button', {
       type: 'button',
@@ -160,10 +141,10 @@ export function listEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 
     });
     const thumb = el(doc, 'span', { class: `bd-lthumb ${ASPECT_CLASS[board.aspect]}` });
     thumb.append(
-      frameImageEl(doc, ks[i] ?? null, slot.name, ''),
+      frameImageEl(doc, ks[i] ?? null, f.image, ''),
       el(doc, 'span', { class: 'bd-no s', 'aria-hidden': 'true' }, String(i + 1)),
     );
-    const rev = slot.asset?.rev ?? 1;
+    const rev = f.asset?.rev ?? 1;
     if (rev > 1)
       thumb.append(el(doc, 'span', { class: 'bd-rev', title: revTitle(rev), 'aria-hidden': 'true' }, revText(rev)));
     item.append(thumb, el(doc, 'span', { class: 't' }, f.title));
@@ -208,11 +189,9 @@ export function cardEl(
   i: number,
   k: number | null,
   selected: boolean,
-  state?: FrameState,
 ): HTMLElement {
   const { id, title, caption, note } = frame;
-  const slot = shownSlot(frame, state);
-  const rev = slot.asset?.rev ?? 1;
+  const rev = frame.asset?.rev ?? 1;
   const li = el(doc, 'li', { class: selected ? 'bd-card cur' : 'bd-card', 'data-frame': id });
   const main = el(doc, 'button', {
     type: 'button',
@@ -230,8 +209,6 @@ export function cardEl(
     chips.append(chip);
   }
   bd.append(el(doc, 'span', { class: 'bd-tt' }, title), el(doc, 'span', { class: 'bd-cp' }, caption ?? ''), nt, chips);
-  const still = stillNote(slot);
-  if (still) bd.append(el(doc, 'span', { class: 'bd-xv' }, still));
   main.append(bd);
   const im = el(doc, 'div', { class: `bd-im ${ASPECT_CLASS[board.aspect]}` });
   const quick = el(doc, 'span', { class: 'bd-quick' });
@@ -241,7 +218,7 @@ export function cardEl(
   const qrow = el(doc, 'span', { class: 'bd-qrow' }); // 画面の `FrameCard` は、「コメント」と並べるために包む（書き出しは、コメントがないので 1 つだけ）
   qrow.append(quick);
   im.append(
-    frameImageEl(doc, k, slot.name, title),
+    frameImageEl(doc, k, frame.image, title),
     el(doc, 'span', { class: 'bd-no', 'aria-hidden': 'true' }, String(i + 1)),
     qrow,
   );
@@ -250,11 +227,10 @@ export function cardEl(
 }
 
 /** グリッド（画面の `BoardGrid.tsx`）：縦にスクロールする入れ物の中の、カードの格子 */
-function gridEl(doc: Document, board: Board, ks: BoardEmbed['ks'], states?: PageStates, cur = 0): HTMLElement {
+function gridEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 0): HTMLElement {
   const scroll = el(doc, 'div', { id: BOARD_IDS.grid, class: 'bd-scroll' });
   const ul = el(doc, 'ul', { class: 'bd-grid', 'aria-label': TEXT.gridLabel });
-  for (const [i, f] of board.frames.entries())
-    ul.append(cardEl(doc, board, f, i, ks[i] ?? null, i === cur, stateOf(states, f.id)));
+  for (const [i, f] of board.frames.entries()) ul.append(cardEl(doc, board, f, i, ks[i] ?? null, i === cur));
   scroll.append(ul);
   return scroll;
 }
@@ -316,16 +292,9 @@ export function controlsEl(doc: Document, n: number, cur = 0): HTMLElement {
 }
 
 /** 解説欄（画面の `FrameCaption.tsx`）：番号の丸・題・（画像の版）・説明・変更の説明・メモ。`hidden`：いまのフレームでないもの（実行部が、見せる 1 つを決める） */
-export function captionEl(
-  doc: Document,
-  frame: BoardFrame,
-  n: number,
-  hidden: boolean,
-  state?: FrameState,
-): HTMLElement {
+export function captionEl(doc: Document, frame: BoardFrame, n: number, hidden: boolean): HTMLElement {
   const { id, title, caption, note, change } = frame;
-  const slot = shownSlot(frame, state);
-  const rev = slot.asset && slot.asset.hist.length > 0 ? slot.asset.rev : null; // 画面と同じ：画像の版が 2 つ以上あるときだけ、札に出す
+  const rev = frame.asset && frame.asset.hist.length > 0 ? frame.asset.rev : null; // 画面と同じ：画像の版が 2 つ以上あるときだけ、札に出す
   const sec = el(doc, 'section', {
     class: 'bd-cap',
     'aria-label': title,
@@ -340,10 +309,7 @@ export function captionEl(
     chip.append(lucide(doc, 'layers'), doc.createTextNode(revText(rev)));
     h.append(chip);
   }
-  c1.append(h);
-  const still = stillNote(slot);
-  if (still) c1.append(el(doc, 'p', { class: 'bd-xv' }, still));
-  c1.append(el(doc, 'p', { class: 'bd-caption' }, caption ?? TEXT.noCaption));
+  c1.append(h, el(doc, 'p', { class: 'bd-caption' }, caption ?? TEXT.noCaption));
   if (change) {
     const p = el(doc, 'p', { class: 'bd-change' });
     p.append(el(doc, 'b', {}, TEXT.change), doc.createTextNode(change));
@@ -358,7 +324,7 @@ export function captionEl(
 }
 
 /** フィルムの帯（画面の `BoardStrip.tsx`）：フレームの縮小図が横に並ぶ（選んでいる縮小図を強調） */
-export function filmEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 0, states?: PageStates): HTMLElement {
+export function filmEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 0): HTMLElement {
   const nav = el(doc, 'nav', { class: 'bd-film', 'aria-label': TEXT.stripLabel });
   board.frames.forEach((f, i) => {
     const here = i === cur;
@@ -371,7 +337,7 @@ export function filmEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 
     });
     const thumb = el(doc, 'span', { class: `bd-thumb ${ASPECT_CLASS[board.aspect]}` });
     thumb.append(
-      frameImageEl(doc, ks[i] ?? null, shownSlot(f, stateOf(states, f.id)).name, ''),
+      frameImageEl(doc, ks[i] ?? null, f.image, ''),
       el(doc, 'span', { class: 'bd-no s', 'aria-hidden': 'true' }, String(i + 1)),
     );
     b.append(thumb, el(doc, 'span', { class: 'bd-lb' }, f.title));
@@ -384,7 +350,7 @@ export function filmEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 
  * 舞台（画面の `BoardStage.tsx`）：窓（フレームごとの `.bd-world`：`transform` だけで動く。いまのフレームだけ見える）・操作帯・解説（フレームごと）・フィルムの帯（ストリップだけ：実行部が、view で出し入れ）。
  * 窓の中身の大きさは、画面と同じ（`natOfFrame`：`asset` の画像の大きさ・なければ枠の縦横比の仮の大きさ）。初めは、見えない（グリッドが、最初の view）
  */
-export function stageEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 0, states?: PageStates): HTMLElement {
+export function stageEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur = 0): HTMLElement {
   const n = board.frames.length;
   const stage = el(doc, 'div', { id: BOARD_IDS.stage, class: 'bd-stage', 'data-mode': 'strip', hidden: '' });
   const vp = el(doc, 'div', {
@@ -395,8 +361,7 @@ export function stageEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur =
     'data-zoomed': 'false',
   });
   board.frames.forEach((f, i) => {
-    const slot = shownSlot(f, stateOf(states, f.id));
-    const nat = natOfFrame(slot, board.aspect);
+    const nat = natOfFrame(f, board.aspect);
     const world = el(doc, 'div', {
       class: 'bd-world',
       'data-frame': f.id,
@@ -405,21 +370,20 @@ export function stageEl(doc: Document, board: Board, ks: BoardEmbed['ks'], cur =
       style: `width:${nat.w}px;height:${nat.h}px`,
       ...(i === cur ? {} : { hidden: '' }),
     });
-    world.append(frameImageEl(doc, ks[i] ?? null, slot.name, f.title));
+    world.append(frameImageEl(doc, ks[i] ?? null, f.image, f.title));
     vp.append(world);
   });
   stage.append(vp, controlsEl(doc, n, cur));
-  for (const [i, f] of board.frames.entries()) stage.append(captionEl(doc, f, i + 1, i !== cur, stateOf(states, f.id)));
-  stage.append(filmEl(doc, board, ks, cur, states));
+  for (const [i, f] of board.frames.entries()) stage.append(captionEl(doc, f, i + 1, i !== cur));
+  stage.append(filmEl(doc, board, ks, cur));
   return stage;
 }
 
 /** 本文（画面の `#docscroll` の中の `article#article.board`）：上のバー・グリッド・舞台。`data-view`：いまの view（初めは、グリッド） */
-function articleEl(doc: Document, board: Board, ks: BoardEmbed['ks'], states?: PageStates): HTMLElement {
+function articleEl(doc: Document, board: Board, ks: BoardEmbed['ks']): HTMLElement {
   const scroll = el(doc, 'div', { id: BOARD_IDS.docscroll });
   const article = el(doc, 'article', { id: BOARD_IDS.article, class: 'board', 'data-view': 'grid' });
-  if (board.music !== undefined) article.append(el(doc, 'p', { class: 'bd-xmusic' }, MUSIC_NOT_INCLUDED));
-  article.append(topEl(doc, board), gridEl(doc, board, ks, states), stageEl(doc, board, ks, 0, states));
+  article.append(topEl(doc, board), gridEl(doc, board, ks), stageEl(doc, board, ks));
   scroll.append(article);
   return scroll;
 }
@@ -428,16 +392,16 @@ function articleEl(doc: Document, board: Board, ks: BoardEmbed['ks'], states?: P
  * 書き出す文書（`Document`）を作る：検査済みのボードと、画像を入れる計画から。`serialize` する前の形。
  * 画面から取る規則（`<style id="rk-board-screen">`：トークン・本文の枠・共通の部品）は、空で置く：書き出すとき（`exportBoard.ts` の `assembleBoardDoc`）に、この文書の要素に当たるものを、入れる
  */
-export function buildBoardDocument(board: Board, info: ExportInfo, embed: BoardEmbed, states?: PageStates): Document {
+export function buildBoardDocument(board: Board, info: ExportInfo, embed: BoardEmbed): Document {
   const doc = newExportDoc(BOARD_CSP, info.title, STANDALONE_BOARD_SCRIPT, [
     [BOARD_SCREEN_STYLE_ID],
-    [BOARD_STYLE_ID, boardStyleOf(board)],
+    [BOARD_STYLE_ID, BOARD_STYLE],
     [BOARD_IMAGES_STYLE_ID, embed.css],
   ]);
   const cols = el(doc, 'div', { class: 'rk-cols' });
   const main = el(doc, 'div', { class: 'rk-main' });
-  main.append(articleEl(doc, board, embed.ks, states));
-  cols.append(listEl(doc, board, embed.ks, 0, states), main);
+  main.append(articleEl(doc, board, embed.ks));
+  cols.append(listEl(doc, board, embed.ks), main);
   const app = el(doc, 'main', { class: 'rk-app' });
   app.append(barEl(doc, info), cols);
   doc.body.append(app);

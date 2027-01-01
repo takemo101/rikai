@@ -43,7 +43,6 @@ const entry = (tid: string): MarkEntry => ({
   tid,
   frame: 'a',
   image: 'a.png',
-  coma: undefined,
   no: 1,
   tone: 'unsent',
   yours: false,

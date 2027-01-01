@@ -190,12 +190,24 @@ test('資料の取得：存在する版だけ', async () => {
   assert.equal((await request('GET', '/api/page/demo/nope/1', { headers: authed() })).status, 404);
 });
 
+test('版 5（廃止した動画ボード）のトピックは、一覧で廃止の印が付く', async () => {
+  makeTopic(p, 'oldmv');
+  const file = path.join(p.dir, '.rikai', 'oldmv', 'meta.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), schema: 5 }));
+  const list = json<TopicItem[]>((await request('GET', '/api/topics', { headers: authed() })).body);
+  assert.deepEqual(
+    list.find((t) => t.slug === 'oldmv'),
+    { slug: 'oldmv', title: '題', unsupported: true, removedVideo: true },
+  );
+  fs.rmSync(path.dirname(file), { recursive: true });
+});
+
 test('新しい形のトピックは、一覧に印つきで出て、操作は 409（内部エラーにならない）', async () => {
   makeTopic(p, 'future');
   fs.writeFileSync(path.join(p.dir, '.rikai', 'future', 'assets', 'x.png'), Buffer.from('PNG'));
   const file = path.join(p.dir, '.rikai', 'future', 'meta.json');
   const m = JSON.parse(fs.readFileSync(file, 'utf8'));
-  m.schema = SCHEMA + 1;
+  m.schema = SCHEMA + 2; // SCHEMA + 1 は、廃止した動画ボードの版
   fs.writeFileSync(file, JSON.stringify(m));
   const jsonHeaders = authed({ 'Content-Type': 'application/json' });
   try {

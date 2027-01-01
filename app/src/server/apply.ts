@@ -2,7 +2,6 @@
 // 標準出力には書かない：値を返す（出すのは cli/main.ts）。ロックの下（`store.mutate` の中）で呼ぶ。
 
 import { type Board, boardRefOf, diffBoards, normBoard, readBoard, serializeBoard } from '../shared/board';
-import { lockedErrors, refMedia, slotsOf } from '../shared/boardMedia';
 import {
   diffFlows,
   type Flow,
@@ -33,9 +32,8 @@ import { hasSlideSection } from '../shared/where-html';
 import { boardConflict, normAnchor, normBoardAnchor, normFlowRef, normSlide, setBoardRef } from './anchor';
 import { normAsk } from './ask';
 import { deriveBoard } from './boardImages';
-import { atProblem, carryFrameStates, framesOf, stateOf } from './boardRules';
 import { followOut, plainDocOf } from './follow';
-import { htmlTooBigMessage, kindEntry, markVideoSchema, nextId, type Store } from './store';
+import { htmlTooBigMessage, kindEntry, nextId, type Store } from './store';
 import { HttpError, now } from './util';
 import type { Written } from './written';
 
@@ -56,12 +54,12 @@ export interface ApplyResult {
   warning?: string;
 }
 
-/** `ApplyResult.board[]` の 1 件：`frames`＝前の版と比べた数（`kept`＝変わったものを含む）・`commented`＝未解決のスレッドの付け先（`locked`＝利用者が採用して固定しているシーン） */
+/** `ApplyResult.board[]` の 1 件：`frames`＝前の版と比べた数（`kept`＝変わったものを含む）・`commented`＝未解決のスレッドの付け先 */
 export interface BoardSummary {
   page: string;
   version: number;
   frames: { kept: number; added: number; removed: number; imageChanged: number; reordered: boolean };
-  commented: { thread: string; frame: string; state: 'kept' | 'imageChanged' | 'removed' | 'locked' }[];
+  commented: { thread: string; frame: string; state: 'kept' | 'imageChanged' | 'removed' }[];
 }
 
 /** `ApplyResult.flow[]` の 1 件：`cards`・`edges`＝前の版と比べた数（`kept`＝変わったものを含む）・`commented`＝未解決のスレッドの付け先 */
@@ -225,10 +223,8 @@ function knownImages(readPageText: ApplyDeps['readPageText'], meta: Meta): Map<s
     if (pg.kind !== 'board') continue;
     for (let v = pg.versions; v >= 1; v--) {
       for (const f of parsedAt(readPageText, readBoard, meta, page, v)?.frames ?? []) {
-        for (const s of slotsOf(f)) {
-          if (s.asset) add(s.name, s.asset.sha);
-          for (const h of s.asset?.hist ?? []) add(refMedia(h), h.sha);
-        }
+        if (f.asset) add(f.image, f.asset.sha);
+        for (const h of f.asset?.hist ?? []) add(h.image, h.sha);
       }
     }
   }
@@ -249,18 +245,11 @@ function boardSummaryOf(
   for (const t of th.threads) {
     const ref = t.anchor?.board;
     if (t.page !== page || t.resolved || !ref) continue;
-    const id = ref.frame.id;
-    const now = next.frames.find((f) => f.id === id);
+    const now = next.frames.find((f) => f.id === ref.frame.id);
     commented.push({
       thread: t.id,
-      frame: id,
-      state: !now
-        ? 'removed'
-        : stateOf(th, page, id)?.status === 'adopted'
-          ? 'locked'
-          : !slotsOf(now).some((s) => s.name === refMedia(ref.frame))
-            ? 'imageChanged'
-            : 'kept',
+      frame: ref.frame.id,
+      state: !now ? 'removed' : now.image !== ref.frame.image ? 'imageChanged' : 'kept',
     });
   }
   return { page, version, frames: { ...d.counts, reordered: d.reordered }, commented };
@@ -390,31 +379,16 @@ function anchorTargets(env: {
         `${w}.id が存在しない: ${ref.id}（このページの最新版の ${ref.kind === 'card' ? 'cards[].id' : 'edges[].id か、導いた ID'}）`,
       );
   };
-  // ボードのフレームを指す位置（確認問題：F78）：`{ frame: { id, take? }, at?, marks? }`。ボードのページの、この apply のあとの最新の版にある `id` だけ。素材・手がかり（位置・題・素材の版）は、その版から付ける（AI の印は、4 つまで・ペンなし：`normBoardAnchor`。動画の時刻は、素材のコマ数の中：`atProblem`）
+  // ボードのフレームを指す位置（確認問題：F78）：`{ frame: { id }, marks? }`。ボードのページの、この apply のあとの最新の版にある `id` だけ。画像・手がかり（位置・題・画像の版）は、その版から付ける（AI の印は、4 つまで・ペンなし：`normBoardAnchor`）
   const latestBoard = latestOf((x) => x.board, readBoard); // この apply で作る・直すボードは、検査済み（画像も検査して、`asset` を付けたもの）
   const boardRefFor = (raw: unknown, page: string, w: string): BoardRef | null => {
     const ai = normBoardAnchor(raw, w, errs);
     if (!ai || !hasPage(page)) return null; // page の誤りは、別に出す
     if (!kindOk(w, page, 'board')) return null;
     const board = latestBoard(page);
-    if (!board) return null;
-    const frame = board.frames.find((f) => f.id === ai.id);
-    if (!frame) {
-      errs.push(`${w}.frame.id が存在しない: ${ai.id}（このページの最新版の frames[].id）`);
-      return null;
-    }
-    const slots = slotsOf(frame);
-    const slot = ai.take === undefined ? slots[0] : slots.find((s) => s.take === ai.take);
-    if (!slot) {
-      errs.push(`${w}.frame.take が存在しない: ${ai.take}（このフレームの takes[].id）`);
-      return null;
-    }
-    const bad = atProblem(slot, ai.at, !!ai.marks.length, w);
-    if (bad) {
-      errs.push(bad);
-      return null;
-    }
-    return boardRefOf(board, { frame: { id: ai.id, take: slot.take }, at: ai.at, marks: ai.marks });
+    const ref = board ? boardRefOf(board, { frame: { id: ai.id }, marks: ai.marks }) : null;
+    if (board && !ref) errs.push(`${w}.frame.id が存在しない: ${ai.id}（このページの最新版の frames[].id）`);
+    return ref;
   };
   return { slideErrors, flowErrors, latestFlow, boardRefFor };
 }
@@ -477,8 +451,6 @@ function validate(
     if (flow) flows.push({ w: `${w}.flow`, flow, self: page });
     const title = textOf(r, 'title', w, errs);
     const prev = board ? parsedAt(readPageText, readBoard, meta, page, meta.pages[page]?.versions ?? 1) : null;
-    // 利用者が採用して固定したシーンは、次の版でも同じ内容（未送信の固定も、直ちに効く）
-    if (board && prev) errs.push(...lockedErrors(prev, board, framesOf(th, page), `${w}.board`));
     const item: Revision = { page, body, flow, board, prev, title: title ? title.trim() : null };
     revisions.push(item);
     if (board) boards.push({ w: `${w}.board`, item, prev });
@@ -592,7 +564,6 @@ function commit(
       createdAt: now(),
       ...kindEntry(p.kind),
     };
-    if (p.board) markVideoSchema(meta, p.board);
     written.save(pageFileOf(meta, p.id, 1), p.body);
   }
   const flowSummaries: FlowSummary[] = [];
@@ -613,8 +584,6 @@ function commit(
     if (r.board) {
       const summary = boardSummaryOf(r.board, r.page, pg.versions + 1, r.prev, th);
       if (summary) boardSummaries.push(summary);
-      if (r.prev) carryFrameStates(th, r.page, r.prev, r.board);
-      markVideoSchema(meta, r.board);
     }
     pg.versions += 1;
     if (r.title) pg.title = r.title;

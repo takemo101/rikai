@@ -3,9 +3,7 @@
 // 形そのもの（`id` の形・一意・画像の名前の規則・SVG・座標や印のキー・未知のキー・上限・画像の存在・形式）は、本物の `cmdApply` が断る（通らなければ valid の軸が 0）：ここでは作り直さない。
 // ここで見るのは、`apply` が強制しない、**書き方の規約**：フレームの数・画像の使い回し・`id` の通し番号・版をまたぐ `id`・コメントのなかったフレームを直さない・
 // 画像を変えたら新しい名前で出し `change` を書く・頼まれていない並べ替えをしない。比べる前の版は、本物の `diffBoards` を使う（書き写さない）。
-
 import { type Board, type BoardFrame, diffBoards, normBoard, readBoard } from '../src/shared/board';
-import { shownSlot, slotsOf } from '../src/shared/boardMedia';
 
 /** 1 つのボードのフレームの数の目安（`board.md`：4〜30 個。少なすぎるなら Markdown の画像で足りる・多ければ、ボードを分ける） */
 export const BOARD_GUIDE_MIN = 4;
@@ -41,7 +39,7 @@ const dup = (xs: string[]): string[] => xs.filter((x, i) => xs.indexOf(x) !== i)
  */
 export function boardChecks(board: Board): [boolean, string][] {
   const n = board.frames.length;
-  const images = dup(board.frames.map((f) => shownSlot(f).name));
+  const images = dup(board.frames.map((f) => f.image));
   const serial = board.frames.filter((f) => SERIAL_ID.test(f.id)).map((f) => f.id);
   const titles = dup(board.frames.map((f) => f.title));
   return [
@@ -72,7 +70,7 @@ export function boardIdChecks(
   const lostOthers = [...removed].filter((id) => !commented.frames.includes(id));
   const touched = diff.frames
     .filter((r) => (r.kind === 'changed' || r.kind === 'same') && !commented.frames.includes(r.id))
-    .filter((r) => ['image', 'video', 'takes', 'title'].some((k) => r.fields.includes(k as (typeof r.fields)[number])))
+    .filter((r) => r.fields.includes('image') || r.fields.includes('title'))
     .map((r) => r.id);
   return [
     [
@@ -96,20 +94,17 @@ export function boardImageChecks(before: Board, after: Board): [boolean, string]
   const diff = diffBoards(before, after);
   const rows = diff.frames.filter((r) => r.kind !== 'added' && r.kind !== 'removed');
   const frame = (b: Board, id: string): BoardFrame => b.frames.find((f) => f.id === id) as BoardFrame;
-  const names = (f: BoardFrame): string[] => slotsOf(f).map((s) => s.name);
   const noChange = rows.filter((r) => r.imageChanged && !frame(after, r.id).change).map((r) => r.id);
   const overwritten = rows
     .filter((r) => {
       const a = frame(before, r.id);
       const b = frame(after, r.id);
-      return names(a).join('\0') === names(b).join('\0') && !!b.change && b.change !== a.change;
+      return a.image === b.image && !!b.change && b.change !== a.change;
     })
     .map((r) => r.id);
   const stolen = rows
     .filter((r) => r.imageChanged)
-    .filter((r) =>
-      names(frame(after, r.id)).some((n) => before.frames.some((f) => f.id !== r.id && names(f).includes(n))),
-    )
+    .filter((r) => before.frames.some((f) => f.id !== r.id && f.image === frame(after, r.id).image))
     .map((r) => r.id);
   return [
     [noChange.length === 0, `画像を新しくしたのに、change（変えた理由）がない（${noChange.join('・')}）`],
@@ -154,14 +149,5 @@ export function boardRequestChecks(
       unclear.length === 0,
       `「わからない」のフレームの、説明（caption・note）も画像も、直していない（${unclear.join('・')}）`,
     ],
-  ];
-}
-
-/** 動画ボードを作るときの規約：テイクのあるフレーム・表示秒（`sec`）を持つ静止画・通し再生の音楽 */
-export function boardVideoChecks(board: Board): [boolean, string][] {
-  return [
-    [board.frames.some((f) => f.takes), '2 案を見比べるフレームに、takes がない'],
-    [board.frames.some((f) => f.image !== undefined && f.sec !== undefined), '静止画のシーンに、表示秒（sec）がない'],
-    [board.music !== undefined, '通し再生の音楽（music）がない'],
   ];
 }

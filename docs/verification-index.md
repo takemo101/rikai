@@ -290,7 +290,7 @@ F77（フローモード）の仕様は [features/flow.md](features/flow.md)。0
 
 F78〜F80（ボード：ストーリーボード・書き込み・書き出し）の仕様は [features/board.md](features/board.md)。実装の検証の記録は、2026-12-17 の節（段階 BD0〜BD5a）と、「統合後の確認」の節（全体の e2e・独立レビュー）。
 
-F82〜F88（動画のあるボード）の仕様は [features/video-board.md](features/video-board.md)。実装の検証は、2026-12-26 の節。
+F82〜F88（動画のあるボード）は 0.9.0 で廃止した（[features/video-board.md](features/video-board.md)）。実装の検証は、2026-12-26 の節。
 
 - **F89〜F92**：[画面のエージェント（F89〜F92）の実装の検証（0.7.0）（2026-12-27）](verification.md#画面のエージェントf89f92の実装の検証0702026-12-27)
 

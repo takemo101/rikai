@@ -18,12 +18,9 @@ import {
 import { flushSync } from 'react-dom';
 import type { AgentView } from '../../shared/agent';
 import type { Thread } from '../../shared/types';
-import { useMutations } from '../api/mutations';
 import { type TopicState, topicKey } from '../api/queries';
 import { queryClient } from '../api/queryClient';
 import { SendPreview } from '../board/draw/SendPreview';
-import { gotoComment } from '../board/video/gotoComment';
-import { CommentClosed, useTimePlaceholder } from '../board/video/TimePlaceholder';
 import { ChatPanel } from '../chat/ChatPanel';
 import { PanelTabs } from '../chat/PanelTabs';
 import type { ThreadsPanelProps } from '../contracts';
@@ -95,9 +92,6 @@ export function ThreadsPanel({ view, agent }: ThreadsPanelProps & { agent?: Agen
   }, [focusSeq]);
 
   const slug = view?.slug ?? null;
-  const viewRef = useRef(view);
-  viewRef.current = view;
-  const { frameState } = useMutations();
   const focusThread = useCallback(
     (tid: string, scrollDoc: boolean): void => {
       // 操作のあとの取り直しが済んだ、いちばん新しいスレッドから（props の view は、描き直しの前のもの）
@@ -113,11 +107,9 @@ export function ThreadsPanel({ view, agent }: ThreadsPanelProps & { agent?: Agen
         const at = model?.slideOf?.get(tid);
         if (at !== undefined) void gotoSlide(at);
         else scrollToLoc(model?.locs.get(tid));
-        // 動画の時刻のあるコメント：その素材（テイク・版）とコマへ移る
-        if (t && viewRef.current) gotoComment(viewRef.current, t, frameState);
       } else setScrollReq({ tid, until: Date.now() + 3000 });
     },
-    [slug, frameState],
+    [slug],
   );
 
   // コメントを追加した：追加したカードが、画面に届いたときに、入力欄を閉じて、カードを選ぶ。
@@ -237,22 +229,11 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
   }, [soloId, solo, closeSolo]);
 
   const pending = model?.pending ?? null;
-  // 動画の詳細（F83）：入力欄は常に一覧の先頭に出す。開いていなければ、表示のコマに追従する欄（同じ部品・同じ DOM）
-  const time = useTimePlaceholder(view);
   // 終了したトピック（閲覧専用：F54）には、入力欄を出さない（開きかけだったものも）
-  const openNode =
+  const composerNode =
     composer && !view.readOnly && !popoverOn ? (
       <Composer key="composer" view={view} composer={composer} pending={pending} />
     ) : null;
-  const lead = time.inDetail
-    ? (openNode ??
-      (time.idle ? (
-        <Composer key="composer" view={view} composer={time.idle} pending={null} idle />
-      ) : time.closed ? (
-        <CommentClosed key="closed" />
-      ) : null))
-    : null;
-  const composerNode = time.inDetail ? null : openNode;
   const num = (t: Thread): number | undefined => model?.nums.get(t.id);
 
   const top: ReactNode[] = [
@@ -297,11 +278,9 @@ const Threads = memo(function Threads({ view, panelRef }: { view: View; panelRef
         <span className="hint">{n !== undefined ? `${n} 番のコメントだけを表示中` : 'このコメントだけを表示中'}</span>
       </div>,
     );
-    if (lead) body.push(lead);
     if (composerNode) body.push(composerNode);
     body.push(<ThreadCard key={solo.id} view={view} thread={solo} full model={model} seen={seen} editing={editing} />);
   } else {
-    if (lead) body.push(lead);
     if (!list.length && !composerNode && scope.on && everyThread.length && scope.emptyScoped)
       body.push(
         <div className="empty" key="empty-scoped">

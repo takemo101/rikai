@@ -90,11 +90,11 @@ export function useBoardComments(view: View, root: RefObject<HTMLElement | null>
           : { kind: 'none' },
       );
     }
-    // 番号：そのフレームの、印か動画の時刻のある人のコメント（`boardNo`：サーバー・送る画像と同じ関数）
+    // 番号：そのフレームの、印のある人のコメント（`boardNo`：サーバー・送る画像と同じ関数）
     const nums = new Map<string, number>();
     for (const t of here) {
       const ref = t.anchor?.board;
-      if (!ref || !(hasMarks(t.anchor) || ref.at) || !boardAt.has(t.id)) continue;
+      if (!ref || !hasMarks(t.anchor) || !boardAt.has(t.id)) continue;
       const no = boardNo(here, view.page, ref.frame.id, t.id);
       if (no !== null) nums.set(t.id, no);
     }

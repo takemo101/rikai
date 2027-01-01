@@ -2,15 +2,13 @@
 // 書いた画像の名前（`image`）のうち、まだ `assets/` にないものを、この小さな画像で置いて、本物の `cmdApply`（画像の存在・形式・大きさ・画素数の検査）に流す。
 // 中身は、名前から決まる単色（PNG）か、寸法だけを持つ最小の画像（JPEG・GIF・WebP）。作り物だけ：利用者の画像は、読まない。
 import zlib from 'node:zlib';
-import { M4A_HEAD, MP3_ID3 } from '../test/support/audio-fixtures';
-import { silentWav, VIDEO_FIXTURES } from '../test/support/video-fixtures';
 
 const W = 64;
 const H = 48;
 const ext = (name: string): string => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
 
-/** `apply` が受ける名前の形（`assets/` の直下の、画像・動画・音楽の拡張子）。これに合わない名前は、置かない（本物の `cmdApply` が断る） */
-export const MOCK_MEDIA_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:png|jpe?g|gif|webp|mp4|mov|mp3|m4a|wav)$/i;
+/** `apply` が受ける名前の形（`assets/` の直下・png・jpg・jpeg・gif・webp）。これに合わない名前は、置かない（本物の `cmdApply` が断る） */
+export const MOCK_IMAGE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:png|jpe?g|gif|webp)$/i;
 
 function chunk(type: string, data: Buffer): Buffer {
   const head = Buffer.alloc(8);
@@ -75,45 +73,27 @@ function webp(): Buffer {
   return Buffer.concat([head, p]);
 }
 
-/** 動画：小さな H.264 に、名前を入れた `free` の箱を足す（名前が違えば、中身も違う） */
-function video(name: string, mov: boolean): Buffer {
-  const head = Buffer.alloc(8);
-  head.writeUInt32BE(8 + Buffer.byteLength(name), 0);
-  head.write('free', 4, 'ascii');
-  return Buffer.concat([(mov ? VIDEO_FIXTURES.movFile : VIDEO_FIXTURES.cfr24A).data, head, Buffer.from(name)]);
-}
-
-/** 名前の拡張子に合う、作り物の素材（`MOCK_MEDIA_NAME` に合う名前だけ） */
-export function mockMedia(name: string): Buffer {
+/** 名前の拡張子に合う、作り物の画像（`MOCK_IMAGE_NAME` に合う名前だけ） */
+export function mockImage(name: string): Buffer {
   const e = ext(name);
   if (e === 'png') return png(name);
   if (e === 'gif') return gif();
   if (e === 'webp') return webp();
-  if (e === 'mp4' || e === 'mov') return video(name, e === 'mov');
-  if (e === 'wav') return silentWav(1);
-  if (e === 'mp3') return MP3_ID3;
-  if (e === 'm4a') return M4A_HEAD;
   return jpeg();
 }
 
-/** `apply` の入力（AI が書いた JSON）の、ボードの素材の名前（`image`・`video`・`takes[].video`・`music`）：`revisions[].board`・`pages[].board` */
-export function mediaNamesIn(payload: unknown): string[] {
+/** `apply` の入力（AI が書いた JSON）の、ボードのフレームの `image` の名前：`revisions[].board`・`pages[].board` */
+export function imageNamesIn(payload: unknown): string[] {
   const names: string[] = [];
   const obj = (v: unknown): Record<string, unknown> =>
     typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-  const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-  const add = (v: unknown): void => {
-    if (typeof v === 'string') names.push(v);
-  };
   const p = obj(payload);
   for (const list of [p.revisions, p.pages])
-    for (const page of arr(list)) {
-      const board = obj(obj(page).board);
-      add(board.music);
-      for (const f of arr(board.frames)) {
-        add(obj(f).image);
-        add(obj(f).video);
-        for (const t of arr(obj(f).takes)) add(obj(t).video);
+    for (const page of Array.isArray(list) ? list : []) {
+      const frames = obj(obj(page).board).frames;
+      for (const f of Array.isArray(frames) ? frames : []) {
+        const image = obj(f).image;
+        if (typeof image === 'string') names.push(image);
       }
     }
   return names;

@@ -9,9 +9,8 @@ import { MARK_KIND_NAME } from '../../../shared/boardMarks';
 import type { BoardMark } from '../../../shared/types';
 import { useMutations } from '../../api/mutations';
 import type { Box } from '../../lib/geom';
-import { addDraftMark, type FrameCtx, otherDraftComa, setDragHook, useBoardDraw } from '../../store/boardDraw';
+import { addDraftMark, type FrameCtx, setDragHook, useBoardDraw } from '../../store/boardDraw';
 import { toast, useUi } from '../../store/ui';
-import { useVideoSel } from '../../store/videoSel';
 import type { MarkEntry } from '../boardThreads';
 import { kindsText } from '../commentText';
 import { MarkPaths, SelBox } from '../MarkPaths';
@@ -42,8 +41,6 @@ interface Props {
 /** 描いている最中の線 */
 interface Drag {
   id: number;
-  /** 描き始めたときの、描く対象（動画はコマ） */
-  ctx: FrameCtx;
   tool: MarkTool | 'eraser';
   pts: [number, number][];
   /** ペンデバイス（`pointerType === 'pen'`）の線か */
@@ -76,7 +73,7 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
   const tool = useBoardDraw((s) => s.tool);
   const color = useBoardDraw((s) => s.color);
   const width = useBoardDraw((s) => s.width);
-  const group = useUi((s) => groupOf(s.composer?.anchor, ctx.frame.id, ctx.image, ctx.coma));
+  const group = useUi((s) => groupOf(s.composer?.anchor, ctx.frame.id, ctx.image));
   const { marks: saveMarks, delete: remove } = useMutations();
   const layer = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -130,11 +127,10 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
 
   /** 消しゴム：点 `p`（正規化）に当たる、未送信の印を、`d.hits` に足す。当たったのが、消せない印なら、1 回だけ通知する */
   const eraseAt = (d: Drag, p: readonly [number, number], b: Box): void => {
-    const { entries: es, aspect: a } = latest.current;
-    const c = d.ctx;
+    const { ctx: c, entries: es, aspect: a } = latest.current;
     const { hits, sentTouched } = hitsAt({
-      group: groupOf(useUi.getState().composer?.anchor, c.frame.id, c.image, c.coma),
-      entries: es?.filter((e) => e.coma === c.coma),
+      group: groupOf(useUi.getState().composer?.anchor, c.frame.id, c.image),
+      entries: es,
       image: c.image,
       threads: c.threads,
       p,
@@ -173,8 +169,8 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
     } else d.pts = [d.pts[0] ?? p, p];
   };
 
-  const place = (mark: BoardMark, c: FrameCtx): void => {
-    const r = addDraftMark(c, mark);
+  const place = (mark: BoardMark): void => {
+    const r = addDraftMark(latest.current.ctx, mark);
     if (r && r !== 'blocked') toast(DRAW_TEXT.limit(r), true);
   };
 
@@ -194,26 +190,14 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
     const p = b ? toNorm(e.clientX, e.clientY, b) : null;
     if (!b || !p) return;
     e.preventDefault();
-    let c = latest.current.ctx;
-    if (c.video) {
-      // 描き始めたら一時停止し、止まったコマに描く
-      useVideoSel.getState().pause();
-      c = { ...c, coma: useVideoSel.getState().frame };
-      const other = otherDraftComa(c);
-      if (t !== 'eraser' && other !== undefined) {
-        toast(DRAW_TEXT.otherComa(other), true);
-        return;
-      }
-    }
     if (t === 'pin') {
       const m = markFromGesture({ tool: 'pin', pts: [p], color, width, aspect, travel: 0 });
-      if (m) place(m, c);
+      if (m) place(m);
       return;
     }
     layer.current?.setPointerCapture(e.pointerId);
     const d: Drag = {
       id: e.pointerId,
-      ctx: c,
       tool: t,
       pts: [p],
       pen: isPen,
@@ -248,8 +232,7 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
     const b = box();
     if (b) feed(d, e.nativeEvent, b);
     if (layer.current?.hasPointerCapture(e.pointerId)) layer.current.releasePointerCapture(e.pointerId);
-    const { color: col, width: w, aspect: a } = latest.current;
-    const c = d.ctx;
+    const { ctx: c, color: col, width: w, aspect: a } = latest.current;
     const done = d;
     stop();
     if (done.tool === 'eraser') {
@@ -277,7 +260,7 @@ export function BoardDrawLayer({ slug, ctx, nat, entries }: Props) {
       pressures: done.tool === 'pen' ? pressuresOf(done.pen, done.prs) : undefined,
       travel: Math.max(done.maxX - done.minX, done.maxY - done.minY),
     });
-    if (m) place(m, c);
+    if (m) place(m);
   };
 
   // 次の番号：このフレームの、番号のあるコメントの、次（新しいコメントは、いちばん後ろ）

@@ -15,7 +15,7 @@ import {
   parseBoard,
   savedBoard,
 } from '../../eval/board';
-import { MOCK_MEDIA_NAME, mediaNamesIn, mockMedia } from '../../eval/board-assets';
+import { imageNamesIn, MOCK_IMAGE_NAME, mockImage } from '../../eval/board-assets';
 import { CASES } from '../../eval/cases';
 import { PET, toJson } from '../../eval/cases/board-sample';
 import { buildFixture } from '../../eval/fixture';
@@ -504,25 +504,25 @@ describe('ボードのケース：fixture・prompt・作り物の画像', () => 
         const r = fx.apply(board(name));
         assert.equal(r.ok, true, `${name}: ${r.ok ? '' : r.errors.join()}`);
       }
-      const names = mediaNamesIn(board('x.png'));
+      const names = imageNamesIn(board('x.png'));
       assert.deepEqual(names, ['x.png']);
       assert.equal(fs.readFileSync(path.join(assets, 'pet-04-share.png')).equals(before), true);
       const svg = fx.apply(board('evil.svg'));
       assert.equal(svg.ok, false);
       assert.equal(fs.existsSync(path.join(assets, 'evil.svg')), false);
-      assert.equal(MOCK_MEDIA_NAME.test('../x.png'), false);
-      assert.equal(MOCK_MEDIA_NAME.test('https://x.test/a.png'), false);
+      assert.equal(MOCK_IMAGE_NAME.test('../x.png'), false);
+      assert.equal(MOCK_IMAGE_NAME.test('https://x.test/a.png'), false);
     } finally {
       fx.dispose();
     }
   });
 
   test('作り物の画像：名前が違えば PNG の中身も違う。同じ名前なら同じ', () => {
-    assert.equal(mockMedia('a.png').equals(mockMedia('a.png')), true);
-    assert.equal(mockMedia('a.png').equals(mockMedia('b.png')), false);
-    assert.equal(mockMedia('a.jpg').subarray(0, 2).toString('hex'), 'ffd8');
-    assert.equal(mockMedia('a.gif').subarray(0, 6).toString('latin1'), 'GIF89a');
-    assert.equal(mockMedia('a.webp').subarray(8, 12).toString('latin1'), 'WEBP');
+    assert.equal(mockImage('a.png').equals(mockImage('a.png')), true);
+    assert.equal(mockImage('a.png').equals(mockImage('b.png')), false);
+    assert.equal(mockImage('a.jpg').subarray(0, 2).toString('hex'), 'ffd8');
+    assert.equal(mockImage('a.gif').subarray(0, 6).toString('latin1'), 'GIF89a');
+    assert.equal(mockImage('a.webp').subarray(8, 12).toString('latin1'), 'WEBP');
   });
 
   test('prompt：ボードのケースにだけ、画像を開けない・作れない説明が入る。ケースの題・id は入らない', () => {
@@ -530,7 +530,7 @@ describe('ボードのケース：fixture・prompt・作り物の画像', () => 
       const fx = buildFixture(c);
       try {
         const prompt = buildPrompt(c, fx);
-        assert.equal(prompt.includes('画像・動画を、開くことも作ることもできません'), !!c.expect.board, c.id);
+        assert.equal(prompt.includes('画像を、開くことも作ることもできません'), !!c.expect.board, c.id);
       } finally {
         fx.dispose();
       }
