@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-type Summary = ReturnType<typeof summary> | { slug: string; title: string; unsupported: true };
+type Summary = ReturnType<typeof summary> | { slug: string; title: string; unsupported: true; removedVideo?: boolean };
 
 /** サーバーの代用：一覧・トピック・ページの本文 */
 function server(
@@ -130,7 +130,7 @@ test('トピックなし：案内・「AI に送る」は押せない・終了�
 test('読めないトピックだけ：案内と「新しい形式」の印。押せない（リンクにならない）', async () => {
   server([{ slug: 'future', title: '新しい題', unsupported: true }]);
   renderWithClient(<App />);
-  await screen.findByText('読めるトピックがありません（新しい形式のトピックだけです）。rikai を更新してください。');
+  await screen.findByText('読めるトピックがありません（この rikai が開けない形式のトピックだけです）。');
   const side = byId('side');
   expect(within(side).getByText('新しい題').closest('.topic-off')).not.toBeNull(); // 題は、アイコンと並ぶ（押せない行）
   expect(within(side).queryByRole('link')).toBeNull();
@@ -160,6 +160,14 @@ test('読めない形式のトピックを開く：専用の案内・そのト�
   await screen.findByText('「新しい題」は、この rikai が読めない新しい形式です。rikai を更新してください。');
   expect(calls.some((c) => c.path.startsWith('/api/topic/'))).toBe(false);
   expect(byId('top-title')).toHaveTextContent('');
+});
+
+test('廃止した動画ボードのトピックは、「更新して」ではなく廃止を知らせる', async () => {
+  location.hash = '#/mv/root';
+  server([{ slug: 'mv', title: '旧動画', unsupported: true, removedVideo: true }]);
+  renderWithClient(<App />);
+  await screen.findByText(/「旧動画」は動画ボードを含みます。動画ボードは 0\.9\.0 で廃止した/);
+  expect(within(byId('side')).getByText('廃止')).toHaveClass('chip', 'warn');
 });
 
 // 意図した変更（0.28.0）：進み具合（解決 N/M・回答 K/L）は、左のトピック行だけ。上のバーには出さない。未送信の数は、「AI に送る（n）」のボタンが持つ

@@ -135,10 +135,10 @@ test('版のない古い形は読め、次の保存で版が入る', () => {
 });
 
 test('新しい形・不正な版のトピックは、読み書きを 409 で断り、何も書き換えない', () => {
-  for (const bad of [SCHEMA + 1, 0, '1', null, 1.5]) {
+  for (const bad of [SCHEMA + 2, 0, '1', null, 1.5]) {
     makeTopic(p, `t${String(bad).replace(/\W/g, '')}`);
   }
-  for (const bad of [SCHEMA + 1, 0, '1', null, 1.5]) {
+  for (const bad of [SCHEMA + 2, 0, '1', null, 1.5]) {
     const slug = `t${String(bad).replace(/\W/g, '')}`;
     const file = path.join(p.dir, '.rikai', slug, 'meta.json');
     const m = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -149,7 +149,7 @@ test('新しい形・不正な版のトピックは、読み書きを 409 で断
 
     assert.throws(
       () => p.store.loadMeta(slug),
-      httpError(409, bad === SCHEMA + 1 ? /新しい rikai に更新/ : /不正です/),
+      httpError(409, bad === SCHEMA + 2 ? /新しい rikai に更新/ : /不正です/),
       `schema=${JSON.stringify(bad)}`,
     );
     assert.throws(() => p.store.mutate(slug, () => ({})), httpError(409));
@@ -231,14 +231,14 @@ test('存在しないトピックへの mutate は、404 で、ロックのフ�
 test('新しい形・不正な版は、loadMeta・mutate・操作が 409 で断り、ファイルを書き換えない（agent を使わない部分）', () => {
   makeTopic(p);
   const file = path.join(p.dir, '.rikai', 'demo', 'meta.json');
-  for (const bad of [SCHEMA + 1, 0, '1', null, 1.5]) {
+  for (const bad of [SCHEMA + 2, 0, '1', null, 1.5]) {
     const m = JSON.parse(fs.readFileSync(file, 'utf8'));
     m.schema = bad;
     fs.writeFileSync(file, JSON.stringify(m));
     const before = fs.readFileSync(file, 'utf8');
     assert.throws(
       () => p.store.loadMeta('demo'),
-      httpError(409, bad === SCHEMA + 1 ? /新しい rikai に更新/ : /不正です/),
+      httpError(409, bad === SCHEMA + 2 ? /新しい rikai に更新/ : /不正です/),
     );
     assert.throws(() => p.store.mutate('demo', () => ({})), httpError(409));
     assert.throws(() => p.actions.end({ topic: 'demo' }), httpError(409));

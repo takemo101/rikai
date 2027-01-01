@@ -66,7 +66,6 @@ export interface Mutations {
   unreanchor: ActionOf<typeof api.api.unreanchor.$post>;
   resolve: ActionOf<typeof api.api.resolve.$post>;
   marks: ActionOf<typeof api.api.marks.$post>;
-  frameState: ActionOf<typeof api.api.frameState.$post>;
   attach: ActionOf<typeof api.api.attach.$post>;
   submit: ActionOf<typeof api.api.submit.$post>;
   end: ActionOf<typeof api.api.end.$post>;
@@ -104,10 +103,6 @@ export function useMutations(): Mutations {
     true,
   );
   const marks = useAction<typeof api.api.marks.$post>(async (json) => read(await api.api.marks.$post({ json })), true);
-  const frameState = useAction<typeof api.api.frameState.$post>(
-    async (json) => read(await api.api.frameState.$post({ json })),
-    true,
-  );
   const attach = useAction<typeof api.api.attach.$post>(
     async (json) => read(await api.api.attach.$post({ json })),
     false,
@@ -129,26 +124,10 @@ export function useMutations(): Mutations {
       unreanchor,
       resolve,
       marks,
-      frameState,
       attach,
       submit,
       end,
     }),
-    [
-      comment,
-      reply,
-      answer,
-      edit,
-      remove,
-      restore,
-      reanchor,
-      unreanchor,
-      resolve,
-      marks,
-      frameState,
-      attach,
-      submit,
-      end,
-    ],
+    [comment, reply, answer, edit, remove, restore, reanchor, unreanchor, resolve, marks, attach, submit, end],
   );
 }

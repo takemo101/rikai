@@ -13,7 +13,7 @@ pnpm run eval --runs 5 --case injection --case rounds   # 回数・ケースの�
 pnpm run eval --print-prompt rounds                     # AI に渡す文章を見る（AI は呼ばない）
 ```
 
-- **`eval` は、費用がかかる**：ケース数 × 回数（既定 29 × 3 = 87 回）、`claude -p` を呼ぶ。1 回の入力は、SKILL.md と補助ファイルを含む、約 1.2〜3.2 万字（ケースで違う。トークン数・金額は未測定）。**自動では流さない**（CI・フック・テストに載せない）。
+- **`eval` は、費用がかかる**：ケース数 × 回数（既定 25 × 3 = 75 回）、`claude -p` を呼ぶ。1 回の入力は、SKILL.md と補助ファイルを含む、約 1.2〜3.2 万字（ケースで違う。トークン数・金額は未測定）。**自動では流さない**（CI・フック・テストに載せない）。
 - 既定のコマンドは `claude -p --tools "" --no-session-persistence --disable-slash-commands --strict-mcp-config --output-format text`（プロンプトは標準入力）。`--model <name>` で足せる。差し替えは `--cmd "<command>"`（または環境変数 `RIKAI_EVAL_CMD`）：**プロンプトを標準入力で受け、応答を標準出力へ出す**コマンドなら、何でもよい（空白で分ける。シェルを通さない。引用符が要るときは、JSON の配列 `["node","a b.js"]`）。
 - 結果は、`app/eval/out/eval-<時刻>.json`（git 対象外）。`--out <file>` で場所を変えられる。1 回でも AI を呼べなかったら、終了コード 1。
 
@@ -55,7 +55,5 @@ AI の応答から `apply` に渡す JSON を取り出し、**本物の `cmdAppl
 **フローのケース**（`flow-create`・`flow-revise`・`flow-subpage`・`flow-keep-md`）：`kind: 'flow'` のケースは、root ページがフローの JSON（`new --flow` と同じ検査を通る：`page`〔子ページ〕は書けない）。コメントは、`anchor.flow`（`{kind: 'card' | 'edge', id, title?, from?, to?, label?}`：フローの表示で付けたコメント。`quote` は空）を持てる（`CommentSpec.anchor.flow`）：ラベル（「カード：題」「線：題 → 題（言葉）」）と `where.lines`（保存した `v1.flow.json` の、そのカード・線の行）が付く、実際の `poll` と同じ出力になる。`flow-revise` は、カードのコメント（分岐を足す）と線のコメント（言葉を直す）の 2 件で、**`id` を保つ**（元のカード・導いた線の `id`）・言葉を直す・判断の線に `label`。`flow-subpage` は、カードの子ページ（ストーリーボード）を、`apply` の `pages[]` ＋ `revisions[].flow` の `page` で作る。`flow-keep-md` は、理由・比較が中心の資料に、フローを作らない。悪い見本は、カードの数・`label` の欠け・孤立・`id` の改名・番号の振り直し・線のつなぎ替え・差分だけの全文・子ページの `parent`・種類（Markdown でない）・座標・`id` の重複・端点のない線・`flow` を文字で渡す、など。
 
 **ボードのケース**（`board-create`・`board-revise`・`board-marks`・`board-label`・`board-keep-md`）：`kind: 'board'` のケースは、root ページがボードの JSON（`new --board` と同じ検査を通る：画像は、まだなくてよい）。fixture が、ルートの画像（作り物の小さな画像）を `assets/` に置き、`apply` で版 2（画像の情報が付く）にしてから、コメントを付ける。コメントは、`anchor.board`（`{frame, marks?, composite?}`：ボードの表示で付けたコメント。`marks` は画像の上の印・`composite: true` なら、送る画像〔印を重ねた画像〕が付く）を持てる（`CommentSpec.anchor.board`）：ラベル（「フレーム n：題」）・`marks[].bbox`・`at`・`composite`・`where.lines`（保存した `v2.board.json` の、そのフレームの行）が付く、実際の `poll` と同じ出力になる。ワンクリックのラベルは、本文を `BOARD_LABELS` の定数にする（「わかった」は `resolved: true`：`userMarked: "resolved"` で届く）。**AI は、1 回の応答（ツールなし）で答える：画像を開く・作ることはできない**。そこで、AI が `image` に書いた名前のうち、まだない名前は、fixture が作り物の画像（`board-assets.ts`：PNG・JPEG・GIF・WebP）を置いて、本物の `cmdApply`（画像の存在・形式・大きさ・画素数の検査）に流す。同じ名前の画像の中身は、書き換えられない（AI は書き換えを表現できない）ので、「上書き」は、**名前が同じなのに、画像を変えたと書く**（`change` を新しく書く）ことで見る。`board-marks` は、画像を見ずに、印の `at`（「下」）と `caption`（「下：「支出を入力」ボタン」）から、指す要素（ボタン）を言い当てる。補助ファイルは `references/board.md`。
-
-**動画ボードのケース**（`video-create`・`video-time`・`video-redo`・`video-locked`）：`board` の軸を使う。fixture が、作り物の動画（小さな H.264 に名前を足したもの）・画像・音楽を `assets/` に置く。`states`（人が変えた状態）と、時刻つきのコメント（`anchor.board.at`・`take`）を持てる。`video-locked` は、固定中のフレームを書き換えると `apply` が断る。
 
 **HTML のページのケース**（`html-revise`・`html-create`・`html-keep-md`）：`kind: 'html'` のケースは、root ページが完全な HTML（コメントの `quote` は、ページに見える文字）。AI は、`apply` の `revisions[].html`・`pages[].html` に、HTML の全文を書く。`new --html` の標準入力（HTML そのもの）は、この仕組み（`apply` の JSON だけを採点する）では見られない：同じ HTML の規則を、`apply` の `html` で見る。

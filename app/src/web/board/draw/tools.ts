@@ -1,7 +1,6 @@
 // 書き込みの道具（F79）の、純粋な部分：座標の正規化（ポインター → 画像の 0〜1）・ジェスチャー → 印・上限・入力欄の対象（`Anchor`）。DOM・React・ストアに触れない。
 // **座標の正規化**：画像の表示の箱（`getBoundingClientRect`：拡大縮小・移動・窓の大きさを含めた、いまの箱）に対する比率。同じ画像の同じ点は、拡大・移動・窓の大きさを変えても、同じ座標（4 桁）になる。画像の外は、0〜1 に丸める。
 // **上限**（サーバーの検査と同じ定数：`shared/boardMarks.ts`）：1 コメントに印 12・点 256・ペン 64 点・同じ `(page, フレーム, 画像)` に人の印 60。超えるものは、画面が、作らない（サーバーは、400 にする）。
-
 import { BOARD_REF_TITLE_MAX, threadSeq } from '../../../shared/board';
 import {
   hasMarks,
@@ -13,17 +12,7 @@ import {
   POINTS_PER_COMMENT,
   PRESSURE_FLAT,
 } from '../../../shared/boardMarks';
-import { markFrameOf, refMedia } from '../../../shared/boardMedia';
-import type {
-  Anchor,
-  BoardAt,
-  BoardMark,
-  BoardMarkColor,
-  BoardMarkKind,
-  BoardMarkWidth,
-  FrameState,
-  Thread,
-} from '../../../shared/types';
+import type { Anchor, BoardMark, BoardMarkColor, BoardMarkKind, BoardMarkWidth, Thread } from '../../../shared/types';
 import { type Box, clamp, r4 } from '../../lib/geom';
 import { CLICK_SLOP } from '../../lib/zoom';
 import { frameAnchor } from '../boardThreads';
@@ -165,24 +154,12 @@ export function arbitrate(current: { pen: boolean } | null, incoming: string): A
 
 // ---- 上限 ----
 
-/** 同じ `(page, フレーム, 素材, 印のコマ)` に、すでにある、人の印の数（全コメントの合計：サーバーの `boardAnchorOf` と同じ数え方。`coma` は動画だけ） */
-export function markCountOnFrame(
-  threads: readonly Thread[],
-  page: string,
-  frameId: string,
-  image: string,
-  coma?: number,
-): number {
+/** 同じ `(page, フレーム, 画像)` に、すでにある、人の印の数（全コメントの合計：サーバーの `boardAnchorOf` と同じ数え方） */
+export function markCountOnFrame(threads: readonly Thread[], page: string, frameId: string, image: string): number {
   let n = 0;
   for (const t of threads) {
     const ref = t.anchor?.board;
-    if (
-      t.page === page &&
-      t.origin === 'user' &&
-      ref?.frame.id === frameId &&
-      refMedia(ref.frame) === image &&
-      markFrameOf(ref.at) === coma
-    )
+    if (t.page === page && t.origin === 'user' && ref?.frame.id === frameId && ref.frame.image === image)
       n += ref.marks?.length ?? 0;
   }
   return n;
@@ -210,14 +187,8 @@ export function limitOf(group: readonly BoardMark[], add: BoardMark, onFrame: nu
 export const ownUnsent = (t: Pick<Thread, 'origin' | 'messages'>): boolean =>
   t.origin === 'user' && t.messages.every((m) => m.author === 'user' && !m.sent);
 
-/** まとめる先：同じフレーム・同じ画像（動画は同じコマ）の、人が作った・すべての発言が未送信・印のある、いちばん新しいコメント（なければ null） */
-export function mergeTarget(
-  threads: readonly Thread[],
-  page: string,
-  frameId: string,
-  image: string,
-  coma?: number,
-): Thread | null {
+/** まとめる先：同じフレーム・同じ画像の、人が作った・すべての発言が未送信・印のある、いちばん新しいコメント（なければ null） */
+export function mergeTarget(threads: readonly Thread[], page: string, frameId: string, image: string): Thread | null {
   let best: Thread | null = null;
   for (const t of threads) {
     const ref = t.anchor?.board;
@@ -226,8 +197,7 @@ export function mergeTarget(
       !ownUnsent(t) ||
       !hasMarks(t.anchor) ||
       ref?.frame.id !== frameId ||
-      refMedia(ref.frame) !== image ||
-      markFrameOf(ref.at) !== coma
+      ref.frame.image !== image
     )
       continue;
     if (!best || (threadSeq(t.id) ?? 0) > (threadSeq(best.id) ?? 0)) best = t;
@@ -250,14 +220,8 @@ const cut = (s: string, n: number): string => {
  * 印のあるコメントの入力欄の対象（`Anchor`）：フレーム全体の対象（`frameAnchor`）に、`board.marks` を足し、`label` を「フレーム 3・四角：題」にする。
  * サーバーは、手がかり（`n`・`title`・`rev`）を、最新のボードの値で付け直す。ここで付けるのは、画面の「対象」の行・入力欄の位置のため
  */
-export function marksAnchor(
-  frame: Parameters<typeof frameAnchor>[0],
-  n: number,
-  marks: readonly BoardMark[],
-  state?: FrameState,
-  at?: BoardAt,
-): Anchor {
-  const a = frameAnchor(frame, n, state);
+export function marksAnchor(frame: Parameters<typeof frameAnchor>[0], n: number, marks: readonly BoardMark[]): Anchor {
+  const a = frameAnchor(frame, n);
   const board = a.board;
   if (!board) return a;
   const kinds = kindsText(
@@ -267,24 +231,17 @@ export function marksAnchor(
   return {
     ...a,
     label: cut(`フレーム ${n}${kinds ? `・${kinds}` : ''}：${frame.title}`, 120),
-    board: {
-      ...board,
-      frame: { ...board.frame, title: cut(frame.title, BOARD_REF_TITLE_MAX) },
-      ...(at ? { at } : {}),
-      marks: [...marks],
-    },
+    board: { ...board, frame: { ...board.frame, title: cut(frame.title, BOARD_REF_TITLE_MAX) }, marks: [...marks] },
   };
 }
 
-/** 入力欄の組の印（`composer.anchor.board.marks`）が、このフレーム・この画像（動画はこのコマ）のものか。そうなら、その印。違えば null */
+/** 入力欄の組の印（`composer.anchor.board.marks`）が、このフレーム・この画像のものか。そうなら、その印。違えば null */
 export function groupOf(
   anchor: Anchor | null | undefined,
   frameId: string,
   image: string,
-  coma?: number,
 ): readonly BoardMark[] | null {
   const ref = anchor?.board;
-  if (!ref?.marks?.length || ref.frame.id !== frameId || refMedia(ref.frame) !== image || markFrameOf(ref.at) !== coma)
-    return null;
+  if (!ref?.marks?.length || ref.frame.id !== frameId || ref.frame.image !== image) return null;
   return ref.marks;
 }

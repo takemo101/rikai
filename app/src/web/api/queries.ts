@@ -2,7 +2,7 @@
 // - useTopics：サーバーからの通知（SSE：events.ts）がつながっていない間（と、取得が失敗している間）だけ、1.5 秒ごと（つながっている間は、通知で取り直す）
 // - useTopic：同じ。`?since=<rev>` で送り、`{unchanged:true}` なら、前のデータ（同じ参照）を返す。失敗は query.error（status なし＝接続できない・あり＝サーバーのエラー）
 // - usePage：版は変わらないので、staleTime: Infinity
-import { type QueryClient, queryOptions, type UseQueryResult, useQuery } from '@tanstack/react-query';
+import { type QueryClient, type UseQueryResult, useQuery } from '@tanstack/react-query';
 import type { InferResponseType } from 'hono/client';
 import { serializeBoard } from '../../shared/board';
 import { serializeFlow } from '../../shared/flow';
@@ -15,7 +15,7 @@ type TopicsResponse = InferResponseType<typeof api.api.topics.$get, 200>;
 type PageResponse = InferResponseType<(typeof api.api.page)[':slug'][':page'][':v']['$get'], 200>;
 type TopicResponse = InferResponseType<(typeof api.api.topic)[':slug']['$get'], 200>;
 
-/** 一覧の 1 件：読める形式（unsupported: false）か、読めない新しい形式（unsupported: true） */
+/** 一覧の 1 件：読める形式（unsupported: false）か、読めない形式（unsupported: true。廃止した動画ボードは removedVideo） */
 export type TopicSummary = TopicsResponse[number];
 export type TopicState = Extract<TopicResponse, { meta: Meta }> & { meta: Meta; threads: Thread[] };
 
@@ -101,15 +101,15 @@ export function useTopic(slug: string | null): UseQueryResult<TopicState> {
  * ページの、ある版のソース：Markdown のページは Markdown・完全な HTML のページ（`PageInfo.kind` が `html`）は HTML（保存が使う。枠の表示は、`/appframe/…/page`）。
  * ページの種類は、`view.pages[page].kind`（トピックの状態）が持つ。slug が null か、版が 1 未満なら、取らない
  */
-/** ページの版の本文の取り方（版は変わらない） */
-export const pageQuery = (slug: string, page: string, version: number) =>
-  queryOptions({
-    queryKey: pageKey(slug, page, version),
+export function usePage(slug: string | null, page: string, version: number): UseQueryResult<string> {
+  return useQuery({
+    queryKey: pageKey(slug ?? '', page, version),
+    enabled: slug !== null && version >= 1,
     staleTime: Number.POSITIVE_INFINITY,
-    queryFn: async (): Promise<string> => {
+    queryFn: async () => {
       const r = await read<PageResponse>(
         await api.api.page[':slug'][':page'][':v'].$get({
-          param: { slug, page, v: String(version) },
+          param: { slug: slug ?? '', page, v: String(version) },
         }),
       );
       if ('flow' in r) return serializeFlow(r.flow); // フローのページ：保存した原本と同じ文字（画面の表示は、`Flow` のまま扱う）
@@ -117,7 +117,4 @@ export const pageQuery = (slug: string, page: string, version: number) =>
       return 'html' in r ? r.html : r.markdown;
     },
   });
-
-export function usePage(slug: string | null, page: string, version: number): UseQueryResult<string> {
-  return useQuery({ ...pageQuery(slug ?? '', page, version), enabled: slug !== null && version >= 1 });
 }

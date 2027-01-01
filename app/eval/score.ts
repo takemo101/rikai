@@ -10,7 +10,6 @@ import {
   boardIdChecks,
   boardImageChecks,
   boardRequestChecks,
-  boardVideoChecks,
   type CommentedBoard,
   looksLikeBoardJson,
   parseBoard,
@@ -472,11 +471,7 @@ function boardAxis(spec: ScoreSpec, v: View): Axed {
   ];
   if (want === 'create') {
     checks.push([made.length > 0, '新しいボードのページ（pages[].board）を作っていない']);
-    for (const p of made)
-      checks.push(
-        ...boardChecks(p.board as Board),
-        ...(spec.expect.boardVideo ? boardVideoChecks(p.board as Board) : []),
-      );
+    for (const p of made) checks.push(...boardChecks(p.board as Board));
     return ratio(checks);
   }
   // revise・label：保存してあるボードの版を、全文で直す（revisions[].board）

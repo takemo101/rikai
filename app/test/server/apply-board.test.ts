@@ -231,7 +231,7 @@ test('同じ名前で中身が変わった画像は、いったん消して入�
 test('存在しない画像：位置と名前を示して 400。assets/ がなくても同じ。何も書かない（ほかの誤りと、一緒に集める）', () => {
   const missing = { frames: [frame('a', 'none.png', 'A'), frame('b', 'x.png', 'B', { zoom: 1 })] };
   expect(errorsOf({ revisions: [{ page: 'root', board: missing }] })).toEqual([
-    'revisions[0].board.frames[1].zoom は使えません（使えるキー：id・image・video・takes・title・caption・note・change・sec・asset）',
+    'revisions[0].board.frames[1].zoom は使えません（使えるキー：id・image・title・caption・note・change・asset）',
   ]); // 名前の規則・キーの誤りは、画像の検査より先（ファイルに触れない）
   expect(
     errorsOf({
@@ -564,7 +564,7 @@ test('threads[].anchor.board の誤り：存在しない id・ボードでない
   expect(one({ board: {} })).toEqual(['threads[0].anchor.board.frame.id が不正です（ボードのフレームの id）']);
   expect(one({ board: 'splash' })).toEqual(['threads[0].anchor.board はオブジェクトで指定してください']);
   expect(one({ board: { frame: { id: 'splash' }, size: 1 } })).toEqual([
-    'threads[0].anchor.board.size は使えません（使えるキー：frame・at・marks）',
+    'threads[0].anchor.board.size は使えません（使えるキー：frame・marks）',
   ]);
   const pin = { kind: 'pin', points: [[0.5, 0.5]], text: 'x' };
   expect(one({ board: { frame: { id: 'splash' }, marks: Array.from({ length: 5 }, () => pin) } })).toEqual([

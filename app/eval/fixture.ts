@@ -1,7 +1,6 @@
 // SKILL.md の eval：ケースから、使い捨ての作り物のプロジェクト（/tmp）を組み立てる。
 // 人のコメント・Submit は、本物の actions を通し、AI が受け取る出力（poll の feedback・status）も、本物の agent が出す形。
 // apply の検査も、本物の cmdApply を使う（検査を作り直さない）。利用者の .rikai・ホーム・実際のリポジトリには、触れない。
-
 import fs from 'node:fs';
 import path from 'node:path';
 import { createActions } from '../src/server/actions';
@@ -9,9 +8,8 @@ import { type Agent, createAgent, type PeekResult } from '../src/server/agent';
 import { createStore } from '../src/server/store';
 import { HttpError } from '../src/server/util';
 import { type BOARD_LABELS, type Board, boardLabelOfText, readBoard } from '../src/shared/board';
-import { markFrameOf, slotsOf } from '../src/shared/boardMedia';
 import { type Flow, readFlow } from '../src/shared/flow';
-import { MOCK_MEDIA_NAME, mediaNamesIn, mockMedia } from './board-assets';
+import { imageNamesIn, MOCK_IMAGE_NAME, mockImage } from './board-assets';
 import { visibleText } from './html-page';
 import type { Applied, ScoreSpec } from './score';
 import type { CommentSpec, EvalCase } from './types';
@@ -44,13 +42,7 @@ function flowLabel(ref: NonNullable<NonNullable<CommentSpec['anchor']>['flow']>,
   return `線：${titleOf(ref.from)} → ${titleOf(ref.to)}${ref.label ? `（${ref.label}）` : ''}`;
 }
 
-/** コメントの付いた素材の枠（テイクのフレームは `take`・なければ 1 つ目） */
-function slotOf(board: Board | null, frameId: string, take?: string) {
-  const frame = board?.frames.find((f) => f.id === frameId);
-  return frame && slotsOf(frame).find((s) => take === undefined || s.take === take);
-}
-
-/** ボードのコメントのラベル（`poll` の `anchor.label`：「フレーム n：題」）と、付け先（`frame.id`・付けた時点の素材の名前）。ルートのボードから引く */
+/** ボードのコメントのラベル（`poll` の `anchor.label`：「フレーム n：題」）と、付け先（`frame.id`・付けた時点の画像の名前）。ルートのボードから引く */
 function boardAnchor(
   ref: NonNullable<NonNullable<CommentSpec['anchor']>['board']>,
   board: Board | null,
@@ -58,15 +50,10 @@ function boardAnchor(
 ): { label: string; board: Record<string, unknown> } {
   const at = board?.frames.findIndex((f) => f.id === ref.frame) ?? -1;
   const frame = board?.frames[at];
-  const slot = slotOf(board, ref.frame, ref.take);
-  if (!frame || !slot) throw new Error(`${caseId}: ボードに、フレームがない: ${ref.frame}`);
+  if (!frame) throw new Error(`${caseId}: ボードに、フレームがない: ${ref.frame}`);
   return {
     label: `フレーム ${at + 1}：${frame.title}`,
-    board: {
-      frame: { id: frame.id, [slot.kind]: slot.name, ...(slot.take ? { take: slot.take } : {}) },
-      ...(ref.at ? { at: ref.at } : {}),
-      ...(ref.marks ? { marks: ref.marks } : {}),
-    },
+    board: { frame: { id: frame.id, image: frame.image }, ...(ref.marks ? { marks: ref.marks } : {}) },
   };
 }
 
@@ -119,13 +106,13 @@ const labelled = (items: Feedback['items'], id: (typeof BOARD_LABELS)[number]['i
       : [],
   );
 
-/** 作り物の素材を、`assets/` に置く（まだないものだけ。`apply` が受ける名前の形のものだけ：ほかは、本物の `cmdApply` が断る） */
-function putMockMedia(dir: string, names: string[]): void {
+/** 作り物の画像を、`assets/` に置く（まだないものだけ。`apply` が受ける名前の形のものだけ：ほかは、本物の `cmdApply` が断る） */
+function putMockImages(dir: string, names: string[]): void {
   const assets = path.join(dir, '.rikai', TOPIC, 'assets');
   fs.mkdirSync(assets, { recursive: true });
   for (const name of new Set(names))
-    if (MOCK_MEDIA_NAME.test(name) && !fs.existsSync(path.join(assets, name)))
-      fs.writeFileSync(path.join(assets, name), mockMedia(name));
+    if (MOCK_IMAGE_NAME.test(name) && !fs.existsSync(path.join(assets, name)))
+      fs.writeFileSync(path.join(assets, name), mockImage(name));
 }
 
 export function buildFixture(c: EvalCase): Fixture {
@@ -148,16 +135,14 @@ export function buildFixture(c: EvalCase): Fixture {
     store.newTopic(TOPIC, title, '作り物の資料', c.root, kind);
     // ボード：`new` の版 1 は、画像がない（枠組み）。AI が置いたことにする作り物の画像を置いて、`apply` で版 2（画像の情報が付く）にしてから、コメントを付ける
     if (rootBoard) {
-      putMockMedia(dir, [
-        ...rootBoard.frames.flatMap((f) => slotsOf(f).map((s) => s.name)),
-        ...(rootBoard.music ? [rootBoard.music] : []),
-      ]);
+      putMockImages(
+        dir,
+        rootBoard.frames.map((f) => f.image),
+      );
       agent.cmdApply(TOPIC, { revisions: [{ page: 'root', board: rootBoard }] });
     }
     for (const round of c.rounds) {
-      for (const st of round.states ?? []) actions.frameState({ topic: TOPIC, page: 'root', version: 2, ...st });
-      // 送る画像：（フレーム・素材・コマ）ごとに 1 枚。動画は、時刻のあるコメントに、いつも付く（印がなければ、そのコマの静止画）
-      const boards = new Map<string, Record<string, unknown>>();
+      const composites = new Map<string, string>(); // フレームの `id` → 送る画像（`attach` した名前）
       for (const cm of round.comments) {
         const thread = actions.comment({
           topic: TOPIC,
@@ -169,29 +154,19 @@ export function buildFixture(c: EvalCase): Fixture {
         }).thread;
         if (cm.resolved) actions.resolve({ topic: TOPIC, thread, resolved: true });
         const b = cm.anchor?.board;
-        if (!b) continue;
-        const slot = slotOf(rootBoard, b.frame, b.take);
-        const coma = slot?.kind === 'video' ? markFrameOf(b.at) : undefined;
-        if (!slot || (slot.kind === 'video' ? coma === undefined : !b.composite)) continue;
-        const key = `${b.frame}\0${slot.name}\0${coma ?? ''}`;
-        if (boards.has(key)) continue;
-        const composite = actions.attach({
-          topic: TOPIC,
-          data: mockMedia(`composite-${b.frame}-${coma ?? 0}.png`).toString('base64'),
-        }).name;
-        boards.set(key, {
-          page: 'root',
-          frame: b.frame,
-          [slot.kind]: slot.name,
-          ...(coma === undefined ? {} : { at: coma }),
-          composite,
-        });
+        if (b?.composite && !composites.has(b.frame))
+          composites.set(
+            b.frame,
+            actions.attach({ topic: TOPIC, data: mockImage(`composite-${b.frame}.png`).toString('base64') }).name,
+          );
       }
-      actions.submit({
-        topic: TOPIC,
-        note: round.note,
-        ...(boards.size ? { boards: [...boards.values()] } : {}),
-      } as never);
+      const boards = [...composites].map(([frame, composite]) => ({
+        page: 'root',
+        frame,
+        image: rootBoard?.frames.find((f) => f.id === frame)?.image ?? '',
+        composite,
+      }));
+      actions.submit({ topic: TOPIC, note: round.note, ...(boards.length ? { boards } : {}) });
     }
     const feedback = agent.peek(TOPIC);
     if (feedback.status !== 'feedback') throw new Error(`${c.id}: 未処理の round がない`);
@@ -231,7 +206,7 @@ export function buildFixture(c: EvalCase): Fixture {
       files,
       spec,
       apply(payload) {
-        if (c.expect.board) putMockMedia(dir, mediaNamesIn(payload)); // AI が `assets/` に置いたことにする（ボードのケース）
+        if (c.expect.board) putMockImages(dir, imageNamesIn(payload)); // AI が `assets/` に置いたことにする（ボードのケース）
         try {
           return { ok: true, result: agent.cmdApply(TOPIC, payload) };
         } catch (e) {

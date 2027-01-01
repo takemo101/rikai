@@ -35,13 +35,10 @@ export interface FlowRef {
 /**
  * ボードのフレーム（画像）を指す印（F78。`Anchor.board`・`RoundAnchor.board`）の、フレームの部分：`id`＝版をまたぐ安定した ID（`BoardFrame.id`・`BOARD_ID` の形）・`image`＝付けた時点の画像の名前（`assets/` の下。**印の付け先の鍵**）。
  * 以降は手がかり（付けた時点の値）：`n`＝1 始まりの位置（1〜999）・`title`＝フレームの題（120 字まで）・`rev`＝画像の版（1〜9999）。**保存するとき、サーバーが、最新のボードの値で付け直す**
- * 動画ボード（F82〜）：素材は `image` か `video` の**どちらか 1 つ**（`image` に動画を入れない）。`take`＝テイクのフレームの、テイクの id。
  */
 export interface BoardFrameRef {
   id: string;
-  image?: string;
-  video?: string;
-  take?: string;
+  image: string;
   n?: number;
   title?: string;
   rev?: number;
@@ -66,19 +63,9 @@ export interface BoardMark {
   text?: string;
 }
 
-/**
- * 動画の時刻（F83。コマ番号は 0 始まり・`0 ≤ from < to < コマ数`）。`to` があれば区間。`mark`＝印を付けたコマ：「印があり、`to` があり、`from` と違う」ときだけ持つ（印のコマは `mark ?? from`）
- */
-export interface BoardAt {
-  from: number;
-  to?: number;
-  mark?: number;
-}
-
-/** ボードのフレームへのコメントの位置（F78・F79。`Anchor.board`）：`frame`＝付け先・`at`＝動画の時刻（F83）・`marks`＝書き込みの印（`at` も印もなければ、フレーム全体へのコメント） */
+/** ボードのフレームへのコメントの位置（F78・F79。`Anchor.board`）：`frame`＝付け先・`marks`＝書き込みの印（なければ、フレーム全体へのコメント） */
 export interface BoardRef {
   frame: BoardFrameRef;
-  at?: BoardAt;
   marks?: BoardMark[];
 }
 
@@ -86,21 +73,6 @@ export interface BoardRef {
 export interface RoundBoardRef extends BoardRef {
   no?: number;
   composite?: string;
-  /** 印のない時刻つきコメントの、そのコマの静止画の絶対パス（F84。`composite` の代わり） */
-  still?: string;
-}
-
-/** シーンの状態（F85）：確認中・作り直し・採用（固定） */
-export type FrameStatus = 'review' | 'redo' | 'adopted';
-
-/**
- * 人が決めた、シーンの状態（`threads.json` の `frames`。AI は書けない）：`take`＝選んだテイク・`media`＝採用した素材の名前（採用中だけ）・`sent`＝AI に送ったときの状態（なければ「確認中・1 つ目のテイク」）
- */
-export interface FrameState {
-  status: FrameStatus;
-  take?: string;
-  media?: string;
-  sent?: { status: FrameStatus; take?: string; media?: string };
 }
 
 export interface Anchor {
@@ -261,8 +233,6 @@ export interface Thread {
 export interface ThreadsFile {
   seq: number;
   threads: Thread[];
-  /** 動画ボードの、人の状態（F85）：ページ → フレームの id → 状態。なければ持たない。`id` は `constructor` も通るので、`Object.hasOwn` で読む */
-  frames?: Record<string, Record<string, FrameState>>;
 }
 
 /** ページの種類：`md`（Markdown。既定）・`html`（完全な HTML のページ。隔離した枠に、ページ全体を入れる）・`flow`（カードと線のつながり：F77。原本は `vN.flow.json`）・`board`（画像の一覧のストーリーボード：F78。原本は `vN.board.json`）。作ったときに決まり、版をまたいで変えない */
@@ -384,10 +354,6 @@ export interface FeedbackMark {
 /** poll・pull が出す、ボードの位置：`olderImage`＝付けた画像が、そのフレームの現在の画像と違う（印は、前の画像のもの） */
 export interface FeedbackBoardRef extends Omit<RoundBoardRef, 'marks'> {
   olderImage?: true;
-  /** 付けた動画が、そのフレームの現在の素材と違う（F83） */
-  olderVideo?: true;
-  /** `at` の時刻の表示（`mm:ss:ff`）と秒（出力にだけ付ける） */
-  time?: { from: string; to?: string; mark?: string; fromSec: number; toSec?: number; fps: number };
   marks?: FeedbackMark[];
 }
 
@@ -413,23 +379,6 @@ export interface RoundPage {
   kind?: PageKind;
 }
 
-/** Round の `locked[]`：固定中のシーン。素材は `image` か `video`・`take` はテイクのフレームだけ */
-export interface RoundLocked {
-  page: string;
-  frame: string;
-  n: number;
-  title: string;
-  take?: string;
-  image?: string;
-  video?: string;
-}
-
-/** Round の `states[]`：状態・テイクが変わったシーン（`take` は、テイクのフレームで、変わったときだけ） */
-export interface RoundState extends Omit<RoundLocked, 'take'> {
-  status: { from: FrameStatus; to: FrameStatus };
-  take?: { from: string; to: string };
-}
-
 /** rounds/NNN.json：Submit の記録 */
 export interface Round {
   round: number;
@@ -439,9 +388,5 @@ export interface Round {
   overallNote?: string;
   pages: Record<string, RoundPage>;
   items: RoundItem[];
-  /** 前に送ってから、状態・テイクが変わったシーン（F85）。なければ持たない */
-  states?: RoundState[];
-  /** 送った時点で固定中の、すべてのシーン（F85）。なければ持たない */
-  locked?: RoundLocked[];
   handledAt?: string;
 }

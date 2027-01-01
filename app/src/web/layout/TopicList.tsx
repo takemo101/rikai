@@ -4,7 +4,7 @@
 //  - **見せる数**：グループごとに、先頭の数件だけ。残りは「ほか n 件を表示」で開く（開閉は `rikai-ui` に保つ）。**いまのトピックは、畳んだ中・数件の外にあっても、いつも見える**。
 //  - **絞り込み**：8 件以上のときだけ、題の入力欄を出す（入力で即時・変換中も・Esc か「×」で消す）。絞り込み中は、グループを分けず、一致したものを、すべて出す。
 //  - **キーボード**：Tab の止まりは、一覧全体で 1 つ（いまのトピック）。↑ ↓ Home End で、トピックの間を動く・入力欄から ↓ で、先頭へ（F61 の目次と同じ作法）。
-// 読めない新しい形式のトピックは、押せない（「新しい形式」の印）。ほかの印：解決/全スレッド（**進み具合は、ここだけ**。上のバーには出さない）・AI の返信待ち・終了。
+// 読めないトピックは、押せない（「新しい形式」の印。廃止した動画ボードは「廃止」の印）。ほかの印：解決/全スレッド（**進み具合は、ここだけ**。上のバーには出さない）・AI の返信待ち・終了。
 import {
   ChevronDown,
   ChevronRight,
@@ -280,9 +280,16 @@ function TopicRow({
       ) : null}
       {turn ? <TurnMark turn={turn} /> : null}
       {t.unsupported ? (
-        <span className="chip warn small" title="この rikai が読めない、新しい形式です。rikai を更新してください">
+        <span
+          className="chip warn small"
+          title={
+            t.removedVideo
+              ? '動画ボードは 0.9.0 で廃止したため、開けません'
+              : 'この rikai が読めない、新しい形式です。rikai を更新してください'
+          }
+        >
           <TriangleAlert aria-hidden="true" focusable="false" />
-          新しい形式
+          {t.removedVideo ? '廃止' : '新しい形式'}
         </span>
       ) : null}
       {closed && showClosed ? (

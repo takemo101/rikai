@@ -21,9 +21,6 @@
   width: 14px;
   height: 14px;
 }
-summary.bd-prev-h {
-  cursor: pointer;
-}
 .bd-prev-h .bd-prev-tone {
   margin-left: auto;
   font-weight: 600;

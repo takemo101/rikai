@@ -1,20 +1,12 @@
 // アンカー（コメントの範囲）の整形：外から来た値を、境界で一度だけ、型のある形にする（文字数を切る・範囲を丸める）。
 import { ANCHOR_CONTEXT_MAX, ANCHOR_LABEL_MAX, ANCHOR_QUOTE_MAX } from '../shared/anchor';
-import {
-  BOARD_ID,
-  BOARD_REF_TITLE_MAX,
-  BOARD_TAKE_ID,
-  BOARD_VIDEO_MAX_FRAMES,
-  boardImageName,
-  boardVideoName,
-  imageNameError,
-} from '../shared/board';
+import { BOARD_ID, BOARD_REF_TITLE_MAX, boardImageName, imageNameError } from '../shared/board';
 import { normMarks } from '../shared/boardMarks';
 import { FLOW_ID, FLOW_LABEL_MAX, FLOW_REF_TITLE_MAX, isEdgeRefId } from '../shared/flow';
-import { flat, int, isObj } from '../shared/frame-check';
+import { flat, int } from '../shared/frame-check';
 import { normSel, reveal, shownLength } from '../shared/reveal';
 import { SLIDE_ID, SLIDE_TITLE_MAX } from '../shared/slides';
-import type { Anchor, BoardAt, BoardFrameRef, BoardMark, BoardRef, FlowRef, Rect, SlideRef } from '../shared/types';
+import type { Anchor, BoardFrameRef, BoardMark, BoardRef, FlowRef, Rect, SlideRef } from '../shared/types';
 import { str } from './util';
 
 type Loose = Record<string, unknown>;
@@ -105,39 +97,7 @@ export function setBoardRef(anchor: Anchor, ref: BoardRef): void {
 }
 
 /**
- * 動画の時刻（`Anchor.board.at`：F83）の整形（形だけ。素材の種類・コマ数との照合は、`boardRules` の `atProblem`）：コマ番号は 0 始まりの整数・`to` は `from` より後。
- * `mark`（印のコマ。なければ `from`）は「印があり、`to` があり、`from` と違う」ときだけ持つ。指定なしは undefined・誤りは `errs` に積んで null
- */
-function normAt(v: unknown, marked: boolean, w: string, errs: string[]): BoardAt | null | undefined {
-  if (v == null) return undefined;
-  const o = isObj(v) ? v : {};
-  const frameNo = (k: string) => int(own(o, k), 0, BOARD_VIDEO_MAX_FRAMES - 1);
-  const from = frameNo('from');
-  const to = own(o, 'to') == null ? undefined : frameNo('to');
-  const mark = own(o, 'mark') == null ? undefined : frameNo('mark');
-  if (
-    from === null ||
-    to === null ||
-    mark === null ||
-    (to !== undefined && to <= from) ||
-    // 区間がないのに、`from` と違う印のコマ：どちらのコマか決められない
-    (marked && to === undefined && mark !== undefined && mark !== from)
-  ) {
-    errs.push(
-      `${w} が不正です（{ from, to?, mark? }。コマ番号は 0 始まりの整数・to は from より後・mark は区間があるときだけ）`,
-    );
-    return null;
-  }
-  return {
-    from,
-    ...(to !== undefined ? { to } : {}),
-    ...(marked && mark !== undefined && mark !== from ? { mark } : {}),
-  };
-}
-
-/**
- * ボードのフレームを指す印（`Anchor.board`：F78・F79）の整形（画面からのコメント）：`frame`（`id`＝`BOARD_ID`・素材は `image` か `video` の**どちらか 1 つ**〔`assets/` の中の名前〕・`take`〔動画のテイクだけ〕。
- * 手がかり：`n`・`title`・`rev`）と、`at`（動画の時刻：`normAt`）・`marks`（`normMarks`）。
+ * ボードのフレームを指す印（`Anchor.board`：F78・F79）の整形（画面からのコメント）：`frame`（`id`＝`BOARD_ID`・`image`＝`assets/` の中の画像の名前〔必須〕。手がかり：`n`・`title`・`rev`）と、`marks`（`normMarks`）。
  * 誤りは `ctx.errs` に積む（`ctx` がなければ、積まず、null）。手がかりは、保存するとき、サーバーが、最新のボードの値で付け直す（`boardRefOf`）
  */
 function normBoardRef(v: unknown, ctx?: BoardCtx): BoardRef | null {
@@ -149,80 +109,50 @@ function normBoardRef(v: unknown, ctx?: BoardCtx): BoardRef | null {
     return null;
   }
   const rawFrame = own(v, 'frame');
-  const f = isObj(rawFrame) ? rawFrame : {};
-  const id = own(f, 'id');
-  const rawImage = own(f, 'image');
-  const rawVideo = own(f, 'video');
-  const take = own(f, 'take');
+  const id = rawFrame && typeof rawFrame === 'object' ? own(rawFrame, 'id') : undefined;
+  const rawImage = rawFrame && typeof rawFrame === 'object' ? own(rawFrame, 'image') : undefined;
+  const image = boardImageName(rawImage);
   if (typeof id !== 'string' || !BOARD_ID.test(id)) errs.push(`${w}.frame.id が不正です（ボードのフレームの id）`);
-  let media: { image: string } | { video: string } | null = null;
-  if (rawImage != null && rawVideo != null)
-    errs.push(`${w}.frame は、image か video の、どちらか 1 つだけを指定してください`);
-  else if (rawVideo != null) {
-    const video = boardVideoName(rawVideo);
-    if (video === null) errs.push(`${w}.frame.video が不正です（assets/ の中の、動画の名前）`);
-    else media = { video };
-  } else {
-    const image = boardImageName(rawImage);
-    if (image !== null) media = { image };
-    else
-      errs.push(
-        typeof rawImage === 'string' && rawImage.includes('%')
-          ? `${w}.frame.image が不正です: ${imageNameError(rawImage)}`
-          : `${w}.frame.image が不正です（assets/ の中の、画像の名前）`,
-      );
-  }
-  if (take != null && !(typeof take === 'string' && BOARD_TAKE_ID.test(take) && rawVideo != null))
-    errs.push(`${w}.frame.take が不正です（動画の、テイクの id）`);
+  if (image === null)
+    errs.push(
+      typeof rawImage === 'string' && rawImage.includes('%')
+        ? `${w}.frame.image が不正です: ${imageNameError(rawImage)}`
+        : `${w}.frame.image が不正です（assets/ の中の、画像の名前）`,
+    );
   const marks = normMarks(own(v, 'marks'), `${w}.marks`, errs);
-  const at = normAt(own(v, 'at'), !!marks?.length, `${w}.at`, errs);
-  if (errs.length > before || typeof id !== 'string' || media === null || !marks) return null;
+  if (errs.length > before || typeof id !== 'string' || image === null || !marks) return null;
+  const f = rawFrame as object;
   const n = int(own(f, 'n'), 1, 999);
   const rev = int(own(f, 'rev'), 1, 9999);
   const title = hint(own(f, 'title'), BOARD_REF_TITLE_MAX);
   const frame: BoardFrameRef = {
     id,
-    ...media,
-    ...(typeof take === 'string' ? { take } : {}),
+    image,
     ...(n !== null ? { n } : {}),
     ...(title ? { title } : {}),
     ...(rev !== null ? { rev } : {}),
   };
-  return { frame, ...(at ? { at } : {}), ...(marks.length ? { marks } : {}) };
+  return { frame, ...(marks.length ? { marks } : {}) };
 }
 
 /**
- * AI の `threads[].anchor.board`（`{ frame: { id, take? }, at?, marks? }`）の整形：フレームの `id`・テイクと、時刻（`normAt`）・印（`normMarks`：4 つまで・ペンなし）だけを取る（素材・手がかりは、`apply` が、最新のボードから付ける：`boardRefOf`）。
+ * AI の `threads[].anchor.board`（`{ frame: { id }, marks? }`）の整形：フレームの `id` と、印（`normMarks`：4 つまで・ペンなし）だけを取る（`image`・手がかりは、`apply` が、最新のボードから付ける：`boardRefOf`）。
  * 未知のキーは、断る。誤りは `errs` に積む（なければ null）
  */
-export function normBoardAnchor(
-  v: unknown,
-  w: string,
-  errs: string[],
-): { id: string; take?: string; at?: BoardAt; marks: BoardMark[] } | null {
+export function normBoardAnchor(v: unknown, w: string, errs: string[]): { id: string; marks: BoardMark[] } | null {
   const before = errs.length;
-  if (!isObj(v)) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) {
     errs.push(`${w} はオブジェクトで指定してください`);
     return null;
   }
-  const unknownKeys = (o: object, path: string, keys: readonly string[]) => {
-    for (const k of Object.keys(o))
-      if (!keys.includes(k))
-        errs.push(`${path}.${flat(reveal(k)).slice(0, 40)} は使えません（使えるキー：${keys.join('・')}）`);
-  };
-  unknownKeys(v, w, ['frame', 'at', 'marks']);
+  for (const k of Object.keys(v))
+    if (k !== 'frame' && k !== 'marks')
+      errs.push(`${w}.${flat(reveal(k)).slice(0, 40)} は使えません（使えるキー：frame・marks）`);
   const frame = own(v, 'frame');
-  const id = isObj(frame) ? own(frame, 'id') : undefined;
-  const take = isObj(frame) ? own(frame, 'take') : undefined;
+  const id = frame && typeof frame === 'object' && !Array.isArray(frame) ? own(frame, 'id') : undefined;
   if (typeof id !== 'string' || !BOARD_ID.test(id)) errs.push(`${w}.frame.id が不正です（ボードのフレームの id）`);
-  if (take != null && !(typeof take === 'string' && BOARD_TAKE_ID.test(take)))
-    errs.push(`${w}.frame.take が不正です（テイクの id）`);
   const marks = normMarks(own(v, 'marks'), `${w}.marks`, errs, { ai: true });
-  const rawAt = own(v, 'at');
-  if (isObj(rawAt)) unknownKeys(rawAt, `${w}.at`, ['from', 'to', 'mark']);
-  const at = normAt(rawAt, !!marks?.length, `${w}.at`, errs);
-  if (errs.length > before || typeof id !== 'string' || !marks) return null;
-  return { id, ...(typeof take === 'string' ? { take } : {}), ...(at ? { at } : {}), marks };
+  return errs.length > before || typeof id !== 'string' || !marks ? null : { id, marks };
 }
 
 /** ボードの位置と一緒に持てない位置（`BOARD_EXCLUSIVE`）を、持っているか：持っていれば、その名前 */

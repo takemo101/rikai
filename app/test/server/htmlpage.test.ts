@@ -97,20 +97,20 @@ test('schemaFor：HTML のページがあれば 2・なければ 1。いまの�
   assert.equal(schemaFor({ schema: 2, ...md }), 2, '下げない');
   assert.equal(schemaFor({ schema: 'x' as unknown as number, ...md }), 1);
   assert.equal(schemaFor({} as never), 1);
-  assert.equal(SCHEMA, 5);
+  assert.equal(SCHEMA, 4);
 });
 
-test('データの版：5 まで読める。それより新しい版・不正な版は 409 で断る。HTML のページのあるトピックは、保存し直しても 2', () => {
+test('データの版：4 まで読める。それより新しい版・不正な版は 409 で断る。HTML のページのあるトピックは、保存し直しても 2', () => {
   makePage();
   assert.equal(isSupported({ schema: 2 }), true);
-  assert.equal(isSupported({ schema: 5 }), true);
-  assert.equal(isSupported({ schema: 6 }), false);
+  assert.equal(isSupported({ schema: 4 }), true);
+  assert.equal(isSupported({ schema: 5 }), false);
   assert.equal(p.store.loadMeta('page').slug, 'page');
   p.store.mutate('page', () => ({}));
   assert.equal(metaJson().schema, 2);
   const file = path.join(dirOf(), 'meta.json');
   const m = JSON.parse(fs.readFileSync(file, 'utf8'));
-  m.schema = SCHEMA + 1;
+  m.schema = SCHEMA + 2; // SCHEMA + 1 は、廃止した動画ボードの版
   fs.writeFileSync(file, JSON.stringify(m));
   assert.throws(() => p.store.loadMeta('page'), httpError(409, /新しい rikai に更新/));
 });

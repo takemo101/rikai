@@ -15,9 +15,8 @@ import {
   threadSeq,
 } from '../../shared/board';
 import { hasMarks } from '../../shared/boardMarks';
-import { markFrameOf, refMedia, shownSlot } from '../../shared/boardMedia';
 import { awaitsAnswer } from '../../shared/fresh';
-import type { Anchor, BoardMark, BoardRef, FrameState, Thread } from '../../shared/types';
+import type { Anchor, BoardMark, BoardRef, Thread } from '../../shared/types';
 import { frameName } from '../lib/boardText';
 import type { BoardAtView, BoardFollowView, BoardFrameMark } from '../store/doc';
 
@@ -195,8 +194,6 @@ export interface MarkEntry {
   tid: string;
   frame: string;
   image: string;
-  /** 動画の印のコマ（画像の印は undefined） */
-  coma: number | undefined;
   no: number | null;
   tone: Tone;
   yours: boolean;
@@ -219,8 +216,7 @@ export function entriesOf(
     list.push({
       tid: t.id,
       frame: at.frame,
-      image: refMedia(ref.frame),
-      coma: markFrameOf(ref.at),
+      image: ref.frame.image,
       no: boardNo(threads, page, ref.frame.id, t.id),
       tone: threadTone(t),
       yours: yours(t),
@@ -251,11 +247,7 @@ export const scopeToFrame = <T extends Pick<Thread, 'id'>>(
  */
 export function labelThreadOf(threadsOfFrame: readonly Thread[], id: BoardLabelId, image: string): Thread | undefined {
   return threadsOfFrame.find(
-    (t) =>
-      labelOf(t) === id &&
-      !!t.anchor?.board &&
-      refMedia(t.anchor.board.frame) === image &&
-      (id === 'ok' || !t.resolved),
+    (t) => labelOf(t) === id && t.anchor?.board?.frame.image === image && (id === 'ok' || !t.resolved),
   );
 }
 
@@ -266,11 +258,10 @@ export const labelUndoable = (t: Pick<Thread, 'messages'>): boolean =>
 // ---- コメントの対象（`Anchor`） ----
 
 /**
- * フレーム全体を指すコメントの対象（印なし）。位置は、`board.frame.id`・素材（`image`・`video`：いまのもの）。`label`：入力欄・カードの「対象」の行に出る。
+ * フレーム全体を指すコメントの対象（印なし）。位置は、`board.frame.id`・`image`（いまの画像）。`label`：入力欄・カードの「対象」の行に出る。
  * サーバーは、手がかり（`n`・`title`・`rev`）を、最新のボードの値で付け直す（`boardAnchorOf`）。ここで付けるのは、画面の「対象」の行のため
  */
-export function frameAnchor(frame: BoardFrame, n: number, state?: FrameState): Anchor {
-  const slot = shownSlot(frame, state);
+export function frameAnchor(frame: Pick<BoardFrame, 'id' | 'image' | 'title' | 'asset'>, n: number): Anchor {
   return {
     blockId: '',
     blockHash: '',
@@ -283,11 +274,10 @@ export function frameAnchor(frame: BoardFrame, n: number, state?: FrameState): A
     board: {
       frame: {
         id: frame.id,
-        [slot.kind]: slot.name,
-        ...(slot.take !== undefined ? { take: slot.take } : {}),
+        image: frame.image,
         n,
         title: cut(frame.title, BOARD_REF_TITLE_MAX),
-        ...(slot.asset ? { rev: slot.asset.rev } : {}),
+        ...(frame.asset ? { rev: frame.asset.rev } : {}),
       },
     },
   };

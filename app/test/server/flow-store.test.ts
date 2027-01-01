@@ -32,7 +32,7 @@ test('schemaFor：フローのページがあれば 3・HTML のページがあ�
     createdAt: 'x',
     ...(kind ? { kind } : {}),
   });
-  expect(SCHEMA).toBe(5);
+  expect(SCHEMA).toBe(4);
   expect(schemaFor({ pages: { root: page() } })).toBe(1);
   expect(schemaFor({ pages: { root: page('md') } })).toBe(1);
   expect(schemaFor({ pages: { root: page('html') } })).toBe(2);
@@ -147,7 +147,7 @@ test('同じ名前の new は 409（種類によらない）。Markdown・HTML �
   assert.throws(() => p.store.newTopic('ht', '題', '試験', ' ', 'html'), httpError(400, /資料\(HTML\)が空/));
 });
 
-test('データの版：5 まで読める。6 は、409（新しい rikai に更新）。フローのトピックは、保存し直しても、3 のまま（下げない）', () => {
+test('データの版：4 まで読める。新しい版は、409（新しい rikai に更新）。フローのトピックは、保存し直しても、3 のまま（下げない）', () => {
   p.store.newTopic('fl', '題', '試験', flowText, 'flow');
   expect(isSupported({ schema: 3 })).toBe(true);
   expect(isSupported({ schema: SCHEMA + 1 })).toBe(false);
@@ -155,9 +155,9 @@ test('データの版：5 まで読める。6 は、409（新しい rikai に更
   expect(metaOf('fl').schema).toBe(3);
   const file = path.join(dirOf('fl'), 'meta.json');
   const m = JSON.parse(fs.readFileSync(file, 'utf8'));
-  m.schema = SCHEMA + 1;
+  m.schema = SCHEMA + 2; // SCHEMA + 1 は、廃止した動画ボードの版
   fs.writeFileSync(file, JSON.stringify(m));
-  assert.throws(() => p.store.loadMeta('fl'), httpError(409, /版 5 までです。新しい rikai に更新/));
+  assert.throws(() => p.store.loadMeta('fl'), httpError(409, /版 4 までです。新しい rikai に更新/));
 });
 
 test('古い rikai（版 2 まで）は、フローのトピックを断る：フローのトピックの schema は 2 より大きい。Markdown・HTML のトピックは、2 以下のまま', () => {

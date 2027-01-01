@@ -73,7 +73,7 @@ function setup(threads: Thread[] = [], over: { closed?: boolean } = {}) {
 const ctxOf = (threads: readonly Thread[] = [], frame = 0): FrameCtx => {
   const f = BOARD.frames[frame];
   if (!f) throw new Error('frame がない');
-  return { page: 'root', frame: f, n: frame + 1, image: f.image as string, threads };
+  return { page: 'root', frame: f, n: frame + 1, image: f.image, threads };
 };
 const marksIn = (): readonly BoardMark[] => useUi.getState().composer?.anchor.board?.marks ?? [];
 

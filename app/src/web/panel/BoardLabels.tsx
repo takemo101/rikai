@@ -3,16 +3,12 @@
 // もう一度押すと、未送信なら削除（F60 の「元に戻す」つき）・送信済み・AI が返信したあとは、押せない（`aria-disabled`・理由は `title`）。同じフレーム（同じ画像）の同じラベルは、2 つ作らない：画面は、押した状態（`labelThreadOf`）と、押している間（in-flight）で防ぎ、サーバーも防ぐ（`comment` の冪等）。
 // **`LABELS`（スライド）を流用しなかった理由**：文が「このスライド…」・位置が `Anchor.slide` 前提（`slideLogic.ts`）。使い回すのは、考え方（押した状態・取り消し・冪等）。押した状態は、色だけに頼らない：`aria-pressed`・枠・チェックの印。ラベル名は保存しない（文が本文）。
 // F62 の「よく使う問い」（入力欄の下のチップ）とは別の部品：あちらは、欄に文を入れるだけ（送らない）。こちらは、スレッドを作る。
-
 import { Check, CircleHelp, MessageSquare } from 'lucide-react';
 import { BOARD_LABELS, type BoardLabelId } from '../../shared/board';
-import { shownSlot } from '../../shared/boardMedia';
 import { useMutations } from '../api/mutations';
 import { frameAnchor, labelThreadOf, labelUndoable } from '../board/boardThreads';
 import { COMMENT_TEXT } from '../board/commentText';
 import { commentOnFrame } from '../board/frameComment';
-import { pageStates, stateOf } from '../board/video/frameStates';
-import { canAttach } from '../board/video/timeAnchor';
 import { LABEL_SENT, labelAdded } from '../lib/messages';
 import { deleteThreadWithUndo } from '../lib/undoDelete';
 import type { View } from '../lib/view';
@@ -30,17 +26,14 @@ export function BoardLabels({ view }: { view: View }) {
   const { comment, resolve, delete: remove } = useMutations();
   const at = board ? board.frames.findIndex((f) => f.id === cur) : -1;
   const frame = board?.frames[at];
-  // 動画ボードの、人の状態（選んだテイク・採用した素材）。画像ボードは、状態がない
-  const state = frame ? stateOf(pageStates(view.topic.frames, view.page), frame.id) : undefined;
-  const image = frame ? shownSlot(frame, state).name : '';
-  // 固定して前の版を見せているときは、付けられない（サーバーは、いまの素材だけを受ける）
-  const can = view.isLatest && !view.readOnly && !!frame && canAttach(frame, image);
+  const can = view.isLatest && !view.readOnly && !!frame;
 
   // このフレームの、スレッド：付け先から導いたフレーム（`DocModel.boardAt`）。版を進めて、フレームの `id` が変わっても、付いてくる（題が同じ）。要確認（近いだけ）のものは、入らない
   const boardAt = model?.boardAt;
   const threads = view.topic.threads.filter(
     (t) => t.page === view.page && !!frame && boardAt?.get(t.id)?.frame === frame.id,
   );
+  const image = frame?.image ?? '';
   const sig = BOARD_LABELS.map((l) => {
     const t = frame ? labelThreadOf(threads, l.id, image) : undefined;
     return t ? `${t.id}${t.resolved ? '!' : ''}` : '';
@@ -53,7 +46,7 @@ export function BoardLabels({ view }: { view: View }) {
     if (!can || held(id)) return;
     const label = BOARD_LABELS.find((l) => l.id === id);
     if (!label) return;
-    const pressed = labelThreadOf(threads, id, image);
+    const pressed = labelThreadOf(threads, id, frame.image);
     if (pressed && !labelUndoable(pressed)) return; // 送信済み・返信あり：取り消さない
     enter(id);
     if (pressed) {
@@ -75,7 +68,7 @@ export function BoardLabels({ view }: { view: View }) {
         topic: view.slug,
         page: view.page,
         version: view.version,
-        anchor: frameAnchor(frame, at + 1, state),
+        anchor: frameAnchor(frame, at + 1),
         text: label.text,
       });
       if (!made) {
@@ -93,7 +86,7 @@ export function BoardLabels({ view }: { view: View }) {
       <fieldset className="bdlabels" aria-label={COMMENT_TEXT.labelsLabel(at + 1)} data-bd-labels="">
         <legend>{COMMENT_TEXT.labelsLegend}</legend>
         {BOARD_LABELS.map((l) => {
-          const t = labelThreadOf(threads, l.id, image);
+          const t = labelThreadOf(threads, l.id, frame.image);
           const locked = !!t && !labelUndoable(t);
           const on = !!t;
           const Icon = ICON[l.id];
@@ -125,7 +118,7 @@ export function BoardLabels({ view }: { view: View }) {
           className="ghost small bd-fcomment"
           data-act="frame-comment"
           title={COMMENT_TEXT.frameCommentTitle}
-          onClick={() => commentOnFrame(board, frame.id, state)}
+          onClick={() => commentOnFrame(board, frame.id)}
         >
           <MessageSquare aria-hidden="true" focusable="false" />
           {COMMENT_TEXT.frameComment}

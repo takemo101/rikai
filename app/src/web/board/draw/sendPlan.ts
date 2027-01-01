@@ -1,12 +1,9 @@
 // 「AI に送る」で、何が送られるか（F79）の、純粋な計算：ボードのコメント（`anchor.board`）の、未送信のものを、フレームごとにまとめ、**送る画像（合成）の要求**を決める。DOM・React・ストアに触れない。
-// **動画**：時刻つきの、未送信の人のコメントは、印がなくても、そのコマの静止画を送る（素材・コマごとに 1 枚）。
 // **送る画像に入る印**：人が作った・印のある・**最初の発言が未送信**（印は、最初の発言と同時に作られる：送信済みの印は、入れない）・未解決のコメント。番号は `boardNo`（サーバー・画面の丸・`poll` の `no` と同じ関数）。
-//   画像ボードの印のないコメント（全体・ラベル）・AI の質問への答えだけのフレームは、画像を作らない（「印がないため、画像は送りません」）。
+//   印のないコメント（全体・ラベル）・AI の質問への答えだけのフレームは、画像を作らない（「印がないため、画像は送りません」）。
 // サーバー（`actions.submit`）は、`boards[]` が、送るコメントの `(page, フレーム, 画像)` と合うものだけを受ける：ここで作る要求は、その条件を満たす（送るコメントの部分集合）。
-
 import { boardNo, sendsMarks, threadSeq } from '../../../shared/board';
 import { hasMarks } from '../../../shared/boardMarks';
-import { markFrameOf, refMedia } from '../../../shared/boardMedia';
 import type { Thread } from '../../../shared/types';
 import type { CompositeEntry } from './compositePlan';
 
@@ -26,11 +23,7 @@ interface SendComment {
 export interface SendImage {
   page: string;
   frame: string;
-  /** 素材の名前（画像か動画） */
   image: string;
-  /** 動画だけ：画像にするコマ（印のコマ） */
-  coma?: number;
-  /** 重ねる印。動画で空なら、そのコマの静止画 */
   entries: CompositeEntry[];
 }
 
@@ -42,7 +35,7 @@ export interface SendGroup {
   n: number | null;
   title: string;
   comments: SendComment[];
-  /** 送る画像（印のあるコメントと、動画の時刻つきコメントの分。素材・コマごと） */
+  /** 送る画像（印のあるコメントがあるときだけ。画像ごと：通常は 1 枚） */
   images: SendImage[];
 }
 
@@ -78,14 +71,11 @@ export function sendPlan(threads: readonly Thread[]): SendGroup[] {
     });
     if (!sendsMarks(t)) continue;
     const no = boardNo(threads, t.page, ref.frame.id, t.id);
-    const media = refMedia(ref.frame);
-    const coma = markFrameOf(ref.at);
-    let img = g.images.find((i) => i.image === media && i.coma === coma);
-    if (!img) {
-      img = { page: t.page, frame: ref.frame.id, image: media, ...(coma === undefined ? {} : { coma }), entries: [] };
-      g.images.push(img);
-    }
-    if (no !== null && ref.marks?.length) img.entries.push({ no, marks: ref.marks });
+    if (no === null || !ref.marks) continue;
+    const img = g.images.find((i) => i.image === ref.frame.image);
+    const entry: CompositeEntry = { no, marks: ref.marks };
+    if (img) img.entries.push(entry);
+    else g.images.push({ page: t.page, frame: ref.frame.id, image: ref.frame.image, entries: [entry] });
   }
   const pageOrder = [...new Set(sorted.map((t) => t.page))];
   return [...groups.values()].sort(
@@ -93,14 +83,5 @@ export function sendPlan(threads: readonly Thread[]): SendGroup[] {
   );
 }
 
-/** 送る画像の、ページ・フレーム・素材・コマの鍵（ダイアログの状態の鍵） */
-export const sendKey = (i: Pick<SendImage, 'page' | 'frame' | 'image' | 'coma'>): string =>
-  `${i.page}\0${i.frame}\0${i.image}\0${i.coma ?? ''}`;
-
-/** 合成の要求（プレビュー・ダイアログ・送る画像が、同じもの） */
-export const compositeReq = (slug: string, i: SendImage) => ({
-  slug,
-  image: i.image,
-  entries: i.entries,
-  ...(i.coma === undefined ? {} : { video: { page: i.page, coma: i.coma } }),
-});
+/** 送る画像の、ページ・フレーム・画像の鍵（ダイアログの状態の鍵） */
+export const sendKey = (i: Pick<SendImage, 'page' | 'frame' | 'image'>): string => `${i.page}\0${i.frame}\0${i.image}`;

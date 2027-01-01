@@ -11,8 +11,6 @@
 //   各フレームの画像は、**この `<style>` の中に、1 回だけ**（`.rk-im-<番号>{background-image:url(data:image/…;base64,…)}`）。要素（グリッドのカード・縮小図・舞台）は、`role="img"`＋`aria-label` の `span` に、そのクラスを付ける：同じ画像を 2 回以上使っても（グリッド・フィルムの帯・舞台・左の一覧）、データは 1 つ。
 //   設計書の案（CSS の変数 `--bd-img-<n>` に入れて、`var()` で使う）から、**変数を使わず、クラスの規則に、直接置く**ことにした：`var()` は、使う要素ごとに、巨大な値を、展開しうる（画像 1 枚が数 MB〜10MB）。クラスの規則なら、ブラウザは、URL ごとに 1 度だけデコードする。
 // **外への読み込みなし**：`url(`〔`data:`・`#` 以外〕・`@import`・外のフォント・画像を持たない。`data:` は、画像の `<style>` の、`background-image` の中だけ。
-import type { Board } from '../../../shared/board';
-import { isVideoBoard } from '../../../shared/boardMedia';
 import { sniffImage } from '../../../shared/image';
 import boardScreenCss from '../../board/board.css?raw';
 import { BOARD_IDS, BOARD_SCRIPT_SHA256 } from './exportBoardScript';
@@ -62,17 +60,6 @@ const BOARD_DOC_CSS = [
 
 /** 書き出した文書の `<style id="rk-board-style">`（定数）：画面のボードの CSS ＋ この文書の規則 */
 export const BOARD_STYLE = `${boardScreenCss}\n${BOARD_DOC_CSS}`;
-
-/** 動画ボード（F88）の注記の規則：動画のないボードの `<style>` は、変わらない */
-const BOARD_VIDEO_CSS = [
-  '.bd-xmusic{flex:none;margin:0;padding:4px 12px;border-bottom:1px solid var(--line);background:var(--paper);font-size:var(--fs-s);color:var(--muted)}',
-  '.bd-xv{font-size:11px;line-height:1.5;color:var(--muted)}',
-  '.bd-cap p.bd-xv{color:var(--muted)}',
-].join('\n');
-
-/** そのボードの定数の `<style>`（書き出しと検査が、同じものを読む） */
-export const boardStyleOf = (board: Board): string =>
-  isVideoBoard(board) ? `${BOARD_STYLE}\n${BOARD_VIDEO_CSS}` : BOARD_STYLE;
 
 /** 画像の形式（先頭のバイトで決める：`sniffImageKind`）→ MIME の部分 */
 const IMAGE_KINDS = ['png', 'jpeg', 'gif', 'webp'] as const;
